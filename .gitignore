@@ -1,0 +1,44 @@
+# Python caches and packaging
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Test and local temp output
+.ruff_cache/
+.pytest_cache/
+.tmp/
+.coverage
+
+# Build artifacts
+target/
+build/
+dist/
+bin/
+obj/
+
+# Virtual environments
+venv/
+.venv/
+.agents/
+.codex/
+.claude/
+.zcode/
+.dsh-acl-reports/
+
+# Editor settings
+.idea/
+.vscode/
+
+# OS files
+Thumbs.db
+
+# 敏感数据
+.env
+
+# 根目录本地测试数据；模块内的 assets/ 随源码入库。
+/assets/
+
+# 本地插件；仅保留官方示例与插件目录说明。
+/plugins/*
+!/plugins/README.md
+!/plugins/passthrough_example/

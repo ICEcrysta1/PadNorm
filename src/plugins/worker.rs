@@ -1,0 +1,87 @@
+//! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
+
+use super::{Request, Response, lua::Session, receive_message, send_message};
+use std::{io, path::Path, time::Instant};
+use tokio::{net::windows::named_pipe::ClientOptions, sync::mpsc};
+
+pub(crate) fn run_if_requested() -> io::Result<bool> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(std::ffi::OsStr::new("--plugin-worker")) {
+        return Ok(false);
+    }
+    let directory = args
+        .next()
+        .ok_or_else(|| io::Error::other("插件工作进程缺少目录"))?;
+    let pipe = args
+        .next()
+        .ok_or_else(|| io::Error::other("插件工作进程缺少管道"))?;
+    run(Path::new(&directory), Path::new(&pipe))?;
+    Ok(true)
+}
+
+pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    tokio::task::LocalSet::new().block_on(&runtime, async {
+        let connection = ClientOptions::new().open(pipe)?;
+        let (mut reader, mut writer) = tokio::io::split(connection);
+        let (sender, mut commands) = mpsc::channel(256);
+        // 独立读取任务保留半包；重算或任务完成不会取消正在解码的一条消息。
+        let reading = tokio::task::spawn_local(async move {
+            loop {
+                let message = receive_message(&mut reader).await;
+                let failed = message.is_err();
+                if sender.send(message).await.is_err() || failed { break; }
+            }
+        });
+        let result = async {
+            let Some(Ok(Request::Start(manifest))) = commands.recv().await else {
+                return Err(mlua::Error::external("缺少插件启动消息"));
+            };
+            let (updates, mut requested) = mpsc::channel(1);
+            let mut session = Session::load(directory, updates)?;
+            session.init(&manifest).await?;
+            send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
+            let started = Instant::now();
+            let mut last = None;
+            loop {
+                let command = tokio::select! {
+                    command = commands.recv() => command,
+                    warning = session.diagnostic() => {
+                        send_message(&mut writer, &Response::Warning(warning?)).await.map_err(mlua::Error::external)?;
+                        continue;
+                    }
+                    update = requested.recv(), if last.is_some() => {
+                        if update.is_none() { break; }
+                        let (generation, input) = last.as_ref().unwrap();
+                        let output = session.process(input, started.elapsed().as_millis() as u64)?;
+                        send_message(&mut writer, &Response::Update { generation: *generation, output }).await.map_err(mlua::Error::external)?;
+                        continue;
+                    }
+                };
+                match command {
+                    Some(Ok(Request::Input { generation, reset, input })) => {
+                        if let Some(reason) = reset {
+                            session.reset(&input, reason).await?;
+                            while requested.try_recv().is_ok() {}
+                        }
+                        let output = session.process(&input, started.elapsed().as_millis() as u64)?;
+                        send_message(&mut writer, &Response::Output { generation, output }).await.map_err(mlua::Error::external)?;
+                        last = Some((generation, input));
+                    }
+                    Some(Ok(Request::Stop)) | None => { session.shutdown().await?; break; }
+                    Some(Err(error)) => return Err(mlua::Error::external(error)),
+                    Some(Ok(Request::Start(_))) => return Err(mlua::Error::external("重复启动插件")),
+                }
+            }
+            Ok(())
+        }.await;
+        reading.abort();
+        if let Err(error) = result {
+            let _ = send_message(&mut writer, &Response::Error(error.to_string())).await;
+            eprintln!("插件执行失败：{error}");
+        }
+        Ok(())
+    })
+}

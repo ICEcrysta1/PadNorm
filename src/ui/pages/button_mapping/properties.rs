@@ -1,0 +1,650 @@
+//! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
+
+use std::sync::OnceLock;
+
+use iced::widget::{Column, Space, column, container, row, svg};
+use iced::{Border, Element, Fill, alignment};
+
+use crate::mapping::{
+    ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, StickConfig, Target,
+    TriggerConfig, TriggerOutput,
+    axes::percent,
+    dualsense::{Button as DualSenseButton, TouchpadAction, TouchpadSide},
+    keyboard::Key as KeyboardKey,
+    mouse::Action as MouseAction,
+    system::Button as SystemButton,
+    xbox::Button as XboxButton,
+};
+use crate::ui::{controls, theme};
+use controls::{caption, label as body};
+
+use super::selection::{Selection, button_icon, target_icon};
+use super::{BindingEdit, Message};
+
+const CURVES: [Curve; 3] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut];
+
+#[derive(Clone, Copy, PartialEq)]
+struct PluginChoice<T>(Option<T>);
+
+impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(target) => target.fmt(formatter),
+            None => formatter.write_str("不使用插件"),
+        }
+    }
+}
+const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
+
+pub(super) fn view<'a>(
+    device: &'static crate::devices::gamepad::DeviceDefinition,
+    selection: Selection,
+    profile: &'a Layer,
+    layer: usize,
+    dirty: bool,
+    busy: bool,
+) -> Element<'a, Message> {
+    let (kind, reset) = match selection {
+        Selection::LeftStick | Selection::RightStick => ("摇杆", "重置摇杆设置"),
+        Selection::Button(button) if button.trigger_index().is_some() => ("扳机", "重置扳机设置"),
+        Selection::Button(_) => ("手柄", "重置此按键"),
+        Selection::Touchpad(_) => ("触摸板", "重置此分区"),
+    };
+    let kind = match selection {
+        Selection::Button(button) => match profile.binding(button).unwrap().target {
+            Target::Keyboard { .. } => "键盘",
+            Target::Mouse { .. } => "鼠标",
+            Target::System { .. } => "系统",
+            Target::Plugin { .. } => "插件",
+            _ => kind,
+        },
+        _ => kind,
+    };
+    let icon_radius = if matches!(
+        selection,
+        Selection::LeftStick | Selection::RightStick | Selection::Touchpad(_)
+    ) || matches!(selection, Selection::Button(button) if button.trigger_index().is_some())
+    {
+        8.0
+    } else {
+        6.0
+    };
+    let selected = controls::selection_summary(
+        svg(selection.icon(device)).width(32).height(32).into(),
+        selection.label(),
+        selection.detail(),
+        icon_radius,
+    );
+
+    static SLIDERS: OnceLock<svg::Handle> = OnceLock::new();
+    let heading = row![
+        body(format!("映射属性 · {kind}")).color(theme::TEXT_BRIGHT),
+        Space::new().width(Fill),
+        svg(SLIDERS.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>"##)).clone())
+            .width(15).height(15).style(|_, _| svg::Style { color: Some(theme::TEXT) }),
+    ].spacing(8).align_y(alignment::Vertical::Center);
+    let mut content = column![heading, selected, controls::divider(),]
+        .spacing(14)
+        .width(Fill);
+    content = match selection {
+        Selection::LeftStick => content.push(stick_fields(profile.left_stick(), true, busy)),
+        Selection::RightStick => content.push(stick_fields(profile.right_stick(), false, busy)),
+        Selection::Touchpad(side) => {
+            content.push(touchpad_fields(device, side, profile, layer, busy))
+        }
+        Selection::Button(button) if button.trigger_index().is_some() => {
+            let trigger = if button.trigger_index() == Some(0) {
+                profile.left_trigger()
+            } else {
+                profile.right_trigger()
+            };
+            content
+                .push(trigger_fields(trigger, busy, device.is_xbox()))
+                .push(controls::divider())
+                .push(body("按下映射").color(theme::TEXT))
+                .push(
+                    binding_fields(
+                        device,
+                        *profile.binding(button).unwrap(),
+                        button,
+                        layer,
+                        busy,
+                        true,
+                    )
+                    .map(Message::Binding),
+                )
+        }
+        Selection::Button(button) => content.push(
+            binding_fields(
+                device,
+                *profile.binding(button).unwrap(),
+                button,
+                layer,
+                busy,
+                true,
+            )
+            .map(Message::Binding),
+        ),
+    };
+
+    let status: Element<'_, Message> = if dirty {
+        controls::notice(
+            if matches!(selection, Selection::Touchpad(_)) {
+                "此分区的映射待应用"
+            } else {
+                "此项设置有修改待应用"
+            },
+            "尚未生效，请在顶部保存并应用。",
+        )
+        .into()
+    } else {
+        column![
+            caption("当前设置已保存").color(theme::SUCCESS_TEXT),
+            caption("更改后，请在顶部保存并应用。"),
+        ]
+        .spacing(5)
+        .into()
+    };
+    let footer = column![
+        if busy {
+            column![caption("正在处理配置…"), caption("请稍候。")]
+                .spacing(5)
+                .into()
+        } else {
+            status
+        },
+        controls::button(
+            container(
+                row![
+                    super::undo_icon()
+                        .width(14)
+                        .height(14)
+                        .style(|_, _| svg::Style {
+                            color: Some(theme::TEXT)
+                        })
+                        .opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
+                    body(reset),
+                ]
+                .spacing(8)
+                .align_y(alignment::Vertical::Center)
+            )
+            .center_x(Fill),
+            controls::ButtonTone::Outline,
+        )
+        .width(Fill)
+        .height(40)
+        .padding([10, 0])
+        .on_press_maybe((!busy).then_some(Message::ResetSelected)),
+    ]
+    .spacing(16)
+    .width(Fill);
+
+    controls::property_panel(content, footer)
+}
+
+fn touchpad_fields(
+    device: &'static crate::devices::gamepad::DeviceDefinition,
+    side: TouchpadSide,
+    profile: &Layer,
+    layer: usize,
+    busy: bool,
+) -> Column<'static, Message> {
+    let region = profile.touchpad().unwrap().region(side);
+    let mut content = Column::new().spacing(14).width(Fill);
+    for (action, label, binding) in [
+        (TouchpadAction::Touch, "轻触", region.touch),
+        (TouchpadAction::Press, "按压", region.press),
+    ] {
+        let mut behavior = column![controls::field(
+            label,
+            controls::segmented(
+                &["不映射", "映射"],
+                move |option| (option == "映射") == binding.is_some(),
+                move |option| {
+                    (!busy).then_some(Message::TouchpadEnabled(side, action, option == "映射"))
+                },
+                controls::SegmentedAppearance::Inset,
+            ),
+        )]
+        .spacing(9)
+        .width(Fill);
+        if let Some(binding) = binding {
+            behavior = behavior.push(
+                binding_fields(
+                    device,
+                    binding,
+                    DualSenseButton::TouchpadClick.into(),
+                    layer,
+                    busy,
+                    false,
+                )
+                .map(move |edit| Message::TouchpadBinding(side, action, edit)),
+            );
+        }
+        content = content.push(behavior);
+    }
+    content
+}
+
+fn output_type(
+    target: Target,
+    default_button: GamepadButton,
+    layer: usize,
+    busy: bool,
+) -> Element<'static, BindingEdit> {
+    controls::segmented(
+        &["手柄", "键盘", "鼠标", "系统", "插件"],
+        move |kind| {
+            matches!(
+                (kind, target),
+                ("手柄", Target::DualSense { .. } | Target::Xbox { .. })
+                    | ("键盘", Target::Keyboard { .. })
+                    | ("鼠标", Target::Mouse { .. })
+                    | ("系统", Target::System { .. })
+                    | ("插件", Target::Plugin { .. })
+            )
+        },
+        move |kind| {
+            if busy {
+                return None;
+            }
+            match kind {
+                "手柄" => Some(BindingEdit::Target(match target {
+                    Target::DualSense { .. } | Target::Xbox { .. } => target,
+                    _ => default_button.into(),
+                })),
+                "键盘" => Some(BindingEdit::Target(match target {
+                    Target::Keyboard { .. } => target,
+                    _ => Target::Keyboard {
+                        keyboard: KeyboardKey::W,
+                    },
+                })),
+                "鼠标" => Some(BindingEdit::Target(match target {
+                    Target::Mouse { .. } => target,
+                    _ => Target::Mouse {
+                        mouse: MouseAction::Left,
+                    },
+                })),
+                "系统" => Some(BindingEdit::Target(match target {
+                    Target::System { .. } => target,
+                    _ => Target::System {
+                        system: system_targets(layer)[0],
+                    },
+                })),
+                "插件" => match target {
+                    Target::Plugin { .. } => Some(BindingEdit::Target(target)),
+                    _ => crate::plugins::registry()
+                        .expect("启动时已校验插件声明")
+                        .button_targets()
+                        .first()
+                        .copied()
+                        .map(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
+                },
+                _ => None,
+            }
+        },
+        controls::SegmentedAppearance::Inset,
+    )
+    .into()
+}
+
+fn binding_fields(
+    device: &'static crate::devices::gamepad::DeviceDefinition,
+    binding: ButtonBinding,
+    default_button: GamepadButton,
+    layer: usize,
+    busy: bool,
+    show_labels: bool,
+) -> Element<'static, BindingEdit> {
+    let system_target = matches!(binding.target, Target::System { .. });
+    let mut behavior = column![body("触发行为").color(theme::TEXT)].spacing(12);
+    if !system_target {
+        behavior = behavior.push(toggle_row(
+            "连发",
+            "按住时重复触发",
+            binding.turbo,
+            BindingEdit::Turbo(!binding.turbo),
+            busy,
+        ));
+    }
+    if binding.turbo && !system_target {
+        behavior = behavior.push(
+            number_fields(
+                &binding,
+                &ButtonBinding::TURBO_PARAMETERS,
+                BindingEdit::Number,
+                busy,
+            )
+            .spacing(12),
+        );
+    }
+    behavior = behavior.push(toggle_row(
+        "切换模式",
+        if system_target {
+            "关闭时按住切层，开启后再次按下解除"
+        } else {
+            "再次按下时释放"
+        },
+        binding.toggle,
+        BindingEdit::Toggle(!binding.toggle),
+        busy,
+    ));
+    if system_target {
+        behavior = behavior.push(toggle_row(
+            "切层后继续输入",
+            "切换成功后，也将当前输入交给目标层的映射",
+            binding.pass_through_shift,
+            BindingEdit::PassThroughShift(!binding.pass_through_shift),
+            busy,
+        ));
+    }
+    let target = match binding.target {
+        Target::DualSense { dualsense } => controls::icon_select(
+            if busy { &[] } else { device.buttons },
+            Some(dualsense.into()),
+            |button: GamepadButton| BindingEdit::Target(button.into()),
+            |button| button_icon(button).into(),
+        ),
+        Target::Xbox { xbox } => controls::icon_select(
+            if busy { &[] } else { device.buttons },
+            Some(xbox.into()),
+            |button: GamepadButton| BindingEdit::Target(button.into()),
+            |button| button_icon(button).into(),
+        ),
+        Target::Keyboard { keyboard } => controls::icon_select(
+            if busy { &[] } else { KeyboardKey::ALL },
+            Some(keyboard),
+            |keyboard| BindingEdit::Target(Target::Keyboard { keyboard }),
+            |keyboard| target_icon(Target::Keyboard { keyboard }),
+        ),
+        Target::Mouse { mouse } => controls::icon_select(
+            if busy { &[] } else { MouseAction::ALL },
+            Some(mouse),
+            |mouse| BindingEdit::Target(Target::Mouse { mouse }),
+            |mouse| target_icon(Target::Mouse { mouse }),
+        ),
+        Target::System { system } => controls::icon_select(
+            if busy { &[] } else { system_targets(layer) },
+            Some(system),
+            |system| BindingEdit::Target(Target::System { system }),
+            |system| target_icon(Target::System { system }),
+        ),
+        Target::Plugin { plugin } => controls::icon_select(
+            if busy {
+                Vec::new()
+            } else {
+                crate::plugins::registry()
+                    .expect("启动时已校验插件声明")
+                    .button_targets()
+                    .to_vec()
+            }
+            .as_slice(),
+            Some(plugin),
+            |plugin| BindingEdit::Target(Target::Plugin { plugin }),
+            |plugin| target_icon(Target::Plugin { plugin }),
+        ),
+    };
+    let output_type = output_type(binding.target, default_button, layer, busy);
+    let (output_type, target) = if show_labels {
+        (
+            controls::field("映射类型", output_type).into(),
+            controls::field("映射为", target).into(),
+        )
+    } else {
+        (output_type, target)
+    };
+    column![
+        column![output_type, target]
+            .spacing(if show_labels { 14 } else { 9 })
+            .width(Fill),
+        controls::divider(),
+        behavior,
+    ]
+    .spacing(14)
+    .width(Fill)
+    .into()
+}
+
+fn system_targets(layer: usize) -> &'static [SystemButton] {
+    static TARGETS: OnceLock<[Vec<SystemButton>; 4]> = OnceLock::new();
+    &TARGETS.get_or_init(|| {
+        std::array::from_fn(|layer| {
+            SystemButton::ALL
+                .iter()
+                .copied()
+                .filter(|system| system.layer() != layer)
+                .collect()
+        })
+    })[layer]
+}
+
+fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static, Message> {
+    let plugins: Vec<_> = std::iter::once(PluginChoice(None))
+        .chain(
+            crate::plugins::registry()
+                .expect("已加载注册表")
+                .sticks()
+                .iter()
+                .map(|&target| PluginChoice(Some(target))),
+        )
+        .collect();
+    let points = config.response_curve();
+    let output = if left { "左摇杆" } else { "右摇杆" };
+    let fixed_output = container(body(output))
+        .width(Fill)
+        .height(40)
+        .padding([10, 12])
+        .style(|_| container::Style {
+            background: Some(theme::BACKGROUND.into()),
+            border: Border {
+                color: theme::CONTROL_OUTLINE,
+                width: 1.0,
+                radius: 6.0.into(),
+            },
+            ..container::Style::default()
+        });
+    column![
+        controls::field(
+            "附加插件",
+            controls::select(
+                &plugins,
+                Some(PluginChoice(config.plugin)),
+                (!busy).then_some(|choice: PluginChoice<crate::plugins::StickTarget>| {
+                    Message::StickPlugin(choice.0)
+                }),
+                [10, 12]
+            )
+        ),
+        controls::field("输出模式", fixed_output),
+        controls::field(
+            "响应曲线",
+            controls::select(
+                &CURVES,
+                Some(config.curve),
+                (!busy).then_some(Message::Curve),
+                [10, 12]
+            ),
+        ),
+        controls::curve_preview(
+            &points,
+            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
+            [
+                format!("内死区 {}", percent(config.inner_deadzone)),
+                format!("外死区 {}", percent(config.outer_deadzone)),
+            ],
+        ),
+        controls::divider(),
+        number_fields(
+            config,
+            &StickConfig::NUMBER_PARAMETERS,
+            Message::StickNumber,
+            busy,
+        ),
+        column![
+            body("摇杆进阶").color(theme::TEXT),
+            toggle_row(
+                "反转 Y 轴",
+                "上下方向互换",
+                config.invert_y,
+                Message::InvertY(!config.invert_y),
+                busy,
+            ),
+            toggle_row(
+                "圆形范围修正",
+                "把方形范围修正为圆形",
+                config.circular,
+                Message::Circular(!config.circular),
+                busy,
+            ),
+        ]
+        .spacing(12),
+    ]
+    .spacing(14)
+    .width(Fill)
+}
+
+fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'static, Message> {
+    let plugins: Vec<_> = std::iter::once(PluginChoice(None))
+        .chain(
+            crate::plugins::registry()
+                .expect("已加载注册表")
+                .triggers()
+                .iter()
+                .map(|&target| PluginChoice(Some(target))),
+        )
+        .collect();
+    let points = config.response_curve(xbox.then_some(XboxButton::TRIGGER_THRESHOLD));
+    let mut content = column![
+        controls::field(
+            "附加插件",
+            controls::select(
+                &plugins,
+                Some(PluginChoice(config.plugin)),
+                (!busy).then_some(|choice: PluginChoice<crate::plugins::TriggerTarget>| {
+                    Message::TriggerPlugin(choice.0)
+                }),
+                [10, 12]
+            )
+        ),
+        controls::field(
+            "输出模式",
+            controls::select(
+                &TRIGGER_OUTPUTS,
+                Some(config.output_mode),
+                (!busy).then_some(Message::TriggerOutput),
+                [10, 12],
+            ),
+        ),
+        controls::field(
+            "响应曲线",
+            controls::select(
+                &CURVES,
+                Some(config.curve),
+                (!busy).then_some(Message::Curve),
+                [10, 12]
+            ),
+        ),
+        controls::curve_preview(
+            points.as_deref().unwrap_or(&[]),
+            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
+            [
+                format!("起始 {}", percent(config.inner_deadzone)),
+                format!("结束 {}", percent(config.outer_deadzone)),
+            ],
+        ),
+    ]
+    .spacing(14)
+    .width(Fill);
+    if points.is_none() {
+        content = content.push(caption("数字输出跟随原始按下位，无法仅由行程确定。"));
+    } else if config.quick_trigger {
+        content = content.push(caption("预览显示从释放到逐步压下时的输出。"));
+    }
+    content.extend([
+        controls::divider().into(),
+        number_fields(
+            config,
+            &TriggerConfig::NUMBER_PARAMETERS,
+            Message::TriggerNumber,
+            busy,
+        )
+        .into(),
+        column![
+            body("扳机进阶").color(theme::TEXT),
+            toggle_row(
+                if xbox {
+                    "使用默认触发行程"
+                } else {
+                    "保留原始按下位"
+                },
+                if xbox {
+                    "原始行程超过 30/255 时按下，关闭后可自定义"
+                } else {
+                    "关闭后可设置触发行程"
+                },
+                config.actuation.is_none(),
+                Message::DefaultActuation(config.actuation.is_some()),
+                busy,
+            ),
+            toggle_row(
+                "快速触发",
+                "回松即释放，再压下即触发",
+                config.quick_trigger,
+                Message::QuickTrigger(!config.quick_trigger),
+                busy,
+            ),
+        ]
+        .spacing(12)
+        .into(),
+    ])
+}
+
+fn toggle_row<Message: Clone + 'static>(
+    label: &'static str,
+    description: &'static str,
+    value: bool,
+    message: Message,
+    busy: bool,
+) -> Element<'static, Message> {
+    row![
+        column![body(label), caption(description)]
+            .spacing(4)
+            .width(Fill),
+        controls::toggle(value, (!busy).then_some(message)),
+    ]
+    .spacing(8)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+fn number_fields<Config: Copy + 'static, Message: Clone + 'static>(
+    config: &Config,
+    parameters: &[NumberParameter<Config>],
+    on_change: impl Fn(NumberParameter<Config>, f32) -> Message + Copy + 'static,
+    busy: bool,
+) -> Column<'static, Message> {
+    let mut fields = column![].spacing(9).width(Fill);
+    for parameter in parameters.iter().copied() {
+        let Some(value) = (parameter.value)(config) else {
+            continue;
+        };
+        let range = (parameter.range)(config);
+        fields = fields.push(
+            column![
+                controls::labeled_row(
+                    parameter.label,
+                    body((parameter.display)(value)).color(theme::BLUE_TEXT),
+                ),
+                controls::slider(
+                    *range.start() as f32..=*range.end() as f32,
+                    value as f32,
+                    parameter.step,
+                    (!busy).then_some(move |value| on_change(parameter, value)),
+                ),
+            ]
+            .spacing(5)
+            .width(Fill),
+        );
+    }
+    fields
+}

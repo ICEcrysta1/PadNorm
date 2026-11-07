@@ -1,0 +1,773 @@
+//! 本地与在线插件管理；复用仓库清单，文件操作由后台任务完成。
+
+mod online;
+
+use crate::{
+    devices::{Command, Status},
+    plugins::{
+        PluginEntry, PluginSource, Registry, manager, repository,
+        runtime::{PluginPhase, Wake},
+    },
+    ui::{controls, theme},
+};
+use controls::operation_icon;
+use iced::widget::{Column, Space, button, column, container, image, row, scrollable, svg};
+use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
+use padnorm_plugin_api::{Diagnostic, DiagnosticLevel};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Filter {
+    All,
+    Enabled,
+    Disabled,
+    Updates,
+}
+impl std::fmt::Display for Filter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::All => "全部",
+            Self::Enabled => "已启用",
+            Self::Disabled => "未启用",
+            Self::Updates => "可更新",
+        })
+    }
+}
+
+#[derive(Clone)]
+pub(in crate::ui) struct Page {
+    registry: Arc<Registry>,
+    commands: mpsc::Sender<Command>,
+    wake: Wake,
+    selected: Option<PathBuf>,
+    filter: Filter,
+    phases: BTreeMap<String, PluginPhase>,
+    diagnostics: Vec<Diagnostic>,
+    busy: bool,
+    error: Option<String>,
+    logos: BTreeMap<PathBuf, image::Handle>,
+    online_filter: Filter,
+    search: String,
+    online_selected: Option<(String, String)>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::ui) enum Message {
+    Select(PathBuf),
+    Filter(Filter),
+    Toggle(String, bool),
+    Install,
+    Uninstall(PathBuf),
+    CheckUpdates,
+    Search(String),
+    OnlineFilter(Filter),
+    SelectOnline(String, String),
+    Download(repository::Plugin),
+    Finished(Result<(), String>),
+    Tick,
+}
+
+impl Page {
+    pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake) -> Self {
+        let registry = crate::plugins::registry().expect("启动时已读取插件目录");
+        let mut page = Self {
+            registry,
+            commands,
+            wake,
+            selected: None,
+            filter: Filter::All,
+            phases: BTreeMap::new(),
+            diagnostics: Vec::new(),
+            busy: false,
+            error: None,
+            logos: BTreeMap::new(),
+            online_filter: Filter::All,
+            search: String::new(),
+            online_selected: None,
+        };
+        page.refresh();
+        page
+    }
+
+    fn refresh(&mut self) {
+        let registry = match crate::plugins::registry() {
+            Ok(registry) => registry,
+            Err(error) => {
+                self.error = Some(error.to_string());
+                return;
+            }
+        };
+        if !Arc::ptr_eq(&self.registry, &registry) || self.logos.is_empty() {
+            self.logos = registry
+                .entries()
+                .iter()
+                .filter_map(|entry| {
+                    registry.logo(entry).map(|icon| {
+                        (
+                            entry.directory.clone(),
+                            image::Handle::from_rgba(icon.width, icon.height, icon.rgba.clone()),
+                        )
+                    })
+                })
+                .collect();
+        }
+        self.registry = registry;
+        if !self
+            .registry
+            .entries()
+            .iter()
+            .any(|entry| self.selected.as_ref() == Some(&entry.directory))
+        {
+            self.selected = self
+                .registry
+                .entries()
+                .first()
+                .map(|entry| entry.directory.clone());
+        }
+    }
+
+    pub(in crate::ui) fn status(&mut self, status: &Status) {
+        self.phases.clone_from(&status.plugin_phases);
+        self.diagnostics.clone_from(&status.plugin_diagnostics);
+    }
+
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
+        iced::time::every(Duration::from_millis(250)).map(|_| Message::Tick)
+    }
+
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            // 主页面将此消息分派到设置页持有的共用仓库状态。
+            Message::CheckUpdates => return Task::none(),
+            Message::Tick => {
+                self.refresh();
+                return Task::none();
+            }
+            Message::Select(path) => {
+                self.selected = Some(path);
+                self.online_selected = None;
+                return Task::none();
+            }
+            Message::SelectOnline(source, guid) => {
+                self.selected = self
+                    .registry
+                    .entries()
+                    .iter()
+                    .find(|entry| {
+                        entry.source == PluginSource::Online
+                            && entry
+                                .manifest
+                                .as_ref()
+                                .is_some_and(|item| item.guid == guid)
+                    })
+                    .map(|entry| entry.directory.clone());
+                self.online_selected = Some((source, guid));
+                return Task::none();
+            }
+            Message::Search(value) => {
+                self.search = value;
+                return Task::none();
+            }
+            Message::OnlineFilter(filter) => {
+                self.online_filter = filter;
+                return Task::none();
+            }
+            Message::Filter(filter) => {
+                self.filter = filter;
+                return Task::none();
+            }
+            Message::Finished(result) => {
+                self.busy = false;
+                self.error = result.err();
+                self.refresh();
+                return Task::none();
+            }
+            _ if self.busy => return Task::none(),
+            _ => {}
+        }
+        self.busy = true;
+        self.error = None;
+        let wake = self.wake.clone();
+        let commands = self.commands.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || match message {
+                    Message::Toggle(id, enabled) => {
+                        manager::set_enabled(&id, enabled, &commands, &wake)
+                    }
+                    Message::Install => match manager::choose_manifest()? {
+                        Some(path) => manager::install(&path, &wake),
+                        None => Ok(()),
+                    },
+                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
+                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    _ => unreachable!("仅文件和启停操作进入后台"),
+                })
+                .await
+                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())
+            },
+            Message::Finished,
+        )
+    }
+
+    fn enabled(&self, entry: &PluginEntry) -> bool {
+        entry.is_registered()
+            && entry
+                .manifest
+                .as_ref()
+                .is_some_and(|item| self.registry.enabled(&item.guid))
+    }
+
+    fn logo(&self, entry: &PluginEntry, size: u32) -> Element<'static, Message> {
+        let color = if self.enabled(entry) || self.selected.as_ref() == Some(&entry.directory) {
+            theme::CURVE
+        } else {
+            theme::TEXT
+        };
+        let icon: Element<'static, Message> = if let Some(handle) = self.logos.get(&entry.directory)
+        {
+            image(handle.clone())
+                .width(size)
+                .height(size)
+                .content_fit(iced::ContentFit::Contain)
+                .into()
+        } else {
+            svg(svg::Handle::from_memory(include_bytes!(
+                "../../assets/plugin.svg"
+            )))
+            .width(size)
+            .height(size)
+            .style(move |_, _| svg::Style { color: Some(color) })
+            .into()
+        };
+        icon
+    }
+
+    pub(in crate::ui) fn view<'a>(
+        &'a self,
+        catalog: &'a repository::Catalog,
+        refreshing: bool,
+    ) -> Element<'a, Message> {
+        let title = column![
+            controls::caption("工作空间   /   插件"),
+            controls::label("插件")
+                .font(Font {
+                    weight: font::Weight::Semibold,
+                    ..theme::FONT
+                })
+                .size(24)
+                .line_height(Pixels(35.0))
+                .color(theme::TEXT_BRIGHT),
+            controls::caption("安装并管理输入增强插件")
+        ]
+        .spacing(5);
+        let header = row![
+            title.width(Fill),
+            controls::button(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/refresh-cw.svg"),
+                        14,
+                        theme::TEXT_PRIMARY
+                    ),
+                    controls::label("检查更新")
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Standard,
+            )
+            .height(38)
+            .on_press_maybe((!refreshing).then_some(Message::CheckUpdates)),
+            controls::button(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/plus.svg"),
+                        14,
+                        iced::Color::WHITE
+                    ),
+                    controls::label("从文件安装").color(iced::Color::WHITE)
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Success
+            )
+            .height(38)
+            .on_press_maybe((!self.busy).then_some(Message::Install))
+        ]
+        .spacing(8)
+        .align_y(iced::Center);
+        let count = self
+            .registry
+            .entries()
+            .iter()
+            .filter(|entry| entry.source == PluginSource::Offline && self.enabled(entry))
+            .count();
+        let status = container(
+            row![
+                svg(svg::Handle::from_memory(include_bytes!(
+                    "../../assets/plugin.svg"
+                )))
+                .width(14)
+                .height(14)
+                .style(|_, _| svg::Style {
+                    color: Some(theme::CURVE)
+                }),
+                controls::label("本地插件库")
+                    .color(theme::TEXT_BRIGHT)
+                    .width(Fill),
+                controls::caption(if self.busy {
+                    "正在处理…".to_owned()
+                } else {
+                    format!("•  {count} 个已启用")
+                })
+                .color(theme::SUCCESS_OUTLINE)
+            ]
+            .spacing(9)
+            .align_y(iced::Center),
+        )
+        .padding(12)
+        .style(|_| container::Style {
+            background: Some(theme::CONTROL.into()),
+            border: Border {
+                radius: 6.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+        let filters = row![
+            controls::segmented(
+                &[Filter::All, Filter::Enabled, Filter::Disabled],
+                |filter| filter == self.filter,
+                |filter| Some(Message::Filter(filter)),
+                controls::SegmentedAppearance::Tabs
+            )
+            .width(237),
+            Space::new().width(Fill),
+            row![
+                operation_icon(
+                    include_bytes!("../../assets/arrow-down-wide-narrow.svg"),
+                    13,
+                    theme::TEXT
+                ),
+                controls::caption(format!(
+                    "共 {} 个插件 · 按最近使用排序",
+                    self.registry
+                        .entries()
+                        .iter()
+                        .filter(|entry| entry.source == PluginSource::Offline)
+                        .count()
+                ))
+            ]
+            .spacing(6)
+            .align_y(iced::Center)
+        ]
+        .spacing(12)
+        .align_y(iced::Center);
+        let mut entries: Vec<_> = self
+            .registry
+            .entries()
+            .iter()
+            .filter(|entry| entry.source == PluginSource::Offline)
+            .collect();
+        entries.sort_by(|a, b| {
+            let used = |entry: &PluginEntry| {
+                entry
+                    .manifest
+                    .as_ref()
+                    .map_or(0, |item| self.registry.last_used(&item.guid))
+            };
+            used(b)
+                .cmp(&used(a))
+                .then_with(|| a.directory.cmp(&b.directory))
+        });
+        let mut list = Column::new().spacing(20).width(Fill);
+        for enabled in [true, false] {
+            if matches!(
+                (self.filter, enabled),
+                (Filter::Enabled, false) | (Filter::Disabled, true)
+            ) {
+                continue;
+            }
+            let group: Vec<_> = entries
+                .iter()
+                .copied()
+                .filter(|entry| self.enabled(entry) == enabled)
+                .collect();
+            if group.is_empty() {
+                continue;
+            }
+            let mut rows = column![
+                container(controls::caption(format!(
+                    "{} · {}",
+                    if enabled { "已启用" } else { "未启用" },
+                    group.len()
+                )))
+                .padding(iced::Padding {
+                    top: 0.0,
+                    right: 12.0,
+                    bottom: 12.0,
+                    left: 12.0
+                })
+            ];
+            let mut items = Column::new().width(Fill);
+            for entry in group {
+                items = items.push(controls::divider()).push(self.entry(entry));
+            }
+            rows = rows.push(items.push(controls::divider()));
+            list = list.push(rows);
+        }
+        if entries.is_empty() {
+            list = list.push(controls::caption(
+                "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml。",
+            ));
+        } else if self.filter == Filter::Enabled && count == 0 {
+            list = list.push(controls::caption("暂无已启用的插件。"));
+        } else if self.filter == Filter::Disabled && count == entries.len() {
+            list = list.push(controls::caption("暂无未启用的插件。"));
+        }
+        let mut content = column![header, status, filters].spacing(16);
+        if let Some(error) = &self.error {
+            content = content.push(controls::caption(error).color(theme::DANGER));
+        }
+        controls::panel(
+            content
+                .push(
+                    scrollable(column![list, self.online_view(catalog, refreshing)].spacing(16))
+                        .height(Fill)
+                        .direction(scrollable::Direction::Vertical(
+                            scrollable::Scrollbar::default().width(4).scroller_width(4),
+                        )),
+                )
+                .padding(20),
+            theme::BACKGROUND,
+        )
+        .into()
+    }
+
+    fn entry<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
+        let selected =
+            self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
+        let manifest = entry.manifest.as_ref();
+        let mut description = column![
+            controls::label(entry.name().into_owned())
+                .font(Font {
+                    weight: font::Weight::Medium,
+                    ..theme::FONT
+                })
+                .color(if self.enabled(entry) {
+                    theme::TEXT_PRIMARY
+                } else {
+                    theme::TEXT
+                })
+        ]
+        .spacing(3)
+        .width(Fill);
+        if let Some(item) = manifest.filter(|item| !item.description.is_empty()) {
+            description = description.push(controls::caption(&item.description));
+        }
+        if !entry.is_registered() {
+            description =
+                description.push(controls::caption("加载失败，查看详情").color(theme::DANGER));
+        } else if manifest
+            .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed(_))))
+        {
+            description =
+                description.push(controls::caption("运行失败，查看详情").color(theme::DANGER));
+        }
+        let select = button(
+            row![
+                container(self.logo(entry, 18))
+                    .center(40)
+                    .style(|_| container::Style {
+                        background: Some(theme::CONTROL_HOVER.into()),
+                        border: Border {
+                            radius: 6.0.into(),
+                            ..Border::default()
+                        },
+                        ..container::Style::default()
+                    }),
+                description
+            ]
+            .spacing(12)
+            .align_y(iced::Center),
+        )
+        .padding(0)
+        .width(Fill)
+        .on_press(Message::Select(entry.directory.clone()))
+        .style(|_, _| button::Style {
+            text_color: theme::TEXT_PRIMARY,
+            ..button::Style::default()
+        });
+        let version = manifest
+            .filter(|item| !item.version.is_empty())
+            .map(|item| format!("v{}", item.version))
+            .unwrap_or_default();
+        let toggle = controls::toggle(
+            self.enabled(entry),
+            (!self.busy && entry.is_registered()).then(|| {
+                Message::Toggle(
+                    manifest.expect("有效声明").guid.clone(),
+                    !self.enabled(entry),
+                )
+            }),
+        );
+        container(
+            row![
+                select,
+                controls::caption(version).color(theme::TEXT_TERTIARY),
+                toggle
+            ]
+            .spacing(14)
+            .align_y(iced::Center),
+        )
+        .padding(12)
+        .style(move |_| container::Style {
+            background: selected.then_some(theme::NAVIGATION_BACKGROUND.into()),
+            ..container::Style::default()
+        })
+        .into()
+    }
+
+    pub(in crate::ui) fn properties<'a>(
+        &'a self,
+        catalog: &'a repository::Catalog,
+    ) -> Element<'a, Message> {
+        let online = self.online_selected.as_ref().and_then(|(source, guid)| {
+            catalog
+                .indexes
+                .iter()
+                .find(|index| index.source.enabled && &index.source.url == source)
+                .and_then(|index| {
+                    index
+                        .plugins
+                        .iter()
+                        .find(|plugin| &plugin.guid == guid)
+                        .map(|plugin| (&index.source, plugin))
+                })
+        });
+        if let Some((source, plugin)) = online
+            && self.installed(&plugin.guid).is_none()
+        {
+            return self.online_properties(source, plugin);
+        }
+        let heading = row![
+            controls::label("插件详情")
+                .color(theme::TEXT_BRIGHT)
+                .width(Fill),
+            operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::TEXT),
+        ]
+        .spacing(8)
+        .align_y(iced::Center);
+        let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
+            self.installed(guid)
+        } else {
+            self.registry
+                .entries()
+                .iter()
+                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
+        }) else {
+            return controls::property_panel(
+                column![heading, controls::caption("选择一个插件查看详情。")].spacing(14),
+                Space::new(),
+            );
+        };
+        let manifest = entry.manifest.as_ref();
+        let summary = controls::selection_summary(
+            self.logo(entry, 20),
+            entry.name().into_owned(),
+            format!(
+                "GUID · {}",
+                manifest.map_or("无法读取", |item| item.guid.as_str())
+            ),
+            6.0,
+        );
+        let source = entry
+            .directory
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let integration = column![
+            controls::label("集成方式").color(theme::TEXT),
+            detail_row(
+                "来源",
+                format!("plugins/{}/{source}/", entry.source.folder())
+            ),
+            detail_row("构建", "LuaJIT · main.lua".to_owned()),
+            detail_row("声明", "manifest.yaml".to_owned()),
+        ]
+        .spacing(10)
+        .width(Fill);
+        let mut capabilities = column![controls::label("能力声明").color(theme::TEXT)]
+            .spacing(10)
+            .width(Fill);
+        if let Some(manifest) = manifest {
+            for (name, items) in [
+                ("按钮", &manifest.buttons),
+                ("摇杆", &manifest.sticks),
+                ("扳机", &manifest.triggers),
+            ] {
+                for item in items {
+                    capabilities =
+                        capabilities.push(detail_row(name, format!("{} · {}", item.name, item.id)));
+                }
+            }
+            if manifest.buttons.is_empty()
+                && manifest.sticks.is_empty()
+                && manifest.triggers.is_empty()
+            {
+                capabilities = capabilities.push(controls::caption("未注册额外控件"));
+            }
+        } else {
+            capabilities = capabilities.push(controls::caption("无法读取能力声明"));
+        }
+        let mut state = column![controls::label("接入状态").color(theme::TEXT)]
+            .spacing(10)
+            .width(Fill);
+        if entry.is_registered() {
+            for text in ["按钮映射中可选择", "配置按 GUID 和控件 ID 读写"] {
+                state = state.push(
+                    row![
+                        operation_icon(
+                            include_bytes!("../../assets/circle-check.svg"),
+                            13,
+                            theme::SUCCESS_OUTLINE
+                        ),
+                        controls::caption(text)
+                    ]
+                    .spacing(7)
+                    .align_y(iced::Center),
+                );
+            }
+            let status = if !self.enabled(entry) {
+                Some(("已停用", theme::TEXT))
+            } else {
+                match self.phases.get(&manifest.expect("有效声明").guid) {
+                    Some(PluginPhase::Running) => Some(("正在运行", theme::SUCCESS_OUTLINE)),
+                    Some(PluginPhase::Starting) => Some(("正在启动…", theme::TEXT)),
+                    // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
+                    Some(PluginPhase::Failed(_)) => None,
+                    None => Some(("已启用，等待手柄接管", theme::TEXT)),
+                }
+            };
+            if let Some((text, color)) = status {
+                state = state.push(controls::caption(text).color(color));
+            }
+        }
+        let id = manifest.map(|item| item.guid.as_str());
+        let mut diagnostics: Vec<_> = entry.diagnostics.iter().collect();
+        for diagnostic in &self.diagnostics {
+            if diagnostic.plugin.as_deref() == id
+                && id.is_some()
+                && entry.is_registered()
+                && !diagnostics.contains(&diagnostic)
+            {
+                diagnostics.push(diagnostic);
+            }
+        }
+        for diagnostic in diagnostics {
+            let message: Element<'_, Message> = match diagnostic.level {
+                DiagnosticLevel::Warning => controls::caption(&diagnostic.message)
+                    .color(theme::WARNING)
+                    .into(),
+                DiagnosticLevel::Error => row![
+                    operation_icon(
+                        include_bytes!("../../assets/circle-x.svg"),
+                        13,
+                        iced::color!(0xff5a3d)
+                    ),
+                    controls::caption(&diagnostic.message)
+                        .color(iced::color!(0xff8670))
+                        .width(Fill),
+                ]
+                .spacing(7)
+                .align_y(iced::Center)
+                .into(),
+            };
+            state = state.push(message);
+        }
+        let content = column![
+            heading,
+            summary,
+            controls::divider(),
+            integration,
+            controls::divider(),
+            capabilities,
+            controls::divider(),
+            state
+        ]
+        .spacing(14)
+        .width(Fill);
+        let uninstall = controls::button(
+            container(
+                row![
+                    operation_icon(include_bytes!("../../assets/trash.svg"), 14, theme::WARNING),
+                    controls::label("卸载插件").color(theme::WARNING),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+            )
+            .center_x(Fill),
+            controls::ButtonTone::Standard,
+        )
+        .width(Fill)
+        .height(40)
+        .padding([10, 0])
+        .on_press_maybe((!self.busy).then(|| Message::Uninstall(entry.directory.clone())))
+        .style(|_, status| button::Style {
+            background: Some(
+                if status == button::Status::Hovered {
+                    theme::CONTROL_HOVER
+                } else {
+                    theme::CONTROL
+                }
+                .into(),
+            ),
+            text_color: theme::WARNING,
+            border: Border {
+                radius: 6.0.into(),
+                width: 1.0,
+                color: theme::WARNING,
+            },
+            ..button::Style::default()
+        });
+        let mut footer = column![
+            controls::caption("卸载后，引用该插件的按钮映射需要重新指定目标。").width(Fill),
+            uninstall
+        ]
+        .spacing(16)
+        .width(Fill);
+        if let Some((_, plugin)) = online
+            && self.has_update(plugin)
+        {
+            footer = footer.push(
+                controls::button(
+                    container(controls::label(format!("更新至 v{}", plugin.version)))
+                        .center_x(Fill),
+                    controls::ButtonTone::Success,
+                )
+                .width(Fill)
+                .height(40)
+                .on_press_maybe((!self.busy).then(|| Message::Download(plugin.clone()))),
+            );
+        }
+        controls::property_panel(content, footer)
+    }
+}
+
+fn detail_row<'a>(name: &'a str, value: String) -> Element<'a, Message> {
+    row![
+        controls::caption(name),
+        controls::caption(value)
+            .color(theme::TEXT_PRIMARY)
+            .width(Fill)
+            .align_x(iced::alignment::Horizontal::Right)
+    ]
+    .spacing(8)
+    .into()
+}

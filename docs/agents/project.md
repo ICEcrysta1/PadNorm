@@ -1,0 +1,162 @@
+# 工程与资源
+
+路径相对仓库根目录。返回[项目目录](./index.md)。
+
+本文件记录 `PadNorm` 的根目录结构、运行依赖和本地资源边界。
+
+## 目录与职责
+
+```text
+Vision_output/
+├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
+├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
+├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
+├── Cargo.toml                          主程序与接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
+├── Cargo.lock                          Rust 依赖版本锁定
+├── build.rs                            raw后端和MSVC运行库、LuaJIT统一CRT与Windows UTF-8进程清单；不读取插件文件
+├── crates/
+│   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
+│       ├── Cargo.toml                  接口包版本与Serde依赖
+│       └── src/lib.rs                  抽象控件、固定GUID、展示元信息及相对文件列表和图标声明、带插件GUID的诊断、输入输出帧与Processor契约
+├── config/
+│   ├── app.yaml                        编译时嵌入的应用显示版本，修改后重新编译生效
+│   └── settings.yaml                   编译时嵌入的调试预览、在线仓库、窗口布局与设备目录模板，运行配置位于EXE同级config/
+├── src/                                正式程序、界面、设备、映射与设置
+│   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
+│   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明Windows ui
+│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及PNG和控件引用、输入适配及管道消息
+│   ├── plugins/
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好、offline本地安装与online下载、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│   │   ├── repository.rs               固定官方源与第三方源配置、YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID重用与独立启停、分级诊断、有界通信及Job回收
+│   │   └── worker.rs                   隐藏工作进程、LocalSet会话与异步重算
+│   ├── app.rs                          内嵌显示版本、隐藏任务分派、声明校验、配置、窗口及设备线程、退出唤醒与回收
+│   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
+│   │   ├── mod.rs                      Iced三栏布局与设置页合并主区、保留侧栏宽度、关闭保存、设备唤醒及插件运行状态传递
+│   │   ├── left_sidebar.rs             实例选择、接管命令及唤醒、状态订阅及汇总目录声明与会话运行诊断、映射和插件导航及底部固定设置入口
+│   │   ├── main_page.rs                映射、全局插件与设置页面切换，分发任务和仓库刷新及属性栏，持续显示当前型号配置列表
+│   │   ├── right_sidebar.rs            当前页面属性栏的公共面板外壳
+│   │   ├── pages/
+│   │   │   ├── mod.rs                  功能页面入口
+│   │   │   ├── plugin/
+│   │   │   │   ├── mod.rs              仅offline插件分组及最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派
+│   │   │   │   └── online.rs           在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
+│   │   │   ├── setting/
+│   │   │   │   └── mod.rs              在线仓库列表与草稿增删启停、保存应用和撤销重载及恢复默认、后台清单刷新和旧结果归属
+│   │   │   └── button_mapping/
+│   │   │       ├── mod.rs              从快照初始化映射草稿、左侧配置列表与新建切换删除、当前配置只读展示、保存与外部修改提示
+│   │   │       ├── workspace.rs        按型号异步首载与重试、保留各型号草稿及任务结果归属、分发当前型号配置导航
+│   │   │       ├── diagram.rs          内嵌型号布局、40px映射按钮的矮画布留白收缩、嵌套SVG轮廓命中、自适应避障与GPU引线缓存
+│   │   │       ├── properties.rs       型号属性、五类按钮目标、Shift切层后继续输入开关、摇杆和扳机附加插件选择、只读及滚动布局
+│   │   │       └── selection.rs        协议输入项及插件按钮名称、说明、DS/Xbox SVG及插件PNG句柄缓存与图标回退
+│   │   ├── assets/                     品牌、导航与通用插件类型图标
+│   │   │   ├── plus.svg                从Pen导出的安装图标
+│   │   │   ├── check.svg               从Pen导出的保存确认图标
+│   │   │   ├── rotate-ccw.svg          从Pen导出的撤销重载图标
+│   │   │   ├── layers.svg              从Pen导出的全局配置图标
+│   │   │   ├── shield-check.svg        从Pen导出的官方来源标记图标
+│   │   │   ├── shield-alert.svg        从Pen导出的第三方仓库提示图标
+│   │   │   ├── download.svg            在线插件下载图标，与Pen使用同一Lucide轮廓
+│   │   │   ├── refresh-cw.svg          从Pen导出的仓库检查更新图标
+│   │   │   ├── circle-x.svg            从Pen导出的插件单条错误诊断图标
+│   │   │   ├── circle-check.svg        从Pen导出的插件接入状态图标
+│   │   │   ├── info.svg                从Pen导出的详情提示图标
+│   │   │   ├── trash.svg               配置删除、插件卸载与仓库移除共用的垃圾桶图标
+│   │   │   ├── arrow-down-wide-narrow.svg  从Pen导出的最近使用排序图标
+│   │   │   └── plugin.svg              插件映射目标图标，使用抗锯齿矢量轮廓
+│   │   ├── controls/                   按交互模式复用的公共控件模板，不持有业务状态
+│   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
+│   │   │   ├── button.rs               色调按钮、等比SVG/PNG及可着色操作图标、带选中和待应用及禁用状态的映射按钮
+│   │   │   ├── segmented.rs            任意数量选项、黑底紧凑筛选页签，单选或多选由调用方决定
+│   │   │   ├── select.rs               可编辑及只读文本下拉、带SVG/PNG图标的映射目标菜单及父滚动隔离
+│   │   │   ├── slider.rs               可编辑及只读数值滑块，范围与步长由调用方设置
+│   │   │   ├── curve_preview.rs        归一化响应曲线、死区色带与边界图例，采样和参数语义由页面提供
+│   │   │   ├── toggle.rs               30×18受控开关，复用原生按钮事件
+│   │   │   ├── input.rs                原生文本输入及可复用基准样式、色块与取色入口组合，不解析业务值
+│   │   │   ├── layout.rs               统一文字与字段、选中项卡片、右栏滚动区及固定页脚、分隔线与未保存提示
+│   │   │   ├── leader.rs               矩形与圆形避障、优先最大倒角并允许必要纵向绕行的0/45/90度引线路由
+│   │   │   └── svg_geometry.rs         SVG有效范围、底图与2px高亮共用坐标合成纹理、分区显式裁剪、显示前上传及尺寸选区缓存、真实形状命中缓存
+│   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
+│   │   │   ├── mod.rs                  顶栏视图、显示与激活、拖动、双击与系统按钮占位尺寸
+│   │   │   └── native.rs               原生边框、DWM按钮区域及底图擦除、客户区尺寸与窗口消息处理
+│   │   └── theme.rs                    窗口与公共控件统一配色、字体和基础排版尺寸
+│   ├── devices/                        设备模块，详见devices.md
+│   │   ├── mod.rs                      设备运行与状态导出，导出各设备分类
+│   │   ├── runtime.rs                  实例启停、发现及配置错误、插件运行诊断去重及警告历史容量限制、报告推进及异步贡献重新合并和回收
+│   │   ├── assets/                     按设备系列分类的界面图标，详见devices.md
+│   │   ├── gamepad/
+│   │   │   ├── mod.rs                  型号注册表、协议后端参数与报告枚举、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
+│   │   │   ├── hiding.rs               DS与Xbox共用实例组HidHide租约、重枚举后子设备刷新、USB端口重连或实体短暂暂停及恢复监护
+│   │   │   ├── sony/
+│   │   │   │   ├── dualsense/          共用USB报告、标准19键、轴与触摸、实体接管及raw转发
+│   │   │   │   ├── dualsense_5/        标准DualSense的型号身份、能力、布局及共用字段导出
+│   │   │   │   └── dualsense_edge/     Edge型号定义、共用接口导出及四个特有按键
+│   │   │   └── xbox/
+│   │   │       ├── mod.rs              Xbox厂商入口与公共类型导出
+│   │   │       ├── xbox/               共用16位状态、实体XUSB及输入暂停时Guide读取、实体暂停期间先创建虚拟输出及绑定反馈
+│   │   │       ├── xbox_360/           360型号身份、17项按键能力与Xbox素材、内嵌布局
+│   │   │       ├── xbox_one/.gitkeep   空目录占位，未实现或注册
+│   │   │       └── xbox_series/.gitkeep  空目录占位，未实现或注册
+│   │   └── keyboard_mouse/
+│   │       └── mod.rs                  集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
+│   ├── mapping/                        DS与Xbox分层映射、系统Shift切层及同型号手柄和键鼠目标
+│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、报告消费结果缓存及贡献重新合并
+│   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及替换坐标独立量化，保留最终协议精度
+│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问
+│   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
+│   │   ├── config.rs                   编辑快照、保存冲突校验、配置新建切换与删除、热加载与错误恢复通知及跨协议切层集成测试
+│   │   ├── dualsense/
+│   │   │   ├── mod.rs                  DS映射入口，统一导出按键、配置、Mapper与触摸板类型
+│   │   │   ├── mapper.rs               DS Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及摇杆贡献
+│   │   │   ├── mapper_tests.rs         DS映射行为、原始报告保真、触摸板及跨设备输出回归
+│   │   │   ├── profile.rs              DS源配置、必需触摸板分区与型号能力校验
+│   │   │   ├── buttons.rs              DS源状态、DS与Edge抽象输入适配、本型号目标合并及hat/扳机编码
+│   │   │   └── touchpad.rs             DS左右分区轻触与按压配置、互斥输入识别及按压定位状态
+│   │   ├── xbox/
+│   │   │   ├── mod.rs                  Xbox映射入口，统一导出按键、配置与Mapper
+│   │   │   ├── buttons.rs              Xbox 17项按键身份、协议位掩码、原始状态与抽象输入适配
+│   │   │   ├── profile.rs              无触摸板的Xbox配置、默认值及型号能力校验
+│   │   │   ├── mapper.rs               Xbox Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及16位摇杆贡献
+│   │   │   └── mapper_tests.rs         Xbox完整精度、独立扳机与热加载输入基线回归
+│   │   ├── keyboard/
+│   │   │   └── mod.rs                  完整键盘目标集合、显示名称与多源合并后的期望位集
+│   │   └── mouse/
+│   │       └── mod.rs                  五个鼠标按钮与四向滚轮目标、显示名称及多源OR合并后的期望状态
+│   └── settings.rs                     EXE同级config定位、型号索引补齐与分区最小宽度修正、布局及第三方仓库合并保存和原子替换
+├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
+│   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
+│   └── passthrough_example/            独立Lua直通示例：manifest.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
+├── scripts/                            本地工具脚本
+│   └── build_viiper_raw.ps1            按脚本、补丁及DLL哈希复用原生缓存，固定源码和工具链构建runtime资源
+├── examples/
+│   └── edge_passthrough.rs             独立Edge诊断示例，默认EXE同级DLL并保留路径参数、限时采集与报告统计
+├── docs/
+│   └── agents/                         面向智能体的分类文档
+│       ├── index.md                    分类索引
+│       ├── project.md                  根目录、依赖与本地资源边界
+│       ├── devices.md                  DS与Xbox设备、报告推进与公共输出、独立素材及共用隔离生命周期
+│       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
+├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
+├── third_party/                        第三方分发依赖及其原始许可证
+│   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
+│   │   ├── libVIIPER.dll               Windows x64 动态库
+│   │   ├── libVIIPER.h                 原始 C 接口头文件
+│   │   ├── libVIIPER.def               DLL 导出符号定义
+│   │   └── LICENSE.txt                 分发包附带的许可证声明
+│   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
+│   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
+│   │   └── LICENSE.txt                 项目许可证
+│   └── usbip-win2/                     USBip 0.9.8.1 驱动安装包与许可证
+│       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
+│       └── LICENSE.txt                 项目许可证
+├── .venv/                              本地 Python 虚拟环境，不入库
+├── target/                             Cargo产物、viiper_raw/runtime资源及EXE同级运行库清单，不入库
+│   └── <profile>/                     debug或release构建产物；构建不复制插件
+│       └── plugins/                   仅由安装操作创建，不读取或迁移旧平铺插件目录
+│           ├── offline/               本地安装插件，专属本地管理列表
+│           └── online/                在线下载插件，专属在线管理列表
+└── .tmp/                               本地临时文件，不入库
+```
+
+只允许修改目录树

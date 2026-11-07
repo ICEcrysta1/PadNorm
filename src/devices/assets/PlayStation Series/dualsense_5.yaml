@@ -1,0 +1,118 @@
+# 编译时嵌入。anchor / hit_size 使用原 SVG 坐标；position 为外围按钮的布局坐标。
+# shape_ids 指向 SVG 中的真实轮廓；空列表表示只高亮外围配置按钮。
+# half 将轮廓按实际中线分区，连接点与范围由 SVG 自动计算。
+canvas:
+  width: 720
+  height: 446
+  image_top: 22
+  image_side_space: 244
+  button_size: [40, 40]
+controls:
+  - control: l2
+    anchor: [383.064, 106.650]
+    hit_size: [80.669, 82.901]
+    shape_ids: [_扳机_左]
+    position: {side: left, x: 16, y: 10}
+  - control: l1
+    anchor: [381.141, 172.060]
+    hit_size: [97.304, 35.409]
+    shape_ids: [_肩键_左]
+    position: {side: left, x: 16, y: 59.25}
+  - control: create
+    anchor: [437.38, 214.178]
+    hit_size: [16, 30]
+    shape_ids: [create_outline]
+    position: {side: left, x: 16, y: 108.5}
+  - control: dpad_up
+    anchor: [383, 251]
+    hit_size: [36, 40]
+    shape_ids: [_十字_按钮-3]
+    position: {side: left, x: 16, y: 157.75}
+  - control: dpad_left
+    anchor: [344, 290.083]
+    hit_size: [40, 36]
+    shape_ids: [_十字_按钮-2]
+    position: {side: left, x: 16, y: 207}
+  - control: dpad_down
+    anchor: [383, 329]
+    hit_size: [36, 40]
+    shape_ids: [_十字_按钮]
+    position: {side: left, x: 16, y: 256.25}
+  - control: dpad_right
+    anchor: [422, 290.083]
+    hit_size: [40, 36]
+    shape_ids: [_十字_按钮-4]
+    position: {side: left, x: 16, y: 305.5}
+  - control: left_stick
+    anchor: [488, 386.277]
+    hit_size: [101, 101]
+    shape_ids: [_摇杆_本体-2]
+    position: {side: left, x: 16, y: 354.75}
+  - control: left_stick_press
+    anchor: [488, 386.277]
+    hit_size: [101, 101]
+    shape_ids: [_摇杆_底座-2]
+    position: {side: left, x: 16, y: 404}
+  - control: r2
+    anchor: [816.936, 106.650]
+    hit_size: [80.669, 82.901]
+    shape_ids: [_扳机_右]
+    position: {side: right, x: 16, y: 10}
+  - control: r1
+    anchor: [818.859, 172.060]
+    hit_size: [97.304, 35.409]
+    shape_ids: [_肩键_右]
+    position: {side: right, x: 16, y: 59.25}
+  - control: options
+    anchor: [762.618, 214.178]
+    hit_size: [16, 30]
+    shape_ids: [options_outline]
+    position: {side: right, x: 16, y: 108.5}
+  - control: triangle
+    anchor: [817.349, 239.537]
+    hit_size: [44, 44]
+    shape_ids: [_索尼4色_按钮-3]
+    position: {side: right, x: 16, y: 157.75}
+  - control: circle
+    anchor: [868.348, 290.537]
+    hit_size: [44, 44]
+    shape_ids: [_索尼4色_按钮-4]
+    position: {side: right, x: 16, y: 207}
+  - control: cross
+    anchor: [817.349, 341.537]
+    hit_size: [44, 44]
+    shape_ids: [_索尼4色_按钮]
+    position: {side: right, x: 16, y: 256.25}
+  - control: square
+    anchor: [766.349, 290.537]
+    hit_size: [44, 44]
+    shape_ids: [_索尼4色_按钮-2]
+    position: {side: right, x: 16, y: 305.5}
+  - control: right_stick
+    anchor: [712, 386.277]
+    hit_size: [101, 101]
+    shape_ids: [_摇杆_本体]
+    position: {side: right, x: 16, y: 354.75}
+  - control: right_stick_press
+    anchor: [712, 386.277]
+    hit_size: [101, 101]
+    shape_ids: [_摇杆_底座]
+    position: {side: right, x: 16, y: 404}
+  - control: touchpad_left
+    shape_ids: [touchpad_region]
+    half: left
+    position: {side: top, x: -46, y: 0}
+  - control: touchpad_right
+    shape_ids: [touchpad_region]
+    half: right
+    position: {side: top, x: 6, y: 0}
+  - control: ps
+    anchor: [600, 382]
+    hit_size: [45, 35]
+    shape_ids: [ps标志]
+    position: {side: bottom, x: -46, y: 404}
+  - control: microphone
+    anchor: [600, 423.466]
+    hit_size: [34.147, 7]
+    shape_ids: [_麦克风_按钮]
+    position: {side: bottom, x: 6, y: 404}

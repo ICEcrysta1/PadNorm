@@ -1,0 +1,551 @@
+//! 从 YAML 加载窗口、设备与映射预览的运行设置。
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+/// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// 启动时启用未连接设备的映射预览。
+    pub debug: bool,
+    /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
+    #[serde(default)]
+    pub window: WindowLayout,
+    /// 官方源固定提供；这里只保存用户添加的第三方仓库。
+    #[serde(default)]
+    pub repositories: crate::plugins::repository::Sources,
+    /// 按设备目录名登记配置文件；配置数量由列表长度确定。
+    pub devices: BTreeMap<String, DeviceProfiles>,
+}
+
+/// 分区宽度与客户区高度使用逻辑像素，加载时修正过小的分区宽度。
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WindowLayout {
+    pub left_width: f32,
+    pub main_width: f32,
+    pub right_width: f32,
+    pub height: f32,
+}
+
+impl WindowLayout {
+    pub(crate) const MIN_SIDEBAR_WIDTH: f32 = 280.0;
+    pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
+
+    pub(crate) fn clamp_widths(&mut self) -> bool {
+        let mut changed = false;
+        for (width, minimum) in [
+            (&mut self.left_width, Self::MIN_SIDEBAR_WIDTH),
+            (&mut self.main_width, Self::MIN_MAIN_WIDTH),
+            (&mut self.right_width, Self::MIN_SIDEBAR_WIDTH),
+        ] {
+            if width.is_finite() && *width < minimum {
+                *width = minimum;
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+impl Default for WindowLayout {
+    fn default() -> Self {
+        Self {
+            left_width: 280.0,
+            main_width: 930.0,
+            right_width: 280.0,
+            height: 720.0,
+        }
+    }
+}
+
+/// 文件名相对于对应设备目录，激活项必须属于配置列表。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DeviceProfiles {
+    pub profiles: Vec<String>,
+    pub active: String,
+}
+
+impl Default for DeviceProfiles {
+    fn default() -> Self {
+        Self {
+            profiles: vec!["default.yaml".into()],
+            active: "default.yaml".into(),
+        }
+    }
+}
+
+impl Settings {
+    /// 从 EXE 同级 config 加载，补齐设备索引并修正过小的分区宽度。
+    pub fn load() -> Result<Self, Box<dyn Error>> {
+        Ok(Self::load_at(&directory()?.join("settings.yaml"))?)
+    }
+
+    pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
+        create_if_missing(path, include_str!("../config/settings.yaml"))?;
+        let content = fs::read_to_string(path)?;
+        let mut settings = Self::parse(&content).map_err(|error| {
+            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+        })?;
+        let mut rewritten = settings.window.clamp_widths();
+        for device in crate::devices::gamepad::DEVICES {
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                settings.devices.entry(device.id.into())
+            {
+                entry.insert(DeviceProfiles::default());
+                rewritten = true;
+            }
+        }
+        if rewritten {
+            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+            // 已有目录名大小写冲突时保留原文件，不生成重复的设备目录。
+            Self::parse(&updated)?;
+            replace_unchanged(path, &content, &updated)?;
+        }
+        Ok(settings)
+    }
+
+    /// 仅解析和验证，不读取文件或生成配置，供热加载使用。
+    pub(crate) fn parse(content: &str) -> io::Result<Self> {
+        let mut settings: Self = serde_saphyr::from_str(content)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        settings.repositories.validate()?;
+        for (name, value) in [
+            ("left_width", settings.window.left_width),
+            ("main_width", settings.window.main_width),
+            ("right_width", settings.window.right_width),
+        ] {
+            if !value.is_finite() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("window.{name} 必须是有限数值"),
+                ));
+            }
+        }
+        if !settings.window.height.is_finite() || settings.window.height <= 0.0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "window.height 必须是有限的正数",
+            ));
+        }
+        if settings.devices.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "devices 必须至少登记一个设备",
+            ));
+        }
+        let mut device_names = BTreeSet::new();
+        for (device, catalog) in &settings.devices {
+            validate_component(device)?;
+            if !device_names.insert(device.to_lowercase()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("设备目录重复：{device}"),
+                ));
+            }
+            let mut profile_names = BTreeSet::new();
+            for name in &catalog.profiles {
+                validate_component(name).map_err(|error| {
+                    io::Error::new(error.kind(), format!("设备 {device}：{error}"))
+                })?;
+                if name.len() <= 5 || !name.to_ascii_lowercase().ends_with(".yaml") {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("设备 {device} 的配置必须是 .yaml 文件：{name}"),
+                    ));
+                }
+                if !profile_names.insert(name.to_lowercase()) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("设备 {device} 的配置文件重复：{name}"),
+                    ));
+                }
+            }
+            if !catalog.profiles.contains(&catalog.active) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表",
+                        catalog.active
+                    ),
+                ));
+            }
+        }
+        Ok(settings)
+    }
+
+    /// 合并最新设置后仅保存窗口布局，外部编辑冲突时保留磁盘版本。
+    pub(crate) fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
+        let content = fs::read_to_string(path)?;
+        let mut settings = Self::parse(&content)?;
+        settings.window = window;
+        settings.window.clamp_widths();
+        let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+        Self::parse(&updated)?;
+        replace_unchanged(path, &content, &updated)
+    }
+
+    /// 合并磁盘上的其他设置，仅保存仓库草稿；调用方在后台执行。
+    pub(crate) fn save_repositories_at(
+        path: &Path,
+        repositories: &crate::plugins::repository::Sources,
+    ) -> io::Result<()> {
+        let content = fs::read_to_string(path)?;
+        let mut settings = Self::parse(&content)?;
+        settings.repositories = repositories.clone();
+        let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+        Self::parse(&updated)?;
+        replace_unchanged(path, &content, &updated)
+    }
+
+    pub(crate) fn active_profile_path(
+        &self,
+        config_dir: &Path,
+        device: &str,
+    ) -> io::Result<PathBuf> {
+        let catalog = self.devices.get(device).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("settings.yaml 未登记设备配置：{device}"),
+            )
+        })?;
+        Ok(config_dir.join(device).join(&catalog.active))
+    }
+}
+
+fn validate_component(name: &str) -> io::Result<()> {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+    if name.is_empty()
+        || name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|character| character.is_control() || "<>:\"/\\|?*".contains(character))
+        || reserved
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("无效的设备目录或配置文件名：{name}"),
+        ));
+    }
+    Ok(())
+}
+
+/// 所有运行配置相对于实际 EXE 定位，不依赖当前工作目录。
+pub(crate) fn directory() -> io::Result<PathBuf> {
+    let executable = std::env::current_exe()?;
+    let parent = executable
+        .parent()
+        .ok_or_else(|| io::Error::other("无法定位 EXE 目录"))?;
+    Ok(parent.join("config"))
+}
+
+/// 只创建缺失的配置；首次写入失败时直接报告，已有内容绝不重置。
+pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut file) => file.write_all(content.as_bytes()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// 在同一目录完整写入后替换，监视线程不会读到界面写到一半的 YAML。
+/// 替换前重新检查原文，外部编辑发生变化时保留磁盘版本并报告冲突。
+pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+    let filename = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "配置路径缺少文件名"))?;
+    let temporary = path.with_file_name(format!(
+        ".{}.{}.{}.tmp",
+        filename.to_string_lossy(),
+        std::process::id(),
+        NEXT_FILE.fetch_add(1, Ordering::Relaxed),
+    ));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    let result = (|| {
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        if fs::read_to_string(path)? != expected {
+            return Err(io::Error::other("配置已被外部修改，请重新加载后再保存"));
+        }
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_layout_defaults_merge_latest_settings_and_preserve_invalid_files() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory =
+            std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
+        let path = directory.join("settings.yaml");
+        let legacy = "debug: false\ndevices:\n  dualsense_5: {}\n";
+        assert_eq!(
+            Settings::parse(legacy).unwrap().window,
+            WindowLayout::default()
+        );
+        let latest = legacy.replace("debug: false", "debug: true").replace(
+            "dualsense_5: {}",
+            "dualsense_5: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
+        );
+        create_if_missing(&path, &latest).unwrap();
+        let window = WindowLayout {
+            left_width: 280.5,
+            main_width: 1050.25,
+            right_width: 320.0,
+            height: 840.75,
+        };
+        Settings::save_window_at(&path, window).unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        let saved = Settings::parse(&content).unwrap();
+        assert_eq!(saved.window, window);
+        assert!(saved.debug);
+        assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
+        assert_eq!(
+            saved.devices["dualsense_5"].profiles,
+            ["default.yaml", "custom.yaml"]
+        );
+        assert_eq!(
+            Settings::parse(&serde_saphyr::to_string(&saved).unwrap())
+                .unwrap()
+                .window,
+            window
+        );
+        for (field, minimum) in [
+            ("left_width", WindowLayout::MIN_SIDEBAR_WIDTH),
+            ("main_width", WindowLayout::MIN_MAIN_WIDTH),
+            ("right_width", WindowLayout::MIN_SIDEBAR_WIDTH),
+        ] {
+            for too_small in [-1.0, 0.0, minimum - 1.0] {
+                let mut edited = saved.clone();
+                let (width, expected) = match field {
+                    "left_width" => (
+                        &mut edited.window.left_width,
+                        WindowLayout {
+                            left_width: minimum,
+                            ..window
+                        },
+                    ),
+                    "main_width" => (
+                        &mut edited.window.main_width,
+                        WindowLayout {
+                            main_width: minimum,
+                            ..window
+                        },
+                    ),
+                    _ => (
+                        &mut edited.window.right_width,
+                        WindowLayout {
+                            right_width: minimum,
+                            ..window
+                        },
+                    ),
+                };
+                *width = too_small;
+                fs::write(&path, serde_saphyr::to_string(&edited).unwrap()).unwrap();
+                let corrected = Settings::load_at(&path).unwrap();
+                assert_eq!(corrected.window, expected);
+                assert!(corrected.debug);
+                assert_eq!(
+                    corrected.devices["dualsense_5"],
+                    saved.devices["dualsense_5"]
+                );
+                let rewritten = fs::read_to_string(&path).unwrap();
+                assert_eq!(Settings::parse(&rewritten).unwrap().window, expected);
+                assert_eq!(Settings::load_at(&path).unwrap().window, expected);
+                assert_eq!(fs::read_to_string(&path).unwrap(), rewritten);
+                Settings::save_window_at(&path, edited.window).unwrap();
+                assert_eq!(
+                    Settings::parse(&fs::read_to_string(&path).unwrap())
+                        .unwrap()
+                        .window,
+                    expected
+                );
+            }
+        }
+        fs::write(&path, &content).unwrap();
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(
+                Settings::save_window_at(
+                    &path,
+                    WindowLayout {
+                        left_width: invalid,
+                        ..window
+                    },
+                )
+                .is_err()
+            );
+            assert_eq!(fs::read_to_string(&path).unwrap(), content);
+            let invalid_file = serde_saphyr::to_string(&Settings {
+                window: WindowLayout {
+                    main_width: invalid,
+                    ..window
+                },
+                ..saved.clone()
+            })
+            .unwrap();
+            fs::write(&path, &invalid_file).unwrap();
+            assert!(Settings::load_at(&path).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), invalid_file);
+            fs::write(&path, &content).unwrap();
+        }
+        fs::write(&path, "debug: [").unwrap();
+        assert!(Settings::save_window_at(&path, window).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "debug: [");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn defaults_are_created_once_and_invalid_user_settings_are_preserved() {
+        let executable = std::env::current_exe().unwrap();
+        assert_eq!(
+            directory().unwrap(),
+            executable.parent().unwrap().join("config")
+        );
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory =
+            std::env::temp_dir().join(format!("padnorm-settings-{}-{unique}", std::process::id()));
+        let path = directory.join("config/settings.yaml");
+        let defaults = Settings::load_at(&path).unwrap();
+        assert!(!defaults.debug);
+        assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(&path, original.replace("debug: false", "debug: true")).unwrap();
+        assert!(Settings::load_at(&path).unwrap().debug);
+        let mut older = defaults.clone();
+        older.debug = true;
+        older.devices.remove("dualsense_5");
+        older
+            .devices
+            .get_mut("dualsense_edge")
+            .unwrap()
+            .profiles
+            .push("custom.yaml".into());
+        older.devices.get_mut("dualsense_edge").unwrap().active = "custom.yaml".into();
+        fs::write(&path, serde_saphyr::to_string(&older).unwrap()).unwrap();
+        let expanded = Settings::load_at(&path).unwrap();
+        assert!(expanded.debug);
+        assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
+        assert_eq!(expanded.devices["dualsense_5"].active, "default.yaml");
+
+        let missing_devices = "debug: true\n";
+        for invalid in [
+            missing_devices.into(),
+            format!("{missing_devices}devices: {{}}\n"),
+            format!("{original}highlight_radius: 100.0\n"),
+            format!("{original}weight_diameter_scale: 3.0\n"),
+        ] {
+            fs::write(&path, &invalid).unwrap();
+            assert!(Settings::load_at(&path).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+        }
+        fs::write(&path, "debug: [").unwrap();
+        assert!(Settings::load_at(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "debug: [");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn device_catalogs_select_profiles_in_separate_directories() {
+        let settings = Settings::parse(
+            r#"debug: false
+devices:
+  dualsense_edge:
+    profiles: [default.yaml, 自定义.yaml]
+    active: 自定义.yaml
+  dualsense_5: {}
+  xbox_one: {}
+"#,
+        )
+        .unwrap();
+        assert_eq!(settings.devices.len(), 3);
+        assert_eq!(settings.devices["dualsense_edge"].profiles.len(), 2);
+        assert_eq!(settings.devices["xbox_one"].profiles, ["default.yaml"]);
+        let root = Path::new("config");
+        assert_eq!(
+            settings
+                .active_profile_path(root, "dualsense_edge")
+                .unwrap(),
+            root.join("dualsense_edge/自定义.yaml")
+        );
+        assert_eq!(
+            settings.active_profile_path(root, "dualsense_5").unwrap(),
+            root.join("dualsense_5/default.yaml")
+        );
+        assert!(settings.active_profile_path(root, "missing").is_err());
+    }
+
+    #[test]
+    fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
+        let initial = Settings::parse(include_str!("../config/settings.yaml")).unwrap();
+        for names in [
+            vec![],
+            vec!["default.yaml", "DEFAULT.yaml"],
+            vec!["../default.yaml"],
+            vec!["nested/default.yaml"],
+            vec!["nested\\default.yaml"],
+            vec!["C:\\default.yaml"],
+            vec!["con.yaml"],
+            vec!["default?.yaml"],
+            vec!["default.yaml "],
+            vec!["default.json"],
+            vec![".yaml"],
+            vec!["other.yaml"],
+        ] {
+            let mut settings = initial.clone();
+            settings.devices.get_mut("dualsense_edge").unwrap().profiles =
+                names.into_iter().map(String::from).collect();
+            assert!(Settings::parse(&serde_saphyr::to_string(&settings).unwrap()).is_err());
+        }
+        for device in ["../edge", "", "AUX", "edge.", "DUALSENSE_EDGE"] {
+            let mut settings = initial.clone();
+            settings
+                .devices
+                .insert(device.into(), DeviceProfiles::default());
+            assert!(Settings::parse(&serde_saphyr::to_string(&settings).unwrap()).is_err());
+        }
+    }
+}

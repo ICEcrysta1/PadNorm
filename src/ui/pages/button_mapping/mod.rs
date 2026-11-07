@@ -1,0 +1,753 @@
+//! 按钮映射工作区：维护草稿，保存后由现有配置监视线程应用。
+
+mod diagram;
+mod properties;
+mod selection;
+pub(in crate::ui) mod workspace;
+
+use std::{path::PathBuf, sync::OnceLock, time::Duration};
+
+use iced::widget::{Space, column, container, responsive, row, svg, text};
+use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
+
+use crate::devices::gamepad::DeviceDefinition;
+use crate::mapping::{
+    ButtonBinding, Curve, Layer, NumberParameter, Profile, Snapshot, StickConfig, Target,
+    TriggerConfig, TriggerOutput,
+    dualsense::{Button as DualSenseButton, TouchpadAction, TouchpadSide},
+};
+use crate::ui::{controls, theme};
+use controls::{caption, label};
+use selection::Selection;
+
+#[derive(Clone)]
+pub(in crate::ui) struct Page {
+    directory: PathBuf,
+    device: &'static DeviceDefinition,
+    saved: Snapshot,
+    draft: Profile,
+    layer: usize,
+    selected: Selection,
+    diagram: diagram::Diagram,
+    busy: bool,
+    reading: bool,
+    revision: u64,
+    error: Option<String>,
+    read_error: Option<String>,
+    saved_notice: bool,
+    new_profile: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(in crate::ui) enum Message {
+    Select(Selection),
+    Layer(usize),
+    Binding(BindingEdit),
+    TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
+    TouchpadBinding(TouchpadSide, TouchpadAction, BindingEdit),
+    Curve(Curve),
+    StickNumber(NumberParameter<StickConfig>, f32),
+    TriggerNumber(NumberParameter<TriggerConfig>, f32),
+    InvertY(bool),
+    Circular(bool),
+    StickPlugin(Option<crate::plugins::StickTarget>),
+    TriggerPlugin(Option<crate::plugins::TriggerTarget>),
+    TriggerOutput(TriggerOutput),
+    DefaultActuation(bool),
+    QuickTrigger(bool),
+    ResetSelected,
+    ResetAll,
+    Discard,
+    Save,
+    Activate(String),
+    NewProfile,
+    ProfileName(String),
+    CancelProfile,
+    CreateProfile,
+    DeleteProfile(String),
+    Tick,
+    Loaded(u64, Result<Box<Snapshot>, String>),
+    Written(Result<Box<Snapshot>, String>),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(in crate::ui) enum BindingEdit {
+    Target(Target),
+    Turbo(bool),
+    PassThroughShift(bool),
+    Number(NumberParameter<ButtonBinding>, f32),
+    Toggle(bool),
+}
+
+impl BindingEdit {
+    fn apply(self, binding: &mut ButtonBinding, device: &DeviceDefinition, layer: usize) {
+        match self {
+            Self::Target(target)
+                if target.validate_for_device(device, "映射目标").is_ok()
+                    && !matches!(target, Target::System { system } if system.layer() == layer) =>
+            {
+                binding.target = target;
+                if !matches!(target, Target::System { .. }) {
+                    binding.pass_through_shift = false;
+                }
+                if matches!(target, Target::System { .. }) {
+                    binding.turbo = false;
+                }
+            }
+            Self::Turbo(value) if !matches!(binding.target, Target::System { .. }) => {
+                binding.turbo = value
+            }
+            Self::PassThroughShift(value) if matches!(binding.target, Target::System { .. }) => {
+                binding.pass_through_shift = value
+            }
+            Self::Number(parameter, value) => parameter.edit(binding, value),
+            Self::Toggle(value) => binding.toggle = value,
+            _ => {}
+        }
+    }
+}
+
+impl Page {
+    pub(in crate::ui) fn new(directory: PathBuf, saved: Snapshot) -> Self {
+        let device = saved.device;
+        Self {
+            directory,
+            device,
+            draft: saved.profile.clone(),
+            layer: 0,
+            saved,
+            selected: Selection::Button(device.buttons[0]),
+            diagram: diagram::Diagram::new(device),
+            busy: false,
+            reading: false,
+            revision: 0,
+            error: None,
+            read_error: None,
+            saved_notice: false,
+            new_profile: None,
+        }
+    }
+
+    fn dirty(&self) -> bool {
+        self.draft != self.saved.profile
+    }
+
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
+        iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
+    }
+
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Tick if !self.busy && !self.reading => {
+                self.reading = true;
+                let directory = self.directory.clone();
+                let device = self.device;
+                let revision = self.revision;
+                return Task::perform(
+                    async move {
+                        Snapshot::read(&directory, device)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    move |result| Message::Loaded(revision, result),
+                );
+            }
+            Message::Tick => {}
+            Message::Loaded(revision, result) => {
+                self.reading = false;
+                if self.busy || revision != self.revision {
+                    return Task::none();
+                }
+                match result {
+                    Ok(snapshot) if !self.dirty() => {
+                        self.read_error = None;
+                        self.draft = snapshot.profile.clone();
+                        self.saved = *snapshot;
+                    }
+                    Ok(snapshot) => {
+                        self.read_error = None;
+                        if snapshot.path != self.saved.path
+                            || snapshot.profile != self.saved.profile
+                        {
+                            self.error = Some(
+                                "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。"
+                                    .into(),
+                            );
+                        }
+                    }
+                    Err(error) => self.read_error = Some(error),
+                }
+            }
+            Message::Written(result) => {
+                self.busy = false;
+                match result {
+                    Ok(saved) => {
+                        self.draft = saved.profile.clone();
+                        self.saved = *saved;
+                        self.error = None;
+                        self.read_error = None;
+                        self.saved_notice = true;
+                        self.new_profile = None;
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+            }
+            Message::Select(selected) => {
+                if !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
+                {
+                    self.selected = selected;
+                }
+            }
+            _ if self.busy => {}
+            Message::Layer(layer) if layer < self.draft.layers.len() => self.layer = layer,
+            Message::Layer(_) => {}
+            Message::Save if self.dirty() => {
+                self.busy = true;
+                self.revision += 1;
+                let saved = self.saved.clone();
+                let directory = self.directory.clone();
+                let draft = self.draft.clone();
+                return Task::perform(
+                    async move {
+                        saved
+                            .save(&directory, &draft)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    Message::Written,
+                );
+            }
+            Message::Save => {}
+            Message::Activate(name)
+                if !self.dirty() && name != self.saved.settings.devices[self.device.id].active =>
+            {
+                self.busy = true;
+                self.revision += 1;
+                let saved = self.saved.clone();
+                let directory = self.directory.clone();
+                return Task::perform(
+                    async move {
+                        saved
+                            .activate(&directory, &name)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    Message::Written,
+                );
+            }
+            Message::Activate(_) => {}
+            Message::DeleteProfile(name) if !self.dirty() => {
+                self.busy = true;
+                self.revision += 1;
+                let saved = self.saved.clone();
+                let directory = self.directory.clone();
+                return Task::perform(
+                    async move {
+                        saved
+                            .delete(&directory, &name)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    Message::Written,
+                );
+            }
+            Message::NewProfile if !self.dirty() => {
+                self.new_profile = Some(String::new());
+            }
+            Message::ProfileName(name) if self.new_profile.is_some() => {
+                self.new_profile = Some(name);
+            }
+            Message::CancelProfile => self.new_profile = None,
+            Message::CreateProfile if !self.dirty() => {
+                let Some(name) = self
+                    .new_profile
+                    .clone()
+                    .filter(|name| !name.trim().is_empty())
+                else {
+                    return Task::none();
+                };
+                self.busy = true;
+                self.revision += 1;
+                let saved = self.saved.clone();
+                let directory = self.directory.clone();
+                return Task::perform(
+                    async move {
+                        saved
+                            .create(&directory, &name)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    Message::Written,
+                );
+            }
+            Message::Discard => {
+                self.busy = true;
+                self.revision += 1;
+                let directory = self.directory.clone();
+                let device = self.device;
+                return Task::perform(
+                    async move {
+                        Snapshot::read(&directory, device)
+                            .map(Box::new)
+                            .map_err(|error| error.to_string())
+                    },
+                    Message::Written,
+                );
+            }
+            Message::ResetAll => self.draft = Profile::for_device(self.device),
+            Message::ResetSelected => match self.selected {
+                Selection::Button(button) => {
+                    *self.draft.layers[self.layer].binding_mut(button).unwrap() =
+                        ButtonBinding::identity(button);
+                    match button.trigger_index() {
+                        Some(0) => {
+                            *self.draft.layers[self.layer].left_trigger_mut() = Default::default()
+                        }
+                        Some(1) => {
+                            *self.draft.layers[self.layer].right_trigger_mut() = Default::default()
+                        }
+                        _ => {}
+                    }
+                }
+                Selection::LeftStick => {
+                    *self.draft.layers[self.layer].left_stick_mut() = Default::default()
+                }
+                Selection::RightStick => {
+                    *self.draft.layers[self.layer].right_stick_mut() = Default::default()
+                }
+                Selection::Touchpad(side) => {
+                    *self.draft.layers[self.layer]
+                        .touchpad_mut()
+                        .unwrap()
+                        .region_mut(side) = Default::default()
+                }
+            },
+            edit => self.edit(edit),
+        }
+        Task::none()
+    }
+
+    fn edit(&mut self, message: Message) {
+        self.saved_notice = false;
+        match message {
+            Message::Binding(edit) => {
+                if let Selection::Button(source) = self.selected {
+                    edit.apply(
+                        self.draft.layers[self.layer].binding_mut(source).unwrap(),
+                        self.device,
+                        self.layer,
+                    );
+                }
+            }
+            Message::TouchpadEnabled(side, action, enabled) => {
+                let region = self.draft.layers[self.layer]
+                    .touchpad_mut()
+                    .unwrap()
+                    .region_mut(side);
+                let binding = match action {
+                    TouchpadAction::Touch => &mut region.touch,
+                    TouchpadAction::Press => &mut region.press,
+                };
+                if enabled {
+                    binding.get_or_insert_with(|| {
+                        ButtonBinding::identity(DualSenseButton::TouchpadClick)
+                    });
+                } else {
+                    *binding = None;
+                }
+            }
+            Message::TouchpadBinding(side, action, edit) => {
+                let region = self.draft.layers[self.layer]
+                    .touchpad_mut()
+                    .unwrap()
+                    .region_mut(side);
+                let binding = match action {
+                    TouchpadAction::Touch => &mut region.touch,
+                    TouchpadAction::Press => &mut region.press,
+                };
+                if let Some(binding) = binding {
+                    edit.apply(binding, self.device, self.layer);
+                }
+            }
+            _ => {}
+        }
+        match self.selected {
+            Selection::LeftStick | Selection::RightStick => {
+                let stick = if self.selected == Selection::LeftStick {
+                    self.draft.layers[self.layer].left_stick_mut()
+                } else {
+                    self.draft.layers[self.layer].right_stick_mut()
+                };
+                match message {
+                    Message::Curve(value) => stick.curve = value,
+                    Message::StickNumber(parameter, value) => parameter.edit(stick, value),
+                    Message::InvertY(value) => stick.invert_y = value,
+                    Message::Circular(value) => stick.circular = value,
+                    Message::StickPlugin(value) => stick.plugin = value,
+                    _ => {}
+                }
+            }
+            Selection::Button(button) if button.trigger_index().is_some() => {
+                let trigger = if button.trigger_index() == Some(0) {
+                    self.draft.layers[self.layer].left_trigger_mut()
+                } else {
+                    self.draft.layers[self.layer].right_trigger_mut()
+                };
+                match message {
+                    Message::Curve(value) => trigger.curve = value,
+                    Message::TriggerNumber(parameter, value) => parameter.edit(trigger, value),
+                    Message::TriggerOutput(value) => trigger.output_mode = value,
+                    Message::TriggerPlugin(value) => trigger.plugin = value,
+                    Message::DefaultActuation(value) => {
+                        trigger.actuation = (!value).then_some(15.0)
+                    }
+                    Message::QuickTrigger(value) => trigger.quick_trigger = value,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
+        static PLUS: OnceLock<svg::Handle> = OnceLock::new();
+        static TRASH: OnceLock<svg::Handle> = OnceLock::new();
+        let catalog = &self.saved.settings.devices[self.device.id];
+        let enabled = !self.busy && !self.dirty();
+        let add = controls::button(
+            svg(PLUS.get_or_init(|| svg::Handle::from_memory(
+                br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"##,
+            )).clone()).width(15).height(15)
+                .style(|_, _| svg::Style { color: Some(theme::TEXT) }),
+            controls::ButtonTone::Text,
+        )
+        .padding(3)
+        .on_press_maybe((enabled && self.new_profile.is_none()).then_some(Message::NewProfile));
+        let mut content = column![
+            row![caption("我的配置"), Space::new().width(Fill), add].align_y(iced::Center),
+        ]
+        .spacing(14)
+        .width(Fill);
+        let entries = catalog.profiles.iter().map(|name| {
+            let active = name == &catalog.active;
+            let entry = controls::button(
+                row![
+                    profile_icon(active),
+                    label(profile_name(name))
+                        .color(if active {
+                            theme::TEXT_PRIMARY
+                        } else {
+                            theme::TEXT
+                        })
+                        .width(Fill),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+                controls::ButtonTone::Text,
+            )
+            .width(Fill)
+            .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
+            let mut item = row![entry].spacing(8).align_y(iced::Center);
+            if !name.eq_ignore_ascii_case("default.yaml") {
+                let delete = controls::button(
+                    svg(TRASH
+                        .get_or_init(|| {
+                            svg::Handle::from_memory(include_bytes!("../../assets/trash.svg"))
+                        })
+                        .clone())
+                    .width(15)
+                    .height(15)
+                    .style(move |_, status| svg::Style {
+                        color: Some(
+                            if enabled
+                                && catalog.profiles.len() > 1
+                                && status == svg::Status::Hovered
+                            {
+                                theme::DANGER
+                            } else {
+                                theme::AXIS
+                            },
+                        ),
+                    })
+                    .opacity(if enabled && catalog.profiles.len() > 1 {
+                        1.0_f32
+                    } else {
+                        0.4_f32
+                    }),
+                    controls::ButtonTone::DangerText,
+                )
+                .on_press_maybe(
+                    (enabled && catalog.profiles.len() > 1)
+                        .then(|| Message::DeleteProfile(name.clone())),
+                );
+                item = item.push(delete);
+            }
+            item.into()
+        });
+        content = content.push(column(entries).spacing(14));
+        if let Some(name) = &self.new_profile {
+            static CANCEL: OnceLock<svg::Handle> = OnceLock::new();
+            let can_create = enabled && !name.trim().is_empty();
+            let input = controls::input("配置名称", name)
+                .on_input_maybe((!self.busy).then_some(Message::ProfileName))
+                .on_submit_maybe(can_create.then_some(Message::CreateProfile));
+            let create = controls::button(
+                check_icon()
+                    .width(16)
+                    .height(16)
+                    .style(|_, _| svg::Style {
+                        color: Some(theme::SUCCESS_TEXT),
+                    })
+                    .opacity(if can_create { 1.0_f32 } else { 0.4_f32 }),
+                controls::ButtonTone::Text,
+            )
+            .padding(6)
+            .on_press_maybe(can_create.then_some(Message::CreateProfile));
+            let cancel = controls::button(
+                svg(CANCEL.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f85149" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg>"##)).clone())
+                    .width(16)
+                    .height(16)
+                    .style(|_, _| svg::Style {
+                        color: Some(theme::DANGER),
+                    })
+                    .opacity(if self.busy { 0.4_f32 } else { 1.0_f32 }),
+                controls::ButtonTone::Text,
+            )
+            .padding(6)
+            .on_press_maybe((!self.busy).then_some(Message::CancelProfile));
+            content = content.push(
+                row![input, create, cancel,]
+                    .spacing(6)
+                    .align_y(iced::Center),
+            );
+        }
+        if self.dirty() {
+            content = content.push(caption("保存或撤销修改后可切换、新建或删除配置。"));
+        }
+        content.into()
+    }
+
+    pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
+        let header = responsive(move |size| {
+            let heading = column![
+                caption(format!(
+                    "工作空间   /   {}   /   按钮映射",
+                    self.device.name
+                )),
+                text("按钮映射")
+                    .font(Font {
+                        weight: font::Weight::Semibold,
+                        ..theme::FONT
+                    })
+                    .size(24)
+                    .line_height(Pixels(35.0))
+                    .color(theme::TEXT_BRIGHT),
+                caption("选择手柄按键或外围映射项，在右侧编辑；保存并应用后生效。"),
+            ]
+            .spacing(5);
+            let can_discard =
+                !self.busy && (self.dirty() || self.error.is_some() || self.read_error.is_some());
+            let can_save = !self.busy && self.dirty();
+            let discard = controls::button(
+                row![
+                    undo_icon()
+                        .width(14)
+                        .height(14)
+                        .style(|_, _| svg::Style {
+                            color: Some(theme::TEXT_PRIMARY),
+                        })
+                        .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
+                    label("撤销并重新加载").color_maybe(None::<iced::Color>),
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Standard,
+            )
+            .on_press_maybe(can_discard.then_some(Message::Discard));
+            let save = controls::button(
+                row![
+                    check_icon()
+                        .width(14)
+                        .height(14)
+                        .style(|_, _| svg::Style {
+                            color: Some(iced::Color::WHITE),
+                        })
+                        .opacity(if can_save { 1.0_f32 } else { 0.5_f32 }),
+                    label("保存并应用").color_maybe(None::<iced::Color>),
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Success,
+            )
+            .on_press_maybe(can_save.then_some(Message::Save));
+            let actions: Element<'_, Message> = if size.width < 300.0 {
+                column![discard, save].spacing(8).into()
+            } else {
+                row![discard, save].spacing(8).into()
+            };
+            // 窄窗口让操作换行，避免压缩标题或遮挡图形。
+            if size.width < 640.0 {
+                column![heading, actions].spacing(10).into()
+            } else {
+                row![heading, Space::new().width(Fill), actions]
+                    .spacing(10)
+                    .align_y(iced::alignment::Vertical::Center)
+                    .into()
+            }
+        })
+        .height(iced::Shrink);
+        let status = if self.busy {
+            "处理中…"
+        } else if self.dirty() {
+            "• 有修改待应用"
+        } else if self.saved_notice {
+            "已保存 · 热加载自动生效"
+        } else {
+            "已加载当前配置"
+        };
+        let bar_content = responsive(move |size| {
+            let catalog = &self.saved.settings.devices[self.device.id];
+            let current = row![
+                profile_icon(true),
+                label(profile_name(&catalog.active))
+                    .color(theme::TEXT_BRIGHT)
+                    .width(Fill),
+            ]
+            .spacing(9)
+            .align_y(iced::Center)
+            .width(Fill);
+            let status = caption(status).color(if self.dirty() {
+                theme::WARNING
+            } else {
+                theme::TEXT
+            });
+            let reset = controls::button(
+                label("恢复默认")
+                    .color_maybe(None::<iced::Color>)
+                    .size(theme::CAPTION_SIZE)
+                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT)),
+                controls::ButtonTone::DangerText,
+            )
+            .on_press_maybe((!self.busy).then_some(Message::ResetAll));
+            if size.width < 480.0 {
+                column![
+                    current,
+                    row![Space::new().width(Fill), status, reset]
+                        .spacing(10)
+                        .align_y(iced::alignment::Vertical::Center)
+                ]
+                .spacing(8)
+                .into()
+            } else {
+                row![current, status, reset,]
+                    .spacing(10)
+                    .align_y(iced::alignment::Vertical::Center)
+                    .into()
+            }
+        })
+        .height(iced::Shrink);
+        let layer_selector = row![
+            caption("编辑层"),
+            controls::segmented(
+                &[0, 1, 2, 3],
+                |layer| layer == self.layer,
+                |layer| (!self.busy).then_some(Message::Layer(layer)),
+                controls::SegmentedAppearance::Inset,
+            ),
+        ]
+        .spacing(12)
+        .align_y(iced::alignment::Vertical::Center);
+        let bar = container(column![bar_content, layer_selector].spacing(10))
+            .padding(12)
+            .width(Fill)
+            .style(|_| container::Style {
+                background: Some(theme::CONTROL.into()),
+                border: Border {
+                    radius: 6.0.into(),
+                    ..Border::default()
+                },
+                ..Default::default()
+            });
+        let mut body = column![header, bar].spacing(16).width(Fill).height(Fill);
+        if let Some(error) = self.error.as_ref().or(self.read_error.as_ref()) {
+            body = body.push(caption(error).color(theme::WARNING));
+        }
+        let visual = column![
+            self.diagram.view(
+                self.selected,
+                &self.draft.layers[self.layer],
+                &self.saved.profile.layers[self.layer],
+            ),
+            container(caption("蓝色 · 当前选中     黄色圆点 · 有修改待应用")).height(20),
+        ]
+        .spacing(10)
+        .height(Fill);
+        body = body.push(visual);
+        controls::panel(body, theme::BACKGROUND).padding(20).into()
+    }
+
+    pub(in crate::ui) fn properties(&self) -> Element<'_, Message> {
+        properties::view(
+            self.device,
+            self.selected,
+            &self.draft.layers[self.layer],
+            self.layer,
+            changed(
+                self.selected,
+                &self.draft.layers[self.layer],
+                &self.saved.profile.layers[self.layer],
+            ),
+            self.busy,
+        )
+    }
+}
+
+fn check_icon() -> svg::Svg<'static> {
+    static ICON: OnceLock<svg::Handle> = OnceLock::new();
+    svg(ICON.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="m20 6-11 11-5-5"/></svg>"##)).clone())
+}
+
+fn undo_icon() -> svg::Svg<'static> {
+    static ICON: OnceLock<svg::Handle> = OnceLock::new();
+    svg(ICON.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.5 2.5L3 13"/></svg>"##)).clone())
+}
+
+fn profile_name(filename: &str) -> &str {
+    if filename == "default.yaml" {
+        "默认配置"
+    } else {
+        &filename[..filename.len() - 5]
+    }
+}
+
+fn profile_icon(active: bool) -> svg::Svg<'static> {
+    static ICONS: OnceLock<[svg::Handle; 2]> = OnceLock::new();
+    let icons = ICONS.get_or_init(|| [
+        svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>"##),
+        svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></svg>"##),
+    ]);
+    svg(icons[usize::from(active)].clone())
+        .width(14)
+        .height(14)
+        .style(move |_, _| svg::Style {
+            color: Some(if active { theme::CURVE } else { theme::AXIS }),
+        })
+}
+
+fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
+    match selection {
+        Selection::LeftStick => profile.left_stick() != saved.left_stick(),
+        Selection::RightStick => profile.right_stick() != saved.right_stick(),
+        Selection::Touchpad(side) => {
+            profile.touchpad().unwrap().region(side) != saved.touchpad().unwrap().region(side)
+        }
+        Selection::Button(button) => {
+            profile.binding(button) != saved.binding(button)
+                || match button.trigger_index() {
+                    Some(0) => profile.left_trigger() != saved.left_trigger(),
+                    Some(1) => profile.right_trigger() != saved.right_trigger(),
+                    _ => false,
+                }
+        }
+    }
+}

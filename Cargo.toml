@@ -1,0 +1,32 @@
+[package]
+name = "padnorm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[workspace]
+members = ["crates/padnorm-plugin-api"]
+exclude = ["plugins"]
+resolver = "3"
+
+[dependencies]
+padnorm-plugin-api = { path = "crates/padnorm-plugin-api" }
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "2.0"
+mlua = { version = "=0.12.2", features = ["luajit", "vendored", "async", "serde"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "io-util", "net"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# 在线仓库的后台 HTTP(S) 请求，不启用 Cookie、压缩及 JSON 专用功能。
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+
+[target.'cfg(windows)'.dependencies]
+# 原生窗口布局与顶栏，设备转发仍由独立线程推进。
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tokio", "crisp", "web-colors", "svg", "image-without-codecs", "advanced"] }
+# 复用 Iced 已使用的 SVG 渲染器，自动计算手柄素材的有效范围。
+resvg = { version = "0.45.1", default-features = false }
+# 读取实体 HID 的完整报告和描述符，采用纯 Rust Windows 后端。
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+# 复用现有依赖树中的 DLL 加载器与 Windows API 版本。
+libloading = "0.9"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Devices_Usb", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

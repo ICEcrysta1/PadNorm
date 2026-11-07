@@ -1,0 +1,733 @@
+//! 设备线程：发现实际连接的型号与实例，按命令接管并应用对应型号的映射。
+
+use std::{
+    collections::BTreeMap,
+    io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use hidapi::HidApi;
+
+use super::{
+    gamepad::{
+        BackendDefinition, DEVICES, DeviceDefinition, InputReport,
+        sony::dualsense::Passthrough as DualSensePassthrough,
+        xbox::{self, Passthrough as XboxPassthrough},
+    },
+    keyboard_mouse::{KeyboardOutput, MouseOutput},
+};
+use crate::mapping::{DeviceProfile, Mapper, Update};
+use crate::plugins::{InputAdapter, runtime::Runtime as PluginRuntime};
+
+#[derive(Clone, Debug)]
+pub(crate) enum Command {
+    SetEnabled {
+        id: String,
+        enabled: bool,
+    },
+    PluginsChanged {
+        complete: Sender<()>,
+    },
+    StopPlugin {
+        directory: std::path::PathBuf,
+        complete: Sender<Result<(), String>>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    Released,
+    Starting,
+    Active,
+    Stopping,
+    Failed(String),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DeviceStatus {
+    /// HID 或 XUSB 接口路径标识实体实例，同型号的多只手柄也分别列出。
+    pub id: String,
+    pub model: &'static DeviceDefinition,
+    pub phase: Phase,
+    pub metrics: Option<Metrics>,
+}
+
+impl PartialEq for DeviceStatus {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.model.id == other.model.id
+            && self.phase == other.phase
+            && self.metrics == other.metrics
+    }
+}
+
+impl Eq for DeviceStatus {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Status {
+    pub devices: Vec<DeviceStatus>,
+    pub discovery_error: Option<String>,
+    pub mapping_errors: BTreeMap<Option<&'static str>, String>,
+    /// 会话运行诊断；声明诊断归注册表中的插件目录所有。
+    pub plugin_diagnostics: Vec<padnorm_plugin_api::Diagnostic>,
+    pub plugin_phases: BTreeMap<String, crate::plugins::runtime::PluginPhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Metrics {
+    pub frequency_hz: u32,
+    // 成功报告提交虚拟输入队列的平均处理耗时，不是端到端输入延迟。
+    pub conversion_time: Option<Duration>,
+}
+
+impl Status {
+    fn record_plugin_diagnostics(
+        &mut self,
+        diagnostics: impl IntoIterator<Item = padnorm_plugin_api::Diagnostic>,
+    ) -> bool {
+        use padnorm_plugin_api::DiagnosticLevel;
+
+        const WARNING_LIMIT: usize = 64;
+        let mut changed = false;
+        for diagnostic in diagnostics {
+            if self.plugin_diagnostics.contains(&diagnostic) {
+                continue;
+            }
+            if diagnostic.level == DiagnosticLevel::Warning
+                && self
+                    .plugin_diagnostics
+                    .iter()
+                    .filter(|item| item.level == DiagnosticLevel::Warning)
+                    .count()
+                    == WARNING_LIMIT
+            {
+                // 仅淘汰最旧警告，持续变化的日志不能挤掉错误诊断。
+                let oldest = self
+                    .plugin_diagnostics
+                    .iter()
+                    .position(|item| item.level == DiagnosticLevel::Warning)
+                    .expect("警告历史已满");
+                self.plugin_diagnostics.remove(oldest);
+            }
+            self.plugin_diagnostics.push(diagnostic);
+            changed = true;
+        }
+        changed
+    }
+
+    fn set(&mut self, updates: &Sender<Self>, id: &str, phase: Phase, metrics: Option<Metrics>) {
+        if let Some(device) = self.devices.iter_mut().find(|device| device.id == id)
+            && (device.phase != phase || device.metrics != metrics)
+        {
+            device.phase = phase;
+            device.metrics = metrics;
+            // 窗口可能已关闭；资源仍由设备线程按退出信号释放。
+            let _ = updates.send(self.clone());
+        }
+    }
+
+    fn refresh(
+        &mut self,
+        devices: Result<Vec<DeviceStatus>, String>,
+        active_id: Option<&str>,
+    ) -> bool {
+        let mut devices = match devices {
+            Ok(devices) => devices,
+            Err(error) => {
+                if self.discovery_error.as_ref() == Some(&error) {
+                    return false;
+                }
+                self.discovery_error = Some(error);
+                return true;
+            }
+        };
+        let recovered = self.discovery_error.take().is_some();
+        for previous in &self.devices {
+            if let Some(device) = devices.iter_mut().find(|device| device.id == previous.id) {
+                device.phase = previous.phase.clone();
+                device.metrics = previous.metrics;
+            } else if active_id == Some(previous.id.as_str()) {
+                // 独占与 HID 重启期间枚举可能暂时不可见；存活由实际输入句柄判断。
+                devices.push(previous.clone());
+            }
+        }
+        devices.sort_by(|left, right| left.id.cmp(&right.id));
+        if self.devices == devices {
+            recovered
+        } else {
+            self.devices = devices;
+            true
+        }
+    }
+}
+
+/// Sony 读取 HID 元数据，Xbox 枚举实体 XUSB 接口；两者均排除软件虚拟设备。
+fn discover() -> io::Result<Vec<DeviceStatus>> {
+    let api = HidApi::new().map_err(io::Error::other)?;
+    let mut devices = Vec::new();
+    for info in api.device_list() {
+        if let Some(model) = DEVICES
+            .iter()
+            .copied()
+            .find(|model| model.matches_hid(info))
+        {
+            devices.push(DeviceStatus {
+                id: info.path().to_str().map_err(io::Error::other)?.to_owned(),
+                model,
+                phase: Phase::Released,
+                metrics: None,
+            });
+        }
+    }
+    for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
+        for path in xbox::discover(model)? {
+            devices.push(DeviceStatus {
+                id: path,
+                model,
+                phase: Phase::Released,
+                metrics: None,
+            });
+        }
+    }
+    Ok(devices)
+}
+
+enum DeviceBackend {
+    DualSense(DualSensePassthrough),
+    Xbox(XboxPassthrough),
+}
+
+impl DeviceBackend {
+    fn open(model: &'static DeviceDefinition, path: &str) -> io::Result<Self> {
+        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
+        // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
+        let library = library.canonicalize().map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("无法读取虚拟手柄运行库 {}：{error}", library.display()),
+            )
+        })?;
+        match &model.backend {
+            BackendDefinition::DualSense(_) => {
+                DualSensePassthrough::open_path(&library, 0, model, path).map(Self::DualSense)
+            }
+            BackendDefinition::Xbox360 => {
+                XboxPassthrough::open_path(&library, 0, model, path).map(Self::Xbox)
+            }
+        }
+    }
+
+    fn read(&mut self, wake: &crate::plugins::runtime::Wake) -> io::Result<Option<InputReport>> {
+        match self {
+            Self::DualSense(device) => device
+                .read_with_wake(wake.handle())
+                .map(|report| report.map(InputReport::DualSense)),
+            Self::Xbox(device) => device.read().map(|report| report.map(InputReport::Xbox)),
+        }
+    }
+
+    fn submit(&mut self, report: &InputReport) -> io::Result<()> {
+        match (self, report) {
+            (Self::DualSense(device), InputReport::DualSense(report)) => device.submit(report),
+            (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "输出报告与手柄协议不匹配",
+            )),
+        }
+    }
+
+    fn close(self) -> io::Result<()> {
+        match self {
+            Self::DualSense(device) => device.close(),
+            Self::Xbox(device) => device.close(),
+        }
+    }
+}
+
+struct Active {
+    id: String,
+    model: &'static DeviceDefinition,
+    // 声明顺序确保异常退出时先释放键鼠输出，再释放手柄资源。
+    keyboard: KeyboardOutput,
+    mouse: MouseOutput,
+    device: DeviceBackend,
+    mapping: Mapper,
+    plugins: PluginRuntime,
+    last_report: Option<InputReport>,
+    last_submission_time: Duration,
+}
+
+impl Active {
+    fn forward(&mut self) -> io::Result<Option<InputReport>> {
+        // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
+        self.keyboard.sync(self.mapping.keyboard_state())?;
+        self.mouse.sync(self.mapping.mouse_state())?;
+        let changed = self.plugins.poll();
+        // 结果更新也先取已就绪的实体输入，避免频繁插件更新饿死真实按下/释放。
+        let next = self.device.read(&self.plugins.wake)?;
+        if let Some(report) = next {
+            self.last_report = Some(report);
+        }
+        if next.is_none() && !changed && !self.mapping.needs_plugin_reset() {
+            return Ok(None);
+        }
+        let Some(report) = self.last_report else {
+            return Ok(None);
+        };
+        // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
+        let started = Instant::now();
+        self.mapping.set_plugin_outputs(self.plugins.outputs());
+        let mut mapped = if next.is_some() || self.mapping.needs_plugin_reset() {
+            self.mapping.apply(&report)
+        } else {
+            self.mapping.remix()
+        };
+        let reset = self.mapping.take_plugin_reset();
+        if reset {
+            self.plugins.reset();
+        }
+        if next.is_some() || reset || self.plugins.needs_input() {
+            let raw = match &report {
+                InputReport::DualSense(report) => report.plugin_input(self.model.id)?,
+                InputReport::Xbox(report) => report.plugin_input(self.model.id)?,
+            };
+            let frames = self
+                .mapping
+                .plugin_inputs(raw, self.mapping.plugin_registry());
+            if self.plugins.input(frames) || reset {
+                self.mapping.set_plugin_outputs(self.plugins.outputs());
+                mapped = self.mapping.remix();
+            }
+        }
+        self.device.submit(&mapped)?;
+        self.keyboard.sync(self.mapping.keyboard_state())?;
+        self.mouse.sync(self.mapping.mouse_state())?;
+        self.last_submission_time = started.elapsed();
+        Ok(next)
+    }
+
+    fn close(self) -> io::Result<()> {
+        let Self {
+            mut keyboard,
+            mut mouse,
+            device,
+            mut plugins,
+            ..
+        } = self;
+        let keyboard_result = keyboard.release();
+        let mouse_result = mouse.release();
+        drop(keyboard);
+        drop(mouse);
+        let stopped = plugins.stop();
+        let device_result = device.close();
+        for worker in stopped {
+            let _ = worker.join();
+        }
+        let mut failure = None;
+        for (context, result) in [
+            ("释放映射键盘", keyboard_result),
+            ("释放映射鼠标", mouse_result),
+            ("恢复实体手柄", device_result),
+        ] {
+            if let Err(error) = result {
+                failure = Some(match failure {
+                    Some(previous) => {
+                        io::Error::other(format!("{previous}；{context}失败：{error}"))
+                    }
+                    None => error,
+                });
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+}
+
+pub(crate) fn run(
+    commands: Receiver<Command>,
+    updates: Sender<Status>,
+    initial_profiles: Vec<DeviceProfile>,
+    mapping_updates: Receiver<Update>,
+    should_stop: fn() -> bool,
+    wake: crate::plugins::runtime::Wake,
+) -> io::Result<()> {
+    let discovery_stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let (sender, discovered) = mpsc::sync_channel(1);
+        let discovery_stop = &discovery_stop;
+        scope.spawn(move || {
+            while !discovery_stop.load(Ordering::Relaxed) && !should_stop() {
+                // 发现失败也上报；保留最后的设备列表，恢复后清除错误。
+                let _ = sender.try_send(discover().map_err(|error| error.to_string()));
+                for _ in 0..10 {
+                    if discovery_stop.load(Ordering::Relaxed) || should_stop() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+            }
+        });
+        struct StopDiscovery<'a>(&'a AtomicBool);
+        impl Drop for StopDiscovery<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let _stop_discovery = StopDiscovery(discovery_stop);
+        run_input(
+            commands,
+            updates,
+            initial_profiles,
+            mapping_updates,
+            discovered,
+            should_stop,
+            wake,
+        )
+    })
+}
+
+fn run_input(
+    commands: Receiver<Command>,
+    updates: Sender<Status>,
+    initial_profiles: Vec<DeviceProfile>,
+    mapping_updates: Receiver<Update>,
+    discovered: Receiver<Result<Vec<DeviceStatus>, String>>,
+    should_stop: fn() -> bool,
+    wake: crate::plugins::runtime::Wake,
+) -> io::Result<()> {
+    let mut profiles: BTreeMap<_, _> = initial_profiles
+        .into_iter()
+        .map(|entry| (entry.device.id, entry.profile))
+        .collect();
+    let mut plugin_registry = crate::plugins::registry()?;
+    let mut status = Status::default();
+    let _ = updates.send(status.clone());
+    let mut active: Option<Active> = None;
+    let mut metrics_started = Instant::now();
+    let mut report_count = 0u32;
+    let mut submission_time = Duration::ZERO;
+    loop {
+        // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
+        wake.clear();
+        if should_stop() {
+            break;
+        }
+        // 只在完整报告之间应用同型号配置，切换界面不会改动另一型号的实际映射。
+        for next in mapping_updates.try_iter() {
+            match next {
+                Update::Profile(next) => {
+                    if status
+                        .mapping_errors
+                        .remove(&Some(next.device.id))
+                        .is_some()
+                    {
+                        let _ = updates.send(status.clone());
+                    }
+                    if let Some(current) = active.as_mut()
+                        && current.model.id == next.device.id
+                    {
+                        current.mapping.replace(next.profile.clone());
+                    }
+                    profiles.insert(next.device.id, next.profile);
+                }
+                Update::Error { device, error } => {
+                    if let Some(error) = error {
+                        status.mapping_errors.insert(device, error);
+                    } else {
+                        status.mapping_errors.remove(&device);
+                    }
+                    let _ = updates.send(status.clone());
+                }
+            }
+        }
+        if let Some(devices) = discovered.try_iter().last()
+            && status.refresh(devices, active.as_ref().map(|current| current.id.as_str()))
+        {
+            let _ = updates.send(status.clone());
+        }
+        // 直通时只非阻塞检查命令；设备枚举在独立线程，不占用输入报告的处理时间。
+        let command = if active.is_some() {
+            match commands.try_recv() {
+                Ok(command) => Some(command),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => break,
+            }
+        } else {
+            match commands.recv_timeout(Duration::from_millis(100)) {
+                Ok(command) => Some(command),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        };
+        let next_registry = crate::plugins::registry()?;
+        if !std::sync::Arc::ptr_eq(&plugin_registry, &next_registry) {
+            status.plugin_diagnostics.retain(|diagnostic| {
+                diagnostic
+                    .plugin
+                    .as_ref()
+                    .is_none_or(|id| plugin_registry.enabled(id) == next_registry.enabled(id))
+            });
+            plugin_registry = next_registry;
+            if let Some(current) = active.as_mut() {
+                current.plugins.configure(&plugin_registry);
+                current.mapping.set_plugin_registry(plugin_registry.clone());
+            }
+            status.plugin_diagnostics.retain(|item| {
+                item.plugin.as_ref().is_some_and(|id| {
+                    plugin_registry
+                        .manifests()
+                        .iter()
+                        .any(|manifest| &manifest.guid == id)
+                })
+            });
+            let _ = updates.send(status.clone());
+        }
+        match command {
+            Some(Command::PluginsChanged { complete }) => {
+                let _ = complete.send(());
+            }
+            Some(Command::StopPlugin {
+                directory,
+                complete,
+            }) => {
+                let workers = active
+                    .as_mut()
+                    .map(|current| current.plugins.stop_directory(&directory))
+                    .unwrap_or_default();
+                // 等待和文件删除留在后台，设备线程先撤销贡献并继续处理报告。
+                std::thread::spawn(move || {
+                    let result = workers.into_iter().try_for_each(|worker| {
+                        worker.join().map_err(|_| "插件回收线程异常退出".to_owned())
+                    });
+                    let _ = complete.send(result);
+                });
+            }
+            Some(Command::SetEnabled { id, enabled: true }) => {
+                if active.as_ref().is_some_and(|current| current.id == id) {
+                    continue;
+                }
+                let Some(model) = status
+                    .devices
+                    .iter()
+                    .find(|device| device.id == id)
+                    .map(|device| device.model)
+                else {
+                    // 设备可能已拔出；下一个发现快照会移除对应卡片。
+                    continue;
+                };
+                let error = if !model.passthrough_supported {
+                    Some("当前型号尚未实现实体接管".to_owned())
+                } else if active.is_some() {
+                    Some("请先释放正在映射的手柄，再接管此设备".to_owned())
+                } else if !profiles.contains_key(model.id) {
+                    Some("当前型号尚无有效映射配置".to_owned())
+                } else {
+                    None
+                };
+                if let Some(error) = error {
+                    status.set(&updates, &id, Phase::Failed(error), None);
+                    continue;
+                }
+                status.set(&updates, &id, Phase::Starting, None);
+                let plugins = PluginRuntime::new(&plugin_registry, wake.clone());
+                match DeviceBackend::open(model, &id) {
+                    Ok(device) => {
+                        status.plugin_diagnostics.clear();
+                        status.set(&updates, &id, Phase::Active, None);
+                        active = Some(Active {
+                            id,
+                            model,
+                            keyboard: KeyboardOutput::default(),
+                            mouse: MouseOutput::default(),
+                            device,
+                            mapping: Mapper::new(profiles[model.id].clone()),
+                            plugins,
+                            last_report: None,
+                            last_submission_time: Duration::ZERO,
+                        });
+                        metrics_started = Instant::now();
+                        report_count = 0;
+                        submission_time = Duration::ZERO;
+                    }
+                    Err(error) => status.set(&updates, &id, Phase::Failed(error.to_string()), None),
+                }
+            }
+            Some(Command::SetEnabled { id, enabled: false })
+                if active.as_ref().is_some_and(|current| current.id == id) =>
+            {
+                let current = active.take().expect("已取得直通设备");
+                status.set(&updates, &id, Phase::Stopping, None);
+                let phase = match current.close() {
+                    Ok(()) => Phase::Released,
+                    Err(error) => Phase::Failed(error.to_string()),
+                };
+                status.set(&updates, &id, phase, None);
+            }
+            Some(Command::SetEnabled { enabled: false, .. }) | None => {}
+        }
+        if active.is_none() && !status.plugin_phases.is_empty() {
+            status.plugin_phases.clear();
+            let _ = updates.send(status.clone());
+        }
+        if let Some(current) = active.as_mut() {
+            match current.forward() {
+                Ok(report) => {
+                    let phases = current.plugins.phases();
+                    let phases_changed = status.plugin_phases != phases;
+                    status.plugin_phases = phases;
+                    let started = current.plugins.take_started();
+                    if !started.is_empty() {
+                        let wake = wake.clone();
+                        std::thread::spawn(move || {
+                            crate::plugins::manager::record_usage(started, wake)
+                        });
+                    }
+                    if status.record_plugin_diagnostics(current.plugins.diagnostics.drain(..))
+                        || phases_changed
+                    {
+                        let _ = updates.send(status.clone());
+                    }
+                    if report.is_some() {
+                        report_count += 1;
+                        submission_time += current.last_submission_time;
+                    }
+                    let now = Instant::now();
+                    let elapsed = now.duration_since(metrics_started);
+                    if elapsed >= Duration::from_secs(1) {
+                        status.set(
+                            &updates,
+                            &current.id,
+                            Phase::Active,
+                            Some(Metrics {
+                                frequency_hz: (f64::from(report_count) / elapsed.as_secs_f64())
+                                    .round() as u32,
+                                conversion_time: submission_time.checked_div(report_count),
+                            }),
+                        );
+                        metrics_started = now;
+                        report_count = 0;
+                        submission_time = Duration::ZERO;
+                    }
+                }
+                Err(error) => {
+                    let current = active.take().expect("已取得直通设备");
+                    let id = current.id.clone();
+                    status.set(&updates, &id, Phase::Stopping, None);
+                    let error = match current.close() {
+                        Ok(()) => error,
+                        Err(release_error) => {
+                            io::Error::other(format!("{error}；恢复实体手柄失败：{release_error}"))
+                        }
+                    };
+                    status.set(&updates, &id, Phase::Failed(error.to_string()), None);
+                }
+            }
+        }
+    }
+    if let Some(current) = active {
+        let id = current.id.clone();
+        status.set(&updates, &id, Phase::Stopping, None);
+        match current.close() {
+            Ok(()) => status.set(&updates, &id, Phase::Released, None),
+            Err(error) => {
+                status.set(&updates, &id, Phase::Failed(error.to_string()), None);
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_warning_history_stays_bounded_without_evicting_errors() {
+        use padnorm_plugin_api::{Diagnostic, DiagnosticLevel};
+
+        let mut status = Status::default();
+        let error = Diagnostic {
+            plugin: Some("first".into()),
+            level: DiagnosticLevel::Error,
+            message: "插件初始化失败".into(),
+        };
+        assert!(status.record_plugin_diagnostics([error.clone()]));
+        for batch in 0..100 {
+            let warnings = (batch * 100..(batch + 1) * 100).map(|index| Diagnostic {
+                plugin: Some("first".into()),
+                level: DiagnosticLevel::Warning,
+                message: format!("警告计数 {index}"),
+            });
+            assert!(status.record_plugin_diagnostics(warnings));
+            assert_eq!(status.plugin_diagnostics.len(), 65);
+            assert_eq!(status.plugin_diagnostics[0], error);
+        }
+        assert_eq!(status.plugin_diagnostics[1].message, "警告计数 9936");
+        assert_eq!(
+            status.plugin_diagnostics.last().unwrap().message,
+            "警告计数 9999"
+        );
+        // 当前历史中的重复消息不触发整份状态克隆和 UI 更新。
+        assert!(!status.record_plugin_diagnostics(status.plugin_diagnostics.clone()));
+        assert!(!status.record_plugin_diagnostics([]));
+        let later_error = Diagnostic {
+            plugin: Some("second".into()),
+            level: DiagnosticLevel::Error,
+            message: "另一个插件运行失败".into(),
+        };
+        assert!(status.record_plugin_diagnostics([
+            later_error.clone(),
+            Diagnostic {
+                plugin: Some("first".into()),
+                level: DiagnosticLevel::Warning,
+                message: "新的警告".into(),
+            }
+        ]));
+        assert_eq!(status.plugin_diagnostics.len(), 66);
+        assert!(status.plugin_diagnostics.contains(&error));
+        assert!(status.plugin_diagnostics.contains(&later_error));
+        assert_eq!(status.plugin_diagnostics[1].message, "警告计数 9937");
+        let warning = status.plugin_diagnostics.last().unwrap().clone();
+        let other_source = Diagnostic {
+            plugin: Some("second".into()),
+            ..warning.clone()
+        };
+        assert!(status.record_plugin_diagnostics([other_source.clone()]));
+        assert!(status.plugin_diagnostics.contains(&warning));
+        assert!(status.plugin_diagnostics.contains(&other_source));
+        assert_eq!(status.plugin_diagnostics.len(), 66);
+    }
+
+    #[test]
+    fn inventory_tracks_instances_and_keeps_only_the_active_hidden_device() {
+        let first = DeviceStatus {
+            id: "physical-one".into(),
+            model: DEVICES[0],
+            phase: Phase::Active,
+            metrics: None,
+        };
+        let second = DeviceStatus {
+            id: "physical-two".into(),
+            phase: Phase::Released,
+            ..first.clone()
+        };
+        let mut status = Status {
+            devices: vec![first.clone(), second],
+            ..Status::default()
+        };
+        assert!(status.refresh(Err("枚举失败".into()), Some(&first.id)));
+        assert_eq!(status.devices.len(), 2);
+        assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id)));
+        assert!(status.refresh(Ok(Vec::new()), Some(&first.id)));
+        assert!(status.discovery_error.is_none());
+        assert_eq!(status.devices, vec![first]);
+        assert!(status.refresh(Ok(Vec::new()), None));
+        assert!(status.devices.is_empty());
+    }
+}

@@ -1,0 +1,309 @@
+//! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
+
+use std::{io, mem::size_of, ptr};
+
+use iced::window::{Window, raw_window_handle::RawWindowHandle};
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+    Graphics::{
+        Dwm::{
+            DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_CAPTION_COLOR, DwmDefWindowProc,
+            DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute,
+        },
+        Gdi::{BLACK_BRUSH, ClientToScreen, FillRect, GetStockObject, HDC},
+    },
+    UI::{
+        Controls::MARGINS,
+        HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi},
+        Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+        WindowsAndMessaging::{
+            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMenu, GetWindowLongPtrW, GetWindowRect,
+            HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsIconic,
+            IsWindowVisible, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SM_CXPADDEDBORDER,
+            SM_CXSIZEFRAME, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos, TITLEBARINFOEX, WM_ACTIVATE,
+            WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
+            WM_GETTITLEBARINFOEX, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
+            WM_NCMOUSEHOVER, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCPAINT, WM_NCXBUTTONDBLCLK,
+            WS_MAXIMIZE,
+        },
+    },
+};
+
+use super::super::theme;
+
+pub(super) const HEIGHT: f32 = 32.0;
+const SUBCLASS_ID: usize = 0x4544_4745;
+
+fn hwnd(window: &dyn Window) -> io::Result<HWND> {
+    match window.window_handle().map_err(io::Error::other)?.as_raw() {
+        RawWindowHandle::Win32(handle) => Ok(handle.hwnd.get() as HWND),
+        _ => Err(io::Error::other("原生标题按钮需要 Windows 窗口")),
+    }
+}
+
+pub(super) fn install(window: &dyn Window) -> io::Result<()> {
+    let hwnd = hwnd(window)?;
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut client) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if dpi == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // window::run 保证此处与窗口过程在同一线程，无跨线程 HWND 所有权。
+    if unsafe { SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, dpi as usize) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    extend(hwnd)?;
+    let color = theme::BACKGROUND;
+    let color = (color.r * 255.0).round() as u32
+        | ((color.g * 255.0).round() as u32) << 8
+        | ((color.b * 255.0).round() as u32) << 16;
+    // 仅影响外观；不支持颜色属性的系统仍使用原生默认颜色。
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR as u32,
+            (&color as *const u32).cast(),
+            4,
+        );
+    }
+    if unsafe {
+        SetWindowPos(
+            hwnd,
+            ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // 仅移除原生标题区，不改变应用最初请求的客户区高度。
+    set_client_height(hwnd, client.bottom)
+}
+
+fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
+    let mut client = RECT::default();
+    let mut outer = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut client) } == 0
+        || unsafe { GetWindowRect(hwnd, &mut outer) } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if height != client.bottom
+        && unsafe {
+            SetWindowPos(
+                hwnd,
+                ptr::null_mut(),
+                0,
+                0,
+                outer.right - outer.left,
+                outer.bottom - outer.top + height - client.bottom,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub(super) fn measure(window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
+    let hwnd = hwnd(window)?;
+    // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
+    if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
+        return Ok(None);
+    }
+    let mut buttons = RECT::default();
+    check(unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_BUTTON_BOUNDS as u32,
+            (&mut buttons as *mut RECT).cast(),
+            size_of::<RECT>() as u32,
+        )
+    })?;
+    let mut window = RECT::default();
+    let mut client = RECT::default();
+    let mut origin = POINT::default();
+    if unsafe { GetWindowRect(hwnd, &mut window) } == 0
+        || unsafe { GetClientRect(hwnd, &mut client) } == 0
+        || unsafe { ClientToScreen(hwnd, &mut origin) } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let scale = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
+    // DWM 返回相对外框的物理坐标，Iced 使用相对客户区的逻辑坐标。
+    Ok(Some((
+        HEIGHT.max((window.top + buttons.bottom - origin.y) as f32 / scale),
+        (client.right - (window.left + buttons.left - origin.x)).max(0) as f32 / scale,
+    )))
+}
+
+fn check(status: i32) -> io::Result<()> {
+    if status < 0 {
+        Err(io::Error::other(format!("DWM 调用失败：{status:#x}")))
+    } else {
+        Ok(())
+    }
+}
+
+fn extend(hwnd: HWND) -> io::Result<()> {
+    let margins = MARGINS {
+        cyTopHeight: (HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32,
+        ..MARGINS::default()
+    };
+    check(unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) })
+}
+
+unsafe extern "system" fn subclass(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _: usize,
+    previous_dpi: usize,
+) -> LRESULT {
+    if message == WM_NCDESTROY {
+        unsafe { RemoveWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID) };
+        return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+    }
+    if message == WM_ERASEBKGND {
+        let mut frame = RECT::default();
+        unsafe { GetClientRect(hwnd, &mut frame) };
+        frame.bottom = (HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32;
+        // winit 没有背景刷；玻璃顶栏需清成 alpha=0，供 DWM 绘制系统按钮。
+        // 此处清理原生底图，Iced 的透明清屏只作用于 GPU 交换链。
+        return unsafe { FillRect(wparam as HDC, &frame, GetStockObject(BLACK_BRUSH)) } as LRESULT;
+    }
+    if message == WM_NCCALCSIZE && wparam != 0 {
+        let params = unsafe { &mut *(lparam as *mut NCCALCSIZE_PARAMS) };
+        let top = params.rgrc[0].top;
+        // 保留系统计算的左右、底部边框，只把客户区扩展到标题区域。
+        unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+        let dpi = unsafe { GetDpiForWindow(hwnd) };
+        params.rgrc[0].top = top
+            + if unsafe { IsZoomed(hwnd) } != 0 {
+                unsafe {
+                    GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
+                        + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+                }
+            } else {
+                0
+            };
+        return 0;
+    }
+    let mut result = 0;
+    if message == WM_NCHITTEST {
+        if unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) } != 0 {
+            return result;
+        }
+        // 符号扩展屏幕坐标，兼容位于主屏左上方的显示器。
+        let x = lparam as i16 as i32;
+        let y = (lparam >> 16) as i16 as i32;
+        // 部分系统最大化后 DWM 不处理命中，改用系统报告的各按钮矩形。
+        let mut info = TITLEBARINFOEX {
+            cbSize: size_of::<TITLEBARINFOEX>() as u32,
+            ..TITLEBARINFOEX::default()
+        };
+        unsafe {
+            SendMessageW(
+                hwnd,
+                WM_GETTITLEBARINFOEX,
+                0,
+                (&mut info as *mut TITLEBARINFOEX) as LPARAM,
+            )
+        };
+        for (index, hit) in [(2, HTMINBUTTON), (3, HTMAXBUTTON), (5, HTCLOSE)] {
+            let rect = info.rgrect[index];
+            if info.rgstate[index] & (1 | 0x8000 | 0x10000) == 0
+                && x >= rect.left
+                && x < rect.right
+                && y >= rect.top
+                && y < rect.bottom
+            {
+                return hit as LRESULT;
+            }
+        }
+        if unsafe { IsZoomed(hwnd) } == 0 {
+            let mut rect = RECT::default();
+            if unsafe { GetWindowRect(hwnd, &mut rect) } != 0 {
+                let dpi = unsafe { GetDpiForWindow(hwnd) };
+                let padding = unsafe { GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) };
+                let border_x = unsafe { GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) } + padding;
+                let border_y = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) } + padding;
+                // 顶边已扩进客户区；其余边缘继续使用系统原生命中。
+                if y < rect.top + border_y {
+                    return if x < rect.left + border_x {
+                        HTTOPLEFT
+                    } else if x >= rect.right - border_x {
+                        HTTOPRIGHT
+                    } else {
+                        HTTOP
+                    } as LRESULT;
+                }
+            }
+        }
+        return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+    }
+    if ((WM_NCMOUSEMOVE..=WM_NCXBUTTONDBLCLK).contains(&message)
+        || matches!(message, WM_NCMOUSEHOVER | WM_NCMOUSELEAVE | WM_NCPAINT))
+        && unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) } != 0
+    {
+        return result;
+    }
+    if message == WM_NCACTIVATE {
+        // 让 winit 继续更新焦点，不吞掉激活消息。
+        unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) };
+    }
+    // winit 的尺寸换算仍按完整标题栏计算；在 DPI 变化时保留其目标客户区高度。
+    let target_height = if message == WM_DPICHANGED && wparam as u16 as usize != previous_dpi {
+        let dpi = wparam as u16 as usize;
+        let mut client = RECT::default();
+        unsafe {
+            GetClientRect(hwnd, &mut client);
+            SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, dpi);
+        }
+        Some(if unsafe { IsZoomed(hwnd) } != 0 {
+            client.bottom
+        } else {
+            (client.bottom as f64 * dpi as f64 / previous_dpi as f64).round() as i32
+        })
+    } else {
+        None
+    };
+    let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+    if message == WM_GETMINMAXINFO {
+        let mut frame = RECT::default();
+        // 最小拖动尺寸对应普通窗口，扣除系统计算中已被扩展的顶部区域。
+        if unsafe {
+            AdjustWindowRectExForDpi(
+                &mut frame,
+                GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & !WS_MAXIMIZE,
+                (!GetMenu(hwnd).is_null()).into(),
+                GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32,
+                GetDpiForWindow(hwnd),
+            )
+        } != 0
+        {
+            unsafe { (*(lparam as *mut MINMAXINFO)).ptMinTrackSize.y += frame.top };
+        }
+    }
+    if let Some(height) = target_height {
+        let _ = set_client_height(hwnd, height);
+    }
+    if matches!(
+        message,
+        WM_ACTIVATE | WM_DPICHANGED | WM_DWMCOMPOSITIONCHANGED
+    ) {
+        // winit 先处理 DPI 和客户区，再更新 DWM 的物理高度。
+        let _ = extend(hwnd);
+    }
+    result
+}

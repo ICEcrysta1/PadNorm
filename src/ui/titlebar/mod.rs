@@ -1,0 +1,104 @@
+//! 自定义左侧顶栏，为 Windows 原生标题按钮保留透明区域。
+
+mod native;
+
+use iced::widget::{Space, container, mouse_area, row, text};
+use iced::{Element, Fill, Font, Padding, Subscription, Task, alignment, font, window};
+
+use super::theme;
+
+pub(super) struct Titlebar {
+    height: f32,
+    buttons_width: f32,
+}
+
+impl Default for Titlebar {
+    fn default() -> Self {
+        Self {
+            height: native::HEIGHT,
+            buttons_width: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum Message {
+    Opened(window::Id),
+    Installed(window::Id, Result<(), String>),
+    Refresh(window::Id),
+    Measured(Result<Option<(f32, f32)>, String>),
+    Drag,
+    Maximize,
+}
+
+impl Titlebar {
+    pub(super) fn update(&mut self, message: Message) -> Result<Task<Message>, String> {
+        Ok(match message {
+            Message::Opened(id) => window::run(id, |window| {
+                native::install(window).map_err(|error| error.to_string())
+            })
+            .map(move |result| Message::Installed(id, result)),
+            Message::Installed(id, result) => {
+                result?;
+                // 安装原生边框后再显示，避免闪出完整的系统标题栏。
+                window::set_mode(id, window::Mode::Windowed)
+                    .chain(window::gain_focus(id))
+                    .chain(Self::measure(id))
+            }
+            Message::Refresh(id) => Self::measure(id),
+            Message::Measured(result) => {
+                if let Some((height, buttons_width)) = result? {
+                    self.height = height;
+                    self.buttons_width = buttons_width;
+                }
+                Task::none()
+            }
+            Message::Drag => window::latest().and_then(window::drag),
+            Message::Maximize => window::latest().and_then(window::toggle_maximize),
+        })
+    }
+
+    pub(super) fn subscription(&self) -> Subscription<Message> {
+        window::events().filter_map(|(id, event)| match event {
+            window::Event::Opened { .. } => Some(Message::Opened(id)),
+            window::Event::Resized(_) | window::Event::Rescaled(_) => Some(Message::Refresh(id)),
+            _ => None,
+        })
+    }
+
+    fn measure(id: window::Id) -> Task<Message> {
+        window::run(id, |window| {
+            native::measure(window).map_err(|error| error.to_string())
+        })
+        .map(Message::Measured)
+    }
+
+    pub(super) fn view(&self) -> Element<'_, Message> {
+        let content = container(
+            text("PadNorm / CONTROL")
+                .size(theme::TEXT_SIZE)
+                .font(Font {
+                    weight: font::Weight::Medium,
+                    ..theme::FONT
+                })
+                .color(theme::TEXT),
+        )
+        .width(Fill)
+        .height(self.height)
+        .padding(Padding {
+            left: 12.0,
+            ..Padding::ZERO
+        })
+        .align_y(alignment::Vertical::Center)
+        .style(|_| container::background(theme::BACKGROUND));
+
+        row![
+            mouse_area(content)
+                .on_press(Message::Drag)
+                .on_double_click(Message::Maximize),
+            // 保持透明，让 DWM 绘制和响应三枚系统按钮。
+            Space::new().width(self.buttons_width).height(self.height),
+        ]
+        .into()
+    }
+}

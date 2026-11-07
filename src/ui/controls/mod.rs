@@ -1,0 +1,25 @@
+//! UI 共用控件：调用方维护值和消息，控件只组合原生交互与设计样式。
+
+mod button;
+mod curve_preview;
+mod input;
+mod layout;
+pub(in crate::ui) mod leader;
+mod segmented;
+mod select;
+mod slider;
+pub(in crate::ui) mod svg_geometry;
+mod toggle;
+
+pub(in crate::ui) use button::{
+    Icon, Tone as ButtonTone, mapping as mapping_button, operation_icon, view as button,
+};
+pub(in crate::ui) use curve_preview::curve_preview;
+pub(in crate::ui) use input::{color_input, input, style as input_style};
+pub(in crate::ui) use layout::{
+    caption, divider, field, label, labeled_row, notice, panel, property_panel, selection_summary,
+};
+pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as segmented};
+pub(in crate::ui) use select::{select, with_icon as icon_select};
+pub(in crate::ui) use slider::slider;
+pub(in crate::ui) use toggle::toggle;

@@ -1,0 +1,117 @@
+//! 切换主页面，并将映射页面的任务与视图交回所属模块。
+
+use std::path::PathBuf;
+
+use iced::widget::Space;
+use iced::{Element, Subscription, Task};
+
+use super::pages::{button_mapping::workspace, plugin, setting};
+use crate::devices::gamepad::DeviceDefinition;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Page {
+    Mapping,
+    Plugin,
+    Setting,
+}
+
+#[derive(Clone)]
+pub(super) struct MainPage {
+    pub(super) active: Page,
+    mapping: workspace::Workspace,
+    plugin: plugin::Page,
+    setting: setting::Page,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum Message {
+    Mapping(workspace::Message),
+    Plugin(plugin::Message),
+    Setting(setting::Message),
+}
+
+impl MainPage {
+    pub(super) fn new(
+        directory: PathBuf,
+        commands: std::sync::mpsc::Sender<crate::devices::Command>,
+        wake: crate::plugins::runtime::Wake,
+        repositories: crate::plugins::repository::Sources,
+    ) -> Self {
+        Self {
+            active: Page::Mapping,
+            setting: setting::Page::new(directory.join("settings.yaml"), repositories),
+            mapping: workspace::Workspace::new(directory),
+            plugin: plugin::Page::new(commands, wake),
+        }
+    }
+
+    pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
+        self.active = page;
+        if matches!(page, Page::Setting | Page::Plugin) {
+            self.setting.enter().map(Message::Setting)
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(super) fn status(&mut self, status: &crate::devices::Status) {
+        self.plugin.status(status);
+    }
+
+    pub(super) fn select(&mut self, device: Option<&'static DeviceDefinition>) -> Task<Message> {
+        self.mapping.select(device).map(Message::Mapping)
+    }
+
+    pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Plugin(plugin::Message::CheckUpdates) => {
+                self.setting.refresh().map(Message::Setting)
+            }
+            Message::Plugin(message) => self.plugin.update(message).map(Message::Plugin),
+            Message::Mapping(message) => self.mapping.update(message).map(Message::Mapping),
+            Message::Setting(message) => self.setting.update(message).map(Message::Setting),
+        }
+    }
+
+    pub(super) fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            self.mapping.subscription().map(Message::Mapping),
+            if self.active == Page::Plugin {
+                self.plugin.subscription().map(Message::Plugin)
+            } else {
+                Subscription::none()
+            },
+            if self.active == Page::Setting {
+                self.setting.subscription().map(Message::Setting)
+            } else {
+                Subscription::none()
+            },
+        ])
+    }
+
+    pub(super) fn view(&self) -> Element<'_, Message> {
+        match self.active {
+            Page::Mapping => self.mapping.view().map(Message::Mapping),
+            Page::Plugin => self
+                .plugin
+                .view(self.setting.catalog(), self.setting.refreshing())
+                .map(Message::Plugin),
+            Page::Setting => self.setting.view().map(Message::Setting),
+        }
+    }
+
+    pub(super) fn properties(&self) -> Element<'_, Message> {
+        match self.active {
+            Page::Mapping => self.mapping.properties().map(Message::Mapping),
+            Page::Plugin => self
+                .plugin
+                .properties(self.setting.catalog())
+                .map(Message::Plugin),
+            Page::Setting => Space::new().into(),
+        }
+    }
+
+    pub(super) fn profiles(&self) -> Element<'_, Message> {
+        self.mapping.profiles().map(Message::Mapping)
+    }
+}

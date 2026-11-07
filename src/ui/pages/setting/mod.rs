@@ -1,0 +1,556 @@
+//! 在线仓库设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
+
+use crate::{
+    plugins::repository::{Catalog, Source, Sources},
+    settings::Settings,
+    ui::{controls, theme},
+};
+use controls::operation_icon;
+use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, Task, font};
+use std::{
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone, Copy)]
+enum Work {
+    Save,
+    Reload,
+}
+
+#[derive(Clone)]
+pub(in crate::ui) struct Page {
+    path: PathBuf,
+    saved: Sources,
+    draft: Sources,
+    address: String,
+    catalog: Catalog,
+    work: Option<Work>,
+    refreshing: bool,
+    error: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::ui) enum Message {
+    Address(String),
+    Add,
+    Remove(String),
+    Toggle(String, bool),
+    Save,
+    Reload,
+    Defaults,
+    Saved(Result<Sources, String>),
+    Reloaded(Result<Sources, String>),
+    Refreshed(Sources, Result<Catalog, String>),
+    Tick,
+}
+
+impl Page {
+    pub(in crate::ui) fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    pub(in crate::ui) fn refreshing(&self) -> bool {
+        self.refreshing
+    }
+
+    pub(in crate::ui) fn new(path: PathBuf, sources: Sources) -> Self {
+        Self {
+            path,
+            saved: sources.clone(),
+            draft: sources,
+            address: String::new(),
+            catalog: Catalog::default(),
+            work: None,
+            refreshing: false,
+            error: None,
+        }
+    }
+
+    pub(in crate::ui) fn enter(&mut self) -> Task<Message> {
+        if self.catalog.indexes.is_empty() {
+            self.refresh()
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
+        iced::time::every(Duration::from_secs(60)).map(|_| Message::Tick)
+    }
+
+    pub(in crate::ui) fn refresh(&mut self) -> Task<Message> {
+        if self.refreshing {
+            return Task::none();
+        }
+        self.refreshing = true;
+        let sources = self.saved.clone();
+        let mut catalog = self.catalog.clone();
+        Task::perform(
+            async move {
+                let request = sources.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    catalog.refresh(&request);
+                    catalog
+                })
+                .await
+                .map_err(|error| error.to_string());
+                (sources, result)
+            },
+            |(sources, result)| Message::Refreshed(sources, result),
+        )
+    }
+
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Tick => return Task::none(),
+            Message::Refreshed(sources, result) => {
+                self.refreshing = false;
+                // 保存或重新加载可能先于旧请求完成，只接收当前已应用源的结果。
+                if sources != self.saved {
+                    return self.refresh();
+                }
+                match result {
+                    Ok(catalog) => self.catalog = catalog,
+                    Err(error) => self.error = Some(error),
+                }
+                return Task::none();
+            }
+            Message::Saved(result) | Message::Reloaded(result) => {
+                self.work = None;
+                match result {
+                    Ok(sources) => {
+                        self.catalog.indexes.retain(|index| {
+                            sources.list().contains(&index.source) && index.source.enabled
+                        });
+                        self.saved = sources.clone();
+                        self.draft = sources;
+                        self.address.clear();
+                        self.error = None;
+                        return self.refresh();
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+                return Task::none();
+            }
+            _ if self.work.is_some() => return Task::none(),
+            Message::Address(value) => {
+                self.address = value;
+                self.error = None;
+            }
+            Message::Add => match self.draft.add(&self.address) {
+                Ok(()) => {
+                    self.address.clear();
+                    self.error = None;
+                }
+                Err(error) => self.error = Some(error.to_string()),
+            },
+            Message::Remove(url) => {
+                self.error = self.draft.remove(&url).err().map(|error| error.to_string());
+            }
+            Message::Toggle(url, enabled) => {
+                self.error = self
+                    .draft
+                    .set_enabled(&url, enabled)
+                    .err()
+                    .map(|error| error.to_string());
+            }
+            Message::Defaults => {
+                self.draft = Sources::default();
+                self.address.clear();
+                self.error = None;
+            }
+            Message::Save => {
+                self.work = Some(Work::Save);
+                self.error = None;
+                let path = self.path.clone();
+                let sources = self.draft.clone();
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            Settings::save_repositories_at(&path, &sources)
+                                .map(|()| sources)
+                                .map_err(|error| error.to_string())
+                        })
+                        .await
+                        .map_err(|error| error.to_string())?
+                    },
+                    Message::Saved,
+                );
+            }
+            Message::Reload => {
+                self.work = Some(Work::Reload);
+                self.error = None;
+                let path = self.path.clone();
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            std::fs::read_to_string(path)
+                                .and_then(|content| Settings::parse(&content))
+                                .map(|settings| settings.repositories)
+                                .map_err(|error| error.to_string())
+                        })
+                        .await
+                        .map_err(|error| error.to_string())?
+                    },
+                    Message::Reloaded,
+                );
+            }
+        }
+        Task::none()
+    }
+
+    pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
+        let editable = self.work.is_none();
+        let title = column![
+            controls::caption("工作空间   /   设置"),
+            controls::label("设置")
+                .font(Font {
+                    weight: font::Weight::Semibold,
+                    ..theme::FONT
+                })
+                .size(24)
+                .line_height(Pixels(35.0))
+                .color(theme::TEXT_BRIGHT),
+            controls::caption("调整应用外观、交互反馈与数据存储方式"),
+        ]
+        .spacing(5);
+        let header = row![
+            title.width(Fill),
+            controls::button(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/rotate-ccw.svg"),
+                        14,
+                        theme::TEXT_PRIMARY
+                    ),
+                    controls::label("撤销并重新加载")
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Standard,
+            )
+            .height(38)
+            .on_press_maybe(editable.then_some(Message::Reload)),
+            controls::button(
+                row![
+                    operation_icon(include_bytes!("../../assets/check.svg"), 14, Color::WHITE),
+                    controls::label("保存并应用").color(Color::WHITE)
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+                controls::ButtonTone::Success,
+            )
+            .height(38)
+            .on_press_maybe(editable.then_some(Message::Save)),
+        ]
+        .spacing(8)
+        .align_y(iced::Center);
+        let (status, color) = match self.work {
+            Some(Work::Save) => ("•  正在保存…", theme::WARNING),
+            Some(Work::Reload) => ("•  正在重新加载…", theme::WARNING),
+            None if self.draft != self.saved => ("•  有待应用更改", theme::WARNING),
+            None if self.error.is_some() => ("•  操作未完成", theme::DANGER),
+            None if self.refreshing => ("•  正在读取仓库…", theme::CURVE),
+            None => ("•  已同步 · 无待应用更改", theme::SUCCESS_OUTLINE),
+        };
+        let status = container(
+            row![
+                row![
+                    operation_icon(include_bytes!("../../assets/layers.svg"), 14, theme::CURVE),
+                    controls::label("全局配置").color(theme::TEXT_BRIGHT)
+                ]
+                .spacing(9)
+                .align_y(iced::Center)
+                .width(Fill),
+                controls::caption(status).color(color),
+                controls::button(controls::caption("恢复默认"), controls::ButtonTone::Text)
+                    .on_press_maybe(editable.then_some(Message::Defaults)),
+            ]
+            .spacing(10)
+            .align_y(iced::Center),
+        )
+        .padding(12)
+        .style(|_| container::Style {
+            background: Some(theme::CONTROL.into()),
+            border: Border {
+                radius: 6.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+        let mut list =
+            Column::new()
+                .width(Fill)
+                .push(container(controls::caption("在线仓库")).padding(Padding {
+                    bottom: 10.0,
+                    ..Padding::ZERO
+                }));
+        for source in self.draft.list() {
+            list = list.push(self.source_row(source)).push(controls::divider());
+        }
+        let input = controls::input("https://example.com/online_repo.yaml", &self.address)
+            .width(340)
+            .size(12)
+            .line_height(Pixels(17.0))
+            .padding([6.5, 12.0])
+            .on_input_maybe(editable.then_some(Message::Address))
+            .on_submit_maybe(editable.then_some(Message::Add))
+            .style(|theme, status| {
+                let mut style = controls::input_style(theme, status);
+                style.background = crate::ui::theme::PANEL.into();
+                style.placeholder = crate::ui::theme::TEXT_TERTIARY;
+                style
+            });
+        let add = row![
+            column![
+                controls::label("添加第三方仓库").line_height(Pixels(19.0)),
+                controls::caption("填写 YAML 索引地址或 GitHub 仓库链接").line_height(Pixels(16.0)),
+            ]
+            .spacing(3)
+            .width(Fill),
+            row![
+                input,
+                controls::button(
+                    container(
+                        row![
+                            // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
+                            container(operation_icon(
+                                include_bytes!("../../assets/plus.svg"),
+                                13,
+                                Color::WHITE
+                            ))
+                            .width(14)
+                            .height(14),
+                            controls::caption("添加").color(Color::WHITE)
+                        ]
+                        .spacing(6)
+                        .align_y(iced::Center)
+                    )
+                    .center(Fill),
+                    controls::ButtonTone::Success,
+                )
+                .width(80)
+                .height(30)
+                .padding([6.5, 14.0])
+                .on_press_maybe(editable.then_some(Message::Add)),
+            ]
+            .spacing(8)
+            .align_y(iced::Center),
+        ]
+        .spacing(12)
+        .align_y(iced::Center);
+        list = list.push(container(add).padding(12)).push(
+            container(row![
+                operation_icon(include_bytes!("../../assets/shield-alert.svg"), 13, theme::WARNING),
+                controls::caption("第三方仓库中的插件未经官方审核，安装前请确认来源可信；仓库内容会随检查更新一并拉取。").width(Fill),
+            ].spacing(8).align_y(iced::Center)).padding(Padding {top:10.0,right:12.0,bottom:4.0,left:12.0}),
+        );
+        let mut content = column![header, status].spacing(16);
+        if let Some(error) = &self.error {
+            content = content.push(controls::caption(error).color(theme::DANGER));
+        }
+        controls::panel(
+            content
+                .push(
+                    scrollable(list)
+                        .height(Fill)
+                        .direction(scrollable::Direction::Vertical(
+                            scrollable::Scrollbar::default().width(4).scroller_width(4),
+                        )),
+                )
+                .padding(20),
+            theme::BACKGROUND,
+        )
+        .into()
+    }
+
+    fn source_row(&self, source: Source) -> Element<'_, Message> {
+        let editable = self.work.is_none();
+        let official = source.is_official();
+        let index = self
+            .catalog
+            .indexes
+            .iter()
+            .find(|index| index.source == source);
+        let applied = self.saved.list().contains(&source);
+        let detail = if !applied {
+            "待保存并应用".to_owned()
+        } else if !source.enabled {
+            "已停用".to_owned()
+        } else if let Some(index) = index {
+            if index.error.is_some() {
+                if index.fetched_at.is_some() {
+                    format!("{} 个插件 · 上次结果", index.plugins.len())
+                } else {
+                    "获取失败".to_owned()
+                }
+            } else if official {
+                format!("{} 个插件", index.plugins.len())
+            } else {
+                format!("索引更新于 {}", elapsed(index.fetched_at))
+            }
+        } else if self.refreshing {
+            "正在读取…".to_owned()
+        } else {
+            "尚未读取".to_owned()
+        };
+        let name = if official {
+            "官方插件仓库".to_owned()
+        } else {
+            source
+                .url
+                .parse::<ureq::http::Uri>()
+                .ok()
+                .and_then(|uri| uri.host().map(str::to_owned))
+                .unwrap_or_else(|| "第三方仓库".into())
+        };
+        let mut description = column![
+            controls::label(name).line_height(Pixels(19.0)),
+            controls::caption(format!("{} · {detail}", source.url)).line_height(Pixels(16.0)),
+        ]
+        .spacing(3)
+        .width(Fill);
+        if applied
+            && source.enabled
+            && let Some(error) = index.and_then(|index| index.error.as_ref())
+        {
+            description = description.push(controls::caption(error).color(theme::DANGER));
+        }
+        let actions: Element<'_, Message> = if official {
+            container(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/shield-check.svg"),
+                        12,
+                        theme::BLUE_TEXT
+                    ),
+                    controls::caption("官方").color(theme::BLUE_TEXT),
+                ]
+                .spacing(6)
+                .align_y(iced::Center),
+            )
+            .width(80)
+            .height(30)
+            .padding([5, 9])
+            .align_x(iced::Center)
+            .align_y(iced::Center)
+            .style(|_| container::Style {
+                background: Some(theme::ACCENT_BACKGROUND.into()),
+                border: Border {
+                    radius: 6.0.into(),
+                    ..Border::default()
+                },
+                ..container::Style::default()
+            })
+            .into()
+        } else {
+            row![
+                controls::toggle(
+                    source.enabled,
+                    editable.then(|| Message::Toggle(source.url.clone(), !source.enabled))
+                ),
+                Space::new().width(Fill),
+                controls::button(
+                    container(operation_icon(
+                        include_bytes!("../../assets/trash.svg"),
+                        13,
+                        theme::TEXT
+                    ))
+                    .center(30),
+                    controls::ButtonTone::Outline
+                )
+                .width(30)
+                .height(30)
+                .padding(0)
+                .on_press_maybe(editable.then(|| Message::Remove(source.url.clone()))),
+            ]
+            .width(80)
+            .align_y(iced::Center)
+            .into()
+        };
+        container(row![description, actions].spacing(12).align_y(iced::Center))
+            .padding(12)
+            .into()
+    }
+}
+
+fn elapsed(fetched_at: Option<u64>) -> String {
+    let age = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .saturating_sub(fetched_at.unwrap_or_default());
+    match age {
+        0..60 => "刚刚".to_owned(),
+        60..3600 => format!("{} 分钟前", age / 60),
+        3600..86400 => format!("{} 小时前", age / 3600),
+        _ => format!("{} 天前", age / 86400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugins::repository::Index;
+
+    #[test]
+    fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
+        let mut old = Sources::default();
+        old.add("https://removed.example/online_repo.yaml").unwrap();
+        let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone());
+        drop(page.enter());
+        drop(page.update(Message::Saved(Ok(Sources::default()))));
+        drop(page.update(Message::Address(
+            "https://draft.example/online_repo.yaml".into(),
+        )));
+        drop(page.update(Message::Add));
+        let draft = page.draft.clone();
+        let expired = Catalog {
+            indexes: old
+                .list()
+                .into_iter()
+                .map(|source| Index {
+                    source,
+                    plugins: Vec::new(),
+                    fetched_at: Some(1),
+                    error: Some("旧请求".into()),
+                })
+                .collect(),
+        };
+        drop(page.update(Message::Refreshed(old, Ok(expired))));
+        assert!(page.catalog.indexes.is_empty());
+        assert!(page.refreshing);
+        let current = Catalog {
+            indexes: Sources::default()
+                .list()
+                .into_iter()
+                .map(|source| Index {
+                    source,
+                    plugins: Vec::new(),
+                    fetched_at: Some(2),
+                    error: None,
+                })
+                .collect(),
+        };
+        drop(page.update(Message::Refreshed(Sources::default(), Ok(current))));
+        assert_eq!(page.catalog.indexes.len(), 1);
+        assert!(page.catalog.indexes[0].source.is_official());
+        assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
+        assert_eq!(page.draft, draft);
+        assert_ne!(page.draft, page.saved);
+        assert!(!page.refreshing);
+        drop(page.update(Message::Save));
+        drop(page.update(Message::Saved(Err("写入失败".into()))));
+        assert_eq!(page.error.as_deref(), Some("写入失败"));
+        assert_eq!(page.draft, draft);
+        assert_eq!(page.saved, Sources::default());
+        drop(page.update(Message::Reload));
+        drop(page.update(Message::Reloaded(Err("读取失败".into()))));
+        assert_eq!(page.error.as_deref(), Some("读取失败"));
+        assert_eq!(page.draft, draft);
+        assert_eq!(page.saved, Sources::default());
+        assert!(page.work.is_none());
+    }
+}
