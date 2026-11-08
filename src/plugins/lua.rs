@@ -221,7 +221,7 @@ mod tests {
             "#).unwrap();
             let (sender, mut updates) = mpsc::channel(1);
             let mut session = Session::load(&directory, sender).unwrap();
-            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: "测试".into(), version: String::new(), description: String::new(), files: Vec::new(), logo: None, buttons: vec![], sticks: vec![], triggers: vec![] };
+            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: "测试".into(), version: String::new(), author: String::new(), description: String::new(), files: Vec::new(), logo: None, buttons: vec![], sticks: vec![], triggers: vec![] };
             session.init(&manifest).await.unwrap();
             let input = InputFrame::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);

@@ -445,15 +445,31 @@ impl Page {
             controls::selection_summary(
                 operation_icon(include_bytes!("../../assets/plugin.svg"), 20, theme::CURVE).into(),
                 &plugin.name,
-                format!("GUID · {}", plugin.guid),
+                format!("ID · {}", plugin.id),
                 6.0
             ),
             controls::divider(),
             column![
                 controls::label("集成方式").color(theme::TEXT),
-                detail_row("来源", source.url.clone()),
-                detail_row("版本", format!("v{}", plugin.version)),
-                detail_row("作者", plugin.author.clone())
+                detail_row(
+                    "来源",
+                    if source.is_official() {
+                        "官方"
+                    } else {
+                        "第三方"
+                    }
+                    .to_owned()
+                ),
+                detail_row(
+                    "作者",
+                    if plugin.author.is_empty() {
+                        "未提供"
+                    } else {
+                        &plugin.author
+                    }
+                    .to_owned()
+                ),
+                guid_row(&plugin.guid)
             ]
             .spacing(10),
             controls::divider(),

@@ -17,7 +17,7 @@ Vision_output/
 │   └── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
 │       ├── Cargo.toml                 接口包元信息与Serde依赖
 │       └── src/
-│           └── lib.rs                 抽象控件、必填固定GUID及版本简介、服务器无关的files相对文件列表与PNG图标声明、带插件GUID的分级诊断、输入输出帧与内置Processor契约
+│           └── lib.rs                 抽象控件、必填固定GUID及可选版本作者简介、服务器无关的files相对文件列表与PNG图标声明、带插件GUID的分级诊断、输入输出帧与内置Processor契约
 ├── src/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── settings.rs                    全局设置读写、第三方仓库配置及合并保存
@@ -50,7 +50,7 @@ Vision_output/
 │   │   │   └── plugin.svg             通用插件类型图标
 │   │   └── pages/
 │   │       ├── plugin/
-│   │       │   ├── mod.rs             仅offline插件分组及筛选、最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派
+│   │       │   ├── mod.rs             仅offline插件分组及筛选、最近使用排序、PNG logo及ID卡片、来源作者GUID详情、后台安装启停卸载及在线安装更新分派
 │   │       │   └── online.rs          在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
 │   │       ├── setting/
 │   │       │   └── mod.rs             在线仓库设置草稿、增删启停、保存应用及撤销重载和恢复默认、后台刷新及来源状态
@@ -74,7 +74,7 @@ Vision_output/
     │   ├── main.lua                   抽象输入直通，process_button/stick/trigger为源码修改入口
     │   └── README.md                  安装、绑定和扩展示例说明
     └── <插件目录>/                    外置插件子模块；目录名不参与身份
-        ├── manifest.yaml              必填插件GUID、插件及控件ID和名称、可选展示版本及简介、PNG logo及控件图标路径
+        ├── manifest.yaml              必填插件GUID、插件及控件ID和名称、可选展示版本作者及简介、PNG logo及控件图标路径
         ├── README.md                  插件声明项、输入输出、参数与使用说明
         └── main.lua                   外置入口；按需随附Lua模块、原生库与资源
 

@@ -1113,6 +1113,7 @@ mod tests {
                 guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 name: name.into(),
                 version: String::new(),
+                author: String::new(),
                 description: String::new(),
                 files: Vec::new(),
                 logo: None,

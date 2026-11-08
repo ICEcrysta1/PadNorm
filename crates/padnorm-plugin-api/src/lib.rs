@@ -111,6 +111,8 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// 在线下载需要的相对文件路径，以 manifest.yaml 所在目录为根，不包含服务器信息。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
