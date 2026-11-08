@@ -714,7 +714,7 @@ mod tests {
         let path = root.join("offline").join("b").join("manifest.yaml");
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 初始名称\nversion: 开发预览\ndescription: 列表展示用简介\nbuttons: [{id: action, name: 动作}]\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 初始名称\nversion: 开发预览\nauthor: 插件作者\ndescription: 列表展示用简介\nbuttons: [{id: action, name: 动作}]\n",
         )
         .unwrap();
         fs::create_dir(root.join("offline/a")).unwrap();
@@ -732,6 +732,15 @@ mod tests {
         let metadata = loaded.entries()[1].manifest.as_ref().unwrap();
         assert_eq!(metadata.guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
         assert_eq!(metadata.version, "开发预览");
+        assert_eq!(metadata.author, "插件作者");
+        assert!(
+            loaded.entries()[0]
+                .manifest
+                .as_ref()
+                .unwrap()
+                .author
+                .is_empty()
+        );
         assert_eq!(metadata.description, "列表展示用简介");
         assert_eq!(metadata.buttons[0].id, "action");
         let key = loaded.button_targets()[0].key(&loaded);

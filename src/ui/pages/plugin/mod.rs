@@ -582,24 +582,44 @@ impl Page {
             self.logo(entry, 20),
             entry.name().into_owned(),
             format!(
-                "GUID · {}",
-                manifest.map_or("无法读取", |item| item.guid.as_str())
+                "ID · {}",
+                manifest.map_or("无法读取", |item| item.id.as_str())
             ),
             6.0,
         );
-        let source = entry
-            .directory
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy();
+        let online_metadata = online.or_else(|| {
+            if entry.source != PluginSource::Online {
+                return None;
+            }
+            catalog.indexes.iter().find_map(|index| {
+                index
+                    .plugins
+                    .iter()
+                    .find(|plugin| manifest.is_some_and(|item| item.guid == plugin.guid))
+                    .map(|plugin| (&index.source, plugin))
+            })
+        });
+        let source = match entry.source {
+            PluginSource::Offline => "本地",
+            PluginSource::Online => online_metadata.map_or("在线", |(source, _)| {
+                if source.is_official() {
+                    "官方"
+                } else {
+                    "第三方"
+                }
+            }),
+        };
+        let author = manifest
+            .map(|item| item.author.as_str())
+            .filter(|author| !author.is_empty())
+            .or_else(|| online_metadata.map(|(_, plugin)| plugin.author.as_str()))
+            .filter(|author| !author.is_empty())
+            .unwrap_or("未提供");
         let integration = column![
             controls::label("集成方式").color(theme::TEXT),
-            detail_row(
-                "来源",
-                format!("plugins/{}/{source}/", entry.source.folder())
-            ),
-            detail_row("构建", "LuaJIT · main.lua".to_owned()),
-            detail_row("声明", "manifest.yaml".to_owned()),
+            detail_row("来源", source.to_owned()),
+            detail_row("作者", author.to_owned()),
+            guid_row(manifest.map_or("无法读取", |item| item.guid.as_str())),
         ]
         .spacing(10)
         .width(Fill);
@@ -760,14 +780,25 @@ impl Page {
     }
 }
 
+fn guid_row(guid: &str) -> Element<'static, Message> {
+    // 在第三个连字符后固定分行，避免不同字符宽度和断词规则改变 GUID 分组。
+    let value = guid.match_indices('-').nth(2).map_or_else(
+        || guid.to_owned(),
+        |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
+    );
+    detail_row("GUID", value)
+}
+
 fn detail_row<'a>(name: &'a str, value: String) -> Element<'a, Message> {
     row![
         controls::caption(name),
         controls::caption(value)
             .color(theme::TEXT_PRIMARY)
             .width(Fill)
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
             .align_x(iced::alignment::Horizontal::Right)
     ]
     .spacing(8)
+    .width(Fill)
     .into()
 }
