@@ -27,7 +27,7 @@ Vision_output/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好、offline本地安装与online下载、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取YAML清单及按源保留结果和错误、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID重用工作进程、独立启停与等待回收、分级诊断和超时撤销
+│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID重用工作进程、初始化60秒及就绪后投递最新快照、独立启停与等待回收、分级诊断和运行超时撤销
 │   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、警告转发与异步重算
 │   ├── devices/
 │   │   └── gamepad/

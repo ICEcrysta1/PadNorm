@@ -32,6 +32,7 @@ use windows_sys::Win32::System::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
+const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 pub(crate) struct Wake(Arc<OwnedHandle>);
@@ -495,6 +496,10 @@ impl Runtime {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
+            // 初始化期间只保留 previous 中的最新快照，不向尚未就绪的会话积压报告。
+            if !worker.ready {
+                continue;
+            }
             if changed {
                 // 按键边沿只撤销离散贡献，连续摇杆输出保持到新的有效结果到达。
                 worker.output.buttons.clear();
@@ -563,7 +568,7 @@ impl Runtime {
                 }
             }
             if failure.is_none()
-                && ((!worker.ready && worker.started.elapsed() > TIMEOUT)
+                && ((!worker.ready && worker.started.elapsed() > INITIALIZATION_TIMEOUT)
                     || worker
                         .pending
                         .front()
@@ -580,8 +585,10 @@ impl Runtime {
             }
             // 每个插件独立推进停报处理，其他插件的挂起请求不影响本插件的到期时间。
             if failure.is_none()
+                && worker.ready
                 && worker.pending.is_empty()
-                && worker.last_sent.elapsed() >= Duration::from_millis(100)
+                && (worker.generation.is_none()
+                    || worker.last_sent.elapsed() >= Duration::from_millis(100))
                 && let Some(input) = self.previous.get(index)
                 && !worker.input(self.generation, None, input.clone())
             {
@@ -1132,6 +1139,75 @@ mod tests {
             .unwrap();
         registry.directories[0] = directory.clone();
         (registry, directory)
+    }
+
+    #[test]
+    fn slow_initialization_uses_latest_input_without_filling_queues() {
+        let (registry, directory) = fixture(
+            "slow-init",
+            r#"
+            local ffi = require('ffi')
+            ffi.cdef('void Sleep(unsigned long);')
+            local kernel = ffi.load('kernel32')
+            local baseline, calls = 0, 0
+            return {
+                init = function(_, host)
+                    local f = assert(io.open(host.directory .. '/loading', 'w'))
+                    f:close()
+                    kernel.Sleep(2500)
+                end,
+                reset = function(input, _, reason)
+                    assert(reason == 'session')
+                    baseline = input.controls.sticks.aim.position[1]
+                end,
+                process = function(input)
+                    calls = calls + 1
+                    return {
+                        buttons = {action = input.controls.buttons.action},
+                        sticks = {aim = {position = {baseline, calls}}},
+                    }
+                end,
+                shutdown = function() end,
+            }
+            "#,
+        );
+        let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+        wait(&mut runtime, |_| directory.join("loading").exists());
+        for index in 0..2048 {
+            let mut input = InputFrame::default();
+            input.controls.buttons.insert(
+                "action".into(),
+                ButtonState {
+                    pressed: index % 2 == 0,
+                    value: if index % 2 == 0 { 255 } else { 0 },
+                },
+            );
+            input.controls.sticks.insert(
+                "aim".into(),
+                StickInput {
+                    position: [index as f64 / 2048.0, 0.0],
+                },
+            );
+            if index == 1024 {
+                runtime.reset();
+            }
+            runtime.input(vec![input]);
+            runtime.poll();
+            assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
+        }
+        let worker = runtime.workers[0].as_ref().unwrap();
+        assert!(!worker.ready);
+        assert!(worker.pending.is_empty());
+        assert!(worker.generation.is_none());
+        wait(&mut runtime, |runtime| {
+            runtime.outputs()[0].sticks.contains_key("aim")
+        });
+        let output = &runtime.outputs()[0];
+        assert_eq!(output.sticks["aim"].position, [2047.0 / 2048.0, 1.0]);
+        assert!(!output.buttons["action"].pressed);
+        assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+        drop(runtime);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
