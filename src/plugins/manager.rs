@@ -150,7 +150,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     }
 }
 
-// 选择能力声明文件，连同同目录的 Lua、模块及图片一起安装，不引入新的打包协议。
+// 选择能力声明文件，仅安装 files 清单中的 Lua、模块及图片。
 pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut file = vec![0u16; 32768];
@@ -313,8 +313,8 @@ fn install_directory(
         serde_saphyr::from_str(&fs::read_to_string(manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
-    if !source.join("main.lua").is_file() {
-        return Err(io::Error::other("插件目录缺少 main.lua"));
+    if !manifest.files.iter().any(|file| file == "main.lua") {
+        return Err(io::Error::other("插件必须在 files 中声明 main.lua"));
     }
     let current = registry()?;
     if current.entries.iter().any(|entry| {
@@ -337,7 +337,29 @@ fn install_directory(
         .unwrap_or_else(|| root.join(source.file_name().expect("插件目录已规范化")));
     fs::create_dir(&destination)?;
     let result = (|| {
-        copy_contents(&source, &destination)?;
+        for file in std::iter::once("manifest.yaml").chain(
+            manifest
+                .files
+                .iter()
+                .map(String::as_str)
+                .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml")),
+        ) {
+            let path = source.join(file);
+            if !fs::symlink_metadata(&path)?.file_type().is_file() {
+                return Err(io::Error::other(format!(
+                    "插件声明项必须是普通文件：{file}"
+                )));
+            }
+            let path = path.canonicalize()?;
+            if !path.starts_with(&source) {
+                return Err(io::Error::other(format!(
+                    "插件声明文件不能位于插件目录之外：{file}"
+                )));
+            }
+            let target = destination.join(file);
+            fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
+            fs::copy(path, target)?;
+        }
         let mut next = current.reload(&directory()?)?;
         let installed = if let Some(path) = replacement {
             path.to_owned()
@@ -371,24 +393,6 @@ fn install_directory(
         let _ = fs::remove_dir_all(&destination);
     }
     result
-}
-
-fn copy_contents(source: &Path, destination: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let target = destination.join(entry.file_name());
-        let kind = entry.file_type()?;
-        if kind.is_symlink() {
-            return Err(io::Error::other("插件目录不能包含符号链接"));
-        }
-        if kind.is_dir() {
-            fs::create_dir(&target)?;
-            copy_contents(&entry.path(), &target)?;
-        } else if kind.is_file() {
-            fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn uninstall(
@@ -451,7 +455,7 @@ mod tests {
             let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
             fs::write(
                 source.join("manifest.yaml"),
-                format!("{manifest}config: settings/options.yaml\n"),
+                format!("{manifest}config: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\n"),
             )
             .unwrap();
             fs::create_dir(source.join("settings")).unwrap();
@@ -465,9 +469,44 @@ mod tests {
                 "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
             )
             .unwrap();
+            fs::create_dir(source.join(".git")).unwrap();
+            fs::write(source.join(".git/private"), "不应安装").unwrap();
+            fs::write(source.join("debug.log"), "不应安装").unwrap();
+            fs::write(source.join("settings/private.yaml"), "不应安装").unwrap();
             let wake = Wake::new().unwrap();
+            let declared = fs::read_to_string(source.join("manifest.yaml")).unwrap();
+            for files in [
+                "[]",
+                "[settings/options.yaml]",
+                "[main.lua, missing.dat]",
+                "[main.lua, settings]",
+            ] {
+                fs::write(
+                    source.join("manifest.yaml"),
+                    declared.replace("[main.lua, settings/options.yaml]", files),
+                )
+                .unwrap();
+                assert!(install(&source.join("manifest.yaml"), &wake).is_err());
+                assert!(registry().unwrap().entries().is_empty());
+                assert!(!directory().unwrap().join("offline/source").exists());
+            }
+            fs::write(source.join("manifest.yaml"), declared).unwrap();
             install(&source.join("manifest.yaml"), &wake).unwrap();
             let installed = registry().unwrap();
+            let installed_directory = &installed.entries()[0].directory;
+            assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
+            assert!(installed_directory.join("manifest.yaml").is_file());
+            assert!(installed_directory.join("main.lua").is_file());
+            assert_eq!(
+                fs::read_dir(installed_directory.join("settings"))
+                    .unwrap()
+                    .count(),
+                1
+            );
+            assert!(installed_directory.join("settings/options.yaml").is_file());
+            assert!(!installed_directory.join(".git").exists());
+            assert!(!installed_directory.join("debug.log").exists());
+            assert!(!installed_directory.join("settings/private.yaml").exists());
             assert_eq!(installed.entries().len(), 1);
             assert!(installed.entries()[0].is_registered());
             assert_eq!(
@@ -591,6 +630,8 @@ mod tests {
                 online_source.join("settings/options.yaml"),
             )
             .unwrap();
+            fs::write(online_source.join("debug.log"), "不应安装").unwrap();
+            fs::write(online_source.join("settings/private.yaml"), "不应安装").unwrap();
             install_downloaded(ONLINE_GUID, &online_source, &commands, &wake).unwrap();
             let online = registry().unwrap();
             let online_entry = online
@@ -599,6 +640,8 @@ mod tests {
                 .find(|entry| entry.source == PluginSource::Online)
                 .unwrap();
             let online_directory = online_entry.directory.clone();
+            assert!(!online_directory.join("debug.log").exists());
+            assert!(!online_directory.join("settings/private.yaml").exists());
             assert_eq!(
                 online_directory,
                 directory().unwrap().join("online/online-source")

@@ -24,7 +24,7 @@ Vision_output/
 │   ├── app.rs                         优先分派隐藏插件工作进程，再加载声明、配置与窗口
 │   ├── plugins.rs                     offline与online分类扫描及失败条目、GUID校验及跨来源冲突与刷新归属、可发布注册快照、按目录读取声明式配置与logo、GUID与控件ID引用及失效引用及管道消息
 │   ├── plugins/
-│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline本地安装与online下载、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取YAML清单及按源保留结果和错误、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config当前值、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、初始化60秒及就绪后投递最新快照、独立启停与等待回收、分级诊断和运行超时撤销

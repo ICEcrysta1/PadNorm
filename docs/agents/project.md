@@ -26,7 +26,7 @@ Vision_output/
 │   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明Windows ui
 │   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及声明式配置校验、PNG与控件引用、输入适配及管道消息
 │   ├── plugins/
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline本地安装与online下载、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、分级诊断、有界通信及Job回收
