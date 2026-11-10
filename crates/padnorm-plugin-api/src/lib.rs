@@ -120,12 +120,52 @@ pub struct Manifest {
     /// 插件列表中使用的 PNG logo，路径相对插件目录。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<String>,
+    /// 插件自行指定的声明式配置文件，路径相对 manifest.yaml 所在目录。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<String>,
     #[serde(default)]
     pub sticks: Vec<ControlDeclaration>,
     #[serde(default)]
     pub buttons: Vec<ControlDeclaration>,
     #[serde(default)]
     pub triggers: Vec<ControlDeclaration>,
+}
+
+/// 配置声明与当前值由插件随附，宿主只编辑已声明的字段。
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Configuration {
+    pub fields: Vec<ConfigField>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ConfigField {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(flatten)]
+    pub control: ConfigControl,
+}
+
+/// 按钮选择保存统一输入身份；不接收键鼠、系统按键或插件注册控件。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ConfigControl {
+    Toggle {
+        value: bool,
+    },
+    Slider {
+        min: f32,
+        max: f32,
+        step: f32,
+        value: f32,
+        #[serde(default)]
+        unit: String,
+    },
+    Button {
+        value: Option<Control>,
+    },
 }
 
 /// 单次原始输入的抽象快照，不携带设备型号、协议报告或输出句柄。

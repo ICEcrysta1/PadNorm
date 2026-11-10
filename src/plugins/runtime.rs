@@ -83,6 +83,7 @@ impl Worker {
     fn start(registry: &Registry, index: usize, wake: Wake) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
+        let configuration = registry.configuration(&manifest.guid);
         let guid = manifest.guid.clone();
         let name = manifest.name.clone();
         let (requests, receiver) = async_mpsc::channel(256);
@@ -105,7 +106,7 @@ impl Worker {
             }
         });
         requests
-            .try_send(Request::Start(manifest))
+            .try_send(Request::Start(manifest, configuration))
             .expect("新建有界通道");
         Self {
             guid,
@@ -289,7 +290,12 @@ pub(crate) struct Runtime {
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
     previous: Vec<InputFrame>,
-    configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
+    configuration: Vec<(
+        super::Manifest,
+        std::path::PathBuf,
+        bool,
+        padnorm_plugin_api::Configuration,
+    )>,
     failures: std::collections::BTreeMap<String, String>,
     dirty: bool,
     started: Vec<String>,
@@ -327,6 +333,7 @@ impl Runtime {
                     item.clone(),
                     registry.directories[index].clone(),
                     registry.enabled(&item.guid),
+                    registry.configuration(&item.guid),
                 )
             })
             .collect();
@@ -395,7 +402,7 @@ impl Runtime {
         self.configuration
             .iter()
             .enumerate()
-            .filter_map(|(index, (manifest, _, enabled))| {
+            .filter_map(|(index, (manifest, _, enabled, _))| {
                 let id = &manifest.guid;
                 if !enabled {
                     return None;
@@ -734,6 +741,24 @@ mod tests {
             .last_used = 1;
         runtime.configure(&registry);
         assert_eq!(runtime.generation, generation);
+        // 配置值变化只重建所属插件，其他健康会话保持原线程。
+        let previous = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+        registry.configurations.insert(
+            registry.manifests[0].guid.clone(),
+            serde_saphyr::from_str(
+                "fields: [{id: enabled, name: 启用, type: toggle, value: true}]\n",
+            )
+            .unwrap(),
+        );
+        runtime.configure(&registry);
+        assert_ne!(
+            runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+            previous
+        );
+        assert_eq!(
+            runtime.workers[1].as_ref().unwrap().thread.thread().id(),
+            survivor
+        );
         let waiting = runtime.stop_directory(&first);
         assert!(!waiting.is_empty());
         assert_eq!(runtime.outputs()[0], OutputFrame::default());
@@ -851,10 +876,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("padnorm-example-{}", std::process::id()));
         let directory = root.join("offline/installed-example");
         std::fs::create_dir_all(&directory).unwrap();
-        for file in ["manifest.yaml", "main.lua", "icon.png"] {
+        for file in ["manifest.yaml", "config.yaml", "main.lua", "icon.png"] {
             std::fs::copy(source.join(file), directory.join(file)).unwrap();
         }
-        let registry = Registry::load(&root).unwrap();
+        let mut registry = Registry::load(&root).unwrap();
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.manifests()[0].name, "直通示例");
         assert_eq!(
@@ -932,6 +957,72 @@ mod tests {
                 }
             );
         }
+        // 实际示例覆盖配置传入 Lua、按钮门控以及数值配置生效。
+        let guid = registry.manifests[0].guid.clone();
+        let mut configuration = registry.configuration(&guid);
+        assert_eq!(configuration.fields.len(), 4);
+        assert_eq!(
+            serde_saphyr::from_str::<padnorm_plugin_api::Configuration>(
+                &serde_saphyr::to_string(&configuration).unwrap()
+            )
+            .unwrap(),
+            configuration
+        );
+        configuration.fields[1].control = padnorm_plugin_api::ConfigControl::Toggle { value: true };
+        if let padnorm_plugin_api::ConfigControl::Slider { value, .. } =
+            &mut configuration.fields[2].control
+        {
+            *value = 50.0;
+        }
+        registry
+            .configurations
+            .insert(guid.clone(), configuration.clone());
+        runtime.configure(&registry);
+        let mut input = InputFrame::default();
+        input.controls.triggers.insert(
+            "trigger".into(),
+            ButtonState {
+                pressed: true,
+                value: 200,
+            },
+        );
+        input.raw.buttons.insert(
+            Button::South,
+            ButtonState {
+                pressed: false,
+                value: 0,
+            },
+        );
+        runtime.input(vec![input.clone()]);
+        wait(&mut runtime, |runtime| {
+            runtime.workers[0]
+                .as_ref()
+                .is_some_and(|worker| worker.ready && worker.pending.is_empty())
+        });
+        assert_eq!(runtime.outputs()[0], OutputFrame::default());
+        input.raw.buttons.insert(
+            Button::South,
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
+        runtime.input(vec![input]);
+        wait(&mut runtime, |runtime| {
+            runtime.outputs()[0].triggers.contains_key("trigger")
+        });
+        assert_eq!(runtime.outputs()[0].triggers["trigger"].delta, -100.0);
+        configuration.fields[0].control =
+            padnorm_plugin_api::ConfigControl::Toggle { value: false };
+        registry.configurations.insert(guid, configuration);
+        runtime.configure(&registry);
+        runtime.input(vec![InputFrame::default()]);
+        wait(&mut runtime, |runtime| {
+            runtime.workers[0]
+                .as_ref()
+                .is_some_and(|worker| worker.ready && worker.pending.is_empty())
+        });
+        assert_eq!(runtime.outputs()[0], OutputFrame::default());
         drop(runtime);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1124,6 +1215,7 @@ mod tests {
                 description: String::new(),
                 files: Vec::new(),
                 logo: None,
+                config: None,
                 buttons: vec![ControlDeclaration {
                     id: "action".into(),
                     name: "按钮".into(),

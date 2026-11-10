@@ -4,6 +4,7 @@ name: 直通示例
 version: "0.1.0"
 description: 接收抽象输入并保持直通，可修改源码添加处理逻辑。
 logo: icon.png
+config: config.yaml
 sticks:
   - id: stick
     name: 直通摇杆

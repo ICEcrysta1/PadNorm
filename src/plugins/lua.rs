@@ -105,7 +105,22 @@ impl Session {
         })
     }
 
-    pub(super) async fn init(&self, manifest: &Manifest) -> mlua::Result<()> {
+    pub(super) async fn init(
+        &self,
+        manifest: &Manifest,
+        configuration: &padnorm_plugin_api::Configuration,
+    ) -> mlua::Result<()> {
+        let values = self.lua.create_table()?;
+        for field in &configuration.fields {
+            use padnorm_plugin_api::ConfigControl;
+            let value = match &field.control {
+                ConfigControl::Toggle { value } => self.lua.to_value(value)?,
+                ConfigControl::Slider { value, .. } => self.lua.to_value(value)?,
+                ConfigControl::Button { value } => self.lua.to_value(value)?,
+            };
+            values.set(field.id.as_str(), value)?;
+        }
+        self.host.set("config", values)?;
         self.init
             .call_async((self.lua.to_value(manifest)?, self.host.clone()))
             .await
@@ -221,8 +236,8 @@ mod tests {
             "#).unwrap();
             let (sender, mut updates) = mpsc::channel(1);
             let mut session = Session::load(&directory, sender).unwrap();
-            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: "测试".into(), version: String::new(), author: String::new(), description: String::new(), files: Vec::new(), logo: None, buttons: vec![], sticks: vec![], triggers: vec![] };
-            session.init(&manifest).await.unwrap();
+            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: "测试".into(), version: String::new(), author: String::new(), description: String::new(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![] };
+            session.init(&manifest, &Default::default()).await.unwrap();
             let input = InputFrame::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);
             tokio::time::timeout(Duration::from_secs(1), updates.recv()).await.unwrap().unwrap();

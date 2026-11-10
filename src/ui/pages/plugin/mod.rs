@@ -13,7 +13,7 @@ use crate::{
 use controls::operation_icon;
 use iced::widget::{Column, Space, button, column, container, image, row, scrollable, svg};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
-use padnorm_plugin_api::{Diagnostic, DiagnosticLevel};
+use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -54,6 +54,9 @@ pub(in crate::ui) struct Page {
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
+    device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+    connected: Vec<&'static str>,
+    configurations: BTreeMap<PathBuf, Configuration>,
 }
 
 #[derive(Clone, Debug)]
@@ -70,6 +73,8 @@ pub(in crate::ui) enum Message {
     Download(repository::Plugin),
     Finished(Result<(), String>),
     Tick,
+    Configure(PathBuf, usize, ConfigControl),
+    SaveConfiguration(PathBuf, Configuration, Configuration),
 }
 
 impl Page {
@@ -89,6 +94,9 @@ impl Page {
             online_filter: Filter::All,
             search: String::new(),
             online_selected: None,
+            device: None,
+            connected: Vec::new(),
+            configurations: BTreeMap::new(),
         };
         page.refresh();
         page
@@ -117,6 +125,14 @@ impl Page {
                 .collect();
         }
         self.registry = registry;
+        self.configurations.retain(|directory, draft| {
+            self.registry.entries().iter().any(|entry| {
+                &entry.directory == directory
+                    && entry.manifest.as_ref().is_some_and(|manifest| {
+                        self.registry.configuration(&manifest.guid) != *draft
+                    })
+            })
+        });
         if !self
             .registry
             .entries()
@@ -132,8 +148,20 @@ impl Page {
     }
 
     pub(in crate::ui) fn status(&mut self, status: &Status) {
+        self.connected = status
+            .devices
+            .iter()
+            .map(|device| device.model.id)
+            .collect();
         self.phases.clone_from(&status.plugin_phases);
         self.diagnostics.clone_from(&status.plugin_diagnostics);
+    }
+
+    pub(in crate::ui) fn select_device(
+        &mut self,
+        device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+    ) {
+        self.device = device;
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
@@ -142,6 +170,24 @@ impl Page {
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Configure(path, index, control) if !self.busy => {
+                if let Some(manifest) = self
+                    .registry
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.directory == path)
+                    .and_then(|entry| entry.manifest.as_ref())
+                {
+                    let draft = self
+                        .configurations
+                        .entry(path)
+                        .or_insert_with(|| self.registry.configuration(&manifest.guid));
+                    if let Some(field) = draft.fields.get_mut(index) {
+                        field.control = control;
+                    }
+                }
+                return Task::none();
+            }
             // 主页面将此消息分派到设置页持有的共用仓库状态。
             Message::CheckUpdates => return Task::none(),
             Message::Tick => {
@@ -206,6 +252,9 @@ impl Page {
                     },
                     Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
                     Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    Message::SaveConfiguration(path, expected, configuration) => {
+                        manager::save_configuration(&path, &expected, configuration, &wake)
+                    }
                     _ => unreachable!("仅文件和启停操作进入后台"),
                 })
                 .await
@@ -534,6 +583,137 @@ impl Page {
         .into()
     }
 
+    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
+        let manifest = entry.manifest.as_ref().expect("有效插件声明");
+        let saved = self.registry.configuration(&manifest.guid);
+        let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
+        let mut content = column![controls::label("插件配置").color(theme::TEXT)]
+            .spacing(12)
+            .width(Fill);
+        let device = self
+            .device
+            .filter(|device| self.connected.contains(&device.id));
+        let buttons = device.map_or_else(Vec::new, |device| device.buttons.to_vec());
+        for (index, field) in configuration.fields.iter().enumerate() {
+            let path = entry.directory.clone();
+            let heading = column![controls::label(field.name.clone())]
+                .spacing(4)
+                .width(Fill);
+            let heading = if field.description.is_empty() {
+                heading
+            } else {
+                heading.push(controls::caption(field.description.clone()))
+            };
+            let editor: Element<'a, Message> = match &field.control {
+                ConfigControl::Toggle { value } => row![
+                    heading,
+                    controls::toggle(
+                        *value,
+                        (!self.busy).then_some(Message::Configure(
+                            path,
+                            index,
+                            ConfigControl::Toggle { value: !value }
+                        ))
+                    )
+                ]
+                .spacing(8)
+                .align_y(iced::Center)
+                .into(),
+                ConfigControl::Slider {
+                    min,
+                    max,
+                    step,
+                    value,
+                    unit,
+                } => {
+                    let (min, max, step, value, unit) = (*min, *max, *step, *value, unit.clone());
+                    column![
+                        row![
+                            heading,
+                            controls::label(format!("{value}{}", unit)).color(theme::BLUE_TEXT)
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Center),
+                        controls::slider(
+                            min..=max,
+                            value,
+                            step,
+                            (!self.busy).then_some(move |value| Message::Configure(
+                                path.clone(),
+                                index,
+                                ConfigControl::Slider {
+                                    min,
+                                    max,
+                                    step,
+                                    value,
+                                    unit: unit.clone()
+                                }
+                            ))
+                        )
+                    ]
+                    .spacing(10)
+                    .into()
+                }
+                ConfigControl::Button { value } => {
+                    let selected = value.as_ref().and_then(|value| {
+                        buttons
+                            .iter()
+                            .find(|button| button.control() == *value)
+                            .copied()
+                    });
+                    let mut field = column![heading].spacing(10);
+                    if !self.busy && !buttons.is_empty() {
+                        field = field.push(controls::icon_select(
+                            &buttons,
+                            selected,
+                            move |button| {
+                                Message::Configure(
+                                    path.clone(),
+                                    index,
+                                    ConfigControl::Button {
+                                        value: Some(button.control()),
+                                    },
+                                )
+                            },
+                            |button| {
+                                controls::Icon::Svg(super::button_mapping::selection::button_icon(
+                                    button,
+                                ))
+                            },
+                        ));
+                    } else {
+                        field = field.push(controls::caption(if device.is_none() {
+                            "连接并选择手柄后可设置按钮"
+                        } else {
+                            "正在保存…"
+                        }));
+                    }
+                    if device.is_some() && value.is_some() && selected.is_none() {
+                        field = field.push(
+                            controls::caption("当前手柄不支持已配置按钮").color(theme::WARNING),
+                        );
+                    }
+                    field.into()
+                }
+            };
+            content = content.push(editor);
+        }
+        if configuration != &saved {
+            content = content.push(
+                controls::button(controls::label("保存配置"), controls::ButtonTone::Success)
+                    .width(Fill)
+                    .on_press_maybe((!self.busy).then(|| {
+                        Message::SaveConfiguration(
+                            entry.directory.clone(),
+                            saved.clone(),
+                            configuration.clone(),
+                        )
+                    })),
+            );
+        }
+        content.into()
+    }
+
     pub(in crate::ui) fn properties<'a>(
         &'a self,
         catalog: &'a repository::Catalog,
@@ -711,7 +891,7 @@ impl Page {
             };
             state = state.push(message);
         }
-        let content = column![
+        let mut content = column![
             heading,
             summary,
             controls::divider(),
@@ -723,6 +903,11 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
+        if entry.is_registered() && manifest.is_some_and(|manifest| manifest.config.is_some()) {
+            content = content
+                .push(controls::divider())
+                .push(self.configuration_view(entry));
+        }
         let uninstall = controls::button(
             container(
                 row![

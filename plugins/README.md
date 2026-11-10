@@ -145,6 +145,39 @@ return {
 - 输出扳机的 `value` 与主体取最大值，然后加 `delta` 并限制到 0..255，`pressed` 按 OR 合并。普通按钮不可借此隐式生成数字触发行程。
 - 仅已绑定的声明项参与实际输出；每次结果是完整帧，返回 `{}` 即撤销全部贡献。Lua 返回类型在转换处处理一次，数值范围由最终轴编码处理。
 
+## 声明式配置
+
+插件在 `manifest.yaml` 中用 `config: config.yaml` 指定配置文件，也可以使用 `config: settings/options.yaml` 等插件目录内相对路径。在线插件还须把该文件加入 `files`。宿主不推测文件名，不读取第三方插件的私有配置格式；未声明 `config` 时不显示配置区。旧格式的适配由插件作者负责，宿主不提供迁移。
+
+配置文件同时声明控件及当前值，字段顺序就是右侧栏的展示顺序：
+
+```yaml
+fields:
+  - id: enabled
+    name: 启用处理
+    description: 关闭后不提交贡献。
+    type: toggle
+    value: true
+  - id: strength
+    name: 强度
+    type: slider
+    min: 0
+    max: 100
+    step: 1
+    unit: "%"
+    value: 5
+  - id: activation
+    name: 启用按钮
+    type: button
+    value: {button: south}
+```
+
+`id` 在配置内唯一，`description` 可以省略；滑块 `min < max`，`step` 为范围内正数，`value` 在范围内，`unit` 可省略。按钮值使用共享 `Control` 身份，例如 `{button: north}` 或 `{trigger: left}`，未设置时为 `null`。只允许实体手柄按钮和扳机，不接受摇杆、插件控件、键鼠或系统 Shift。候选来自当前选中且实际连接手柄的能力表，名称和图标使用该型号的素材，保存的值仍与品牌无关。不支持的既有按钮保留并提示，不自动替换。
+
+在插件详情中编辑后点击“保存配置”，宿主更新声明文件中的当前值并重建对应插件会话；其他插件保持运行。保存会重新序列化 YAML，不保留注释和原排版；检测到外部修改时拒绝覆盖。插件在 `init(manifest, host)` 中读取 `host.config.enabled`、`host.config.strength` 等字段值；按钮值为 `{button = "south"}` 或 `{trigger = "left"}`，可用来索引 `input.raw.buttons` 或 `input.raw.triggers`。宿主只负责通用编辑及传值，参数的处理语义由插件实现。
+
+完整可运行示例见 [passthrough_example/config.yaml](passthrough_example/config.yaml) 和 [main.lua](passthrough_example/main.lua)。
+
 ## 工作进程与恢复
 
 每个活动设备的每个插件拥有独立工作进程和 VM，插件内的多个注册控件共用会话。进程复用当前 EXE 的隐藏入口，不启动 GUI、不接管设备，使用私有有界管道传递数据；插件 `print` 和标准输出不会污染通信。
