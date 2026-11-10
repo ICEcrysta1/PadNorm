@@ -1012,6 +1012,22 @@ mod tests {
             runtime.outputs()[0].triggers.contains_key("trigger")
         });
         assert_eq!(runtime.outputs()[0].triggers["trigger"].delta, -100.0);
+        // 可选按钮未设置时仍保持会话运行，并拒绝产生门控贡献。
+        configuration.fields[3].control = padnorm_plugin_api::ConfigControl::Button { value: None };
+        registry
+            .configurations
+            .insert(guid.clone(), configuration.clone());
+        runtime.configure(&registry);
+        runtime.input(vec![InputFrame::default()]);
+        wait(&mut runtime, |runtime| {
+            runtime.workers[0].is_none()
+                || runtime.workers[0]
+                    .as_ref()
+                    .is_some_and(|worker| worker.ready && worker.pending.is_empty())
+        });
+        assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
+        assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+        assert_eq!(runtime.outputs()[0], OutputFrame::default());
         configuration.fields[0].control =
             padnorm_plugin_api::ConfigControl::Toggle { value: false };
         registry.configurations.insert(guid, configuration);
