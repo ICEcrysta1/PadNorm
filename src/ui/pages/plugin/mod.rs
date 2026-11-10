@@ -698,19 +698,6 @@ impl Page {
             };
             content = content.push(editor);
         }
-        if configuration != &saved {
-            content = content.push(
-                controls::button(controls::label("保存配置"), controls::ButtonTone::Success)
-                    .width(Fill)
-                    .on_press_maybe((!self.busy).then(|| {
-                        Message::SaveConfiguration(
-                            entry.directory.clone(),
-                            saved.clone(),
-                            configuration.clone(),
-                        )
-                    })),
-            );
-        }
         content.into()
     }
 
@@ -908,11 +895,40 @@ impl Page {
                 .push(controls::divider())
                 .push(self.configuration_view(entry));
         }
-        let uninstall = controls::button(
+        let pending = self
+            .configurations
+            .get(&entry.directory)
+            .filter(|configuration| {
+                entry.is_registered()
+                    && manifest.is_some_and(|manifest| {
+                        self.registry.configuration(&manifest.guid) != **configuration
+                    })
+            });
+        let (label, icon, color, action) = if let Some(configuration) = pending {
+            (
+                "保存配置",
+                include_bytes!("../../assets/check.svg").as_slice(),
+                theme::SUCCESS_OUTLINE,
+                Message::SaveConfiguration(
+                    entry.directory.clone(),
+                    self.registry
+                        .configuration(&manifest.expect("有效插件声明").guid),
+                    configuration.clone(),
+                ),
+            )
+        } else {
+            (
+                "卸载插件",
+                include_bytes!("../../assets/trash.svg").as_slice(),
+                theme::WARNING,
+                Message::Uninstall(entry.directory.clone()),
+            )
+        };
+        let action = controls::button(
             container(
                 row![
-                    operation_icon(include_bytes!("../../assets/trash.svg"), 14, theme::WARNING),
-                    controls::label("卸载插件").color(theme::WARNING),
+                    operation_icon(icon, 14, color),
+                    controls::label(label).color(color),
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
@@ -923,8 +939,8 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.busy).then(|| Message::Uninstall(entry.directory.clone())))
-        .style(|_, status| button::Style {
+        .on_press_maybe((!self.busy).then_some(action))
+        .style(move |_, status| button::Style {
             background: Some(
                 if status == button::Status::Hovered {
                     theme::CONTROL_HOVER
@@ -933,17 +949,17 @@ impl Page {
                 }
                 .into(),
             ),
-            text_color: theme::WARNING,
+            text_color: color,
             border: Border {
                 radius: 6.0.into(),
                 width: 1.0,
-                color: theme::WARNING,
+                color,
             },
             ..button::Style::default()
         });
         let mut footer = column![
             controls::caption("卸载后，引用该插件的按钮映射需要重新指定目标。").width(Fill),
-            uninstall
+            action
         ]
         .spacing(16)
         .width(Fill);
