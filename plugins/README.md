@@ -2,7 +2,7 @@
 
 本目录存放第三方插件 Git 子模块，以及主仓库维护的普通目录示例 [passthrough_example](./passthrough_example/README.md)。各插件放在 `plugins/<插件名>/`，源码保持独立，不与 `src/` 耦合。
 
-插件以独立目录分发，主程序在启动和安装、卸载后发现并读取能力声明。插件管理页的“从文件安装”选择目录内的 `manifest.yaml`，连同同目录的脚本、模块和资源一起复制到插件库；不覆盖相同 GUID 或同名目录，需先卸载。新安装项默认停用。
+插件以独立目录分发，主程序在启动和安装、卸载后发现并读取能力声明。插件管理页的“从文件安装”选择目录内的 `manifest.yaml`，仅将该声明和 `files` 清单中的文件复制到插件库，不复制未声明文件或递归展开目录；不覆盖相同 GUID 或同名目录，需先卸载。新安装项默认停用。
 
 统一接口位于 `crates/padnorm-plugin-api/`，插件必须遵守[插件注册与适配规范](../docs/agents/plugins.md)，不得自定义宿主对接格式。
 
@@ -42,7 +42,7 @@ triggers:
 
 `version`、`author` 和 `description` 是可选的展示信息，省略时为空；版本文本不参与兼容性检查。详情卡片显示文本 ID，信息区显示来源、作者和完整 GUID；作者优先读取声明，在线插件未填写时使用仓库清单中的作者，均未填写时显示“未提供”。来源显示“本地”“官方”或“第三方”，已安装在线插件无法对应仓库时显示“在线”。宿主的本地列表按实际目录保留全部条目：声明缺失或损坏时仍保留目录和错误，并用目录名展示；能解析但注册失败时保留声明信息供查看。目录条目与已成功注册的能力分开枚举，注册成功不代表脚本已经运行或全局启用。运行诊断携带插件 GUID，可归入对应已注册插件，声明诊断则直接归属于目录条目。
 
-在线安装必须在 `files` 中声明 `main.lua` 以及配置、图片、模块等所需文件；离线安装可以省略该列表。每项只填写以 `/` 分隔的插件内相对路径，不填写服务器、仓库、分支或平台信息。宿主读取清单里的 `download_url` 获取 manifest.yaml，再以该 URL 所在目录为根请求文件；manifest.yaml 自身自动保存。下载仅依赖 HTTP(S)，不调用 GitHub、GitLab 或 Gitea API。绝对路径、上级目录和 Windows 路径语法会在写入前被拒绝。
+本地和在线安装都必须在 `files` 中声明 `main.lua` 以及配置、图片、模块等所需文件；未声明的文件不会安装。每项只填写以 `/` 分隔的插件内相对文件路径，目录和通配符不会展开，不填写服务器、仓库、分支或平台信息。`manifest.yaml` 自身自动保存，无须列入 `files`；声明文件缺失或不是普通文件时安装失败并清理本次目录。本地安装不会复制指向插件目录之外的文件。在线安装读取清单里的 `download_url` 获取 manifest.yaml，再以该 URL 所在目录为根请求文件。下载仅依赖 HTTP(S)，不调用 GitHub、GitLab 或 Gitea API。绝对路径、上级目录和 Windows 路径语法会在写入前被拒绝。
 
 在线仓库的 `online_repo.yaml` 是列表，字段使用小写；`author` 和 `description` 可以省略。例如：
 
@@ -144,6 +144,39 @@ return {
 - 输出按钮与绑定源的正常输出按 OR / 最大行程合并，贡献作用于绑定的原始按键位置。一个注册按钮绑定多个源时，输入先归并，贡献分别返回这些源位置。
 - 输出扳机的 `value` 与主体取最大值，然后加 `delta` 并限制到 0..255，`pressed` 按 OR 合并。普通按钮不可借此隐式生成数字触发行程。
 - 仅已绑定的声明项参与实际输出；每次结果是完整帧，返回 `{}` 即撤销全部贡献。Lua 返回类型在转换处处理一次，数值范围由最终轴编码处理。
+
+## 声明式配置
+
+插件在 `manifest.yaml` 中用 `config: config.yaml` 指定配置文件，也可以使用 `config: settings/options.yaml` 等插件目录内相对路径。本地和在线安装都须把该文件加入 `files`。宿主不推测文件名，不读取第三方插件的私有配置格式；未声明 `config` 时不显示配置区。旧格式的适配由插件作者负责，宿主不提供迁移。
+
+配置文件同时声明控件及当前值，字段顺序就是右侧栏的展示顺序：
+
+```yaml
+fields:
+  - id: enabled
+    name: 启用处理
+    description: 关闭后不提交贡献。
+    type: toggle
+    value: true
+  - id: strength
+    name: 强度
+    type: slider
+    min: 0
+    max: 100
+    step: 1
+    unit: "%"
+    value: 5
+  - id: activation
+    name: 启用按钮
+    type: button
+    value: {button: south}
+```
+
+`id` 在配置内唯一，`description` 可以省略；滑块 `min < max`，`step` 为范围内正数，`value` 在范围内，`unit` 可省略。按钮值使用共享 `Control` 身份，例如 `{button: north}` 或 `{trigger: left}`，未设置时为 `null`。只允许实体手柄按钮和扳机，不接受摇杆、插件控件、键鼠或系统 Shift。候选来自当前选中且实际连接手柄的能力表，名称和图标使用该型号的素材，保存的值仍与品牌无关。不支持的既有按钮保留并提示，不自动替换。
+
+在插件详情中编辑后点击“保存配置”，宿主更新声明文件中的当前值并重建对应插件会话；其他插件保持运行。保存会重新序列化 YAML，不保留注释和原排版；检测到外部修改时拒绝覆盖。插件在 `init(manifest, host)` 中读取 `host.config.enabled`、`host.config.strength` 等字段值；按钮值为 `{button = "south"}` 或 `{trigger = "left"}`，可用来索引 `input.raw.buttons` 或 `input.raw.triggers`。宿主只负责通用编辑及传值，参数的处理语义由插件实现。
+
+完整可运行示例见 [passthrough_example/config.yaml](passthrough_example/config.yaml) 和 [main.lua](passthrough_example/main.lua)。
 
 ## 工作进程与恢复
 

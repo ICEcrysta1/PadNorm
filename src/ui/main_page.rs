@@ -59,6 +59,7 @@ impl MainPage {
     }
 
     pub(super) fn select(&mut self, device: Option<&'static DeviceDefinition>) -> Task<Message> {
+        self.plugin.select_device(device);
         self.mapping.select(device).map(Message::Mapping)
     }
 

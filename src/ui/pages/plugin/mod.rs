@@ -13,7 +13,7 @@ use crate::{
 use controls::operation_icon;
 use iced::widget::{Column, Space, button, column, container, image, row, scrollable, svg};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
-use padnorm_plugin_api::{Diagnostic, DiagnosticLevel};
+use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -54,6 +54,9 @@ pub(in crate::ui) struct Page {
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
+    device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+    connected: Vec<&'static str>,
+    configurations: BTreeMap<PathBuf, Configuration>,
 }
 
 #[derive(Clone, Debug)]
@@ -70,6 +73,8 @@ pub(in crate::ui) enum Message {
     Download(repository::Plugin),
     Finished(Result<(), String>),
     Tick,
+    Configure(PathBuf, usize, ConfigControl),
+    SaveConfiguration(PathBuf, Configuration, Configuration),
 }
 
 impl Page {
@@ -89,6 +94,9 @@ impl Page {
             online_filter: Filter::All,
             search: String::new(),
             online_selected: None,
+            device: None,
+            connected: Vec::new(),
+            configurations: BTreeMap::new(),
         };
         page.refresh();
         page
@@ -102,6 +110,10 @@ impl Page {
                 return;
             }
         };
+        self.refresh_registry(registry);
+    }
+
+    fn refresh_registry(&mut self, registry: Arc<Registry>) {
         if !Arc::ptr_eq(&self.registry, &registry) || self.logos.is_empty() {
             self.logos = registry
                 .entries()
@@ -116,6 +128,31 @@ impl Page {
                 })
                 .collect();
         }
+        // 在替换快照前核对配置基线，防止旧草稿覆盖更新后的插件声明。
+        self.configurations.retain(|directory, draft| {
+            let Some(manifest) = registry
+                .entries()
+                .iter()
+                .find(|entry| &entry.directory == directory && entry.is_registered())
+                .and_then(|entry| entry.manifest.as_ref())
+            else {
+                return false;
+            };
+            let Some(previous) = self
+                .registry
+                .entries()
+                .iter()
+                .find(|entry| &entry.directory == directory && entry.is_registered())
+                .and_then(|entry| entry.manifest.as_ref())
+            else {
+                return false;
+            };
+            let baseline = self.registry.configuration(&previous.guid);
+            previous.guid == manifest.guid
+                && previous.config == manifest.config
+                && baseline == registry.configuration(&manifest.guid)
+                && baseline != *draft
+        });
         self.registry = registry;
         if !self
             .registry
@@ -132,8 +169,20 @@ impl Page {
     }
 
     pub(in crate::ui) fn status(&mut self, status: &Status) {
+        self.connected = status
+            .devices
+            .iter()
+            .map(|device| device.model.id)
+            .collect();
         self.phases.clone_from(&status.plugin_phases);
         self.diagnostics.clone_from(&status.plugin_diagnostics);
+    }
+
+    pub(in crate::ui) fn select_device(
+        &mut self,
+        device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+    ) {
+        self.device = device;
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
@@ -142,6 +191,24 @@ impl Page {
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Configure(path, index, control) if !self.busy => {
+                if let Some(manifest) = self
+                    .registry
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.directory == path)
+                    .and_then(|entry| entry.manifest.as_ref())
+                {
+                    let draft = self
+                        .configurations
+                        .entry(path)
+                        .or_insert_with(|| self.registry.configuration(&manifest.guid));
+                    if let Some(field) = draft.fields.get_mut(index) {
+                        field.control = control;
+                    }
+                }
+                return Task::none();
+            }
             // 主页面将此消息分派到设置页持有的共用仓库状态。
             Message::CheckUpdates => return Task::none(),
             Message::Tick => {
@@ -206,6 +273,9 @@ impl Page {
                     },
                     Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
                     Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    Message::SaveConfiguration(path, expected, configuration) => {
+                        manager::save_configuration(&path, &expected, configuration, &wake)
+                    }
                     _ => unreachable!("仅文件和启停操作进入后台"),
                 })
                 .await
@@ -534,6 +604,124 @@ impl Page {
         .into()
     }
 
+    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
+        let manifest = entry.manifest.as_ref().expect("有效插件声明");
+        let saved = self.registry.configuration(&manifest.guid);
+        let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
+        let mut content = column![controls::label("插件配置").color(theme::TEXT)]
+            .spacing(12)
+            .width(Fill);
+        let device = self
+            .device
+            .filter(|device| self.connected.contains(&device.id));
+        let buttons = device.map_or_else(Vec::new, |device| device.buttons.to_vec());
+        for (index, field) in configuration.fields.iter().enumerate() {
+            let path = entry.directory.clone();
+            let heading = column![controls::label(field.name.clone())]
+                .spacing(4)
+                .width(Fill);
+            let heading = if field.description.is_empty() {
+                heading
+            } else {
+                heading.push(controls::caption(field.description.clone()))
+            };
+            let editor: Element<'a, Message> = match &field.control {
+                ConfigControl::Toggle { value } => row![
+                    heading,
+                    controls::toggle(
+                        *value,
+                        (!self.busy).then_some(Message::Configure(
+                            path,
+                            index,
+                            ConfigControl::Toggle { value: !value }
+                        ))
+                    )
+                ]
+                .spacing(8)
+                .align_y(iced::Center)
+                .into(),
+                ConfigControl::Slider {
+                    min,
+                    max,
+                    step,
+                    value,
+                    unit,
+                } => {
+                    let (min, max, step, value, unit) = (*min, *max, *step, *value, unit.clone());
+                    column![
+                        row![
+                            heading,
+                            controls::label(format!("{value}{}", unit)).color(theme::BLUE_TEXT)
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Center),
+                        controls::slider(
+                            min..=max,
+                            value,
+                            step,
+                            (!self.busy).then_some(move |value| Message::Configure(
+                                path.clone(),
+                                index,
+                                ConfigControl::Slider {
+                                    min,
+                                    max,
+                                    step,
+                                    value,
+                                    unit: unit.clone()
+                                }
+                            ))
+                        )
+                    ]
+                    .spacing(10)
+                    .into()
+                }
+                ConfigControl::Button { value } => {
+                    let selected = value.as_ref().and_then(|value| {
+                        buttons
+                            .iter()
+                            .find(|button| button.control() == *value)
+                            .copied()
+                    });
+                    let mut field = column![heading].spacing(10);
+                    if !self.busy && !buttons.is_empty() {
+                        field = field.push(controls::icon_select(
+                            &buttons,
+                            selected,
+                            move |button| {
+                                Message::Configure(
+                                    path.clone(),
+                                    index,
+                                    ConfigControl::Button {
+                                        value: Some(button.control()),
+                                    },
+                                )
+                            },
+                            |button| {
+                                controls::Icon::Svg(super::button_mapping::selection::button_icon(
+                                    button,
+                                ))
+                            },
+                        ));
+                    } else {
+                        field = field.push(controls::caption(if device.is_none() {
+                            "连接并选择手柄后可设置按钮"
+                        } else {
+                            "正在保存…"
+                        }));
+                    }
+                    if device.is_some() && value.is_some() && selected.is_none() {
+                        field = field.push(
+                            controls::caption("当前手柄不支持已配置按钮").color(theme::WARNING),
+                        );
+                    }
+                    field.into()
+                }
+            };
+            content = content.push(editor);
+        }
+        content.into()
+    }
+
     pub(in crate::ui) fn properties<'a>(
         &'a self,
         catalog: &'a repository::Catalog,
@@ -711,7 +899,7 @@ impl Page {
             };
             state = state.push(message);
         }
-        let content = column![
+        let mut content = column![
             heading,
             summary,
             controls::divider(),
@@ -723,11 +911,45 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
-        let uninstall = controls::button(
+        if entry.is_registered() && manifest.is_some_and(|manifest| manifest.config.is_some()) {
+            content = content
+                .push(controls::divider())
+                .push(self.configuration_view(entry));
+        }
+        let pending = self
+            .configurations
+            .get(&entry.directory)
+            .filter(|configuration| {
+                entry.is_registered()
+                    && manifest.is_some_and(|manifest| {
+                        self.registry.configuration(&manifest.guid) != **configuration
+                    })
+            });
+        let (label, icon, color, action) = if let Some(configuration) = pending {
+            (
+                "保存配置",
+                include_bytes!("../../assets/check.svg").as_slice(),
+                theme::SUCCESS_OUTLINE,
+                Message::SaveConfiguration(
+                    entry.directory.clone(),
+                    self.registry
+                        .configuration(&manifest.expect("有效插件声明").guid),
+                    configuration.clone(),
+                ),
+            )
+        } else {
+            (
+                "卸载插件",
+                include_bytes!("../../assets/trash.svg").as_slice(),
+                theme::WARNING,
+                Message::Uninstall(entry.directory.clone()),
+            )
+        };
+        let action = controls::button(
             container(
                 row![
-                    operation_icon(include_bytes!("../../assets/trash.svg"), 14, theme::WARNING),
-                    controls::label("卸载插件").color(theme::WARNING),
+                    operation_icon(icon, 14, color),
+                    controls::label(label).color(color),
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
@@ -738,8 +960,8 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.busy).then(|| Message::Uninstall(entry.directory.clone())))
-        .style(|_, status| button::Style {
+        .on_press_maybe((!self.busy).then_some(action))
+        .style(move |_, status| button::Style {
             background: Some(
                 if status == button::Status::Hovered {
                     theme::CONTROL_HOVER
@@ -748,17 +970,17 @@ impl Page {
                 }
                 .into(),
             ),
-            text_color: theme::WARNING,
+            text_color: color,
             border: Border {
                 radius: 6.0.into(),
                 width: 1.0,
-                color: theme::WARNING,
+                color,
             },
             ..button::Style::default()
         });
         let mut footer = column![
             controls::caption("卸载后，引用该插件的按钮映射需要重新指定目标。").width(Fill),
-            uninstall
+            action
         ]
         .spacing(16)
         .width(Fill);
@@ -801,4 +1023,88 @@ fn detail_row<'a>(name: &'a str, value: String) -> Element<'a, Message> {
     .spacing(8)
     .width(Fill)
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
+        let root =
+            std::env::temp_dir().join(format!("padnorm-plugin-drafts-{}", std::process::id()));
+        let directory = root.join("online/example");
+        std::fs::create_dir_all(&directory).unwrap();
+        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nconfig: config.yaml\n";
+        let original = "fields: [{id: strength, name: 强度, type: slider, min: 0, max: 100, step: 1, value: 5}]\n";
+        std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
+        std::fs::write(directory.join("config.yaml"), original).unwrap();
+        let (commands, _receiver) = mpsc::channel();
+        let mut page = Page::new(commands, Wake::new().unwrap());
+        page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+        let edit = || {
+            Message::Configure(
+                directory.clone(),
+                0,
+                ConfigControl::Slider {
+                    min: 0.0,
+                    max: 100.0,
+                    step: 1.0,
+                    value: 40.0,
+                    unit: String::new(),
+                },
+            )
+        };
+        let _ = page.update(edit());
+        page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+        assert!(page.configurations.contains_key(&directory));
+
+        // 偏好和展示版本变化不修改配置基线，未保存的编辑仍然有效。
+        std::fs::write(
+            directory.join("manifest.yaml"),
+            format!("{manifest}version: '0.2.0'\n"),
+        )
+        .unwrap();
+        let mut registry = Registry::load(&root).unwrap();
+        registry
+            .preferences
+            .entry("019b6bae-8fc4-49c9-aef2-2e392d022e7e".into())
+            .or_default()
+            .enabled = false;
+        page.refresh_registry(Arc::new(registry));
+        assert!(page.configurations.contains_key(&directory));
+
+        // 更新改变当前值、范围、类型或新增字段时，不能用旧草稿覆盖新声明。
+        for updated in [
+            original.replace("value: 5", "value: 10"),
+            original.replace("max: 100", "max: 10"),
+            "fields: [{id: strength, name: 强度, type: toggle, value: true}]\n".into(),
+            "fields: [{id: strength, name: 强度, type: slider, min: 0, max: 100, step: 1, value: 5}, {id: enabled, name: 启用, type: toggle, value: true}]\n".into(),
+        ] {
+            std::fs::write(directory.join("config.yaml"), original).unwrap();
+            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            let _ = page.update(edit());
+            std::fs::write(directory.join("config.yaml"), updated).unwrap();
+            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            assert!(page.configurations.is_empty());
+        }
+        // 配置路径或目录中插件身份变化时，即使字段相同也不能沿用草稿。
+        for updated in [
+            manifest.replace("config.yaml", "options.yaml"),
+            manifest.replace(
+                "019b6bae-8fc4-49c9-aef2-2e392d022e7e",
+                "00000000-0000-4000-8000-000000000001",
+            ),
+        ] {
+            std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
+            std::fs::write(directory.join("config.yaml"), original).unwrap();
+            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            let _ = page.update(edit());
+            std::fs::write(directory.join("options.yaml"), original).unwrap();
+            std::fs::write(directory.join("manifest.yaml"), updated).unwrap();
+            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            assert!(page.configurations.is_empty());
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

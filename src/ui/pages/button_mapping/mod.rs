@@ -2,7 +2,7 @@
 
 mod diagram;
 mod properties;
-mod selection;
+pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
 use std::{path::PathBuf, sync::OnceLock, time::Duration};

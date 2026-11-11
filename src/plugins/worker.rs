@@ -36,12 +36,12 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result = async {
-            let Some(Ok(Request::Start(manifest))) = commands.recv().await else {
+            let Some(Ok(Request::Start(manifest, configuration))) = commands.recv().await else {
                 return Err(mlua::Error::external("缺少插件启动消息"));
             };
             let (updates, mut requested) = mpsc::channel(1);
             let mut session = Session::load(directory, updates)?;
-            session.init(&manifest).await?;
+            session.init(&manifest, &configuration).await?;
             send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
             let started = Instant::now();
             let mut last = None;
@@ -72,7 +72,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     Some(Ok(Request::Stop)) | None => { session.shutdown().await?; break; }
                     Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Start(_))) => return Err(mlua::Error::external("重复启动插件")),
+                    Some(Ok(Request::Start(..))) => return Err(mlua::Error::external("重复启动插件")),
                 }
             }
             Ok(())

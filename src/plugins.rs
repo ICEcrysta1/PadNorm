@@ -21,7 +21,7 @@ pub(crate) use worker::run_if_requested;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
-    Start(Manifest),
+    Start(Manifest, padnorm_plugin_api::Configuration),
     Input {
         generation: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
@@ -90,6 +90,7 @@ pub struct Registry {
     sticks: Vec<StickTarget>,
     triggers: Vec<TriggerTarget>,
     diagnostics: Vec<Diagnostic>,
+    configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
     keys: BTreeMap<usize, ControlId>,
     locations: BTreeMap<(u8, usize), (usize, usize)>,
     #[cfg(windows)]
@@ -374,7 +375,10 @@ impl Registry {
                         }
                     }
                 }
+                let configuration = read_configuration(&entry.directory, &manifest)?;
+                let guid = manifest.guid.clone();
                 registry.register(manifest)?;
+                registry.configurations.insert(guid, configuration);
                 *registry.directories.last_mut().expect("刚注册的插件") = entry.directory.clone();
                 Ok::<(), io::Error>(())
             })();
@@ -402,6 +406,9 @@ impl Registry {
         validate_guid(&manifest.guid)?;
         manifest.guid.make_ascii_lowercase();
         validate_name(&manifest.name)?;
+        if let Some(path) = &manifest.config {
+            configuration_path(Path::new("."), path)?;
+        }
         for file in &manifest.files {
             if file.contains(['\\', ':'])
                 || file
@@ -467,6 +474,10 @@ impl Registry {
     /// 按目录顺序返回两种安装来源的条目，包括声明失败的插件。
     pub fn entries(&self) -> &[PluginEntry] {
         &self.entries
+    }
+
+    pub(crate) fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
+        self.configurations.get(guid).cloned().unwrap_or_default()
     }
 
     pub fn diagnostics(&self) -> &[Diagnostic] {
@@ -576,6 +587,88 @@ impl Registry {
 
 pub(crate) fn device(id: &str) -> io::Result<&'static crate::devices::gamepad::DeviceDefinition> {
     crate::devices::gamepad::find(id).ok_or_else(|| invalid(format!("未知手柄型号：{id}")))
+}
+
+pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
+    if path.contains(['\\', ':'])
+        || path.split('/').any(|part| {
+            part.is_empty() || part == "." || part == ".." || part.ends_with(['.', ' '])
+        })
+        || matches!(
+            path.to_ascii_lowercase().as_str(),
+            "manifest.yaml" | "main.lua"
+        )
+    {
+        return Err(invalid("插件配置必须是插件目录内独立文件的相对路径"));
+    }
+    let target = directory.join(path);
+    if target.exists()
+        && !target
+            .canonicalize()?
+            .starts_with(directory.canonicalize()?)
+    {
+        return Err(invalid("插件配置文件不能位于插件目录之外"));
+    }
+    Ok(target)
+}
+
+fn read_configuration(
+    directory: &Path,
+    manifest: &Manifest,
+) -> io::Result<padnorm_plugin_api::Configuration> {
+    let Some(path) = &manifest.config else {
+        return Ok(Default::default());
+    };
+    let text = fs::read_to_string(configuration_path(directory, path)?)?;
+    let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
+    validate_configuration(&configuration)?;
+    Ok(configuration)
+}
+
+fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> io::Result<()> {
+    use padnorm_plugin_api::ConfigControl;
+    let mut ids = BTreeSet::new();
+    for field in &configuration.fields {
+        validate_id(&field.id)?;
+        validate_name(&field.name)?;
+        if !ids.insert(&field.id) {
+            return Err(invalid(format!("插件配置字段 ID 重复：{}", field.id)));
+        }
+        match &field.control {
+            ConfigControl::Slider {
+                min,
+                max,
+                step,
+                value,
+                ..
+            } if ![min, max, step, value]
+                .iter()
+                .all(|value| value.is_finite())
+                || min >= max
+                || *step <= 0.0
+                || *step > max - min
+                || !(*min..=*max).contains(value) =>
+            {
+                return Err(invalid(format!(
+                    "插件滑块范围、步长或当前值无效：{}",
+                    field.id
+                )));
+            }
+            ConfigControl::Button {
+                value: Some(control),
+            } if !matches!(control,
+                Control::Button(button) if !matches!(button, Button::Plugin(_)))
+                && !matches!(control, Control::Trigger(Trigger::Left | Trigger::Right)) =>
+            {
+                return Err(invalid(format!(
+                    "插件配置只允许实体手柄按钮或扳机：{}",
+                    field.id
+                )));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn validate_guid(guid: &str) -> io::Result<()> {
@@ -1009,6 +1102,30 @@ mod tests {
         invalid.id = "invalid".into();
         invalid.buttons[0].name = "  ".into();
         assert!(registry.register(invalid).is_err());
+        for path in [
+            "../config.yaml",
+            "/config.yaml",
+            "C:/config.yaml",
+            "settings/../config.yaml",
+            "settings\\config.yaml",
+            "manifest.yaml",
+            "main.lua",
+        ] {
+            let mut invalid = manifest();
+            invalid.config = Some(path.into());
+            assert!(registry.register(invalid).is_err(), "{path}");
+        }
+        for fields in [
+            "[{id: n, name: 数值, type: slider, min: 1, max: 0, step: 1, value: 0}]",
+            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 0, value: 0}]",
+            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 1, value: 2}]",
+            "[{id: a, name: 开关, type: toggle, value: true}, {id: a, name: 重复, type: toggle, value: false}]",
+            "[{id: a, name: 按钮, type: button, value: {stick: left}}]",
+            "[{id: a, name: 按钮, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
+        ] {
+            let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();
+            assert!(validate_configuration(&configuration).is_err(), "{fields}");
+        }
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.controls().count(), 3);
         let mut other = manifest();

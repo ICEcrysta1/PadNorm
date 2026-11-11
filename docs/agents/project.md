@@ -17,19 +17,19 @@ Vision_output/
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、展示元信息及相对文件列表和图标声明、带插件GUID的诊断、输入输出帧与Processor契约
+│       └── src/lib.rs                  抽象控件、固定GUID、声明式配置控件与路径、展示元信息及相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
 ├── config/
 │   ├── app.yaml                        编译时嵌入的应用显示版本，修改后重新编译生效
 │   └── settings.yaml                   编译时嵌入的调试预览、在线仓库、窗口布局与设备目录模板，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
 │   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明Windows ui
-│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及PNG和控件引用、输入适配及管道消息
+│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及声明式配置校验、PNG与控件引用、输入适配及管道消息
 │   ├── plugins/
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好、offline本地安装与online下载、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID重用与独立启停、分级诊断、有界通信及Job回收
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、分级诊断、有界通信及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话与异步重算
 │   ├── app.rs                          内嵌显示版本、隐藏任务分派、声明校验、配置、窗口及设备线程、退出唤醒与回收
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
@@ -40,7 +40,7 @@ Vision_output/
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面入口
 │   │   │   ├── plugin/
-│   │   │   │   ├── mod.rs              仅offline插件分组及最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派
+│   │   │   │   ├── mod.rs              仅offline插件分组及最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、按声明生成配置控件与保存草稿和当前连接型号按钮选择
 │   │   │   │   └── online.rs           在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
 │   │   │   ├── setting/
 │   │   │   │   └── mod.rs              在线仓库列表与草稿增删启停、保存应用和撤销重载及恢复默认、后台清单刷新和旧结果归属
@@ -126,7 +126,7 @@ Vision_output/
 │   └── settings.rs                     EXE同级config定位、型号索引补齐与分区最小宽度修正、布局及第三方仓库合并保存和原子替换
 ├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
 │   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
-│   └── passthrough_example/            独立Lua直通示例：manifest.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
+│   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
 ├── scripts/                            本地工具脚本
 │   └── build_viiper_raw.ps1            按脚本、补丁及DLL哈希复用原生缓存，固定源码和工具链构建runtime资源
 ├── examples/

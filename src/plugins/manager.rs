@@ -67,7 +67,7 @@ pub(crate) fn set_enabled(
     commands: &mpsc::Sender<crate::devices::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理锁已中毒");
+    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     let mut registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
         return Err(io::Error::other("插件声明未通过，无法启用"));
@@ -89,10 +89,50 @@ pub(crate) fn set_enabled(
         .map_err(|_| io::Error::other("应用插件开关时通信中断"))
 }
 
+/// 保存插件声明的当前值，发布新快照以重建对应会话。
+pub(crate) fn save_configuration(
+    directory: &Path,
+    expected: &padnorm_plugin_api::Configuration,
+    configuration: padnorm_plugin_api::Configuration,
+    wake: &Wake,
+) -> io::Result<()> {
+    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let mut registry = (*registry()?).clone();
+    let entry = registry
+        .entries
+        .iter()
+        .find(|entry| entry.directory == directory && entry.is_registered())
+        .ok_or_else(|| io::Error::other("插件已经卸载或声明无效"))?;
+    let manifest = entry.manifest.as_ref().expect("有效插件声明");
+    let path = super::configuration_path(
+        directory,
+        manifest
+            .config
+            .as_deref()
+            .ok_or_else(|| io::Error::other("插件未声明配置文件"))?,
+    )?;
+    let original = fs::read_to_string(&path)?;
+    let current: padnorm_plugin_api::Configuration =
+        serde_saphyr::from_str(&original).map_err(io::Error::other)?;
+    if &current != expected {
+        return Err(io::Error::other(
+            "插件配置已被外部修改，请重启程序重新读取后编辑",
+        ));
+    }
+    super::validate_configuration(&configuration)?;
+    let guid = manifest.guid.clone();
+    let text = serde_saphyr::to_string(&configuration).map_err(io::Error::other)?;
+    crate::settings::replace_unchanged(&path, &original, &text)?;
+    registry.configurations.insert(guid, configuration);
+    super::publish(registry)?;
+    wake.signal();
+    Ok(())
+}
+
 /// 首次成功进入运行状态才记录使用时间，不将打开详情算作使用。
 pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     let result = (|| {
-        let _operation = OPERATIONS.lock().expect("插件管理锁已中毒");
+        let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
         let mut registry = (*registry()?).clone();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -110,7 +150,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     }
 }
 
-// 选择能力声明文件，连同同目录的 Lua、模块及图片一起安装，不引入新的打包协议。
+// 选择能力声明文件，仅安装 files 清单中的 Lua、模块及图片。
 pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut file = vec![0u16; 32768];
@@ -146,7 +186,7 @@ pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
 }
 
 pub(crate) fn install(manifest_path: &Path, wake: &Wake) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理锁已中毒");
+    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     install_directory(manifest_path, wake, PluginSource::Offline, None)
 }
 
@@ -184,7 +224,7 @@ fn install_downloaded(
     commands: &mpsc::Sender<crate::devices::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理锁已中毒");
+    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     let current = registry()?;
     let existing = current.entries().iter().find(|entry| {
         entry
@@ -273,8 +313,8 @@ fn install_directory(
         serde_saphyr::from_str(&fs::read_to_string(manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
-    if !source.join("main.lua").is_file() {
-        return Err(io::Error::other("插件目录缺少 main.lua"));
+    if !manifest.files.iter().any(|file| file == "main.lua") {
+        return Err(io::Error::other("插件必须在 files 中声明 main.lua"));
     }
     let current = registry()?;
     if current.entries.iter().any(|entry| {
@@ -297,7 +337,29 @@ fn install_directory(
         .unwrap_or_else(|| root.join(source.file_name().expect("插件目录已规范化")));
     fs::create_dir(&destination)?;
     let result = (|| {
-        copy_contents(&source, &destination)?;
+        for file in std::iter::once("manifest.yaml").chain(
+            manifest
+                .files
+                .iter()
+                .map(String::as_str)
+                .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml")),
+        ) {
+            let path = source.join(file);
+            if !fs::symlink_metadata(&path)?.file_type().is_file() {
+                return Err(io::Error::other(format!(
+                    "插件声明项必须是普通文件：{file}"
+                )));
+            }
+            let path = path.canonicalize()?;
+            if !path.starts_with(&source) {
+                return Err(io::Error::other(format!(
+                    "插件声明文件不能位于插件目录之外：{file}"
+                )));
+            }
+            let target = destination.join(file);
+            fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
+            fs::copy(path, target)?;
+        }
         let mut next = current.reload(&directory()?)?;
         let installed = if let Some(path) = replacement {
             path.to_owned()
@@ -333,30 +395,12 @@ fn install_directory(
     result
 }
 
-fn copy_contents(source: &Path, destination: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let target = destination.join(entry.file_name());
-        let kind = entry.file_type()?;
-        if kind.is_symlink() {
-            return Err(io::Error::other("插件目录不能包含符号链接"));
-        }
-        if kind.is_dir() {
-            fs::create_dir(&target)?;
-            copy_contents(&entry.path(), &target)?;
-        } else if kind.is_file() {
-            fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn uninstall(
     path: &Path,
     commands: &mpsc::Sender<crate::devices::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理锁已中毒");
+    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     let current = registry()?;
     let entry = current
         .entries
@@ -408,14 +452,61 @@ mod tests {
             let source = root.join("source");
             fs::create_dir(&source).unwrap();
             fs::write(source.join("manifest.yaml"), "id: local\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 本地插件\nbuttons: [{id: action, name: 动作}]\nlogo: absent.png\n").unwrap();
+            let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
+            fs::write(
+                source.join("manifest.yaml"),
+                format!("{manifest}config: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\n"),
+            )
+            .unwrap();
+            fs::create_dir(source.join("settings")).unwrap();
+            fs::write(
+                source.join("settings/options.yaml"),
+                "fields: [{id: enabled, name: 启用, type: toggle, value: true}]\n",
+            )
+            .unwrap();
             fs::write(
                 source.join("main.lua"),
                 "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
             )
             .unwrap();
+            fs::create_dir(source.join(".git")).unwrap();
+            fs::write(source.join(".git/private"), "不应安装").unwrap();
+            fs::write(source.join("debug.log"), "不应安装").unwrap();
+            fs::write(source.join("settings/private.yaml"), "不应安装").unwrap();
             let wake = Wake::new().unwrap();
+            let declared = fs::read_to_string(source.join("manifest.yaml")).unwrap();
+            for files in [
+                "[]",
+                "[settings/options.yaml]",
+                "[main.lua, missing.dat]",
+                "[main.lua, settings]",
+            ] {
+                fs::write(
+                    source.join("manifest.yaml"),
+                    declared.replace("[main.lua, settings/options.yaml]", files),
+                )
+                .unwrap();
+                assert!(install(&source.join("manifest.yaml"), &wake).is_err());
+                assert!(registry().unwrap().entries().is_empty());
+                assert!(!directory().unwrap().join("offline/source").exists());
+            }
+            fs::write(source.join("manifest.yaml"), declared).unwrap();
             install(&source.join("manifest.yaml"), &wake).unwrap();
             let installed = registry().unwrap();
+            let installed_directory = &installed.entries()[0].directory;
+            assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
+            assert!(installed_directory.join("manifest.yaml").is_file());
+            assert!(installed_directory.join("main.lua").is_file());
+            assert_eq!(
+                fs::read_dir(installed_directory.join("settings"))
+                    .unwrap()
+                    .count(),
+                1
+            );
+            assert!(installed_directory.join("settings/options.yaml").is_file());
+            assert!(!installed_directory.join(".git").exists());
+            assert!(!installed_directory.join("debug.log").exists());
+            assert!(!installed_directory.join("settings/private.yaml").exists());
             assert_eq!(installed.entries().len(), 1);
             assert!(installed.entries()[0].is_registered());
             assert_eq!(
@@ -423,6 +514,24 @@ mod tests {
                 super::super::DiagnosticLevel::Warning
             );
             assert!(!installed.enabled(GUID));
+            let expected = installed.configuration(GUID);
+            let mut configuration = expected.clone();
+            configuration.fields[0].control =
+                padnorm_plugin_api::ConfigControl::Toggle { value: false };
+            let installed_directory = &installed.entries()[0].directory;
+            save_configuration(installed_directory, &expected, configuration.clone(), &wake)
+                .unwrap();
+            assert_eq!(registry().unwrap().configuration(GUID), configuration);
+            assert_eq!(
+                Registry::load(&directory().unwrap())
+                    .unwrap()
+                    .configuration(GUID),
+                configuration
+            );
+            assert!(
+                save_configuration(installed_directory, &expected, expected.clone(), &wake)
+                    .is_err()
+            );
             let target = installed.button_targets()[0];
             assert!(install(&source.join("manifest.yaml"), &wake).is_err());
             let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
@@ -454,6 +563,12 @@ mod tests {
             )
             .unwrap();
             fs::copy(source.join("main.lua"), second_source.join("main.lua")).unwrap();
+            fs::create_dir(second_source.join("settings")).unwrap();
+            fs::copy(
+                source.join("settings/options.yaml"),
+                second_source.join("settings/options.yaml"),
+            )
+            .unwrap();
             install(&second_source.join("manifest.yaml"), &wake).unwrap();
             let both = registry().unwrap();
             assert_eq!(both.manifests().len(), 2);
@@ -509,6 +624,14 @@ mod tests {
                 format!("{}version: '0.1.0'\n", original.replace(GUID, ONLINE_GUID));
             fs::write(online_source.join("manifest.yaml"), &online_manifest).unwrap();
             fs::copy(source.join("main.lua"), online_source.join("main.lua")).unwrap();
+            fs::create_dir(online_source.join("settings")).unwrap();
+            fs::copy(
+                source.join("settings/options.yaml"),
+                online_source.join("settings/options.yaml"),
+            )
+            .unwrap();
+            fs::write(online_source.join("debug.log"), "不应安装").unwrap();
+            fs::write(online_source.join("settings/private.yaml"), "不应安装").unwrap();
             install_downloaded(ONLINE_GUID, &online_source, &commands, &wake).unwrap();
             let online = registry().unwrap();
             let online_entry = online
@@ -517,6 +640,8 @@ mod tests {
                 .find(|entry| entry.source == PluginSource::Online)
                 .unwrap();
             let online_directory = online_entry.directory.clone();
+            assert!(!online_directory.join("debug.log").exists());
+            assert!(!online_directory.join("settings/private.yaml").exists());
             assert_eq!(
                 online_directory,
                 directory().unwrap().join("online/online-source")

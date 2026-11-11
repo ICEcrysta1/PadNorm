@@ -449,6 +449,6 @@ fn builtin_icon(target: Target) -> svg::Handle {
     }
 }
 
-pub(super) fn button_icon(button: GamepadButton) -> svg::Handle {
+pub(in crate::ui) fn button_icon(button: GamepadButton) -> svg::Handle {
     builtin_icon(button.into())
 }
