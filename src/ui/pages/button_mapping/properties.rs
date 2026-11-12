@@ -36,42 +36,6 @@ impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
 }
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
-#[derive(Clone, Copy)]
-enum OutputType {
-    Gamepad,
-    Keyboard,
-    Mouse,
-    System,
-    Plugin,
-}
-
-impl std::fmt::Display for OutputType {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Gamepad => i18n!(mapping_type_gamepad),
-            Self::Keyboard => i18n!(mapping_type_keyboard),
-            Self::Mouse => i18n!(mouse),
-            Self::System => i18n!(system),
-            Self::Plugin => i18n!(mapping_type_plugin),
-        })
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum TouchpadMode {
-    Unmapped,
-    Mapped,
-}
-
-impl std::fmt::Display for TouchpadMode {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Unmapped => i18n!(unmapped),
-            Self::Mapped => i18n!(mapped),
-        })
-    }
-}
-
 pub(super) fn view<'a>(
     device: &'static crate::devices::gamepad::DeviceDefinition,
     selection: Selection,
@@ -231,6 +195,7 @@ fn touchpad_fields(
     busy: bool,
 ) -> Column<'static, Message> {
     let region = profile.touchpad().unwrap().region(side);
+    let mapped = i18n!(mapped);
     let mut content = Column::new().spacing(14).width(Fill);
     for (action, label, binding) in [
         (TouchpadAction::Touch, i18n!(touch), region.touch),
@@ -239,14 +204,10 @@ fn touchpad_fields(
         let mut behavior = column![controls::field(
             label,
             controls::segmented(
-                &[TouchpadMode::Unmapped, TouchpadMode::Mapped],
-                move |option| (option == TouchpadMode::Mapped) == binding.is_some(),
+                &[i18n!(unmapped), mapped],
+                move |option| (option == mapped) == binding.is_some(),
                 move |option| {
-                    (!busy).then_some(Message::TouchpadEnabled(
-                        side,
-                        action,
-                        option == TouchpadMode::Mapped,
-                    ))
+                    (!busy).then_some(Message::TouchpadEnabled(side, action, option == mapped))
                 },
                 controls::SegmentedAppearance::Inset,
             ),
@@ -277,54 +238,51 @@ fn output_type(
     layer: usize,
     busy: bool,
 ) -> Element<'static, BindingEdit> {
+    let options = [
+        i18n!(mapping_type_gamepad),
+        i18n!(mapping_type_keyboard),
+        i18n!(mouse),
+        i18n!(system),
+        i18n!(mapping_type_plugin),
+    ];
+    let [gamepad, keyboard, mouse, system, plugin] = options;
     controls::segmented(
-        &[
-            OutputType::Gamepad,
-            OutputType::Keyboard,
-            OutputType::Mouse,
-            OutputType::System,
-            OutputType::Plugin,
-        ],
-        move |kind| {
-            matches!(
-                (kind, target),
-                (
-                    OutputType::Gamepad,
-                    Target::DualSense { .. } | Target::Xbox { .. }
-                ) | (OutputType::Keyboard, Target::Keyboard { .. })
-                    | (OutputType::Mouse, Target::Mouse { .. })
-                    | (OutputType::System, Target::System { .. })
-                    | (OutputType::Plugin, Target::Plugin { .. })
-            )
+        &options,
+        move |kind| match target {
+            Target::DualSense { .. } | Target::Xbox { .. } => kind == gamepad,
+            Target::Keyboard { .. } => kind == keyboard,
+            Target::Mouse { .. } => kind == mouse,
+            Target::System { .. } => kind == system,
+            Target::Plugin { .. } => kind == plugin,
         },
         move |kind| {
             if busy {
                 return None;
             }
             match kind {
-                OutputType::Gamepad => Some(BindingEdit::Target(match target {
+                kind if kind == gamepad => Some(BindingEdit::Target(match target {
                     Target::DualSense { .. } | Target::Xbox { .. } => target,
                     _ => default_button.into(),
                 })),
-                OutputType::Keyboard => Some(BindingEdit::Target(match target {
+                kind if kind == keyboard => Some(BindingEdit::Target(match target {
                     Target::Keyboard { .. } => target,
                     _ => Target::Keyboard {
                         keyboard: KeyboardKey::W,
                     },
                 })),
-                OutputType::Mouse => Some(BindingEdit::Target(match target {
+                kind if kind == mouse => Some(BindingEdit::Target(match target {
                     Target::Mouse { .. } => target,
                     _ => Target::Mouse {
                         mouse: MouseAction::Left,
                     },
                 })),
-                OutputType::System => Some(BindingEdit::Target(match target {
+                kind if kind == system => Some(BindingEdit::Target(match target {
                     Target::System { .. } => target,
                     _ => Target::System {
                         system: system_targets(layer)[0],
                     },
                 })),
-                OutputType::Plugin => match target {
+                kind if kind == plugin => match target {
                     Target::Plugin { .. } => Some(BindingEdit::Target(target)),
                     _ => crate::plugins::registry()
                         .expect("启动时已校验插件声明")
@@ -333,6 +291,7 @@ fn output_type(
                         .copied()
                         .map(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
                 },
+                _ => None,
             }
         },
         controls::SegmentedAppearance::Inset,
