@@ -331,27 +331,31 @@ impl Page {
             row![
                 input,
                 controls::button(
-                    container(
-                        row![
-                            // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
-                            container(operation_icon(
-                                include_bytes!("../../assets/plus.svg"),
-                                13,
-                                Color::WHITE
-                            ))
-                            .width(14)
-                            .height(14),
-                            controls::caption(i18n!(add)).color(Color::WHITE)
-                        ]
-                        .spacing(6)
-                        .align_y(iced::Center)
-                    )
-                    .center(Fill),
+                    column![
+                        container(
+                            row![
+                                // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
+                                container(operation_icon(
+                                    include_bytes!("../../assets/plus.svg"),
+                                    13,
+                                    Color::WHITE
+                                ))
+                                .width(14)
+                                .height(14),
+                                controls::caption(i18n!(add)).color(Color::WHITE)
+                            ]
+                            .spacing(6)
+                            .align_y(iced::Center)
+                        )
+                        .padding([0, 14]),
+                        // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
+                        Space::new().width(100),
+                    ]
+                    .align_x(iced::Center),
                     controls::ButtonTone::Success,
                 )
-                .width(100)
                 .height(30)
-                .padding([6.5, 14.0])
+                .padding([6.5, 0.0])
                 .on_press_maybe(editable.then_some(Message::Add)),
             ]
             .spacing(8)

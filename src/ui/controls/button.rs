@@ -1,7 +1,7 @@
 //! 操作按钮统一使用同一模板，由色调区分用途。
 
-use iced::widget::{Space, button, column, container, image, stack, svg};
-use iced::{Border, Color, Element, Length, Padding, Theme, alignment};
+use iced::widget::{Button, Space, button, container, image, stack, svg};
+use iced::{Border, Color, Element, Length, alignment};
 
 use super::super::theme;
 
@@ -64,97 +64,19 @@ pub(in crate::ui) enum Tone {
     DangerText,
 }
 
-/// 内容可为文字、图标或两者组合；未设置 `on_press` 时由原生按钮禁用。
+/// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
 pub(in crate::ui) fn view<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     tone: Tone,
 ) -> Button<'a, Message> {
-    let content = content.into();
-    let size = content.as_widget().size_hint();
-    Button {
-        content,
-        width: size.width.fluid(),
-        height: size.height.fluid(),
-        padding: if matches!(tone, Tone::Text | Tone::DangerText) {
+    button(content)
+        .width(Length::Shrink)
+        .padding(if matches!(tone, Tone::Text | Tone::DangerText) {
             [0, 0]
         } else {
             [9, 13]
-        }
-        .into(),
-        on_press: None,
-        style: Box::new(move |_, status| style(tone, status)),
-    }
-}
-
-/// 数值宽度作为最小宽度，内容更长时自然撑宽；Fill 仍沿用父布局分配。
-/// 最终组合为原生按钮，交互、禁用和绘制均由 Iced 处理。
-pub(in crate::ui) struct Button<'a, Message> {
-    content: Element<'a, Message>,
-    width: Length,
-    height: Length,
-    padding: Padding,
-    on_press: Option<Message>,
-    style: button::StyleFn<'a, Theme>,
-}
-
-impl<'a, Message> Button<'a, Message> {
-    pub(in crate::ui) fn width(mut self, width: impl Into<Length>) -> Self {
-        self.width = width.into();
-        self
-    }
-
-    pub(in crate::ui) fn height(mut self, height: impl Into<Length>) -> Self {
-        self.height = height.into();
-        self
-    }
-
-    pub(in crate::ui) fn padding(mut self, padding: impl Into<Padding>) -> Self {
-        self.padding = padding.into();
-        self
-    }
-
-    pub(in crate::ui) fn on_press(self, message: Message) -> Self {
-        self.on_press_maybe(Some(message))
-    }
-
-    pub(in crate::ui) fn on_press_maybe(mut self, message: Option<Message>) -> Self {
-        self.on_press = message;
-        self
-    }
-
-    pub(in crate::ui) fn style(
-        mut self,
-        style: impl Fn(&Theme, button::Status) -> button::Style + 'a,
-    ) -> Self {
-        self.style = Box::new(style);
-        self
-    }
-}
-
-impl<'a, Message: Clone + 'a> From<Button<'a, Message>> for Element<'a, Message> {
-    fn from(value: Button<'a, Message>) -> Self {
-        let (content, width) = if let Length::Fixed(width) = value.width {
-            (
-                column![
-                    container(value.content).width(Length::Shrink),
-                    Space::new().width((width - value.padding.left - value.padding.right).max(0.0)),
-                ]
-                .width(Length::Shrink)
-                .align_x(alignment::Horizontal::Center)
-                .into(),
-                Length::Shrink,
-            )
-        } else {
-            (value.content, value.width)
-        };
-        button(content)
-            .width(width)
-            .height(value.height)
-            .padding(value.padding)
-            .on_press_maybe(value.on_press)
-            .style(value.style)
-            .into()
-    }
+        })
+        .style(move |_, status| style(tone, status))
 }
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
@@ -283,100 +205,4 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
     }
 
     style
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use iced::advanced::{Layout, Shell, clipboard, layout, mouse, renderer, widget};
-    use iced::widget::row;
-    use iced::{Event, Fill, Point, Rectangle, Renderer, Size};
-
-    #[test]
-    #[ignore = "需要GPU的无窗口布局与事件回归"]
-    fn minimum_width_fits_translations_and_keeps_native_button_events() {
-        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
-        let renderer = runtime
-            .block_on(<Renderer as renderer::Headless>::new(
-                theme::FONT,
-                theme::TEXT_SIZE.into(),
-                Some("wgpu"),
-            ))
-            .expect("无窗口按钮回归需要可用的GPU");
-        let limits = layout::Limits::new(Size::ZERO, Size::new(500.0, 100.0));
-        let content = |label| {
-            container(
-                row![
-                    Space::new().width(14).height(14),
-                    super::super::caption(label),
-                ]
-                .spacing(6)
-                .align_y(iced::Center),
-            )
-            .center(Fill)
-        };
-        for label in [
-            crate::i18n::zh_hans::message!(add),
-            crate::i18n::zh_hant::message!(add),
-            crate::i18n::en::message!(add),
-            crate::i18n::ja::message!(add),
-            crate::i18n::ko::message!(add),
-            crate::i18n::fr::message!(add),
-            crate::i18n::de::message!(add),
-            "Längeren übersetzten Text hinzufügen",
-        ] {
-            let mut native: Element<'_, ()> = button(content(label))
-                .width(Length::Shrink)
-                .height(30)
-                .padding([6.5, 14.0])
-                .into();
-            let mut native_tree = widget::Tree::new(&native);
-            let intrinsic = native
-                .as_widget_mut()
-                .layout(&mut native_tree, &renderer, &limits);
-            let mut button: Element<'_, ()> = view(content(label), Tone::Success)
-                .width(100)
-                .height(30)
-                .padding([6.5, 14.0])
-                .into();
-            let mut tree = widget::Tree::new(&button);
-            let node = button.as_widget_mut().layout(&mut tree, &renderer, &limits);
-            assert_eq!(
-                node.size(),
-                Size::new(intrinsic.size().width.max(100.0), 30.0),
-                "{label}"
-            );
-        }
-        for (width, padding, enabled, expected) in [
-            (Length::Fixed(30.0), 0, false, 30.0),
-            (Length::Fixed(30.0), 0, true, 30.0),
-            (Fill, 9, true, 500.0),
-        ] {
-            let mut button: Element<'_, ()> =
-                view(Space::new().width(14).height(14), Tone::Standard)
-                    .width(width)
-                    .height(30)
-                    .padding(padding)
-                    .on_press_maybe(enabled.then_some(()))
-                    .into();
-            let mut tree = widget::Tree::new(&button);
-            let node = button.as_widget_mut().layout(&mut tree, &renderer, &limits);
-            assert_eq!(node.size(), Size::new(expected, 30.0));
-            let viewport = Rectangle::with_size(limits.max());
-            let mut messages = Vec::new();
-            for press in [mouse::Event::ButtonPressed, mouse::Event::ButtonReleased] {
-                button.as_widget_mut().update(
-                    &mut tree,
-                    &Event::Mouse(press(mouse::Button::Left)),
-                    Layout::new(&node),
-                    mouse::Cursor::Available(Point::new(15.0, 15.0)),
-                    &renderer,
-                    &mut clipboard::Null,
-                    &mut Shell::new(&mut messages),
-                    &viewport,
-                );
-            }
-            assert_eq!(messages.len(), usize::from(enabled));
-        }
-    }
 }

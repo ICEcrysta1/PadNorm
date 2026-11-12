@@ -368,7 +368,7 @@ mod tests {
         use iced::{Rectangle, Renderer};
 
         #[derive(Default)]
-        struct TextBounds(Vec<(String, Rectangle)>);
+        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>);
 
         impl widget::Operation for TextBounds {
             fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
@@ -377,6 +377,10 @@ mod tests {
 
             fn text(&mut self, _: Option<&widget::Id>, bounds: Rectangle, text: &str) {
                 self.0.push((text.to_owned(), bounds));
+            }
+
+            fn container(&mut self, _: Option<&widget::Id>, bounds: Rectangle) {
+                self.1.push(bounds);
             }
         }
 
@@ -413,6 +417,21 @@ mod tests {
             ];
             let mut checked = 0;
             for (label, bounds) in text.0 {
+                if label == i18n!(add) {
+                    let width = text
+                        .1
+                        .iter()
+                        .filter(|container| {
+                            container.height == 30.0 && container.contains(bounds.center())
+                        })
+                        .map(|container| container.width)
+                        .min_by(f32::total_cmp)
+                        .expect("添加按钮应有30px高的容纳框");
+                    assert!(width >= 100.0, "添加按钮小于100px：{width}");
+                    if crate::i18n::language() == crate::settings::Language::En {
+                        assert_eq!(width, 100.0);
+                    }
+                }
                 if labels.contains(&label.as_str()) {
                     assert!(
                         bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
