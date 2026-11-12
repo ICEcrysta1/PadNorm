@@ -59,9 +59,9 @@ macro_rules! message {
     (my_profiles) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
-    (mapping_hint) => { "選擇控制器按鍵或外圍映射項，在右側編輯；儲存並套用後生效。" };
+    (mapping_hint) => { "選擇控制器輸入，右側編輯；儲存並套用後生效。" };
     (mapping_dirty) => { "• 有修改待套用" };
-    (mapping_saved) => { "已儲存 · 熱載入自動生效" };
+    (mapping_saved) => { "已儲存 · 自動生效" };
     (mapping_loaded) => { "已載入目前設定檔" };
     (default_profile) => { "預設設定檔" };
     (processing_profile) => { "正在處理設定檔…" };
@@ -268,7 +268,7 @@ macro_rules! message {
     (online_repositories) => { "線上儲存庫" };
     (add_repository) => { "新增第三方儲存庫" };
     (repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
-    (repository_warning) => { "第三方儲存庫中的外掛未經官方審核，安裝前請確認來源可信；儲存庫內容會隨檢查更新一並拉取。" };
+    (repository_warning) => { "第三方外掛未經官方審核，安裝前請確認來源可信；檢查更新時同步擷取儲存庫。" };
     (pending_apply) => { "待儲存並套用" };
 
     // 键盘键名与媒体按键。

@@ -362,20 +362,190 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "需要GPU的多语言页面布局回归"]
+    fn localized_pages_keep_controls_single_line_at_minimum_width() {
+        use iced::advanced::{Layout, Renderer as _, layout, mouse, renderer, widget};
+        use iced::{Rectangle, Renderer};
+
+        #[derive(Default)]
+        struct TextBounds(Vec<(String, Rectangle)>);
+
+        impl widget::Operation for TextBounds {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+                operate(self);
+            }
+
+            fn text(&mut self, _: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+                self.0.push((text.to_owned(), bounds));
+            }
+        }
+
+        fn check<Message>(mut view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
+            let mut tree = widget::Tree::new(&view);
+            let node =
+                view.as_widget_mut()
+                    .layout(&mut tree, renderer, &layout::Limits::new(size, size));
+            let mut text = TextBounds::default();
+            view.as_widget_mut()
+                .operate(&mut tree, Layout::new(&node), renderer, &mut text);
+            let labels = [
+                i18n!(reload),
+                i18n!(save_apply),
+                i18n!(defaults),
+                i18n!(add),
+                i18n!(check_updates),
+                i18n!(install_file),
+                i18n!(reset_button),
+                i18n!(reset_stick),
+                i18n!(reset_trigger),
+                i18n!(reset_region),
+                i18n!(gamepad),
+                i18n!(keyboard),
+                i18n!(mouse),
+                i18n!(system),
+                i18n!(filter_all),
+                i18n!(filter_enabled),
+                i18n!(filter_disabled),
+                i18n!(mapping_loaded),
+                i18n!(mapping_saved),
+                i18n!(mapping_dirty),
+                i18n!(default_profile),
+            ];
+            let mut checked = 0;
+            for (label, bounds) in text.0 {
+                if labels.contains(&label.as_str()) {
+                    assert!(
+                        bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
+                        "{:?} {size:?} 控件文字换行：{label} {bounds:?}",
+                        crate::i18n::language()
+                    );
+                    assert!(
+                        bounds.x >= 0.0 && bounds.x + bounds.width <= size.width + 0.1,
+                        "{:?} {size:?} 控件文字越界：{label} {bounds:?}",
+                        crate::i18n::language()
+                    );
+                    checked += 1;
+                }
+            }
+            assert!(checked > 0);
+            let viewport = Rectangle::with_size(size);
+            renderer.reset(viewport);
+            view.as_widget().draw(
+                &tree,
+                renderer,
+                &Theme::Dark,
+                &renderer::Style {
+                    text_color: theme::TEXT,
+                },
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &viewport,
+            );
+            let physical = Size::new((size.width * 1.5) as u32, (size.height * 1.5) as u32);
+            let pixels = renderer::Headless::screenshot(renderer, physical, 1.5, theme::BACKGROUND);
+            assert_eq!(
+                pixels.len(),
+                physical.width as usize * physical.height as usize * 4
+            );
+        }
+
+        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let mut renderer = runtime
+            .block_on(<Renderer as renderer::Headless>::new(
+                theme::FONT,
+                theme::TEXT_SIZE.into(),
+                Some("wgpu"),
+            ))
+            .expect("多语言页面回归需要可用的GPU");
+        let directory =
+            std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
+        let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+        let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+        crate::mapping::Profile::load_active(&directory, &settings, device).unwrap();
+        let snapshot = crate::mapping::Snapshot::read(&directory, device).unwrap();
+        let mapping = pages::button_mapping::Page::new(directory.clone(), snapshot.clone());
+        let mut saved = mapping.clone();
+        drop(
+            saved.update(pages::button_mapping::Message::Written(Ok(Box::new(
+                snapshot,
+            )))),
+        );
+        let mut dirty = mapping.clone();
+        drop(dirty.update(pages::button_mapping::Message::Binding(
+            pages::button_mapping::BindingEdit::Turbo(true),
+        )));
+        let (commands, _) = mpsc::channel();
+        let plugins =
+            pages::plugin::Page::new(commands, crate::plugins::runtime::Wake::new().unwrap());
+        let catalog = crate::plugins::repository::Catalog::default();
+        let original_language = crate::i18n::language();
+        for language in [
+            crate::settings::Language::ZhHans,
+            crate::settings::Language::ZhHant,
+            crate::settings::Language::En,
+            crate::settings::Language::Ja,
+            crate::settings::Language::Ko,
+            crate::settings::Language::Fr,
+            crate::settings::Language::De,
+        ] {
+            crate::i18n::set_language(language);
+            let settings =
+                pages::setting::Page::new(directory.join("settings.yaml"), Default::default());
+            for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
+                check(mapping.view(), &mut renderer, Size::new(width, 720.0));
+            }
+            check(
+                saved.view(),
+                &mut renderer,
+                Size::new(MIN_MAIN_WIDTH, 720.0),
+            );
+            check(
+                dirty.view(),
+                &mut renderer,
+                Size::new(MIN_MAIN_WIDTH, 720.0),
+            );
+            let merged = Size::new(MIN_MAIN_WIDTH + PANE_SPACING + MIN_RIGHT_WIDTH, 720.0);
+            check(settings.view(), &mut renderer, merged);
+            check(plugins.view(&catalog, false), &mut renderer, merged);
+            check(
+                mapping.properties(),
+                &mut renderer,
+                Size::new(MIN_RIGHT_WIDTH, 720.0),
+            );
+            use pages::button_mapping::selection::Selection;
+            let mut properties = mapping.clone();
+            for selection in [
+                Selection::LeftStick,
+                Selection::Button(crate::mapping::dualsense::Button::L2.into()),
+                Selection::Touchpad(crate::mapping::dualsense::TouchpadSide::Left),
+            ] {
+                drop(properties.update(pages::button_mapping::Message::Select(selection)));
+                check(
+                    properties.properties(),
+                    &mut renderer,
+                    Size::new(MIN_RIGHT_WIDTH, 720.0),
+                );
+            }
+        }
+        crate::i18n::set_language(original_language);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn resizing_preserves_other_sidebar_and_minimum_widths() {
         let mut panels = Panels::new(WindowLayout::default());
         let initial = Size::new(
             Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
             672.0,
         );
-        assert_eq!(panels.widths(initial), [280.0, 900.0, 440.0]);
+        assert_eq!(panels.widths(initial), [280.0, MIN_MAIN_WIDTH, 440.0]);
 
         for size in [
             initial,
-            Size::new(1596.0, 672.0),
-            Size::new(1596.25, 672.0),
-            Size::new(1596.5, 672.0),
-            Size::new(1596.75, 672.0),
+            Size::new(1376.0, 672.0),
+            Size::new(1376.25, 672.0),
+            Size::new(1376.5, 672.0),
+            Size::new(1376.75, 672.0),
             Size::new(2384.0, 1032.0),
         ] {
             panels.constrain(size);
@@ -426,11 +596,11 @@ mod tests {
                 large.width,
             );
             for size in [
-                Size::new(1596.0, 672.0),
-                Size::new(1596.25, 672.0),
-                Size::new(1596.5, 672.0),
-                Size::new(1596.75, 672.0),
-                Size::new(1713.5, 672.0),
+                Size::new(1376.0, 672.0),
+                Size::new(1376.25, 672.0),
+                Size::new(1376.5, 672.0),
+                Size::new(1376.75, 672.0),
+                Size::new(1493.5, 672.0),
                 large,
             ] {
                 panels.constrain(size);
@@ -473,7 +643,7 @@ mod tests {
         let panels = Panels::new(small);
         assert_eq!(
             panels.widths(Size::new(size.width - 2.0 * BODY_PADDING, 672.0)),
-            [280.0, 900.0, 400.0]
+            [280.0, MIN_MAIN_WIDTH, 400.0]
         );
     }
 
@@ -501,7 +671,7 @@ mod tests {
             assert!((right - 480.0).abs() < 1.0);
         }
 
-        let size = Size::new(1676.0, 772.0);
+        let size = Size::new(1456.0, 772.0);
         panels.constrain(size);
         let [left, main, right] = panels.widths(size);
         assert_eq!(main, MIN_MAIN_WIDTH);
@@ -510,7 +680,7 @@ mod tests {
 
         let size = Size::new(MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING, 672.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 900.0, 400.0]);
+        assert_eq!(panels.widths(size), [280.0, MIN_MAIN_WIDTH, 400.0]);
 
         let size = Size::new(1628.0, 772.0);
         panels.constrain(size);

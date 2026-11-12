@@ -43,10 +43,10 @@ macro_rules! message {
     (discover_failed) => { "컨트롤러 검색 실패: {error}" };
     (usb_connected) => { "USB · 연결됨" };
     (update_frequency) => { "업데이트 {frequency}" };
-    (polling_frequency_hint) => { "지난 1초 동안 매핑 출력을 완료한 폴링 업데이트 빈도입니다. 실제 USB 보고서 빈도를 의미하지는 않습니다." };
-    (report_frequency_hint) => { "지난 1초 동안 실제로 전달한 보고서의 빈도입니다." };
-    (xbox_latency_hint) => { "지난 1초 동안의 평균 변환 시간입니다. 실제 장치 상태 읽기 완료부터 가상 출력 제출 완료까지 측정하며, 폴링 대기와 게임 처리 시간은 제외합니다." };
-    (hid_latency_hint) => { "지난 1초 동안의 평균 변환 시간입니다. 실제 장치 보고서 읽기 완료부터 가상 큐 제출 완료까지 측정하며, USB 대기와 게임 처리 시간은 제외합니다." };
+    (polling_frequency_hint) => { "최근 1초간 매핑 출력을 완료한 폴링 빈도. 실제 USB 보고서 빈도와는 다릅니다." };
+    (report_frequency_hint) => { "최근 1초간 실제 전달한 보고서 빈도." };
+    (xbox_latency_hint) => { "최근 1초 평균 변환 시간: 실제 상태 읽기 완료 → 가상 출력 제출 완료. 폴링 대기와 게임 처리는 제외." };
+    (hid_latency_hint) => { "최근 1초 평균 변환 시간: 실제 보고서 읽기 완료 → 가상 큐 제출 완료. USB 대기와 게임 처리는 제외." };
     (starting_gamepad) => { "다시 시작하고 컨트롤러 제어를 가져오는 중…" };
     (stopping_gamepad) => { "컨트롤러 제어를 해제하는 중…" };
     (editing_only) => { "프로필 편집만 지원하며 실제 장치 매핑은 아직 지원하지 않습니다" };
@@ -55,13 +55,13 @@ macro_rules! message {
 
     // 映射配置档案与保存。
     (profile_load_failed) => { "{name} 프로필을 불러오지 못했습니다: {error}" };
-    (external_profile_change) => { "프로필이 외부에서 변경되었습니다. 편집 내용은 유지됩니다. 변경을 취소하고 다시 불러온 후 편집하세요." };
+    (external_profile_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요." };
     (my_profiles) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
-    (profile_actions_hint) => { "변경을 저장하거나 취소하면 프로필을 전환, 생성 또는 삭제할 수 있습니다." };
-    (mapping_hint) => { "컨트롤러 입력을 선택하고 오른쪽에서 편집하세요. 저장 후 적용하면 변경 사항이 활성화됩니다." };
+    (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
+    (mapping_hint) => { "컨트롤러 입력 선택 → 오른쪽 편집 → 저장 후 적용하면 활성화." };
     (mapping_dirty) => { "• 적용할 변경 사항 있음" };
-    (mapping_saved) => { "저장됨 · 자동으로 다시 불러옴" };
+    (mapping_saved) => { "저장됨 · 자동 적용" };
     (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
     (default_profile) => { "기본 프로필" };
     (processing_profile) => { "프로필 처리 중…" };
@@ -88,7 +88,7 @@ macro_rules! message {
     (press_mapping) => { "누름 매핑" };
     (region_dirty) => { "이 영역의 매핑에 적용할 변경 사항이 있습니다" };
     (property_dirty) => { "설정에 적용할 변경 사항이 있습니다" };
-    (apply_hint) => { "위쪽의 저장 후 적용을 눌러 활성화하세요." };
+    (apply_hint) => { "아직 미적용. 위쪽의 저장 후 적용을 누르세요." };
     (settings_saved) => { "현재 설정이 저장되었습니다" };
     (edit_apply_hint) => { "변경 후 위쪽의 저장 후 적용을 누르세요." };
     (touch) => { "터치" };
@@ -126,12 +126,12 @@ macro_rules! message {
     (circular_hint) => { "사각형 범위를 원형으로 보정" };
     (start_legend) => { "시작 {}" };
     (end_legend) => { "끝 {}" };
-    (digital_trigger_hint) => { "디지털 출력은 원래 눌림 상태를 따르므로 눌림 깊이만으로 결정할 수 없습니다." };
-    (trigger_preview_hint) => { "미리 보기는 놓인 상태에서 서서히 눌렀을 때의 출력을 보여 줍니다." };
+    (digital_trigger_hint) => { "디지털 출력은 원래 눌림 상태를 따르며, 눌림 깊이만으로 결정되지 않습니다." };
+    (trigger_preview_hint) => { "놓인 상태에서 서서히 누를 때의 출력 미리 보기." };
     (trigger_advanced) => { "트리거 고급 설정" };
     (default_actuation) => { "기본 작동 지점 사용" };
     (preserve_press) => { "원래 눌림 상태 유지" };
-    (native_actuation_hint) => { "원본 눌림 값이 30/255를 넘으면 작동합니다. 끄면 직접 설정할 수 있습니다." };
+    (native_actuation_hint) => { "원본 눌림 값 > 30/255일 때 작동. 끄면 직접 설정 가능." };
     (custom_actuation_hint) => { "끄면 작동 지점을 설정할 수 있습니다" };
     (quick_trigger) => { "래피드 트리거" };
     (quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
@@ -233,7 +233,7 @@ macro_rules! message {
     (waiting_gamepad) => { "활성 · 컨트롤러 제어 대기 중" };
     (save_configuration) => { "설정 저장" };
     (uninstall_plugin) => { "플러그인 제거" };
-    (uninstall_hint) => { "제거 후 이 플러그인을 사용하는 버튼 매핑의 대상을 다시 지정해야 합니다." };
+    (uninstall_hint) => { "제거 후 이 플러그인을 쓰는 버튼 매핑의 대상을 다시 지정하세요." };
     (update_version) => { "v{}로 업데이트" };
 
     // 在线插件与仓库状态。
@@ -268,7 +268,7 @@ macro_rules! message {
     (online_repositories) => { "온라인 저장소" };
     (add_repository) => { "타사 저장소 추가" };
     (repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };
-    (repository_warning) => { "타사 저장소의 플러그인은 공식 검토를 거치지 않았습니다. 설치 전 신뢰할 수 있는 출처인지 확인하세요. 업데이트 확인 시 저장소 내용도 불러옵니다." };
+    (repository_warning) => { "타사 플러그인은 공식 미검토입니다. 설치 전 출처의 신뢰성을 확인하세요. 업데이트 확인 시 저장소도 불러옵니다." };
     (pending_apply) => { "저장 후 적용 필요" };
 
     // 键盘键名与媒体按键。

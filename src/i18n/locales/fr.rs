@@ -9,7 +9,7 @@ macro_rules! message {
     (please_wait) => { "Veuillez patienter." };
     (working) => { "Traitement en cours…" };
     (saving) => { "Enregistrement…" };
-    (unreadable) => { "Indisponible" };
+    (unreadable) => { "Illisible" };
     (local) => { "Local" };
     (online) => { "En ligne" };
     (official) => { "Officiel" };
@@ -34,7 +34,7 @@ macro_rules! message {
     (mapping_breadcrumb) => { "Espace de travail   /   {}   /   Affectation des boutons" };
     (plugins_breadcrumb) => { "Espace de travail   /   Plugins" };
     (settings_breadcrumb) => { "Espace de travail   /   Paramètres" };
-    (settings_hint) => { "Personnaliser l'apparence, les retours d'interaction et le stockage des données" };
+    (settings_hint) => { "Régler apparence, retours d'interaction et stockage des données" };
     (global_configuration) => { "Paramètres généraux" };
 
     // 手柄连接与运行指标。
@@ -43,10 +43,10 @@ macro_rules! message {
     (discover_failed) => { "Échec de la détection des manettes : {error}" };
     (usb_connected) => { "USB · Connecté" };
     (update_frequency) => { "Mises à jour : {frequency}" };
-    (polling_frequency_hint) => { "Fréquence des cycles d'interrogation ayant produit une sortie après application des affectations, pendant la dernière seconde. Ce n'est pas la fréquence des rapports USB de la manette." };
-    (report_frequency_hint) => { "Fréquence des rapports réellement transmis pendant la dernière seconde." };
-    (xbox_latency_hint) => { "Temps moyen de conversion pendant la dernière seconde, de la fin de lecture de l'état physique à l'envoi de la sortie virtuelle. Exclut l'attente d'interrogation et le traitement du jeu." };
-    (hid_latency_hint) => { "Temps moyen de conversion pendant la dernière seconde, de la fin de lecture du rapport physique à son envoi dans la file virtuelle. Exclut l'attente USB et le traitement du jeu." };
+    (polling_frequency_hint) => { "Fréquence des cycles d'interrogation avec sortie affectée achevée, sur la dernière seconde. Distincte de la fréquence des rapports USB physiques." };
+    (report_frequency_hint) => { "Fréquence des rapports transmis sur la dernière seconde." };
+    (xbox_latency_hint) => { "Temps moyen de conversion (dernière seconde) : état physique lu → sortie virtuelle envoyée. Hors attente d'interrogation et traitement du jeu." };
+    (hid_latency_hint) => { "Temps moyen de conversion (dernière seconde) : rapport physique lu → envoi dans la file virtuelle. Hors attente USB et traitement du jeu." };
     (starting_gamepad) => { "Redémarrage et prise de contrôle…" };
     (stopping_gamepad) => { "Libération de la manette…" };
     (editing_only) => { "Édition du profil disponible ; affectation à la manette physique non prise en charge" };
@@ -55,13 +55,13 @@ macro_rules! message {
 
     // 映射配置档案与保存。
     (profile_load_failed) => { "Impossible de charger le profil de {name} : {error}" };
-    (external_profile_change) => { "Le profil a été modifié en externe. Vos modifications sont conservées. Annulez-les et rechargez le profil avant de poursuivre." };
+    (external_profile_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition." };
     (my_profiles) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
-    (profile_actions_hint) => { "Enregistrez ou annulez les modifications avant de changer, créer ou supprimer un profil." };
-    (mapping_hint) => { "Choisissez une entrée à modifier à droite." };
+    (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
+    (mapping_hint) => { "Choisir une entrée de manette, éditer à droite. Enregistrer et appliquer pour activer." };
     (mapping_dirty) => { "• Modifications en attente" };
-    (mapping_saved) => { "Enregistré · Rechargement automatique" };
+    (mapping_saved) => { "Enregistré · Application automatique" };
     (mapping_loaded) => { "Profil actuel chargé" };
     (default_profile) => { "Profil par défaut" };
     (processing_profile) => { "Traitement du profil…" };
@@ -86,23 +86,23 @@ macro_rules! message {
     (plugin) => { "Plugin" };
     (mapping_properties) => { "Affectation · {kind}" };
     (press_mapping) => { "Affectation de l'appui" };
-    (region_dirty) => { "Modifications en attente pour cette zone" };
-    (property_dirty) => { "Paramètres en attente d'application" };
-    (apply_hint) => { "Utilisez Enregistrer et appliquer en haut pour activer les changements." };
+    (region_dirty) => { "Affectation de zone à appliquer" };
+    (property_dirty) => { "Réglages modifiés à appliquer" };
+    (apply_hint) => { "Inactif. En haut, « Enregistrer et appliquer » pour activer." };
     (settings_saved) => { "Paramètres actuels enregistrés" };
-    (edit_apply_hint) => { "Après modification, utilisez Enregistrer et appliquer en haut." };
+    (edit_apply_hint) => { "Après édition, « Enregistrer et appliquer » en haut." };
     (touch) => { "Effleurement" };
     (press) => { "Appui" };
     (unmapped) => { "Non affecté" };
     (mapped) => { "Affecté" };
     (behavior) => { "Comportement" };
     (turbo) => { "Turbo" };
-    (turbo_hint) => { "Répéter tant que le bouton est maintenu" };
+    (turbo_hint) => { "Répéter pendant le maintien" };
     (toggle_mode) => { "Mode bascule" };
-    (shift_toggle_hint) => { "Désactivé : maintenir pour changer de couche. Activé : appuyer à nouveau pour relâcher." };
-    (toggle_hint) => { "Appuyer à nouveau pour relâcher" };
+    (shift_toggle_hint) => { "Désactivé : maintenir pour changer de couche. Activé : réappuyer pour relâcher." };
+    (toggle_hint) => { "Réappuyer pour relâcher" };
     (pass_through_shift) => { "Transmettre à la couche cible" };
-    (pass_through_shift_hint) => { "Après le changement, transmettre aussi cette entrée à l'affectation de la couche cible" };
+    (pass_through_shift_hint) => { "Après bascule, transmettre aussi cette entrée à l'affectation de la couche cible" };
     (mapping_type) => { "Type d'affectation" };
     (mapping_type_gamepad) => { "Manette" };
     (mapping_type_keyboard) => { "Clavier" };
@@ -110,7 +110,7 @@ macro_rules! message {
     (mapped_to) => { "Affecter à" };
     (left_stick) => { "Stick gauche" };
     (right_stick) => { "Stick droit" };
-    (additional_plugins) => { "Plugin supplémentaire" };
+    (additional_plugins) => { "Plugin additionnel" };
 
     // 摇杆、扳机与响应曲线。
     (curve_output) => { "Sortie" };
@@ -119,22 +119,22 @@ macro_rules! message {
     (response_curve) => { "Courbe de réponse" };
     (inner_deadzone_legend) => { "Zone morte interne {}" };
     (outer_deadzone_legend) => { "Zone morte externe {}" };
-    (stick_advanced) => { "Réglages avancés du stick" };
+    (stick_advanced) => { "Stick · Avancé" };
     (invert_y) => { "Inverser l'axe Y" };
     (invert_y_hint) => { "Inverser le haut et le bas" };
     (circular) => { "Plage circulaire" };
     (circular_hint) => { "Corriger la plage carrée en cercle" };
     (start_legend) => { "Début {}" };
     (end_legend) => { "Fin {}" };
-    (digital_trigger_hint) => { "La sortie numérique suit l'état d'appui d'origine et ne peut pas être déterminée par la course seule." };
-    (trigger_preview_hint) => { "L'aperçu montre la sortie lors d'un appui progressif depuis la position relâchée." };
-    (trigger_advanced) => { "Réglages avancés de la gâchette" };
-    (default_actuation) => { "Utiliser le seuil d'activation par défaut" };
-    (preserve_press) => { "Conserver l'état d'appui d'origine" };
-    (native_actuation_hint) => { "Activation au-delà de 30/255 de course brute. Désactivez pour personnaliser." };
+    (digital_trigger_hint) => { "La sortie numérique suit l'appui d'origine ; la course seule ne suffit pas." };
+    (trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement." };
+    (trigger_advanced) => { "Gâchette · Avancé" };
+    (default_actuation) => { "Seuil d'activation par défaut" };
+    (preserve_press) => { "Conserver l'état d'appui initial" };
+    (native_actuation_hint) => { "Course brute > 30/255 : appui. Désactiver pour personnaliser." };
     (custom_actuation_hint) => { "Désactivez pour définir le seuil d'activation" };
     (quick_trigger) => { "Rapid Trigger" };
-    (quick_trigger_hint) => { "Désactiver dès le relâchement, réactiver dès la reprise de l'appui" };
+    (quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (curve_linear) => { "Linéaire" };
     (curve_ease_in) => { "Départ lent / Carré" };
     (curve_ease_out) => { "Départ rapide / Racine carrée" };
@@ -209,7 +209,7 @@ macro_rules! message {
     (local_plugins) => { "Plugins locaux" };
     (enabled_count) => { "•  Actifs : {count}" };
     (plugin_count_recent) => { "Plugins : {} · Utilisés récemment" };
-    (no_local_plugins) => { "Aucun plugin local. Utilisez Installer depuis un fichier pour sélectionner le fichier manifest.yaml d'un plugin." };
+    (no_local_plugins) => { "Aucun plugin local. « Installer depuis un fichier » : choisir le manifest.yaml du plugin." };
     (no_enabled_plugins) => { "Aucun plugin activé." };
     (no_disabled_plugins) => { "Aucun plugin désactivé." };
     (plugin_load_failed) => { "Échec du chargement. Voir les détails." };
@@ -218,12 +218,12 @@ macro_rules! message {
     (connect_to_configure) => { "Connectez et sélectionnez une manette pour configurer les boutons" };
     (unsupported_configured_button) => { "Cette manette ne prend pas en charge le bouton configuré" };
     (plugin_details) => { "Détails du plugin" };
-    (select_plugin) => { "Sélectionnez un plugin pour afficher ses détails." };
+    (select_plugin) => { "Choisir un plugin pour ses détails." };
     (integration) => { "Intégration" };
     (capabilities) => { "Fonctions déclarées" };
     (buttons) => { "Boutons" };
     (no_extra_controls) => { "Aucune commande supplémentaire enregistrée" };
-    (unreadable_capabilities) => { "Impossible de lire les fonctions déclarées" };
+    (unreadable_capabilities) => { "Déclaration des fonctions illisible" };
     (integration_status) => { "État de l'intégration" };
     (available_in_mapping) => { "Disponible dans l'affectation des boutons" };
     (plugin_identity_hint) => { "Paramètres gérés par GUID et ID de commande" };
@@ -233,11 +233,11 @@ macro_rules! message {
     (waiting_gamepad) => { "Activé · En attente du contrôle de la manette" };
     (save_configuration) => { "Enregistrer les paramètres" };
     (uninstall_plugin) => { "Désinstaller le plugin" };
-    (uninstall_hint) => { "Après la désinstallation, les affectations utilisant ce plugin devront recevoir une nouvelle cible." };
+    (uninstall_hint) => { "Après désinstallation, redéfinir la cible des affectations utilisant ce plugin." };
     (update_version) => { "Mettre à jour vers v{}" };
 
     // 在线插件与仓库状态。
-    (check_updates) => { "Rechercher les mises à jour" };
+    (check_updates) => { "Vérifier les mises à jour" };
     (search_plugins) => { "Rechercher par ID ou nom" };
     (online_plugins) => { "Plugins en ligne" };
     (checking) => { "Recherche…" };
@@ -245,7 +245,7 @@ macro_rules! message {
     (last_check) => { "Dernière vérification · {age}" };
     (online_plugin_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
     (loading_online) => { "Chargement des plugins en ligne…" };
-    (no_online_plugins) => { "Aucun plugin en ligne. Recherchez les mises à jour pour réessayer." };
+    (no_online_plugins) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »." };
     (no_matching_plugins) => { "Aucun plugin en ligne correspondant." };
     (install_plugin) => { "Installer le plugin" };
     (previous_plugin_count) => { "Plugins : {} · Résultats précédents" };
@@ -267,8 +267,8 @@ macro_rules! message {
     (status_synced) => { "•  Synchronisé · Aucune modification en attente" };
     (online_repositories) => { "Dépôts en ligne" };
     (add_repository) => { "Ajouter un dépôt tiers" };
-    (repository_address_hint) => { "Saisir l'URL d'un index YAML ou le lien d'un dépôt GitHub" };
-    (repository_warning) => { "Les plugins tiers ne sont pas vérifiés par l'équipe officielle. Vérifiez leur provenance avant l'installation. Les dépôts sont actualisés lors de la recherche de mises à jour." };
+    (repository_address_hint) => { "URL d'index YAML ou de dépôt GitHub à saisir" };
+    (repository_warning) => { "Plugins tiers sans validation officielle. Vérifier la fiabilité de la source avant installation. Dépôts rechargés à la recherche de mises à jour." };
     (pending_apply) => { "Enregistrement et application requis" };
 
     // 键盘键名与媒体按键。

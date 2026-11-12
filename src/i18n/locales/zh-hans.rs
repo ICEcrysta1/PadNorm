@@ -59,9 +59,9 @@ macro_rules! message {
     (my_profiles) => { "我的配置" };
     (profile_name) => { "配置名称" };
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
-    (mapping_hint) => { "选择手柄按键或外围映射项，在右侧编辑；保存并应用后生效。" };
+    (mapping_hint) => { "选择手柄输入，右侧编辑；保存并应用后生效。" };
     (mapping_dirty) => { "• 有修改待应用" };
-    (mapping_saved) => { "已保存 · 热加载自动生效" };
+    (mapping_saved) => { "已保存 · 自动生效" };
     (mapping_loaded) => { "已加载当前配置" };
     (default_profile) => { "默认配置" };
     (processing_profile) => { "正在处理配置…" };
@@ -268,7 +268,7 @@ macro_rules! message {
     (online_repositories) => { "在线仓库" };
     (add_repository) => { "添加第三方仓库" };
     (repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };
-    (repository_warning) => { "第三方仓库中的插件未经官方审核，安装前请确认来源可信；仓库内容会随检查更新一并拉取。" };
+    (repository_warning) => { "第三方插件未经官方审核，安装前请确认来源可信；检查更新时同步拉取仓库。" };
     (pending_apply) => { "待保存并应用" };
 
     // 键盘键名与媒体按键。

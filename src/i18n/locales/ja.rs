@@ -43,10 +43,10 @@ macro_rules! message {
     (discover_failed) => { "コントローラーの検出に失敗しました：{error}" };
     (usb_connected) => { "USB · 接続済み" };
     (update_frequency) => { "更新 {frequency}" };
-    (polling_frequency_hint) => { "過去1秒間にマッピング出力を完了したポーリングの更新頻度です。実機の USB レポート頻度とは異なります。" };
-    (report_frequency_hint) => { "過去1秒間に実際に転送したレポートの頻度です。" };
-    (xbox_latency_hint) => { "過去1秒間の平均変換時間です。実機の状態の読み取り完了から仮想出力の送信完了までを計測し、ポーリング待機とゲーム側の処理時間は含みません。" };
-    (hid_latency_hint) => { "過去1秒間の平均変換時間です。実機のレポートの読み取り完了から仮想キューへの送信完了までを計測し、USB の待機とゲーム側の処理時間は含みません。" };
+    (polling_frequency_hint) => { "直近1秒のマッピング出力完了後のポーリング頻度。実機USBレポート頻度とは異なる。" };
+    (report_frequency_hint) => { "直近1秒に実際に転送したレポートの頻度。" };
+    (xbox_latency_hint) => { "直近1秒の平均変換時間：実機状態の読み取り完了→仮想出力の送信完了。ポーリング待機とゲーム処理は除く。" };
+    (hid_latency_hint) => { "直近1秒の平均変換時間：実機レポートの読み取り完了→仮想キューへの送信完了。USB待機とゲーム処理は除く。" };
     (starting_gamepad) => { "再起動して制御を取得しています…" };
     (stopping_gamepad) => { "コントローラーの制御を解放しています…" };
     (editing_only) => { "プロファイルの編集のみ対応しています。実機へのマッピングは未対応です。" };
@@ -55,13 +55,13 @@ macro_rules! message {
 
     // 映射配置档案与保存。
     (profile_load_failed) => { "{name} のプロファイルを読み込めませんでした：{error}" };
-    (external_profile_change) => { "プロファイルが外部で変更されました。編集中の内容は保持されています。変更を破棄して再読み込みしてから編集してください。" };
+    (external_profile_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください。" };
     (my_profiles) => { "マイプロファイル" };
     (profile_name) => { "プロファイル名" };
-    (profile_actions_hint) => { "保存または変更を破棄すると、プロファイルの切り替え・作成・削除ができます。" };
-    (mapping_hint) => { "コントローラーの入力を選び、右側で編集してください。保存して適用すると有効になります。" };
+    (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
+    (mapping_hint) => { "コントローラー入力を選び右側で編集。保存して適用すると有効。" };
     (mapping_dirty) => { "• 未適用の変更あり" };
-    (mapping_saved) => { "保存済み · 自動再読み込み" };
+    (mapping_saved) => { "保存済み · 自動適用" };
     (mapping_loaded) => { "現在のプロファイルを読み込み済み" };
     (default_profile) => { "既定のプロファイル" };
     (processing_profile) => { "プロファイルを処理しています…" };
@@ -88,7 +88,7 @@ macro_rules! message {
     (press_mapping) => { "押下時のマッピング" };
     (region_dirty) => { "この領域に未適用の変更があります" };
     (property_dirty) => { "設定に未適用の変更があります" };
-    (apply_hint) => { "上部の「保存して適用」で有効にしてください。" };
+    (apply_hint) => { "未適用。上部の「保存して適用」で有効化。" };
     (settings_saved) => { "現在の設定は保存済みです" };
     (edit_apply_hint) => { "変更後は上部の「保存して適用」を押してください。" };
     (touch) => { "タッチ" };
@@ -126,12 +126,12 @@ macro_rules! message {
     (circular_hint) => { "四角形の範囲を円形に補正する" };
     (start_legend) => { "開始 {}" };
     (end_legend) => { "終了 {}" };
-    (digital_trigger_hint) => { "デジタル出力は実機の押下状態に従うため、押し込み量だけでは決まりません。" };
-    (trigger_preview_hint) => { "プレビューは、解放状態から徐々に押し込んだときの出力を示します。" };
+    (digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない。" };
+    (trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー。" };
     (trigger_advanced) => { "トリガーの詳細設定" };
     (default_actuation) => { "既定の作動点を使用" };
     (preserve_press) => { "元の押下状態を維持" };
-    (native_actuation_hint) => { "実機の押し込み量が 30/255 を超えると作動します。オフにすると変更できます。" };
+    (native_actuation_hint) => { "実機の押し込み量 > 30/255 で作動。オフで変更可能。" };
     (custom_actuation_hint) => { "オフにすると作動点を設定できます" };
     (quick_trigger) => { "ラピッドトリガー" };
     (quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
@@ -233,7 +233,7 @@ macro_rules! message {
     (waiting_gamepad) => { "有効 · コントローラーの制御取得待ち" };
     (save_configuration) => { "設定を保存" };
     (uninstall_plugin) => { "アンインストール" };
-    (uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングには割り当て先の再設定が必要です。" };
+    (uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングの割り当て先を再設定。" };
     (update_version) => { "v{} に更新" };
 
     // 在线插件与仓库状态。
@@ -268,7 +268,7 @@ macro_rules! message {
     (online_repositories) => { "オンラインリポジトリ" };
     (add_repository) => { "外部リポジトリを追加" };
     (repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };
-    (repository_warning) => { "外部リポジトリのプラグインは公式の審査を受けていません。信頼できる提供元か確認してください。更新の確認時にリポジトリの内容も取得します。" };
+    (repository_warning) => { "外部プラグインは公式未審査。インストール前に提供元の信頼性を確認。更新確認時にリポジトリも取得。" };
     (pending_apply) => { "保存と適用が必要" };
 
     // 键盘键名与媒体按键。

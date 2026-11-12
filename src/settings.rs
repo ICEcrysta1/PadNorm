@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 // 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
 pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
-pub(crate) const MIN_MAIN_WIDTH: f32 = 900.0;
+pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
 pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
 /// 由统一配置管理的界面语言。

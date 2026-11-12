@@ -585,7 +585,7 @@ impl Page {
             if size.width < 640.0 {
                 column![heading, actions].spacing(10).into()
             } else {
-                row![heading, Space::new().width(Fill), actions]
+                row![heading.width(Fill), actions]
                     .spacing(10)
                     .align_y(iced::alignment::Vertical::Center)
                     .into()

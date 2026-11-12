@@ -2,14 +2,14 @@
 
 macro_rules! message {
     // 界面通用操作与状态。
-    (reload) => { "Verwerfen und neu laden" };
-    (save_apply) => { "Speichern und anwenden" };
+    (reload) => { "Verwerfen & neu laden" };
+    (save_apply) => { "Speichern & anwenden" };
     (processing) => { "Verarbeitung…" };
-    (defaults) => { "Standardwerte wiederherstellen" };
+    (defaults) => { "Standard wiederherstellen" };
     (please_wait) => { "Bitte warten." };
     (working) => { "Wird verarbeitet…" };
     (saving) => { "Wird gespeichert…" };
-    (unreadable) => { "Nicht verfügbar" };
+    (unreadable) => { "Nicht lesbar" };
     (local) => { "Lokal" };
     (online) => { "Online" };
     (official) => { "Offiziell" };
@@ -43,10 +43,10 @@ macro_rules! message {
     (discover_failed) => { "Controller-Erkennung fehlgeschlagen: {error}" };
     (usb_connected) => { "USB · Verbunden" };
     (update_frequency) => { "Aktualisierung: {frequency}" };
-    (polling_frequency_hint) => { "Abfragerate in der letzten Sekunde, gezählt nach Abschluss der Eingabezuordnung und Ausgabe. Dies ist nicht die USB-Berichtsrate des physischen Controllers." };
+    (polling_frequency_hint) => { "Abfragerate der letzten Sekunde nach abgeschlossener Belegungsausgabe, nicht die physische USB-Berichtsrate." };
     (report_frequency_hint) => { "Tatsächlich weitergeleitete Berichte in der letzten Sekunde." };
-    (xbox_latency_hint) => { "Durchschnittliche Umwandlungszeit der letzten Sekunde, vom abgeschlossenen Lesen des physischen Zustands bis zur Übermittlung der virtuellen Ausgabe. Ohne Abfragewartezeit und Spielverarbeitung." };
-    (hid_latency_hint) => { "Durchschnittliche Umwandlungszeit der letzten Sekunde, vom abgeschlossenen Lesen des physischen Berichts bis zur Übermittlung an die virtuelle Warteschlange. Ohne USB-Wartezeit und Spielverarbeitung." };
+    (xbox_latency_hint) => { "Mittlere Umwandlungszeit der letzten Sekunde: physischer Zustand vollständig gelesen → virtuelle Ausgabe übermittelt. Ohne Abfragewartezeit und Spielverarbeitung." };
+    (hid_latency_hint) => { "Mittlere Umwandlungszeit der letzten Sekunde: physischer Bericht vollständig gelesen → an virtuelle Warteschlange übermittelt. Ohne USB-Wartezeit und Spielverarbeitung." };
     (starting_gamepad) => { "Neustart und Übernahme der Steuerung…" };
     (stopping_gamepad) => { "Controller-Steuerung wird freigegeben…" };
     (editing_only) => { "Profilbearbeitung verfügbar; physische Controller-Belegung noch nicht unterstützt" };
@@ -55,13 +55,13 @@ macro_rules! message {
 
     // 映射配置档案与保存。
     (profile_load_failed) => { "Profil für {name} konnte nicht geladen werden: {error}" };
-    (external_profile_change) => { "Das Profil wurde extern geändert. Ihr Entwurf bleibt erhalten. Verwerfen Sie die Änderungen und laden Sie das Profil erneut, bevor Sie weiterarbeiten." };
+    (external_profile_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden." };
     (my_profiles) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
-    (profile_actions_hint) => { "Änderungen speichern oder verwerfen, bevor Sie Profile wechseln, erstellen oder löschen." };
-    (mapping_hint) => { "Eingabe wählen und rechts bearbeiten." };
+    (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
+    (mapping_hint) => { "Controller-Eingabe wählen, rechts bearbeiten. Zum Aktivieren speichern & anwenden." };
     (mapping_dirty) => { "• Änderungen ausstehend" };
-    (mapping_saved) => { "Gespeichert · Wird automatisch neu geladen" };
+    (mapping_saved) => { "Gespeichert · Automatisch angewendet" };
     (mapping_loaded) => { "Aktuelles Profil geladen" };
     (default_profile) => { "Standardprofil" };
     (processing_profile) => { "Profil wird verarbeitet…" };
@@ -73,9 +73,9 @@ macro_rules! message {
     (mapping_legend) => { "Blau · Ausgewählt     Gelber Punkt · Änderungen ausstehend" };
     (no_plugin) => { "Kein Plugin" };
     (stick) => { "Stick" };
-    (reset_stick) => { "Stick-Einstellungen zurücksetzen" };
+    (reset_stick) => { "Stick zurücksetzen" };
     (trigger) => { "Trigger" };
-    (reset_trigger) => { "Trigger-Einstellungen zurücksetzen" };
+    (reset_trigger) => { "Trigger zurücksetzen" };
     (gamepad) => { "Gamepad" };
     (reset_button) => { "Diese Taste zurücksetzen" };
     (touchpad) => { "Touchpad" };
@@ -86,23 +86,23 @@ macro_rules! message {
     (plugin) => { "Plugin" };
     (mapping_properties) => { "Belegung · {kind}" };
     (press_mapping) => { "Belegung beim Drücken" };
-    (region_dirty) => { "Bereichsbelegung mit ausstehenden Änderungen" };
-    (property_dirty) => { "Einstellungen mit ausstehenden Änderungen" };
-    (apply_hint) => { "Oben Speichern und anwenden wählen, um Änderungen zu aktivieren." };
+    (region_dirty) => { "Bereichsbelegung: Änderungen ausstehend" };
+    (property_dirty) => { "Einstellungen: Änderungen ausstehend" };
+    (apply_hint) => { "Noch nicht aktiv. Oben „Speichern & anwenden“ wählen." };
     (settings_saved) => { "Aktuelle Einstellungen gespeichert" };
-    (edit_apply_hint) => { "Nach Änderungen oben Speichern und anwenden wählen." };
+    (edit_apply_hint) => { "Nach Änderungen oben „Speichern & anwenden“ wählen." };
     (touch) => { "Berühren" };
     (press) => { "Drücken" };
     (unmapped) => { "Unbelegt" };
     (mapped) => { "Belegt" };
     (behavior) => { "Auslöseverhalten" };
     (turbo) => { "Turbo" };
-    (turbo_hint) => { "Während des Haltens wiederholen" };
+    (turbo_hint) => { "Beim Halten wiederholen" };
     (toggle_mode) => { "Umschaltmodus" };
     (shift_toggle_hint) => { "Aus: Zum Ebenenwechsel halten. Ein: Erneut drücken zum Freigeben." };
     (toggle_hint) => { "Erneut drücken zum Freigeben" };
     (pass_through_shift) => { "Eingabe an Zielebene weitergeben" };
-    (pass_through_shift_hint) => { "Nach dem Wechsel diese Eingabe auch an die Belegung der Zielebene weitergeben" };
+    (pass_through_shift_hint) => { "Nach Ebenenwechsel aktuelle Eingabe auch an die Zielbelegung weitergeben" };
     (mapping_type) => { "Belegungstyp" };
     (mapping_type_gamepad) => { "Gamepad" };
     (mapping_type_keyboard) => { "Tastatur" };
@@ -119,22 +119,22 @@ macro_rules! message {
     (response_curve) => { "Reaktionskurve" };
     (inner_deadzone_legend) => { "Innere Totzone {}" };
     (outer_deadzone_legend) => { "Äußere Totzone {}" };
-    (stick_advanced) => { "Erweiterte Stick-Einstellungen" };
+    (stick_advanced) => { "Stick · Erweitert" };
     (invert_y) => { "Y-Achse umkehren" };
-    (invert_y_hint) => { "Oben und unten vertauschen" };
+    (invert_y_hint) => { "Oben/unten tauschen" };
     (circular) => { "Kreisförmiger Bereich" };
     (circular_hint) => { "Quadratischen Bereich zum Kreis korrigieren" };
     (start_legend) => { "Anfang {}" };
     (end_legend) => { "Ende {}" };
-    (digital_trigger_hint) => { "Die digitale Ausgabe folgt dem ursprünglichen Druckzustand und kann nicht allein aus dem Auslöseweg bestimmt werden." };
-    (trigger_preview_hint) => { "Die Vorschau zeigt die Ausgabe beim allmählichen Drücken aus der Ruheposition." };
-    (trigger_advanced) => { "Erweiterte Trigger-Einstellungen" };
-    (default_actuation) => { "Standard-Auslösepunkt verwenden" };
-    (preserve_press) => { "Ursprünglichen Druckzustand behalten" };
-    (native_actuation_hint) => { "Gedrückt bei einem Rohwert über 30/255. Zum Anpassen deaktivieren." };
+    (digital_trigger_hint) => { "Digitale Ausgabe folgt dem ursprünglichen Druckzustand, nicht allein dem Auslöseweg." };
+    (trigger_preview_hint) => { "Vorschau: Ausgabe beim schrittweisen Drücken aus gelöster Stellung." };
+    (trigger_advanced) => { "Trigger · Erweitert" };
+    (default_actuation) => { "Standard-Auslösepunkt" };
+    (preserve_press) => { "Original-Druckzustand behalten" };
+    (native_actuation_hint) => { "Rohweg > 30/255: gedrückt. Zum Anpassen ausschalten." };
     (custom_actuation_hint) => { "Deaktivieren, um den Auslösepunkt festzulegen" };
     (quick_trigger) => { "Rapid Trigger" };
-    (quick_trigger_hint) => { "Beim Zurückbewegen deaktivieren, beim erneuten Eindrücken auslösen" };
+    (quick_trigger_hint) => { "Beim Zurückgehen lösen, beim erneuten Drücken auslösen" };
     (curve_linear) => { "Linear" };
     (curve_ease_in) => { "Langsamer Start / Quadrat" };
     (curve_ease_out) => { "Schneller Start / Quadratwurzel" };
@@ -209,21 +209,21 @@ macro_rules! message {
     (local_plugins) => { "Lokale Plugins" };
     (enabled_count) => { "•  Aktiv: {count}" };
     (plugin_count_recent) => { "Plugins: {} · Zuletzt verwendet" };
-    (no_local_plugins) => { "Keine lokalen Plugins. Wählen Sie über Aus Datei installieren die manifest.yaml eines Plugins aus." };
+    (no_local_plugins) => { "Keine lokalen Plugins. Unter „Aus Datei installieren“ die Plugin-manifest.yaml wählen." };
     (no_enabled_plugins) => { "Keine aktivierten Plugins." };
     (no_disabled_plugins) => { "Keine deaktivierten Plugins." };
     (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen." };
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen." };
     (plugin_configuration) => { "Plugin-Einstellungen" };
-    (connect_to_configure) => { "Controller anschließen und auswählen, um Tasten einzustellen" };
+    (connect_to_configure) => { "Für Tastenbelegung Controller verbinden und wählen" };
     (unsupported_configured_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_details) => { "Plugin-Details" };
-    (select_plugin) => { "Wählen Sie ein Plugin aus, um Details anzuzeigen." };
+    (select_plugin) => { "Plugin für Details auswählen." };
     (integration) => { "Einbindung" };
     (capabilities) => { "Deklarierte Funktionen" };
     (buttons) => { "Tasten" };
     (no_extra_controls) => { "Keine zusätzlichen Steuerelemente registriert" };
-    (unreadable_capabilities) => { "Deklarierte Funktionen können nicht gelesen werden" };
+    (unreadable_capabilities) => { "Funktionsdeklaration nicht lesbar" };
     (integration_status) => { "Einbindungsstatus" };
     (available_in_mapping) => { "In der Tastenbelegung auswählbar" };
     (plugin_identity_hint) => { "Einstellungen über GUID und Steuerelement-ID" };
@@ -237,7 +237,7 @@ macro_rules! message {
     (update_version) => { "Auf v{} aktualisieren" };
 
     // 在线插件与仓库状态。
-    (check_updates) => { "Nach Updates suchen" };
+    (check_updates) => { "Updates suchen" };
     (search_plugins) => { "Plugins nach ID oder Name suchen" };
     (online_plugins) => { "Online-Plugins" };
     (checking) => { "Wird geprüft…" };
@@ -245,7 +245,7 @@ macro_rules! message {
     (last_check) => { "Zuletzt geprüft · {age}" };
     (online_plugin_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
     (loading_online) => { "Online-Plugins werden geladen…" };
-    (no_online_plugins) => { "Keine Online-Plugins. Suchen Sie nach Updates, um es erneut zu versuchen." };
+    (no_online_plugins) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
     (no_matching_plugins) => { "Keine passenden Online-Plugins." };
     (install_plugin) => { "Plugin installieren" };
     (previous_plugin_count) => { "Plugins: {} · Vorherige Ergebnisse" };
@@ -264,12 +264,12 @@ macro_rules! message {
     (status_dirty) => { "•  Änderungen ausstehend" };
     (status_failed) => { "•  Vorgang unvollständig" };
     (status_loading_sources) => { "•  Repositorys werden geladen…" };
-    (status_synced) => { "•  Synchronisiert · Keine Änderungen ausstehend" };
+    (status_synced) => { "•  Synchron · Keine offenen Änderungen" };
     (online_repositories) => { "Online-Repositorys" };
     (add_repository) => { "Drittanbieter-Repository hinzufügen" };
-    (repository_address_hint) => { "URL eines YAML-Indexes oder Link zu einem GitHub-Repository eingeben" };
-    (repository_warning) => { "Plugins von Drittanbietern werden nicht vom offiziellen Team geprüft. Prüfen Sie vor der Installation die Quelle. Repositorys werden bei der Update-Suche aktualisiert." };
-    (pending_apply) => { "Speichern und Anwenden ausstehend" };
+    (repository_address_hint) => { "YAML-Index-URL oder GitHub-Repository-Link eingeben" };
+    (repository_warning) => { "Drittanbieter-Plugins ohne offizielle Prüfung. Vor Installation Quelle auf Vertrauenswürdigkeit prüfen. Repositorys laden bei Update-Suche." };
+    (pending_apply) => { "Speichern & anwenden ausstehend" };
 
     // 键盘键名与媒体按键。
     (key_control_left) => { "Linke Strg" };

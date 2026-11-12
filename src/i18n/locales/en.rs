@@ -9,7 +9,7 @@ macro_rules! message {
     (please_wait) => { "Please wait." };
     (working) => { "Working…" };
     (saving) => { "Saving…" };
-    (unreadable) => { "Unavailable" };
+    (unreadable) => { "Cannot read" };
     (local) => { "Local" };
     (online) => { "Online" };
     (official) => { "Official" };
@@ -43,10 +43,10 @@ macro_rules! message {
     (discover_failed) => { "Controller discovery failed: {error}" };
     (usb_connected) => { "USB · Connected" };
     (update_frequency) => { "Updates: {frequency}" };
-    (polling_frequency_hint) => { "Polling updates with mapping output completed in the past second. This is not the physical USB report rate." };
+    (polling_frequency_hint) => { "Last second's polling rate after mapping output completes, distinct from the physical USB report rate." };
     (report_frequency_hint) => { "Actual reports forwarded in the past second." };
-    (xbox_latency_hint) => { "Average conversion time in the past second, from reading the physical state to submitting virtual output. Excludes polling waits and game processing." };
-    (hid_latency_hint) => { "Average conversion time in the past second, from reading a physical report to submitting it to the virtual queue. Excludes USB waits and game processing." };
+    (xbox_latency_hint) => { "Last second's mean conversion time: physical state fully read → virtual output submitted. Excludes polling waits and game processing." };
+    (hid_latency_hint) => { "Last second's mean conversion time: physical report fully read → virtual queue submission. Excludes USB waits and game processing." };
     (starting_gamepad) => { "Restarting and taking control…" };
     (stopping_gamepad) => { "Releasing controller…" };
     (editing_only) => { "Profile editing available; physical mapping not yet supported" };
@@ -55,13 +55,13 @@ macro_rules! message {
 
     // 映射配置档案与保存。
     (profile_load_failed) => { "Failed to load the profile for {name}: {error}" };
-    (external_profile_change) => { "The profile changed externally. Your draft is preserved. Revert and reload before editing again." };
+    (external_profile_change) => { "Profile changed externally; draft kept. Revert & reload before editing." };
     (my_profiles) => { "My Profiles" };
     (profile_name) => { "Profile name" };
-    (profile_actions_hint) => { "Save or revert changes before switching, creating, or deleting profiles." };
-    (mapping_hint) => { "Select a controller input and edit it in the right panel. Save and apply to activate changes." };
+    (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
+    (mapping_hint) => { "Select controller input, edit on the right, then save & apply to activate." };
     (mapping_dirty) => { "• Changes pending" };
-    (mapping_saved) => { "Saved · Reloads automatically" };
+    (mapping_saved) => { "Saved · Applied automatically" };
     (mapping_loaded) => { "Current profile loaded" };
     (default_profile) => { "Default Profile" };
     (processing_profile) => { "Processing profile…" };
@@ -73,9 +73,9 @@ macro_rules! message {
     (mapping_legend) => { "Blue · Selected     Yellow dot · Changes pending" };
     (no_plugin) => { "No plugin" };
     (stick) => { "Stick" };
-    (reset_stick) => { "Reset Stick Settings" };
+    (reset_stick) => { "Reset Stick" };
     (trigger) => { "Trigger" };
-    (reset_trigger) => { "Reset Trigger Settings" };
+    (reset_trigger) => { "Reset Trigger" };
     (gamepad) => { "Gamepad" };
     (reset_button) => { "Reset This Button" };
     (touchpad) => { "Touchpad" };
@@ -88,7 +88,7 @@ macro_rules! message {
     (press_mapping) => { "Press Mapping" };
     (region_dirty) => { "Region mapping has pending changes" };
     (property_dirty) => { "Settings have pending changes" };
-    (apply_hint) => { "Use Save & Apply above to activate changes." };
+    (apply_hint) => { "Not yet active. Use Save & Apply above." };
     (settings_saved) => { "Current settings saved" };
     (edit_apply_hint) => { "After editing, use Save & Apply above." };
     (touch) => { "Touch" };
@@ -119,7 +119,7 @@ macro_rules! message {
     (response_curve) => { "Response Curve" };
     (inner_deadzone_legend) => { "Inner deadzone {}" };
     (outer_deadzone_legend) => { "Outer deadzone {}" };
-    (stick_advanced) => { "Advanced Stick Settings" };
+    (stick_advanced) => { "Advanced Stick" };
     (invert_y) => { "Invert Y Axis" };
     (invert_y_hint) => { "Swap up and down" };
     (circular) => { "Circular Range" };
@@ -128,7 +128,7 @@ macro_rules! message {
     (end_legend) => { "End {}" };
     (digital_trigger_hint) => { "Digital output follows the original pressed state and cannot be determined from travel alone." };
     (trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest." };
-    (trigger_advanced) => { "Advanced Trigger Settings" };
+    (trigger_advanced) => { "Advanced Trigger" };
     (default_actuation) => { "Default Actuation" };
     (preserve_press) => { "Keep Original Pressed State" };
     (native_actuation_hint) => { "Pressed above 30/255 raw travel. Disable to customize." };
@@ -218,7 +218,7 @@ macro_rules! message {
     (connect_to_configure) => { "Connect and select a controller to configure buttons" };
     (unsupported_configured_button) => { "This controller does not support the configured button" };
     (plugin_details) => { "Plugin Details" };
-    (select_plugin) => { "Select a plugin to view its details." };
+    (select_plugin) => { "Select a plugin for details." };
     (integration) => { "Integration" };
     (capabilities) => { "Capabilities" };
     (buttons) => { "Buttons" };
@@ -267,8 +267,8 @@ macro_rules! message {
     (status_synced) => { "•  Synced · No pending changes" };
     (online_repositories) => { "Online Repositories" };
     (add_repository) => { "Add Third-party Repository" };
-    (repository_address_hint) => { "Enter a YAML index URL or GitHub repository link" };
-    (repository_warning) => { "Third-party plugins are not reviewed by the official team. Verify the source before installing. Repositories refresh when you check for updates." };
+    (repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
+    (repository_warning) => { "Third-party plugins lack official review. Check source trust before installing. Repositories refresh with update checks." };
     (pending_apply) => { "Pending Save & Apply" };
 
     // 键盘键名与媒体按键。
