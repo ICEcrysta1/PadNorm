@@ -121,6 +121,17 @@ return {
 
 `host.warn("说明")` 报告 warning，初始化、异步任务和后续输出继续执行。`host.error("原因")` 抛出错误：初始化时拒绝加载，会话运行中撤销该插件贡献并停止会话。Lua 自身抛出的错误采用相同的 error 处理。警告和错误通过工作进程管道保留级别，界面分别显示。
 
+`host.language` 是宿主当前实际显示的语言代码：`zh-hans`、`zh-hant`、`en`、`ja`、`ko`、`fr` 或 `de`，在 `init` 前已提供。宿主应用语言变化时，会通过现有管道更新同一张 `host` 表，并调用入口表中可选的 `language_changed(language, host)`；此时 `host.language` 已是新值。插件可在此刷新自身界面文字，不必重启会话或等待手柄输入；未提供回调时仍会更新字段。回调支持与 `init` 相同的异步宿主函数，错误沿用现有会话错误处理。
+
+```lua
+-- 可加入 main.lua 返回的入口表；初始化时仍在 init 中读取 host.language。
+language_changed = function(language, host)
+    -- 按 language 切换插件自身文案。
+end,
+```
+
+语言来源于宿主统一配置路径应用的显示语言，插件工作进程不另行读取配置或检测系统语言。目前语言选项尚未接入设置页；后续由统一配置保存路径应用语言时，现有会话也会收到更新。输入帧不重复携带语言字段。
+
 `reset(baseline, host, reason)` 的第三个参数是共享契约 `ResetReason` 对应的字符串：
 
 | `reason` | 触发条件与贡献处理 | 插件状态处理 |

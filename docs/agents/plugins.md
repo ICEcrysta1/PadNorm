@@ -26,9 +26,9 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取YAML清单及按源保留结果和错误、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config当前值、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、初始化60秒及就绪后投递最新快照、独立启停与等待回收、分级诊断和运行超时撤销
-│   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、警告转发与异步重算
+│   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config当前值、host.language与可选language_changed回调、返回值转换与异步任务取消
+│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、独立启停与等待回收、分级诊断和运行超时撤销
+│   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、显示语言更新与回调分派、警告转发与异步重算
 │   ├── devices/
 │   │   └── gamepad/
 │   │       └── mod.rs                 型号能力注册表与实体控件的抽象身份枚举

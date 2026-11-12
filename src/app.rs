@@ -43,7 +43,7 @@ fn run_window() -> std::io::Result<()> {
     crate::plugins::registry()?;
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
-    crate::i18n::initialize(settings.language);
+    crate::i18n::set_language(settings.language);
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let profiles: Vec<_> = devices::gamepad::DEVICES

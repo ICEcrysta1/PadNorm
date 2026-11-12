@@ -97,7 +97,13 @@ impl Worker {
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory, receiver, &sender, &warnings, &wake, stopping,
+                        directory,
+                        (manifest, configuration),
+                        receiver,
+                        &sender,
+                        &warnings,
+                        &wake,
+                        stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -105,9 +111,6 @@ impl Worker {
                 wake.signal();
             }
         });
-        requests
-            .try_send(Request::Start(manifest, configuration))
-            .expect("新建有界通道");
         Self {
             guid,
             name,
@@ -159,6 +162,7 @@ impl Worker {
 // Job 的关闭仅回收本会话；宿主异常退出时 Windows 同样关闭句柄并终止工作进程。
 async fn supervise(
     directory: std::path::PathBuf,
+    start: (super::Manifest, padnorm_plugin_api::Configuration),
     mut requests: async_mpsc::Receiver<Request>,
     sender: &SyncSender<Response>,
     warnings: &SyncSender<String>,
@@ -228,6 +232,11 @@ async fn supervise(
             _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other("插件管道连接超时")),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
+        // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
+        let mut language = crate::i18n::subscribe();
+        let current_language = *language.borrow_and_update();
+        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &Request::Start(start.0, start.1, current_language)))
+            .await.map_err(io::Error::other)??;
         let (incoming, mut messages) = async_mpsc::channel(256);
         let reading = tokio::spawn(async move {
             loop {
@@ -238,14 +247,15 @@ async fn supervise(
         });
         let result = async {
             loop {
-                tokio::select! {
+                let request = tokio::select! {
                     _ = &mut stop => break,
                     request = requests.recv() => {
                         let Some(request) = request else { break; };
-                        tokio::select! {
-                            _ = &mut stop => break,
-                            result = tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request)) => result.map_err(io::Error::other)??,
-                        }
+                        request
+                    }
+                    changed = language.changed() => {
+                        changed.map_err(io::Error::other)?;
+                        Request::Language(*language.borrow_and_update())
                     }
                     response = messages.recv() => {
                         let response = response.ok_or_else(|| io::Error::other("插件通信关闭"))??;
@@ -256,7 +266,12 @@ async fn supervise(
                             if sender.try_send(response).is_err() { return Err(io::Error::other("插件结果过载")); }
                             wake.signal();
                         }
+                        continue;
                     }
+                };
+                tokio::select! {
+                    _ = &mut stop => break,
+                    result = tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request)) => result.map_err(io::Error::other)??,
                 }
             }
             // 宽限期内保持管道存活，让工作进程真正读到 Stop 并完成 shutdown。
@@ -663,6 +678,84 @@ mod tests {
     use padnorm_plugin_api::{
         ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
     };
+
+    #[test]
+    fn language_changes_reach_idle_plugin_without_restarting() {
+        // 独立进程修改显示语言，避免影响并行测试中的全局文案。
+        const ISOLATED: &str = "PADNORM_TEST_LANGUAGE_UPDATES";
+        if std::env::var_os(ISOLATED).is_none() {
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "plugins::runtime::tests::language_changes_reach_idle_plugin_without_restarting", "--nocapture"])
+                .env(ISOLATED, "1")
+                .creation_flags(0x08000000)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        crate::i18n::set_language(crate::settings::Language::Fr);
+        let (registry, directory) = fixture(
+            "language-updates",
+            r#"
+            local context
+            return {
+                init = function(_, host)
+                    assert(host.language == 'fr')
+                    context = host
+                    host.warn('initial:' .. host.language)
+                    host.spawn(function()
+                        while host.language ~= 'de' do host.sleep(1) end
+                        host.warn('task:de')
+                    end)
+                end,
+                language_changed = function(language, host)
+                    assert(host == context and host.language == language)
+                    host.sleep(1)
+                    host.warn('changed:' .. language)
+                end,
+                reset = function() error('unexpected reset') end,
+                process = function() error('unexpected input') end,
+                shutdown = function() end,
+            }
+        "#,
+        );
+        let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with("initial:fr"))
+        });
+        let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+        crate::i18n::set_language(crate::settings::Language::De);
+        wait(&mut runtime, |runtime| {
+            ["changed:de", "task:de"].iter().all(|message| {
+                runtime
+                    .diagnostics
+                    .iter()
+                    .any(|item| item.message.ends_with(message))
+            })
+        });
+        crate::i18n::set_language(crate::settings::Language::En);
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with("changed:en"))
+        });
+        assert_eq!(
+            runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+            worker
+        );
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .all(|item| item.level == DiagnosticLevel::Warning)
+        );
+        drop(runtime);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {

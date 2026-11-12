@@ -21,7 +21,12 @@ pub(crate) use worker::run_if_requested;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
-    Start(Manifest, padnorm_plugin_api::Configuration),
+    Start(
+        Manifest,
+        padnorm_plugin_api::Configuration,
+        crate::settings::Language,
+    ),
+    Language(crate::settings::Language),
     Input {
         generation: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,

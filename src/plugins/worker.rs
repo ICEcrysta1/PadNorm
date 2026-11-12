@@ -36,12 +36,12 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result = async {
-            let Some(Ok(Request::Start(manifest, configuration))) = commands.recv().await else {
+            let Some(Ok(Request::Start(manifest, configuration, language))) = commands.recv().await else {
                 return Err(mlua::Error::external("缺少插件启动消息"));
             };
             let (updates, mut requested) = mpsc::channel(1);
             let mut session = Session::load(directory, updates)?;
-            session.init(&manifest, &configuration).await?;
+            session.init(&manifest, &configuration, language).await?;
             send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
             let started = Instant::now();
             let mut last = None;
@@ -61,6 +61,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                 };
                 match command {
+                    Some(Ok(Request::Language(language))) => session.language_changed(language).await?,
                     Some(Ok(Request::Input { generation, reset, input })) => {
                         if let Some(reason) = reset {
                             session.reset(&input, reason).await?;

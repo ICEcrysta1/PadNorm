@@ -24,7 +24,7 @@ Vision_output/
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
 │   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明i18n与Windows ui
 │   ├── i18n/
-│   │   ├── i18n.rs                     编译期文案引用与格式化，只接收统一Settings加载的语言，不读写配置
+│   │   ├── i18n.rs                     编译期文案引用与格式化，原子读取统一配置路径应用的语言并通知插件，不读写配置
 │   │   └── locales/
 │   │       ├── zh-hans.rs              简体中文文案与格式参数
 │   │       ├── zh-hant.rs              繁体中文文案与格式参数
@@ -37,9 +37,9 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、分级诊断、有界通信及Job回收
-│   │   └── worker.rs                   隐藏工作进程、LocalSet会话与异步重算
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、host.language与可选language_changed回调、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、宿主显示语言订阅与推送、分级诊断、有界通信及Job回收
+│   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示语言更新与回调分派、异步重算
 │   ├── app.rs                          隐藏任务分派、声明校验、配置、窗口及设备线程、退出唤醒与回收
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      Iced三栏布局与设置页合并主区、保留侧栏宽度、关闭保存、设备唤醒及插件运行状态传递
