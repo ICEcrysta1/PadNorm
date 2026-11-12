@@ -301,7 +301,7 @@ impl Sidebar {
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                controls::caption(format!("v{}", crate::app::version()))
+                controls::caption(concat!("v", env!("CARGO_PKG_VERSION")))
                     .color(theme::TEXT_TERTIARY),
             ]
             .spacing(10)

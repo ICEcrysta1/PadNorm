@@ -16,20 +16,45 @@ pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
 pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
 /// 由统一配置管理的界面语言。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Language {
-    #[default]
     ZhHans,
     ZhHant,
     En,
+}
+
+impl Default for Language {
+    fn default() -> Self {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+
+            Self::from_windows_ui_language(unsafe { GetUserDefaultUILanguage() })
+        }
+        #[cfg(not(windows))]
+        Self::En
+    }
+}
+
+#[cfg(windows)]
+impl Language {
+    fn from_windows_ui_language(language: u16) -> Self {
+        match language {
+            // 台湾、香港、澳门及繁体中文中性语言标识。
+            0x0404 | 0x0c04 | 0x1404 | 0x7c04 => Self::ZhHant,
+            // LANGID低10位为主语言；其余中文区域使用简体。
+            language if language & 0x03ff == 0x0004 => Self::ZhHans,
+            _ => Self::En,
+        }
+    }
 }
 
 /// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// 界面语言；旧配置保持简体中文。
+    /// 界面语言；缺失时按系统显示语言选择。
     #[serde(default)]
     pub language: Language,
     /// 启动时启用未连接设备的映射预览。
@@ -106,8 +131,20 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
-        create_if_missing(path, include_str!("../config/settings.yaml"))?;
-        let content = fs::read_to_string(path)?;
+        let content = match fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let language =
+                    serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+                let defaults = format!(
+                    "language: {language}\n{}",
+                    include_str!("../config/settings.yaml")
+                );
+                create_if_missing(path, &defaults)?;
+                fs::read_to_string(path)?
+            }
+            Err(error) => return Err(error),
+        };
         let mut settings = Self::parse(&content).map_err(|error| {
             io::Error::new(error.kind(), format!("{}：{error}", path.display()))
         })?;
@@ -335,7 +372,10 @@ mod tests {
             std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
         let path = directory.join("settings.yaml");
         let legacy = "debug: false\ndevices:\n  dualsense_5: {}\n";
-        assert_eq!(Settings::parse(legacy).unwrap().language, Language::ZhHans);
+        assert_eq!(
+            Settings::parse(legacy).unwrap().language,
+            Language::default()
+        );
         let english = Settings::parse(&format!("{legacy}language: en\n")).unwrap();
         assert_eq!(english.language, Language::En);
         assert_eq!(
@@ -472,6 +512,23 @@ mod tests {
 
     #[test]
     fn defaults_are_created_once_and_invalid_user_settings_are_preserved() {
+        #[cfg(windows)]
+        for (language, expected) in [
+            (0x0804, Language::ZhHans),
+            (0x1004, Language::ZhHans),
+            (0x0004, Language::ZhHans),
+            (0x7804, Language::ZhHans),
+            (0x0404, Language::ZhHant),
+            (0x0c04, Language::ZhHant),
+            (0x1404, Language::ZhHant),
+            (0x7c04, Language::ZhHant),
+            (0x0409, Language::En),
+            (0x0809, Language::En),
+            (0x040c, Language::En),
+            (0, Language::En),
+        ] {
+            assert_eq!(Language::from_windows_ui_language(language), expected);
+        }
         let executable = std::env::current_exe().unwrap();
         assert_eq!(
             directory().unwrap(),
@@ -485,12 +542,26 @@ mod tests {
             std::env::temp_dir().join(format!("padnorm-settings-{}-{unique}", std::process::id()));
         let path = directory.join("config/settings.yaml");
         let defaults = Settings::load_at(&path).unwrap();
+        assert_eq!(defaults.language, Language::default());
         assert!(!defaults.debug);
         assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
         let original = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            original
+                .lines()
+                .filter(|line| line.starts_with("language:"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            Settings::load_at(&path).unwrap().language,
+            defaults.language
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
         fs::write(&path, original.replace("debug: false", "debug: true")).unwrap();
         assert!(Settings::load_at(&path).unwrap().debug);
         let mut older = defaults.clone();
+        older.language = Language::ZhHant;
         older.debug = true;
         older.devices.remove("dualsense_5");
         older
@@ -502,6 +573,7 @@ mod tests {
         older.devices.get_mut("dualsense_edge").unwrap().active = "custom.yaml".into();
         fs::write(&path, serde_saphyr::to_string(&older).unwrap()).unwrap();
         let expanded = Settings::load_at(&path).unwrap();
+        assert_eq!(expanded.language, Language::ZhHant);
         assert!(expanded.debug);
         assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
         assert_eq!(expanded.devices["dualsense_5"].active, "default.yaml");

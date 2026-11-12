@@ -1,9 +1,9 @@
-# 首次启动时复制到可执行文件同级的 config/settings.yaml。
+# 首次启动时用于生成可执行文件同级的 config/settings.yaml。
 # 全局调试：显示未连接设备供映射预览；启动时读取。
 debug: false
 
-# 界面语言：zh-hans 为简体中文，zh-hant 为繁体中文，en 为英文。
-language: zh-hans
+# 首次生成时按系统显示语言写入 language：zh-hans、zh-hant 或 en；其他语言使用 en。
+# 已有 language 值保持不变；未设置时按系统显示语言选择。
 
 # 第三方插件仓库；官方仓库固定提供，不在此列表中重复登记。
 # 每项包含 url 和 enabled；url 为 online_repo.yaml 地址或 GitHub 仓库链接。

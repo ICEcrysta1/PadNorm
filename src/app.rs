@@ -1,22 +1,5 @@
 //! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
 
-/// 显示版本随程序嵌入，仅在首次使用时解析。
-#[cfg(windows)]
-pub(crate) fn version() -> &'static str {
-    #[derive(serde::Deserialize)]
-    struct Metadata {
-        version: String,
-    }
-
-    static METADATA: std::sync::OnceLock<Metadata> = std::sync::OnceLock::new();
-    &METADATA
-        .get_or_init(|| {
-            serde_saphyr::from_str(include_str!("../config/app.yaml"))
-                .expect("内嵌 config/app.yaml 格式错误")
-        })
-        .version
-}
-
 /// 分派内部设备任务；正式应用的启动与退出错误通过原生对话框显示。
 #[cfg(windows)]
 pub fn run() -> std::io::Result<()> {
