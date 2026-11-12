@@ -46,7 +46,7 @@ impl Sources {
     pub fn add(&mut self, address: &str) -> io::Result<()> {
         let url = index_url(address)?;
         if url == OFFICIAL_URL || self.third_party.iter().any(|source| source.url == url) {
-            return Err(super::invalid("仓库地址已存在"));
+            return Err(super::invalid(i18n!(err_repository_exists)));
         }
         self.third_party.push(Source { url, enabled: true });
         Ok(())
@@ -58,7 +58,7 @@ impl Sources {
             .third_party
             .iter()
             .position(|source| source.url == url)
-            .ok_or_else(|| super::invalid("只能移除已添加的第三方仓库"))?;
+            .ok_or_else(|| super::invalid(i18n!(err_repository_remove)))?;
         self.third_party.remove(position);
         Ok(())
     }
@@ -69,7 +69,7 @@ impl Sources {
             .third_party
             .iter_mut()
             .find(|source| source.url == url)
-            .ok_or_else(|| super::invalid("只能切换已添加的第三方仓库"))?;
+            .ok_or_else(|| super::invalid(i18n!(err_repository_toggle)))?;
         source.enabled = enabled;
         Ok(())
     }
@@ -79,7 +79,7 @@ impl Sources {
         for source in &mut self.third_party {
             source.url = index_url(&source.url)?;
             if !urls.insert(source.url.clone()) {
-                return Err(super::invalid(format!("仓库地址重复：{}", source.url)));
+                return Err(super::invalid(i18n!(err_repository_duplicate, source.url)));
             }
         }
         Ok(())
@@ -188,8 +188,8 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
         super::validate_name(&plugin.name)?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
-            return Err(super::invalid(format!(
-                "仓库中的插件 GUID 重复：{}",
+            return Err(super::invalid(i18n!(
+                err_repository_duplicate_guid,
                 plugin.guid
             )));
         }
@@ -217,12 +217,10 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     let mut validation = super::Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.guid.eq_ignore_ascii_case(&plugin.guid) || manifest.version != plugin.version {
-        return Err(super::invalid(
-            "下载的插件 GUID 或版本与仓库清单不一致，请重新检查更新",
-        ));
+        return Err(super::invalid(i18n!(err_repository_manifest_mismatch)));
     }
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(super::invalid("在线插件必须在 files 中声明 main.lua"));
+        return Err(super::invalid(i18n!(err_repository_missing_main)));
     }
     let parent = uri.path().rsplit_once('/').map_or("", |(parent, _)| parent);
     let base = format!(
@@ -263,9 +261,9 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| super::invalid(format!("仓库地址无效：{error}")))?;
+        .map_err(|error| super::invalid(i18n!(err_repository_invalid_url, error = error)))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
-        return Err(super::invalid("仓库地址必须使用 HTTP(S)"));
+        return Err(super::invalid(i18n!(err_repository_http)));
     }
     Ok(uri)
 }
@@ -283,7 +281,7 @@ fn index_url(address: &str) -> io::Result<String> {
             let owner = parts[0].to_ascii_lowercase();
             let repo = parts[1].trim_end_matches(".git").to_ascii_lowercase();
             if repo.is_empty() {
-                return Err(super::invalid("GitHub 仓库名称不能为空"));
+                return Err(super::invalid(i18n!(err_repository_github_name)));
             }
             return Ok(format!(
                 "https://raw.githubusercontent.com/{owner}/{repo}/HEAD/online_repo.yaml"
@@ -297,7 +295,7 @@ fn index_url(address: &str) -> io::Result<String> {
                 parts[3..].join("/")
             ));
         }
-        return Err(super::invalid("请填写 GitHub 仓库根链接或索引文件链接"));
+        return Err(super::invalid(i18n!(err_repository_github_root)));
     }
     Ok(uri.to_string())
 }

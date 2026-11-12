@@ -72,8 +72,10 @@ impl Passthrough {
             }),
             Err(error) => {
                 if let Err(release_error) = hiding.release() {
-                    return Err(std::io::Error::other(format!(
-                        "{error}；恢复实体手柄失败：{release_error}"
+                    return Err(std::io::Error::other(i18n!(
+                        err_device_restore_after_error,
+                        error = error,
+                        release_error = release_error
                     )));
                 }
                 Err(error)

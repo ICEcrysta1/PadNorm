@@ -121,7 +121,7 @@ impl crate::plugins::InputAdapter for InputReport {
         if !device.is_xbox() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "Xbox 报告与所选手柄协议不匹配",
+                i18n!(err_mapping_xbox_protocol),
             ));
         }
         let mut input = InputState::default();

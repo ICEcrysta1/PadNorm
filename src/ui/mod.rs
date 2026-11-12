@@ -256,7 +256,7 @@ impl Window {
                 if let Err(error) = Settings::save_window_at(&self.settings_path, window) {
                     let _ = self.errors.send(io::Error::new(
                         error.kind(),
-                        format!("保存窗口布局失败：{error}"),
+                        i18n!(err_ui_save_layout, error = error),
                     ));
                 }
                 iced::exit()

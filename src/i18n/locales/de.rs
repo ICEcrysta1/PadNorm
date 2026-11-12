@@ -1,14 +1,46 @@
 //! 德文文案；键与格式参数和其他语言保持一致。
 
 macro_rules! message {
+    // 界面通用操作与状态。
+    (reload) => { "Verwerfen und neu laden" };
+    (save_apply) => { "Speichern und anwenden" };
+    (processing) => { "Verarbeitung…" };
+    (defaults) => { "Standardwerte wiederherstellen" };
+    (please_wait) => { "Bitte warten." };
+    (working) => { "Wird verarbeitet…" };
+    (saving) => { "Wird gespeichert…" };
+    (unreadable) => { "Nicht verfügbar" };
+    (local) => { "Lokal" };
+    (online) => { "Online" };
+    (official) => { "Offiziell" };
+    (third_party) => { "Drittanbieter" };
+    (unspecified) => { "Nicht angegeben" };
+    (source) => { "Quelle" };
+    (author) => { "Autor" };
+    (just_now) => { "Gerade eben" };
+    (minutes_ago) => { "vor {} Min." };
+    (hours_ago) => { "vor {} Std." };
+    (days_ago) => { "vor {} d" };
+    (add) => { "Hinzufügen" };
+    (reading) => { "Wird geladen…" };
+    (unread) => { "Noch nicht geladen" };
+    (workspace) => { "Arbeitsbereich" };
+
+    // 导航与页面标题。
     (nav_mapping) => { "Tastenbelegung" };
-    (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden." };
     (nav_plugins) => { "Plugins" };
+    (global_settings) => { "Globale Einstellungen" };
+    (settings) => { "Einstellungen" };
+    (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   Tastenbelegung" };
+    (plugins_breadcrumb) => { "Arbeitsbereich   /   Plugins" };
+    (settings_breadcrumb) => { "Arbeitsbereich   /   Einstellungen" };
+    (settings_hint) => { "Darstellung, Bedienungsrückmeldung und Datenspeicherung anpassen" };
+    (global_configuration) => { "Globale Einstellungen" };
+
+    // 手柄连接与运行指标。
+    (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden." };
     (no_gamepad) => { "Kein Controller erkannt" };
     (discover_failed) => { "Controller-Erkennung fehlgeschlagen: {error}" };
-    (global_settings) => { "Globale Einstellungen" };
-    (profile_load_failed) => { "Profil für {name} konnte nicht geladen werden: {error}" };
-    (settings) => { "Einstellungen" };
     (usb_connected) => { "USB · Verbunden" };
     (update_frequency) => { "Aktualisierung: {frequency}" };
     (polling_frequency_hint) => { "Abfragerate in der letzten Sekunde, gezählt nach Abschluss der Eingabezuordnung und Ausgabe. Dies ist nicht die USB-Berichtsrate des physischen Controllers." };
@@ -19,25 +51,26 @@ macro_rules! message {
     (stopping_gamepad) => { "Controller-Steuerung wird freigegeben…" };
     (editing_only) => { "Profilbearbeitung verfügbar; physische Controller-Belegung noch nicht unterstützt" };
     (debug_preview) => { "Debug-Vorschau · Nicht verbunden" };
-    (curve_output) => { "Ausgabe" };
-    (curve_input) => { "Eingabe 100%" };
-    (mapping_target) => { "Belegungsziel" };
+    (connect_gamepad) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
+
+    // 映射配置档案与保存。
+    (profile_load_failed) => { "Profil für {name} konnte nicht geladen werden: {error}" };
     (external_profile_change) => { "Das Profil wurde extern geändert. Ihr Entwurf bleibt erhalten. Verwerfen Sie die Änderungen und laden Sie das Profil erneut, bevor Sie weiterarbeiten." };
     (my_profiles) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
     (profile_actions_hint) => { "Änderungen speichern oder verwerfen, bevor Sie Profile wechseln, erstellen oder löschen." };
-    (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   Tastenbelegung" };
     (mapping_hint) => { "Wählen Sie eine Controller-Eingabe und bearbeiten Sie sie rechts. Zum Aktivieren speichern und anwenden." };
-    (reload) => { "Verwerfen und neu laden" };
-    (save_apply) => { "Speichern und anwenden" };
-    (processing) => { "Verarbeitung…" };
     (mapping_dirty) => { "• Änderungen ausstehend" };
     (mapping_saved) => { "Gespeichert · Wird automatisch neu geladen" };
     (mapping_loaded) => { "Aktuelles Profil geladen" };
-    (defaults) => { "Standardwerte wiederherstellen" };
+    (default_profile) => { "Standardprofil" };
+    (processing_profile) => { "Profil wird verarbeitet…" };
+    (loading_mapping) => { "Belegungsprofil wird geladen…" };
+
+    // 映射类型、编辑与触发行为。
+    (mapping_target) => { "Belegungsziel" };
     (edit_layer) => { "Ebene bearbeiten" };
     (mapping_legend) => { "Blau · Ausgewählt     Gelber Punkt · Änderungen ausstehend" };
-    (default_profile) => { "Standardprofil" };
     (no_plugin) => { "Kein Plugin" };
     (stick) => { "Stick" };
     (reset_stick) => { "Stick-Einstellungen zurücksetzen" };
@@ -58,8 +91,6 @@ macro_rules! message {
     (apply_hint) => { "Oben Speichern und anwenden wählen, um Änderungen zu aktivieren." };
     (settings_saved) => { "Aktuelle Einstellungen gespeichert" };
     (edit_apply_hint) => { "Nach Änderungen oben Speichern und anwenden wählen." };
-    (processing_profile) => { "Profil wird verarbeitet…" };
-    (please_wait) => { "Bitte warten." };
     (touch) => { "Berühren" };
     (press) => { "Drücken" };
     (unmapped) => { "Unbelegt" };
@@ -80,6 +111,10 @@ macro_rules! message {
     (left_stick) => { "Linker Stick" };
     (right_stick) => { "Rechter Stick" };
     (additional_plugins) => { "Zusätzliches Plugin" };
+
+    // 摇杆、扳机与响应曲线。
+    (curve_output) => { "Ausgabe" };
+    (curve_input) => { "Eingabe 100%" };
     (output_mode) => { "Ausgabemodus" };
     (response_curve) => { "Reaktionskurve" };
     (inner_deadzone_legend) => { "Innere Totzone {}" };
@@ -100,6 +135,21 @@ macro_rules! message {
     (custom_actuation_hint) => { "Deaktivieren, um den Auslösepunkt festzulegen" };
     (quick_trigger) => { "Rapid Trigger" };
     (quick_trigger_hint) => { "Beim Zurückbewegen deaktivieren, beim erneuten Eindrücken auslösen" };
+    (curve_linear) => { "Linear" };
+    (curve_ease_in) => { "Langsamer Start / Quadrat" };
+    (curve_ease_out) => { "Schneller Start / Quadratwurzel" };
+    (analog_trigger) => { "Analoger Trigger" };
+    (digital_trigger) => { "Digitaler Trigger" };
+    (turbo_period) => { "Turbo-Intervall" };
+    (turbo_jitter) => { "Zufällige Abweichung (±)" };
+    (inner_deadzone) => { "Innere Totzone" };
+    (outer_deadzone) => { "Äußere Totzone" };
+    (sensitivity) => { "Empfindlichkeit" };
+    (start_deadzone) => { "Anfangstotzone" };
+    (end_range) => { "Bereichsende" };
+    (actuation) => { "Auslösepunkt" };
+
+    // 手柄按钮与输入身份。
     (touchpad_label) => { "Touchpad" };
     (left_stick_label) => { "Linker Stick" };
     (right_stick_label) => { "Rechter Stick" };
@@ -148,23 +198,15 @@ macro_rules! message {
     (back) => { "Zurück / Back" };
     (start) => { "Start" };
     (xbox_guide) => { "Xbox-Taste" };
-    (curve_linear) => { "Linear" };
-    (curve_ease_in) => { "Langsamer Start / Quadrat" };
-    (curve_ease_out) => { "Schneller Start / Quadratwurzel" };
-    (analog_trigger) => { "Analoger Trigger" };
-    (digital_trigger) => { "Digitaler Trigger" };
-    (loading_mapping) => { "Belegungsprofil wird geladen…" };
-    (connect_gamepad) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
+
+    // 插件管理、配置与详情。
     (filter_all) => { "Alle" };
     (filter_enabled) => { "Aktiviert" };
     (filter_disabled) => { "Deaktiviert" };
     (filter_updates) => { "Updates" };
-    (plugins_breadcrumb) => { "Arbeitsbereich   /   Plugins" };
     (plugins_hint) => { "Plugins zur Eingabeerweiterung installieren und verwalten" };
-    (check_updates) => { "Nach Updates suchen" };
     (install_file) => { "Aus Datei installieren" };
     (local_plugins) => { "Lokale Plugins" };
-    (working) => { "Wird verarbeitet…" };
     (enabled_count) => { "•  Aktiv: {count}" };
     (plugin_count_recent) => { "Plugins: {} · Zuletzt verwendet" };
     (no_local_plugins) => { "Keine lokalen Plugins. Wählen Sie über Aus Datei installieren die manifest.yaml eines Plugins aus." };
@@ -174,19 +216,10 @@ macro_rules! message {
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen." };
     (plugin_configuration) => { "Plugin-Einstellungen" };
     (connect_to_configure) => { "Controller anschließen und auswählen, um Tasten einzustellen" };
-    (saving) => { "Wird gespeichert…" };
     (unsupported_configured_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_details) => { "Plugin-Details" };
     (select_plugin) => { "Wählen Sie ein Plugin aus, um Details anzuzeigen." };
-    (unreadable) => { "Nicht verfügbar" };
-    (local) => { "Lokal" };
-    (online) => { "Online" };
-    (official) => { "Offiziell" };
-    (third_party) => { "Drittanbieter" };
-    (unspecified) => { "Nicht angegeben" };
     (integration) => { "Einbindung" };
-    (source) => { "Quelle" };
-    (author) => { "Autor" };
     (capabilities) => { "Deklarierte Funktionen" };
     (buttons) => { "Tasten" };
     (no_extra_controls) => { "Keine zusätzlichen Steuerelemente registriert" };
@@ -202,10 +235,9 @@ macro_rules! message {
     (uninstall_plugin) => { "Plugin deinstallieren" };
     (uninstall_hint) => { "Nach der Deinstallation benötigen Tastenbelegungen mit diesem Plugin ein neues Ziel." };
     (update_version) => { "Auf v{} aktualisieren" };
-    (just_now) => { "Gerade eben" };
-    (minutes_ago) => { "vor {} Min." };
-    (hours_ago) => { "vor {} Std." };
-    (days_ago) => { "vor {} d" };
+
+    // 在线插件与仓库状态。
+    (check_updates) => { "Nach Updates suchen" };
     (search_plugins) => { "Plugins nach ID oder Name suchen" };
     (online_plugins) => { "Online-Plugins" };
     (checking) => { "Wird geprüft…" };
@@ -216,29 +248,27 @@ macro_rules! message {
     (no_online_plugins) => { "Keine Online-Plugins. Suchen Sie nach Updates, um es erneut zu versuchen." };
     (no_matching_plugins) => { "Keine passenden Online-Plugins." };
     (install_plugin) => { "Plugin installieren" };
-    (settings_breadcrumb) => { "Arbeitsbereich   /   Einstellungen" };
-    (settings_hint) => { "Darstellung, Bedienungsrückmeldung und Datenspeicherung anpassen" };
+    (previous_plugin_count) => { "Plugins: {} · Vorherige Ergebnisse" };
+    (fetch_failed) => { "Abruf fehlgeschlagen" };
+    (plugin_count) => { "Plugins: {}" };
+    (index_updated) => { "Index aktualisiert: {}" };
+    (official_repository) => { "Offizielles Plugin-Repository" };
+    (third_party_repository) => { "Drittanbieter-Repository" };
+
+    // 全局设置与仓库编辑。
     (status_saving) => { "•  Wird gespeichert…" };
     (status_reloading) => { "•  Wird neu geladen…" };
     (status_dirty) => { "•  Änderungen ausstehend" };
     (status_failed) => { "•  Vorgang unvollständig" };
     (status_loading_sources) => { "•  Repositorys werden geladen…" };
     (status_synced) => { "•  Synchronisiert · Keine Änderungen ausstehend" };
-    (global_configuration) => { "Globale Einstellungen" };
     (online_repositories) => { "Online-Repositorys" };
     (add_repository) => { "Drittanbieter-Repository hinzufügen" };
     (repository_address_hint) => { "URL eines YAML-Indexes oder Link zu einem GitHub-Repository eingeben" };
-    (add) => { "Hinzufügen" };
     (repository_warning) => { "Plugins von Drittanbietern werden nicht vom offiziellen Team geprüft. Prüfen Sie vor der Installation die Quelle. Repositorys werden bei der Update-Suche aktualisiert." };
     (pending_apply) => { "Speichern und Anwenden ausstehend" };
-    (previous_plugin_count) => { "Plugins: {} · Vorherige Ergebnisse" };
-    (fetch_failed) => { "Abruf fehlgeschlagen" };
-    (plugin_count) => { "Plugins: {}" };
-    (index_updated) => { "Index aktualisiert: {}" };
-    (reading) => { "Wird geladen…" };
-    (unread) => { "Noch nicht geladen" };
-    (official_repository) => { "Offizielles Plugin-Repository" };
-    (third_party_repository) => { "Drittanbieter-Repository" };
+
+    // 键盘键名与媒体按键。
     (key_control_left) => { "Linke Strg" };
     (key_control_right) => { "Rechte Strg" };
     (key_shift_left) => { "Linke Umschalt" };
@@ -272,6 +302,8 @@ macro_rules! message {
     (key_media_stop) => { "Wiedergabe stoppen" };
     (key_media_track_next) => { "Nächster Titel" };
     (key_media_track_previous) => { "Vorheriger Titel" };
+
+    // 鼠标按钮与滚轮动作。
     (mouse_left) => { "Linke Maustaste" };
     (mouse_right) => { "Rechte Maustaste" };
     (mouse_middle) => { "Mittlere Maustaste" };
@@ -281,17 +313,228 @@ macro_rules! message {
     (mouse_wheel_down) => { "Nach unten scrollen" };
     (mouse_wheel_left) => { "Nach links scrollen" };
     (mouse_wheel_right) => { "Nach rechts scrollen" };
-    (turbo_period) => { "Turbo-Intervall" };
-    (turbo_jitter) => { "Zufällige Abweichung (±)" };
-    (inner_deadzone) => { "Innere Totzone" };
-    (outer_deadzone) => { "Äußere Totzone" };
-    (sensitivity) => { "Empfindlichkeit" };
-    (start_deadzone) => { "Anfangstotzone" };
-    (end_range) => { "Bereichsende" };
-    (actuation) => { "Auslösepunkt" };
-    (workspace) => { "Arbeitsbereich" };
+
+    // 应用错误对话框。
     (app_error) => { "Beim Starten oder Beenden von PadNorm ist ein Fehler aufgetreten:\n\n{error}\0" };
     (app_error_title) => { "PadNorm-Fehler\0" };
+
+    // 诊断：启动与全局配置。
+    (err_device_thread_panicked) => { "Der Geräte-Thread wurde unerwartet beendet" };
+    (err_windows_usb_required) => { "Dieses Geräte-Backend erfordert Windows USB" };
+    (err_program_directory) => { "Das Programmverzeichnis wurde nicht gefunden" };
+    (err_settings_finite_width) => { "window.{name} muss endlich sein" };
+    (err_settings_positive_height) => { "window.height muss endlich und positiv sein" };
+    (err_settings_empty_devices) => { "devices muss mindestens ein Gerät enthalten" };
+    (err_settings_duplicate_device) => { "Doppeltes Geräteverzeichnis: {device}" };
+    (err_settings_device) => { "Gerät {device}: {error}" };
+    (err_settings_yaml_profile) => { "Profile für Gerät {device} müssen .yaml-Dateien sein: {name}" };
+    (err_settings_duplicate_profile) => { "Doppelte Profildatei für Gerät {device}: {name}" };
+    (err_settings_active_profile) => { "Aktives Profil {} für Gerät {device} muss in einer nicht leeren profiles-Liste stehen" };
+    (err_settings_missing_device) => { "Geräteprofil fehlt in settings.yaml: {device}" };
+    (err_settings_invalid_name) => { "Ungültiges Geräteverzeichnis oder ungültiger Profildateiname: {name}" };
+    (err_settings_exe_directory) => { "Das EXE-Verzeichnis wurde nicht gefunden" };
+    (err_settings_missing_filename) => { "Im Konfigurationspfad fehlt der Dateiname" };
+    (err_settings_external_change) => { "Die Konfiguration wurde extern geändert. Vor dem Speichern neu laden" };
+
+    // 诊断：映射与配置校验。
+    (err_mapping_sensitivity) => { "sensitivity muss endlich und positiv sein" };
+    (err_mapping_actuation) => { "actuation muss ein endlicher Prozentsatz in 0..=100 oder null sein" };
+    (err_mapping_deadzone) => { "Totzonen müssen endliche Prozentsätze mit 0 <= inner_deadzone < outer_deadzone <= 100 sein" };
+    (err_mapping_profile_name) => { "Einen Profilnamen eingeben" };
+    (err_mapping_delete_registered) => { "Nur registrierte Profile können gelöscht werden" };
+    (err_mapping_delete_default) => { "Das Standardprofil oder das letzte verbleibende Profil kann nicht gelöscht werden" };
+    (err_mapping_delete_rollback) => { "Profil konnte nicht gelöscht werden: {error}; Profilliste konnte nicht wiederhergestellt werden: {rollback}" };
+    (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
+    (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
+    (err_mapping_target_syntax) => { "{dualsense: Taste}, {xbox: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
+    (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
+    (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld dualsense, xbox, keyboard, mouse, system oder plugin enthalten" };
+    (err_mapping_unsupported_target) => { "{} unterstützt {role} nicht: {button:?}" };
+    (err_mapping_turbo_interval) => { "turbo_interval_ms muss für Drücken und Loslassen mindestens 2 ms betragen" };
+    (err_mapping_turbo_jitter) => { "turbo_jitter_ms muss den vollständigen Zyklus in 2ms..=u32::MAX ms halten" };
+    (err_mapping_shift_turbo) => { "Shift-Ebenenwechsel unterstützt kein Turbo" };
+    (err_mapping_protocol) => { "Das Belegungsprofil passt nicht zu diesem Controller-Protokoll" };
+    (err_mapping_self_shift) => { "Ebene {index} kann nicht ihrem eigenen {system} zugeordnet werden" };
+    (err_mapping_dualsense_protocol) => { "Der DualSense-Bericht passt nicht zum Protokoll des ausgewählten Controllers" };
+    (err_mapping_missing_button) => { "Tastenkonfiguration fehlt: {button:?}" };
+    (err_mapping_target_button) => { "die Zieltaste" };
+    (err_mapping_source_button) => { "{} unterstützt die Quelltaste nicht: {button:?}" };
+    (err_mapping_touchpad_target) => { "die Touchpad-Zieltaste" };
+    (err_mapping_xbox_protocol) => { "Der Xbox-Bericht passt nicht zum Protokoll des ausgewählten Controllers" };
+    (err_mapping_xbox_model) => { "Die Xbox-Konfiguration gehört nicht zu diesem Modell" };
+    (err_mapping_missing_xbox_button) => { "Xbox-Tastenkonfiguration fehlt: {button:?}" };
+    (err_mapping_xbox_source) => { "{} unterstützt die Xbox-Quelltaste nicht: {button:?}" };
+
+    // 诊断：插件声明、安装与运行。
+    (err_plugin_unloaded) => { "Nicht geladen: {} / {}" };
+    (err_plugin_directory) => { "Plugin-Verzeichnis {} kann nicht gelesen werden: {error}" };
+    (err_plugin_guid_occupied) => { "GUID bereits von einem vorhandenen Plugin belegt, Duplikat abgelehnt: {}" };
+    (err_plugin_guid_sources) => { "Doppelte GUID in offline und online, beide Plugins abgelehnt: {}" };
+    (err_plugin_relative_file) => { "Plugin-Datei muss einen relativen Pfad innerhalb des Verzeichnisses verwenden: {file}" };
+    (err_plugin_duplicate_guid) => { "Doppelte Plugin-GUID: {}" };
+    (err_plugin_duplicate_control) => { "Doppelte Steuerelement-ID in Plugin {}: {}" };
+    (err_plugin_icon) => { "Symbol von {} unter {} kann nicht gelesen werden. Standardsymbol wird verwendet: {error}" };
+    (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
+    (err_plugin_config_outside) => { "Die Konfigurationsdatei muss im Plugin-Verzeichnis liegen" };
+    (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };
+    (err_plugin_slider) => { "Ungültiger Bereich, Schritt oder Wert des Plugin-Schiebereglers: {}" };
+    (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur physische Controller-Tasten oder Trigger: {}" };
+    (err_plugin_invalid_guid) => { "Ungültige Plugin-GUID: {guid:?}" };
+    (err_plugin_invalid_id) => { "Plugin- und Steuerelement-IDs müssen ausgefüllt sein und dürfen keine äußeren Leerzeichen enthalten: {id:?}" };
+    (err_plugin_empty_name) => { "Plugin- und Steuerelementnamen dürfen nicht leer sein" };
+    (err_plugin_reaper_panicked) => { "Der Plugin-Bereinigungsthread wurde unerwartet beendet" };
+    (err_plugin_invalid_manifest) => { "Die Plugin-Deklaration ist ungültig, Aktivierung nicht möglich" };
+    (err_plugin_toggle_interrupted) => { "Kommunikation beim Ändern der Plugin-Aktivierung unterbrochen" };
+    (err_plugin_missing_manifest) => { "Das Plugin wurde deinstalliert oder seine Deklaration ist ungültig" };
+    (err_plugin_no_config) => { "Das Plugin deklariert keine Konfigurationsdatei" };
+    (err_plugin_config_changed) => { "Die Plugin-Konfiguration wurde extern geändert. Die Anwendung vor dem Bearbeiten neu starten" };
+    (err_plugin_save_usage) => { "Plugin-Nutzungszeit konnte nicht gespeichert werden: {error}" };
+    (err_plugin_manifest_filter) => { "Plugin-Manifest (manifest.yaml)\0manifest.yaml\0\0" };
+    (err_plugin_manifest_title) => { "manifest.yaml des Plugins auswählen\0" };
+    (err_plugin_open_file) => { "Plugin-Datei konnte nicht geöffnet werden: {error}" };
+    (err_plugin_offline_guid) => { "Diese GUID ist bereits lokal installiert. Vor der Online-Installation unter Lokale Plugins deinstallieren" };
+    (err_plugin_update_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können aktualisiert werden" };
+    (err_plugin_backup_exists) => { "Eine alte Plugin-Sicherung ist noch vorhanden. Zuerst das Ergebnis des letzten Updates prüfen" };
+    (err_plugin_stop_interrupted) => { "Kommunikation beim Stoppen des Plugins unterbrochen" };
+    (err_plugin_select_manifest) => { "manifest.yaml im Plugin-Verzeichnis auswählen" };
+    (err_plugin_file_directory) => { "Die Plugin-Datei hat kein übergeordnetes Verzeichnis" };
+    (err_plugin_missing_main) => { "Das Plugin muss main.lua unter files deklarieren" };
+    (err_plugin_already_installed) => { "Ein Plugin mit dieser GUID ist installiert. Zuerst deinstallieren" };
+    (err_plugin_contains_library) => { "Ein Verzeichnis mit der Plugin-Bibliothek der Anwendung kann nicht installiert werden" };
+    (err_plugin_regular_file) => { "Der deklarierte Plugin-Eintrag muss eine reguläre Datei sein: {file}" };
+    (err_plugin_file_outside) => { "Die deklarierte Datei muss im Plugin-Verzeichnis liegen: {file}" };
+    (err_plugin_install_registration) => { "Die installierte Plugin-Deklaration konnte nicht registriert werden. Vorhandene Plugins prüfen" };
+    (err_plugin_not_listed) => { "Das Plugin steht nicht mehr in der lokalen Liste" };
+    (err_plugin_uninstall_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können deinstalliert werden" };
+    (err_plugin_pipe_timeout) => { "Zeitüberschreitung beim Verbinden der Plugin-Pipe" };
+    (err_plugin_communication_closed) => { "Plugin-Kommunikation geschlossen" };
+    (err_plugin_output_overload) => { "Plugin-Ausgabewarteschlange überlastet" };
+    (err_plugin_input_overload) => { "Plugin-Eingabewarteschlange überlastet oder Kommunikation unterbrochen" };
+    (err_plugin_worker_exited) => { "Der Plugin-Arbeitsprozess wurde beendet" };
+    (err_plugin_execution_timeout) => { "Zeitüberschreitung bei der Plugin-Ausführung" };
+    (err_plugin_initialization_timeout) => { "Zeitüberschreitung bei der Plugin-Initialisierung" };
+    (err_plugin_worker_directory) => { "Verzeichnis des Plugin-Arbeitsprozesses fehlt" };
+    (err_plugin_worker_pipe) => { "Pipe des Plugin-Arbeitsprozesses fehlt" };
+    (err_plugin_missing_start) => { "Plugin-Startnachricht fehlt" };
+    (err_plugin_duplicate_start) => { "Doppelte Plugin-Startanforderung" };
+    (err_plugin_execution_failed) => { "Plugin-Ausführung fehlgeschlagen: {error}" };
+
+    // 诊断：在线仓库与下载。
+    (err_repository_exists) => { "Repository-URL ist bereits vorhanden" };
+    (err_repository_remove) => { "Nur hinzugefügte Drittanbieter-Repositorys können entfernt werden" };
+    (err_repository_toggle) => { "Nur hinzugefügte Drittanbieter-Repositorys können umgeschaltet werden" };
+    (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
+    (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
+    (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Erneut nach Updates suchen" };
+    (err_repository_missing_main) => { "Online-Plugins müssen main.lua unter files deklarieren" };
+    (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
+    (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
+    (err_repository_github_name) => { "Der GitHub-Repository-Name darf nicht leer sein" };
+    (err_repository_github_root) => { "Die Stamm-URL des GitHub-Repositorys oder die URL einer Indexdatei eingeben" };
+
+    // 诊断：设备、协议与驱动。
+    (err_unknown_device) => { "Unbekanntes Controller-Modell: {id}" };
+    (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
+    (err_device_output_protocol) => { "Der Ausgabebericht passt nicht zum Controller-Protokoll" };
+    (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
+    (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
+    (err_device_restore) => { "Physischen Controller wiederherstellen" };
+    (err_device_cleanup) => { "{previous}; {context} fehlgeschlagen: {error}" };
+    (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
+    (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
+    (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
+    (err_device_restore_after_error) => { "{error}; physischer Controller konnte nicht wiederhergestellt werden: {release_error}" };
+    (err_device_thread_stopped) => { "Der Geräte-Thread wurde beendet" };
+    (err_hidhide_busy) => { "Ein anderer Controller-Prozess übernimmt die Steuerung oder stellt HidHide-Einstellungen wieder her" };
+    (err_hidhide_list_length) => { "HidHide hat eine ungültige Listenlänge zurückgegeben" };
+    (err_hidhide_state_length) => { "HidHide hat eine ungültige Zustandslänge zurückgegeben" };
+    (err_hidhide_isolation_ack) => { "Der HidHide-Wächter hat die Isolierung der untergeordneten Geräte nicht bestätigt" };
+    (err_hidhide_guardian_restore) => { "Wiederherstellung durch den HidHide-Wächter fehlgeschlagen: {status}" };
+    (err_hidhide_restoring) => { "Der HidHide-Wächter stellt Geräte noch wieder her. Treiberstatus prüfen" };
+    (err_device_restore_failed) => { "Physischer Controller konnte nicht wiederhergestellt werden: {error}" };
+    (err_hidhide_inverse) => { "Der inverse HidHide-Modus ist aktiviert. Zuerst deaktivieren" };
+    (err_hidhide_disabled_entries) => { "HidHide enthält weitere deaktivierte Verbergungseinträge, die bei der Controller-Übernahme nicht mit aktiviert werden können" };
+    (err_hidhide_guardian_ready) => { "Der HidHide-Wächter ist nicht bereit: {result:?}" };
+    (err_hidhide_startup_changed) => { "HidHide-Einstellungen wurden beim Start geändert. Erneut versuchen" };
+    (err_device_suspend_encoding) => { "Ungültige Kodierung der Gerätepausenargumente" };
+    (err_device_suspend_arguments) => { "Ungültige Gerätepausenargumente" };
+    (err_device_suspend_restore) => { "Physischer Controller konnte nicht pausiert oder wiederhergestellt werden: {error}" };
+    (err_device_cycle_instance) => { "Geräteinstanz-ID für die USB-Wiederverbindung fehlt" };
+    (err_device_cycle_failed) => { "USB-Port des Controllers konnte nicht neu verbunden werden: {error}" };
+    (err_hidhide_restore_retry) => { "HidHide-Einstellungen noch nicht wiederhergestellt. Erneuter Versuch: {error}" };
+    (err_device_property) => { "Ungültiger Typ oder ungültige Länge einer Geräteeigenschaft" };
+    (err_device_instance_kind) => { "Das ausgewählte Gerät ist keine HID- oder XUSB-Controller-Instanz" };
+    (err_device_usb_port) => { "Ungültige USB-Portnummer des Controllers" };
+    (err_device_cycle_status) => { "USB-Port konnte nicht neu verbunden werden: 0x{status:08x}" };
+    (err_device_reenumeration_timeout) => { "Zeitüberschreitung beim Warten auf die USB-Neuerkennung des Controllers" };
+    (err_device_invalid_instance) => { "Ungültige Geräteinstanz-ID des Controllers" };
+    (err_device_task_timeout) => { "Controller-Aufgabe hat das Zeitlimit überschritten. Der Hintergrundprozess bleibt für die Wiederherstellung zuständig" };
+    (err_device_task_failed) => { "Controller-Aufgabe fehlgeschlagen, Exitcode: {exit_code}" };
+    (err_device_suspended_restore) => { "Pausierter physischer Controller konnte nicht wiederhergestellt werden: {error}" };
+    (err_device_suspend_ready) => { "Die Gerätepausenaufgabe hat keine Bereitschaft gemeldet" };
+    (err_device_suspend_timeout) => { "Zeitüberschreitung beim Pausieren des physischen Controllers" };
+    (err_device_restore_retry) => { "Physischer Controller noch nicht wiederhergestellt. Erneuter Versuch: {error}" };
+    (err_device_usbip_port) => { "Der USB/IP-Port muss 0 für automatische Zuweisung oder mindestens 1024 sein" };
+    (err_device_bus_create) => { "USB-Bus konnte nicht erstellt werden" };
+    (err_device_usbip_start) => { "USB/IP-Dienst konnte nicht gestartet werden ({})" };
+    (err_device_usbip_cancel) => { "Diese USBip-Wiederverbindung konnte nicht abgebrochen werden: {status}" };
+    (err_device_usbip_cancel_timeout) => { "Zeitüberschreitung beim Abbrechen der USBip-Wiederverbindung" };
+    (err_device_usbip_cleanup) => { "USBip-Gerät konnte nicht bereinigt werden: {error}" };
+    (err_device_dualsense_backend) => { "Kein DualSense-USB-Backend" };
+    (err_device_raw_attach) => { "raw {} konnte nicht erstellt oder verbunden werden" };
+    (err_device_raw_queue) => { "Die raw-Eingabewarteschlange nimmt keine Berichte an. Weiterleitung wurde zum Verhindern unbemerkter Frameverluste gestoppt" };
+    (err_device_usb_count) => { "Genau ein passender USB-Controller {} erforderlich, {} gefunden" };
+    (err_device_hid_descriptor) => { "Der HID-Deskriptor des physischen Controllers kann nicht vollständig gelesen werden" };
+    (err_device_hid_path) => { "Ungültiger physischer HID-Pfad" };
+    (err_device_hid_buffer) => { "Physische HID-Eingabepuffer konnten nicht eingerichtet werden: {}" };
+    (err_device_flush_input) => { "Eingabewarteschlange des physischen Geräts {} konnte nicht geleert werden: {}" };
+    (err_device_dualsense_length) => { "Physischer DualSense-Bericht ist nicht 64 Byte lang: {size}" };
+    (err_device_request_timeout) => { "Zeitüberschreitung bei der Anfrage an den physischen Controller" };
+    (err_device_report_id) => { "Der HID-Bericht muss eine report ID enthalten" };
+    (err_device_report_length) => { "Die HID-Berichtslänge überschreitet den Bereich der Windows-API" };
+    (err_device_dualsense_report) => { "Kein DualSense-USB-Eingabebericht" };
+    (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
+    (err_device_xbox_restore) => { "Xbox-Vibration konnte nicht gestoppt werden: {error}; physischer Controller konnte nicht wiederhergestellt werden: {restore_error}" };
+    (err_device_xinput_slots) => { "Keine XInput-Controller-Steckplätze verfügbar" };
+    (err_device_xbox_attach) => { "Virtueller Xbox-360-Controller konnte nicht erstellt oder verbunden werden" };
+    (err_device_xbox_feedback) => { "Xbox-360-Doppelmotor-Feedback konnte nicht registriert werden" };
+    (err_device_xinput_ready) => { "Zeitüberschreitung beim Warten auf den XInput-Steckplatz der virtuellen Xbox" };
+    (err_device_xbox_feedback_lock) => { "Die Sperre des Xbox-Feedback-Zustands ist beschädigt" };
+    (err_device_xbox_submit) => { "Zustand des virtuellen Xbox-360-Controllers konnte nicht übermittelt werden" };
+    (err_device_xbox_rumble) => { "Xbox-360-Vibration konnte nicht weitergeleitet werden: {error}" };
+    (err_device_xusb_path) => { "Ungültiger XUSB-Schnittstellenpfad" };
+    (err_device_xusb_model) => { "Die ausgewählte Schnittstelle ist kein {}-Controller mehr" };
+    (err_device_xbox_motor_lock) => { "Die Sperre des Xbox-Motorzustands ist beschädigt" };
+    (err_device_xusb_buffer) => { "XUSB hat mehr Daten zurückgegeben, als der Ausgabepuffer aufnehmen kann" };
+    (err_device_xbox_state_length) => { "Xbox-360-Zustand ist nicht 29 Byte lang" };
+
+    // 诊断：键盘与鼠标输出。
+    (err_input_send_failed) => { "{context} fehlgeschlagen: {error}" };
+    (err_input_rejected) => { "Windows hat das Ereignis {context} nicht angenommen (SendInput: {sent}/1)" };
+    (err_input_press) => { "Drücken" };
+    (err_input_release) => { "Loslassen" };
+    (err_input_keyboard) => { "{action} der Tastaturtaste {key}" };
+    (err_input_output) => { "Ausgabe" };
+    (err_input_mouse) => { "{verb} der Mausaktion {action}" };
+    (err_input_keyboard_release) => { "Von dieser Belegung gehaltene Tastaturtasten konnten nicht freigegeben werden: {error}" };
+    (err_input_mouse_release) => { "Von dieser Belegung gehaltene Maustasten konnten nicht freigegeben werden: {error}" };
+
+    // 诊断：界面资源与原生窗口。
+    (err_ui_save_layout) => { "Fensterlayout konnte nicht gespeichert werden: {error}" };
+    (err_ui_svg_buffer) => { "SVG-Messpuffer konnte nicht erstellt werden" };
+    (err_ui_svg_empty) => { "SVG enthält keinen sichtbaren Inhalt" };
+    (err_ui_svg_outline) => { "Tastenumriss im SVG nicht gefunden: {id}" };
+    (err_ui_outline_path) => { "Der Tastenumriss enthält keinen Pfad" };
+    (err_ui_hit_region) => { "Trefferbereich der Taste konnte nicht erstellt werden" };
+    (err_ui_outline_transform) => { "Ungültige Transformation des Tastenumrisses" };
+    (err_ui_outline_vector) => { "Der Tastenumriss muss ein SVG-Vektorpfad sein" };
+    (err_ui_native_window) => { "Native Titelleistenschaltflächen erfordern ein Windows-Fenster" };
+    (err_ui_dwm) => { "DWM-Aufruf fehlgeschlagen: {status:#x}" };
+    (err_ui_layout_duplicate) => { "Doppelte Steuerelementidentität im integrierten Layout" };
+    (err_ui_layout_unsupported) => { "Das integrierte Layout deklariert ein von diesem Modell nicht unterstütztes Steuerelement" };
+    (err_ui_layout_outline) => { "Ein anklickbares physisches Steuerelement hat keinen SVG-Umriss" };
+    (err_ui_layout_anchor) => { "Einem Steuerelement im integrierten Layout fehlt ein Ankerpunkt oder Trefferbereich" };
+    (err_ui_layout_incomplete) => { "Das integrierte Layout deckt nicht alle Tasten, Sticks und Touchpad-Bereiche des Modells ab" };
 }
 
 pub(crate) use message;

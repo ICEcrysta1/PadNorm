@@ -121,9 +121,7 @@ impl UsbIpServer {
 
     fn validate_port(port: u16) -> std::io::Result<()> {
         if port != 0 && port < 1024 {
-            return Err(std::io::Error::other(
-                "USB/IP 端口必须为0（自动分配）或至少1024",
-            ));
+            return Err(std::io::Error::other(i18n!(err_device_usbip_port)));
         }
         Ok(())
     }
@@ -131,7 +129,7 @@ impl UsbIpServer {
     fn start(&mut self, port: u16) -> std::io::Result<()> {
         self.bind(port)?;
         if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
-            return Err(std::io::Error::other("创建 USB 总线失败"));
+            return Err(std::io::Error::other(i18n!(err_device_bus_create)));
         }
         Ok(())
     }
@@ -174,8 +172,8 @@ impl UsbIpServer {
             write_batch_flush_interval_ms: 0,
         };
         if unsafe { new_server(&mut config, &mut self.handle, None) } == 0 {
-            return Err(io::Error::other(format!(
-                "启动 USB/IP 服务失败（{}）",
+            return Err(io::Error::other(i18n!(
+                err_device_usbip_start,
                 address.to_string_lossy()
             )));
         }
@@ -238,7 +236,7 @@ pub(crate) fn stop_usbip_reconnect(port: u16, bus: u32) {
                     match child.try_wait() {
                         Ok(Some(status)) => {
                             if !status.success() {
-                                eprintln!("取消本次 USBip 重连失败：{status}");
+                                eprintln!("{}", i18n!(err_device_usbip_cancel, status = status));
                             }
                             break;
                         }
@@ -248,13 +246,13 @@ pub(crate) fn stop_usbip_reconnect(port: u16, bus: u32) {
                         _ => {
                             let _ = child.kill();
                             let _ = child.wait();
-                            eprintln!("取消 USBip 重连超时");
+                            eprintln!("{}", i18n!(err_device_usbip_cancel_timeout));
                             break;
                         }
                     }
                 }
             }
-            Err(error) => eprintln!("无法执行 USBip 设备清理：{error}"),
+            Err(error) => eprintln!("{}", i18n!(err_device_usbip_cleanup, error = error)),
         }
     }
 }

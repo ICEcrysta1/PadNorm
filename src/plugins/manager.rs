@@ -70,7 +70,7 @@ pub(crate) fn set_enabled(
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     let mut registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
-        return Err(io::Error::other("插件声明未通过，无法启用"));
+        return Err(io::Error::other(i18n!(err_plugin_invalid_manifest)));
     }
     registry
         .preferences
@@ -81,12 +81,12 @@ pub(crate) fn set_enabled(
     let (complete, applied) = mpsc::channel();
     commands
         .send(crate::devices::Command::PluginsChanged { complete })
-        .map_err(|_| io::Error::other("设备线程已退出"))?;
+        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
     wake.signal();
     // 确认设备线程观察到本次开关，快速停用再启用也不会被快照合并掉。
     applied
         .recv()
-        .map_err(|_| io::Error::other("应用插件开关时通信中断"))
+        .map_err(|_| io::Error::other(i18n!(err_plugin_toggle_interrupted)))
 }
 
 /// 保存插件声明的当前值，发布新快照以重建对应会话。
@@ -102,22 +102,20 @@ pub(crate) fn save_configuration(
         .entries
         .iter()
         .find(|entry| entry.directory == directory && entry.is_registered())
-        .ok_or_else(|| io::Error::other("插件已经卸载或声明无效"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_missing_manifest)))?;
     let manifest = entry.manifest.as_ref().expect("有效插件声明");
     let path = super::configuration_path(
         directory,
         manifest
             .config
             .as_deref()
-            .ok_or_else(|| io::Error::other("插件未声明配置文件"))?,
+            .ok_or_else(|| io::Error::other(i18n!(err_plugin_no_config)))?,
     )?;
     let original = fs::read_to_string(&path)?;
     let current: padnorm_plugin_api::Configuration =
         serde_saphyr::from_str(&original).map_err(io::Error::other)?;
     if &current != expected {
-        return Err(io::Error::other(
-            "插件配置已被外部修改，请重启程序重新读取后编辑",
-        ));
+        return Err(io::Error::other(i18n!(err_plugin_config_changed)));
     }
     super::validate_configuration(&configuration)?;
     let guid = manifest.guid.clone();
@@ -146,7 +144,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
         save(registry, &wake)
     })();
     if let Err(error) = result {
-        eprintln!("保存插件使用时间失败：{error}");
+        eprintln!("{}", i18n!(err_plugin_save_usage, error = error));
     }
 }
 
@@ -154,10 +152,8 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
 pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut file = vec![0u16; 32768];
-    let filter: Vec<u16> = "插件能力声明 (manifest.yaml)\0manifest.yaml\0\0"
-        .encode_utf16()
-        .collect();
-    let title: Vec<u16> = "选择插件的 manifest.yaml\0".encode_utf16().collect();
+    let filter: Vec<u16> = i18n!(err_plugin_manifest_filter).encode_utf16().collect();
+    let title: Vec<u16> = i18n!(err_plugin_manifest_title).encode_utf16().collect();
     let mut dialog = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         lpstrFilter: filter.as_ptr(),
@@ -172,7 +168,7 @@ pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
         return if error == 0 {
             Ok(None)
         } else {
-            Err(io::Error::other(format!("打开插件文件失败：{error}")))
+            Err(io::Error::other(i18n!(err_plugin_open_file, error = error)))
         };
     }
     use std::os::windows::ffi::OsStringExt;
@@ -241,9 +237,7 @@ fn install_downloaded(
         );
     };
     if existing.source != PluginSource::Online {
-        return Err(io::Error::other(
-            "相同 GUID 已通过本地安装，请先在本地插件库卸载，在线库不会覆盖本地插件",
-        ));
+        return Err(io::Error::other(i18n!(err_plugin_offline_guid)));
     }
     let root = directory()?
         .join(PluginSource::Online.folder())
@@ -254,11 +248,11 @@ fn install_downloaded(
             .file_type()
             .is_symlink()
     {
-        return Err(io::Error::other("只能更新插件库内的直属插件目录"));
+        return Err(io::Error::other(i18n!(err_plugin_update_directory)));
     }
     let backup = root.with_file_name(format!("padnorm-plugin-backup-{}", guid));
     if backup.exists() {
-        return Err(io::Error::other("旧插件备份仍存在，请先检查上次更新结果"));
+        return Err(io::Error::other(i18n!(err_plugin_backup_exists)));
     }
     let (complete, stopped) = mpsc::channel();
     commands
@@ -266,11 +260,11 @@ fn install_downloaded(
             directory: existing.directory.clone(),
             complete,
         })
-        .map_err(|_| io::Error::other("设备线程已退出"))?;
+        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
     wake.signal();
     stopped
         .recv()
-        .map_err(|_| io::Error::other("停止插件时通信中断"))?
+        .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
         .map_err(io::Error::other)?;
     if let Err(error) = fs::rename(&target, &backup) {
         super::publish((*current).clone())?;
@@ -303,18 +297,18 @@ fn install_directory(
         .file_name()
         .is_none_or(|name| name != "manifest.yaml")
     {
-        return Err(io::Error::other("请选择插件目录中的 manifest.yaml"));
+        return Err(io::Error::other(i18n!(err_plugin_select_manifest)));
     }
     let source = manifest_path
         .parent()
-        .ok_or_else(|| io::Error::other("插件文件缺少所属目录"))?
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_file_directory)))?
         .canonicalize()?;
     let manifest: super::Manifest =
         serde_saphyr::from_str(&fs::read_to_string(manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(io::Error::other("插件必须在 files 中声明 main.lua"));
+        return Err(io::Error::other(i18n!(err_plugin_missing_main)));
     }
     let current = registry()?;
     if current.entries.iter().any(|entry| {
@@ -324,13 +318,13 @@ fn install_directory(
             .is_some_and(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
             && replacement != Some(entry.directory.as_path())
     }) {
-        return Err(io::Error::other("已安装相同 GUID 的插件，请先卸载"));
+        return Err(io::Error::other(i18n!(err_plugin_already_installed)));
     }
     let root = directory()?.join(origin.folder());
     fs::create_dir_all(&root)?;
     let root = root.canonicalize()?;
     if root.starts_with(&source) {
-        return Err(io::Error::other("不能安装包含程序插件库的目录"));
+        return Err(io::Error::other(i18n!(err_plugin_contains_library)));
     }
     let destination = replacement
         .map(Path::to_path_buf)
@@ -346,14 +340,16 @@ fn install_directory(
         ) {
             let path = source.join(file);
             if !fs::symlink_metadata(&path)?.file_type().is_file() {
-                return Err(io::Error::other(format!(
-                    "插件声明项必须是普通文件：{file}"
+                return Err(io::Error::other(i18n!(
+                    err_plugin_regular_file,
+                    file = file
                 )));
             }
             let path = path.canonicalize()?;
             if !path.starts_with(&source) {
-                return Err(io::Error::other(format!(
-                    "插件声明文件不能位于插件目录之外：{file}"
+                return Err(io::Error::other(i18n!(
+                    err_plugin_file_outside,
+                    file = file
                 )));
             }
             let target = destination.join(file);
@@ -373,9 +369,7 @@ fn install_directory(
             .iter()
             .any(|entry| entry.directory == installed && entry.is_registered())
         {
-            return Err(io::Error::other(
-                "安装后的能力声明未通过注册，请检查现有插件",
-            ));
+            return Err(io::Error::other(i18n!(err_plugin_install_registration)));
         }
         next.preferences = current.preferences.clone();
         if replacement.is_none() {
@@ -406,13 +400,13 @@ pub(crate) fn uninstall(
         .entries
         .iter()
         .find(|entry| entry.directory == path)
-        .ok_or_else(|| io::Error::other("插件已不在本地列表中"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_not_listed)))?;
     let root = directory()?.join(entry.source.folder()).canonicalize()?;
     let target = path.canonicalize()?;
     if target.parent() != Some(root.as_path())
         || fs::symlink_metadata(path)?.file_type().is_symlink()
     {
-        return Err(io::Error::other("只能卸载插件库内的直属插件目录"));
+        return Err(io::Error::other(i18n!(err_plugin_uninstall_directory)));
     }
     let (sender, result) = mpsc::channel();
     commands
@@ -420,11 +414,11 @@ pub(crate) fn uninstall(
             directory: path.to_owned(),
             complete: sender,
         })
-        .map_err(|_| io::Error::other("设备线程已退出"))?;
+        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
     wake.signal();
     result
         .recv()
-        .map_err(|_| io::Error::other("停止插件时通信中断"))?
+        .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
         .map_err(io::Error::other)?;
     let removal = fs::remove_dir_all(&target);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。

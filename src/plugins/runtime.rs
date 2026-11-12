@@ -229,7 +229,7 @@ async fn supervise(
         tokio::select! {
             result = server.connect() => result?,
             _ = &mut stop => return Ok(()),
-            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other("插件管道连接超时")),
+            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
         // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
@@ -258,12 +258,12 @@ async fn supervise(
                         Request::Language(*language.borrow_and_update())
                     }
                     response = messages.recv() => {
-                        let response = response.ok_or_else(|| io::Error::other("插件通信关闭"))??;
+                        let response = response.ok_or_else(|| io::Error::other(i18n!(err_plugin_communication_closed)))??;
                         if let Response::Warning(message) = response {
                             // 警告不占用贡献结果队列，过量提示不能挤掉有效输出。
                             if warnings.try_send(message).is_ok() { wake.signal(); }
                         } else {
-                            if sender.try_send(response).is_err() { return Err(io::Error::other("插件结果过载")); }
+                            if sender.try_send(response).is_err() { return Err(io::Error::other(i18n!(err_plugin_output_overload))); }
                             wake.signal();
                         }
                         continue;
@@ -528,7 +528,7 @@ impl Runtime {
                 worker.output.triggers.clear();
             }
             if !worker.input(self.generation, reset, input) {
-                self.fail(index, "插件输入过载或通信中断".into());
+                self.fail(index, i18n!(err_plugin_input_overload).into());
                 recompute = true;
             }
         }
@@ -556,7 +556,7 @@ impl Runtime {
                     Ok(response) => response,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        failure = Some("插件工作进程退出".into());
+                        failure = Some(i18n!(err_plugin_worker_exited).into());
                         break;
                     }
                 };
@@ -598,9 +598,9 @@ impl Runtime {
             {
                 failure = Some(
                     if worker.ready {
-                        "插件执行超时"
+                        i18n!(err_plugin_execution_timeout)
                     } else {
-                        "插件初始化超时"
+                        i18n!(err_plugin_initialization_timeout)
                     }
                     .into(),
                 );
@@ -614,7 +614,7 @@ impl Runtime {
                 && let Some(input) = self.previous.get(index)
                 && !worker.input(self.generation, None, input.clone())
             {
-                failure = Some("插件输入过载或通信中断".into());
+                failure = Some(i18n!(err_plugin_input_overload).into());
             }
             if let Some(error) = failure {
                 self.fail(index, error);
@@ -752,6 +752,24 @@ mod tests {
                 .diagnostics
                 .iter()
                 .all(|item| item.level == DiagnosticLevel::Warning)
+        );
+        // 切换后的工作进程必须使用宿主语言产生自身诊断。
+        runtime.workers[0]
+            .as_ref()
+            .unwrap()
+            .requests
+            .try_send(Request::Start(
+                registry.manifests[0].clone(),
+                Default::default(),
+                crate::settings::Language::ZhHans,
+            ))
+            .unwrap();
+        wait(&mut runtime, |runtime| runtime.workers[0].is_none());
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with(i18n!(err_plugin_duplicate_start)))
         );
         drop(runtime);
         std::fs::remove_dir_all(directory).unwrap();

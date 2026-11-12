@@ -38,7 +38,7 @@ const SUBCLASS_ID: usize = 0x4544_4745;
 fn hwnd(window: &dyn Window) -> io::Result<HWND> {
     match window.window_handle().map_err(io::Error::other)?.as_raw() {
         RawWindowHandle::Win32(handle) => Ok(handle.hwnd.get() as HWND),
-        _ => Err(io::Error::other("原生标题按钮需要 Windows 窗口")),
+        _ => Err(io::Error::other(i18n!(err_ui_native_window))),
     }
 }
 
@@ -148,7 +148,7 @@ pub(super) fn measure(window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
 
 fn check(status: i32) -> io::Result<()> {
     if status < 0 {
-        Err(io::Error::other(format!("DWM 调用失败：{status:#x}")))
+        Err(io::Error::other(i18n!(err_ui_dwm, status = status)))
     } else {
         Ok(())
     }

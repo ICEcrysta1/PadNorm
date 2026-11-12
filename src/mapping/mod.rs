@@ -121,9 +121,7 @@ impl<'de> Deserialize<'de> for Target {
             type Value = Target;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str(
-                    "{dualsense: 按键名}、{xbox: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}",
-                )
+                formatter.write_str(i18n!(err_mapping_target_syntax))
             }
 
             fn visit_map<A: serde::de::MapAccess<'de>>(
@@ -131,7 +129,7 @@ impl<'de> Deserialize<'de> for Target {
                 mut map: A,
             ) -> Result<Target, A::Error> {
                 let Some(field) = map.next_key::<String>()? else {
-                    return Err(serde::de::Error::custom("映射目标不能为空"));
+                    return Err(serde::de::Error::custom(i18n!(err_mapping_empty_target)));
                 };
                 // 直接读取具体枚举，保留键名n等值的类型提示，避免untagged缓存转换。
                 let target = match field.as_str() {
@@ -161,9 +159,7 @@ impl<'de> Deserialize<'de> for Target {
                     }
                 };
                 if map.next_key::<serde::de::IgnoredAny>()?.is_some() {
-                    return Err(serde::de::Error::custom(
-                        "映射目标只能包含一个dualsense、xbox、keyboard、mouse、system或plugin字段",
-                    ));
+                    return Err(serde::de::Error::custom(i18n!(err_mapping_single_target)));
                 }
                 Ok(target)
             }
@@ -190,7 +186,12 @@ impl Target {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("{} 不支持{role}：{button:?}", device.name),
+                i18n!(
+                    err_mapping_unsupported_target,
+                    device.name,
+                    role = role,
+                    button = button
+                ),
             ));
         }
         Ok(())
@@ -219,13 +220,13 @@ impl Processor for ButtonBehavior {
         if binding.turbo_interval_ms < 2 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间",
+                i18n!(err_mapping_turbo_interval),
             ));
         }
         if binding.turbo_jitter_ms > binding.max_turbo_jitter() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内",
+                i18n!(err_mapping_turbo_jitter),
             ));
         }
         Ok(())
@@ -724,7 +725,7 @@ impl ButtonBinding {
         if matches!(self.target, Target::System { .. }) && self.turbo {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "Shift 层切换不支持连发",
+                i18n!(err_mapping_shift_turbo),
             ));
         }
         ButtonBehavior::validate_config(self)

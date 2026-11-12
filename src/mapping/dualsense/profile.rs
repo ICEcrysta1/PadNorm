@@ -63,11 +63,13 @@ impl Profile {
             let binding = self.buttons.get(button).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("缺少按键配置：{button:?}"),
+                    i18n!(err_mapping_missing_button, button = button),
                 )
             })?;
             binding.validate()?;
-            binding.target.validate_for_device(device, "目标按键")?;
+            binding
+                .target
+                .validate_for_device(device, i18n!(err_mapping_target_button))?;
         }
         for button in self.buttons.keys() {
             if *button == Button::TouchpadClick
@@ -77,7 +79,7 @@ impl Profile {
             {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("{} 不支持源按键：{button:?}", device.name),
+                    i18n!(err_mapping_source_button, device.name, button = button),
                 ));
             }
         }
@@ -85,7 +87,7 @@ impl Profile {
             binding.validate()?;
             binding
                 .target
-                .validate_for_device(device, "触摸板目标按键")?;
+                .validate_for_device(device, i18n!(err_mapping_touchpad_target))?;
         }
         self.left_stick.validate()?;
         self.right_stick.validate()?;

@@ -182,7 +182,7 @@ fn retain_reference(mut key: ControlId) -> usize {
 pub(crate) fn directory() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?
         .parent()
-        .ok_or_else(|| invalid("无法确定程序所在目录"))?
+        .ok_or_else(|| invalid(i18n!(err_program_directory)))?
         .join("plugins"))
 }
 
@@ -262,7 +262,11 @@ macro_rules! control_target {
                     )
                 } else {
                     let key = self.key(&registry);
-                    write!(formatter, "未加载：{} / {}", key.plugin, key.id)
+                    write!(
+                        formatter,
+                        "{}",
+                        i18n!(err_plugin_unloaded, key.plugin, key.id)
+                    )
                 }
             }
         }
@@ -306,7 +310,7 @@ impl Registry {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("无法读取插件目录 {}：{error}", root.display()),
+                        i18n!(err_plugin_directory, root.display(), error = error),
                     ));
                 }
             };
@@ -367,16 +371,10 @@ impl Registry {
                     match incumbent {
                         Some(directory) if directory == &entry.directory => {}
                         Some(_) => {
-                            return Err(invalid(format!(
-                                "相同 GUID 已由原插件占用，拒绝加载新的重复插件：{}",
-                                manifest.guid
-                            )));
+                            return Err(invalid(i18n!(err_plugin_guid_occupied, manifest.guid)));
                         }
                         None => {
-                            return Err(invalid(format!(
-                                "offline 与 online 存在相同 GUID，两边均拒绝加载：{}",
-                                manifest.guid
-                            )));
+                            return Err(invalid(i18n!(err_plugin_guid_sources, manifest.guid)));
                         }
                     }
                 }
@@ -420,7 +418,7 @@ impl Registry {
                     .split('/')
                     .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
             {
-                return Err(invalid(format!("插件文件必须使用目录内的相对路径：{file}")));
+                return Err(invalid(i18n!(err_plugin_relative_file, file = file)));
             }
         }
         if self
@@ -428,7 +426,7 @@ impl Registry {
             .iter()
             .any(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
         {
-            return Err(invalid(format!("插件 GUID 重复：{}", manifest.guid)));
+            return Err(invalid(i18n!(err_plugin_duplicate_guid, manifest.guid)));
         }
         let mut ids = BTreeSet::new();
         for item in manifest
@@ -440,9 +438,10 @@ impl Registry {
             validate_id(&item.id)?;
             validate_name(&item.name)?;
             if !ids.insert(&item.id) {
-                return Err(invalid(format!(
-                    "插件 {} 的控件 ID 重复：{}",
-                    manifest.id, item.id
+                return Err(invalid(i18n!(
+                    err_plugin_duplicate_control,
+                    manifest.id,
+                    item.id
                 )));
             }
         }
@@ -528,10 +527,11 @@ impl Registry {
                 Err(error) => diagnostics.push(Diagnostic {
                     plugin: Some(manifest.guid.clone()),
                     level: DiagnosticLevel::Warning,
-                    message: format!(
-                        "{} 图标 {} 无法读取，将使用通用图标：{error}",
+                    message: i18n!(
+                        err_plugin_icon,
                         manifest.name,
-                        path.display()
+                        path.display(),
+                        error = error
                     ),
                 }),
             }
@@ -591,7 +591,7 @@ impl Registry {
 }
 
 pub(crate) fn device(id: &str) -> io::Result<&'static crate::devices::gamepad::DeviceDefinition> {
-    crate::devices::gamepad::find(id).ok_or_else(|| invalid(format!("未知手柄型号：{id}")))
+    crate::devices::gamepad::find(id).ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
 }
 
 pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
@@ -604,7 +604,7 @@ pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<Pat
             "manifest.yaml" | "main.lua"
         )
     {
-        return Err(invalid("插件配置必须是插件目录内独立文件的相对路径"));
+        return Err(invalid(i18n!(err_plugin_config_path)));
     }
     let target = directory.join(path);
     if target.exists()
@@ -612,7 +612,7 @@ pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<Pat
             .canonicalize()?
             .starts_with(directory.canonicalize()?)
     {
-        return Err(invalid("插件配置文件不能位于插件目录之外"));
+        return Err(invalid(i18n!(err_plugin_config_outside)));
     }
     Ok(target)
 }
@@ -637,7 +637,7 @@ fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> 
         validate_id(&field.id)?;
         validate_name(&field.name)?;
         if !ids.insert(&field.id) {
-            return Err(invalid(format!("插件配置字段 ID 重复：{}", field.id)));
+            return Err(invalid(i18n!(err_plugin_duplicate_field, field.id)));
         }
         match &field.control {
             ConfigControl::Slider {
@@ -654,10 +654,7 @@ fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> 
                 || *step > max - min
                 || !(*min..=*max).contains(value) =>
             {
-                return Err(invalid(format!(
-                    "插件滑块范围、步长或当前值无效：{}",
-                    field.id
-                )));
+                return Err(invalid(i18n!(err_plugin_slider, field.id)));
             }
             ConfigControl::Button {
                 value: Some(control),
@@ -665,10 +662,7 @@ fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> 
                 Control::Button(button) if !matches!(button, Button::Plugin(_)))
                 && !matches!(control, Control::Trigger(Trigger::Left | Trigger::Right)) =>
             {
-                return Err(invalid(format!(
-                    "插件配置只允许实体手柄按钮或扳机：{}",
-                    field.id
-                )));
+                return Err(invalid(i18n!(err_plugin_physical_control, field.id)));
             }
             _ => {}
         }
@@ -683,23 +677,21 @@ fn validate_guid(guid: &str) -> io::Result<()> {
             .filter(|byte| *byte != b'-')
             .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(invalid(format!("插件 GUID 格式无效：{guid:?}")));
+        return Err(invalid(i18n!(err_plugin_invalid_guid, guid = guid)));
     }
     Ok(())
 }
 
 fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
-        return Err(invalid(format!(
-            "插件及控件 ID 不能为空或包含首尾空白：{id:?}"
-        )));
+        return Err(invalid(i18n!(err_plugin_invalid_id, id = id)));
     }
     Ok(())
 }
 
 fn validate_name(name: &str) -> io::Result<()> {
     if name.trim().is_empty() {
-        return Err(invalid("插件及控件名称不能为空"));
+        return Err(invalid(i18n!(err_plugin_empty_name)));
     }
     Ok(())
 }

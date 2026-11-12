@@ -1,14 +1,46 @@
 //! 韩文文案；键与格式参数和其他语言保持一致。
 
 macro_rules! message {
+    // 界面通用操作与状态。
+    (reload) => { "취소 후 다시 불러오기" };
+    (save_apply) => { "저장 후 적용" };
+    (processing) => { "처리 중…" };
+    (defaults) => { "기본값 복원" };
+    (please_wait) => { "잠시 기다려 주세요." };
+    (working) => { "처리하는 중…" };
+    (saving) => { "저장 중…" };
+    (unreadable) => { "읽을 수 없음" };
+    (local) => { "로컬" };
+    (online) => { "온라인" };
+    (official) => { "공식" };
+    (third_party) => { "타사" };
+    (unspecified) => { "제공되지 않음" };
+    (source) => { "출처" };
+    (author) => { "제작자" };
+    (just_now) => { "방금" };
+    (minutes_ago) => { "{}분 전" };
+    (hours_ago) => { "{}시간 전" };
+    (days_ago) => { "{}일 전" };
+    (add) => { "추가" };
+    (reading) => { "불러오는 중…" };
+    (unread) => { "아직 불러오지 않음" };
+    (workspace) => { "작업 공간" };
+
+    // 导航与页面标题。
     (nav_mapping) => { "버튼 매핑" };
-    (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (nav_plugins) => { "플러그인 관리" };
+    (global_settings) => { "전역 설정" };
+    (settings) => { "설정" };
+    (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
+    (plugins_breadcrumb) => { "작업 공간   /   플러그인" };
+    (settings_breadcrumb) => { "작업 공간   /   설정" };
+    (settings_hint) => { "앱 모양, 조작 피드백 및 데이터 저장 방식 조정" };
+    (global_configuration) => { "전역 설정" };
+
+    // 手柄连接与运行指标。
+    (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (no_gamepad) => { "컨트롤러를 찾을 수 없습니다" };
     (discover_failed) => { "컨트롤러 검색 실패: {error}" };
-    (global_settings) => { "전역 설정" };
-    (profile_load_failed) => { "{name} 프로필을 불러오지 못했습니다: {error}" };
-    (settings) => { "설정" };
     (usb_connected) => { "USB · 연결됨" };
     (update_frequency) => { "업데이트 {frequency}" };
     (polling_frequency_hint) => { "지난 1초 동안 매핑 출력을 완료한 폴링 업데이트 빈도입니다. 실제 USB 보고서 빈도를 의미하지는 않습니다." };
@@ -19,25 +51,26 @@ macro_rules! message {
     (stopping_gamepad) => { "컨트롤러 제어를 해제하는 중…" };
     (editing_only) => { "프로필 편집만 지원하며 실제 장치 매핑은 아직 지원하지 않습니다" };
     (debug_preview) => { "디버그 미리 보기 · 연결 안 됨" };
-    (curve_output) => { "출력" };
-    (curve_input) => { "입력 100%" };
-    (mapping_target) => { "매핑 대상" };
+    (connect_gamepad) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
+
+    // 映射配置档案与保存。
+    (profile_load_failed) => { "{name} 프로필을 불러오지 못했습니다: {error}" };
     (external_profile_change) => { "프로필이 외부에서 변경되었습니다. 편집 내용은 유지됩니다. 변경을 취소하고 다시 불러온 후 편집하세요." };
     (my_profiles) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
     (profile_actions_hint) => { "변경을 저장하거나 취소하면 프로필을 전환, 생성 또는 삭제할 수 있습니다." };
-    (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
     (mapping_hint) => { "컨트롤러 입력을 선택하고 오른쪽에서 편집하세요. 저장 후 적용하면 변경 사항이 활성화됩니다." };
-    (reload) => { "취소 후 다시 불러오기" };
-    (save_apply) => { "저장 후 적용" };
-    (processing) => { "처리 중…" };
     (mapping_dirty) => { "• 적용할 변경 사항 있음" };
     (mapping_saved) => { "저장됨 · 자동으로 다시 불러옴" };
     (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
-    (defaults) => { "기본값 복원" };
+    (default_profile) => { "기본 프로필" };
+    (processing_profile) => { "프로필 처리 중…" };
+    (loading_mapping) => { "매핑 프로필을 불러오는 중…" };
+
+    // 映射类型、编辑与触发行为。
+    (mapping_target) => { "매핑 대상" };
     (edit_layer) => { "편집 레이어" };
     (mapping_legend) => { "파란색 · 선택됨     노란 점 · 적용할 변경 사항" };
-    (default_profile) => { "기본 프로필" };
     (no_plugin) => { "플러그인 사용 안 함" };
     (stick) => { "스틱" };
     (reset_stick) => { "스틱 설정 초기화" };
@@ -58,8 +91,6 @@ macro_rules! message {
     (apply_hint) => { "위쪽의 저장 후 적용을 눌러 활성화하세요." };
     (settings_saved) => { "현재 설정이 저장되었습니다" };
     (edit_apply_hint) => { "변경 후 위쪽의 저장 후 적용을 누르세요." };
-    (processing_profile) => { "프로필 처리 중…" };
-    (please_wait) => { "잠시 기다려 주세요." };
     (touch) => { "터치" };
     (press) => { "누르기" };
     (unmapped) => { "매핑 안 함" };
@@ -80,6 +111,10 @@ macro_rules! message {
     (left_stick) => { "왼쪽 스틱" };
     (right_stick) => { "오른쪽 스틱" };
     (additional_plugins) => { "추가 플러그인" };
+
+    // 摇杆、扳机与响应曲线。
+    (curve_output) => { "출력" };
+    (curve_input) => { "입력 100%" };
     (output_mode) => { "출력 모드" };
     (response_curve) => { "응답 곡선" };
     (inner_deadzone_legend) => { "내부 데드존 {}" };
@@ -100,6 +135,21 @@ macro_rules! message {
     (custom_actuation_hint) => { "끄면 작동 지점을 설정할 수 있습니다" };
     (quick_trigger) => { "래피드 트리거" };
     (quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
+    (curve_linear) => { "선형" };
+    (curve_ease_in) => { "느리게 시작 / 제곱" };
+    (curve_ease_out) => { "빠르게 시작 / 제곱근" };
+    (analog_trigger) => { "아날로그 트리거" };
+    (digital_trigger) => { "디지털 트리거" };
+    (turbo_period) => { "연사 간격" };
+    (turbo_jitter) => { "무작위 편차 (±)" };
+    (inner_deadzone) => { "내부 데드존" };
+    (outer_deadzone) => { "외부 데드존" };
+    (sensitivity) => { "감도" };
+    (start_deadzone) => { "시작 데드존" };
+    (end_range) => { "끝 범위" };
+    (actuation) => { "작동 지점" };
+
+    // 手柄按钮与输入身份。
     (touchpad_label) => { "터치패드" };
     (left_stick_label) => { "왼쪽 스틱" };
     (right_stick_label) => { "오른쪽 스틱" };
@@ -148,23 +198,15 @@ macro_rules! message {
     (back) => { "뒤로 / Back" };
     (start) => { "시작 / Start" };
     (xbox_guide) => { "Xbox 버튼" };
-    (curve_linear) => { "선형" };
-    (curve_ease_in) => { "느리게 시작 / 제곱" };
-    (curve_ease_out) => { "빠르게 시작 / 제곱근" };
-    (analog_trigger) => { "아날로그 트리거" };
-    (digital_trigger) => { "디지털 트리거" };
-    (loading_mapping) => { "매핑 프로필을 불러오는 중…" };
-    (connect_gamepad) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
+
+    // 插件管理、配置与详情。
     (filter_all) => { "전체" };
     (filter_enabled) => { "활성" };
     (filter_disabled) => { "비활성" };
     (filter_updates) => { "업데이트" };
-    (plugins_breadcrumb) => { "작업 공간   /   플러그인" };
     (plugins_hint) => { "입력 기능을 확장하는 플러그인 설치 및 관리" };
-    (check_updates) => { "업데이트 확인" };
     (install_file) => { "파일에서 설치" };
     (local_plugins) => { "로컬 플러그인" };
-    (working) => { "처리하는 중…" };
     (enabled_count) => { "•  활성: {count}개" };
     (plugin_count_recent) => { "총 {}개 · 최근 사용순" };
     (no_local_plugins) => { "로컬 플러그인이 없습니다. 파일에서 설치를 눌러 플러그인의 manifest.yaml을 선택하세요." };
@@ -174,19 +216,10 @@ macro_rules! message {
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요." };
     (plugin_configuration) => { "플러그인 설정" };
     (connect_to_configure) => { "컨트롤러를 연결하고 선택하면 버튼을 설정할 수 있습니다" };
-    (saving) => { "저장 중…" };
     (unsupported_configured_button) => { "현재 컨트롤러는 설정된 버튼을 지원하지 않습니다" };
     (plugin_details) => { "플러그인 상세 정보" };
     (select_plugin) => { "상세 정보를 보려면 플러그인을 선택하세요." };
-    (unreadable) => { "읽을 수 없음" };
-    (local) => { "로컬" };
-    (online) => { "온라인" };
-    (official) => { "공식" };
-    (third_party) => { "타사" };
-    (unspecified) => { "제공되지 않음" };
     (integration) => { "연동 정보" };
-    (source) => { "출처" };
-    (author) => { "제작자" };
     (capabilities) => { "지원 기능" };
     (buttons) => { "버튼" };
     (no_extra_controls) => { "등록된 추가 컨트롤이 없습니다" };
@@ -202,10 +235,9 @@ macro_rules! message {
     (uninstall_plugin) => { "플러그인 제거" };
     (uninstall_hint) => { "제거 후 이 플러그인을 사용하는 버튼 매핑의 대상을 다시 지정해야 합니다." };
     (update_version) => { "v{}로 업데이트" };
-    (just_now) => { "방금" };
-    (minutes_ago) => { "{}분 전" };
-    (hours_ago) => { "{}시간 전" };
-    (days_ago) => { "{}일 전" };
+
+    // 在线插件与仓库状态。
+    (check_updates) => { "업데이트 확인" };
     (search_plugins) => { "플러그인 ID 또는 이름 검색" };
     (online_plugins) => { "온라인 플러그인" };
     (checking) => { "확인 중…" };
@@ -216,29 +248,27 @@ macro_rules! message {
     (no_online_plugins) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
     (no_matching_plugins) => { "조건에 맞는 온라인 플러그인이 없습니다." };
     (install_plugin) => { "플러그인 설치" };
-    (settings_breadcrumb) => { "작업 공간   /   설정" };
-    (settings_hint) => { "앱 모양, 조작 피드백 및 데이터 저장 방식 조정" };
+    (previous_plugin_count) => { "플러그인 {}개 · 이전 결과" };
+    (fetch_failed) => { "가져오기 실패" };
+    (plugin_count) => { "플러그인 {}개" };
+    (index_updated) => { "색인 업데이트: {}" };
+    (official_repository) => { "공식 플러그인 저장소" };
+    (third_party_repository) => { "타사 저장소" };
+
+    // 全局设置与仓库编辑。
     (status_saving) => { "•  저장 중…" };
     (status_reloading) => { "•  다시 불러오는 중…" };
     (status_dirty) => { "•  적용할 변경 사항 있음" };
     (status_failed) => { "•  작업이 완료되지 않음" };
     (status_loading_sources) => { "•  저장소를 불러오는 중…" };
     (status_synced) => { "•  동기화됨 · 적용할 변경 사항 없음" };
-    (global_configuration) => { "전역 설정" };
     (online_repositories) => { "온라인 저장소" };
     (add_repository) => { "타사 저장소 추가" };
     (repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };
-    (add) => { "추가" };
     (repository_warning) => { "타사 저장소의 플러그인은 공식 검토를 거치지 않았습니다. 설치 전 신뢰할 수 있는 출처인지 확인하세요. 업데이트 확인 시 저장소 내용도 불러옵니다." };
     (pending_apply) => { "저장 후 적용 필요" };
-    (previous_plugin_count) => { "플러그인 {}개 · 이전 결과" };
-    (fetch_failed) => { "가져오기 실패" };
-    (plugin_count) => { "플러그인 {}개" };
-    (index_updated) => { "색인 업데이트: {}" };
-    (reading) => { "불러오는 중…" };
-    (unread) => { "아직 불러오지 않음" };
-    (official_repository) => { "공식 플러그인 저장소" };
-    (third_party_repository) => { "타사 저장소" };
+
+    // 键盘键名与媒体按键。
     (key_control_left) => { "왼쪽 Ctrl" };
     (key_control_right) => { "오른쪽 Ctrl" };
     (key_shift_left) => { "왼쪽 Shift" };
@@ -272,6 +302,8 @@ macro_rules! message {
     (key_media_stop) => { "재생 중지" };
     (key_media_track_next) => { "다음 곡" };
     (key_media_track_previous) => { "이전 곡" };
+
+    // 鼠标按钮与滚轮动作。
     (mouse_left) => { "마우스 왼쪽 버튼" };
     (mouse_right) => { "마우스 오른쪽 버튼" };
     (mouse_middle) => { "마우스 가운데 버튼" };
@@ -281,17 +313,228 @@ macro_rules! message {
     (mouse_wheel_down) => { "아래로 스크롤" };
     (mouse_wheel_left) => { "왼쪽으로 스크롤" };
     (mouse_wheel_right) => { "오른쪽으로 스크롤" };
-    (turbo_period) => { "연사 간격" };
-    (turbo_jitter) => { "무작위 편차 (±)" };
-    (inner_deadzone) => { "내부 데드존" };
-    (outer_deadzone) => { "외부 데드존" };
-    (sensitivity) => { "감도" };
-    (start_deadzone) => { "시작 데드존" };
-    (end_range) => { "끝 범위" };
-    (actuation) => { "작동 지점" };
-    (workspace) => { "작업 공간" };
+
+    // 应用错误对话框。
     (app_error) => { "PadNorm 시작 또는 종료 중 오류가 발생했습니다:\n\n{error}\0" };
     (app_error_title) => { "PadNorm 오류\0" };
+
+    // 诊断：启动与全局配置。
+    (err_device_thread_panicked) => { "장치 스레드가 비정상 종료되었습니다" };
+    (err_windows_usb_required) => { "이 장치 백엔드는 Windows USB만 지원합니다" };
+    (err_program_directory) => { "프로그램 디렉터리를 찾을 수 없습니다" };
+    (err_settings_finite_width) => { "window.{name}은 유한한 값이어야 합니다" };
+    (err_settings_positive_height) => { "window.height는 유한한 양수여야 합니다" };
+    (err_settings_empty_devices) => { "devices에는 장치가 하나 이상 있어야 합니다" };
+    (err_settings_duplicate_device) => { "중복된 장치 디렉터리: {device}" };
+    (err_settings_device) => { "장치 {device}: {error}" };
+    (err_settings_yaml_profile) => { "장치 {device}의 프로필은 .yaml 파일이어야 합니다: {name}" };
+    (err_settings_duplicate_profile) => { "장치 {device}의 프로필 파일 중복: {name}" };
+    (err_settings_active_profile) => { "장치 {device}의 활성 프로필 {}은 비어 있지 않은 profiles 목록에 있어야 합니다" };
+    (err_settings_missing_device) => { "settings.yaml에 장치 프로필이 등록되지 않았습니다: {device}" };
+    (err_settings_invalid_name) => { "잘못된 장치 디렉터리 또는 프로필 파일 이름: {name}" };
+    (err_settings_exe_directory) => { "EXE 디렉터리를 찾을 수 없습니다" };
+    (err_settings_missing_filename) => { "설정 경로에 파일 이름이 없습니다" };
+    (err_settings_external_change) => { "설정이 외부에서 변경되었습니다. 다시 불러온 후 저장하세요" };
+
+    // 诊断：映射与配置校验。
+    (err_mapping_sensitivity) => { "sensitivity는 유한한 양수여야 합니다" };
+    (err_mapping_actuation) => { "actuation은 0..=100 범위의 유한한 백분율 또는 null이어야 합니다" };
+    (err_mapping_deadzone) => { "데드존은 유한한 백분율이며 0 <= inner_deadzone < outer_deadzone <= 100이어야 합니다" };
+    (err_mapping_profile_name) => { "프로필 이름을 입력하세요" };
+    (err_mapping_delete_registered) => { "등록된 프로필만 삭제할 수 있습니다" };
+    (err_mapping_delete_default) => { "기본 프로필이나 마지막 프로필은 삭제할 수 없습니다" };
+    (err_mapping_delete_rollback) => { "프로필 삭제 실패: {error}; 프로필 목록 복원 실패: {rollback}" };
+    (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
+    (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
+    (err_mapping_target_syntax) => { "{dualsense: 버튼명}, {xbox: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
+    (err_mapping_empty_target) => { "매핑 대상은 비워 둘 수 없습니다" };
+    (err_mapping_single_target) => { "매핑 대상에는 dualsense, xbox, keyboard, mouse, system, plugin 중 하나만 있어야 합니다" };
+    (err_mapping_unsupported_target) => { "{}에서 {role}을 지원하지 않습니다: {button:?}" };
+    (err_mapping_turbo_interval) => { "누름과 해제 시간을 확보하려면 turbo_interval_ms는 2ms 이상이어야 합니다" };
+    (err_mapping_turbo_jitter) => { "turbo_jitter_ms는 전체 주기를 2ms..=u32::MAX ms 범위로 유지해야 합니다" };
+    (err_mapping_shift_turbo) => { "Shift 레이어 전환에는 연사를 사용할 수 없습니다" };
+    (err_mapping_protocol) => { "매핑 프로필이 이 컨트롤러 프로토콜과 일치하지 않습니다" };
+    (err_mapping_self_shift) => { "레이어 {index}은 자신의 {system}에 매핑할 수 없습니다" };
+    (err_mapping_dualsense_protocol) => { "DualSense 보고서가 선택한 컨트롤러 프로토콜과 일치하지 않습니다" };
+    (err_mapping_missing_button) => { "버튼 설정이 없습니다: {button:?}" };
+    (err_mapping_target_button) => { "대상 버튼" };
+    (err_mapping_source_button) => { "{}에서 입력 버튼을 지원하지 않습니다: {button:?}" };
+    (err_mapping_touchpad_target) => { "터치패드 대상 버튼" };
+    (err_mapping_xbox_protocol) => { "Xbox 보고서가 선택한 컨트롤러 프로토콜과 일치하지 않습니다" };
+    (err_mapping_xbox_model) => { "Xbox 설정이 이 모델에 속하지 않습니다" };
+    (err_mapping_missing_xbox_button) => { "Xbox 버튼 설정이 없습니다: {button:?}" };
+    (err_mapping_xbox_source) => { "{}에서 Xbox 입력 버튼을 지원하지 않습니다: {button:?}" };
+
+    // 诊断：插件声明、安装与运行。
+    (err_plugin_unloaded) => { "불러오지 않음: {} / {}" };
+    (err_plugin_directory) => { "플러그인 디렉터리 {} 읽기 실패: {error}" };
+    (err_plugin_guid_occupied) => { "기존 플러그인이 GUID를 사용 중이므로 중복 플러그인을 거부합니다: {}" };
+    (err_plugin_guid_sources) => { "offline과 online에 같은 GUID가 있어 두 플러그인을 모두 거부합니다: {}" };
+    (err_plugin_relative_file) => { "플러그인 파일은 해당 디렉터리 내부의 상대 경로여야 합니다: {file}" };
+    (err_plugin_duplicate_guid) => { "중복된 플러그인 GUID: {}" };
+    (err_plugin_duplicate_control) => { "플러그인 {}의 컨트롤 ID 중복: {}" };
+    (err_plugin_icon) => { "{} 아이콘 {} 읽기 실패. 기본 아이콘을 사용합니다: {error}" };
+    (err_plugin_config_path) => { "플러그인 설정은 플러그인 디렉터리 내부의 별도 파일에 대한 상대 경로여야 합니다" };
+    (err_plugin_config_outside) => { "플러그인 설정 파일은 플러그인 디렉터리 내부에 있어야 합니다" };
+    (err_plugin_duplicate_field) => { "중복된 플러그인 설정 필드 ID: {}" };
+    (err_plugin_slider) => { "플러그인 슬라이더 범위, 간격 또는 값이 잘못되었습니다: {}" };
+    (err_plugin_physical_control) => { "플러그인 설정에는 실제 컨트롤러 버튼이나 트리거만 지정할 수 있습니다: {}" };
+    (err_plugin_invalid_guid) => { "잘못된 플러그인 GUID: {guid:?}" };
+    (err_plugin_invalid_id) => { "플러그인 및 컨트롤 ID는 비어 있거나 앞뒤에 공백이 있으면 안 됩니다: {id:?}" };
+    (err_plugin_empty_name) => { "플러그인 및 컨트롤 이름은 비워 둘 수 없습니다" };
+    (err_plugin_reaper_panicked) => { "플러그인 정리 스레드가 비정상 종료되었습니다" };
+    (err_plugin_invalid_manifest) => { "플러그인 선언이 잘못되어 활성화할 수 없습니다" };
+    (err_plugin_toggle_interrupted) => { "플러그인 활성화 상태 적용 중 통신이 끊겼습니다" };
+    (err_plugin_missing_manifest) => { "플러그인이 제거되었거나 선언이 잘못되었습니다" };
+    (err_plugin_no_config) => { "플러그인에 설정 파일이 선언되지 않았습니다" };
+    (err_plugin_config_changed) => { "플러그인 설정이 외부에서 변경되었습니다. 앱을 다시 시작한 후 편집하세요" };
+    (err_plugin_save_usage) => { "플러그인 사용 시간 저장 실패: {error}" };
+    (err_plugin_manifest_filter) => { "플러그인 매니페스트 (manifest.yaml)\0manifest.yaml\0\0" };
+    (err_plugin_manifest_title) => { "플러그인의 manifest.yaml 선택\0" };
+    (err_plugin_open_file) => { "플러그인 파일 열기 실패: {error}" };
+    (err_plugin_offline_guid) => { "이 GUID는 이미 로컬에 설치되어 있습니다. 온라인 설치 전에 로컬 플러그인에서 제거하세요" };
+    (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
+    (err_plugin_backup_exists) => { "이전 플러그인 백업이 남아 있습니다. 이전 업데이트 결과를 먼저 확인하세요" };
+    (err_plugin_stop_interrupted) => { "플러그인 중지 중 통신이 끊겼습니다" };
+    (err_plugin_select_manifest) => { "플러그인 디렉터리 내부의 manifest.yaml을 선택하세요" };
+    (err_plugin_file_directory) => { "플러그인 파일에 상위 디렉터리가 없습니다" };
+    (err_plugin_missing_main) => { "플러그인은 files에 main.lua를 선언해야 합니다" };
+    (err_plugin_already_installed) => { "같은 GUID의 플러그인이 설치되어 있습니다. 먼저 제거하세요" };
+    (err_plugin_contains_library) => { "앱의 플러그인 라이브러리를 포함한 디렉터리는 설치할 수 없습니다" };
+    (err_plugin_regular_file) => { "선언된 플러그인 항목은 일반 파일이어야 합니다: {file}" };
+    (err_plugin_file_outside) => { "선언된 파일은 플러그인 디렉터리 내부에 있어야 합니다: {file}" };
+    (err_plugin_install_registration) => { "설치한 플러그인 선언을 등록할 수 없습니다. 기존 플러그인을 확인하세요" };
+    (err_plugin_not_listed) => { "플러그인이 로컬 목록에 없습니다" };
+    (err_plugin_uninstall_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 제거할 수 있습니다" };
+    (err_plugin_pipe_timeout) => { "플러그인 파이프 연결 시간이 초과되었습니다" };
+    (err_plugin_communication_closed) => { "플러그인 통신이 종료되었습니다" };
+    (err_plugin_output_overload) => { "플러그인 출력 큐가 과부하 상태입니다" };
+    (err_plugin_input_overload) => { "플러그인 입력 큐가 과부하 상태이거나 통신이 끊겼습니다" };
+    (err_plugin_worker_exited) => { "플러그인 작업 프로세스가 종료되었습니다" };
+    (err_plugin_execution_timeout) => { "플러그인 실행 시간이 초과되었습니다" };
+    (err_plugin_initialization_timeout) => { "플러그인 초기화 시간이 초과되었습니다" };
+    (err_plugin_worker_directory) => { "플러그인 작업 프로세스의 디렉터리가 없습니다" };
+    (err_plugin_worker_pipe) => { "플러그인 작업 프로세스의 파이프가 없습니다" };
+    (err_plugin_missing_start) => { "플러그인 시작 메시지가 없습니다" };
+    (err_plugin_duplicate_start) => { "플러그인 시작 요청이 중복되었습니다" };
+    (err_plugin_execution_failed) => { "플러그인 실행 실패: {error}" };
+
+    // 诊断：在线仓库与下载。
+    (err_repository_exists) => { "저장소 URL이 이미 존재합니다" };
+    (err_repository_remove) => { "추가된 타사 저장소만 제거할 수 있습니다" };
+    (err_repository_toggle) => { "추가된 타사 저장소만 활성화 상태를 변경할 수 있습니다" };
+    (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
+    (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
+    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 업데이트를 다시 확인하세요" };
+    (err_repository_missing_main) => { "온라인 플러그인은 files에 main.lua를 선언해야 합니다" };
+    (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
+    (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
+    (err_repository_github_name) => { "GitHub 저장소 이름은 비워 둘 수 없습니다" };
+    (err_repository_github_root) => { "GitHub 저장소 루트 URL 또는 색인 파일 URL을 입력하세요" };
+
+    // 诊断：设备、协议与驱动。
+    (err_unknown_device) => { "알 수 없는 컨트롤러 모델: {id}" };
+    (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
+    (err_device_output_protocol) => { "출력 보고서가 컨트롤러 프로토콜과 일치하지 않습니다" };
+    (err_device_release_keyboard) => { "매핑된 키보드 키 해제" };
+    (err_device_release_mouse) => { "매핑된 마우스 버튼 해제" };
+    (err_device_restore) => { "실제 컨트롤러 복원" };
+    (err_device_cleanup) => { "{previous}; {context} 실패: {error}" };
+    (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
+    (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
+    (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
+    (err_device_restore_after_error) => { "{error}; 실제 컨트롤러 복원 실패: {release_error}" };
+    (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };
+    (err_hidhide_busy) => { "다른 컨트롤러 프로세스가 제어를 가져오거나 HidHide 설정을 복원 중입니다" };
+    (err_hidhide_list_length) => { "HidHide가 반환한 목록 길이가 잘못되었습니다" };
+    (err_hidhide_state_length) => { "HidHide가 반환한 상태 길이가 잘못되었습니다" };
+    (err_hidhide_isolation_ack) => { "HidHide 감시 프로세스가 하위 장치 격리를 확인하지 않았습니다" };
+    (err_hidhide_guardian_restore) => { "HidHide 감시 프로세스 복원 실패: {status}" };
+    (err_hidhide_restoring) => { "HidHide 감시 프로세스가 아직 장치를 복원 중입니다. 드라이버 상태를 확인하세요" };
+    (err_device_restore_failed) => { "실제 컨트롤러 복원 실패: {error}" };
+    (err_hidhide_inverse) => { "HidHide 역방향 모드가 활성화되어 있습니다. 먼저 끄세요" };
+    (err_hidhide_disabled_entries) => { "HidHide에 비활성화된 다른 숨김 항목이 있어 컨트롤러 제어 시 함께 활성화할 수 없습니다" };
+    (err_hidhide_guardian_ready) => { "HidHide 감시 프로세스가 준비되지 않았습니다: {result:?}" };
+    (err_hidhide_startup_changed) => { "시작 중 HidHide 설정이 변경되었습니다. 다시 시도하세요" };
+    (err_device_suspend_encoding) => { "장치 일시 중지 인수 인코딩이 잘못되었습니다" };
+    (err_device_suspend_arguments) => { "장치 일시 중지 인수가 잘못되었습니다" };
+    (err_device_suspend_restore) => { "실제 컨트롤러 일시 중지 또는 복원 실패: {error}" };
+    (err_device_cycle_instance) => { "USB 재연결 작업에 장치 인스턴스 ID가 없습니다" };
+    (err_device_cycle_failed) => { "컨트롤러 USB 포트 재연결 실패: {error}" };
+    (err_hidhide_restore_retry) => { "HidHide 설정이 복원되지 않았습니다. 다시 시도합니다: {error}" };
+    (err_device_property) => { "장치 속성 유형 또는 길이가 잘못되었습니다" };
+    (err_device_instance_kind) => { "선택한 장치는 HID 또는 XUSB 컨트롤러 인스턴스가 아닙니다" };
+    (err_device_usb_port) => { "컨트롤러 USB 포트 번호가 잘못되었습니다" };
+    (err_device_cycle_status) => { "USB 포트 재연결 실패: 0x{status:08x}" };
+    (err_device_reenumeration_timeout) => { "컨트롤러 USB 재열거 대기 시간이 초과되었습니다" };
+    (err_device_invalid_instance) => { "컨트롤러 장치 인스턴스 ID가 잘못되었습니다" };
+    (err_device_task_timeout) => { "컨트롤러 작업 시간이 초과되었습니다. 백그라운드 프로세스가 복원을 계속 담당합니다" };
+    (err_device_task_failed) => { "컨트롤러 작업 실패. 종료 코드: {exit_code}" };
+    (err_device_suspended_restore) => { "일시 중지한 실제 컨트롤러 복원 실패: {error}" };
+    (err_device_suspend_ready) => { "장치 일시 중지 작업이 준비 완료를 알리지 않았습니다" };
+    (err_device_suspend_timeout) => { "실제 컨트롤러 일시 중지 시간이 초과되었습니다" };
+    (err_device_restore_retry) => { "실제 컨트롤러가 복원되지 않았습니다. 다시 시도합니다: {error}" };
+    (err_device_usbip_port) => { "USB/IP 포트는 자동 할당인 0 또는 1024 이상이어야 합니다" };
+    (err_device_bus_create) => { "USB 버스 생성 실패" };
+    (err_device_usbip_start) => { "USB/IP 서비스 시작 실패 ({})" };
+    (err_device_usbip_cancel) => { "이번 USBip 재연결 취소 실패: {status}" };
+    (err_device_usbip_cancel_timeout) => { "USBip 재연결 취소 시간이 초과되었습니다" };
+    (err_device_usbip_cleanup) => { "USBip 장치 정리 실패: {error}" };
+    (err_device_dualsense_backend) => { "DualSense USB 백엔드가 아닙니다" };
+    (err_device_raw_attach) => { "raw {} 생성 또는 연결 실패" };
+    (err_device_raw_queue) => { "raw 입력 큐가 보고서를 수락할 수 없어 알림 없는 프레임 손실을 방지하도록 전달을 중지했습니다" };
+    (err_device_usb_count) => { "일치하는 USB {}가 한 대 필요합니다. 검색된 수: {}" };
+    (err_device_hid_descriptor) => { "실제 컨트롤러 HID 설명자를 완전히 읽을 수 없습니다" };
+    (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
+    (err_device_hid_buffer) => { "실제 HID 입력 버퍼 설정 실패: {}" };
+    (err_device_flush_input) => { "실제 장치 {}의 입력 큐 비우기 실패: {}" };
+    (err_device_dualsense_length) => { "실제 DualSense 보고서가 64바이트가 아닙니다: {size}" };
+    (err_device_request_timeout) => { "실제 컨트롤러 요청 시간이 초과되었습니다" };
+    (err_device_report_id) => { "HID 보고서에는 report ID가 있어야 합니다" };
+    (err_device_report_length) => { "HID 보고서 길이가 Windows API 범위를 초과합니다" };
+    (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
+    (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
+    (err_device_xbox_restore) => { "Xbox 진동 중지 실패: {error}; 실제 컨트롤러 복원 실패: {restore_error}" };
+    (err_device_xinput_slots) => { "사용 가능한 XInput 컨트롤러 슬롯이 없습니다" };
+    (err_device_xbox_attach) => { "가상 Xbox 360 생성 또는 연결 실패" };
+    (err_device_xbox_feedback) => { "Xbox 360 듀얼 모터 피드백 등록 실패" };
+    (err_device_xinput_ready) => { "가상 Xbox XInput 슬롯 준비 대기 시간이 초과되었습니다" };
+    (err_device_xbox_feedback_lock) => { "Xbox 피드백 상태 잠금이 손상되었습니다" };
+    (err_device_xbox_submit) => { "가상 Xbox 360 상태 제출 실패" };
+    (err_device_xbox_rumble) => { "Xbox 360 진동 전달 실패: {error}" };
+    (err_device_xusb_path) => { "XUSB 인터페이스 경로가 잘못되었습니다" };
+    (err_device_xusb_model) => { "선택한 인터페이스는 더 이상 {} 컨트롤러가 아닙니다" };
+    (err_device_xbox_motor_lock) => { "Xbox 모터 상태 잠금이 손상되었습니다" };
+    (err_device_xusb_buffer) => { "XUSB가 출력 버퍼 용량보다 많은 데이터를 반환했습니다" };
+    (err_device_xbox_state_length) => { "Xbox 360 상태 데이터가 29바이트가 아닙니다" };
+
+    // 诊断：键盘与鼠标输出。
+    (err_input_send_failed) => { "{context} 실패: {error}" };
+    (err_input_rejected) => { "Windows가 {context} 이벤트를 수락하지 않았습니다 (SendInput: {sent}/1)" };
+    (err_input_press) => { "누름" };
+    (err_input_release) => { "해제" };
+    (err_input_keyboard) => { "키보드 {key} 키 {action}" };
+    (err_input_output) => { "출력" };
+    (err_input_mouse) => { "마우스 {action} {verb}" };
+    (err_input_keyboard_release) => { "이 매핑이 누르고 있는 키보드 키 해제 실패: {error}" };
+    (err_input_mouse_release) => { "이 매핑이 누르고 있는 마우스 버튼 해제 실패: {error}" };
+
+    // 诊断：界面资源与原生窗口。
+    (err_ui_save_layout) => { "창 레이아웃 저장 실패: {error}" };
+    (err_ui_svg_buffer) => { "SVG 측정 버퍼를 만들 수 없습니다" };
+    (err_ui_svg_empty) => { "SVG에 표시할 내용이 없습니다" };
+    (err_ui_svg_outline) => { "SVG에서 버튼 윤곽을 찾을 수 없습니다: {id}" };
+    (err_ui_outline_path) => { "버튼 윤곽에 경로가 없습니다" };
+    (err_ui_hit_region) => { "버튼 적중 영역을 만들 수 없습니다" };
+    (err_ui_outline_transform) => { "버튼 윤곽 변환이 잘못되었습니다" };
+    (err_ui_outline_vector) => { "버튼 윤곽은 SVG 벡터 경로여야 합니다" };
+    (err_ui_native_window) => { "네이티브 제목 표시줄 버튼에는 Windows 창이 필요합니다" };
+    (err_ui_dwm) => { "DWM 호출 실패: {status:#x}" };
+    (err_ui_layout_duplicate) => { "내장 레이아웃의 컨트롤 ID가 중복되었습니다" };
+    (err_ui_layout_unsupported) => { "내장 레이아웃에 이 모델이 지원하지 않는 컨트롤이 선언되었습니다" };
+    (err_ui_layout_outline) => { "클릭 가능한 실제 컨트롤에 SVG 윤곽이 없습니다" };
+    (err_ui_layout_anchor) => { "내장 레이아웃 컨트롤에 연결점 또는 적중 영역이 없습니다" };
+    (err_ui_layout_incomplete) => { "내장 레이아웃이 모델의 모든 버튼, 스틱 및 터치패드 영역을 포함하지 않습니다" };
 }
 
 pub(crate) use message;

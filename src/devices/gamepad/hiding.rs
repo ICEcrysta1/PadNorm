@@ -79,7 +79,7 @@ impl Handle {
         if already_exists {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                "已有手柄进程正在接管或恢复 HidHide 配置",
+                i18n!(err_hidhide_busy),
             ));
         }
         Ok(handle)
@@ -163,7 +163,7 @@ impl Driver {
         let mut buffer = vec![0; needed];
         let returned = self.ioctl(code, &[], &mut buffer)?;
         if returned > buffer.len() || returned % 2 != 0 {
-            return Err(io::Error::other("HidHide 返回的名单长度无效"));
+            return Err(io::Error::other(i18n!(err_hidhide_list_length)));
         }
         let words: Vec<u16> = buffer[..returned]
             .as_chunks::<2>()
@@ -199,7 +199,7 @@ impl Driver {
     fn boolean(&self, code: u32) -> io::Result<bool> {
         let mut value = [0];
         if self.ioctl(code, &[], &mut value)? != 1 {
-            return Err(io::Error::other("HidHide 返回的状态长度无效"));
+            return Err(io::Error::other(i18n!(err_hidhide_state_length)));
         }
         Ok(value[0] != 0)
     }
@@ -216,6 +216,7 @@ impl Driver {
 
 #[derive(Deserialize, Serialize)]
 struct GuardianPlan {
+    language: crate::settings::Language,
     parent_pid: u32,
     stop_event: String,
     armed_event: String,
@@ -249,7 +250,7 @@ impl HidingLease {
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
             WAIT_OBJECT_0 => Ok(()),
             WAIT_FAILED => Err(io::Error::last_os_error()),
-            _ => Err(io::Error::other("HidHide 监护进程未确认子设备隔离完成")),
+            _ => Err(io::Error::other(i18n!(err_hidhide_isolation_ack))),
         }
     }
 
@@ -263,8 +264,9 @@ impl HidingLease {
                     return if status.success() {
                         Ok(())
                     } else {
-                        Err(io::Error::other(format!(
-                            "HidHide 监护进程恢复失败：{status}"
+                        Err(io::Error::other(i18n!(
+                            err_hidhide_guardian_restore,
+                            status = status
                         )))
                     };
                 }
@@ -274,7 +276,7 @@ impl HidingLease {
                 None => {
                     return Err(io::Error::new(
                         io::ErrorKind::TimedOut,
-                        "HidHide 监护进程仍在恢复设备，请检查驱动状态",
+                        i18n!(err_hidhide_restoring),
                     ));
                 }
             }
@@ -286,7 +288,7 @@ impl Drop for HidingLease {
     fn drop(&mut self) {
         // Child 缓存已退出进程的结果，显式 release 成功后这里不再等待。
         if let Err(error) = self.release() {
-            eprintln!("恢复实体手柄失败：{error}");
+            eprintln!("{}", i18n!(err_device_restore_failed, error = error));
         }
     }
 }
@@ -301,17 +303,14 @@ pub(crate) fn activate<T>(
     let executable = nt_image_path()?;
     let before = Driver::open()?.snapshot()?;
     if before.inverse {
-        return Err(io::Error::other(
-            "HidHide 已启用反向白名单，请先关闭反向模式",
-        ));
+        return Err(io::Error::other(i18n!(err_hidhide_inverse)));
     }
     if !before.active && !before.blacklist.is_empty() {
-        return Err(io::Error::other(
-            "HidHide 存在尚未启用的其他隐藏项，不能在接管手柄时一并启用",
-        ));
+        return Err(io::Error::other(i18n!(err_hidhide_disabled_entries)));
     }
     let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
     let plan = GuardianPlan {
+        language: crate::i18n::language(),
         parent_pid: std::process::id(),
         stop_event: format!("{prefix}.stop"),
         armed_event: format!("{prefix}.armed"),
@@ -362,8 +361,9 @@ pub(crate) fn activate<T>(
         Ok(Ok(line)) if line.trim() == "READY" => {}
         result => {
             let _ = lease.guardian.kill();
-            return Err(io::Error::other(format!(
-                "HidHide 监护进程未就绪：{result:?}"
+            return Err(io::Error::other(i18n!(
+                err_hidhide_guardian_ready,
+                result = result
             )));
         }
     }
@@ -371,7 +371,7 @@ pub(crate) fn activate<T>(
         // HidHide 控制设备是独占句柄；同一次读改写期间保留它，随后立即关闭。
         let driver = Driver::open()?;
         if driver.snapshot()? != plan.before {
-            return Err(io::Error::other("HidHide 配置在启动期间发生变化，请重试"));
+            return Err(io::Error::other(i18n!(err_hidhide_startup_changed)));
         }
         lease.armed.signal()?;
         // 名单由所有应用共享；保留既有条目，只临时补入当前进程的实际路径。
@@ -391,8 +391,10 @@ pub(crate) fn activate<T>(
         Ok(prepared) => Ok((lease, prepared)),
         Err(error) => {
             if let Err(release_error) = lease.release() {
-                return Err(io::Error::other(format!(
-                    "{error}；恢复实体手柄失败：{release_error}"
+                return Err(io::Error::other(i18n!(
+                    err_device_restore_after_error,
+                    error = error,
+                    release_error = release_error
                 )));
             }
             Err(error)
@@ -404,20 +406,29 @@ pub(crate) fn activate<T>(
 pub fn run_guardian_if_requested() -> io::Result<bool> {
     let mut arguments = std::env::args_os().skip(1);
     let argument = arguments.next();
+    if matches!(argument.as_deref(), Some(value) if value == OsStr::new(SUSPEND_ARGUMENT) || value == OsStr::new(CYCLE_ARGUMENT))
+    {
+        let language = arguments
+            .next()
+            .ok_or_else(|| io::Error::other(i18n!(err_device_suspend_arguments)))?;
+        let language =
+            serde_saphyr::from_str(&language.to_string_lossy()).map_err(io::Error::other)?;
+        crate::i18n::set_language(language);
+    }
     if argument.as_deref() == Some(OsStr::new(SUSPEND_ARGUMENT)) {
         let parameters = arguments
             .map(|value| {
                 value
                     .into_string()
-                    .map_err(|_| io::Error::other("设备暂停参数编码无效"))
+                    .map_err(|_| io::Error::other(i18n!(err_device_suspend_encoding)))
             })
             .collect::<io::Result<Vec<_>>>()?;
         let [instance_id, parent_pid, ready, resume] = parameters.as_slice() else {
-            return Err(io::Error::other("设备暂停任务参数无效"));
+            return Err(io::Error::other(i18n!(err_device_suspend_arguments)));
         };
         let parent_pid = parent_pid.parse().map_err(io::Error::other)?;
         if let Err(error) = suspend_until_requested(instance_id, parent_pid, ready, resume) {
-            eprintln!("暂停或恢复实体手柄失败：{error}");
+            eprintln!("{}", i18n!(err_device_suspend_restore, error = error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -426,9 +437,9 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         let instance_id = arguments
             .next()
             .and_then(|value| value.into_string().ok())
-            .ok_or_else(|| io::Error::other("USB 重连任务缺少设备实例ID"))?;
+            .ok_or_else(|| io::Error::other(i18n!(err_device_cycle_instance)))?;
         if let Err(error) = cycle_usb_port(&instance_id) {
-            eprintln!("重连手柄 USB 端口失败：{error}");
+            eprintln!("{}", i18n!(err_device_cycle_failed, error = error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -438,6 +449,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
     }
     let mut plan: GuardianPlan =
         serde_saphyr::from_reader(io::stdin().lock()).map_err(io::Error::other)?;
+    crate::i18n::set_language(plan.language);
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, plan.parent_pid) })?;
     let stop_name = wide(&plan.stop_event);
     let armed_name = wide(&plan.armed_event);
@@ -492,7 +504,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
     if unsafe { WaitForSingleObject(armed.0, 0) } == WAIT_OBJECT_0 {
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
         while let Err(error) = restore(&plan) {
-            eprintln!("HidHide 配置尚未恢复，稍后重试：{error}");
+            eprintln!("{}", i18n!(err_hidhide_restore_retry, error = error));
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -649,7 +661,7 @@ fn device_property<const N: usize>(
         )
     })?;
     if size as usize != N || property_type != expected_type {
-        return Err(io::Error::other("设备属性的类型或长度无效"));
+        return Err(io::Error::other(i18n!(err_device_property)));
     }
     Ok(value)
 }
@@ -674,7 +686,7 @@ fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other("所选设备不是 HID 或 XUSB 手柄实例"));
+        return Err(io::Error::other(i18n!(err_device_instance_kind)));
     }
     loop {
         let mut parent = 0;
@@ -690,7 +702,7 @@ fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
                 DEVPROP_TYPE_UINT32,
             )?);
             if port == 0 {
-                return Err(io::Error::other("手柄 USB 端口号无效"));
+                return Err(io::Error::other(i18n!(err_device_usb_port)));
             }
             return Ok(UsbDevice {
                 node,
@@ -771,8 +783,9 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
     }
     let status = parameters.StatusReturned;
     if status != 0 {
-        return Err(io::Error::other(format!(
-            "USB 端口重连失败：0x{status:08x}"
+        return Err(io::Error::other(i18n!(
+            err_device_cycle_status,
+            status = status
         )));
     }
     // 端口请求完成后 PnP 仍可能正在拆除旧栈；必须等新一轮到达并启动后才能打开输入。
@@ -801,7 +814,7 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
         if Instant::now() >= deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "等待手柄 USB 重新枚举超时",
+                i18n!(err_device_reenumeration_timeout),
             ));
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -834,7 +847,7 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "手柄设备实例ID格式无效",
+            i18n!(err_device_invalid_instance),
         ));
     }
     let executable: Vec<u16> = std::env::current_exe()?
@@ -844,7 +857,8 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
         .collect();
     let verb: Vec<u16> = "runas\0".encode_utf16().collect();
     // 附加参数由调用方生成，只包含当前进程ID及本进程创建的事件名。
-    let parameters: Vec<u16> = format!("{argument} \"{instance_id}\" {extra}\0")
+    let language = serde_json::to_string(&crate::i18n::language()).map_err(io::Error::other)?;
+    let parameters: Vec<u16> = format!("{argument} {language} \"{instance_id}\" {extra}\0")
         .encode_utf16()
         .collect();
     let mut launch = SHELLEXECUTEINFOW {
@@ -870,7 +884,7 @@ fn wait_device_task(process: &Handle) -> io::Result<()> {
         WAIT_TIMEOUT => {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "手柄设备任务超时，后台进程仍负责恢复设备",
+                i18n!(err_device_task_timeout),
             ));
         }
         _ => return Err(io::Error::last_os_error()),
@@ -880,8 +894,9 @@ fn wait_device_task(process: &Handle) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     if exit_code != 0 {
-        return Err(io::Error::other(format!(
-            "手柄设备任务失败，退出码：{exit_code}"
+        return Err(io::Error::other(i18n!(
+            err_device_task_failed,
+            exit_code = exit_code
         )));
     }
     Ok(())
@@ -907,7 +922,7 @@ impl SuspendedDevice {
 impl Drop for SuspendedDevice {
     fn drop(&mut self) {
         if let Err(error) = self.resume() {
-            eprintln!("恢复暂停的实体手柄失败：{error}");
+            eprintln!("{}", i18n!(err_device_suspended_restore, error = error));
         }
     }
 }
@@ -929,10 +944,13 @@ pub(crate) fn suspend_device(instance_id: &str) -> io::Result<SuspendedDevice> {
         WAIT_OBJECT_0 => Ok(suspended),
         result if result == WAIT_OBJECT_0 + 1 => {
             wait_device_task(&suspended.process)?;
-            Err(io::Error::other("设备暂停任务未报告就绪"))
+            Err(io::Error::other(i18n!(err_device_suspend_ready)))
         }
         WAIT_FAILED => Err(io::Error::last_os_error()),
-        _ => Err(io::Error::new(io::ErrorKind::TimedOut, "暂停实体手柄超时")),
+        _ => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            i18n!(err_device_suspend_timeout),
+        )),
     }
 }
 
@@ -971,7 +989,7 @@ fn suspend_until_requested(
         match restored {
             Ok(()) => break,
             Err(error) => {
-                eprintln!("实体手柄尚未恢复，稍后重试：{error}");
+                eprintln!("{}", i18n!(err_device_restore_retry, error = error));
                 std::thread::sleep(Duration::from_millis(100));
             }
         }

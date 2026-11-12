@@ -1,14 +1,46 @@
 //! 繁體中文文案；键保持稳定，格式参数由编译器检查。
 
 macro_rules! message {
+    // 界面通用操作与状态。
+    (reload) => { "復原並重新載入" };
+    (save_apply) => { "儲存並套用" };
+    (processing) => { "處理中…" };
+    (defaults) => { "恢復預設" };
+    (please_wait) => { "請稍候。" };
+    (working) => { "正在處理…" };
+    (saving) => { "正在儲存…" };
+    (unreadable) => { "無法讀取" };
+    (local) => { "本機" };
+    (online) => { "線上" };
+    (official) => { "官方" };
+    (third_party) => { "第三方" };
+    (unspecified) => { "未提供" };
+    (source) => { "來源" };
+    (author) => { "作者" };
+    (just_now) => { "剛剛" };
+    (minutes_ago) => { "{} 分鐘前" };
+    (hours_ago) => { "{} 小時前" };
+    (days_ago) => { "{} 天前" };
+    (add) => { "新增" };
+    (reading) => { "正在讀取…" };
+    (unread) => { "尚未讀取" };
+    (workspace) => { "工作空間" };
+
+    // 导航与页面标题。
     (nav_mapping) => { "按鈕映射" };
-    (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (nav_plugins) => { "外掛管理" };
+    (global_settings) => { "全域設定" };
+    (settings) => { "設定" };
+    (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };
+    (plugins_breadcrumb) => { "工作空間   /   外掛" };
+    (settings_breadcrumb) => { "工作空間   /   設定" };
+    (settings_hint) => { "調整應用程式外觀、互動回饋與資料儲存方式" };
+    (global_configuration) => { "全域設定" };
+
+    // 手柄连接与运行指标。
+    (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (no_gamepad) => { "未偵測到控制器" };
     (discover_failed) => { "偵測控制器失敗：{error}" };
-    (global_settings) => { "全域設定" };
-    (profile_load_failed) => { "{name} 設定檔載入失敗：{error}" };
-    (settings) => { "設定" };
     (usb_connected) => { "USB · 已連接" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "過去一秒完成映射輸出的輪詢更新頻率，不代表實體 USB 報告頻率。" };
@@ -19,25 +51,26 @@ macro_rules! message {
     (stopping_gamepad) => { "正在釋放控制器…" };
     (editing_only) => { "支援設定檔編輯，實體映射尚未接入" };
     (debug_preview) => { "偵錯預覽 · 未連接" };
-    (curve_output) => { "輸出" };
-    (curve_input) => { "輸入 100%" };
-    (mapping_target) => { "映射目標" };
+    (connect_gamepad) => { "未偵測到支援的控制器，請連接裝置。" };
+
+    // 映射配置档案与保存。
+    (profile_load_failed) => { "{name} 設定檔載入失敗：{error}" };
     (external_profile_change) => { "設定檔已被外部修改，目前草稿已保留。請復原修改並重新載入後再編輯。" };
     (my_profiles) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
-    (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };
     (mapping_hint) => { "選擇控制器按鍵或外圍映射項，在右側編輯；儲存並套用後生效。" };
-    (reload) => { "復原並重新載入" };
-    (save_apply) => { "儲存並套用" };
-    (processing) => { "處理中…" };
     (mapping_dirty) => { "• 有修改待套用" };
     (mapping_saved) => { "已儲存 · 熱載入自動生效" };
     (mapping_loaded) => { "已載入目前設定檔" };
-    (defaults) => { "恢復預設" };
+    (default_profile) => { "預設設定檔" };
+    (processing_profile) => { "正在處理設定檔…" };
+    (loading_mapping) => { "正在載入映射設定檔…" };
+
+    // 映射类型、编辑与触发行为。
+    (mapping_target) => { "映射目標" };
     (edit_layer) => { "編輯層" };
     (mapping_legend) => { "藍色 · 目前選中     黃色圓點 · 有修改待套用" };
-    (default_profile) => { "預設設定檔" };
     (no_plugin) => { "不使用外掛" };
     (stick) => { "搖桿" };
     (reset_stick) => { "重設搖桿設定" };
@@ -58,8 +91,6 @@ macro_rules! message {
     (apply_hint) => { "尚未生效，請在頂部儲存並套用。" };
     (settings_saved) => { "目前設定已儲存" };
     (edit_apply_hint) => { "更改後，請在頂部儲存並套用。" };
-    (processing_profile) => { "正在處理設定檔…" };
-    (please_wait) => { "請稍候。" };
     (touch) => { "輕觸" };
     (press) => { "按壓" };
     (unmapped) => { "不映射" };
@@ -80,6 +111,10 @@ macro_rules! message {
     (left_stick) => { "左搖桿" };
     (right_stick) => { "右搖桿" };
     (additional_plugins) => { "附加外掛" };
+
+    // 摇杆、扳机与响应曲线。
+    (curve_output) => { "輸出" };
+    (curve_input) => { "輸入 100%" };
     (output_mode) => { "輸出模式" };
     (response_curve) => { "反應曲線" };
     (inner_deadzone_legend) => { "內死區 {}" };
@@ -100,6 +135,21 @@ macro_rules! message {
     (custom_actuation_hint) => { "關閉後可設定觸發行程" };
     (quick_trigger) => { "快速觸發" };
     (quick_trigger_hint) => { "回鬆即釋放，再壓下即觸發" };
+    (curve_linear) => { "線性 / Linear" };
+    (curve_ease_in) => { "慢起步 / 平方" };
+    (curve_ease_out) => { "快起步 / 平方根" };
+    (analog_trigger) => { "模擬扳機" };
+    (digital_trigger) => { "數位扳機" };
+    (turbo_period) => { "連發週期" };
+    (turbo_jitter) => { "隨機偏移（±）" };
+    (inner_deadzone) => { "內死區" };
+    (outer_deadzone) => { "外死區" };
+    (sensitivity) => { "靈敏度" };
+    (start_deadzone) => { "起始死區" };
+    (end_range) => { "結束範圍" };
+    (actuation) => { "觸發行程" };
+
+    // 手柄按钮与输入身份。
     (touchpad_label) => { "觸控板 / Touchpad" };
     (left_stick_label) => { "左搖桿 / Left Stick" };
     (right_stick_label) => { "右搖桿 / Right Stick" };
@@ -148,23 +198,15 @@ macro_rules! message {
     (back) => { "返回 / Back" };
     (start) => { "開始 / Start" };
     (xbox_guide) => { "Xbox 鍵" };
-    (curve_linear) => { "線性 / Linear" };
-    (curve_ease_in) => { "慢起步 / 平方" };
-    (curve_ease_out) => { "快起步 / 平方根" };
-    (analog_trigger) => { "模擬扳機" };
-    (digital_trigger) => { "數位扳機" };
-    (loading_mapping) => { "正在載入映射設定檔…" };
-    (connect_gamepad) => { "未偵測到支援的控制器，請連接裝置。" };
+
+    // 插件管理、配置与详情。
     (filter_all) => { "全部" };
     (filter_enabled) => { "已啟用" };
     (filter_disabled) => { "未啟用" };
     (filter_updates) => { "可更新" };
-    (plugins_breadcrumb) => { "工作空間   /   外掛" };
     (plugins_hint) => { "安裝並管理輸入增強外掛" };
-    (check_updates) => { "檢查更新" };
     (install_file) => { "從檔案安裝" };
     (local_plugins) => { "本機外掛庫" };
-    (working) => { "正在處理…" };
     (enabled_count) => { "•  {count} 個已啟用" };
     (plugin_count_recent) => { "共 {} 個外掛 · 按最近使用排序" };
     (no_local_plugins) => { "暫無本機外掛，點選「從檔案安裝」選擇外掛的 manifest.yaml。" };
@@ -174,19 +216,10 @@ macro_rules! message {
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
     (connect_to_configure) => { "連接並選擇控制器後可設定按鈕" };
-    (saving) => { "正在儲存…" };
     (unsupported_configured_button) => { "目前控制器不支援已設定的按鈕" };
     (plugin_details) => { "外掛詳情" };
     (select_plugin) => { "選擇一個外掛查看詳情。" };
-    (unreadable) => { "無法讀取" };
-    (local) => { "本機" };
-    (online) => { "線上" };
-    (official) => { "官方" };
-    (third_party) => { "第三方" };
-    (unspecified) => { "未提供" };
     (integration) => { "整合方式" };
-    (source) => { "來源" };
-    (author) => { "作者" };
     (capabilities) => { "能力聲明" };
     (buttons) => { "按鈕" };
     (no_extra_controls) => { "未註冊額外控制項" };
@@ -202,10 +235,9 @@ macro_rules! message {
     (uninstall_plugin) => { "解除安裝外掛" };
     (uninstall_hint) => { "解除安裝後，引用該外掛的按鈕映射需要重新指定目標。" };
     (update_version) => { "更新至 v{}" };
-    (just_now) => { "剛剛" };
-    (minutes_ago) => { "{} 分鐘前" };
-    (hours_ago) => { "{} 小時前" };
-    (days_ago) => { "{} 天前" };
+
+    // 在线插件与仓库状态。
+    (check_updates) => { "檢查更新" };
     (search_plugins) => { "搜尋外掛id或名稱" };
     (online_plugins) => { "線上外掛庫" };
     (checking) => { "正在檢查…" };
@@ -216,29 +248,27 @@ macro_rules! message {
     (no_online_plugins) => { "暫無線上外掛，可點選「檢查更新」重試。" };
     (no_matching_plugins) => { "沒有符合條件的線上外掛。" };
     (install_plugin) => { "安裝外掛" };
-    (settings_breadcrumb) => { "工作空間   /   設定" };
-    (settings_hint) => { "調整應用程式外觀、互動回饋與資料儲存方式" };
+    (previous_plugin_count) => { "{} 個外掛 · 上次結果" };
+    (fetch_failed) => { "取得失敗" };
+    (plugin_count) => { "{} 個外掛" };
+    (index_updated) => { "索引更新於 {}" };
+    (official_repository) => { "官方外掛儲存庫" };
+    (third_party_repository) => { "第三方儲存庫" };
+
+    // 全局设置与仓库编辑。
     (status_saving) => { "•  正在儲存…" };
     (status_reloading) => { "•  正在重新載入…" };
     (status_dirty) => { "•  有待套用更改" };
     (status_failed) => { "•  操作未完成" };
     (status_loading_sources) => { "•  正在讀取儲存庫…" };
     (status_synced) => { "•  已同步 · 無待套用更改" };
-    (global_configuration) => { "全域設定" };
     (online_repositories) => { "線上儲存庫" };
     (add_repository) => { "新增第三方儲存庫" };
     (repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
-    (add) => { "新增" };
     (repository_warning) => { "第三方儲存庫中的外掛未經官方審核，安裝前請確認來源可信；儲存庫內容會隨檢查更新一並拉取。" };
     (pending_apply) => { "待儲存並套用" };
-    (previous_plugin_count) => { "{} 個外掛 · 上次結果" };
-    (fetch_failed) => { "取得失敗" };
-    (plugin_count) => { "{} 個外掛" };
-    (index_updated) => { "索引更新於 {}" };
-    (reading) => { "正在讀取…" };
-    (unread) => { "尚未讀取" };
-    (official_repository) => { "官方外掛儲存庫" };
-    (third_party_repository) => { "第三方儲存庫" };
+
+    // 键盘键名与媒体按键。
     (key_control_left) => { "左 Ctrl" };
     (key_control_right) => { "右 Ctrl" };
     (key_shift_left) => { "左 Shift" };
@@ -272,6 +302,8 @@ macro_rules! message {
     (key_media_stop) => { "停止播放" };
     (key_media_track_next) => { "下一曲" };
     (key_media_track_previous) => { "上一曲" };
+
+    // 鼠标按钮与滚轮动作。
     (mouse_left) => { "滑鼠左鍵" };
     (mouse_right) => { "滑鼠右鍵" };
     (mouse_middle) => { "滑鼠中鍵" };
@@ -281,17 +313,228 @@ macro_rules! message {
     (mouse_wheel_down) => { "滾輪向下" };
     (mouse_wheel_left) => { "滾輪向左" };
     (mouse_wheel_right) => { "滾輪向右" };
-    (turbo_period) => { "連發週期" };
-    (turbo_jitter) => { "隨機偏移（±）" };
-    (inner_deadzone) => { "內死區" };
-    (outer_deadzone) => { "外死區" };
-    (sensitivity) => { "靈敏度" };
-    (start_deadzone) => { "起始死區" };
-    (end_range) => { "結束範圍" };
-    (actuation) => { "觸發行程" };
-    (workspace) => { "工作空間" };
+
+    // 应用错误对话框。
     (app_error) => { "PadNorm 啟動或退出時發生錯誤：\n\n{error}\0" };
     (app_error_title) => { "PadNorm 錯誤\0" };
+
+    // 诊断：启动与全局配置。
+    (err_device_thread_panicked) => { "裝置執行緒異常退出" };
+    (err_windows_usb_required) => { "目前裝置後端僅支援 Windows USB" };
+    (err_program_directory) => { "無法確定程式所在目錄" };
+    (err_settings_finite_width) => { "window.{name} 必須是有限數值" };
+    (err_settings_positive_height) => { "window.height 必須是有限的正數" };
+    (err_settings_empty_devices) => { "devices 必須至少登記一個裝置" };
+    (err_settings_duplicate_device) => { "裝置目錄重複：{device}" };
+    (err_settings_device) => { "裝置 {device}：{error}" };
+    (err_settings_yaml_profile) => { "裝置 {device} 的設定檔必須是 .yaml 檔案：{name}" };
+    (err_settings_duplicate_profile) => { "裝置 {device} 的設定檔重複：{name}" };
+    (err_settings_active_profile) => { "裝置 {device} 的使用中設定檔 {} 必須屬於非空的 profiles 清單" };
+    (err_settings_missing_device) => { "settings.yaml 未登記裝置設定檔：{device}" };
+    (err_settings_invalid_name) => { "無效的裝置目錄或設定檔名稱：{name}" };
+    (err_settings_exe_directory) => { "無法定位 EXE 目錄" };
+    (err_settings_missing_filename) => { "設定路徑缺少檔案名稱" };
+    (err_settings_external_change) => { "設定已被外部修改，請重新載入後再儲存" };
+
+    // 诊断：映射与配置校验。
+    (err_mapping_sensitivity) => { "sensitivity 必須為有限的正數" };
+    (err_mapping_actuation) => { "actuation 必須是 0..=100 的有限百分比或 null" };
+    (err_mapping_deadzone) => { "死區必須是有限百分比，並滿足 0 <= inner_deadzone < outer_deadzone <= 100" };
+    (err_mapping_profile_name) => { "請輸入設定檔名稱" };
+    (err_mapping_delete_registered) => { "只能刪除已登記的設定檔" };
+    (err_mapping_delete_default) => { "不能刪除預設設定檔或最後一個設定檔" };
+    (err_mapping_delete_rollback) => { "刪除設定檔失敗：{error}；恢復設定檔清單失敗：{rollback}" };
+    (err_mapping_switch_registered) => { "只能切換到 settings.yaml 中已登記的設定檔" };
+    (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
+    (err_mapping_target_syntax) => { "{dualsense: 按鍵名}、{xbox: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
+    (err_mapping_empty_target) => { "映射目標不能為空" };
+    (err_mapping_single_target) => { "映射目標只能包含一個dualsense、xbox、keyboard、mouse、system或plugin欄位" };
+    (err_mapping_unsupported_target) => { "{} 不支援{role}：{button:?}" };
+    (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
+    (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必須保證完整週期在 2ms..=u32::MAX ms 內" };
+    (err_mapping_shift_turbo) => { "Shift 層切換不支援連發" };
+    (err_mapping_protocol) => { "映射設定檔不屬於目前控制器通訊協定" };
+    (err_mapping_self_shift) => { "第{index}層不能映射到自身的{system}" };
+    (err_mapping_dualsense_protocol) => { "DualSense 報告與所選控制器通訊協定不匹配" };
+    (err_mapping_missing_button) => { "缺少按鍵設定：{button:?}" };
+    (err_mapping_target_button) => { "目標按鍵" };
+    (err_mapping_source_button) => { "{} 不支援源按鍵：{button:?}" };
+    (err_mapping_touchpad_target) => { "觸控板目標按鍵" };
+    (err_mapping_xbox_protocol) => { "Xbox 報告與所選控制器通訊協定不匹配" };
+    (err_mapping_xbox_model) => { "Xbox設定不屬於目前型號" };
+    (err_mapping_missing_xbox_button) => { "缺少Xbox按鍵設定：{button:?}" };
+    (err_mapping_xbox_source) => { "{} 不支援Xbox源按鍵：{button:?}" };
+
+    // 诊断：插件声明、安装与运行。
+    (err_plugin_unloaded) => { "未載入：{} / {}" };
+    (err_plugin_directory) => { "無法讀取外掛目錄 {}：{error}" };
+    (err_plugin_guid_occupied) => { "相同 GUID 已由原外掛佔用，拒絕載入新的重複外掛：{}" };
+    (err_plugin_guid_sources) => { "offline 與 online 存在相同 GUID，兩邊均拒絕載入：{}" };
+    (err_plugin_relative_file) => { "外掛檔案必須使用目錄內的相對路徑：{file}" };
+    (err_plugin_duplicate_guid) => { "外掛 GUID 重複：{}" };
+    (err_plugin_duplicate_control) => { "外掛 {} 的控制項 ID 重複：{}" };
+    (err_plugin_icon) => { "{} 圖示 {} 無法讀取，將使用通用圖示：{error}" };
+    (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
+    (err_plugin_config_outside) => { "外掛設定檔不能位於外掛目錄之外" };
+    (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };
+    (err_plugin_slider) => { "外掛滑桿範圍、刻度或目前值無效：{}" };
+    (err_plugin_physical_control) => { "外掛設定只允許實體控制器按鈕或扳機：{}" };
+    (err_plugin_invalid_guid) => { "外掛 GUID 格式無效：{guid:?}" };
+    (err_plugin_invalid_id) => { "外掛及控制項 ID 不能為空或包含首尾空白：{id:?}" };
+    (err_plugin_empty_name) => { "外掛及控制項名稱不能為空" };
+    (err_plugin_reaper_panicked) => { "外掛回收執行緒異常退出" };
+    (err_plugin_invalid_manifest) => { "外掛聲明未通過，無法啟用" };
+    (err_plugin_toggle_interrupted) => { "套用外掛開關時通訊中斷" };
+    (err_plugin_missing_manifest) => { "外掛已經解除安裝或聲明無效" };
+    (err_plugin_no_config) => { "外掛未宣告設定檔" };
+    (err_plugin_config_changed) => { "外掛設定已被外部修改，請重啟程式重新讀取後編輯" };
+    (err_plugin_save_usage) => { "儲存外掛使用時間失敗：{error}" };
+    (err_plugin_manifest_filter) => { "外掛能力聲明 (manifest.yaml)\0manifest.yaml\0\0" };
+    (err_plugin_manifest_title) => { "選擇外掛的 manifest.yaml\0" };
+    (err_plugin_open_file) => { "開啟外掛檔案失敗：{error}" };
+    (err_plugin_offline_guid) => { "相同 GUID 已通過本機安裝，請先在本機外掛庫解除安裝，線上庫不會覆蓋本機外掛" };
+    (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };
+    (err_plugin_backup_exists) => { "舊外掛備份仍存在，請先檢查上次更新結果" };
+    (err_plugin_stop_interrupted) => { "停止外掛時通訊中斷" };
+    (err_plugin_select_manifest) => { "請選擇外掛目錄中的 manifest.yaml" };
+    (err_plugin_file_directory) => { "外掛檔案缺少所屬目錄" };
+    (err_plugin_missing_main) => { "外掛必須在 files 中聲明 main.lua" };
+    (err_plugin_already_installed) => { "已安裝相同 GUID 的外掛，請先解除安裝" };
+    (err_plugin_contains_library) => { "不能安裝包含程式外掛庫的目錄" };
+    (err_plugin_regular_file) => { "外掛聲明項必須是普通檔案：{file}" };
+    (err_plugin_file_outside) => { "外掛聲明檔案不能位於外掛目錄之外：{file}" };
+    (err_plugin_install_registration) => { "安裝後的能力聲明未通過註冊，請檢查現有外掛" };
+    (err_plugin_not_listed) => { "外掛已不在本機清單中" };
+    (err_plugin_uninstall_directory) => { "只能解除安裝外掛庫內的直屬外掛目錄" };
+    (err_plugin_pipe_timeout) => { "外掛管道連接超時" };
+    (err_plugin_communication_closed) => { "外掛通訊關閉" };
+    (err_plugin_output_overload) => { "外掛結果過載" };
+    (err_plugin_input_overload) => { "外掛輸入過載或通訊中斷" };
+    (err_plugin_worker_exited) => { "外掛工作處理程序退出" };
+    (err_plugin_execution_timeout) => { "外掛執行超時" };
+    (err_plugin_initialization_timeout) => { "外掛初始化超時" };
+    (err_plugin_worker_directory) => { "外掛工作處理程序缺少目錄" };
+    (err_plugin_worker_pipe) => { "外掛工作處理程序缺少管道" };
+    (err_plugin_missing_start) => { "缺少外掛啟動消息" };
+    (err_plugin_duplicate_start) => { "重複啟動外掛" };
+    (err_plugin_execution_failed) => { "外掛執行失敗：{error}" };
+
+    // 诊断：在线仓库与下载。
+    (err_repository_exists) => { "儲存庫地址已存在" };
+    (err_repository_remove) => { "只能移除已添加的第三方儲存庫" };
+    (err_repository_toggle) => { "只能切換已添加的第三方儲存庫" };
+    (err_repository_duplicate) => { "儲存庫地址重複：{}" };
+    (err_repository_duplicate_guid) => { "儲存庫中的外掛 GUID 重複：{}" };
+    (err_repository_manifest_mismatch) => { "下載的外掛 GUID 或版本與儲存庫清單不一致，請重新檢查更新" };
+    (err_repository_missing_main) => { "線上外掛必須在 files 中聲明 main.lua" };
+    (err_repository_invalid_url) => { "儲存庫地址無效：{error}" };
+    (err_repository_http) => { "儲存庫地址必須使用 HTTP(S)" };
+    (err_repository_github_name) => { "GitHub 儲存庫名稱不能為空" };
+    (err_repository_github_root) => { "請填寫 GitHub 儲存庫根鏈接或索引檔案鏈接" };
+
+    // 诊断：设备、协议与驱动。
+    (err_unknown_device) => { "未知控制器型號：{id}" };
+    (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
+    (err_device_output_protocol) => { "輸出報告與控制器通訊協定不匹配" };
+    (err_device_release_keyboard) => { "釋放映射鍵盤" };
+    (err_device_release_mouse) => { "釋放映射滑鼠" };
+    (err_device_restore) => { "恢復實體控制器" };
+    (err_device_cleanup) => { "{previous}；{context}失敗：{error}" };
+    (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
+    (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
+    (err_device_no_profile) => { "目前型號尚無有效映射設定" };
+    (err_device_restore_after_error) => { "{error}；恢復實體控制器失敗：{release_error}" };
+    (err_device_thread_stopped) => { "裝置執行緒已退出" };
+    (err_hidhide_busy) => { "已有控制器處理程序正在接管或恢復 HidHide 設定" };
+    (err_hidhide_list_length) => { "HidHide 返回的名單長度無效" };
+    (err_hidhide_state_length) => { "HidHide 返回的狀態長度無效" };
+    (err_hidhide_isolation_ack) => { "HidHide 監護處理程序未確認子裝置隔離完成" };
+    (err_hidhide_guardian_restore) => { "HidHide 監護處理程序恢復失敗：{status}" };
+    (err_hidhide_restoring) => { "HidHide 監護處理程序仍在恢復裝置，請檢查驅動程式狀態" };
+    (err_device_restore_failed) => { "恢復實體控制器失敗：{error}" };
+    (err_hidhide_inverse) => { "HidHide 已啟用反向白名單，請先關閉反向模式" };
+    (err_hidhide_disabled_entries) => { "HidHide 存在尚未啟用的其他隱藏項，不能在接管控制器時一併啟用" };
+    (err_hidhide_guardian_ready) => { "HidHide 監護處理程序未就緒：{result:?}" };
+    (err_hidhide_startup_changed) => { "HidHide 設定在啟動期間發生變化，請重試" };
+    (err_device_suspend_encoding) => { "裝置暫停參數編碼無效" };
+    (err_device_suspend_arguments) => { "裝置暫停任務參數無效" };
+    (err_device_suspend_restore) => { "暫停或恢復實體控制器失敗：{error}" };
+    (err_device_cycle_instance) => { "USB 重新連線任務缺少裝置實例ID" };
+    (err_device_cycle_failed) => { "重新連線控制器 USB 端口失敗：{error}" };
+    (err_hidhide_restore_retry) => { "HidHide 設定尚未恢復，稍後重試：{error}" };
+    (err_device_property) => { "裝置屬性的類型或長度無效" };
+    (err_device_instance_kind) => { "所選裝置不是 HID 或 XUSB 控制器實例" };
+    (err_device_usb_port) => { "控制器 USB 端口號無效" };
+    (err_device_cycle_status) => { "USB 端口重新連線失敗：0x{status:08x}" };
+    (err_device_reenumeration_timeout) => { "等待控制器 USB 重新枚舉超時" };
+    (err_device_invalid_instance) => { "控制器裝置實例ID格式無效" };
+    (err_device_task_timeout) => { "控制器裝置任務超時，後臺處理程序仍負責恢復裝置" };
+    (err_device_task_failed) => { "控制器裝置任務失敗，退出碼：{exit_code}" };
+    (err_device_suspended_restore) => { "恢復暫停的實體控制器失敗：{error}" };
+    (err_device_suspend_ready) => { "裝置暫停任務未報告就緒" };
+    (err_device_suspend_timeout) => { "暫停實體控制器超時" };
+    (err_device_restore_retry) => { "實體控制器尚未恢復，稍後重試：{error}" };
+    (err_device_usbip_port) => { "USB/IP 端口必須為0（自動分配）或至少1024" };
+    (err_device_bus_create) => { "創建 USB 總線失敗" };
+    (err_device_usbip_start) => { "啟動 USB/IP 服務失敗（{}）" };
+    (err_device_usbip_cancel) => { "取消本次 USBip 重新連線失敗：{status}" };
+    (err_device_usbip_cancel_timeout) => { "取消 USBip 重新連線超時" };
+    (err_device_usbip_cleanup) => { "無法執行 USBip 裝置清理：{error}" };
+    (err_device_dualsense_backend) => { "不是 DualSense USB 後端" };
+    (err_device_raw_attach) => { "創建或掛接 raw {} 失敗" };
+    (err_device_raw_queue) => { "raw 輸入隊列無法接收報告，已停止轉發，避免靜默丟幀" };
+    (err_device_usb_count) => { "需要連接一只匹配的 USB {}，目前發現 {} 只" };
+    (err_device_hid_descriptor) => { "無法完整讀取實體控制器的 HID 描述符" };
+    (err_device_hid_path) => { "實體 HID 路徑格式無效" };
+    (err_device_hid_buffer) => { "設置實體 HID 輸入快取失敗：{}" };
+    (err_device_flush_input) => { "清空實體 {} 的輸入隊列失敗：{}" };
+    (err_device_dualsense_length) => { "實體 DualSense 報告長度不是64：{size}" };
+    (err_device_request_timeout) => { "實體控制器請求等待超時" };
+    (err_device_report_id) => { "HID 報告必須包含 report ID" };
+    (err_device_report_length) => { "HID 報告長度超出 Windows API 範圍" };
+    (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
+    (err_device_disconnected) => { "所選實體 {} 已斷開" };
+    (err_device_xbox_restore) => { "停止 Xbox 震動失敗：{error}；恢復實體控制器失敗：{restore_error}" };
+    (err_device_xinput_slots) => { "沒有可用的 XInput 控制器槽位" };
+    (err_device_xbox_attach) => { "創建或掛接虛擬 Xbox 360 失敗" };
+    (err_device_xbox_feedback) => { "註冊 Xbox 360 雙電機反饋失敗" };
+    (err_device_xinput_ready) => { "等待虛擬 Xbox 的 XInput 槽位就緒超時" };
+    (err_device_xbox_feedback_lock) => { "Xbox 反饋狀態鎖已損壞" };
+    (err_device_xbox_submit) => { "提交虛擬 Xbox 360 狀態失敗" };
+    (err_device_xbox_rumble) => { "轉發 Xbox 360 震動失敗：{error}" };
+    (err_device_xusb_path) => { "XUSB 接口路徑格式無效" };
+    (err_device_xusb_model) => { "所選接口不再是 {} 游戲控制器" };
+    (err_device_xbox_motor_lock) => { "Xbox 電機狀態鎖已損壞" };
+    (err_device_xusb_buffer) => { "XUSB 返回的數據超過輸出緩衝區" };
+    (err_device_xbox_state_length) => { "Xbox 360 狀態長度不是29位元組" };
+
+    // 诊断：键盘与鼠标输出。
+    (err_input_send_failed) => { "{context}失敗：{error}" };
+    (err_input_rejected) => { "Windows 未接受{context}事件（SendInput：{sent}/1）" };
+    (err_input_press) => { "按下" };
+    (err_input_release) => { "釋放" };
+    (err_input_keyboard) => { "鍵盤 {key} 鍵{action}" };
+    (err_input_output) => { "輸出" };
+    (err_input_mouse) => { "滑鼠 {action} {verb}" };
+    (err_input_keyboard_release) => { "釋放本次映射持有的鍵盤按鍵失敗：{error}" };
+    (err_input_mouse_release) => { "釋放本次映射持有的滑鼠按鍵失敗：{error}" };
+
+    // 诊断：界面资源与原生窗口。
+    (err_ui_save_layout) => { "儲存視窗布局失敗：{error}" };
+    (err_ui_svg_buffer) => { "無法創建 SVG 測量緩衝" };
+    (err_ui_svg_empty) => { "SVG 沒有可見內容" };
+    (err_ui_svg_outline) => { "SVG 找不到按鈕輪廓：{id}" };
+    (err_ui_outline_path) => { "按鈕輪廓不包含路徑" };
+    (err_ui_hit_region) => { "無法創建按鈕命中區域" };
+    (err_ui_outline_transform) => { "按鈕輪廓變換無效" };
+    (err_ui_outline_vector) => { "按鈕輪廓必須是 SVG 矢量路徑" };
+    (err_ui_native_window) => { "原生標題按鈕需要 Windows 視窗" };
+    (err_ui_dwm) => { "DWM 調用失敗：{status:#x}" };
+    (err_ui_layout_duplicate) => { "內置布局的控制項身份重複" };
+    (err_ui_layout_unsupported) => { "內置布局聲明了型號不支援的控制項" };
+    (err_ui_layout_outline) => { "可點擊的實體控制項缺少 SVG 輪廓" };
+    (err_ui_layout_anchor) => { "內置布局的普通控制項缺少連接點或範圍" };
+    (err_ui_layout_incomplete) => { "內置布局未完整覆蓋型號按鍵、搖桿和觸控板分區" };
 }
 
 pub(crate) use message;

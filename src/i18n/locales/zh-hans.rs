@@ -1,14 +1,46 @@
 //! 简体中文文案；键保持稳定，格式参数由编译器检查。
 
 macro_rules! message {
+    // 界面通用操作与状态。
+    (reload) => { "撤销并重新加载" };
+    (save_apply) => { "保存并应用" };
+    (processing) => { "处理中…" };
+    (defaults) => { "恢复默认" };
+    (please_wait) => { "请稍候。" };
+    (working) => { "正在处理…" };
+    (saving) => { "正在保存…" };
+    (unreadable) => { "无法读取" };
+    (local) => { "本地" };
+    (online) => { "在线" };
+    (official) => { "官方" };
+    (third_party) => { "第三方" };
+    (unspecified) => { "未提供" };
+    (source) => { "来源" };
+    (author) => { "作者" };
+    (just_now) => { "刚刚" };
+    (minutes_ago) => { "{} 分钟前" };
+    (hours_ago) => { "{} 小时前" };
+    (days_ago) => { "{} 天前" };
+    (add) => { "添加" };
+    (reading) => { "正在读取…" };
+    (unread) => { "尚未读取" };
+    (workspace) => { "工作空间" };
+
+    // 导航与页面标题。
     (nav_mapping) => { "按钮映射" };
-    (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (nav_plugins) => { "插件管理" };
+    (global_settings) => { "全局设置" };
+    (settings) => { "设置" };
+    (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };
+    (plugins_breadcrumb) => { "工作空间   /   插件" };
+    (settings_breadcrumb) => { "工作空间   /   设置" };
+    (settings_hint) => { "调整应用外观、交互反馈与数据存储方式" };
+    (global_configuration) => { "全局配置" };
+
+    // 手柄连接与运行指标。
+    (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (no_gamepad) => { "未检测到手柄" };
     (discover_failed) => { "发现手柄失败：{error}" };
-    (global_settings) => { "全局设置" };
-    (profile_load_failed) => { "{name} 配置加载失败：{error}" };
-    (settings) => { "设置" };
     (usb_connected) => { "USB · 已连接" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "过去一秒完成映射输出的轮询更新频率，不代表实体 USB 报告频率。" };
@@ -19,25 +51,26 @@ macro_rules! message {
     (stopping_gamepad) => { "正在释放手柄…" };
     (editing_only) => { "支持配置编辑，实体映射尚未接入" };
     (debug_preview) => { "调试预览 · 未连接" };
-    (curve_output) => { "输出" };
-    (curve_input) => { "输入 100%" };
-    (mapping_target) => { "映射目标" };
+    (connect_gamepad) => { "未检测到支持的手柄，请连接设备。" };
+
+    // 映射配置档案与保存。
+    (profile_load_failed) => { "{name} 配置加载失败：{error}" };
     (external_profile_change) => { "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。" };
     (my_profiles) => { "我的配置" };
     (profile_name) => { "配置名称" };
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
-    (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };
     (mapping_hint) => { "选择手柄按键或外围映射项，在右侧编辑；保存并应用后生效。" };
-    (reload) => { "撤销并重新加载" };
-    (save_apply) => { "保存并应用" };
-    (processing) => { "处理中…" };
     (mapping_dirty) => { "• 有修改待应用" };
     (mapping_saved) => { "已保存 · 热加载自动生效" };
     (mapping_loaded) => { "已加载当前配置" };
-    (defaults) => { "恢复默认" };
+    (default_profile) => { "默认配置" };
+    (processing_profile) => { "正在处理配置…" };
+    (loading_mapping) => { "正在加载映射配置…" };
+
+    // 映射类型、编辑与触发行为。
+    (mapping_target) => { "映射目标" };
     (edit_layer) => { "编辑层" };
     (mapping_legend) => { "蓝色 · 当前选中     黄色圆点 · 有修改待应用" };
-    (default_profile) => { "默认配置" };
     (no_plugin) => { "不使用插件" };
     (stick) => { "摇杆" };
     (reset_stick) => { "重置摇杆设置" };
@@ -58,8 +91,6 @@ macro_rules! message {
     (apply_hint) => { "尚未生效，请在顶部保存并应用。" };
     (settings_saved) => { "当前设置已保存" };
     (edit_apply_hint) => { "更改后，请在顶部保存并应用。" };
-    (processing_profile) => { "正在处理配置…" };
-    (please_wait) => { "请稍候。" };
     (touch) => { "轻触" };
     (press) => { "按压" };
     (unmapped) => { "不映射" };
@@ -80,6 +111,10 @@ macro_rules! message {
     (left_stick) => { "左摇杆" };
     (right_stick) => { "右摇杆" };
     (additional_plugins) => { "附加插件" };
+
+    // 摇杆、扳机与响应曲线。
+    (curve_output) => { "输出" };
+    (curve_input) => { "输入 100%" };
     (output_mode) => { "输出模式" };
     (response_curve) => { "响应曲线" };
     (inner_deadzone_legend) => { "内死区 {}" };
@@ -100,6 +135,21 @@ macro_rules! message {
     (custom_actuation_hint) => { "关闭后可设置触发行程" };
     (quick_trigger) => { "快速触发" };
     (quick_trigger_hint) => { "回松即释放，再压下即触发" };
+    (curve_linear) => { "线性 / Linear" };
+    (curve_ease_in) => { "慢起步 / 平方" };
+    (curve_ease_out) => { "快起步 / 平方根" };
+    (analog_trigger) => { "模拟扳机" };
+    (digital_trigger) => { "数字扳机" };
+    (turbo_period) => { "连发周期" };
+    (turbo_jitter) => { "随机偏移（±）" };
+    (inner_deadzone) => { "内死区" };
+    (outer_deadzone) => { "外死区" };
+    (sensitivity) => { "灵敏度" };
+    (start_deadzone) => { "起始死区" };
+    (end_range) => { "结束范围" };
+    (actuation) => { "触发行程" };
+
+    // 手柄按钮与输入身份。
     (touchpad_label) => { "触摸板 / Touchpad" };
     (left_stick_label) => { "左摇杆 / Left Stick" };
     (right_stick_label) => { "右摇杆 / Right Stick" };
@@ -148,23 +198,15 @@ macro_rules! message {
     (back) => { "返回 / Back" };
     (start) => { "开始 / Start" };
     (xbox_guide) => { "Xbox 键" };
-    (curve_linear) => { "线性 / Linear" };
-    (curve_ease_in) => { "慢起步 / 平方" };
-    (curve_ease_out) => { "快起步 / 平方根" };
-    (analog_trigger) => { "模拟扳机" };
-    (digital_trigger) => { "数字扳机" };
-    (loading_mapping) => { "正在加载映射配置…" };
-    (connect_gamepad) => { "未检测到支持的手柄，请连接设备。" };
+
+    // 插件管理、配置与详情。
     (filter_all) => { "全部" };
     (filter_enabled) => { "已启用" };
     (filter_disabled) => { "未启用" };
     (filter_updates) => { "可更新" };
-    (plugins_breadcrumb) => { "工作空间   /   插件" };
     (plugins_hint) => { "安装并管理输入增强插件" };
-    (check_updates) => { "检查更新" };
     (install_file) => { "从文件安装" };
     (local_plugins) => { "本地插件库" };
-    (working) => { "正在处理…" };
     (enabled_count) => { "•  {count} 个已启用" };
     (plugin_count_recent) => { "共 {} 个插件 · 按最近使用排序" };
     (no_local_plugins) => { "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml。" };
@@ -174,19 +216,10 @@ macro_rules! message {
     (plugin_runtime_failed) => { "运行失败，查看详情" };
     (plugin_configuration) => { "插件配置" };
     (connect_to_configure) => { "连接并选择手柄后可设置按钮" };
-    (saving) => { "正在保存…" };
     (unsupported_configured_button) => { "当前手柄不支持已配置按钮" };
     (plugin_details) => { "插件详情" };
     (select_plugin) => { "选择一个插件查看详情。" };
-    (unreadable) => { "无法读取" };
-    (local) => { "本地" };
-    (online) => { "在线" };
-    (official) => { "官方" };
-    (third_party) => { "第三方" };
-    (unspecified) => { "未提供" };
     (integration) => { "集成方式" };
-    (source) => { "来源" };
-    (author) => { "作者" };
     (capabilities) => { "能力声明" };
     (buttons) => { "按钮" };
     (no_extra_controls) => { "未注册额外控件" };
@@ -202,10 +235,9 @@ macro_rules! message {
     (uninstall_plugin) => { "卸载插件" };
     (uninstall_hint) => { "卸载后，引用该插件的按钮映射需要重新指定目标。" };
     (update_version) => { "更新至 v{}" };
-    (just_now) => { "刚刚" };
-    (minutes_ago) => { "{} 分钟前" };
-    (hours_ago) => { "{} 小时前" };
-    (days_ago) => { "{} 天前" };
+
+    // 在线插件与仓库状态。
+    (check_updates) => { "检查更新" };
     (search_plugins) => { "搜索插件id或名称" };
     (online_plugins) => { "在线插件库" };
     (checking) => { "正在检查…" };
@@ -216,29 +248,27 @@ macro_rules! message {
     (no_online_plugins) => { "暂无在线插件，可点击“检查更新”重试。" };
     (no_matching_plugins) => { "没有符合条件的在线插件。" };
     (install_plugin) => { "安装插件" };
-    (settings_breadcrumb) => { "工作空间   /   设置" };
-    (settings_hint) => { "调整应用外观、交互反馈与数据存储方式" };
+    (previous_plugin_count) => { "{} 个插件 · 上次结果" };
+    (fetch_failed) => { "获取失败" };
+    (plugin_count) => { "{} 个插件" };
+    (index_updated) => { "索引更新于 {}" };
+    (official_repository) => { "官方插件仓库" };
+    (third_party_repository) => { "第三方仓库" };
+
+    // 全局设置与仓库编辑。
     (status_saving) => { "•  正在保存…" };
     (status_reloading) => { "•  正在重新加载…" };
     (status_dirty) => { "•  有待应用更改" };
     (status_failed) => { "•  操作未完成" };
     (status_loading_sources) => { "•  正在读取仓库…" };
     (status_synced) => { "•  已同步 · 无待应用更改" };
-    (global_configuration) => { "全局配置" };
     (online_repositories) => { "在线仓库" };
     (add_repository) => { "添加第三方仓库" };
     (repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };
-    (add) => { "添加" };
     (repository_warning) => { "第三方仓库中的插件未经官方审核，安装前请确认来源可信；仓库内容会随检查更新一并拉取。" };
     (pending_apply) => { "待保存并应用" };
-    (previous_plugin_count) => { "{} 个插件 · 上次结果" };
-    (fetch_failed) => { "获取失败" };
-    (plugin_count) => { "{} 个插件" };
-    (index_updated) => { "索引更新于 {}" };
-    (reading) => { "正在读取…" };
-    (unread) => { "尚未读取" };
-    (official_repository) => { "官方插件仓库" };
-    (third_party_repository) => { "第三方仓库" };
+
+    // 键盘键名与媒体按键。
     (key_control_left) => { "左 Ctrl" };
     (key_control_right) => { "右 Ctrl" };
     (key_shift_left) => { "左 Shift" };
@@ -272,6 +302,8 @@ macro_rules! message {
     (key_media_stop) => { "停止播放" };
     (key_media_track_next) => { "下一曲" };
     (key_media_track_previous) => { "上一曲" };
+
+    // 鼠标按钮与滚轮动作。
     (mouse_left) => { "鼠标左键" };
     (mouse_right) => { "鼠标右键" };
     (mouse_middle) => { "鼠标中键" };
@@ -281,17 +313,228 @@ macro_rules! message {
     (mouse_wheel_down) => { "滚轮向下" };
     (mouse_wheel_left) => { "滚轮向左" };
     (mouse_wheel_right) => { "滚轮向右" };
-    (turbo_period) => { "连发周期" };
-    (turbo_jitter) => { "随机偏移（±）" };
-    (inner_deadzone) => { "内死区" };
-    (outer_deadzone) => { "外死区" };
-    (sensitivity) => { "灵敏度" };
-    (start_deadzone) => { "起始死区" };
-    (end_range) => { "结束范围" };
-    (actuation) => { "触发行程" };
-    (workspace) => { "工作空间" };
+
+    // 应用错误对话框。
     (app_error) => { "PadNorm 启动或退出时发生错误：\n\n{error}\0" };
     (app_error_title) => { "PadNorm 错误\0" };
+
+    // 诊断：启动与全局配置。
+    (err_device_thread_panicked) => { "设备线程异常退出" };
+    (err_windows_usb_required) => { "当前设备后端仅支持 Windows USB" };
+    (err_program_directory) => { "无法确定程序所在目录" };
+    (err_settings_finite_width) => { "window.{name} 必须是有限数值" };
+    (err_settings_positive_height) => { "window.height 必须是有限的正数" };
+    (err_settings_empty_devices) => { "devices 必须至少登记一个设备" };
+    (err_settings_duplicate_device) => { "设备目录重复：{device}" };
+    (err_settings_device) => { "设备 {device}：{error}" };
+    (err_settings_yaml_profile) => { "设备 {device} 的配置必须是 .yaml 文件：{name}" };
+    (err_settings_duplicate_profile) => { "设备 {device} 的配置文件重复：{name}" };
+    (err_settings_active_profile) => { "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表" };
+    (err_settings_missing_device) => { "settings.yaml 未登记设备配置：{device}" };
+    (err_settings_invalid_name) => { "无效的设备目录或配置文件名：{name}" };
+    (err_settings_exe_directory) => { "无法定位 EXE 目录" };
+    (err_settings_missing_filename) => { "配置路径缺少文件名" };
+    (err_settings_external_change) => { "配置已被外部修改，请重新加载后再保存" };
+
+    // 诊断：映射与配置校验。
+    (err_mapping_sensitivity) => { "sensitivity 必须为有限的正数" };
+    (err_mapping_actuation) => { "actuation 必须是 0..=100 的有限百分比或 null" };
+    (err_mapping_deadzone) => { "死区必须是有限百分比，并满足 0 <= inner_deadzone < outer_deadzone <= 100" };
+    (err_mapping_profile_name) => { "请输入配置名称" };
+    (err_mapping_delete_registered) => { "只能删除已登记的配置" };
+    (err_mapping_delete_default) => { "不能删除默认配置或最后一个配置" };
+    (err_mapping_delete_rollback) => { "删除配置失败：{error}；恢复配置列表失败：{rollback}" };
+    (err_mapping_switch_registered) => { "只能切换到 settings.yaml 中已登记的配置" };
+    (err_mapping_external_change) => { "配置已被外部修改，请重新加载后再保存或切换" };
+    (err_mapping_target_syntax) => { "{dualsense: 按键名}、{xbox: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
+    (err_mapping_empty_target) => { "映射目标不能为空" };
+    (err_mapping_single_target) => { "映射目标只能包含一个dualsense、xbox、keyboard、mouse、system或plugin字段" };
+    (err_mapping_unsupported_target) => { "{} 不支持{role}：{button:?}" };
+    (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };
+    (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内" };
+    (err_mapping_shift_turbo) => { "Shift 层切换不支持连发" };
+    (err_mapping_protocol) => { "映射配置不属于当前手柄协议" };
+    (err_mapping_self_shift) => { "第{index}层不能映射到自身的{system}" };
+    (err_mapping_dualsense_protocol) => { "DualSense 报告与所选手柄协议不匹配" };
+    (err_mapping_missing_button) => { "缺少按键配置：{button:?}" };
+    (err_mapping_target_button) => { "目标按键" };
+    (err_mapping_source_button) => { "{} 不支持源按键：{button:?}" };
+    (err_mapping_touchpad_target) => { "触摸板目标按键" };
+    (err_mapping_xbox_protocol) => { "Xbox 报告与所选手柄协议不匹配" };
+    (err_mapping_xbox_model) => { "Xbox配置不属于当前型号" };
+    (err_mapping_missing_xbox_button) => { "缺少Xbox按键配置：{button:?}" };
+    (err_mapping_xbox_source) => { "{} 不支持Xbox源按键：{button:?}" };
+
+    // 诊断：插件声明、安装与运行。
+    (err_plugin_unloaded) => { "未加载：{} / {}" };
+    (err_plugin_directory) => { "无法读取插件目录 {}：{error}" };
+    (err_plugin_guid_occupied) => { "相同 GUID 已由原插件占用，拒绝加载新的重复插件：{}" };
+    (err_plugin_guid_sources) => { "offline 与 online 存在相同 GUID，两边均拒绝加载：{}" };
+    (err_plugin_relative_file) => { "插件文件必须使用目录内的相对路径：{file}" };
+    (err_plugin_duplicate_guid) => { "插件 GUID 重复：{}" };
+    (err_plugin_duplicate_control) => { "插件 {} 的控件 ID 重复：{}" };
+    (err_plugin_icon) => { "{} 图标 {} 无法读取，将使用通用图标：{error}" };
+    (err_plugin_config_path) => { "插件配置必须是插件目录内独立文件的相对路径" };
+    (err_plugin_config_outside) => { "插件配置文件不能位于插件目录之外" };
+    (err_plugin_duplicate_field) => { "插件配置字段 ID 重复：{}" };
+    (err_plugin_slider) => { "插件滑块范围、步长或当前值无效：{}" };
+    (err_plugin_physical_control) => { "插件配置只允许实体手柄按钮或扳机：{}" };
+    (err_plugin_invalid_guid) => { "插件 GUID 格式无效：{guid:?}" };
+    (err_plugin_invalid_id) => { "插件及控件 ID 不能为空或包含首尾空白：{id:?}" };
+    (err_plugin_empty_name) => { "插件及控件名称不能为空" };
+    (err_plugin_reaper_panicked) => { "插件回收线程异常退出" };
+    (err_plugin_invalid_manifest) => { "插件声明未通过，无法启用" };
+    (err_plugin_toggle_interrupted) => { "应用插件开关时通信中断" };
+    (err_plugin_missing_manifest) => { "插件已经卸载或声明无效" };
+    (err_plugin_no_config) => { "插件未声明配置文件" };
+    (err_plugin_config_changed) => { "插件配置已被外部修改，请重启程序重新读取后编辑" };
+    (err_plugin_save_usage) => { "保存插件使用时间失败：{error}" };
+    (err_plugin_manifest_filter) => { "插件能力声明 (manifest.yaml)\0manifest.yaml\0\0" };
+    (err_plugin_manifest_title) => { "选择插件的 manifest.yaml\0" };
+    (err_plugin_open_file) => { "打开插件文件失败：{error}" };
+    (err_plugin_offline_guid) => { "相同 GUID 已通过本地安装，请先在本地插件库卸载，在线库不会覆盖本地插件" };
+    (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };
+    (err_plugin_backup_exists) => { "旧插件备份仍存在，请先检查上次更新结果" };
+    (err_plugin_stop_interrupted) => { "停止插件时通信中断" };
+    (err_plugin_select_manifest) => { "请选择插件目录中的 manifest.yaml" };
+    (err_plugin_file_directory) => { "插件文件缺少所属目录" };
+    (err_plugin_missing_main) => { "插件必须在 files 中声明 main.lua" };
+    (err_plugin_already_installed) => { "已安装相同 GUID 的插件，请先卸载" };
+    (err_plugin_contains_library) => { "不能安装包含程序插件库的目录" };
+    (err_plugin_regular_file) => { "插件声明项必须是普通文件：{file}" };
+    (err_plugin_file_outside) => { "插件声明文件不能位于插件目录之外：{file}" };
+    (err_plugin_install_registration) => { "安装后的能力声明未通过注册，请检查现有插件" };
+    (err_plugin_not_listed) => { "插件已不在本地列表中" };
+    (err_plugin_uninstall_directory) => { "只能卸载插件库内的直属插件目录" };
+    (err_plugin_pipe_timeout) => { "插件管道连接超时" };
+    (err_plugin_communication_closed) => { "插件通信关闭" };
+    (err_plugin_output_overload) => { "插件结果过载" };
+    (err_plugin_input_overload) => { "插件输入过载或通信中断" };
+    (err_plugin_worker_exited) => { "插件工作进程退出" };
+    (err_plugin_execution_timeout) => { "插件执行超时" };
+    (err_plugin_initialization_timeout) => { "插件初始化超时" };
+    (err_plugin_worker_directory) => { "插件工作进程缺少目录" };
+    (err_plugin_worker_pipe) => { "插件工作进程缺少管道" };
+    (err_plugin_missing_start) => { "缺少插件启动消息" };
+    (err_plugin_duplicate_start) => { "重复启动插件" };
+    (err_plugin_execution_failed) => { "插件执行失败：{error}" };
+
+    // 诊断：在线仓库与下载。
+    (err_repository_exists) => { "仓库地址已存在" };
+    (err_repository_remove) => { "只能移除已添加的第三方仓库" };
+    (err_repository_toggle) => { "只能切换已添加的第三方仓库" };
+    (err_repository_duplicate) => { "仓库地址重复：{}" };
+    (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
+    (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请重新检查更新" };
+    (err_repository_missing_main) => { "在线插件必须在 files 中声明 main.lua" };
+    (err_repository_invalid_url) => { "仓库地址无效：{error}" };
+    (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
+    (err_repository_github_name) => { "GitHub 仓库名称不能为空" };
+    (err_repository_github_root) => { "请填写 GitHub 仓库根链接或索引文件链接" };
+
+    // 诊断：设备、协议与驱动。
+    (err_unknown_device) => { "未知手柄型号：{id}" };
+    (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
+    (err_device_output_protocol) => { "输出报告与手柄协议不匹配" };
+    (err_device_release_keyboard) => { "释放映射键盘" };
+    (err_device_release_mouse) => { "释放映射鼠标" };
+    (err_device_restore) => { "恢复实体手柄" };
+    (err_device_cleanup) => { "{previous}；{context}失败：{error}" };
+    (err_device_takeover_unsupported) => { "当前型号尚未实现实体接管" };
+    (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
+    (err_device_no_profile) => { "当前型号尚无有效映射配置" };
+    (err_device_restore_after_error) => { "{error}；恢复实体手柄失败：{release_error}" };
+    (err_device_thread_stopped) => { "设备线程已退出" };
+    (err_hidhide_busy) => { "已有手柄进程正在接管或恢复 HidHide 配置" };
+    (err_hidhide_list_length) => { "HidHide 返回的名单长度无效" };
+    (err_hidhide_state_length) => { "HidHide 返回的状态长度无效" };
+    (err_hidhide_isolation_ack) => { "HidHide 监护进程未确认子设备隔离完成" };
+    (err_hidhide_guardian_restore) => { "HidHide 监护进程恢复失败：{status}" };
+    (err_hidhide_restoring) => { "HidHide 监护进程仍在恢复设备，请检查驱动状态" };
+    (err_device_restore_failed) => { "恢复实体手柄失败：{error}" };
+    (err_hidhide_inverse) => { "HidHide 已启用反向白名单，请先关闭反向模式" };
+    (err_hidhide_disabled_entries) => { "HidHide 存在尚未启用的其他隐藏项，不能在接管手柄时一并启用" };
+    (err_hidhide_guardian_ready) => { "HidHide 监护进程未就绪：{result:?}" };
+    (err_hidhide_startup_changed) => { "HidHide 配置在启动期间发生变化，请重试" };
+    (err_device_suspend_encoding) => { "设备暂停参数编码无效" };
+    (err_device_suspend_arguments) => { "设备暂停任务参数无效" };
+    (err_device_suspend_restore) => { "暂停或恢复实体手柄失败：{error}" };
+    (err_device_cycle_instance) => { "USB 重连任务缺少设备实例ID" };
+    (err_device_cycle_failed) => { "重连手柄 USB 端口失败：{error}" };
+    (err_hidhide_restore_retry) => { "HidHide 配置尚未恢复，稍后重试：{error}" };
+    (err_device_property) => { "设备属性的类型或长度无效" };
+    (err_device_instance_kind) => { "所选设备不是 HID 或 XUSB 手柄实例" };
+    (err_device_usb_port) => { "手柄 USB 端口号无效" };
+    (err_device_cycle_status) => { "USB 端口重连失败：0x{status:08x}" };
+    (err_device_reenumeration_timeout) => { "等待手柄 USB 重新枚举超时" };
+    (err_device_invalid_instance) => { "手柄设备实例ID格式无效" };
+    (err_device_task_timeout) => { "手柄设备任务超时，后台进程仍负责恢复设备" };
+    (err_device_task_failed) => { "手柄设备任务失败，退出码：{exit_code}" };
+    (err_device_suspended_restore) => { "恢复暂停的实体手柄失败：{error}" };
+    (err_device_suspend_ready) => { "设备暂停任务未报告就绪" };
+    (err_device_suspend_timeout) => { "暂停实体手柄超时" };
+    (err_device_restore_retry) => { "实体手柄尚未恢复，稍后重试：{error}" };
+    (err_device_usbip_port) => { "USB/IP 端口必须为0（自动分配）或至少1024" };
+    (err_device_bus_create) => { "创建 USB 总线失败" };
+    (err_device_usbip_start) => { "启动 USB/IP 服务失败（{}）" };
+    (err_device_usbip_cancel) => { "取消本次 USBip 重连失败：{status}" };
+    (err_device_usbip_cancel_timeout) => { "取消 USBip 重连超时" };
+    (err_device_usbip_cleanup) => { "无法执行 USBip 设备清理：{error}" };
+    (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
+    (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
+    (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
+    (err_device_usb_count) => { "需要连接一只匹配的 USB {}，当前发现 {} 只" };
+    (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
+    (err_device_hid_path) => { "实体 HID 路径格式无效" };
+    (err_device_hid_buffer) => { "设置实体 HID 输入缓存失败：{}" };
+    (err_device_flush_input) => { "清空实体 {} 的输入队列失败：{}" };
+    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是64：{size}" };
+    (err_device_request_timeout) => { "实体手柄请求等待超时" };
+    (err_device_report_id) => { "HID 报告必须包含 report ID" };
+    (err_device_report_length) => { "HID 报告长度超出 Windows API 范围" };
+    (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
+    (err_device_disconnected) => { "所选实体 {} 已断开" };
+    (err_device_xbox_restore) => { "停止 Xbox 震动失败：{error}；恢复实体手柄失败：{restore_error}" };
+    (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };
+    (err_device_xbox_attach) => { "创建或挂接虚拟 Xbox 360 失败" };
+    (err_device_xbox_feedback) => { "注册 Xbox 360 双电机反馈失败" };
+    (err_device_xinput_ready) => { "等待虚拟 Xbox 的 XInput 槽位就绪超时" };
+    (err_device_xbox_feedback_lock) => { "Xbox 反馈状态锁已损坏" };
+    (err_device_xbox_submit) => { "提交虚拟 Xbox 360 状态失败" };
+    (err_device_xbox_rumble) => { "转发 Xbox 360 震动失败：{error}" };
+    (err_device_xusb_path) => { "XUSB 接口路径格式无效" };
+    (err_device_xusb_model) => { "所选接口不再是 {} 游戏手柄" };
+    (err_device_xbox_motor_lock) => { "Xbox 电机状态锁已损坏" };
+    (err_device_xusb_buffer) => { "XUSB 返回的数据超过输出缓冲区" };
+    (err_device_xbox_state_length) => { "Xbox 360 状态长度不是29字节" };
+
+    // 诊断：键盘与鼠标输出。
+    (err_input_send_failed) => { "{context}失败：{error}" };
+    (err_input_rejected) => { "Windows 未接受{context}事件（SendInput：{sent}/1）" };
+    (err_input_press) => { "按下" };
+    (err_input_release) => { "释放" };
+    (err_input_keyboard) => { "键盘 {key} 键{action}" };
+    (err_input_output) => { "输出" };
+    (err_input_mouse) => { "鼠标 {action} {verb}" };
+    (err_input_keyboard_release) => { "释放本次映射持有的键盘按键失败：{error}" };
+    (err_input_mouse_release) => { "释放本次映射持有的鼠标按键失败：{error}" };
+
+    // 诊断：界面资源与原生窗口。
+    (err_ui_save_layout) => { "保存窗口布局失败：{error}" };
+    (err_ui_svg_buffer) => { "无法创建 SVG 测量缓冲" };
+    (err_ui_svg_empty) => { "SVG 没有可见内容" };
+    (err_ui_svg_outline) => { "SVG 找不到按钮轮廓：{id}" };
+    (err_ui_outline_path) => { "按钮轮廓不包含路径" };
+    (err_ui_hit_region) => { "无法创建按钮命中区域" };
+    (err_ui_outline_transform) => { "按钮轮廓变换无效" };
+    (err_ui_outline_vector) => { "按钮轮廓必须是 SVG 矢量路径" };
+    (err_ui_native_window) => { "原生标题按钮需要 Windows 窗口" };
+    (err_ui_dwm) => { "DWM 调用失败：{status:#x}" };
+    (err_ui_layout_duplicate) => { "内置布局的控件身份重复" };
+    (err_ui_layout_unsupported) => { "内置布局声明了型号不支持的控件" };
+    (err_ui_layout_outline) => { "可点击的实体控件缺少 SVG 轮廓" };
+    (err_ui_layout_anchor) => { "内置布局的普通控件缺少连接点或范围" };
+    (err_ui_layout_incomplete) => { "内置布局未完整覆盖型号按键、摇杆和触摸板分区" };
 }
 
 pub(crate) use message;

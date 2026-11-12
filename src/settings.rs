@@ -187,20 +187,20 @@ impl Settings {
             if !value.is_finite() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("window.{name} 必须是有限数值"),
+                    i18n!(err_settings_finite_width, name = name),
                 ));
             }
         }
         if !settings.window.height.is_finite() || settings.window.height <= 0.0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "window.height 必须是有限的正数",
+                i18n!(err_settings_positive_height),
             ));
         }
         if settings.devices.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "devices 必须至少登记一个设备",
+                i18n!(err_settings_empty_devices),
             ));
         }
         let mut device_names = BTreeSet::new();
@@ -209,34 +209,34 @@ impl Settings {
             if !device_names.insert(device.to_lowercase()) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("设备目录重复：{device}"),
+                    i18n!(err_settings_duplicate_device, device = device),
                 ));
             }
             let mut profile_names = BTreeSet::new();
             for name in &catalog.profiles {
                 validate_component(name).map_err(|error| {
-                    io::Error::new(error.kind(), format!("设备 {device}：{error}"))
+                    io::Error::new(
+                        error.kind(),
+                        i18n!(err_settings_device, device = device, error = error),
+                    )
                 })?;
                 if name.len() <= 5 || !name.to_ascii_lowercase().ends_with(".yaml") {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("设备 {device} 的配置必须是 .yaml 文件：{name}"),
+                        i18n!(err_settings_yaml_profile, device = device, name = name),
                     ));
                 }
                 if !profile_names.insert(name.to_lowercase()) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("设备 {device} 的配置文件重复：{name}"),
+                        i18n!(err_settings_duplicate_profile, device = device, name = name),
                     ));
                 }
             }
             if !catalog.profiles.contains(&catalog.active) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!(
-                        "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表",
-                        catalog.active
-                    ),
+                    i18n!(err_settings_active_profile, catalog.active, device = device),
                 ));
             }
         }
@@ -275,7 +275,7 @@ impl Settings {
         let catalog = self.devices.get(device).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("settings.yaml 未登记设备配置：{device}"),
+                i18n!(err_settings_missing_device, device = device),
             )
         })?;
         Ok(config_dir.join(device).join(&catalog.active))
@@ -301,7 +301,7 @@ fn validate_component(name: &str) -> io::Result<()> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("无效的设备目录或配置文件名：{name}"),
+            i18n!(err_settings_invalid_name, name = name),
         ));
     }
     Ok(())
@@ -312,7 +312,7 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let parent = executable
         .parent()
-        .ok_or_else(|| io::Error::other("无法定位 EXE 目录"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_settings_exe_directory)))?;
     Ok(parent.join("config"))
 }
 
@@ -338,9 +338,12 @@ pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> i
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
-    let filename = path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "配置路径缺少文件名"))?;
+    let filename = path.file_name().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            i18n!(err_settings_missing_filename),
+        )
+    })?;
     let temporary = path.with_file_name(format!(
         ".{}.{}.{}.tmp",
         filename.to_string_lossy(),
@@ -356,7 +359,7 @@ pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> i
         file.sync_all()?;
         drop(file);
         if fs::read_to_string(path)? != expected {
-            return Err(io::Error::other("配置已被外部修改，请重新加载后再保存"));
+            return Err(io::Error::other(i18n!(err_settings_external_change)));
         }
         fs::rename(&temporary, path)
     })();

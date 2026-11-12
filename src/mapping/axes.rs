@@ -224,7 +224,7 @@ impl Processor for BuiltinStick {
     fn validate_config(config: &StickConfig) -> io::Result<()> {
         validate_deadzones(config.inner_deadzone, config.outer_deadzone)?;
         if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
-            return Err(invalid("sensitivity 必须为有限的正数"));
+            return Err(invalid(i18n!(err_mapping_sensitivity)));
         }
         Ok(())
     }
@@ -356,7 +356,7 @@ impl TriggerConfig {
         if let Some(actuation) = self.actuation
             && (!actuation.is_finite() || !(0.0..=100.0).contains(&actuation))
         {
-            return Err(invalid("actuation 必须是 0..=100 的有限百分比或 null"));
+            return Err(invalid(i18n!(err_mapping_actuation)));
         }
         Ok(())
     }
@@ -486,9 +486,7 @@ fn edit_deadzone(value: f64, boundary: f64, inner: bool) -> f64 {
 
 fn validate_deadzones(inner: f64, outer: f64) -> io::Result<()> {
     if !inner.is_finite() || !outer.is_finite() || inner < 0.0 || inner >= outer || outer > 100.0 {
-        return Err(invalid(
-            "死区必须是有限百分比，并满足 0 <= inner_deadzone < outer_deadzone <= 100",
-        ));
+        return Err(invalid(i18n!(err_mapping_deadzone)));
     }
     Ok(())
 }

@@ -55,7 +55,7 @@ impl NativeDevice {
         };
         let available = (0..4)
             .find(|&slot| unsafe { capabilities(slot, 0, &mut [0; 5]) } == 1167)
-            .ok_or_else(|| io::Error::other("没有可用的 XInput 手柄槽位"))?;
+            .ok_or_else(|| io::Error::other(i18n!(err_device_xinput_slots)))?;
         let server = UsbIpServer::load(path)?;
         let library = &server.library;
         let create: Create = unsafe {
@@ -95,10 +95,10 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other("创建或挂接虚拟 Xbox 360 失败"));
+            return Err(io::Error::other(i18n!(err_device_xbox_attach)));
         }
         if unsafe { set_rumble(device.device, Some(rumble)) } == 0 {
-            return Err(io::Error::other("注册 Xbox 360 双电机反馈失败"));
+            return Err(io::Error::other(i18n!(err_device_xbox_feedback)));
         }
         device.submit(&InputReport::default())?;
         // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
@@ -107,7 +107,7 @@ impl NativeDevice {
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "等待虚拟 Xbox 的 XInput 槽位就绪超时",
+                    i18n!(err_device_xinput_ready),
                 ));
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -118,7 +118,7 @@ impl NativeDevice {
     pub fn bind_physical(&self, physical: &Arc<Physical>) -> io::Result<()> {
         RUMBLE_TARGETS
             .lock()
-            .map_err(|_| io::Error::other("Xbox 反馈状态锁已损坏"))?
+            .map_err(|_| io::Error::other(i18n!(err_device_xbox_feedback_lock)))?
             .insert(self.device, Arc::downgrade(physical));
         Ok(())
     }
@@ -135,7 +135,7 @@ impl NativeDevice {
             reserved: [0; 6],
         };
         if unsafe { (self.submit)(self.device, state) } == 0 {
-            return Err(io::Error::other("提交虚拟 Xbox 360 状态失败"));
+            return Err(io::Error::other(i18n!(err_device_xbox_submit)));
         }
         Ok(())
     }
@@ -164,7 +164,7 @@ unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
         if let Some(physical) = targets.get(&handle).and_then(Weak::upgrade)
             && let Err(error) = physical.rumble(left, right)
         {
-            eprintln!("转发 Xbox 360 震动失败：{error}");
+            eprintln!("{}", i18n!(err_device_xbox_rumble, error = error));
         }
     });
 }

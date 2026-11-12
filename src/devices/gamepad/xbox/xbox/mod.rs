@@ -45,7 +45,7 @@ impl Passthrough {
         let metadata = physical::discover(model)?
             .into_iter()
             .find(|device| device.path.eq_ignore_ascii_case(path))
-            .ok_or_else(|| std::io::Error::other(format!("所选实体 {} 已断开", model.name)))?;
+            .ok_or_else(|| std::io::Error::other(i18n!(err_device_disconnected, model.name)))?;
         let (mut hiding, mut suspended) =
             hiding::activate(&metadata.instance_id, hiding::suspend_device)?;
         let initialized: std::io::Result<_> = (|| {
@@ -67,8 +67,10 @@ impl Passthrough {
             }),
             Err(error) => {
                 if let Err(release_error) = hiding.release() {
-                    return Err(std::io::Error::other(format!(
-                        "{error}；恢复实体手柄失败：{release_error}"
+                    return Err(std::io::Error::other(i18n!(
+                        err_device_restore_after_error,
+                        error = error,
+                        release_error = release_error
                     )));
                 }
                 Err(error)
@@ -105,8 +107,10 @@ impl Passthrough {
         match (stopped, restored) {
             (Ok(()), restored) => restored,
             (Err(error), Ok(())) => Err(error),
-            (Err(error), Err(restore_error)) => Err(std::io::Error::other(format!(
-                "停止 Xbox 震动失败：{error}；恢复实体手柄失败：{restore_error}"
+            (Err(error), Err(restore_error)) => Err(std::io::Error::other(i18n!(
+                err_device_xbox_restore,
+                error = error,
+                restore_error = restore_error
             ))),
         }
     }
