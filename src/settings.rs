@@ -22,6 +22,8 @@ pub enum Language {
     ZhHans,
     ZhHant,
     En,
+    Ja,
+    Ko,
 }
 
 impl Default for Language {
@@ -45,6 +47,8 @@ impl Language {
             0x0404 | 0x0c04 | 0x1404 | 0x7c04 => Self::ZhHant,
             // LANGID低10位为主语言；其余中文区域使用简体。
             language if language & 0x03ff == 0x0004 => Self::ZhHans,
+            language if language & 0x03ff == 0x0011 => Self::Ja,
+            language if language & 0x03ff == 0x0012 => Self::Ko,
             _ => Self::En,
         }
     }
@@ -376,14 +380,20 @@ mod tests {
             Settings::parse(legacy).unwrap().language,
             Language::default()
         );
-        let english = Settings::parse(&format!("{legacy}language: en\n")).unwrap();
-        assert_eq!(english.language, Language::En);
-        assert_eq!(
-            Settings::parse(&serde_saphyr::to_string(&english).unwrap())
-                .unwrap()
-                .language,
-            Language::En
-        );
+        for (locale, language) in [
+            ("en", Language::En),
+            ("ja", Language::Ja),
+            ("ko", Language::Ko),
+        ] {
+            let settings = Settings::parse(&format!("{legacy}language: {locale}\n")).unwrap();
+            assert_eq!(settings.language, language);
+            assert_eq!(
+                Settings::parse(&serde_saphyr::to_string(&settings).unwrap())
+                    .unwrap()
+                    .language,
+                language
+            );
+        }
         assert!(Settings::parse(&format!("{legacy}language: unknown\n")).is_err());
         assert_eq!(
             Settings::parse(legacy).unwrap().window,
@@ -525,6 +535,10 @@ mod tests {
             (0x0409, Language::En),
             (0x0809, Language::En),
             (0x040c, Language::En),
+            (0x0411, Language::Ja),
+            (0x0011, Language::Ja),
+            (0x0412, Language::Ko),
+            (0x0012, Language::Ko),
             (0, Language::En),
         ] {
             assert_eq!(Language::from_windows_ui_language(language), expected);

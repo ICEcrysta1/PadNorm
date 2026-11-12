@@ -28,7 +28,9 @@ Vision_output/
 │   │   └── locales/
 │   │       ├── zh-hans.rs              简体中文文案与格式参数
 │   │       ├── zh-hant.rs              繁体中文文案与格式参数
-│   │       └── en.rs                   英文文案与格式参数
+│   │       ├── en.rs                   英文文案与格式参数
+│   │       ├── ja.rs                   日文文案与格式参数
+│   │       └── ko.rs                   韩文文案与格式参数
 │   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及声明式配置校验、PNG与控件引用、输入适配及管道消息
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新

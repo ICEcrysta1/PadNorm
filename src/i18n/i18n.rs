@@ -6,6 +6,10 @@ use crate::settings::Language;
 
 #[path = "locales/en.rs"]
 pub(crate) mod en;
+#[path = "locales/ja.rs"]
+pub(crate) mod ja;
+#[path = "locales/ko.rs"]
+pub(crate) mod ko;
 #[path = "locales/zh-hans.rs"]
 pub(crate) mod zh_hans;
 #[path = "locales/zh-hant.rs"]
@@ -18,6 +22,8 @@ pub(crate) fn language() -> Language {
     match LANGUAGE.load(Ordering::Relaxed) {
         0 => Language::ZhHans,
         1 => Language::ZhHant,
+        3 => Language::Ja,
+        4 => Language::Ko,
         _ => Language::En,
     }
 }
@@ -32,6 +38,8 @@ macro_rules! i18n {
             $crate::settings::Language::ZhHans => $crate::i18n::zh_hans::message!($key),
             $crate::settings::Language::ZhHant => $crate::i18n::zh_hant::message!($key),
             $crate::settings::Language::En => $crate::i18n::en::message!($key),
+            $crate::settings::Language::Ja => $crate::i18n::ja::message!($key),
+            $crate::settings::Language::Ko => $crate::i18n::ko::message!($key),
         }
     };
     ($key:ident, $($args:tt)*) => {
@@ -39,6 +47,8 @@ macro_rules! i18n {
             $crate::settings::Language::ZhHans => format!($crate::i18n::zh_hans::message!($key), $($args)*),
             $crate::settings::Language::ZhHant => format!($crate::i18n::zh_hant::message!($key), $($args)*),
             $crate::settings::Language::En => format!($crate::i18n::en::message!($key), $($args)*),
+            $crate::settings::Language::Ja => format!($crate::i18n::ja::message!($key), $($args)*),
+            $crate::settings::Language::Ko => format!($crate::i18n::ko::message!($key), $($args)*),
         }
     };
 }

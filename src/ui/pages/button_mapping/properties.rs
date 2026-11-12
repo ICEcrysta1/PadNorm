@@ -48,11 +48,11 @@ enum OutputType {
 impl std::fmt::Display for OutputType {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
-            Self::Gamepad => i18n!(gamepad),
-            Self::Keyboard => i18n!(keyboard),
+            Self::Gamepad => i18n!(mapping_type_gamepad),
+            Self::Keyboard => i18n!(mapping_type_keyboard),
             Self::Mouse => i18n!(mouse),
             Self::System => i18n!(system),
-            Self::Plugin => i18n!(plugin),
+            Self::Plugin => i18n!(mapping_type_plugin),
         })
     }
 }

@@ -2,7 +2,7 @@
 # 全局调试：显示未连接设备供映射预览；启动时读取。
 debug: false
 
-# 首次生成时按系统显示语言写入 language：zh-hans、zh-hant 或 en；其他语言使用 en。
+# 首次生成时按系统显示语言写入 language：zh-hans、zh-hant、en、ja 或 ko；其他语言使用 en。
 # 已有 language 值保持不变；未设置时按系统显示语言选择。
 
 # 第三方插件仓库；官方仓库固定提供，不在此列表中重复登记。

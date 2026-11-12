@@ -282,11 +282,7 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                row(i18n!(workspace)
-                    .split(' ')
-                    .map(|character| controls::caption(character).into()))
-                .spacing(1)
-                .into(),
+                controls::caption(i18n!(workspace)).into(),
                 navigation.into(),
             ])
             .into();

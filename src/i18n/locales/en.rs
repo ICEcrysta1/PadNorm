@@ -73,6 +73,9 @@ macro_rules! message {
     (pass_through_shift) => { "Pass Input to Target Layer" };
     (pass_through_shift_hint) => { "After switching, also send this input to the target layer's mapping" };
     (mapping_type) => { "Mapping Type" };
+    (mapping_type_gamepad) => { "Gamepad" };
+    (mapping_type_keyboard) => { "Keyboard" };
+    (mapping_type_plugin) => { "Plugin" };
     (mapped_to) => { "Map To" };
     (left_stick) => { "Left Stick" };
     (right_stick) => { "Right Stick" };

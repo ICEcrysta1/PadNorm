@@ -73,6 +73,9 @@ macro_rules! message {
     (pass_through_shift) => { "切層後繼續輸入" };
     (pass_through_shift_hint) => { "切換成功後，也將目前輸入交給目標層的映射" };
     (mapping_type) => { "映射類型" };
+    (mapping_type_gamepad) => { "控制器" };
+    (mapping_type_keyboard) => { "鍵盤" };
+    (mapping_type_plugin) => { "外掛" };
     (mapped_to) => { "映射為" };
     (left_stick) => { "左搖桿" };
     (right_stick) => { "右搖桿" };
@@ -286,7 +289,7 @@ macro_rules! message {
     (start_deadzone) => { "起始死區" };
     (end_range) => { "結束範圍" };
     (actuation) => { "觸發行程" };
-    (workspace) => { "工 作 空 間" };
+    (workspace) => { "工作空間" };
     (app_error) => { "PadNorm 啟動或退出時發生錯誤：\n\n{error}\0" };
     (app_error_title) => { "PadNorm 錯誤\0" };
 }
