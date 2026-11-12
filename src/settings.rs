@@ -24,6 +24,8 @@ pub enum Language {
     En,
     Ja,
     Ko,
+    Fr,
+    De,
 }
 
 impl Default for Language {
@@ -49,6 +51,8 @@ impl Language {
             language if language & 0x03ff == 0x0004 => Self::ZhHans,
             language if language & 0x03ff == 0x0011 => Self::Ja,
             language if language & 0x03ff == 0x0012 => Self::Ko,
+            language if language & 0x03ff == 0x000c => Self::Fr,
+            language if language & 0x03ff == 0x0007 => Self::De,
             _ => Self::En,
         }
     }
@@ -384,6 +388,8 @@ mod tests {
             ("en", Language::En),
             ("ja", Language::Ja),
             ("ko", Language::Ko),
+            ("fr", Language::Fr),
+            ("de", Language::De),
         ] {
             let settings = Settings::parse(&format!("{legacy}language: {locale}\n")).unwrap();
             assert_eq!(settings.language, language);
@@ -534,7 +540,15 @@ mod tests {
             (0x7c04, Language::ZhHant),
             (0x0409, Language::En),
             (0x0809, Language::En),
-            (0x040c, Language::En),
+            (0x040a, Language::En),
+            (0x040c, Language::Fr),
+            (0x080c, Language::Fr),
+            (0x0c0c, Language::Fr),
+            (0x000c, Language::Fr),
+            (0x0407, Language::De),
+            (0x0807, Language::De),
+            (0x0c07, Language::De),
+            (0x0007, Language::De),
             (0x0411, Language::Ja),
             (0x0011, Language::Ja),
             (0x0412, Language::Ko),

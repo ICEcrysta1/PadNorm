@@ -129,8 +129,8 @@ macro_rules! message {
     (create) => { "创建 / Create" };
     (options) => { "选项 / Options" };
     (ps) => { "PS 键" };
-    (mute) => { "麦克风 / Mute" };
-    (touchpad_press) => { "触摸板按压" };
+    (mute) => { "静音键 / Mute" };
+    (touchpad_press) => { "触摸板按键" };
     (fn_left) => { "左 Fn 键" };
     (fn_right) => { "右 Fn 键" };
     (rear_left) => { "左背键" };

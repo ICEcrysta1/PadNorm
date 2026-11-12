@@ -99,7 +99,7 @@ macro_rules! message {
     (native_actuation_hint) => { "Pressed above 30/255 raw travel. Disable to customize." };
     (custom_actuation_hint) => { "Disable to set an actuation point" };
     (quick_trigger) => { "Rapid Trigger" };
-    (quick_trigger_hint) => { "Release on retreat; activate on renewed press" };
+    (quick_trigger_hint) => { "Release as the trigger moves back; reactivate on renewed press" };
     (touchpad_label) => { "Touchpad" };
     (left_stick_label) => { "Left Stick" };
     (right_stick_label) => { "Right Stick" };
@@ -129,8 +129,8 @@ macro_rules! message {
     (create) => { "Create" };
     (options) => { "Options" };
     (ps) => { "PS Button" };
-    (mute) => { "Microphone / Mute" };
-    (touchpad_press) => { "Touchpad Press" };
+    (mute) => { "Mute Button" };
+    (touchpad_press) => { "Touchpad Button" };
     (fn_left) => { "Left Fn Button" };
     (fn_right) => { "Right Fn Button" };
     (rear_left) => { "Left Back Button" };
