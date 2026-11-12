@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 // 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
 pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
-pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
+pub(crate) const MIN_MAIN_WIDTH: f32 = 900.0;
 pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
 /// 由统一配置管理的界面语言。
@@ -26,6 +26,20 @@ pub enum Language {
     Ko,
     Fr,
     De,
+}
+
+impl std::fmt::Display for Language {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::ZhHans => "简体中文",
+            Self::ZhHant => "繁體中文",
+            Self::En => "English",
+            Self::Ja => "日本語",
+            Self::Ko => "한국어",
+            Self::Fr => "Français",
+            Self::De => "Deutsch",
+        })
+    }
 }
 
 impl Default for Language {
@@ -108,7 +122,7 @@ impl Default for WindowLayout {
     fn default() -> Self {
         Self {
             left_width: 280.0,
-            main_width: 930.0,
+            main_width: MIN_MAIN_WIDTH,
             right_width: 440.0,
             height: 720.0,
         }
@@ -254,14 +268,16 @@ impl Settings {
         replace_unchanged(path, &content, &updated)
     }
 
-    /// 合并磁盘上的其他设置，仅保存仓库草稿；调用方在后台执行。
-    pub(crate) fn save_repositories_at(
+    /// 合并磁盘上的其他设置，保存设置页的仓库及语言草稿；调用方在后台执行。
+    pub(crate) fn save_preferences_at(
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
+        language: Language,
     ) -> io::Result<()> {
         let content = fs::read_to_string(path)?;
         let mut settings = Self::parse(&content)?;
         settings.repositories = repositories.clone();
+        settings.language = language;
         let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&updated)?;
         replace_unchanged(path, &content, &updated)
@@ -426,13 +442,18 @@ mod tests {
         assert_eq!(saved.window, window);
         assert_eq!(saved.language, Language::ZhHant);
         assert!(content.contains("language: zh-hant"));
-        Settings::save_repositories_at(&path, &saved.repositories).unwrap();
+        Settings::save_preferences_at(&path, &saved.repositories, Language::De).unwrap();
         assert_eq!(
             Settings::parse(&fs::read_to_string(&path).unwrap())
                 .unwrap()
                 .language,
-            Language::ZhHant
+            Language::De
         );
+        let preferences = Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(preferences.window, saved.window);
+        assert_eq!(preferences.debug, saved.debug);
+        assert_eq!(preferences.devices, saved.devices);
+        assert_eq!(preferences.repositories, saved.repositories);
         assert!(saved.debug);
         assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
         assert_eq!(

@@ -592,8 +592,15 @@ impl Page {
         container(
             row![
                 select,
-                controls::caption(version).color(theme::TEXT_TERTIARY),
-                toggle
+                row![
+                    controls::caption(version)
+                        .color(theme::TEXT_TERTIARY)
+                        .width(Fill),
+                    toggle,
+                ]
+                .width(100)
+                .spacing(14)
+                .align_y(iced::Center),
             ]
             .spacing(14)
             .align_y(iced::Center),

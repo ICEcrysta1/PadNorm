@@ -368,14 +368,14 @@ mod tests {
             Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
             672.0,
         );
-        assert_eq!(panels.widths(initial), [280.0, 930.0, 440.0]);
+        assert_eq!(panels.widths(initial), [280.0, 900.0, 440.0]);
 
         for size in [
             initial,
-            Size::new(1304.0, 672.0),
-            Size::new(1304.25, 672.0),
-            Size::new(1304.5, 672.0),
-            Size::new(1304.75, 672.0),
+            Size::new(1596.0, 672.0),
+            Size::new(1596.25, 672.0),
+            Size::new(1596.5, 672.0),
+            Size::new(1596.75, 672.0),
             Size::new(2384.0, 1032.0),
         ] {
             panels.constrain(size);
@@ -426,11 +426,11 @@ mod tests {
                 large.width,
             );
             for size in [
-                Size::new(1304.0, 672.0),
-                Size::new(1304.25, 672.0),
-                Size::new(1304.5, 672.0),
-                Size::new(1304.75, 672.0),
-                Size::new(1421.5, 672.0),
+                Size::new(1596.0, 672.0),
+                Size::new(1596.25, 672.0),
+                Size::new(1596.5, 672.0),
+                Size::new(1596.75, 672.0),
+                Size::new(1713.5, 672.0),
                 large,
             ] {
                 panels.constrain(size);
@@ -452,15 +452,15 @@ mod tests {
     fn saved_panel_widths_restore_window_size_without_height_drift() {
         let window = WindowLayout {
             left_width: 310.0,
-            main_width: 850.0,
+            main_width: 950.0,
             right_width: 500.5,
             height: 880.0,
         };
         let size = Panels::window_size(window);
-        assert_eq!(size, Size::new(1692.5, window.height));
+        assert_eq!(size, Size::new(1792.5, window.height));
         let body = Size::new(size.width - 2.0 * BODY_PADDING, 832.0);
         let panels = Panels::new(window);
-        assert_eq!(panels.widths(body), [310.0, 850.0, 500.5]);
+        assert_eq!(panels.widths(body), [310.0, 950.0, 500.5]);
 
         let small = WindowLayout {
             left_width: 1.0,
@@ -473,7 +473,7 @@ mod tests {
         let panels = Panels::new(small);
         assert_eq!(
             panels.widths(Size::new(size.width - 2.0 * BODY_PADDING, 672.0)),
-            [280.0, 608.0, 400.0]
+            [280.0, 900.0, 400.0]
         );
     }
 
@@ -481,11 +481,11 @@ mod tests {
     fn window_resizing_changes_main_before_shrinking_sidebars() {
         let mut panels = Panels::new(WindowLayout {
             left_width: 360.0,
-            main_width: 872.0,
+            main_width: 1164.0,
             right_width: 480.0,
             height: 820.0,
         });
-        for width in [1728.0, 1528.0] {
+        for width in [2020.0, 1820.0] {
             let size = Size::new(width, 772.0);
             panels.constrain(size);
             let [left, main, right] = panels.widths(size);
@@ -494,14 +494,14 @@ mod tests {
         }
         // 125% DPI下逐个物理像素缩放，取整误差不能累积到侧栏目标。
         for step in 0..100 {
-            let size = Size::new(1528.0 + step as f32 * 0.8, 772.0);
+            let size = Size::new(1820.0 + step as f32 * 0.8, 772.0);
             panels.constrain(size);
             let [left, _, right] = panels.widths(size);
             assert_eq!(left, 360.0);
             assert!((right - 480.0).abs() < 1.0);
         }
 
-        let size = Size::new(1384.0, 772.0);
+        let size = Size::new(1676.0, 772.0);
         panels.constrain(size);
         let [left, main, right] = panels.widths(size);
         assert_eq!(main, MIN_MAIN_WIDTH);
@@ -510,7 +510,7 @@ mod tests {
 
         let size = Size::new(MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING, 672.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 608.0, 400.0]);
+        assert_eq!(panels.widths(size), [280.0, 900.0, 400.0]);
 
         let size = Size::new(1628.0, 772.0);
         panels.constrain(size);

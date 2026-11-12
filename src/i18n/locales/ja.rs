@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "外部リポジトリ" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "その他" };
+    (interface_language) => { "表示言語" };
+    (interface_language_hint) => { "画面とメッセージに使用する言語" };
     (status_saving) => { "•  保存しています…" };
     (status_reloading) => { "•  再読み込み中…" };
     (status_dirty) => { "•  未適用の変更あり" };

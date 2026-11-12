@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "Third-party Repository" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "Other" };
+    (interface_language) => { "Interface language" };
+    (interface_language_hint) => { "Language used for the interface and messages" };
     (status_saving) => { "•  Saving…" };
     (status_reloading) => { "•  Reloading…" };
     (status_dirty) => { "•  Changes pending" };

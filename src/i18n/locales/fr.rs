@@ -59,7 +59,7 @@ macro_rules! message {
     (my_profiles) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrez ou annulez les modifications avant de changer, créer ou supprimer un profil." };
-    (mapping_hint) => { "Sélectionnez une entrée et modifiez-la à droite. Enregistrez et appliquez pour activer les changements." };
+    (mapping_hint) => { "Choisissez une entrée à modifier à droite." };
     (mapping_dirty) => { "• Modifications en attente" };
     (mapping_saved) => { "Enregistré · Rechargement automatique" };
     (mapping_loaded) => { "Profil actuel chargé" };
@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "Dépôt tiers" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "Autres" };
+    (interface_language) => { "Langue de l'interface" };
+    (interface_language_hint) => { "Langue de l'interface et des messages" };
     (status_saving) => { "•  Enregistrement…" };
     (status_reloading) => { "•  Rechargement…" };
     (status_dirty) => { "•  Modifications en attente" };

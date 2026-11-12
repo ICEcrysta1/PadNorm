@@ -59,7 +59,7 @@ macro_rules! message {
     (my_profiles) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
     (profile_actions_hint) => { "Änderungen speichern oder verwerfen, bevor Sie Profile wechseln, erstellen oder löschen." };
-    (mapping_hint) => { "Wählen Sie eine Controller-Eingabe und bearbeiten Sie sie rechts. Zum Aktivieren speichern und anwenden." };
+    (mapping_hint) => { "Eingabe wählen und rechts bearbeiten." };
     (mapping_dirty) => { "• Änderungen ausstehend" };
     (mapping_saved) => { "Gespeichert · Wird automatisch neu geladen" };
     (mapping_loaded) => { "Aktuelles Profil geladen" };
@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "Drittanbieter-Repository" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "Sonstiges" };
+    (interface_language) => { "Oberflächensprache" };
+    (interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };
     (status_saving) => { "•  Wird gespeichert…" };
     (status_reloading) => { "•  Wird neu geladen…" };
     (status_dirty) => { "•  Änderungen ausstehend" };

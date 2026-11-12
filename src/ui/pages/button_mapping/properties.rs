@@ -467,7 +467,8 @@ fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static,
                 (!busy).then_some(|choice: PluginChoice<crate::plugins::StickTarget>| {
                     Message::StickPlugin(choice.0)
                 }),
-                [10, 12]
+                [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
             )
         ),
         controls::field(i18n!(output_mode), fixed_output),
@@ -477,7 +478,8 @@ fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static,
                 &CURVES,
                 Some(config.curve),
                 (!busy).then_some(Message::Curve),
-                [10, 12]
+                [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
             ),
         ),
         controls::curve_preview(
@@ -538,7 +540,8 @@ fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'sta
                 (!busy).then_some(|choice: PluginChoice<crate::plugins::TriggerTarget>| {
                     Message::TriggerPlugin(choice.0)
                 }),
-                [10, 12]
+                [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
             )
         ),
         controls::field(
@@ -548,6 +551,7 @@ fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'sta
                 Some(config.output_mode),
                 (!busy).then_some(Message::TriggerOutput),
                 [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
         ),
         controls::field(
@@ -556,7 +560,8 @@ fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'sta
                 &CURVES,
                 Some(config.curve),
                 (!busy).then_some(Message::Curve),
-                [10, 12]
+                [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
             ),
         ),
         controls::curve_preview(

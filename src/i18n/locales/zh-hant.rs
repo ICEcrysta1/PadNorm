@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "第三方儲存庫" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "其他" };
+    (interface_language) => { "介面語言" };
+    (interface_language_hint) => { "應用程式介面與提示文字的語言" };
     (status_saving) => { "•  正在儲存…" };
     (status_reloading) => { "•  正在重新載入…" };
     (status_dirty) => { "•  有待套用更改" };

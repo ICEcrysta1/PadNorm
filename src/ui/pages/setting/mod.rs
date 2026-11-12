@@ -1,8 +1,8 @@
-//! 在线仓库设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
+//! 在线仓库与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
 use crate::{
     plugins::repository::{Catalog, Source, Sources},
-    settings::Settings,
+    settings::{Language, Settings},
     ui::{controls, theme},
 };
 use controls::operation_icon;
@@ -24,6 +24,8 @@ pub(in crate::ui) struct Page {
     path: PathBuf,
     saved: Sources,
     draft: Sources,
+    saved_language: Language,
+    draft_language: Language,
     address: String,
     catalog: Catalog,
     work: Option<Work>,
@@ -37,11 +39,12 @@ pub(in crate::ui) enum Message {
     Add,
     Remove(String),
     Toggle(String, bool),
+    Language(Language),
     Save,
     Reload,
     Defaults,
-    Saved(Result<Sources, String>),
-    Reloaded(Result<Sources, String>),
+    Saved(Result<(Sources, Language), String>),
+    Reloaded(Result<(Sources, Language), String>),
     Refreshed(Sources, Result<Catalog, String>),
     Tick,
 }
@@ -60,6 +63,8 @@ impl Page {
             path,
             saved: sources.clone(),
             draft: sources,
+            saved_language: crate::i18n::language(),
+            draft_language: crate::i18n::language(),
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
@@ -120,12 +125,15 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
                 match result {
-                    Ok(sources) => {
+                    Ok((sources, language)) => {
                         self.catalog.indexes.retain(|index| {
                             sources.list().contains(&index.source) && index.source.enabled
                         });
                         self.saved = sources.clone();
                         self.draft = sources;
+                        self.saved_language = language;
+                        self.draft_language = language;
+                        crate::i18n::set_language(language);
                         self.address.clear();
                         self.error = None;
                         return self.refresh();
@@ -158,7 +166,12 @@ impl Page {
             }
             Message::Defaults => {
                 self.draft = Sources::default();
+                self.draft_language = Language::default();
                 self.address.clear();
+                self.error = None;
+            }
+            Message::Language(language) => {
+                self.draft_language = language;
                 self.error = None;
             }
             Message::Save => {
@@ -166,11 +179,12 @@ impl Page {
                 self.error = None;
                 let path = self.path.clone();
                 let sources = self.draft.clone();
+                let language = self.draft_language;
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            Settings::save_repositories_at(&path, &sources)
-                                .map(|()| sources)
+                            Settings::save_preferences_at(&path, &sources, language)
+                                .map(|()| (sources, language))
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -188,7 +202,7 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             std::fs::read_to_string(path)
                                 .and_then(|content| Settings::parse(&content))
-                                .map(|settings| settings.repositories)
+                                .map(|settings| (settings.repositories, settings.language))
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -250,7 +264,9 @@ impl Page {
         let (status, color) = match self.work {
             Some(Work::Save) => (i18n!(status_saving), theme::WARNING),
             Some(Work::Reload) => (i18n!(status_reloading), theme::WARNING),
-            None if self.draft != self.saved => (i18n!(status_dirty), theme::WARNING),
+            None if self.draft != self.saved || self.draft_language != self.saved_language => {
+                (i18n!(status_dirty), theme::WARNING)
+            }
             None if self.error.is_some() => (i18n!(status_failed), theme::DANGER),
             None if self.refreshing => (i18n!(status_loading_sources), theme::CURVE),
             None => (i18n!(status_synced), theme::SUCCESS_OUTLINE),
@@ -333,7 +349,7 @@ impl Page {
                     .center(Fill),
                     controls::ButtonTone::Success,
                 )
-                .width(80)
+                .width(100)
                 .height(30)
                 .padding([6.5, 14.0])
                 .on_press_maybe(editable.then_some(Message::Add)),
@@ -363,6 +379,43 @@ impl Page {
                 left: 12.0,
             }),
         );
+        let languages = [
+            Language::ZhHans,
+            Language::ZhHant,
+            Language::En,
+            Language::Ja,
+            Language::Ko,
+            Language::Fr,
+            Language::De,
+        ];
+        let other = column![
+            container(controls::caption(i18n!(settings_other))).padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
+            container(
+                row![
+                    column![
+                        controls::label(i18n!(interface_language)).line_height(Pixels(19.0)),
+                        controls::caption(i18n!(interface_language_hint)).line_height(Pixels(16.0)),
+                    ]
+                    .spacing(3)
+                    .width(Fill),
+                    container(controls::select(
+                        &languages,
+                        Some(self.draft_language),
+                        editable.then_some(Message::Language),
+                        [7, 10],
+                        (theme::CAPTION_SIZE, 16.0),
+                    ))
+                    .width(100),
+                ]
+                .spacing(12)
+                .align_y(iced::Center),
+            )
+            .padding(12),
+        ];
+        let list = column![list, other].spacing(20);
         let mut content = column![header, status].spacing(16);
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::DANGER));
@@ -447,7 +500,7 @@ impl Page {
                 .spacing(6)
                 .align_y(iced::Center),
             )
-            .width(80)
+            .width(100)
             .height(30)
             .padding([5, 9])
             .align_x(iced::Center)
@@ -482,7 +535,7 @@ impl Page {
                 .padding(0)
                 .on_press_maybe(editable.then(|| Message::Remove(source.url.clone()))),
             ]
-            .width(80)
+            .width(100)
             .align_y(iced::Center)
             .into()
         };
@@ -517,7 +570,10 @@ mod tests {
         old.add("https://removed.example/online_repo.yaml").unwrap();
         let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone());
         drop(page.enter());
-        drop(page.update(Message::Saved(Ok(Sources::default()))));
+        drop(page.update(Message::Saved(Ok((
+            Sources::default(),
+            page.saved_language,
+        )))));
         drop(page.update(Message::Address(
             "https://draft.example/online_repo.yaml".into(),
         )));
@@ -557,6 +613,16 @@ mod tests {
         assert_eq!(page.draft, draft);
         assert_ne!(page.draft, page.saved);
         assert!(!page.refreshing);
+        let saved_language = page.saved_language;
+        let language = if saved_language == Language::Fr {
+            Language::De
+        } else {
+            Language::Fr
+        };
+        drop(page.update(Message::Language(language)));
+        assert_eq!(page.draft_language, language);
+        assert_eq!(page.saved_language, saved_language);
+        assert_eq!(crate::i18n::language(), saved_language);
         drop(page.update(Message::Save));
         drop(page.update(Message::Saved(Err("写入失败".into()))));
         assert_eq!(page.error.as_deref(), Some("写入失败"));
@@ -567,6 +633,9 @@ mod tests {
         assert_eq!(page.error.as_deref(), Some("读取失败"));
         assert_eq!(page.draft, draft);
         assert_eq!(page.saved, Sources::default());
+        assert_eq!(page.draft_language, language);
+        assert_eq!(page.saved_language, saved_language);
+        assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
     }
 }

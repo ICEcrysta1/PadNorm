@@ -256,6 +256,9 @@ macro_rules! message {
     (third_party_repository) => { "타사 저장소" };
 
     // 全局设置与仓库编辑。
+    (settings_other) => { "기타" };
+    (interface_language) => { "인터페이스 언어" };
+    (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
     (status_saving) => { "•  저장 중…" };
     (status_reloading) => { "•  다시 불러오는 중…" };
     (status_dirty) => { "•  적용할 변경 사항 있음" };

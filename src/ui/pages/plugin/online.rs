@@ -416,14 +416,20 @@ impl Page {
         container(
             row![
                 select,
-                controls::caption(format!(
-                    "v{}",
-                    installed
-                        .and_then(|entry| entry.manifest.as_ref())
-                        .map_or(plugin.version.as_str(), |item| item.version.as_str())
-                ))
-                .color(theme::TEXT_TERTIARY),
-                action
+                row![
+                    controls::caption(format!(
+                        "v{}",
+                        installed
+                            .and_then(|entry| entry.manifest.as_ref())
+                            .map_or(plugin.version.as_str(), |item| item.version.as_str())
+                    ))
+                    .color(theme::TEXT_TERTIARY)
+                    .width(Fill),
+                    action,
+                ]
+                .width(100)
+                .spacing(14)
+                .align_y(iced::Center),
             ]
             .spacing(14)
             .align_y(iced::Center),
