@@ -26,9 +26,9 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     .height(Shrink);
     container(
         column![
-            row![caption("输出").width(Fill), caption("100%")],
+            row![caption(i18n!(curve_output)).width(Fill), caption("100%")],
             graph,
-            row![caption("0").width(Fill), caption("输入 100%")],
+            row![caption("0").width(Fill), caption(i18n!(curve_input))],
             row![
                 caption(start_legend).color(theme::WARNING).width(Fill),
                 caption(end_legend).color(theme::BLUE_TEXT),

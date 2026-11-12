@@ -90,28 +90,28 @@ impl Selection {
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Button(button) => button_label(button),
-            Self::Touchpad(_) => "触摸板 / Touchpad",
-            Self::LeftStick => "左摇杆 / Left Stick",
-            Self::RightStick => "右摇杆 / Right Stick",
+            Self::Touchpad(_) => i18n!(touchpad_label),
+            Self::LeftStick => i18n!(left_stick_label),
+            Self::RightStick => i18n!(right_stick_label),
         }
     }
 
     pub(super) fn detail(self) -> String {
         match self {
-            Self::Touchpad(TouchpadSide::Left) => "当前选中 · 左分区".into(),
-            Self::Touchpad(TouchpadSide::Right) => "当前选中 · 右分区".into(),
-            Self::LeftStick => "当前选中 · AXIS X / Y".into(),
-            Self::RightStick => "当前选中 · AXIS RX / RY".into(),
+            Self::Touchpad(TouchpadSide::Left) => i18n!(selected_left_region).into(),
+            Self::Touchpad(TouchpadSide::Right) => i18n!(selected_right_region).into(),
+            Self::LeftStick => i18n!(selected_xy).into(),
+            Self::RightStick => i18n!(selected_rxry).into(),
             Self::Button(button) => match button {
-                GamepadButton::DualSense(DualSenseButton::L2) => "当前选中 · AXIS L2".into(),
-                GamepadButton::DualSense(DualSenseButton::R2) => "当前选中 · AXIS R2".into(),
-                GamepadButton::Xbox(XboxButton::Lt) => "当前选中 · AXIS LT".into(),
-                GamepadButton::Xbox(XboxButton::Rt) => "当前选中 · AXIS RT".into(),
+                GamepadButton::DualSense(DualSenseButton::L2) => i18n!(selected_l2).into(),
+                GamepadButton::DualSense(DualSenseButton::R2) => i18n!(selected_r2).into(),
+                GamepadButton::Xbox(XboxButton::Lt) => i18n!(selected_lt).into(),
+                GamepadButton::Xbox(XboxButton::Rt) => i18n!(selected_rt).into(),
                 GamepadButton::DualSense(button) => {
-                    format!("当前选中 · BUTTON {:02}", button as usize + 1)
+                    i18n!(selected_button, button as usize + 1)
                 }
                 GamepadButton::Xbox(button) => {
-                    format!("当前选中 · BUTTON {:02}", button as usize + 1)
+                    i18n!(selected_button, button as usize + 1)
                 }
             },
         }
@@ -137,48 +137,48 @@ impl Selection {
 pub(super) fn button_label(button: GamepadButton) -> &'static str {
     match button {
         GamepadButton::DualSense(button) => match button {
-            DualSenseButton::Cross => "叉键 / Cross",
-            DualSenseButton::Circle => "圆圈 / Circle",
-            DualSenseButton::Square => "方块 / Square",
-            DualSenseButton::Triangle => "三角形 / Triangle",
-            DualSenseButton::DpadUp => "十字键 ↑",
-            DualSenseButton::DpadRight => "十字键 →",
-            DualSenseButton::DpadDown => "十字键 ↓",
-            DualSenseButton::DpadLeft => "十字键 ←",
-            DualSenseButton::L1 => "左肩键 / L1",
-            DualSenseButton::R1 => "右肩键 / R1",
-            DualSenseButton::L2 => "左扳机 / L2",
-            DualSenseButton::R2 => "右扳机 / R2",
-            DualSenseButton::L3 => "左摇杆按下 / L3",
-            DualSenseButton::R3 => "右摇杆按下 / R3",
-            DualSenseButton::Create => "创建 / Create",
-            DualSenseButton::Options => "选项 / Options",
-            DualSenseButton::Ps => "PS 键",
-            DualSenseButton::Microphone => "麦克风 / Mute",
-            DualSenseButton::TouchpadClick => "触摸板按压",
-            DualSenseButton::LeftFn => "左 Fn 键",
-            DualSenseButton::RightFn => "右 Fn 键",
-            DualSenseButton::LeftBack => "左背键",
-            DualSenseButton::RightBack => "右背键",
+            DualSenseButton::Cross => i18n!(cross),
+            DualSenseButton::Circle => i18n!(circle),
+            DualSenseButton::Square => i18n!(square),
+            DualSenseButton::Triangle => i18n!(triangle),
+            DualSenseButton::DpadUp => i18n!(dpad_up),
+            DualSenseButton::DpadRight => i18n!(dpad_right),
+            DualSenseButton::DpadDown => i18n!(dpad_down),
+            DualSenseButton::DpadLeft => i18n!(dpad_left),
+            DualSenseButton::L1 => i18n!(l1),
+            DualSenseButton::R1 => i18n!(r1),
+            DualSenseButton::L2 => i18n!(l2),
+            DualSenseButton::R2 => i18n!(r2),
+            DualSenseButton::L3 => i18n!(l3),
+            DualSenseButton::R3 => i18n!(r3),
+            DualSenseButton::Create => i18n!(create),
+            DualSenseButton::Options => i18n!(options),
+            DualSenseButton::Ps => i18n!(ps),
+            DualSenseButton::Microphone => i18n!(mute),
+            DualSenseButton::TouchpadClick => i18n!(touchpad_press),
+            DualSenseButton::LeftFn => i18n!(fn_left),
+            DualSenseButton::RightFn => i18n!(fn_right),
+            DualSenseButton::LeftBack => i18n!(rear_left),
+            DualSenseButton::RightBack => i18n!(rear_right),
         },
         GamepadButton::Xbox(button) => match button {
-            XboxButton::A => "A 键",
-            XboxButton::B => "B 键",
-            XboxButton::X => "X 键",
-            XboxButton::Y => "Y 键",
-            XboxButton::DpadUp => "十字键 ↑",
-            XboxButton::DpadRight => "十字键 →",
-            XboxButton::DpadDown => "十字键 ↓",
-            XboxButton::DpadLeft => "十字键 ←",
-            XboxButton::Lb => "左肩键 / LB",
-            XboxButton::Rb => "右肩键 / RB",
-            XboxButton::Lt => "左扳机 / LT",
-            XboxButton::Rt => "右扳机 / RT",
-            XboxButton::LeftStick => "左摇杆按下 / LS",
-            XboxButton::RightStick => "右摇杆按下 / RS",
-            XboxButton::Back => "返回 / Back",
-            XboxButton::Start => "开始 / Start",
-            XboxButton::Guide => "Xbox 键",
+            XboxButton::A => i18n!(xbox_a),
+            XboxButton::B => i18n!(xbox_b),
+            XboxButton::X => i18n!(xbox_x),
+            XboxButton::Y => i18n!(xbox_y),
+            XboxButton::DpadUp => i18n!(dpad_up),
+            XboxButton::DpadRight => i18n!(dpad_right),
+            XboxButton::DpadDown => i18n!(dpad_down),
+            XboxButton::DpadLeft => i18n!(dpad_left),
+            XboxButton::Lb => i18n!(lb),
+            XboxButton::Rb => i18n!(rb),
+            XboxButton::Lt => i18n!(lt),
+            XboxButton::Rt => i18n!(rt),
+            XboxButton::LeftStick => i18n!(ls),
+            XboxButton::RightStick => i18n!(rs),
+            XboxButton::Back => i18n!(back),
+            XboxButton::Start => i18n!(start),
+            XboxButton::Guide => i18n!(xbox_guide),
         },
     }
 }
@@ -204,9 +204,9 @@ impl fmt::Display for Target {
 impl fmt::Display for Curve {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Linear => "线性 / Linear",
-            Self::EaseIn => "慢起步 / 平方",
-            Self::EaseOut => "快起步 / 平方根",
+            Self::Linear => i18n!(curve_linear),
+            Self::EaseIn => i18n!(curve_ease_in),
+            Self::EaseOut => i18n!(curve_ease_out),
         })
     }
 }
@@ -214,8 +214,8 @@ impl fmt::Display for Curve {
 impl fmt::Display for TriggerOutput {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Analog => "模拟扳机",
-            Self::Digital => "数字扳机",
+            Self::Analog => i18n!(analog_trigger),
+            Self::Digital => i18n!(digital_trigger),
         })
     }
 }

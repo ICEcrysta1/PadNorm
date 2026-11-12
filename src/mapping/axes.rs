@@ -60,7 +60,7 @@ impl Default for StickConfig {
 impl StickConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: "内死区",
+            label: || i18n!(inner_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -70,7 +70,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: "外死区",
+            label: || i18n!(outer_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -80,7 +80,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: "灵敏度",
+            label: || i18n!(sensitivity),
             step: 0.01,
             display: |value| format!("{value:.2}×"),
             value: |config| Some(config.sensitivity),
@@ -322,7 +322,7 @@ impl Default for TriggerConfig {
 impl TriggerConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: "起始死区",
+            label: || i18n!(start_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -332,7 +332,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: "结束范围",
+            label: || i18n!(end_range),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -342,7 +342,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: "触发行程",
+            label: || i18n!(actuation),
             step: 1.0,
             display: percent,
             value: |config| config.actuation,

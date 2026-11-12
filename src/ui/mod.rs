@@ -18,15 +18,12 @@ use std::{io, path::PathBuf, sync::mpsc, time::Duration};
 use iced::widget::{column, container, pane_grid, responsive, sensor};
 use iced::{Color, Element, Fill, Size, Subscription, Task, Theme, window};
 
-use crate::settings::{Settings, WindowLayout};
+use crate::settings::{MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout};
 
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
-const MIN_PANE_SIZE: f32 = WindowLayout::MIN_SIDEBAR_WIDTH;
-// 中心页面扣除两侧20px内边距后，保留568px图形宽度。
-const MIN_MAIN_WIDTH: f32 = WindowLayout::MIN_MAIN_WIDTH;
 const MIN_WINDOW_SIZE: Size = Size::new(
-    2.0 * MIN_PANE_SIZE + MIN_MAIN_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
+    MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
     720.0,
 );
 
@@ -70,8 +67,8 @@ impl Panels {
             sidebar_widths: [window.left_width, window.right_width],
         };
         panels.set_widths(
-            window.left_width.max(MIN_PANE_SIZE).round(),
-            window.right_width.max(MIN_PANE_SIZE),
+            window.left_width.max(MIN_LEFT_WIDTH).round(),
+            window.right_width.max(MIN_RIGHT_WIDTH),
             Self::window_size(window).width - 2.0 * BODY_PADDING,
         );
         panels
@@ -79,9 +76,9 @@ impl Panels {
 
     fn window_size(window: WindowLayout) -> Size {
         Size::new(
-            (window.left_width.max(MIN_PANE_SIZE).round()
+            (window.left_width.max(MIN_LEFT_WIDTH).round()
                 + window.main_width.max(MIN_MAIN_WIDTH)
-                + window.right_width.max(MIN_PANE_SIZE)
+                + window.right_width.max(MIN_RIGHT_WIDTH)
                 + 2.0 * PANE_SPACING
                 + 2.0 * BODY_PADDING)
                 .max(MIN_WINDOW_SIZE.width),
@@ -90,10 +87,11 @@ impl Panels {
     }
 
     fn widths(&self, size: Size) -> [f32; 3] {
-        let regions = self
-            .state
-            .layout()
-            .pane_regions(PANE_SPACING, MIN_PANE_SIZE, size);
+        let regions = self.state.layout().pane_regions(
+            PANE_SPACING,
+            MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
+            size,
+        );
         let mut widths = [0.0; 3];
         for (pane, panel) in self.state.iter() {
             let index = match panel {
@@ -124,10 +122,11 @@ impl Panels {
         let available = size.width - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING;
         if left + right > available {
             // 中心已达最小宽度后，才按两栏超出最小宽度的比例收缩。
-            let scale = (available - 2.0 * MIN_PANE_SIZE) / (left + right - 2.0 * MIN_PANE_SIZE);
-            left = (MIN_PANE_SIZE + (left - MIN_PANE_SIZE) * scale)
+            let scale = (available - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH)
+                / (left + right - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH);
+            left = (MIN_LEFT_WIDTH + (left - MIN_LEFT_WIDTH) * scale)
                 .round()
-                .clamp(MIN_PANE_SIZE, (available - MIN_PANE_SIZE).floor());
+                .clamp(MIN_LEFT_WIDTH, (available - MIN_RIGHT_WIDTH).floor());
             right = available - left;
         }
         self.set_widths(left, right, size.width);
@@ -141,14 +140,14 @@ impl Panels {
             left = (size.width * event.ratio - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
-                    MIN_PANE_SIZE,
+                    MIN_LEFT_WIDTH,
                     (size.width - right - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING).floor(),
                 );
         } else {
             right = ((size.width - left - PANE_SPACING) * (1.0 - event.ratio) - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
-                    MIN_PANE_SIZE,
+                    MIN_RIGHT_WIDTH,
                     size.width - left - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING,
                 );
         }
@@ -338,7 +337,7 @@ impl Window {
                 pane_grid::Content::new(content)
             })
             .spacing(PANE_SPACING)
-            .min_size(MIN_PANE_SIZE)
+            .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
             .on_resize(4, move |mut event| {
                 if settings {
                     event.split = self.panels.left_split;
@@ -369,14 +368,14 @@ mod tests {
             Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
             672.0,
         );
-        assert_eq!(panels.widths(initial), [280.0, 930.0, 280.0]);
+        assert_eq!(panels.widths(initial), [280.0, 930.0, 440.0]);
 
         for size in [
             initial,
-            Size::new(1184.0, 672.0),
-            Size::new(1184.25, 672.0),
-            Size::new(1184.5, 672.0),
-            Size::new(1184.75, 672.0),
+            Size::new(1304.0, 672.0),
+            Size::new(1304.25, 672.0),
+            Size::new(1304.5, 672.0),
+            Size::new(1304.75, 672.0),
             Size::new(2384.0, 1032.0),
         ] {
             panels.constrain(size);
@@ -386,12 +385,19 @@ mod tests {
                     panels.resize(pane_grid::ResizeEvent { split, ratio }, size);
                     let after = panels.widths(size);
                     assert_eq!(after[unchanged], before[unchanged], "{size:?} at {ratio}");
-                    assert!(after.iter().all(|width| *width >= MIN_PANE_SIZE));
-                    assert!(after[1] >= MIN_MAIN_WIDTH);
+                    assert!(panels.sidebar_widths[0] >= MIN_LEFT_WIDTH);
+                    assert!(panels.sidebar_widths[1] >= MIN_RIGHT_WIDTH);
+                    // 几何尺寸沿用Iced原生取整，三栏使用同一检查规则。
+                    assert!(
+                        after
+                            .iter()
+                            .zip([MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH])
+                            .all(|(width, minimum)| width.round() >= minimum)
+                    );
                     assert_eq!(after.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
                     let settings_regions = panels.settings_state.layout().pane_regions(
                         PANE_SPACING,
-                        MIN_PANE_SIZE,
+                        MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
                         size,
                     );
                     for (pane, panel) in panels.settings_state.iter() {
@@ -412,7 +418,7 @@ mod tests {
     #[test]
     fn shrinking_window_preserves_minimum_content_width() {
         let large = Size::new(2384.0, 1032.0);
-        for left in [280.0, 900.0, 1440.0] {
+        for left in [280.0, 900.0, 1320.0] {
             let mut panels = Panels::new(WindowLayout::default());
             panels.set_widths(
                 left,
@@ -420,18 +426,23 @@ mod tests {
                 large.width,
             );
             for size in [
-                Size::new(1184.0, 672.0),
-                Size::new(1184.25, 672.0),
-                Size::new(1184.5, 672.0),
-                Size::new(1184.75, 672.0),
-                Size::new(1301.5, 672.0),
+                Size::new(1304.0, 672.0),
+                Size::new(1304.25, 672.0),
+                Size::new(1304.5, 672.0),
+                Size::new(1304.75, 672.0),
+                Size::new(1421.5, 672.0),
                 large,
             ] {
                 panels.constrain(size);
                 let widths = panels.widths(size);
-                assert!(widths[0] >= MIN_PANE_SIZE);
-                assert!(widths[1] >= MIN_MAIN_WIDTH);
-                assert!(widths[2] >= MIN_PANE_SIZE);
+                assert!(panels.sidebar_widths[0] >= MIN_LEFT_WIDTH);
+                assert!(panels.sidebar_widths[1] >= MIN_RIGHT_WIDTH);
+                assert!(
+                    widths
+                        .iter()
+                        .zip([MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH])
+                        .all(|(width, minimum)| width.round() >= minimum)
+                );
                 assert_eq!(widths.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
             }
         }
@@ -442,14 +453,14 @@ mod tests {
         let window = WindowLayout {
             left_width: 310.0,
             main_width: 850.0,
-            right_width: 300.5,
+            right_width: 500.5,
             height: 880.0,
         };
         let size = Panels::window_size(window);
-        assert_eq!(size, Size::new(1492.5, window.height));
+        assert_eq!(size, Size::new(1692.5, window.height));
         let body = Size::new(size.width - 2.0 * BODY_PADDING, 832.0);
         let panels = Panels::new(window);
-        assert_eq!(panels.widths(body), [310.0, 850.0, 300.5]);
+        assert_eq!(panels.widths(body), [310.0, 850.0, 500.5]);
 
         let small = WindowLayout {
             left_width: 1.0,
@@ -462,7 +473,7 @@ mod tests {
         let panels = Panels::new(small);
         assert_eq!(
             panels.widths(Size::new(size.width - 2.0 * BODY_PADDING, 672.0)),
-            [280.0, 608.0, 280.0]
+            [280.0, 608.0, 400.0]
         );
     }
 
@@ -471,38 +482,38 @@ mod tests {
         let mut panels = Panels::new(WindowLayout {
             left_width: 360.0,
             main_width: 872.0,
-            right_width: 380.0,
+            right_width: 480.0,
             height: 820.0,
         });
-        for width in [1728.0, 1428.0] {
+        for width in [1728.0, 1528.0] {
             let size = Size::new(width, 772.0);
             panels.constrain(size);
             let [left, main, right] = panels.widths(size);
-            assert_eq!([left, right], [360.0, 380.0]);
+            assert_eq!([left, right], [360.0, 480.0]);
             assert_eq!(main, width - left - right - 2.0 * PANE_SPACING);
         }
         // 125% DPI下逐个物理像素缩放，取整误差不能累积到侧栏目标。
         for step in 0..100 {
-            let size = Size::new(1428.0 + step as f32 * 0.8, 772.0);
+            let size = Size::new(1528.0 + step as f32 * 0.8, 772.0);
             panels.constrain(size);
             let [left, _, right] = panels.widths(size);
             assert_eq!(left, 360.0);
-            assert!((right - 380.0).abs() < 1.0);
+            assert!((right - 480.0).abs() < 1.0);
         }
 
-        let size = Size::new(1304.0, 772.0);
+        let size = Size::new(1384.0, 772.0);
         panels.constrain(size);
         let [left, main, right] = panels.widths(size);
         assert_eq!(main, MIN_MAIN_WIDTH);
-        assert!((MIN_PANE_SIZE..360.0).contains(&left));
-        assert!((MIN_PANE_SIZE..380.0).contains(&right));
+        assert!((MIN_LEFT_WIDTH..360.0).contains(&left));
+        assert!((MIN_RIGHT_WIDTH..480.0).contains(&right));
 
         let size = Size::new(MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING, 672.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 608.0, 280.0]);
+        assert_eq!(panels.widths(size), [280.0, 608.0, 400.0]);
 
         let size = Size::new(1628.0, 772.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 1052.0, 280.0]);
+        assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
     }
 }

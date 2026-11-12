@@ -204,8 +204,8 @@ impl Page {
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let editable = self.work.is_none();
         let title = column![
-            controls::caption("工作空间   /   设置"),
-            controls::label("设置")
+            controls::caption(i18n!(settings_breadcrumb)),
+            controls::label(i18n!(settings))
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -213,7 +213,7 @@ impl Page {
                 .size(24)
                 .line_height(Pixels(35.0))
                 .color(theme::TEXT_BRIGHT),
-            controls::caption("调整应用外观、交互反馈与数据存储方式"),
+            controls::caption(i18n!(settings_hint)),
         ]
         .spacing(5);
         let header = row![
@@ -225,7 +225,7 @@ impl Page {
                         14,
                         theme::TEXT_PRIMARY
                     ),
-                    controls::label("撤销并重新加载")
+                    controls::label(i18n!(reload))
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -236,7 +236,7 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(include_bytes!("../../assets/check.svg"), 14, Color::WHITE),
-                    controls::label("保存并应用").color(Color::WHITE)
+                    controls::label(i18n!(save_apply)).color(Color::WHITE)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -248,25 +248,28 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let (status, color) = match self.work {
-            Some(Work::Save) => ("•  正在保存…", theme::WARNING),
-            Some(Work::Reload) => ("•  正在重新加载…", theme::WARNING),
-            None if self.draft != self.saved => ("•  有待应用更改", theme::WARNING),
-            None if self.error.is_some() => ("•  操作未完成", theme::DANGER),
-            None if self.refreshing => ("•  正在读取仓库…", theme::CURVE),
-            None => ("•  已同步 · 无待应用更改", theme::SUCCESS_OUTLINE),
+            Some(Work::Save) => (i18n!(status_saving), theme::WARNING),
+            Some(Work::Reload) => (i18n!(status_reloading), theme::WARNING),
+            None if self.draft != self.saved => (i18n!(status_dirty), theme::WARNING),
+            None if self.error.is_some() => (i18n!(status_failed), theme::DANGER),
+            None if self.refreshing => (i18n!(status_loading_sources), theme::CURVE),
+            None => (i18n!(status_synced), theme::SUCCESS_OUTLINE),
         };
         let status = container(
             row![
                 row![
                     operation_icon(include_bytes!("../../assets/layers.svg"), 14, theme::CURVE),
-                    controls::label("全局配置").color(theme::TEXT_BRIGHT)
+                    controls::label(i18n!(global_configuration)).color(theme::TEXT_BRIGHT)
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
                 controls::caption(status).color(color),
-                controls::button(controls::caption("恢复默认"), controls::ButtonTone::Text)
-                    .on_press_maybe(editable.then_some(Message::Defaults)),
+                controls::button(
+                    controls::caption(i18n!(defaults)),
+                    controls::ButtonTone::Text
+                )
+                .on_press_maybe(editable.then_some(Message::Defaults)),
             ]
             .spacing(10)
             .align_y(iced::Center),
@@ -280,13 +283,12 @@ impl Page {
             },
             ..container::Style::default()
         });
-        let mut list =
-            Column::new()
-                .width(Fill)
-                .push(container(controls::caption("在线仓库")).padding(Padding {
-                    bottom: 10.0,
-                    ..Padding::ZERO
-                }));
+        let mut list = Column::new().width(Fill).push(
+            container(controls::caption(i18n!(online_repositories))).padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
+        );
         for source in self.draft.list() {
             list = list.push(self.source_row(source)).push(controls::divider());
         }
@@ -305,8 +307,8 @@ impl Page {
             });
         let add = row![
             column![
-                controls::label("添加第三方仓库").line_height(Pixels(19.0)),
-                controls::caption("填写 YAML 索引地址或 GitHub 仓库链接").line_height(Pixels(16.0)),
+                controls::label(i18n!(add_repository)).line_height(Pixels(19.0)),
+                controls::caption(i18n!(repository_address_hint)).line_height(Pixels(16.0)),
             ]
             .spacing(3)
             .width(Fill),
@@ -323,7 +325,7 @@ impl Page {
                             ))
                             .width(14)
                             .height(14),
-                            controls::caption("添加").color(Color::WHITE)
+                            controls::caption(i18n!(add)).color(Color::WHITE)
                         ]
                         .spacing(6)
                         .align_y(iced::Center)
@@ -342,10 +344,24 @@ impl Page {
         .spacing(12)
         .align_y(iced::Center);
         list = list.push(container(add).padding(12)).push(
-            container(row![
-                operation_icon(include_bytes!("../../assets/shield-alert.svg"), 13, theme::WARNING),
-                controls::caption("第三方仓库中的插件未经官方审核，安装前请确认来源可信；仓库内容会随检查更新一并拉取。").width(Fill),
-            ].spacing(8).align_y(iced::Center)).padding(Padding {top:10.0,right:12.0,bottom:4.0,left:12.0}),
+            container(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/shield-alert.svg"),
+                        13,
+                        theme::WARNING
+                    ),
+                    controls::caption(i18n!(repository_warning)).width(Fill),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+            )
+            .padding(Padding {
+                top: 10.0,
+                right: 12.0,
+                bottom: 4.0,
+                left: 12.0,
+            }),
         );
         let mut content = column![header, status].spacing(16);
         if let Some(error) = &self.error {
@@ -376,35 +392,35 @@ impl Page {
             .find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
         let detail = if !applied {
-            "待保存并应用".to_owned()
+            i18n!(pending_apply).to_owned()
         } else if !source.enabled {
-            "已停用".to_owned()
+            i18n!(disabled).to_owned()
         } else if let Some(index) = index {
             if index.error.is_some() {
                 if index.fetched_at.is_some() {
-                    format!("{} 个插件 · 上次结果", index.plugins.len())
+                    i18n!(previous_plugin_count, index.plugins.len())
                 } else {
-                    "获取失败".to_owned()
+                    i18n!(fetch_failed).to_owned()
                 }
             } else if official {
-                format!("{} 个插件", index.plugins.len())
+                i18n!(plugin_count, index.plugins.len())
             } else {
-                format!("索引更新于 {}", elapsed(index.fetched_at))
+                i18n!(index_updated, elapsed(index.fetched_at))
             }
         } else if self.refreshing {
-            "正在读取…".to_owned()
+            i18n!(reading).to_owned()
         } else {
-            "尚未读取".to_owned()
+            i18n!(unread).to_owned()
         };
         let name = if official {
-            "官方插件仓库".to_owned()
+            i18n!(official_repository).to_owned()
         } else {
             source
                 .url
                 .parse::<ureq::http::Uri>()
                 .ok()
                 .and_then(|uri| uri.host().map(str::to_owned))
-                .unwrap_or_else(|| "第三方仓库".into())
+                .unwrap_or_else(|| i18n!(third_party_repository).into())
         };
         let mut description = column![
             controls::label(name).line_height(Pixels(19.0)),
@@ -426,7 +442,7 @@ impl Page {
                         12,
                         theme::BLUE_TEXT
                     ),
-                    controls::caption("官方").color(theme::BLUE_TEXT),
+                    controls::caption(i18n!(official)).color(theme::BLUE_TEXT),
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
@@ -483,10 +499,10 @@ fn elapsed(fetched_at: Option<u64>) -> String {
         .as_secs()
         .saturating_sub(fetched_at.unwrap_or_default());
     match age {
-        0..60 => "刚刚".to_owned(),
-        60..3600 => format!("{} 分钟前", age / 60),
-        3600..86400 => format!("{} 小时前", age / 3600),
-        _ => format!("{} 天前", age / 86400),
+        0..60 => i18n!(just_now).to_owned(),
+        60..3600 => i18n!(minutes_ago, age / 60),
+        3600..86400 => i18n!(hours_ago, age / 3600),
+        _ => i18n!(days_ago, age / 86400),
     }
 }
 

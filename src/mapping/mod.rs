@@ -658,7 +658,7 @@ pub(crate) struct ButtonBinding {
 /// 数值参数在配置归属处声明，界面统一读取范围、显示及写回，不逐字段分派消息。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NumberParameter<Config> {
-    pub(crate) label: &'static str,
+    pub(crate) label: fn() -> &'static str,
     pub(crate) step: f32,
     pub(crate) display: fn(f64) -> String,
     /// 无值时不显示或编辑，例如使用默认触发行程的扳机。
@@ -683,7 +683,7 @@ const fn default_turbo_interval_ms() -> u32 {
 impl ButtonBinding {
     pub(crate) const TURBO_PARAMETERS: [NumberParameter<Self>; 2] = [
         NumberParameter {
-            label: "连发周期",
+            label: || i18n!(turbo_period),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_interval_ms)),
@@ -694,7 +694,7 @@ impl ButtonBinding {
             },
         },
         NumberParameter {
-            label: "随机偏移（±）",
+            label: || i18n!(turbo_jitter),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_jitter_ms)),

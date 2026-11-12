@@ -129,14 +129,14 @@ impl Page {
                 .as_secs()
                 .saturating_sub(time);
             match age {
-                0..60 => "刚刚".to_owned(),
-                60..3600 => format!("{} 分钟前", age / 60),
-                3600..86400 => format!("{} 小时前", age / 3600),
-                _ => format!("{} 天前", age / 86400),
+                0..60 => i18n!(just_now).to_owned(),
+                60..3600 => i18n!(minutes_ago, age / 60),
+                3600..86400 => i18n!(hours_ago, age / 3600),
+                _ => i18n!(days_ago, age / 86400),
             }
         });
         let status = iced::widget::responsive(move |size| {
-            let search = controls::input("搜索插件id或名称", &self.search)
+            let search = controls::input(i18n!(search_plugins), &self.search)
                 .width(if size.width < 850.0 {
                     (size.width - 24.0).min(384.0)
                 } else {
@@ -154,20 +154,24 @@ impl Page {
                 });
             let title = row![
                 operation_icon(include_bytes!("../../assets/plugin.svg"), 14, theme::CURVE),
-                controls::label("在线插件库").color(theme::TEXT_BRIGHT)
+                controls::label(i18n!(online_plugins)).color(theme::TEXT_BRIGHT)
             ]
             .spacing(9)
             .align_y(iced::Center);
             let checked = controls::caption(if refreshing {
-                "正在检查…".to_owned()
+                i18n!(checking).to_owned()
             } else {
-                elapsed
-                    .as_ref()
-                    .map_or_else(|| "尚未检查".into(), |age| format!("上次检查 · {age}"))
+                elapsed.as_ref().map_or_else(
+                    || i18n!(unchecked).into(),
+                    |age| i18n!(last_check, age = age),
+                )
             });
-            let state =
-                controls::caption(format!("•  {enabled_count} 个已启用 · {updates} 个待更新"))
-                    .color(theme::SUCCESS_OUTLINE);
+            let state = controls::caption(i18n!(
+                online_plugin_counts,
+                enabled_count = enabled_count,
+                updates = updates
+            ))
+            .color(theme::SUCCESS_OUTLINE);
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
                     row![title, Space::new().width(Fill), state]
@@ -217,7 +221,7 @@ impl Page {
                     13,
                     theme::TEXT
                 ),
-                controls::caption(format!("共 {} 个插件 · 按最近使用排序", total))
+                controls::caption(i18n!(plugin_count_recent, total))
             ]
             .spacing(6)
             .align_y(iced::Center);
@@ -275,7 +279,11 @@ impl Page {
             let mut rows = column![
                 container(controls::caption(format!(
                     "{} · {}",
-                    if is_enabled { "已启用" } else { "未启用" },
+                    if is_enabled {
+                        i18n!(filter_enabled)
+                    } else {
+                        i18n!(filter_disabled)
+                    },
                     group.len()
                 )))
                 .padding(iced::Padding {
@@ -296,11 +304,11 @@ impl Page {
         }
         if empty {
             groups = groups.push(controls::caption(if refreshing {
-                "正在读取在线插件…"
+                i18n!(loading_online)
             } else if query.is_empty() && self.online_filter == Filter::All {
-                "暂无在线插件，可点击“检查更新”重试。"
+                i18n!(no_online_plugins)
             } else {
-                "没有符合条件的在线插件。"
+                i18n!(no_matching_plugins)
             }));
         }
         content.push(groups).into()
@@ -435,7 +443,7 @@ impl Page {
     ) -> Element<'a, Message> {
         let content = column![
             row![
-                controls::label("插件详情")
+                controls::label(i18n!(plugin_details))
                     .color(theme::TEXT_BRIGHT)
                     .width(Fill),
                 operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::TEXT)
@@ -450,20 +458,20 @@ impl Page {
             ),
             controls::divider(),
             column![
-                controls::label("集成方式").color(theme::TEXT),
+                controls::label(i18n!(integration)).color(theme::TEXT),
                 detail_row(
-                    "来源",
+                    i18n!(source),
                     if source.is_official() {
-                        "官方"
+                        i18n!(official)
                     } else {
-                        "第三方"
+                        i18n!(third_party)
                     }
                     .to_owned()
                 ),
                 detail_row(
-                    "作者",
+                    i18n!(author),
                     if plugin.author.is_empty() {
-                        "未提供"
+                        i18n!(unspecified)
                     } else {
                         &plugin.author
                     }
@@ -485,7 +493,7 @@ impl Page {
                         14,
                         iced::Color::WHITE
                     ),
-                    controls::label("安装插件").color(iced::Color::WHITE)
+                    controls::label(i18n!(install_plugin)).color(iced::Color::WHITE)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),

@@ -10,10 +10,28 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+// 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
+pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
+pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
+pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
+
+/// 由统一配置管理的界面语言。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    #[default]
+    ZhHans,
+    ZhHant,
+    En,
+}
+
 /// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// 界面语言；旧配置保持简体中文。
+    #[serde(default)]
+    pub language: Language,
     /// 启动时启用未连接设备的映射预览。
     pub debug: bool,
     /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
@@ -37,15 +55,12 @@ pub struct WindowLayout {
 }
 
 impl WindowLayout {
-    pub(crate) const MIN_SIDEBAR_WIDTH: f32 = 280.0;
-    pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
-
     pub(crate) fn clamp_widths(&mut self) -> bool {
         let mut changed = false;
         for (width, minimum) in [
-            (&mut self.left_width, Self::MIN_SIDEBAR_WIDTH),
-            (&mut self.main_width, Self::MIN_MAIN_WIDTH),
-            (&mut self.right_width, Self::MIN_SIDEBAR_WIDTH),
+            (&mut self.left_width, MIN_LEFT_WIDTH),
+            (&mut self.main_width, MIN_MAIN_WIDTH),
+            (&mut self.right_width, MIN_RIGHT_WIDTH),
         ] {
             if width.is_finite() && *width < minimum {
                 *width = minimum;
@@ -61,7 +76,7 @@ impl Default for WindowLayout {
         Self {
             left_width: 280.0,
             main_width: 930.0,
-            right_width: 280.0,
+            right_width: 440.0,
             height: 720.0,
         }
     }
@@ -320,6 +335,16 @@ mod tests {
             std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
         let path = directory.join("settings.yaml");
         let legacy = "debug: false\ndevices:\n  dualsense_5: {}\n";
+        assert_eq!(Settings::parse(legacy).unwrap().language, Language::ZhHans);
+        let english = Settings::parse(&format!("{legacy}language: en\n")).unwrap();
+        assert_eq!(english.language, Language::En);
+        assert_eq!(
+            Settings::parse(&serde_saphyr::to_string(&english).unwrap())
+                .unwrap()
+                .language,
+            Language::En
+        );
+        assert!(Settings::parse(&format!("{legacy}language: unknown\n")).is_err());
         assert_eq!(
             Settings::parse(legacy).unwrap().window,
             WindowLayout::default()
@@ -328,17 +353,27 @@ mod tests {
             "dualsense_5: {}",
             "dualsense_5: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
         );
+        let latest = format!("{latest}language: zh-hant\n");
         create_if_missing(&path, &latest).unwrap();
         let window = WindowLayout {
             left_width: 280.5,
             main_width: 1050.25,
-            right_width: 320.0,
+            right_width: 460.0,
             height: 840.75,
         };
         Settings::save_window_at(&path, window).unwrap();
         let content = fs::read_to_string(&path).unwrap();
         let saved = Settings::parse(&content).unwrap();
         assert_eq!(saved.window, window);
+        assert_eq!(saved.language, Language::ZhHant);
+        assert!(content.contains("language: zh-hant"));
+        Settings::save_repositories_at(&path, &saved.repositories).unwrap();
+        assert_eq!(
+            Settings::parse(&fs::read_to_string(&path).unwrap())
+                .unwrap()
+                .language,
+            Language::ZhHant
+        );
         assert!(saved.debug);
         assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
         assert_eq!(
@@ -352,9 +387,9 @@ mod tests {
             window
         );
         for (field, minimum) in [
-            ("left_width", WindowLayout::MIN_SIDEBAR_WIDTH),
-            ("main_width", WindowLayout::MIN_MAIN_WIDTH),
-            ("right_width", WindowLayout::MIN_SIDEBAR_WIDTH),
+            ("left_width", MIN_LEFT_WIDTH),
+            ("main_width", MIN_MAIN_WIDTH),
+            ("right_width", MIN_RIGHT_WIDTH),
         ] {
             for too_small in [-1.0, 0.0, minimum - 1.0] {
                 let mut edited = saved.clone();

@@ -31,10 +31,10 @@ pub(in crate::ui) enum Filter {
 impl std::fmt::Display for Filter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::All => "全部",
-            Self::Enabled => "已启用",
-            Self::Disabled => "未启用",
-            Self::Updates => "可更新",
+            Self::All => i18n!(filter_all),
+            Self::Enabled => i18n!(filter_enabled),
+            Self::Disabled => i18n!(filter_disabled),
+            Self::Updates => i18n!(filter_updates),
         })
     }
 }
@@ -325,8 +325,8 @@ impl Page {
         refreshing: bool,
     ) -> Element<'a, Message> {
         let title = column![
-            controls::caption("工作空间   /   插件"),
-            controls::label("插件")
+            controls::caption(i18n!(plugins_breadcrumb)),
+            controls::label(i18n!(plugin))
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -334,7 +334,7 @@ impl Page {
                 .size(24)
                 .line_height(Pixels(35.0))
                 .color(theme::TEXT_BRIGHT),
-            controls::caption("安装并管理输入增强插件")
+            controls::caption(i18n!(plugins_hint))
         ]
         .spacing(5);
         let header = row![
@@ -346,7 +346,7 @@ impl Page {
                         14,
                         theme::TEXT_PRIMARY
                     ),
-                    controls::label("检查更新")
+                    controls::label(i18n!(check_updates))
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -361,7 +361,7 @@ impl Page {
                         14,
                         iced::Color::WHITE
                     ),
-                    controls::label("从文件安装").color(iced::Color::WHITE)
+                    controls::label(i18n!(install_file)).color(iced::Color::WHITE)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -388,13 +388,13 @@ impl Page {
                 .style(|_, _| svg::Style {
                     color: Some(theme::CURVE)
                 }),
-                controls::label("本地插件库")
+                controls::label(i18n!(local_plugins))
                     .color(theme::TEXT_BRIGHT)
                     .width(Fill),
                 controls::caption(if self.busy {
-                    "正在处理…".to_owned()
+                    i18n!(working).to_owned()
                 } else {
-                    format!("•  {count} 个已启用")
+                    i18n!(enabled_count, count = count)
                 })
                 .color(theme::SUCCESS_OUTLINE)
             ]
@@ -425,8 +425,8 @@ impl Page {
                     13,
                     theme::TEXT
                 ),
-                controls::caption(format!(
-                    "共 {} 个插件 · 按最近使用排序",
+                controls::caption(i18n!(
+                    plugin_count_recent,
                     self.registry
                         .entries()
                         .iter()
@@ -475,7 +475,11 @@ impl Page {
             let mut rows = column![
                 container(controls::caption(format!(
                     "{} · {}",
-                    if enabled { "已启用" } else { "未启用" },
+                    if enabled {
+                        i18n!(filter_enabled)
+                    } else {
+                        i18n!(filter_disabled)
+                    },
                     group.len()
                 )))
                 .padding(iced::Padding {
@@ -493,13 +497,11 @@ impl Page {
             list = list.push(rows);
         }
         if entries.is_empty() {
-            list = list.push(controls::caption(
-                "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml。",
-            ));
+            list = list.push(controls::caption(i18n!(no_local_plugins)));
         } else if self.filter == Filter::Enabled && count == 0 {
-            list = list.push(controls::caption("暂无已启用的插件。"));
+            list = list.push(controls::caption(i18n!(no_enabled_plugins)));
         } else if self.filter == Filter::Disabled && count == entries.len() {
-            list = list.push(controls::caption("暂无未启用的插件。"));
+            list = list.push(controls::caption(i18n!(no_disabled_plugins)));
         }
         let mut content = column![header, status, filters].spacing(16);
         if let Some(error) = &self.error {
@@ -543,12 +545,12 @@ impl Page {
         }
         if !entry.is_registered() {
             description =
-                description.push(controls::caption("加载失败，查看详情").color(theme::DANGER));
+                description.push(controls::caption(i18n!(plugin_load_failed)).color(theme::DANGER));
         } else if manifest
             .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed(_))))
         {
-            description =
-                description.push(controls::caption("运行失败，查看详情").color(theme::DANGER));
+            description = description
+                .push(controls::caption(i18n!(plugin_runtime_failed)).color(theme::DANGER));
         }
         let select = button(
             row![
@@ -608,7 +610,7 @@ impl Page {
         let manifest = entry.manifest.as_ref().expect("有效插件声明");
         let saved = self.registry.configuration(&manifest.guid);
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        let mut content = column![controls::label("插件配置").color(theme::TEXT)]
+        let mut content = column![controls::label(i18n!(plugin_configuration)).color(theme::TEXT)]
             .spacing(12)
             .width(Fill);
         let device = self
@@ -704,14 +706,15 @@ impl Page {
                         ));
                     } else {
                         field = field.push(controls::caption(if device.is_none() {
-                            "连接并选择手柄后可设置按钮"
+                            i18n!(connect_to_configure)
                         } else {
-                            "正在保存…"
+                            i18n!(saving)
                         }));
                     }
                     if device.is_some() && value.is_some() && selected.is_none() {
                         field = field.push(
-                            controls::caption("当前手柄不支持已配置按钮").color(theme::WARNING),
+                            controls::caption(i18n!(unsupported_configured_button))
+                                .color(theme::WARNING),
                         );
                     }
                     field.into()
@@ -745,7 +748,7 @@ impl Page {
             return self.online_properties(source, plugin);
         }
         let heading = row![
-            controls::label("插件详情")
+            controls::label(i18n!(plugin_details))
                 .color(theme::TEXT_BRIGHT)
                 .width(Fill),
             operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::TEXT),
@@ -761,7 +764,7 @@ impl Page {
                 .find(|entry| self.selected.as_ref() == Some(&entry.directory))
         }) else {
             return controls::property_panel(
-                column![heading, controls::caption("选择一个插件查看详情。")].spacing(14),
+                column![heading, controls::caption(i18n!(select_plugin))].spacing(14),
                 Space::new(),
             );
         };
@@ -771,7 +774,7 @@ impl Page {
             entry.name().into_owned(),
             format!(
                 "ID · {}",
-                manifest.map_or("无法读取", |item| item.id.as_str())
+                manifest.map_or(i18n!(unreadable), |item| item.id.as_str())
             ),
             6.0,
         );
@@ -788,12 +791,12 @@ impl Page {
             })
         });
         let source = match entry.source {
-            PluginSource::Offline => "本地",
-            PluginSource::Online => online_metadata.map_or("在线", |(source, _)| {
+            PluginSource::Offline => i18n!(local),
+            PluginSource::Online => online_metadata.map_or(i18n!(online), |(source, _)| {
                 if source.is_official() {
-                    "官方"
+                    i18n!(official)
                 } else {
-                    "第三方"
+                    i18n!(third_party)
                 }
             }),
         };
@@ -802,23 +805,23 @@ impl Page {
             .filter(|author| !author.is_empty())
             .or_else(|| online_metadata.map(|(_, plugin)| plugin.author.as_str()))
             .filter(|author| !author.is_empty())
-            .unwrap_or("未提供");
+            .unwrap_or(i18n!(unspecified));
         let integration = column![
-            controls::label("集成方式").color(theme::TEXT),
-            detail_row("来源", source.to_owned()),
-            detail_row("作者", author.to_owned()),
-            guid_row(manifest.map_or("无法读取", |item| item.guid.as_str())),
+            controls::label(i18n!(integration)).color(theme::TEXT),
+            detail_row(i18n!(source), source.to_owned()),
+            detail_row(i18n!(author), author.to_owned()),
+            guid_row(manifest.map_or(i18n!(unreadable), |item| item.guid.as_str())),
         ]
         .spacing(10)
         .width(Fill);
-        let mut capabilities = column![controls::label("能力声明").color(theme::TEXT)]
+        let mut capabilities = column![controls::label(i18n!(capabilities)).color(theme::TEXT)]
             .spacing(10)
             .width(Fill);
         if let Some(manifest) = manifest {
             for (name, items) in [
-                ("按钮", &manifest.buttons),
-                ("摇杆", &manifest.sticks),
-                ("扳机", &manifest.triggers),
+                (i18n!(buttons), &manifest.buttons),
+                (i18n!(stick), &manifest.sticks),
+                (i18n!(trigger), &manifest.triggers),
             ] {
                 for item in items {
                     capabilities =
@@ -829,16 +832,16 @@ impl Page {
                 && manifest.sticks.is_empty()
                 && manifest.triggers.is_empty()
             {
-                capabilities = capabilities.push(controls::caption("未注册额外控件"));
+                capabilities = capabilities.push(controls::caption(i18n!(no_extra_controls)));
             }
         } else {
-            capabilities = capabilities.push(controls::caption("无法读取能力声明"));
+            capabilities = capabilities.push(controls::caption(i18n!(unreadable_capabilities)));
         }
-        let mut state = column![controls::label("接入状态").color(theme::TEXT)]
+        let mut state = column![controls::label(i18n!(integration_status)).color(theme::TEXT)]
             .spacing(10)
             .width(Fill);
         if entry.is_registered() {
-            for text in ["按钮映射中可选择", "配置按 GUID 和控件 ID 读写"] {
+            for text in [i18n!(available_in_mapping), i18n!(plugin_identity_hint)] {
                 state = state.push(
                     row![
                         operation_icon(
@@ -853,14 +856,14 @@ impl Page {
                 );
             }
             let status = if !self.enabled(entry) {
-                Some(("已停用", theme::TEXT))
+                Some((i18n!(disabled), theme::TEXT))
             } else {
                 match self.phases.get(&manifest.expect("有效声明").guid) {
-                    Some(PluginPhase::Running) => Some(("正在运行", theme::SUCCESS_OUTLINE)),
-                    Some(PluginPhase::Starting) => Some(("正在启动…", theme::TEXT)),
+                    Some(PluginPhase::Running) => Some((i18n!(running), theme::SUCCESS_OUTLINE)),
+                    Some(PluginPhase::Starting) => Some((i18n!(plugin_starting), theme::TEXT)),
                     // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                     Some(PluginPhase::Failed(_)) => None,
-                    None => Some(("已启用，等待手柄接管", theme::TEXT)),
+                    None => Some((i18n!(waiting_gamepad), theme::TEXT)),
                 }
             };
             if let Some((text, color)) = status {
@@ -927,7 +930,7 @@ impl Page {
             });
         let (label, icon, color, action) = if let Some(configuration) = pending {
             (
-                "保存配置",
+                i18n!(save_configuration),
                 include_bytes!("../../assets/check.svg").as_slice(),
                 theme::SUCCESS_OUTLINE,
                 Message::SaveConfiguration(
@@ -939,7 +942,7 @@ impl Page {
             )
         } else {
             (
-                "卸载插件",
+                i18n!(uninstall_plugin),
                 include_bytes!("../../assets/trash.svg").as_slice(),
                 theme::WARNING,
                 Message::Uninstall(entry.directory.clone()),
@@ -978,18 +981,15 @@ impl Page {
             },
             ..button::Style::default()
         });
-        let mut footer = column![
-            controls::caption("卸载后，引用该插件的按钮映射需要重新指定目标。").width(Fill),
-            action
-        ]
-        .spacing(16)
-        .width(Fill);
+        let mut footer = column![controls::caption(i18n!(uninstall_hint)).width(Fill), action]
+            .spacing(16)
+            .width(Fill);
         if let Some((_, plugin)) = online
             && self.has_update(plugin)
         {
             footer = footer.push(
                 controls::button(
-                    container(controls::label(format!("更新至 v{}", plugin.version)))
+                    container(controls::label(i18n!(update_version, plugin.version)))
                         .center_x(Fill),
                     controls::ButtonTone::Success,
                 )

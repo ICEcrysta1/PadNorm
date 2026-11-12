@@ -29,10 +29,8 @@ pub fn run() -> std::io::Result<()> {
     }
     let result = run_window();
     if let Err(error) = &result {
-        let message: Vec<u16> = format!("PadNorm 启动或退出时发生错误：\n\n{error}\0")
-            .encode_utf16()
-            .collect();
-        let title: Vec<u16> = "PadNorm 错误\0".encode_utf16().collect();
+        let message: Vec<u16> = i18n!(app_error, error = error).encode_utf16().collect();
+        let title: Vec<u16> = i18n!(app_error_title).encode_utf16().collect();
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
@@ -62,6 +60,7 @@ fn run_window() -> std::io::Result<()> {
     crate::plugins::registry()?;
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
+    crate::i18n::initialize(settings.language);
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let profiles: Vec<_> = devices::gamepad::DEVICES

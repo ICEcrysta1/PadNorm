@@ -35,15 +35,15 @@ impl Action {
 impl fmt::Display for Action {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Left => "鼠标左键",
-            Self::Right => "鼠标右键",
-            Self::Middle => "鼠标中键",
-            Self::X1 => "鼠标侧键 1 / 后退",
-            Self::X2 => "鼠标侧键 2 / 前进",
-            Self::WheelUp => "滚轮向上",
-            Self::WheelDown => "滚轮向下",
-            Self::WheelLeft => "滚轮向左",
-            Self::WheelRight => "滚轮向右",
+            Self::Left => i18n!(mouse_left),
+            Self::Right => i18n!(mouse_right),
+            Self::Middle => i18n!(mouse_middle),
+            Self::X1 => i18n!(mouse_x1),
+            Self::X2 => i18n!(mouse_x2),
+            Self::WheelUp => i18n!(mouse_wheel_up),
+            Self::WheelDown => i18n!(mouse_wheel_down),
+            Self::WheelLeft => i18n!(mouse_wheel_left),
+            Self::WheelRight => i18n!(mouse_wheel_right),
         })
     }
 }

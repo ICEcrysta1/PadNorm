@@ -5,7 +5,7 @@ use std::fmt;
 
 // 一处声明键名、显示名称和完整集合，不为每个键建立模块。
 macro_rules! keys {
-    ($($key:ident => $label:literal),+ $(,)?) => {
+    ($($key:ident => $label:expr),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
         pub(crate) enum Key { $($key),+ }
@@ -24,10 +24,10 @@ macro_rules! keys {
 
 keys! {
     // 修饰键排在前面，输出时先按修饰键，释放时采用相反顺序。
-    ControlLeft => "左 Ctrl", ControlRight => "右 Ctrl",
-    ShiftLeft => "左 Shift", ShiftRight => "右 Shift",
-    AltLeft => "左 Alt", AltRight => "右 Alt",
-    MetaLeft => "左 Win", MetaRight => "右 Win",
+    ControlLeft => i18n!(key_control_left), ControlRight => i18n!(key_control_right),
+    ShiftLeft => i18n!(key_shift_left), ShiftRight => i18n!(key_shift_right),
+    AltLeft => i18n!(key_alt_left), AltRight => i18n!(key_alt_right),
+    MetaLeft => i18n!(key_meta_left), MetaRight => i18n!(key_meta_right),
     A => "A", B => "B", C => "C", D => "D", E => "E", F => "F",
     G => "G", H => "H", I => "I", J => "J", K => "K", L => "L",
     M => "M", N => "N", O => "O", P => "P", Q => "Q", R => "R",
@@ -44,21 +44,21 @@ keys! {
     Backquote => "`", Minus => "-", Equal => "=", Backspace => "Backspace",
     Tab => "Tab", BracketLeft => "[", BracketRight => "]", Backslash => "\\",
     CapsLock => "Caps Lock", Semicolon => ";", Quote => "'", Enter => "Enter",
-    Comma => ",", Period => ".", Slash => "/", Space => "空格",
-    ContextMenu => "菜单", Insert => "Insert", Delete => "Delete",
+    Comma => ",", Period => ".", Slash => "/", Space => i18n!(key_space),
+    ContextMenu => i18n!(key_context_menu), Insert => "Insert", Delete => "Delete",
     Home => "Home", End => "End", PageUp => "Page Up", PageDown => "Page Down",
     ArrowUp => "↑", ArrowDown => "↓", ArrowLeft => "←", ArrowRight => "→",
     NumLock => "Num Lock",
-    Numpad0 => "小键盘 0", Numpad1 => "小键盘 1", Numpad2 => "小键盘 2",
-    Numpad3 => "小键盘 3", Numpad4 => "小键盘 4", Numpad5 => "小键盘 5",
-    Numpad6 => "小键盘 6", Numpad7 => "小键盘 7", Numpad8 => "小键盘 8", Numpad9 => "小键盘 9",
-    NumpadDivide => "小键盘 /", NumpadMultiply => "小键盘 *",
-    NumpadSubtract => "小键盘 -", NumpadAdd => "小键盘 +",
-    NumpadEnter => "小键盘 Enter", NumpadDecimal => "小键盘 .",
+    Numpad0 => i18n!(key_numpad0), Numpad1 => i18n!(key_numpad1), Numpad2 => i18n!(key_numpad2),
+    Numpad3 => i18n!(key_numpad3), Numpad4 => i18n!(key_numpad4), Numpad5 => i18n!(key_numpad5),
+    Numpad6 => i18n!(key_numpad6), Numpad7 => i18n!(key_numpad7), Numpad8 => i18n!(key_numpad8), Numpad9 => i18n!(key_numpad9),
+    NumpadDivide => i18n!(key_numpad_divide), NumpadMultiply => i18n!(key_numpad_multiply),
+    NumpadSubtract => i18n!(key_numpad_subtract), NumpadAdd => i18n!(key_numpad_add),
+    NumpadEnter => i18n!(key_numpad_enter), NumpadDecimal => i18n!(key_numpad_decimal),
     IntlBackslash => "ISO \\",
-    VolumeMute => "静音", VolumeDown => "音量减", VolumeUp => "音量加",
-    MediaPlayPause => "播放 / 暂停", MediaStop => "停止播放",
-    MediaTrackNext => "下一曲", MediaTrackPrevious => "上一曲",
+    VolumeMute => i18n!(key_volume_mute), VolumeDown => i18n!(key_volume_down), VolumeUp => i18n!(key_volume_up),
+    MediaPlayPause => i18n!(key_media_play_pause), MediaStop => i18n!(key_media_stop),
+    MediaTrackNext => i18n!(key_media_track_next), MediaTrackPrevious => i18n!(key_media_track_previous),
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

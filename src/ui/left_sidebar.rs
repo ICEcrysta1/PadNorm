@@ -93,7 +93,7 @@ impl Sidebar {
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
                     Ok(()) if enabled => Phase::Starting,
                     Ok(()) => Phase::Stopping,
-                    Err(_) => Phase::Failed("设备线程已退出，无法切换接管状态".into()),
+                    Err(_) => Phase::Failed(i18n!(device_thread_stopped).into()),
                 };
                 self.wake.signal();
             }
@@ -192,39 +192,42 @@ impl Sidebar {
         .align_y(alignment::Vertical::Center);
 
         let navigation = column(
-            [(Page::Mapping, "按钮映射"), (Page::Plugin, "插件管理")]
-                .into_iter()
-                .map(|(page, title)| {
-                    controls::button(
-                        row![
-                            navigation_icon(page).style(move |_, _| svg::Style {
-                                color: Some(if active == page {
-                                    theme::CURVE
-                                } else {
-                                    theme::TEXT
-                                }),
+            [
+                (Page::Mapping, i18n!(nav_mapping)),
+                (Page::Plugin, i18n!(nav_plugins)),
+            ]
+            .into_iter()
+            .map(|(page, title)| {
+                controls::button(
+                    row![
+                        navigation_icon(page).style(move |_, _| svg::Style {
+                            color: Some(if active == page {
+                                theme::CURVE
+                            } else {
+                                theme::TEXT
                             }),
-                            text(title).size(14).font(FONT).line_height(Pixels(20.0)),
-                        ]
-                        .spacing(10)
-                        .align_y(alignment::Vertical::Center),
-                        if active == page {
-                            controls::ButtonTone::Navigation
-                        } else {
-                            controls::ButtonTone::Text
-                        },
-                    )
-                    .width(Fill)
-                    .height(40)
-                    .padding(10)
-                    .on_press(Message::Navigate(page))
-                    .into()
-                }),
+                        }),
+                        text(title).size(14).font(FONT).line_height(Pixels(20.0)),
+                    ]
+                    .spacing(10)
+                    .align_y(alignment::Vertical::Center),
+                    if active == page {
+                        controls::ButtonTone::Navigation
+                    } else {
+                        controls::ButtonTone::Text
+                    },
+                )
+                .width(Fill)
+                .height(40)
+                .padding(10)
+                .on_press(Message::Navigate(page))
+                .into()
+            }),
         )
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.status.devices.is_empty() && !self.debug {
-            controls::caption("未检测到手柄").into()
+            controls::caption(i18n!(no_gamepad)).into()
         } else {
             column(
                 self.status
@@ -248,15 +251,15 @@ impl Sidebar {
                 .discovery_error
                 .iter()
                 .map(|error| {
-                    controls::caption(format!("发现手柄失败：{error}"))
+                    controls::caption(i18n!(discover_failed, error = error))
                         .color(theme::WARNING)
                         .into()
                 })
                 .chain(self.status.mapping_errors.iter().map(|(device, error)| {
                     let name = device
                         .and_then(crate::devices::gamepad::find)
-                        .map_or("全局设置", |device| device.name);
-                    controls::caption(format!("{name} 配置加载失败：{error}"))
+                        .map_or(i18n!(global_settings), |device| device.name);
+                    controls::caption(i18n!(profile_load_failed, name = name, error = error))
                         .color(theme::WARNING)
                         .into()
                 }))
@@ -279,9 +282,11 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                row(["工", "作", "空", "间"].map(|character| controls::caption(character).into()))
-                    .spacing(1)
-                    .into(),
+                row(i18n!(workspace)
+                    .split(' ')
+                    .map(|character| controls::caption(character).into()))
+                .spacing(1)
+                .into(),
                 navigation.into(),
             ])
             .into();
@@ -292,7 +297,10 @@ impl Sidebar {
                 navigation_icon(Page::Setting).style(|_, _| svg::Style {
                     color: Some(theme::TEXT),
                 }),
-                text("设置").size(14).font(FONT).line_height(Pixels(20.0)),
+                text(i18n!(settings))
+                    .size(14)
+                    .font(FONT)
+                    .line_height(Pixels(20.0)),
                 controls::caption(format!("v{}", crate::app::version()))
                     .color(theme::TEXT_TERTIARY),
             ]
@@ -376,17 +384,30 @@ impl Sidebar {
                 },
                 ..container::Style::default()
             });
-            let connection = row![
-                online,
-                controls::caption("USB · 已连接"),
-            ]
-            .spacing(5)
-            .align_y(alignment::Vertical::Center);
+            let connection = row![online, controls::caption(i18n!(usb_connected)),]
+                .spacing(5)
+                .align_y(alignment::Vertical::Center);
             let metrics = row![
-                metric(if device.model.is_xbox() { format!("更新 {frequency}") } else { frequency.clone() }, if device.model.is_xbox() { "过去一秒完成映射输出的轮询更新频率，不代表实体 USB 报告频率。" } else { "过去一秒完成转发的实际报告频率。" }, theme::TEXT),
+                metric(
+                    if device.model.is_xbox() {
+                        i18n!(update_frequency, frequency = frequency)
+                    } else {
+                        frequency.clone()
+                    },
+                    if device.model.is_xbox() {
+                        i18n!(polling_frequency_hint)
+                    } else {
+                        i18n!(report_frequency_hint)
+                    },
+                    theme::TEXT
+                ),
                 metric(
                     conversion_time.clone(),
-                    if device.model.is_xbox() { "过去一秒的平均转换耗时：实体状态读取完成到虚拟输出提交成功，不含轮询等待及游戏处理时间。" } else { "过去一秒的平均转换耗时：实体报告读取完成到虚拟队列提交成功，不含 USB 等待及游戏处理时间。" },
+                    if device.model.is_xbox() {
+                        i18n!(xbox_latency_hint)
+                    } else {
+                        i18n!(hid_latency_hint)
+                    },
                     theme::SUCCESS_TEXT,
                 ),
             ]
@@ -403,12 +424,10 @@ impl Sidebar {
         .height(iced::Shrink);
         let mut content = column![heading, info].spacing(6);
         let detail = match &device.phase {
-            Phase::Starting => Some("正在重启并接管手柄…"),
-            Phase::Stopping => Some("正在释放手柄…"),
+            Phase::Starting => Some(i18n!(starting_gamepad)),
+            Phase::Stopping => Some(i18n!(stopping_gamepad)),
             Phase::Failed(error) => Some(error.as_str()),
-            Phase::Released if !device.model.passthrough_supported => {
-                Some("支持配置编辑，实体映射尚未接入")
-            }
+            Phase::Released if !device.model.passthrough_supported => Some(i18n!(editing_only)),
             Phase::Released | Phase::Active => None,
         };
         if let Some(detail) = detail {
@@ -433,7 +452,7 @@ impl Sidebar {
                         ..FONT
                     })
                     .color(theme::TEXT_BRIGHT),
-                controls::caption("调试预览 · 未连接"),
+                controls::caption(i18n!(debug_preview)),
             ]
             .spacing(6)
             .into(),
