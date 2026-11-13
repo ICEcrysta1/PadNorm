@@ -5,7 +5,7 @@ mod online;
 use crate::{
     devices::{Command, Status},
     plugins::{
-        PluginEntry, PluginSource, Registry, manager, repository,
+        PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
     },
     ui::{controls, theme},
@@ -540,8 +540,11 @@ impl Page {
         ]
         .spacing(3)
         .width(Fill);
-        if let Some(item) = manifest.filter(|item| !item.description.is_empty()) {
-            description = description.push(controls::caption(&item.description));
+        if let Some(text) = manifest
+            .map(|item| localized_text(&item.description, item.default_language.as_deref()))
+            .filter(|text| !text.is_empty())
+        {
+            description = description.push(controls::caption(text));
         }
         if !entry.is_registered() {
             description =
@@ -626,13 +629,17 @@ impl Page {
         let buttons = device.map_or_else(Vec::new, |device| device.buttons.to_vec());
         for (index, field) in configuration.fields.iter().enumerate() {
             let path = entry.directory.clone();
-            let heading = column![controls::label(field.name.clone())]
-                .spacing(4)
-                .width(Fill);
-            let heading = if field.description.is_empty() {
+            let heading = column![controls::label(
+                localized_text(&field.name, manifest.default_language.as_deref()).to_owned()
+            )]
+            .spacing(4)
+            .width(Fill);
+            let description =
+                localized_text(&field.description, manifest.default_language.as_deref());
+            let heading = if description.is_empty() {
                 heading
             } else {
-                heading.push(controls::caption(field.description.clone()))
+                heading.push(controls::caption(description.to_owned()))
             };
             let editor: Element<'a, Message> = match &field.control {
                 ConfigControl::Toggle { value } => row![
@@ -831,8 +838,14 @@ impl Page {
                 (i18n!(trigger), &manifest.triggers),
             ] {
                 for item in items {
-                    capabilities =
-                        capabilities.push(detail_row(name, format!("{} · {}", item.name, item.id)));
+                    capabilities = capabilities.push(detail_row(
+                        name,
+                        format!(
+                            "{} · {}",
+                            localized_text(&item.name, manifest.default_language.as_deref()),
+                            item.id
+                        ),
+                    ));
                 }
             }
             if manifest.buttons.is_empty()

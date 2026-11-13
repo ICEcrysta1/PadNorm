@@ -17,15 +17,15 @@ Vision_output/
 │   └── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
 │       ├── Cargo.toml                 接口包元信息与Serde依赖
 │       └── src/
-│           └── lib.rs                 抽象控件、必填固定GUID及可选版本作者简介、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、输入输出帧与内置Processor契约
+│           └── lib.rs                 抽象控件、必填固定GUID及可选版本作者简介、字符串或语言映射的名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、输入输出帧与内置Processor契约
 ├── src/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── settings.rs                    全局设置读写、第三方仓库与界面语言的统一合并保存
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后加载声明与窗口
-│   ├── plugins.rs                     offline与online分类扫描及失败条目、GUID校验及跨来源冲突与刷新归属、可发布注册快照、按目录读取声明式配置与logo、GUID与控件ID引用及失效引用及管道消息
+│   ├── plugins.rs                     offline与online分类扫描及失败条目、GUID校验及跨来源冲突与刷新归属、可发布注册快照、按当前界面语言选择插件及控件文字、按目录读取声明式配置与logo、GUID与控件ID引用及失效引用及管道消息
 │   ├── plugins/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
-│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取YAML清单及按源保留结果和错误、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取支持多语言名称与简介的YAML清单及按源保留结果和错误、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config当前值、host.language与可选language_changed回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、独立启停与等待回收、分级诊断和运行超时撤销
 │   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、显示及宿主诊断语言同步与回调分派、依赖错误原样转发、异步重算
@@ -50,7 +50,7 @@ Vision_output/
 │   │   │   └── plugin.svg             通用插件类型图标
 │   │   └── pages/
 │   │       ├── plugin/
-│   │       │   ├── mod.rs             仅offline插件分组及筛选、最近使用排序、PNG logo及ID卡片、来源作者GUID详情、后台安装启停卸载及在线安装更新分派、按声明生成配置控件与保存草稿和当前连接型号按钮选择
+│   │       │   ├── mod.rs             仅offline插件分组及筛选、最近使用排序、PNG logo及ID卡片、来源作者GUID详情、后台安装启停卸载及在线安装更新分派、按声明生成多语言配置控件与保存草稿和当前连接型号按钮选择
 │   │       │   └── online.rs          在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
 │   │       ├── setting/
 │   │       │   └── mod.rs             在线仓库与界面语言草稿、增删启停、统一保存应用及撤销重载和恢复默认、保存后即时语言切换与插件通知、后台刷新及来源状态
@@ -69,8 +69,8 @@ Vision_output/
 └── plugins/                           第三方子模块和独立示例，不承载宿主注册逻辑
     ├── README.md                      插件约定与接口文档入口
     ├── passthrough_example/           主仓库维护的普通Lua直通示例，不使用子模块
-    │   ├── manifest.yaml              在线仓库对应的固定GUID、展示版本及简介、直通控件、PNG logo及按钮图标的外置声明
-    │   ├── config.yaml                声明式开关、百分比滑块和抽象手柄按钮选择及当前值
+    │   ├── manifest.yaml              在线仓库对应的固定GUID、默认英语及七种语言的名称与简介、直通控件、PNG logo及控件图标的外置声明
+    │   ├── config.yaml                声明式开关、百分比滑块和抽象手柄按钮选择及当前值，名称和说明提供七种语言
     │   ├── icon.png                   从现有plugin.svg导出的独立PNG示例，供logo及按钮共用
     │   ├── main.lua                   抽象输入直通，process_button/stick/trigger为源码修改入口
     │   └── README.md                  安装、绑定和扩展示例说明

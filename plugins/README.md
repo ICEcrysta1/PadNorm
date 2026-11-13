@@ -38,6 +38,27 @@ triggers:
 
 `id` 是插件声明中的文本标识，`name` 是显示名称。插件按 GUID 检查重复，不检查插件 ID 是否重复；同一插件的各类控件 ID 不能重复；没有注册项的类别可以省略。能力声明统一使用 `padnorm-plugin-api::Manifest` 格式，不在 Rust 源码中重复维护另一份声明表。
 
+插件的 `name`、`description` 以及 `sticks`、`buttons`、`triggers` 内的 `name` 都可以填写普通字符串或语言映射。单语言声明沿用上例。多语言声明使用语言代码作为映射键，例如：
+
+```yaml
+default_language: en
+name:
+  en: Example Plugin
+  zh-hans: 示例插件
+description:
+  en: Passes input through unchanged.
+  zh-hans: 原样传递输入。
+buttons:
+  - id: action
+    name:
+      en: Passthrough Button
+      zh-hans: 直通按钮
+```
+
+显示文字按“当前界面语言 → `en` → `default_language`”选择，缺失或空白的译文视为未提供。`default_language` 可省略，省略时为 `en`；单语言字符串直接显示原文。多语言名称需要包含英语或默认语言对应的非空文字，以保证回退后仍有名称；简介可省略。示例按语言代码字母顺序排版，加载器接受任意键顺序，也允许各字段只提供部分语言。保存并应用宿主语言后，列表、详情和映射选项立即使用对应译文，插件 GUID、控件 ID 和已有绑定继续作为身份依据。
+
+在线仓库清单中的 `name`、`description` 和 `default_language` 使用相同格式。Lua 的 `init(manifest, host)` 接收声明中的原始字符串或语言映射，插件可通过 `host.language` 和 `manifest.default_language` 选择自身使用的文字。
+
 `guid` 为必填的固定 GUID，格式为 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`（十六进制），由插件作者定义并在后续版本中保持不变，用于对应在线仓库清单中的 `guid`。上例沿用官方插件示例的 GUID，新插件应生成自己的 GUID。注册和安装均按 GUID 检查重复，比较时忽略十六进制字母大小写；宿主使用小写 GUID 作为身份；安装目录冲突检查保持不变。GUID 缺失、格式无效或重复时只拒绝对应插件。
 
 `version`、`author` 和 `description` 是可选的展示信息，省略时为空；版本文本不参与兼容性检查。详情卡片显示文本 ID，信息区显示来源、作者和完整 GUID；作者优先读取声明，在线插件未填写时使用仓库清单中的作者，均未填写时显示“未提供”。来源显示“本地”“官方”或“第三方”，已安装在线插件无法对应仓库时显示“在线”。宿主的本地列表按实际目录保留全部条目：声明缺失或损坏时仍保留目录和错误，并用目录名展示；能解析但注册失败时保留声明信息供查看。目录条目与已成功注册的能力分开枚举，注册成功不代表脚本已经运行或全局启用。运行诊断携带插件 GUID，可归入对应已注册插件，声明诊断则直接归属于目录条目。
@@ -183,7 +204,24 @@ fields:
     value: {button: south}
 ```
 
-`id` 在配置内唯一，`description` 可以省略；滑块 `min < max`，`step` 为范围内正数，`value` 在范围内，`unit` 可省略。按钮值使用共享 `Control` 身份，例如 `{button: north}` 或 `{trigger: left}`，未设置时为 `null`。只允许实体手柄按钮和扳机，不接受摇杆、插件控件、键鼠或系统 Shift。候选来自当前选中且实际连接手柄的能力表，名称和图标使用该型号的素材，保存的值仍与品牌无关。不支持的既有按钮保留并提示，不自动替换。
+配置项的 `name` 和 `description` 与插件展示文字使用相同的字符串或语言映射格式，默认语言沿用 `manifest.yaml` 的 `default_language`，无需在配置文件中重复声明。例如：
+
+```yaml
+fields:
+  - id: enabled
+    type: toggle
+    value: true
+    name:
+      en: Enable processing
+      zh-hans: 启用处理
+    description:
+      en: When off, the plugin submits no output contributions.
+      zh-hans: 关闭后不提交插件贡献。
+```
+
+显示时同样按“当前界面语言 → `en` → 插件默认语言”回退，名称须提供英语或默认语言的非空译文；缺少对应说明时不显示说明。切换宿主语言立即更新配置项文案，未保存的值仍保留；保存配置会保留全部译文。语言键顺序任意，译文必须填写字符串，暂未翻译的语言直接省略，不要留空键（如 `en:`，YAML 会将其解析为 `null`）。
+
+`id` 在配置内唯一，始终作为传给 Lua 的字段键，不随语言变化；`description` 可以省略。滑块 `min < max`，`step` 为范围内正数，`value` 在范围内，`unit` 可省略。按钮值使用共享 `Control` 身份，例如 `{button: north}` 或 `{trigger: left}`，未设置时为 `null`。只允许实体手柄按钮和扳机，不接受摇杆、插件控件、键鼠或系统 Shift。候选来自当前选中且实际连接手柄的能力表，名称和图标使用该型号的素材，保存的值仍与品牌无关。不支持的既有按钮保留并提示，不自动替换。
 
 在插件详情中编辑后点击“保存配置”，宿主更新声明文件中的当前值并重建对应插件会话；其他插件保持运行。保存会重新序列化 YAML，不保留注释和原排版；检测到外部修改时拒绝覆盖。插件在 `init(manifest, host)` 中读取 `host.config.enabled`、`host.config.strength` 等字段值；按钮值为 `{button = "south"}` 或 `{trigger = "left"}`，可用来索引 `input.raw.buttons` 或 `input.raw.triggers`。宿主只负责通用编辑及传值，参数的处理语义由插件实现。
 

@@ -88,12 +88,59 @@ pub enum Control {
     Trigger(Trigger),
 }
 
+/// 展示文字可使用普通字符串，或以语言代码为键的映射。
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum LocalizedText {
+    Plain(String),
+    Languages(std::collections::BTreeMap<String, String>),
+}
+
+impl LocalizedText {
+    /// 缺失或空白的译文依次回退到英语、插件默认语言。
+    pub fn get(&self, language: &str, default_language: &str) -> &str {
+        match self {
+            Self::Plain(text) => text,
+            Self::Languages(texts) => [language, "en", default_language]
+                .into_iter()
+                .filter_map(|language| texts.get(language))
+                .find(|text| !text.trim().is_empty())
+                .map_or("", String::as_str),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Plain(text) => text.is_empty(),
+            Self::Languages(texts) => texts.values().all(String::is_empty),
+        }
+    }
+}
+
+impl Default for LocalizedText {
+    fn default() -> Self {
+        Self::Plain(String::new())
+    }
+}
+
+impl From<String> for LocalizedText {
+    fn from(text: String) -> Self {
+        Self::Plain(text)
+    }
+}
+
+impl From<&str> for LocalizedText {
+    fn from(text: &str) -> Self {
+        Self::Plain(text.to_owned())
+    }
+}
+
 /// 声明表中的一个注册项，计算行为由外置 Lua 入口提供。
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControlDeclaration {
     pub id: String,
-    pub name: String,
+    pub name: LocalizedText,
     /// 相对插件目录的 PNG 图标路径。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -106,14 +153,17 @@ pub struct Manifest {
     pub id: String,
     /// 插件作者声明的固定 GUID，用于插件去重及与在线仓库对应。
     pub guid: String,
-    pub name: String,
+    pub name: LocalizedText,
+    /// 多语言展示文字的默认语言；省略时使用英语。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_language: Option<String>,
     /// 仅供列表展示，不参与兼容性判断。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
+    #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
+    pub description: LocalizedText,
     /// 本地及在线安装需要的相对文件路径，以 manifest.yaml 所在目录为根，不包含服务器信息。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
@@ -141,9 +191,9 @@ pub struct Configuration {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ConfigField {
     pub id: String,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
+    pub name: LocalizedText,
+    #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
+    pub description: LocalizedText,
     #[serde(flatten)]
     pub control: ConfigControl,
 }

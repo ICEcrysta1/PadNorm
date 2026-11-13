@@ -132,10 +132,13 @@ pub struct PluginEntry {
 impl PluginEntry {
     /// 声明不可读时用目录名展示，不从损坏的 YAML 中猜测字段。
     pub fn name(&self) -> Cow<'_, str> {
-        if let Some(manifest) = &self.manifest
-            && !manifest.name.trim().is_empty()
+        if let Some(name) = self
+            .manifest
+            .as_ref()
+            .map(|manifest| localized_text(&manifest.name, manifest.default_language.as_deref()))
+            .filter(|name| !name.trim().is_empty())
         {
-            return Cow::Borrowed(&manifest.name);
+            return Cow::Borrowed(name);
         }
         self.directory.file_name().map_or_else(
             || self.directory.to_string_lossy(),
@@ -151,6 +154,23 @@ impl PluginEntry {
                 .iter()
                 .any(|item| item.level == DiagnosticLevel::Error)
     }
+}
+
+/// 展示时使用当前语言，原始译文随声明保留，语言切换无需重读文件。
+pub(crate) fn localized_text<'a>(
+    text: &'a padnorm_plugin_api::LocalizedText,
+    default_language: Option<&str>,
+) -> &'a str {
+    let language = match crate::i18n::language() {
+        crate::settings::Language::ZhHans => "zh-hans",
+        crate::settings::Language::ZhHant => "zh-hant",
+        crate::settings::Language::En => "en",
+        crate::settings::Language::Ja => "ja",
+        crate::settings::Language::Ko => "ko",
+        crate::settings::Language::Fr => "fr",
+        crate::settings::Language::De => "de",
+    };
+    text.get(language, default_language.unwrap_or("en"))
 }
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
@@ -258,7 +278,11 @@ macro_rules! control_target {
                     write!(
                         formatter,
                         "{} / {}",
-                        manifest.name, manifest.$field[control].name
+                        localized_text(&manifest.name, manifest.default_language.as_deref()),
+                        localized_text(
+                            &manifest.$field[control].name,
+                            manifest.default_language.as_deref()
+                        )
                     )
                 } else {
                     let key = self.key(&registry);
@@ -408,7 +432,9 @@ impl Registry {
         validate_id(&manifest.id)?;
         validate_guid(&manifest.guid)?;
         manifest.guid.make_ascii_lowercase();
-        validate_name(&manifest.name)?;
+        let default_language = manifest.default_language.as_deref().unwrap_or("en");
+        validate_id(default_language)?;
+        validate_name(manifest.name.get("en", default_language))?;
         if let Some(path) = &manifest.config {
             configuration_path(Path::new("."), path)?;
         }
@@ -436,7 +462,7 @@ impl Registry {
             .chain(&manifest.triggers)
         {
             validate_id(&item.id)?;
-            validate_name(&item.name)?;
+            validate_name(item.name.get("en", default_language))?;
             if !ids.insert(&item.id) {
                 return Err(invalid(i18n!(
                     err_plugin_duplicate_control,
@@ -529,7 +555,7 @@ impl Registry {
                     level: DiagnosticLevel::Warning,
                     message: i18n!(
                         err_plugin_icon,
-                        manifest.name,
+                        localized_text(&manifest.name, manifest.default_language.as_deref()),
                         path.display(),
                         error = error
                     ),
@@ -626,16 +652,22 @@ fn read_configuration(
     };
     let text = fs::read_to_string(configuration_path(directory, path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-    validate_configuration(&configuration)?;
+    validate_configuration(
+        &configuration,
+        manifest.default_language.as_deref().unwrap_or("en"),
+    )?;
     Ok(configuration)
 }
 
-fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> io::Result<()> {
+fn validate_configuration(
+    configuration: &padnorm_plugin_api::Configuration,
+    default_language: &str,
+) -> io::Result<()> {
     use padnorm_plugin_api::ConfigControl;
     let mut ids = BTreeSet::new();
     for field in &configuration.fields {
         validate_id(&field.id)?;
-        validate_name(&field.name)?;
+        validate_name(field.name.get("en", default_language))?;
         if !ids.insert(&field.id) {
             return Err(invalid(i18n!(err_plugin_duplicate_field, field.id)));
         }
@@ -711,6 +743,59 @@ mod tests {
         serde_saphyr::from_str(
             "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nsticks: [{id: a, name: 摇杆A}]\nbuttons: [{id: d, name: 按键D}]\ntriggers: [{id: g, name: 扳机G}]\n",
         ).unwrap()
+    }
+
+    #[test]
+    fn localized_declarations_accept_any_order_and_fall_back_to_english_then_default() {
+        let yaml = r#"
+id: localized
+guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
+default_language: fr
+name: {zh-hans: 中文名称, en: English name, fr: Nom par défaut, de: ' '}
+description: {zh-hans: 中文简介, fr: Description par défaut}
+buttons: [{id: action, name: {fr: Bouton, en: Button, zh-hans: 按钮}}]
+sticks: [{id: stick, name: 单语言摇杆}]
+triggers: [{id: trigger, name: {fr: Gâchette}}]
+"#;
+        let manifest: Manifest = serde_saphyr::from_str(yaml).unwrap();
+        let reordered: Manifest = serde_saphyr::from_str(&yaml.replace(
+            "zh-hans: 中文名称, en: English name, fr: Nom par défaut",
+            "fr: Nom par défaut, zh-hans: 中文名称, en: English name",
+        ))
+        .unwrap();
+        assert_eq!(manifest, reordered);
+        assert_eq!(manifest.name.get("zh-hans", "fr"), "中文名称");
+        assert_eq!(manifest.name.get("ko", "fr"), "English name");
+        assert_eq!(manifest.name.get("de", "fr"), "English name");
+        assert_eq!(
+            manifest.description.get("ko", "fr"),
+            "Description par défaut"
+        );
+        assert_eq!(manifest.buttons[0].name.get("de", "fr"), "Button");
+        assert_eq!(manifest.sticks[0].name.get("en", "fr"), "单语言摇杆");
+        assert_eq!(manifest.triggers[0].name.get("en", "fr"), "Gâchette");
+        let wire = serde_json::to_string(&manifest).unwrap();
+        assert_eq!(serde_json::from_str::<Manifest>(&wire).unwrap(), manifest);
+        let configuration: padnorm_plugin_api::Configuration = serde_saphyr::from_str(
+            "fields: [{id: enabled, name: {fr: Activer, en: Enable, zh-hans: 启用}, description: {fr: Description}, type: toggle, value: true}, {id: fallback, name: {fr: Activer}, type: toggle, value: false}]",
+        )
+        .unwrap();
+        validate_configuration(&configuration, "fr").unwrap();
+        assert!(validate_configuration(&configuration, "en").is_err());
+        let field = &configuration.fields[0];
+        assert_eq!(field.name.get("zh-hans", "fr"), "启用");
+        assert_eq!(field.name.get("de", "fr"), "Enable");
+        assert_eq!(field.description.get("de", "fr"), "Description");
+        let wire = serde_json::to_string(&configuration).unwrap();
+        assert_eq!(
+            serde_json::from_str::<padnorm_plugin_api::Configuration>(&wire).unwrap(),
+            configuration
+        );
+        let mut registry = Registry::default();
+        registry.register(manifest).unwrap();
+        assert_eq!(registry.button_targets()[0].key(&registry).id, "action");
+        assert_eq!(registry.sticks()[0].key(&registry).id, "stick");
+        assert_eq!(registry.triggers()[0].key(&registry).id, "trigger");
     }
 
     #[test]
@@ -815,7 +900,7 @@ mod tests {
         .unwrap();
         let loaded = Registry::load(&root).unwrap();
         assert_eq!(loaded.manifests()[0].id, "a");
-        assert_eq!(loaded.manifests()[1].name, "初始名称");
+        assert_eq!(loaded.manifests()[1].name.get("en", "en"), "初始名称");
         assert_eq!(loaded.entries().len(), 2);
         assert!(loaded.entries().iter().all(PluginEntry::is_registered));
         assert_eq!(loaded.entries()[1].name(), "初始名称");
@@ -831,7 +916,7 @@ mod tests {
                 .author
                 .is_empty()
         );
-        assert_eq!(metadata.description, "列表展示用简介");
+        assert_eq!(metadata.description.get("en", "en"), "列表展示用简介");
         assert_eq!(metadata.buttons[0].id, "action");
         let key = loaded.button_targets()[0].key(&loaded);
         fs::write(
@@ -841,8 +926,11 @@ mod tests {
         .unwrap();
         let reloaded = Registry::load(&root).unwrap();
         assert!(reloaded.resolve_button(&key).is_some());
-        assert_eq!(reloaded.manifests()[1].name, "修改后的名称");
-        assert_eq!(reloaded.manifests()[1].buttons[0].name, "新动作名称");
+        assert_eq!(reloaded.manifests()[1].name.get("en", "en"), "修改后的名称");
+        assert_eq!(
+            reloaded.manifests()[1].buttons[0].name.get("en", "en"),
+            "新动作名称"
+        );
         fs::write(
             &path,
             "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 错误声明\nbutton: []\n",
@@ -1023,7 +1111,7 @@ mod tests {
         registry.register(manifest()).unwrap();
         let controls: Vec<_> = registry
             .controls()
-            .map(|(id, item)| (id, item.name.as_str()))
+            .map(|(id, item)| (id, item.name.get("en", "en")))
             .collect();
         let key = |id: &str| ControlId {
             plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
@@ -1121,7 +1209,10 @@ mod tests {
             "[{id: a, name: 按钮, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
         ] {
             let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();
-            assert!(validate_configuration(&configuration).is_err(), "{fields}");
+            assert!(
+                validate_configuration(&configuration, "en").is_err(),
+                "{fields}"
+            );
         }
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.controls().count(), 3);

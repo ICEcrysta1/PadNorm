@@ -117,7 +117,10 @@ pub(crate) fn save_configuration(
     if &current != expected {
         return Err(io::Error::other(i18n!(err_plugin_config_changed)));
     }
-    super::validate_configuration(&configuration)?;
+    super::validate_configuration(
+        &configuration,
+        manifest.default_language.as_deref().unwrap_or("en"),
+    )?;
     let guid = manifest.guid.clone();
     let text = serde_saphyr::to_string(&configuration).map_err(io::Error::other)?;
     crate::settings::replace_unchanged(&path, &original, &text)?;
@@ -449,13 +452,13 @@ mod tests {
             let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
             fs::write(
                 source.join("manifest.yaml"),
-                format!("{manifest}config: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\n"),
+                format!("{manifest}default_language: fr\nconfig: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\n"),
             )
             .unwrap();
             fs::create_dir(source.join("settings")).unwrap();
             fs::write(
                 source.join("settings/options.yaml"),
-                "fields: [{id: enabled, name: 启用, type: toggle, value: true}]\n",
+                "fields: [{id: enabled, name: {fr: Activer}, description: {en: Enable processing., fr: Activer le traitement.}, type: toggle, value: true}]\n",
             )
             .unwrap();
             fs::write(

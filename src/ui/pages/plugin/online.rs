@@ -24,7 +24,10 @@ impl<'a> Entry<'a> {
 
     fn name(self) -> std::borrow::Cow<'a, str> {
         match self {
-            Self::Available(_, plugin) => std::borrow::Cow::Borrowed(&plugin.name),
+            Self::Available(_, plugin) => std::borrow::Cow::Borrowed(localized_text(
+                &plugin.name,
+                plugin.default_language.as_deref(),
+            )),
             Self::Installed(entry) => entry.name(),
         }
     }
@@ -363,17 +366,23 @@ impl Page {
             row![
                 icon,
                 column![
-                    controls::label(&plugin.name)
-                        .font(Font {
-                            weight: font::Weight::Medium,
-                            ..theme::FONT
-                        })
-                        .color(if installed.is_none() || enabled {
-                            theme::TEXT_PRIMARY
-                        } else {
-                            theme::TEXT
-                        }),
-                    controls::caption(&plugin.description)
+                    controls::label(localized_text(
+                        &plugin.name,
+                        plugin.default_language.as_deref()
+                    ))
+                    .font(Font {
+                        weight: font::Weight::Medium,
+                        ..theme::FONT
+                    })
+                    .color(if installed.is_none() || enabled {
+                        theme::TEXT_PRIMARY
+                    } else {
+                        theme::TEXT
+                    }),
+                    controls::caption(localized_text(
+                        &plugin.description,
+                        plugin.default_language.as_deref()
+                    ))
                 ]
                 .spacing(3)
                 .width(Fill)
@@ -458,7 +467,7 @@ impl Page {
             .align_y(iced::Center),
             controls::selection_summary(
                 operation_icon(include_bytes!("../../assets/plugin.svg"), 20, theme::CURVE).into(),
-                &plugin.name,
+                localized_text(&plugin.name, plugin.default_language.as_deref()),
                 format!("ID · {}", plugin.id),
                 6.0
             ),
@@ -487,7 +496,10 @@ impl Page {
             ]
             .spacing(10),
             controls::divider(),
-            controls::caption(&plugin.description),
+            controls::caption(localized_text(
+                &plugin.description,
+                plugin.default_language.as_deref()
+            )),
         ]
         .spacing(14)
         .width(Fill);

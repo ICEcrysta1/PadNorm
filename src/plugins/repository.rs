@@ -91,12 +91,14 @@ impl Sources {
 pub struct Plugin {
     pub id: String,
     pub guid: String,
-    pub name: String,
+    pub name: padnorm_plugin_api::LocalizedText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_language: Option<String>,
     pub version: String,
     #[serde(default)]
     pub author: String,
     #[serde(default)]
-    pub description: String,
+    pub description: padnorm_plugin_api::LocalizedText,
     pub download_url: String,
 }
 
@@ -185,7 +187,9 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
     for plugin in &mut plugins {
         super::validate_id(&plugin.id)?;
         super::validate_guid(&plugin.guid)?;
-        super::validate_name(&plugin.name)?;
+        let default_language = plugin.default_language.as_deref().unwrap_or("en");
+        super::validate_id(default_language)?;
+        super::validate_name(plugin.name.get("en", default_language))?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
             return Err(super::invalid(i18n!(
@@ -383,7 +387,8 @@ mod tests {
             name: "示例".into(),
             version: "0.1.0".into(),
             author: String::new(),
-            description: String::new(),
+            description: Default::default(),
+            default_language: None,
             download_url: String::new(),
         };
         for (index, prefix) in prefixes.iter().enumerate() {
@@ -486,6 +491,17 @@ mod tests {
         let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: 示例\n  version: '0.1.0'\n  author: 作者\n  description: 简介\n  download_url: https://example.com/manifest.yaml\n";
         let responses = [
             (200, yaml.to_owned()),
+            (
+                200,
+                yaml.replace(
+                    "  name: 示例",
+                    "  default_language: fr\n  name: {zh-hans: 示例, en: Example, fr: Exemple}",
+                )
+                .replace(
+                    "  description: 简介",
+                    "  description: {fr: Description par défaut}",
+                ),
+            ),
             (200, format!("{yaml}{yaml}")),
             (
                 200,
@@ -513,7 +529,14 @@ mod tests {
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
         assert_eq!(plugins[0].author, "作者");
-        assert_eq!(plugins[0].description, "简介");
+        assert_eq!(plugins[0].description.get("en", "en"), "简介");
+        let localized = fetch(&agent, &url).unwrap();
+        assert_eq!(localized[0].default_language.as_deref(), Some("fr"));
+        assert_eq!(localized[0].name.get("de", "fr"), "Example");
+        assert_eq!(
+            localized[0].description.get("de", "fr"),
+            "Description par défaut"
+        );
         assert!(
             fetch(&agent, &url)
                 .unwrap_err()

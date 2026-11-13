@@ -64,7 +64,8 @@ impl Wake {
 
 struct Worker {
     guid: String,
-    name: String,
+    name: padnorm_plugin_api::LocalizedText,
+    default_language: Option<String>,
     directory: std::path::PathBuf,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<Response>,
@@ -86,6 +87,7 @@ impl Worker {
         let configuration = registry.configuration(&manifest.guid);
         let guid = manifest.guid.clone();
         let name = manifest.name.clone();
+        let default_language = manifest.default_language.clone();
         let (requests, receiver) = async_mpsc::channel(256);
         let (sender, responses) = mpsc::sync_channel(256);
         let (warnings, notices) = mpsc::sync_channel(64);
@@ -114,6 +116,7 @@ impl Worker {
         Self {
             guid,
             name,
+            default_language,
             directory: worker_directory,
             requests,
             responses,
@@ -547,7 +550,10 @@ impl Runtime {
                 self.diagnostics.push(Diagnostic {
                     plugin: Some(worker.guid.clone()),
                     level: DiagnosticLevel::Warning,
-                    message: format!("{}：{message}", worker.name),
+                    message: format!(
+                        "{}：{message}",
+                        super::localized_text(&worker.name, worker.default_language.as_deref())
+                    ),
                 });
             }
             // 每轮最多消费一个队列容量，连续补入的结果不能饿死实体输入和停止命令。
@@ -585,7 +591,10 @@ impl Runtime {
                     Response::Warning(message) => self.diagnostics.push(Diagnostic {
                         plugin: Some(worker.guid.clone()),
                         level: DiagnosticLevel::Warning,
-                        message: format!("{}：{message}", worker.name),
+                        message: format!(
+                            "{}：{message}",
+                            super::localized_text(&worker.name, worker.default_language.as_deref())
+                        ),
                     }),
                 }
             }
@@ -633,7 +642,10 @@ impl Runtime {
             self.diagnostics.push(Diagnostic {
                 plugin: Some(worker.guid.clone()),
                 level: DiagnosticLevel::Error,
-                message: format!("{}：{error}", worker.name),
+                message: format!(
+                    "{}：{error}",
+                    super::localized_text(&worker.name, worker.default_language.as_deref())
+                ),
             });
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
@@ -694,7 +706,7 @@ mod tests {
             return;
         }
         crate::i18n::set_language(crate::settings::Language::Fr);
-        let (registry, directory) = fixture(
+        let (mut registry, directory) = fixture(
             "language-updates",
             r#"
             local context
@@ -719,6 +731,12 @@ mod tests {
             }
         "#,
         );
+        registry.manifests[0].name =
+            serde_saphyr::from_str("{zh-hans: 默认名称, en: English name, fr: Nom français}")
+                .unwrap();
+        registry.manifests[0].default_language = Some("zh-hans".into());
+        registry.manifests[0].buttons[0].name =
+            serde_saphyr::from_str("{zh-hans: 默认按钮, fr: Bouton français}").unwrap();
         let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
         wait(&mut runtime, |runtime| {
             runtime
@@ -726,6 +744,12 @@ mod tests {
                 .iter()
                 .any(|item| item.message.ends_with("initial:fr"))
         });
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.starts_with("Nom français："))
+        );
         let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
         crate::i18n::set_language(crate::settings::Language::De);
         wait(&mut runtime, |runtime| {
@@ -736,6 +760,27 @@ mod tests {
                     .any(|item| item.message.ends_with(message))
             })
         });
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message == "English name：changed:de")
+        );
+        assert_eq!(
+            super::super::localized_text(&registry.manifests[0].name, Some("zh-hans")),
+            "English name"
+        );
+        crate::i18n::set_language(crate::settings::Language::Ko);
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message == "English name：changed:ko")
+        });
+        assert_eq!(
+            super::super::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
+            "默认按钮"
+        );
         crate::i18n::set_language(crate::settings::Language::En);
         wait(&mut runtime, |runtime| {
             runtime
@@ -992,7 +1037,10 @@ mod tests {
         }
         let mut registry = Registry::load(&root).unwrap();
         assert_eq!(registry.manifests().len(), 1);
-        assert_eq!(registry.manifests()[0].name, "直通示例");
+        assert_eq!(
+            registry.manifests()[0].name.get("zh-hans", "en"),
+            "直通示例"
+        );
         assert_eq!(
             registry.entries()[0].manifest.as_ref().unwrap().version,
             "0.1.0"
@@ -1011,7 +1059,10 @@ mod tests {
         };
         let button = registry.resolve_button(&key).unwrap();
         assert_eq!(button.key(&registry), key);
-        assert_eq!(registry.manifests()[0].buttons[0].name, "直通按钮");
+        assert_eq!(
+            registry.manifests()[0].buttons[0].name.get("zh-hans", "en"),
+            "直通按钮"
+        );
         assert!(
             registry
                 .resolve_stick(&ControlId {
@@ -1339,7 +1390,8 @@ mod tests {
                 name: name.into(),
                 version: String::new(),
                 author: String::new(),
-                description: String::new(),
+                description: Default::default(),
+                default_language: None,
                 files: Vec::new(),
                 logo: None,
                 config: None,
