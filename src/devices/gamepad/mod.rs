@@ -69,11 +69,20 @@ use self::{
 };
 pub(crate) use sony::dualsense::DualSenseUsb;
 
+/// 实体连接方式，与虚拟输出使用的协议分开。
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Transport {
+    Usb,
+    Bluetooth,
+}
+
 /// 已发现的实体实例；运行状态由外围设备线程维护。
 #[cfg(windows)]
 pub(crate) struct DeviceInstance {
     pub id: String,
     pub model: &'static DeviceDefinition,
+    pub transport: Transport,
 }
 
 /// 各设备家族自行发现实体，外围无需了解 HID 或 XUSB。

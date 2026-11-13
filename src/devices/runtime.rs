@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{
-    gamepad::{self, DeviceBackend, DeviceDefinition, InputReport},
+    gamepad::{self, DeviceBackend, DeviceDefinition, InputReport, Transport},
     keyboard_mouse::{KeyboardOutput, MouseOutput},
 };
 use crate::mapping::{DeviceProfile, Mapper, Update};
@@ -47,6 +47,7 @@ pub(crate) struct DeviceStatus {
     /// HID 或 XUSB 接口路径标识实体实例，同型号的多只手柄也分别列出。
     pub id: String,
     pub model: &'static DeviceDefinition,
+    pub transport: Transport,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
@@ -55,6 +56,7 @@ impl PartialEq for DeviceStatus {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
             && self.model.id == other.model.id
+            && self.transport == other.transport
             && self.phase == other.phase
             && self.metrics == other.metrics
     }
@@ -167,6 +169,7 @@ fn discover() -> io::Result<Vec<DeviceStatus>> {
         .map(|device| DeviceStatus {
             id: device.id,
             model: device.model,
+            transport: device.transport,
             phase: Phase::Released,
             metrics: None,
         })
@@ -640,11 +643,13 @@ mod tests {
         let first = DeviceStatus {
             id: "physical-one".into(),
             model: DEVICES[0],
+            transport: Transport::Bluetooth,
             phase: Phase::Active,
             metrics: None,
         };
         let second = DeviceStatus {
             id: "physical-two".into(),
+            transport: Transport::Usb,
             phase: Phase::Released,
             ..first.clone()
         };

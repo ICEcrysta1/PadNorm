@@ -1,4 +1,4 @@
-//! 有线 Edge 直通入口；参数依次为扩展 DLL、运行秒数（0为持续）、可选原始记录路径。
+//! USB或蓝牙Edge转发入口；参数依次为扩展DLL、运行秒数（0为持续）、可选转换后报告记录路径。
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
@@ -80,5 +80,5 @@ fn main() -> std::io::Result<()> {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("当前 Edge 直通入口仅支持 Windows USB。");
+    eprintln!("当前 Edge 转发入口仅支持 Windows USB或蓝牙。");
 }

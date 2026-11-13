@@ -36,7 +36,7 @@
  	d.descriptor.Device.IDProduct = DefaultPIDDS
  	if edge {
  		d.descriptor.Device.IDProduct = DefaultPIDDSEdge
-@@ -462,3 +466,232 @@
+@@ -462,3 +466,235 @@
  
  	return b
  }
@@ -72,7 +72,7 @@
 +}
 +
 +func newRaw(o *device.CreateOptions, edge bool, reportDescriptor []byte, speed uint32, interval uint8, callbacks RawHIDCallbacks) (*DualSense, error) {
-+	if len(reportDescriptor) == 0 || len(reportDescriptor) > 65535 || (speed != 2 && speed != 3) || interval == 0 || (speed == 3 && interval > 16) {
++	if len(reportDescriptor) > 65535 || (speed != 2 && speed != 3) || interval == 0 || (speed == 3 && interval > 16) {
 +		return nil, fmt.Errorf("invalid raw DualSense HID descriptor parameters")
 +	}
 +	if callbacks.Output == nil || callbacks.GetFeature == nil || callbacks.SetFeature == nil {
@@ -91,7 +91,10 @@
 +		iface.Endpoints[i].BInterval = interval
 +	}
 +	hid := *iface.HID
-+	hid.ReportDescriptorBytes = append([]byte(nil), reportDescriptor...)
++	// 蓝牙实体没有USB描述符；空参数使用型号内置的USB报告布局。
++	if len(reportDescriptor) != 0 {
++		hid.ReportDescriptorBytes = append([]byte(nil), reportDescriptor...)
++	}
 +	iface.HID = &hid
 +	d.raw = &rawHIDState{notify: make(chan struct{}, 1), done: make(chan struct{}), callbacks: callbacks}
 +	return d, nil
@@ -271,7 +274,7 @@
 +}
 --- /dev/null
 +++ b/device/dualsense/raw_test.go
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,192 @@
 +package dualsense
 +
 +import (
@@ -280,6 +283,7 @@
 +	"testing"
 +	"time"
 +
++	"github.com/Alia5/VIIPER/device"
 +	"github.com/Alia5/VIIPER/usbip"
 +)
 +
@@ -436,6 +440,31 @@
 +	}
 +	if _, status := d.HandleRawTransfer(context.Background(), uint32(EndpointOut&0x7f), usbip.DirOut, []byte{2}); status != -19 {
 +		t.Fatal("关闭后不应进入回调")
++	}
++}
++
++// 空描述符只选内置USB布局，不能污染随后按实体描述符创建的设备。
++func TestRawBluetoothSourceUsesBuiltInUSBDescriptor(t *testing.T) {
++	callbacks := RawHIDCallbacks{
++		Output: func(context.Context, []byte) int32 { return 0 },
++		GetFeature: func(context.Context, uint8, uint16) ([]byte, int32) { return nil, -32 },
++		SetFeature: func(context.Context, []byte) int32 { return 0 },
++	}
++	for _, create := range []func(*device.CreateOptions, []byte, uint32, uint8, RawHIDCallbacks) (*DualSense, error){NewRaw, NewRawEdge} {
++		d, err := create(nil, nil, 2, 1, callbacks)
++		if err != nil {
++			t.Fatal(err)
++		}
++		hid := d.GetDescriptor().Interfaces[0].HID
++		if len(hid.ReportDescriptorBytes) != 0 || len(hid.ReportDescriptor.Items) == 0 {
++			t.Fatal("蓝牙来源未使用内置USB报告布局")
++		}
++		report := make([]byte, 64)
++		report[0] = 1
++		if !d.SubmitRawInput(report) {
++			t.Fatal("转换后的输入被拒绝")
++		}
++		d.CloseRaw()
 +	}
 +}
 --- a/internal/server/usb/descriptor_test.go
@@ -903,7 +932,7 @@
 +	descriptorLength C.uint32_t, speed C.uint32_t, interval C.uint8_t,
 +	userdata unsafe.Pointer, output C.VIIPERRawOutputCallback,
 +	getFeature C.VIIPERRawGetFeatureCallback, setFeature C.VIIPERRawSetFeatureCallback) C.uint8_t {
-+	if outDevice == nil || descriptor == nil || descriptorLength == 0 || descriptorLength > 65535 || output == nil || getFeature == nil || setFeature == nil {
++	if outDevice == nil || (descriptorLength != 0 && descriptor == nil) || descriptorLength > 65535 || output == nil || getFeature == nil || setFeature == nil {
 +		return 0
 +	}
 +	*outDevice = 0

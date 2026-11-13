@@ -1,4 +1,4 @@
-//! 按手柄 USB 实例组隔离与重连；独立监护进程在主进程退出后归还设备。
+//! 按手柄 HID/XUSB 实例隔离，USB按实例组重连；独立监护进程在主进程退出后归还设备。
 
 use std::ffi::OsStr;
 use std::io::{self, BufRead, BufReader, Write};
@@ -298,7 +298,7 @@ pub(crate) fn activate<T>(
     prepare_device: impl FnOnce(&str) -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
     let reservation = Handle::reserve()?;
-    let instance_ids = hidden_instances(usb_device(instance_id)?.node)?;
+    let instance_ids = device_instances(instance_id)?;
     let executable_path = std::env::current_exe()?;
     let executable = nt_image_path()?;
     let before = Driver::open()?.snapshot()?;
@@ -488,7 +488,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
                     if unsafe { ResetEvent(refresh.0) } == 0 {
                         return Err(io::Error::last_os_error());
                     }
-                    let instances = hidden_instances(usb_device(&plan.device_instance_id)?.node)?;
+                    let instances = device_instances(&plan.device_instance_id)?;
                     for instance in instances {
                         if !contains(&plan.instance_ids, &instance) {
                             plan.instance_ids.push(instance);
@@ -711,6 +711,26 @@ fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
             });
         }
         node = parent;
+    }
+}
+
+/// 蓝牙仅隐藏所选HID及其子设备，USB仍使用原有复合设备实例组。
+fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
+    let instance = wide(instance_id);
+    let mut node = 0;
+    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
+    if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
+        return Err(io::Error::other(i18n!(err_device_instance_kind)));
+    }
+    let mut parent = 0;
+    check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
+    if device_instance_id(parent)?
+        .to_ascii_uppercase()
+        .starts_with("BTHENUM\\")
+    {
+        hidden_instances(node)
+    } else {
+        hidden_instances(usb_device(instance_id)?.node)
     }
 }
 

@@ -1,7 +1,8 @@
-//! 独占实体 USB HID；输入和控制共享句柄，各自使用独立 OVERLAPPED。
+//! DualSense共用HID读写；USB保留独占句柄，蓝牙通过HidHide隔离并共享句柄。
 
-use hidapi::HidApi;
+use hidapi::{BusType, HidApi};
 use std::{
+    collections::BTreeMap,
     ffi::{CStr, CString},
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -15,17 +16,30 @@ use windows_sys::Win32::{
         ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
         WAIT_TIMEOUT,
     },
-    Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, OPEN_EXISTING, ReadFile, WriteFile},
+    Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        ReadFile, WriteFile,
+    },
     System::{
         IO::{CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED},
         Threading::{CreateEventW, ResetEvent, WaitForMultipleObjects, WaitForSingleObject},
     },
 };
 
-use super::InputReport;
-use crate::devices::gamepad::DeviceDefinition;
+use super::{InputReport, bluetooth, usb};
+use crate::devices::gamepad::{DeviceDefinition, Transport};
+
+impl Transport {
+    fn input_length(self) -> usize {
+        match self {
+            Self::Usb => 64,
+            Self::Bluetooth => 78,
+        }
+    }
+}
 
 pub(super) struct Physical {
+    pub transport: Transport,
     handle: Arc<OwnedHandle>,
     input_event: OwnedHandle,
     input: Box<PendingInput>,
@@ -35,12 +49,15 @@ pub(super) struct Physical {
 }
 
 struct PendingInput {
-    bytes: [u8; 64],
+    bytes: [u8; 78],
     overlapped: OVERLAPPED,
     pending: bool,
 }
 
 pub(super) struct PhysicalMetadata {
+    pub transport: Transport,
+    feature_lengths: BTreeMap<u8, usize>,
+    output_length: usize,
     pub descriptor: Vec<u8>,
     pub instance_id: String,
     path: CString,
@@ -53,22 +70,29 @@ impl Physical {
         selected_path: Option<&str>,
     ) -> io::Result<PhysicalMetadata> {
         let api = HidApi::new().map_err(io::Error::other)?;
-        let paths: Vec<CString> = api
+        let devices: Vec<_> = api
             .device_list()
-            .filter(|device| super::matches_hid(model, device))
+            .filter(|device| {
+                usb::matches_hid(model, device) || bluetooth::matches_hid(model, device)
+            })
             .filter(|device| {
                 selected_path.is_none_or(|selected| device.path().to_bytes() == selected.as_bytes())
             })
-            .map(|d| d.path().to_owned())
             .collect();
-        if paths.len() != 1 {
+        if devices.len() != 1 {
             return Err(io::Error::other(i18n!(
-                err_device_usb_count,
+                err_device_hid_count,
                 model.name,
-                paths.len()
+                devices.len()
             )));
         }
-        let path = &paths[0];
+        let device = devices[0];
+        let path = device.path();
+        let transport = if matches!(device.bus_type(), BusType::Bluetooth) {
+            Transport::Bluetooth
+        } else {
+            Transport::Usb
+        };
         let reader = api.open_path(path).map_err(io::Error::other)?;
         let mut descriptor = vec![0; 4096];
         let size = reader
@@ -78,18 +102,22 @@ impl Physical {
             return Err(io::Error::other(i18n!(err_device_hid_descriptor)));
         }
         descriptor.truncate(size);
-        let instance_id = path
-            .to_str()
-            .map_err(io::Error::other)?
-            .strip_prefix(r"\\?\")
-            .and_then(|p| p.split("#{").next())
-            .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))?
-            .replace('#', "\\")
-            .to_ascii_uppercase();
+        let (feature_lengths, output_length) = if transport == Transport::Bluetooth {
+            let sizes = bluetooth::report_sizes(&descriptor)?;
+            // 蓝牙描述符不能作为虚拟USB描述符；空值选择原生库内置USB布局。
+            descriptor.clear();
+            sizes
+        } else {
+            (BTreeMap::new(), 0)
+        };
+        let instance_id = instance_id(path)?;
         Ok(PhysicalMetadata {
+            transport,
+            feature_lengths,
+            output_length,
             descriptor,
             instance_id,
-            path: path.clone(),
+            path: path.to_owned(),
         })
     }
 
@@ -129,7 +157,7 @@ impl Physical {
                 ReadFile(
                     self.handle.as_raw_handle(),
                     input.bytes.as_mut_ptr(),
-                    64,
+                    self.transport.input_length() as u32,
                     &mut size,
                     &mut input.overlapped,
                 )
@@ -166,13 +194,19 @@ impl Physical {
         if completed == 0 {
             return Err(io::Error::last_os_error());
         }
-        if size != input.bytes.len() as u32 {
+        let expected = self.transport.input_length();
+        if size != expected as u32 {
             return Err(io::Error::other(i18n!(
                 err_device_dualsense_length,
-                size = size
+                size = size,
+                expected = expected
             )));
         }
-        InputReport::from_bytes(input.bytes).map(Some)
+        match self.transport {
+            Transport::Usb => InputReport::from_bytes(input.bytes[..64].try_into().unwrap()),
+            Transport::Bluetooth => bluetooth::decode_input(&input.bytes),
+        }
+        .map(Some)
     }
 }
 
@@ -181,7 +215,7 @@ impl PhysicalMetadata {
     pub fn acquire(&self) -> io::Result<Physical> {
         let deadline = Instant::now() + Duration::from_secs(10);
         let handle = loop {
-            match open_exclusive(&self.path) {
+            match open_device(&self.path, self.transport) {
                 Ok(handle) => break handle,
                 Err(error)
                     if Instant::now() < deadline
@@ -195,13 +229,18 @@ impl PhysicalMetadata {
         let handle = Arc::new(handle);
         let input_event = own_handle(unsafe { CreateEventW(null(), 1, 0, null()) })?;
         Ok(Physical {
+            transport: self.transport,
             control: Mutex::new(PhysicalControl {
                 handle: Arc::clone(&handle),
+                transport: self.transport,
+                feature_lengths: self.feature_lengths.clone(),
+                output_length: self.output_length,
+                sequence: 0,
             }),
             handle,
             input_event,
             input: Box::new(PendingInput {
-                bytes: [0; 64],
+                bytes: [0; 78],
                 overlapped: unsafe { std::mem::zeroed() },
                 pending: false,
             }),
@@ -236,9 +275,13 @@ const CONTROL_TIMEOUT_MS: u32 = 1000;
 
 pub(super) struct PhysicalControl {
     handle: Arc<OwnedHandle>,
+    transport: Transport,
+    feature_lengths: BTreeMap<u8, usize>,
+    output_length: usize,
+    sequence: u8,
 }
 
-fn open_exclusive(path: &CStr) -> io::Result<OwnedHandle> {
+fn open_device(path: &CStr, transport: Transport) -> io::Result<OwnedHandle> {
     let path: Vec<u16> = path
         .to_str()
         .map_err(io::Error::other)?
@@ -249,7 +292,11 @@ fn open_exclusive(path: &CStr) -> io::Result<OwnedHandle> {
         CreateFileW(
             path.as_ptr(),
             GENERIC_READ | GENERIC_WRITE,
-            0,
+            if transport == Transport::Usb {
+                0
+            } else {
+                FILE_SHARE_READ | FILE_SHARE_WRITE
+            },
             null(),
             OPEN_EXISTING,
             FILE_FLAG_OVERLAPPED,
@@ -260,7 +307,26 @@ fn open_exclusive(path: &CStr) -> io::Result<OwnedHandle> {
 }
 
 impl PhysicalControl {
-    pub fn write(&self, bytes: &[u8]) -> io::Result<usize> {
+    pub fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.transport == Transport::Bluetooth {
+            let frame = bluetooth::encode_output(bytes, self.sequence)?;
+            // HID WriteFile缓冲按该集合的最大输出长度填充，CRC仍位于78字节帧末尾。
+            let mut output = vec![0; self.output_length.max(frame.len())];
+            output[..frame.len()].copy_from_slice(&frame);
+            let written = self.write_raw(&output)?;
+            if written != output.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    i18n!(err_device_bluetooth_report),
+                ));
+            }
+            self.sequence = self.sequence.wrapping_add(1) & 15;
+            return Ok(bytes.len());
+        }
+        self.write_raw(bytes)
+    }
+
+    fn write_raw(&self, bytes: &[u8]) -> io::Result<usize> {
         let length = report_length(bytes)?;
         self.perform(|overlapped, transferred| unsafe {
             WriteFile(
@@ -274,6 +340,37 @@ impl PhysicalControl {
     }
 
     pub fn get_feature_report(&self, bytes: &mut [u8]) -> io::Result<usize> {
+        if self.transport == Transport::Usb {
+            return self.get_feature_raw(bytes);
+        }
+        let id = *bytes
+            .first()
+            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                i18n!(err_device_bluetooth_report),
+            )
+        })?;
+        let mut report = vec![0; length];
+        report[0] = id;
+        let received = self.get_feature_raw(&mut report)?;
+        if received != length
+            || report[0] != id
+            || (matches!(id, 0x05 | 0x09 | 0x20) && !bluetooth::check_crc(0xa3, &report))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                i18n!(err_device_bluetooth_report),
+            ));
+        }
+        bluetooth::virtual_feature(&mut report);
+        let copied = bytes.len().min(report.len());
+        bytes[..copied].copy_from_slice(&report[..copied]);
+        Ok(copied)
+    }
+
+    fn get_feature_raw(&self, bytes: &mut [u8]) -> io::Result<usize> {
         let length = report_length(bytes)?;
         self.perform(|overlapped, transferred| unsafe {
             DeviceIoControl(
@@ -290,6 +387,31 @@ impl PhysicalControl {
     }
 
     pub fn send_feature_report(&self, bytes: &[u8]) -> io::Result<()> {
+        if self.transport == Transport::Usb {
+            return self.send_feature_raw(bytes);
+        }
+        let id = *bytes
+            .first()
+            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                i18n!(err_device_bluetooth_report),
+            )
+        })?;
+        if length < 5 || bytes.len() > length {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                i18n!(err_device_bluetooth_report),
+            ));
+        }
+        let mut report = vec![0; length];
+        report[..bytes.len()].copy_from_slice(bytes);
+        bluetooth::sign(0xa3, &mut report);
+        self.send_feature_raw(&report)
+    }
+
+    fn send_feature_raw(&self, bytes: &[u8]) -> io::Result<()> {
         let length = report_length(bytes)?;
         self.perform(|overlapped, transferred| unsafe {
             DeviceIoControl(
@@ -375,6 +497,16 @@ fn own_handle(handle: HANDLE) -> io::Result<OwnedHandle> {
     }
 }
 
+fn instance_id(path: &CStr) -> io::Result<String> {
+    // 蓝牙服务GUID也位于路径内部；只能剥离末尾的接口类GUID。
+    path.to_str()
+        .map_err(io::Error::other)?
+        .strip_prefix(r"\\?\")
+        .and_then(|path| path.rsplit_once("#{"))
+        .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
+        .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,6 +518,22 @@ mod tests {
             Threading::SetEvent,
         },
     };
+
+    #[test]
+    fn hid_instance_keeps_bluetooth_service_guid_and_usb_identity() {
+        let suffix = "#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        for source in [
+            "HID#VID_054C&PID_0DF2&MI_03#7&1234&0&0000",
+            "HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0df2#8&1234&1&0000",
+        ] {
+            let path = CString::new(format!(r"\\?\{source}{suffix}")).unwrap();
+            assert_eq!(
+                instance_id(&path).unwrap(),
+                source.replace('#', "\\").to_ascii_uppercase()
+            );
+        }
+        assert!(instance_id(&CString::new(r"\\?\HID").unwrap()).is_err());
+    }
 
     #[test]
     fn wake_preserves_pending_read_and_drop_finishes_cancellation() {
@@ -410,13 +558,18 @@ mod tests {
         let event = own_handle(unsafe { CreateEventW(null(), 1, 0, null()) }).unwrap();
         let wake = own_handle(unsafe { CreateEventW(null(), 1, 1, null()) }).unwrap();
         let mut physical = Physical {
+            transport: Transport::Usb,
             control: Mutex::new(PhysicalControl {
                 handle: Arc::clone(&handle),
+                transport: Transport::Usb,
+                feature_lengths: BTreeMap::new(),
+                output_length: 0,
+                sequence: 0,
             }),
             handle,
             input_event: event,
             input: Box::new(PendingInput {
-                bytes: [0; 64],
+                bytes: [0; 78],
                 overlapped: unsafe { std::mem::zeroed() },
                 pending: false,
             }),

@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "No controller detected" };
     (discover_failed) => { "Controller discovery failed: {error}" };
     (usb_connected) => { "USB · Connected" };
+    (bluetooth_connected) => { "Bluetooth · Connected" };
     (update_frequency) => { "Updates: {frequency}" };
     (polling_frequency_hint) => { "Last second's polling rate after mapping output completes, distinct from the physical USB report rate." };
     (report_frequency_hint) => { "Actual reports forwarded in the past second." };
@@ -486,16 +487,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Not a DualSense USB backend" };
     (err_device_raw_attach) => { "Failed to create or attach raw {}" };
     (err_device_raw_queue) => { "Raw input queue cannot accept reports. Forwarding stopped to prevent silent frame loss" };
-    (err_device_usb_count) => { "Exactly one matching USB {} is required, found {}" };
+    (err_device_hid_count) => { "Exactly one matching HID {} is required, found {}" };
     (err_device_hid_descriptor) => { "Cannot read the complete physical controller HID descriptor" };
     (err_device_hid_path) => { "Invalid physical HID path" };
     (err_device_hid_buffer) => { "Failed to set physical HID input buffers: {}" };
     (err_device_flush_input) => { "Failed to flush input queue for physical device {}: {}" };
-    (err_device_dualsense_length) => { "Physical DualSense report is not 64 bytes: {size}" };
+    (err_device_dualsense_length) => { "Physical DualSense report is not {expected} bytes: {size}" };
     (err_device_request_timeout) => { "Physical controller request timed out" };
     (err_device_report_id) => { "HID report must contain a report ID" };
     (err_device_report_length) => { "HID report length exceeds the Windows API range" };
     (err_device_dualsense_report) => { "Not a DualSense USB input report" };
+    (err_device_bluetooth_report) => { "Invalid Bluetooth DualSense report ID, length, or CRC" };
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_xbox_restore) => { "Failed to stop Xbox vibration: {error}; failed to restore physical controller: {restore_error}" };
     (err_device_xinput_slots) => { "No XInput controller slots available" };

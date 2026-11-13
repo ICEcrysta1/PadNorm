@@ -13,7 +13,7 @@ use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, al
 
 use crate::devices::{
     Command, DeviceStatus, Phase, Status,
-    gamepad::{DEVICES, DeviceDefinition},
+    gamepad::{DEVICES, DeviceDefinition, Transport},
 };
 
 use super::{controls, main_page::Page, theme};
@@ -380,9 +380,15 @@ impl Sidebar {
                 },
                 ..container::Style::default()
             });
-            let connection = row![online, controls::caption(i18n!(usb_connected)),]
-                .spacing(5)
-                .align_y(alignment::Vertical::Center);
+            let connection = row![
+                online,
+                controls::caption(match device.transport {
+                    Transport::Usb => i18n!(usb_connected),
+                    Transport::Bluetooth => i18n!(bluetooth_connected),
+                }),
+            ]
+            .spacing(5)
+            .align_y(alignment::Vertical::Center);
             let metrics = row![
                 metric(
                     if device.model.is_xbox() {
@@ -559,6 +565,7 @@ mod tests {
         let device = |id: &str, model| DeviceStatus {
             id: id.into(),
             model,
+            transport: Transport::Usb,
             phase: Phase::Released,
             metrics: None,
         };
@@ -625,6 +632,7 @@ mod tests {
             devices: vec![DeviceStatus {
                 id: "ds5-instance".into(),
                 model: ds5,
+                transport: Transport::Bluetooth,
                 phase: Phase::Released,
                 metrics: None,
             }],

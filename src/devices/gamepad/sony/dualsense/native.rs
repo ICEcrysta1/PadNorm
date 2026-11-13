@@ -6,7 +6,7 @@ use super::{
     InputReport,
     physical::{Physical, PhysicalControl},
 };
-use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, UsbIpServer};
+use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, Transport, UsbIpServer};
 
 type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
 type GetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;
@@ -72,7 +72,12 @@ impl NativeDevice {
             device: 0,
         };
         device.server.start(port)?;
-        // 按型号保留实测USB轮询间隔；FIFO不批写、不合并，也不在应用中限频。
+        // 蓝牙无实体USB端点，虚拟端点按1ms轮询；USB保留型号原有参数。
+        let (speed, interval) = if physical.transport == Transport::Bluetooth {
+            (2, 1)
+        } else {
+            (usb.usb_speed, usb.usb_interval)
+        };
         if unsafe {
             create_raw(
                 device.server.handle,
@@ -81,8 +86,8 @@ impl NativeDevice {
                 1,
                 physical.descriptor.as_ptr(),
                 physical.descriptor.len() as u32,
-                usb.usb_speed,
-                usb.usb_interval,
+                speed,
+                interval,
                 ptr::from_ref(&physical.control).cast_mut().cast(),
                 output,
                 get_feature,
@@ -122,7 +127,7 @@ unsafe extern "C" fn output(user: *mut c_void, data: *const u8, length: u32) -> 
     // Rust panic 不跨 C ABI；失败原样变成 USB 错误，绝不伪报成功。
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let Ok(device) = (unsafe { control(user) }).lock() else {
+        let Ok(mut device) = (unsafe { control(user) }).lock() else {
             return -5;
         };
         match device.write(bytes) {

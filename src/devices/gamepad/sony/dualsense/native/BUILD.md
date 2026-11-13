@@ -14,7 +14,7 @@ cargo build
 
 根构建脚本收集runtime资源、LLVM运行库及许可证，按内容增量复制到当前profile根目录和其 `examples/`。正式release编译成功后，将程序及清单资源复制到 `target/release/`，不复制编译缓存与调试文件。每个部署目录通过 `padnorm.runtime-files` 记录文件，只删除旧清单登记且当前资源集合不再包含的文件，用户 `config/` 不参与部署。正式应用与Edge示例默认从各自EXE同级读取 `libVIIPER_raw.dll`，不依赖启动工作目录；示例仍接受显式DLL路径。分发时应携带清单中的完整运行资源。
 
-`CreateDualSenseRawDevice` 创建标准 DualSense（054c:0ce6），`CreateDualSenseEdgeRawDevice` 保留 Edge（054c:0df2）身份与原 ABI；两者参数相同，都接收实体 HID 报告描述符、USB speed 和 bInterval，并在挂接前注册原始控制回调。标准与 Edge 的产品字符串、报告描述符和端点参数各自独立，不共享可变描述符。两种设备继续共用 `SubmitDualSenseEdgeRawInput` 和原有移除入口。
+`CreateDualSenseRawDevice` 创建标准 DualSense（054c:0ce6），`CreateDualSenseEdgeRawDevice` 保留 Edge（054c:0df2）身份与原 ABI；两者参数相同，都接收 HID 报告描述符、USB speed 和 bInterval，并在挂接前注册原始控制回调。USB 来源传入实体描述符；蓝牙来源传入长度0以选择内置USB布局，由Rust负责转换输入、反馈及feature。标准与 Edge 的产品字符串、报告描述符和端点参数各自独立，不共享可变描述符。两种设备继续共用 `SubmitDualSenseEdgeRawInput` 和原有移除入口。
 
 输入报告使用 4096 帧的 FIFO，满时提交返回失败，不覆盖旧帧；只接受 USB DualSense / Edge 的完整 64 字节、ID 1 报告。等待输入不使用轮询超时，也不重建或重放输入。输出和 feature 请求以原始字节回调，负 USB errno 传回 USB/IP 客户端。移除设备、总线或服务时，先关闭 raw 队列并等待正在执行的回调返回；调用者必须保证回调有界，并保持 userdata 存活至移除完成。Go DLL 不可卸载。
 

@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 
-/* USB DualSense / Edge HID only. Buffers belong to the caller and are valid during the call.
+/* Virtual USB DualSense / Edge HID. Buffers belong to the caller and are valid during the call.
  * Callbacks must not unwind/panic, retain pointers, or reenter removal functions.
  * They must finish in bounded time; userdata stays alive through removal/close.
  * Output/set: 0 success, negative Linux USB errno failure (e.g. -32 STALL).
@@ -20,9 +20,10 @@ typedef int32_t (*VIIPERRawSetFeatureCallback)(void* userdata, const uint8_t* re
 uint16_t GetUSBServerPort(uintptr_t server);
 
 /* All callbacks are installed before auto-attach. Descriptor bytes are copied.
+ * descriptor_length=0 selects the built-in USB layout for a Bluetooth source.
  * Standard VID:PID 054c:0ce6; Edge 054c:0df2.
  * HID interface 0, IN 84/OUT 03, 64-byte report ID 1 input.
- * usb_speed is USB/IP 2=full, 3=high; b_interval is the source endpoint value.
+ * usb_speed is USB/IP 2=full, 3=high; b_interval is the virtual endpoint value.
  * A successful submit copies the entire report into a FIFO; no field changes,
  * synthetic reports, deadzone, frame coalescing, or deliberate rate limit.
  */

@@ -8,7 +8,7 @@ mod physical;
 #[cfg(windows)]
 use super::InputReport;
 #[cfg(windows)]
-use crate::devices::gamepad::{DEVICES, DeviceDefinition, DeviceInstance};
+use crate::devices::gamepad::{DEVICES, DeviceDefinition, DeviceInstance, Transport};
 
 #[cfg(windows)]
 pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
@@ -18,6 +18,7 @@ pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
             devices.push(DeviceInstance {
                 id: device.path,
                 model,
+                transport: Transport::Usb,
             });
         }
     }

@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "未检测到手柄" };
     (discover_failed) => { "发现手柄失败：{error}" };
     (usb_connected) => { "USB · 已连接" };
+    (bluetooth_connected) => { "蓝牙 · 已连接" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "过去一秒完成映射输出的轮询更新频率，不代表实体 USB 报告频率。" };
     (report_frequency_hint) => { "过去一秒完成转发的实际报告频率。" };
@@ -486,16 +487,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
     (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
     (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
-    (err_device_usb_count) => { "需要连接一只匹配的 USB {}，当前发现 {} 只" };
+    (err_device_hid_count) => { "需要连接一只匹配的 HID {}，当前发现 {} 只" };
     (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
     (err_device_hid_path) => { "实体 HID 路径格式无效" };
     (err_device_hid_buffer) => { "设置实体 HID 输入缓存失败：{}" };
     (err_device_flush_input) => { "清空实体 {} 的输入队列失败：{}" };
-    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是64：{size}" };
+    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是{expected}：{size}" };
     (err_device_request_timeout) => { "实体手柄请求等待超时" };
     (err_device_report_id) => { "HID 报告必须包含 report ID" };
     (err_device_report_length) => { "HID 报告长度超出 Windows API 范围" };
     (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
+    (err_device_bluetooth_report) => { "蓝牙 DualSense 报告的 ID、长度或 CRC 无效" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_xbox_restore) => { "停止 Xbox 震动失败：{error}；恢复实体手柄失败：{restore_error}" };
     (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };

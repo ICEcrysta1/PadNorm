@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "未偵測到控制器" };
     (discover_failed) => { "偵測控制器失敗：{error}" };
     (usb_connected) => { "USB · 已連接" };
+    (bluetooth_connected) => { "藍牙 · 已連接" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "過去一秒完成映射輸出的輪詢更新頻率，不代表實體 USB 報告頻率。" };
     (report_frequency_hint) => { "過去一秒完成轉發的實際報告頻率。" };
@@ -486,16 +487,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 後端" };
     (err_device_raw_attach) => { "創建或掛接 raw {} 失敗" };
     (err_device_raw_queue) => { "raw 輸入隊列無法接收報告，已停止轉發，避免靜默丟幀" };
-    (err_device_usb_count) => { "需要連接一只匹配的 USB {}，目前發現 {} 只" };
+    (err_device_hid_count) => { "需要連接一只匹配的 HID {}，目前發現 {} 只" };
     (err_device_hid_descriptor) => { "無法完整讀取實體控制器的 HID 描述符" };
     (err_device_hid_path) => { "實體 HID 路徑格式無效" };
     (err_device_hid_buffer) => { "設置實體 HID 輸入快取失敗：{}" };
     (err_device_flush_input) => { "清空實體 {} 的輸入隊列失敗：{}" };
-    (err_device_dualsense_length) => { "實體 DualSense 報告長度不是64：{size}" };
+    (err_device_dualsense_length) => { "實體 DualSense 報告長度不是{expected}：{size}" };
     (err_device_request_timeout) => { "實體控制器請求等待超時" };
     (err_device_report_id) => { "HID 報告必須包含 report ID" };
     (err_device_report_length) => { "HID 報告長度超出 Windows API 範圍" };
     (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
+    (err_device_bluetooth_report) => { "藍牙 DualSense 報告的 ID、長度或 CRC 無效" };
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_xbox_restore) => { "停止 Xbox 震動失敗：{error}；恢復實體控制器失敗：{restore_error}" };
     (err_device_xinput_slots) => { "沒有可用的 XInput 控制器槽位" };
