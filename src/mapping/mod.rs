@@ -121,9 +121,7 @@ impl<'de> Deserialize<'de> for Target {
             type Value = Target;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str(
-                    "{dualsense: 按键名}、{xbox: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}",
-                )
+                formatter.write_str(i18n!(err_mapping_target_syntax))
             }
 
             fn visit_map<A: serde::de::MapAccess<'de>>(
@@ -131,7 +129,7 @@ impl<'de> Deserialize<'de> for Target {
                 mut map: A,
             ) -> Result<Target, A::Error> {
                 let Some(field) = map.next_key::<String>()? else {
-                    return Err(serde::de::Error::custom("映射目标不能为空"));
+                    return Err(serde::de::Error::custom(i18n!(err_mapping_empty_target)));
                 };
                 // 直接读取具体枚举，保留键名n等值的类型提示，避免untagged缓存转换。
                 let target = match field.as_str() {
@@ -161,9 +159,7 @@ impl<'de> Deserialize<'de> for Target {
                     }
                 };
                 if map.next_key::<serde::de::IgnoredAny>()?.is_some() {
-                    return Err(serde::de::Error::custom(
-                        "映射目标只能包含一个dualsense、xbox、keyboard、mouse、system或plugin字段",
-                    ));
+                    return Err(serde::de::Error::custom(i18n!(err_mapping_single_target)));
                 }
                 Ok(target)
             }
@@ -190,7 +186,12 @@ impl Target {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("{} 不支持{role}：{button:?}", device.name),
+                i18n!(
+                    err_mapping_unsupported_target,
+                    device.name,
+                    role = role,
+                    button = button
+                ),
             ));
         }
         Ok(())
@@ -219,13 +220,13 @@ impl Processor for ButtonBehavior {
         if binding.turbo_interval_ms < 2 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间",
+                i18n!(err_mapping_turbo_interval),
             ));
         }
         if binding.turbo_jitter_ms > binding.max_turbo_jitter() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内",
+                i18n!(err_mapping_turbo_jitter),
             ));
         }
         Ok(())
@@ -658,7 +659,7 @@ pub(crate) struct ButtonBinding {
 /// 数值参数在配置归属处声明，界面统一读取范围、显示及写回，不逐字段分派消息。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NumberParameter<Config> {
-    pub(crate) label: &'static str,
+    pub(crate) label: fn() -> &'static str,
     pub(crate) step: f32,
     pub(crate) display: fn(f64) -> String,
     /// 无值时不显示或编辑，例如使用默认触发行程的扳机。
@@ -683,7 +684,7 @@ const fn default_turbo_interval_ms() -> u32 {
 impl ButtonBinding {
     pub(crate) const TURBO_PARAMETERS: [NumberParameter<Self>; 2] = [
         NumberParameter {
-            label: "连发周期",
+            label: || i18n!(turbo_period),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_interval_ms)),
@@ -694,7 +695,7 @@ impl ButtonBinding {
             },
         },
         NumberParameter {
-            label: "随机偏移（±）",
+            label: || i18n!(turbo_jitter),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_jitter_ms)),
@@ -724,7 +725,7 @@ impl ButtonBinding {
         if matches!(self.target, Target::System { .. }) && self.turbo {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "Shift 层切换不支持连发",
+                i18n!(err_mapping_shift_turbo),
             ));
         }
         ButtonBehavior::validate_config(self)
@@ -742,7 +743,7 @@ mod tests {
             Button, InputState, OutputFrame, Stick, StickContribution, Trigger, TriggerContribution,
         };
         let mut registry = Registry::default();
-        registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 正常插件\nbuttons: [{id: action, name: 动作}]\nsticks: [{id: assist, name: 摇杆}]\ntriggers: [{id: trigger, name: 扳机}]\n").unwrap()).unwrap();
+        registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
         let registry = Box::leak(Box::new(registry));
         let missing: Target =
             serde_saphyr::from_str("{plugin: {plugin: __failed_plugin__, id: button}}").unwrap();
@@ -849,7 +850,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
         let directory = root.join("offline/directory-is-not-id");
         std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(directory.join("manifest.yaml"), "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 测试\nsticks: [{id: aim, name: 摇杆}]\nbuttons: [{id: action, name: 按钮}]\ntriggers: [{id: fire, name: 扳机}]\n").unwrap();
+        std::fs::write(directory.join("manifest.yaml"), "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 测试}\nsticks: [{id: aim, name: {en: 摇杆}}]\nbuttons: [{id: action, name: {en: 按钮}}]\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap();
         std::fs::write(
             directory.join("main.lua"),
             r#"
@@ -1077,7 +1078,7 @@ mod tests {
         registry
             .register(
                 serde_saphyr::from_str(
-                    "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nbuttons: [{id: action, name: 动作}]\n",
+                    "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nbuttons: [{id: action, name: {en: 动作}}]\n",
                 )
                 .unwrap(),
             )

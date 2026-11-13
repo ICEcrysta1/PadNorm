@@ -1,8 +1,8 @@
-//! 在线仓库设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
+//! 在线仓库与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
 use crate::{
     plugins::repository::{Catalog, Source, Sources},
-    settings::Settings,
+    settings::{Language, Settings},
     ui::{controls, theme},
 };
 use controls::operation_icon;
@@ -24,6 +24,8 @@ pub(in crate::ui) struct Page {
     path: PathBuf,
     saved: Sources,
     draft: Sources,
+    saved_language: Language,
+    draft_language: Language,
     address: String,
     catalog: Catalog,
     work: Option<Work>,
@@ -37,11 +39,12 @@ pub(in crate::ui) enum Message {
     Add,
     Remove(String),
     Toggle(String, bool),
+    Language(Language),
     Save,
     Reload,
     Defaults,
-    Saved(Result<Sources, String>),
-    Reloaded(Result<Sources, String>),
+    Saved(Result<(Sources, Language), String>),
+    Reloaded(Result<(Sources, Language), String>),
     Refreshed(Sources, Result<Catalog, String>),
     Tick,
 }
@@ -60,6 +63,8 @@ impl Page {
             path,
             saved: sources.clone(),
             draft: sources,
+            saved_language: crate::i18n::language(),
+            draft_language: crate::i18n::language(),
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
@@ -120,15 +125,21 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
                 match result {
-                    Ok(sources) => {
-                        self.catalog.indexes.retain(|index| {
-                            sources.list().contains(&index.source) && index.source.enabled
-                        });
+                    Ok((sources, language)) => {
+                        let sources_changed = sources != self.saved;
                         self.saved = sources.clone();
                         self.draft = sources;
+                        self.saved_language = language;
+                        self.draft_language = language;
+                        crate::i18n::set_language(language);
                         self.address.clear();
                         self.error = None;
-                        return self.refresh();
+                        if sources_changed {
+                            self.catalog.indexes.retain(|index| {
+                                self.saved.list().contains(&index.source) && index.source.enabled
+                            });
+                            return self.refresh();
+                        }
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -158,7 +169,12 @@ impl Page {
             }
             Message::Defaults => {
                 self.draft = Sources::default();
+                self.draft_language = Language::default();
                 self.address.clear();
+                self.error = None;
+            }
+            Message::Language(language) => {
+                self.draft_language = language;
                 self.error = None;
             }
             Message::Save => {
@@ -166,11 +182,12 @@ impl Page {
                 self.error = None;
                 let path = self.path.clone();
                 let sources = self.draft.clone();
+                let language = self.draft_language;
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            Settings::save_repositories_at(&path, &sources)
-                                .map(|()| sources)
+                            Settings::save_preferences_at(&path, &sources, language)
+                                .map(|()| (sources, language))
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -188,7 +205,7 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             std::fs::read_to_string(path)
                                 .and_then(|content| Settings::parse(&content))
-                                .map(|settings| settings.repositories)
+                                .map(|settings| (settings.repositories, settings.language))
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -204,8 +221,8 @@ impl Page {
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let editable = self.work.is_none();
         let title = column![
-            controls::caption("工作空间   /   设置"),
-            controls::label("设置")
+            controls::caption(i18n!(settings_breadcrumb)),
+            controls::label(i18n!(settings))
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -213,7 +230,7 @@ impl Page {
                 .size(24)
                 .line_height(Pixels(35.0))
                 .color(theme::TEXT_BRIGHT),
-            controls::caption("调整应用外观、交互反馈与数据存储方式"),
+            controls::caption(i18n!(settings_hint)),
         ]
         .spacing(5);
         let header = row![
@@ -225,7 +242,7 @@ impl Page {
                         14,
                         theme::TEXT_PRIMARY
                     ),
-                    controls::label("撤销并重新加载")
+                    controls::label(i18n!(reload))
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -236,7 +253,7 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(include_bytes!("../../assets/check.svg"), 14, Color::WHITE),
-                    controls::label("保存并应用").color(Color::WHITE)
+                    controls::label(i18n!(save_apply)).color(Color::WHITE)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -248,25 +265,30 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let (status, color) = match self.work {
-            Some(Work::Save) => ("•  正在保存…", theme::WARNING),
-            Some(Work::Reload) => ("•  正在重新加载…", theme::WARNING),
-            None if self.draft != self.saved => ("•  有待应用更改", theme::WARNING),
-            None if self.error.is_some() => ("•  操作未完成", theme::DANGER),
-            None if self.refreshing => ("•  正在读取仓库…", theme::CURVE),
-            None => ("•  已同步 · 无待应用更改", theme::SUCCESS_OUTLINE),
+            Some(Work::Save) => (i18n!(status_saving), theme::WARNING),
+            Some(Work::Reload) => (i18n!(status_reloading), theme::WARNING),
+            None if self.draft != self.saved || self.draft_language != self.saved_language => {
+                (i18n!(status_dirty), theme::WARNING)
+            }
+            None if self.error.is_some() => (i18n!(status_failed), theme::DANGER),
+            None if self.refreshing => (i18n!(status_loading_sources), theme::CURVE),
+            None => (i18n!(status_synced), theme::SUCCESS_OUTLINE),
         };
         let status = container(
             row![
                 row![
                     operation_icon(include_bytes!("../../assets/layers.svg"), 14, theme::CURVE),
-                    controls::label("全局配置").color(theme::TEXT_BRIGHT)
+                    controls::label(i18n!(global_configuration)).color(theme::TEXT_BRIGHT)
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
                 controls::caption(status).color(color),
-                controls::button(controls::caption("恢复默认"), controls::ButtonTone::Text)
-                    .on_press_maybe(editable.then_some(Message::Defaults)),
+                controls::button(
+                    controls::caption(i18n!(defaults)),
+                    controls::ButtonTone::Text
+                )
+                .on_press_maybe(editable.then_some(Message::Defaults)),
             ]
             .spacing(10)
             .align_y(iced::Center),
@@ -280,13 +302,12 @@ impl Page {
             },
             ..container::Style::default()
         });
-        let mut list =
-            Column::new()
-                .width(Fill)
-                .push(container(controls::caption("在线仓库")).padding(Padding {
-                    bottom: 10.0,
-                    ..Padding::ZERO
-                }));
+        let mut list = Column::new().width(Fill).push(
+            container(controls::caption(i18n!(online_repositories))).padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
+        );
         for source in self.draft.list() {
             list = list.push(self.source_row(source)).push(controls::divider());
         }
@@ -305,35 +326,39 @@ impl Page {
             });
         let add = row![
             column![
-                controls::label("添加第三方仓库").line_height(Pixels(19.0)),
-                controls::caption("填写 YAML 索引地址或 GitHub 仓库链接").line_height(Pixels(16.0)),
+                controls::label(i18n!(add_repository)).line_height(Pixels(19.0)),
+                controls::caption(i18n!(repository_address_hint)).line_height(Pixels(16.0)),
             ]
             .spacing(3)
             .width(Fill),
             row![
                 input,
                 controls::button(
-                    container(
-                        row![
-                            // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
-                            container(operation_icon(
-                                include_bytes!("../../assets/plus.svg"),
-                                13,
-                                Color::WHITE
-                            ))
-                            .width(14)
-                            .height(14),
-                            controls::caption("添加").color(Color::WHITE)
-                        ]
-                        .spacing(6)
-                        .align_y(iced::Center)
-                    )
-                    .center(Fill),
+                    column![
+                        container(
+                            row![
+                                // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
+                                container(operation_icon(
+                                    include_bytes!("../../assets/plus.svg"),
+                                    13,
+                                    Color::WHITE
+                                ))
+                                .width(14)
+                                .height(14),
+                                controls::caption(i18n!(add)).color(Color::WHITE)
+                            ]
+                            .spacing(6)
+                            .align_y(iced::Center)
+                        )
+                        .padding([0, 14]),
+                        // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
+                        Space::new().width(100),
+                    ]
+                    .align_x(iced::Center),
                     controls::ButtonTone::Success,
                 )
-                .width(80)
                 .height(30)
-                .padding([6.5, 14.0])
+                .padding([6.5, 0.0])
                 .on_press_maybe(editable.then_some(Message::Add)),
             ]
             .spacing(8)
@@ -342,11 +367,62 @@ impl Page {
         .spacing(12)
         .align_y(iced::Center);
         list = list.push(container(add).padding(12)).push(
-            container(row![
-                operation_icon(include_bytes!("../../assets/shield-alert.svg"), 13, theme::WARNING),
-                controls::caption("第三方仓库中的插件未经官方审核，安装前请确认来源可信；仓库内容会随检查更新一并拉取。").width(Fill),
-            ].spacing(8).align_y(iced::Center)).padding(Padding {top:10.0,right:12.0,bottom:4.0,left:12.0}),
+            container(
+                row![
+                    operation_icon(
+                        include_bytes!("../../assets/shield-alert.svg"),
+                        13,
+                        theme::WARNING
+                    ),
+                    controls::caption(i18n!(repository_warning)).width(Fill),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+            )
+            .padding(Padding {
+                top: 10.0,
+                right: 12.0,
+                bottom: 4.0,
+                left: 12.0,
+            }),
         );
+        let languages = [
+            Language::ZhHans,
+            Language::ZhHant,
+            Language::En,
+            Language::Ja,
+            Language::Ko,
+            Language::Fr,
+            Language::De,
+        ];
+        let other = column![
+            container(controls::caption(i18n!(settings_other))).padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
+            container(
+                row![
+                    column![
+                        controls::label(i18n!(interface_language)).line_height(Pixels(19.0)),
+                        controls::caption(i18n!(interface_language_hint)).line_height(Pixels(16.0)),
+                    ]
+                    .spacing(3)
+                    .width(Fill),
+                    container(controls::select(
+                        &languages,
+                        Some(self.draft_language),
+                        editable.then_some(Message::Language),
+                        [7, 10],
+                        (theme::CAPTION_SIZE, 16.0),
+                    ))
+                    .width(100),
+                ]
+                .spacing(12)
+                .align_y(iced::Center),
+            )
+            .padding(12),
+        ];
+        let list = column![list, other].spacing(20);
         let mut content = column![header, status].spacing(16);
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::DANGER));
@@ -376,35 +452,35 @@ impl Page {
             .find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
         let detail = if !applied {
-            "待保存并应用".to_owned()
+            i18n!(pending_apply).to_owned()
         } else if !source.enabled {
-            "已停用".to_owned()
+            i18n!(disabled).to_owned()
         } else if let Some(index) = index {
             if index.error.is_some() {
                 if index.fetched_at.is_some() {
-                    format!("{} 个插件 · 上次结果", index.plugins.len())
+                    i18n!(previous_plugin_count, index.plugins.len())
                 } else {
-                    "获取失败".to_owned()
+                    i18n!(fetch_failed).to_owned()
                 }
             } else if official {
-                format!("{} 个插件", index.plugins.len())
+                i18n!(plugin_count, index.plugins.len())
             } else {
-                format!("索引更新于 {}", elapsed(index.fetched_at))
+                i18n!(index_updated, elapsed(index.fetched_at))
             }
         } else if self.refreshing {
-            "正在读取…".to_owned()
+            i18n!(reading).to_owned()
         } else {
-            "尚未读取".to_owned()
+            i18n!(unread).to_owned()
         };
         let name = if official {
-            "官方插件仓库".to_owned()
+            i18n!(official_repository).to_owned()
         } else {
             source
                 .url
                 .parse::<ureq::http::Uri>()
                 .ok()
                 .and_then(|uri| uri.host().map(str::to_owned))
-                .unwrap_or_else(|| "第三方仓库".into())
+                .unwrap_or_else(|| i18n!(third_party_repository).into())
         };
         let mut description = column![
             controls::label(name).line_height(Pixels(19.0)),
@@ -426,12 +502,12 @@ impl Page {
                         12,
                         theme::BLUE_TEXT
                     ),
-                    controls::caption("官方").color(theme::BLUE_TEXT),
+                    controls::caption(i18n!(official)).color(theme::BLUE_TEXT),
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
             )
-            .width(80)
+            .width(100)
             .height(30)
             .padding([5, 9])
             .align_x(iced::Center)
@@ -466,7 +542,7 @@ impl Page {
                 .padding(0)
                 .on_press_maybe(editable.then(|| Message::Remove(source.url.clone()))),
             ]
-            .width(80)
+            .width(100)
             .align_y(iced::Center)
             .into()
         };
@@ -483,10 +559,10 @@ fn elapsed(fetched_at: Option<u64>) -> String {
         .as_secs()
         .saturating_sub(fetched_at.unwrap_or_default());
     match age {
-        0..60 => "刚刚".to_owned(),
-        60..3600 => format!("{} 分钟前", age / 60),
-        3600..86400 => format!("{} 小时前", age / 3600),
-        _ => format!("{} 天前", age / 86400),
+        0..60 => i18n!(just_now).to_owned(),
+        60..3600 => i18n!(minutes_ago, age / 60),
+        3600..86400 => i18n!(hours_ago, age / 3600),
+        _ => i18n!(days_ago, age / 86400),
     }
 }
 
@@ -501,7 +577,10 @@ mod tests {
         old.add("https://removed.example/online_repo.yaml").unwrap();
         let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone());
         drop(page.enter());
-        drop(page.update(Message::Saved(Ok(Sources::default()))));
+        drop(page.update(Message::Saved(Ok((
+            Sources::default(),
+            page.saved_language,
+        )))));
         drop(page.update(Message::Address(
             "https://draft.example/online_repo.yaml".into(),
         )));
@@ -541,6 +620,16 @@ mod tests {
         assert_eq!(page.draft, draft);
         assert_ne!(page.draft, page.saved);
         assert!(!page.refreshing);
+        let saved_language = page.saved_language;
+        let language = if saved_language == Language::Fr {
+            Language::De
+        } else {
+            Language::Fr
+        };
+        drop(page.update(Message::Language(language)));
+        assert_eq!(page.draft_language, language);
+        assert_eq!(page.saved_language, saved_language);
+        assert_eq!(crate::i18n::language(), saved_language);
         drop(page.update(Message::Save));
         drop(page.update(Message::Saved(Err("写入失败".into()))));
         assert_eq!(page.error.as_deref(), Some("写入失败"));
@@ -551,6 +640,26 @@ mod tests {
         assert_eq!(page.error.as_deref(), Some("读取失败"));
         assert_eq!(page.draft, draft);
         assert_eq!(page.saved, Sources::default());
+        assert_eq!(page.draft_language, language);
+        assert_eq!(page.saved_language, saved_language);
+        assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
+        for message in [
+            Message::Saved(Ok((page.saved.clone(), saved_language))),
+            Message::Reloaded(Ok((page.saved.clone(), saved_language))),
+        ] {
+            assert_eq!(page.update(message).units(), 0);
+            assert!(!page.refreshing);
+            assert_eq!(page.catalog.indexes.len(), 1);
+            assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
+        }
+        let mut sources = page.saved.clone();
+        sources.add("https://new.example/online_repo.yaml").unwrap();
+        assert!(
+            page.update(Message::Saved(Ok((sources, saved_language))))
+                .units()
+                > 0
+        );
+        assert!(page.refreshing);
     }
 }

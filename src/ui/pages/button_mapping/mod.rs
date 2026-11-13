@@ -83,7 +83,9 @@ impl BindingEdit {
     fn apply(self, binding: &mut ButtonBinding, device: &DeviceDefinition, layer: usize) {
         match self {
             Self::Target(target)
-                if target.validate_for_device(device, "映射目标").is_ok()
+                if target
+                    .validate_for_device(device, i18n!(mapping_target))
+                    .is_ok()
                     && !matches!(target, Target::System { system } if system.layer() == layer) =>
             {
                 binding.target = target;
@@ -169,10 +171,7 @@ impl Page {
                         if snapshot.path != self.saved.path
                             || snapshot.profile != self.saved.profile
                         {
-                            self.error = Some(
-                                "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。"
-                                    .into(),
-                            );
+                            self.error = Some(i18n!(external_profile_change).into());
                         }
                     }
                     Err(error) => self.read_error = Some(error),
@@ -424,7 +423,7 @@ impl Page {
         .padding(3)
         .on_press_maybe((enabled && self.new_profile.is_none()).then_some(Message::NewProfile));
         let mut content = column![
-            row![caption("我的配置"), Space::new().width(Fill), add].align_y(iced::Center),
+            row![caption(i18n!(my_profiles)), Space::new().width(Fill), add].align_y(iced::Center),
         ]
         .spacing(14)
         .width(Fill);
@@ -488,7 +487,7 @@ impl Page {
         if let Some(name) = &self.new_profile {
             static CANCEL: OnceLock<svg::Handle> = OnceLock::new();
             let can_create = enabled && !name.trim().is_empty();
-            let input = controls::input("配置名称", name)
+            let input = controls::input(i18n!(profile_name), name)
                 .on_input_maybe((!self.busy).then_some(Message::ProfileName))
                 .on_submit_maybe(can_create.then_some(Message::CreateProfile));
             let create = controls::button(
@@ -522,7 +521,7 @@ impl Page {
             );
         }
         if self.dirty() {
-            content = content.push(caption("保存或撤销修改后可切换、新建或删除配置。"));
+            content = content.push(caption(i18n!(profile_actions_hint)));
         }
         content.into()
     }
@@ -530,11 +529,8 @@ impl Page {
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let header = responsive(move |size| {
             let heading = column![
-                caption(format!(
-                    "工作空间   /   {}   /   按钮映射",
-                    self.device.name
-                )),
-                text("按钮映射")
+                caption(i18n!(mapping_breadcrumb, self.device.name)),
+                text(i18n!(nav_mapping))
                     .font(Font {
                         weight: font::Weight::Semibold,
                         ..theme::FONT
@@ -542,7 +538,7 @@ impl Page {
                     .size(24)
                     .line_height(Pixels(35.0))
                     .color(theme::TEXT_BRIGHT),
-                caption("选择手柄按键或外围映射项，在右侧编辑；保存并应用后生效。"),
+                caption(i18n!(mapping_hint)),
             ]
             .spacing(5);
             let can_discard =
@@ -557,7 +553,7 @@ impl Page {
                             color: Some(theme::TEXT_PRIMARY),
                         })
                         .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
-                    label("撤销并重新加载").color_maybe(None::<iced::Color>),
+                    label(i18n!(reload)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -573,7 +569,7 @@ impl Page {
                             color: Some(iced::Color::WHITE),
                         })
                         .opacity(if can_save { 1.0_f32 } else { 0.5_f32 }),
-                    label("保存并应用").color_maybe(None::<iced::Color>),
+                    label(i18n!(save_apply)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -589,7 +585,7 @@ impl Page {
             if size.width < 640.0 {
                 column![heading, actions].spacing(10).into()
             } else {
-                row![heading, Space::new().width(Fill), actions]
+                row![heading.width(Fill), actions]
                     .spacing(10)
                     .align_y(iced::alignment::Vertical::Center)
                     .into()
@@ -597,13 +593,13 @@ impl Page {
         })
         .height(iced::Shrink);
         let status = if self.busy {
-            "处理中…"
+            i18n!(processing)
         } else if self.dirty() {
-            "• 有修改待应用"
+            i18n!(mapping_dirty)
         } else if self.saved_notice {
-            "已保存 · 热加载自动生效"
+            i18n!(mapping_saved)
         } else {
-            "已加载当前配置"
+            i18n!(mapping_loaded)
         };
         let bar_content = responsive(move |size| {
             let catalog = &self.saved.settings.devices[self.device.id];
@@ -622,7 +618,7 @@ impl Page {
                 theme::TEXT
             });
             let reset = controls::button(
-                label("恢复默认")
+                label(i18n!(defaults))
                     .color_maybe(None::<iced::Color>)
                     .size(theme::CAPTION_SIZE)
                     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT)),
@@ -647,7 +643,7 @@ impl Page {
         })
         .height(iced::Shrink);
         let layer_selector = row![
-            caption("编辑层"),
+            caption(i18n!(edit_layer)),
             controls::segmented(
                 &[0, 1, 2, 3],
                 |layer| layer == self.layer,
@@ -678,7 +674,7 @@ impl Page {
                 &self.draft.layers[self.layer],
                 &self.saved.profile.layers[self.layer],
             ),
-            container(caption("蓝色 · 当前选中     黄色圆点 · 有修改待应用")).height(20),
+            container(caption(i18n!(mapping_legend))).height(20),
         ]
         .spacing(10)
         .height(Fill);
@@ -714,7 +710,7 @@ fn undo_icon() -> svg::Svg<'static> {
 
 fn profile_name(filename: &str) -> &str {
     if filename == "default.yaml" {
-        "默认配置"
+        i18n!(default_profile)
     } else {
         &filename[..filename.len() - 5]
     }

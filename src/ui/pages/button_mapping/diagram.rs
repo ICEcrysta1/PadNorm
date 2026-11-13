@@ -127,25 +127,23 @@ impl Builtin {
         for control in &definition.controls {
             let selection = Selection::parse(&control.control, device)?;
             if controls.contains(&selection) {
-                return Err(io::Error::other("内置布局的控件身份重复"));
+                return Err(io::Error::other(i18n!(err_ui_layout_duplicate)));
             }
             if !expected.contains(&selection) {
-                return Err(io::Error::other("内置布局声明了型号不支持的控件"));
+                return Err(io::Error::other(i18n!(err_ui_layout_unsupported)));
             }
             if control.interactive && control.shape_ids.is_empty() {
-                return Err(io::Error::other("可点击的实体控件缺少 SVG 轮廓"));
+                return Err(io::Error::other(i18n!(err_ui_layout_outline)));
             }
             if control.half.is_none() && (control.anchor.is_none() || control.hit_size.is_none()) {
-                return Err(io::Error::other("内置布局的普通控件缺少连接点或范围"));
+                return Err(io::Error::other(i18n!(err_ui_layout_anchor)));
             }
             controls.push(selection);
         }
         if controls.len() != expected.len()
             || expected.iter().any(|control| !controls.contains(control))
         {
-            return Err(io::Error::other(
-                "内置布局未完整覆盖型号按键、摇杆和触摸板分区",
-            ));
+            return Err(io::Error::other(i18n!(err_ui_layout_incomplete)));
         }
         let shapes = definition
             .controls

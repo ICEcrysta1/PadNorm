@@ -16,6 +16,7 @@ pub(in crate::ui) fn select<'a, T, Message>(
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     padding: impl Into<Padding>,
+    (text_size, line_height): (f32, f32),
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + ToString + 'a,
@@ -31,6 +32,8 @@ where
                     .map(ToString::to_string)
                     .unwrap_or_default(),
             )
+            .size(text_size)
+            .line_height(text::LineHeight::Absolute(line_height.into()))
             .color(theme::TEXT_PRIMARY.scale_alpha(0.5)),
         )
         .width(Fill)
@@ -46,10 +49,10 @@ where
         .width(Fill)
         .padding(padding)
         .font(theme::FONT)
-        .text_size(theme::TEXT_SIZE)
-        .text_line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
+        .text_size(text_size)
+        .text_line_height(text::LineHeight::Absolute(line_height.into()))
         .handle(pick_list::Handle::Arrow {
-            size: Some(13.0.into()),
+            size: Some(text_size.min(13.0).into()),
         })
         .style(|_, status| style(status))
         .menu_style(|_| menu::Style {
@@ -600,7 +603,13 @@ mod tests {
             .expect("无窗口事件回归需要可用的GPU");
         // 保存期间的下拉框与数值轨道不接受输入，也不能打开菜单。
         let mut readonly: Element<'_, usize> = iced::widget::column![
-            super::select(&[0, 1], Some(0), None::<fn(i32) -> usize>, [10, 12]),
+            super::select(
+                &[0, 1],
+                Some(0),
+                None::<fn(i32) -> usize>,
+                [10, 12],
+                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
+            ),
             crate::ui::controls::slider(0.0..=100.0, 50.0, 1.0, None::<fn(f32) -> usize>),
         ]
         .spacing(8)

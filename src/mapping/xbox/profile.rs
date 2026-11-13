@@ -53,23 +53,25 @@ impl Profile {
             let GamepadButton::Xbox(button) = source else {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "Xbox配置不属于当前型号",
+                    i18n!(err_mapping_xbox_model),
                 ));
             };
             let binding = self.buttons.get(button).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("缺少Xbox按键配置：{button:?}"),
+                    i18n!(err_mapping_missing_xbox_button, button = button),
                 )
             })?;
             binding.validate()?;
-            binding.target.validate_for_device(device, "目标按键")?;
+            binding
+                .target
+                .validate_for_device(device, i18n!(err_mapping_target_button))?;
         }
         for button in self.buttons.keys() {
             if !device.buttons.contains(&GamepadButton::Xbox(*button)) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("{} 不支持Xbox源按键：{button:?}", device.name),
+                    i18n!(err_mapping_xbox_source, device.name, button = button),
                 ));
             }
         }

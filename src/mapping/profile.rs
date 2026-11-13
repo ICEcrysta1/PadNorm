@@ -34,7 +34,7 @@ impl Layer {
             Self::Xbox(profile) if device.is_xbox() => profile.validate_for_device(device),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "映射配置不属于当前手柄协议",
+                i18n!(err_mapping_protocol),
             )),
         }
     }
@@ -176,7 +176,7 @@ impl Profile {
                 {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("第{index}层不能映射到自身的{system}"),
+                        i18n!(err_mapping_self_shift, index = index, system = system),
                     ));
                 }
             }

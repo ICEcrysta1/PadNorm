@@ -64,7 +64,8 @@ impl Wake {
 
 struct Worker {
     guid: String,
-    name: String,
+    name: padnorm_plugin_api::LocalizedText,
+    default_language: Option<String>,
     directory: std::path::PathBuf,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<Response>,
@@ -86,6 +87,7 @@ impl Worker {
         let configuration = registry.configuration(&manifest.guid);
         let guid = manifest.guid.clone();
         let name = manifest.name.clone();
+        let default_language = manifest.default_language.clone();
         let (requests, receiver) = async_mpsc::channel(256);
         let (sender, responses) = mpsc::sync_channel(256);
         let (warnings, notices) = mpsc::sync_channel(64);
@@ -97,7 +99,13 @@ impl Worker {
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory, receiver, &sender, &warnings, &wake, stopping,
+                        directory,
+                        (manifest, configuration),
+                        receiver,
+                        &sender,
+                        &warnings,
+                        &wake,
+                        stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -105,12 +113,10 @@ impl Worker {
                 wake.signal();
             }
         });
-        requests
-            .try_send(Request::Start(manifest, configuration))
-            .expect("新建有界通道");
         Self {
             guid,
             name,
+            default_language,
             directory: worker_directory,
             requests,
             responses,
@@ -159,6 +165,7 @@ impl Worker {
 // Job 的关闭仅回收本会话；宿主异常退出时 Windows 同样关闭句柄并终止工作进程。
 async fn supervise(
     directory: std::path::PathBuf,
+    start: (super::Manifest, padnorm_plugin_api::Configuration),
     mut requests: async_mpsc::Receiver<Request>,
     sender: &SyncSender<Response>,
     warnings: &SyncSender<String>,
@@ -225,9 +232,14 @@ async fn supervise(
         tokio::select! {
             result = server.connect() => result?,
             _ = &mut stop => return Ok(()),
-            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other("插件管道连接超时")),
+            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
+        // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
+        let mut language = crate::i18n::subscribe();
+        let current_language = *language.borrow_and_update();
+        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &Request::Start(start.0, start.1, current_language)))
+            .await.map_err(io::Error::other)??;
         let (incoming, mut messages) = async_mpsc::channel(256);
         let reading = tokio::spawn(async move {
             loop {
@@ -238,25 +250,31 @@ async fn supervise(
         });
         let result = async {
             loop {
-                tokio::select! {
+                let request = tokio::select! {
                     _ = &mut stop => break,
                     request = requests.recv() => {
                         let Some(request) = request else { break; };
-                        tokio::select! {
-                            _ = &mut stop => break,
-                            result = tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request)) => result.map_err(io::Error::other)??,
-                        }
+                        request
+                    }
+                    changed = language.changed() => {
+                        changed.map_err(io::Error::other)?;
+                        Request::Language(*language.borrow_and_update())
                     }
                     response = messages.recv() => {
-                        let response = response.ok_or_else(|| io::Error::other("插件通信关闭"))??;
+                        let response = response.ok_or_else(|| io::Error::other(i18n!(err_plugin_communication_closed)))??;
                         if let Response::Warning(message) = response {
                             // 警告不占用贡献结果队列，过量提示不能挤掉有效输出。
                             if warnings.try_send(message).is_ok() { wake.signal(); }
                         } else {
-                            if sender.try_send(response).is_err() { return Err(io::Error::other("插件结果过载")); }
+                            if sender.try_send(response).is_err() { return Err(io::Error::other(i18n!(err_plugin_output_overload))); }
                             wake.signal();
                         }
+                        continue;
                     }
+                };
+                tokio::select! {
+                    _ = &mut stop => break,
+                    result = tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request)) => result.map_err(io::Error::other)??,
                 }
             }
             // 宽限期内保持管道存活，让工作进程真正读到 Stop 并完成 shutdown。
@@ -513,7 +531,7 @@ impl Runtime {
                 worker.output.triggers.clear();
             }
             if !worker.input(self.generation, reset, input) {
-                self.fail(index, "插件输入过载或通信中断".into());
+                self.fail(index, i18n!(err_plugin_input_overload).into());
                 recompute = true;
             }
         }
@@ -532,7 +550,10 @@ impl Runtime {
                 self.diagnostics.push(Diagnostic {
                     plugin: Some(worker.guid.clone()),
                     level: DiagnosticLevel::Warning,
-                    message: format!("{}：{message}", worker.name),
+                    message: format!(
+                        "{}：{message}",
+                        super::localized_text(&worker.name, worker.default_language.as_deref())
+                    ),
                 });
             }
             // 每轮最多消费一个队列容量，连续补入的结果不能饿死实体输入和停止命令。
@@ -541,7 +562,7 @@ impl Runtime {
                     Ok(response) => response,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        failure = Some("插件工作进程退出".into());
+                        failure = Some(i18n!(err_plugin_worker_exited).into());
                         break;
                     }
                 };
@@ -570,7 +591,10 @@ impl Runtime {
                     Response::Warning(message) => self.diagnostics.push(Diagnostic {
                         plugin: Some(worker.guid.clone()),
                         level: DiagnosticLevel::Warning,
-                        message: format!("{}：{message}", worker.name),
+                        message: format!(
+                            "{}：{message}",
+                            super::localized_text(&worker.name, worker.default_language.as_deref())
+                        ),
                     }),
                 }
             }
@@ -583,9 +607,9 @@ impl Runtime {
             {
                 failure = Some(
                     if worker.ready {
-                        "插件执行超时"
+                        i18n!(err_plugin_execution_timeout)
                     } else {
-                        "插件初始化超时"
+                        i18n!(err_plugin_initialization_timeout)
                     }
                     .into(),
                 );
@@ -599,7 +623,7 @@ impl Runtime {
                 && let Some(input) = self.previous.get(index)
                 && !worker.input(self.generation, None, input.clone())
             {
-                failure = Some("插件输入过载或通信中断".into());
+                failure = Some(i18n!(err_plugin_input_overload).into());
             }
             if let Some(error) = failure {
                 self.fail(index, error);
@@ -618,7 +642,10 @@ impl Runtime {
             self.diagnostics.push(Diagnostic {
                 plugin: Some(worker.guid.clone()),
                 level: DiagnosticLevel::Error,
-                message: format!("{}：{error}", worker.name),
+                message: format!(
+                    "{}：{error}",
+                    super::localized_text(&worker.name, worker.default_language.as_deref())
+                ),
             });
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
@@ -663,6 +690,139 @@ mod tests {
     use padnorm_plugin_api::{
         ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
     };
+
+    #[test]
+    fn language_changes_reach_idle_plugin_without_restarting() {
+        // 独立进程修改显示语言，避免影响并行测试中的全局文案。
+        const ISOLATED: &str = "PADNORM_TEST_LANGUAGE_UPDATES";
+        if std::env::var_os(ISOLATED).is_none() {
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "plugins::runtime::tests::language_changes_reach_idle_plugin_without_restarting", "--nocapture"])
+                .env(ISOLATED, "1")
+                .creation_flags(0x08000000)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        crate::i18n::set_language(crate::settings::Language::Fr);
+        let (mut registry, directory) = fixture(
+            "language-updates",
+            r#"
+            local context
+            return {
+                init = function(_, host)
+                    assert(host.language == 'fr')
+                    context = host
+                    host.warn('initial:' .. host.language)
+                    host.spawn(function()
+                        while host.language ~= 'de' do host.sleep(1) end
+                        host.warn('task:de')
+                    end)
+                end,
+                language_changed = function(language, host)
+                    assert(host == context and host.language == language)
+                    host.sleep(1)
+                    host.warn('changed:' .. language)
+                end,
+                reset = function() error('unexpected reset') end,
+                process = function() error('unexpected input') end,
+                shutdown = function() end,
+            }
+        "#,
+        );
+        registry.manifests[0].name =
+            serde_saphyr::from_str("{zh-hans: 默认名称, en: English name, fr: Nom français}")
+                .unwrap();
+        registry.manifests[0].default_language = Some("zh-hans".into());
+        registry.manifests[0].buttons[0].name =
+            serde_saphyr::from_str("{zh-hans: 默认按钮, fr: Bouton français}").unwrap();
+        registry.manifests[0].sticks[0]
+            .name
+            .0
+            .insert("zh-hans".into(), "默认摇杆".into());
+        let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with("initial:fr"))
+        });
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.starts_with("Nom français："))
+        );
+        let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+        crate::i18n::set_language(crate::settings::Language::De);
+        wait(&mut runtime, |runtime| {
+            ["changed:de", "task:de"].iter().all(|message| {
+                runtime
+                    .diagnostics
+                    .iter()
+                    .any(|item| item.message.ends_with(message))
+            })
+        });
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message == "默认名称：changed:de")
+        );
+        assert_eq!(
+            super::super::localized_text(&registry.manifests[0].name, Some("zh-hans")),
+            "默认名称"
+        );
+        crate::i18n::set_language(crate::settings::Language::Ko);
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message == "默认名称：changed:ko")
+        });
+        assert_eq!(
+            super::super::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
+            "默认按钮"
+        );
+        crate::i18n::set_language(crate::settings::Language::En);
+        wait(&mut runtime, |runtime| {
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with("changed:en"))
+        });
+        assert_eq!(
+            runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+            worker
+        );
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .all(|item| item.level == DiagnosticLevel::Warning)
+        );
+        // 切换后的工作进程必须使用宿主语言产生自身诊断。
+        runtime.workers[0]
+            .as_ref()
+            .unwrap()
+            .requests
+            .try_send(Request::Start(
+                registry.manifests[0].clone(),
+                Default::default(),
+                crate::settings::Language::ZhHans,
+            ))
+            .unwrap();
+        wait(&mut runtime, |runtime| runtime.workers[0].is_none());
+        assert!(
+            runtime
+                .diagnostics
+                .iter()
+                .any(|item| item.message.ends_with(i18n!(err_plugin_duplicate_start)))
+        );
+        drop(runtime);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
@@ -746,7 +906,7 @@ mod tests {
         registry.configurations.insert(
             registry.manifests[0].guid.clone(),
             serde_saphyr::from_str(
-                "fields: [{id: enabled, name: 启用, type: toggle, value: true}]\n",
+                "fields: [{id: enabled, name: {en: 启用}, type: toggle, value: true}]\n",
             )
             .unwrap(),
         );
@@ -770,7 +930,10 @@ mod tests {
             worker.join().unwrap();
         }
         std::fs::write(first.join("main.lua"), "return {init=function() error('same-id failure') end,reset=function() end,process=function() return {} end,shutdown=function() end}").unwrap();
-        registry.manifests[0].name = "初始化失败的同ID插件".into();
+        registry.manifests[0]
+            .name
+            .0
+            .insert("en".into(), "初始化失败的同ID插件".into());
         runtime.configure(&registry);
         wait(&mut runtime, |runtime| runtime.workers[0].is_none());
         assert_eq!(
@@ -881,7 +1044,10 @@ mod tests {
         }
         let mut registry = Registry::load(&root).unwrap();
         assert_eq!(registry.manifests().len(), 1);
-        assert_eq!(registry.manifests()[0].name, "直通示例");
+        assert_eq!(
+            registry.manifests()[0].name.get("zh-hans", "en"),
+            "直通示例"
+        );
         assert_eq!(
             registry.entries()[0].manifest.as_ref().unwrap().version,
             "0.1.0"
@@ -900,7 +1066,10 @@ mod tests {
         };
         let button = registry.resolve_button(&key).unwrap();
         assert_eq!(button.key(&registry), key);
-        assert_eq!(registry.manifests()[0].buttons[0].name, "直通按钮");
+        assert_eq!(
+            registry.manifests()[0].buttons[0].name.get("zh-hans", "en"),
+            "直通按钮"
+        );
         assert!(
             registry
                 .resolve_stick(&ControlId {
@@ -1225,21 +1394,22 @@ mod tests {
             .register(Manifest {
                 id: name.into(),
                 guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-                name: name.into(),
+                name: padnorm_plugin_api::LocalizedText([("en".into(), name.into())].into()),
                 version: String::new(),
                 author: String::new(),
-                description: String::new(),
+                description: Default::default(),
+                default_language: None,
                 files: Vec::new(),
                 logo: None,
                 config: None,
                 buttons: vec![ControlDeclaration {
                     id: "action".into(),
-                    name: "按钮".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "按钮".into())].into()),
                     icon: None,
                 }],
                 sticks: vec![ControlDeclaration {
                     id: "aim".into(),
-                    name: "摇杆".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "摇杆".into())].into()),
                     icon: None,
                 }],
                 triggers: vec![],

@@ -62,8 +62,8 @@ impl Physical {
             .map(|d| d.path().to_owned())
             .collect();
         if paths.len() != 1 {
-            return Err(io::Error::other(format!(
-                "需要连接一只匹配的 USB {}，当前发现 {} 只",
+            return Err(io::Error::other(i18n!(
+                err_device_usb_count,
                 model.name,
                 paths.len()
             )));
@@ -75,7 +75,7 @@ impl Physical {
             .get_report_descriptor(&mut descriptor)
             .map_err(io::Error::other)?;
         if size == 0 || size == descriptor.len() {
-            return Err(io::Error::other("无法完整读取实体手柄的 HID 描述符"));
+            return Err(io::Error::other(i18n!(err_device_hid_descriptor)));
         }
         descriptor.truncate(size);
         let instance_id = path
@@ -83,7 +83,7 @@ impl Physical {
             .map_err(io::Error::other)?
             .strip_prefix(r"\\?\")
             .and_then(|p| p.split("#{").next())
-            .ok_or_else(|| io::Error::other("实体 HID 路径格式无效"))?
+            .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))?
             .replace('#', "\\")
             .to_ascii_uppercase();
         Ok(PhysicalMetadata {
@@ -97,14 +97,14 @@ impl Physical {
     pub fn start_input(&mut self) -> io::Result<()> {
         // 承受短暂的线程调度停顿；只扩大缓存容量，不改变设备轮询间隔。
         if !unsafe { HidD_SetNumInputBuffers(self.handle.as_raw_handle(), 512) } {
-            return Err(io::Error::other(format!(
-                "设置实体 HID 输入缓存失败：{}",
+            return Err(io::Error::other(i18n!(
+                err_device_hid_buffer,
                 io::Error::last_os_error()
             )));
         }
         if !unsafe { HidD_FlushQueue(self.handle.as_raw_handle()) } {
-            return Err(io::Error::other(format!(
-                "清空实体 {} 的输入队列失败：{}",
+            return Err(io::Error::other(i18n!(
+                err_device_flush_input,
                 self.instance_id,
                 io::Error::last_os_error()
             )));
@@ -167,8 +167,9 @@ impl Physical {
             return Err(io::Error::last_os_error());
         }
         if size != input.bytes.len() as u32 {
-            return Err(io::Error::other(format!(
-                "实体 DualSense 报告长度不是64：{size}"
+            return Err(io::Error::other(i18n!(
+                err_device_dualsense_length,
+                size = size
             )));
         }
         InputReport::from_bytes(input.bytes).map(Some)
@@ -333,7 +334,7 @@ fn perform(
         let wait = unsafe { WaitForSingleObject(event.as_raw_handle(), timeout_ms) };
         if wait != WAIT_OBJECT_0 {
             let error = if wait == WAIT_TIMEOUT {
-                io::Error::new(io::ErrorKind::TimedOut, "实体手柄请求等待超时")
+                io::Error::new(io::ErrorKind::TimedOut, i18n!(err_device_request_timeout))
             } else {
                 io::Error::last_os_error()
             };
@@ -356,15 +357,13 @@ fn report_length(bytes: &[u8]) -> io::Result<u32> {
     if bytes.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "HID 报告必须包含 report ID",
+            i18n!(err_device_report_id),
         ));
     }
-    bytes.len().try_into().map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "HID 报告长度超出 Windows API 范围",
-        )
-    })
+    bytes
+        .len()
+        .try_into()
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, i18n!(err_device_report_length)))
 }
 
 fn own_handle(handle: HANDLE) -> io::Result<OwnedHandle> {

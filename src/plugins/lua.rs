@@ -10,6 +10,7 @@ pub(super) struct Session {
     lua: Lua,
     host: Table,
     init: Function,
+    language_changed: Option<Function>,
     process: Function,
     reset: Function,
     shutdown: Function,
@@ -94,6 +95,7 @@ impl Session {
             .eval()?;
         Ok(Self {
             init: entry.get("init")?,
+            language_changed: entry.get("language_changed")?,
             process: entry.get("process")?,
             reset: entry.get("reset")?,
             shutdown: entry.get("shutdown")?,
@@ -109,7 +111,9 @@ impl Session {
         &self,
         manifest: &Manifest,
         configuration: &padnorm_plugin_api::Configuration,
+        language: crate::settings::Language,
     ) -> mlua::Result<()> {
+        self.host.set("language", self.lua.to_value(&language)?)?;
         let values = self.lua.create_table()?;
         for field in &configuration.fields {
             use padnorm_plugin_api::ConfigControl;
@@ -124,6 +128,20 @@ impl Session {
         self.init
             .call_async((self.lua.to_value(manifest)?, self.host.clone()))
             .await
+    }
+
+    pub(super) async fn language_changed(
+        &self,
+        language: crate::settings::Language,
+    ) -> mlua::Result<()> {
+        let language = self.lua.to_value(&language)?;
+        self.host.set("language", language.clone())?;
+        if let Some(callback) = &self.language_changed {
+            callback
+                .call_async::<()>((language, self.host.clone()))
+                .await?;
+        }
+        Ok(())
     }
 
     pub(super) async fn reset(
@@ -221,13 +239,21 @@ mod tests {
                 assert(ffi.sizeof('int32_t') == 4)
                 local helper = require('helper')
                 local ready = false
+                local current_host, current_language
                 return {
                     init = function(manifest, host)
                         assert(manifest.id == 'test')
                         assert(manifest.guid == '019b6bae-8fc4-49c9-aef2-2e392d022e7e')
+                        assert(host.language == 'fr')
+                        current_host, current_language = host, host.language
                         host.spawn(function() host.sleep(10); ready = true; host.request_update() end)
                     end,
+                    language_changed = function(language, host)
+                        assert(host == current_host and host.language == language)
+                        current_language = language
+                    end,
                     process = function(input, now)
+                        assert(current_host.language == current_language)
                         return { sticks = { aim = { position = { ready and helper.value / 10 or 0, 0.123456789012345 } }, nonfinite = {position = {0/0, math.huge}} }, triggers = {nonfinite = {delta = 0/0}} }
                     end,
                     reset = function() ready = false end,
@@ -236,8 +262,8 @@ mod tests {
             "#).unwrap();
             let (sender, mut updates) = mpsc::channel(1);
             let mut session = Session::load(&directory, sender).unwrap();
-            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: "测试".into(), version: String::new(), author: String::new(), description: String::new(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![] };
-            session.init(&manifest, &Default::default()).await.unwrap();
+            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: padnorm_plugin_api::LocalizedText([("en".into(), "测试".into())].into()), default_language: None, version: String::new(), author: String::new(), description: Default::default(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![] };
+            session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
             let input = InputFrame::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);
             tokio::time::timeout(Duration::from_secs(1), updates.recv()).await.unwrap().unwrap();
@@ -247,13 +273,30 @@ mod tests {
             assert_eq!(output.triggers["nonfinite"].delta, 0.0);
             session.reset(&input, ResetReason::Session).await.unwrap();
             assert_eq!(session.process(&input, 20).unwrap().sticks["aim"].position[0], 0.0);
+            for (language, expected) in [
+                (crate::settings::Language::ZhHans, "zh-hans"),
+                (crate::settings::Language::ZhHant, "zh-hant"),
+                (crate::settings::Language::En, "en"),
+                (crate::settings::Language::Ja, "ja"),
+                (crate::settings::Language::Ko, "ko"),
+                (crate::settings::Language::Fr, "fr"),
+                (crate::settings::Language::De, "de"),
+            ] {
+                session.language_changed(language).await.unwrap();
+                assert_eq!(session.host.get::<String>("language").unwrap(), expected);
+                assert_eq!(session.process(&input, 20).unwrap().sticks["aim"].position[0], 0.0);
+            }
             session.shutdown().await.unwrap();
             drop(session);
             // 同一路径脚本修改后创建新会话即生效，不涉及重新编译宿主。
             fs::write(directory.join("helper.lua"), "return { value = 9 }").unwrap();
+            fs::write(directory.join("main.lua"), "return {init=function() end, reset=function() end, process=function() return {} end, shutdown=function() end}").unwrap();
             let (sender, _) = mpsc::channel(1);
             let session = Session::load(&directory, sender).unwrap();
             assert_eq!(session.lua.load("return require('helper').value").eval::<u32>().unwrap(), 9);
+            session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
+            session.language_changed(crate::settings::Language::De).await.unwrap();
+            assert_eq!(session.host.get::<String>("language").unwrap(), "de");
             fs::remove_dir_all(directory).unwrap();
         });
     }

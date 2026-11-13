@@ -1,5 +1,9 @@
 //! 应用、设备、映射与统一设置。
 
+#[macro_use]
+#[path = "i18n/i18n.rs"]
+mod i18n;
+
 pub mod app;
 pub mod devices;
 pub mod mapping;

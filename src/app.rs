@@ -1,22 +1,5 @@
 //! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
 
-/// 显示版本随程序嵌入，仅在首次使用时解析。
-#[cfg(windows)]
-pub(crate) fn version() -> &'static str {
-    #[derive(serde::Deserialize)]
-    struct Metadata {
-        version: String,
-    }
-
-    static METADATA: std::sync::OnceLock<Metadata> = std::sync::OnceLock::new();
-    &METADATA
-        .get_or_init(|| {
-            serde_saphyr::from_str(include_str!("../config/app.yaml"))
-                .expect("内嵌 config/app.yaml 格式错误")
-        })
-        .version
-}
-
 /// 分派内部设备任务；正式应用的启动与退出错误通过原生对话框显示。
 #[cfg(windows)]
 pub fn run() -> std::io::Result<()> {
@@ -24,15 +7,14 @@ pub fn run() -> std::io::Result<()> {
         MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
     };
 
+    crate::i18n::set_language(crate::settings::Language::default());
     if crate::plugins::run_if_requested()? || crate::devices::run_guardian_if_requested()? {
         return Ok(());
     }
     let result = run_window();
     if let Err(error) = &result {
-        let message: Vec<u16> = format!("PadNorm 启动或退出时发生错误：\n\n{error}\0")
-            .encode_utf16()
-            .collect();
-        let title: Vec<u16> = "PadNorm 错误\0".encode_utf16().collect();
+        let message: Vec<u16> = i18n!(app_error, error = error).encode_utf16().collect();
+        let title: Vec<u16> = i18n!(app_error_title).encode_utf16().collect();
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
@@ -59,9 +41,10 @@ fn run_window() -> std::io::Result<()> {
     use crate::mapping::Profile;
     use crate::{devices, mapping, settings, ui};
 
-    crate::plugins::registry()?;
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
+    crate::i18n::set_language(settings.language);
+    crate::plugins::registry()?;
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let profiles: Vec<_> = devices::gamepad::DEVICES
@@ -123,7 +106,7 @@ fn run_window() -> std::io::Result<()> {
         drop(stop_on_exit);
         let device_result = worker
             .join()
-            .map_err(|_| io::Error::other("设备线程异常退出"))?;
+            .map_err(|_| io::Error::other(i18n!(err_device_thread_panicked)))?;
         device_result?;
         window_result
     })
@@ -134,6 +117,6 @@ fn run_window() -> std::io::Result<()> {
 pub fn run() -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        "当前设备后端仅支持 Windows USB",
+        i18n!(err_windows_usb_required),
     ))
 }

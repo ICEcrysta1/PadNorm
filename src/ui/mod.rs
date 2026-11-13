@@ -18,15 +18,12 @@ use std::{io, path::PathBuf, sync::mpsc, time::Duration};
 use iced::widget::{column, container, pane_grid, responsive, sensor};
 use iced::{Color, Element, Fill, Size, Subscription, Task, Theme, window};
 
-use crate::settings::{Settings, WindowLayout};
+use crate::settings::{MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout};
 
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
-const MIN_PANE_SIZE: f32 = WindowLayout::MIN_SIDEBAR_WIDTH;
-// 中心页面扣除两侧20px内边距后，保留568px图形宽度。
-const MIN_MAIN_WIDTH: f32 = WindowLayout::MIN_MAIN_WIDTH;
 const MIN_WINDOW_SIZE: Size = Size::new(
-    2.0 * MIN_PANE_SIZE + MIN_MAIN_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
+    MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
     720.0,
 );
 
@@ -70,8 +67,8 @@ impl Panels {
             sidebar_widths: [window.left_width, window.right_width],
         };
         panels.set_widths(
-            window.left_width.max(MIN_PANE_SIZE).round(),
-            window.right_width.max(MIN_PANE_SIZE),
+            window.left_width.max(MIN_LEFT_WIDTH).round(),
+            window.right_width.max(MIN_RIGHT_WIDTH),
             Self::window_size(window).width - 2.0 * BODY_PADDING,
         );
         panels
@@ -79,9 +76,9 @@ impl Panels {
 
     fn window_size(window: WindowLayout) -> Size {
         Size::new(
-            (window.left_width.max(MIN_PANE_SIZE).round()
+            (window.left_width.max(MIN_LEFT_WIDTH).round()
                 + window.main_width.max(MIN_MAIN_WIDTH)
-                + window.right_width.max(MIN_PANE_SIZE)
+                + window.right_width.max(MIN_RIGHT_WIDTH)
                 + 2.0 * PANE_SPACING
                 + 2.0 * BODY_PADDING)
                 .max(MIN_WINDOW_SIZE.width),
@@ -90,10 +87,11 @@ impl Panels {
     }
 
     fn widths(&self, size: Size) -> [f32; 3] {
-        let regions = self
-            .state
-            .layout()
-            .pane_regions(PANE_SPACING, MIN_PANE_SIZE, size);
+        let regions = self.state.layout().pane_regions(
+            PANE_SPACING,
+            MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
+            size,
+        );
         let mut widths = [0.0; 3];
         for (pane, panel) in self.state.iter() {
             let index = match panel {
@@ -124,10 +122,11 @@ impl Panels {
         let available = size.width - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING;
         if left + right > available {
             // 中心已达最小宽度后，才按两栏超出最小宽度的比例收缩。
-            let scale = (available - 2.0 * MIN_PANE_SIZE) / (left + right - 2.0 * MIN_PANE_SIZE);
-            left = (MIN_PANE_SIZE + (left - MIN_PANE_SIZE) * scale)
+            let scale = (available - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH)
+                / (left + right - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH);
+            left = (MIN_LEFT_WIDTH + (left - MIN_LEFT_WIDTH) * scale)
                 .round()
-                .clamp(MIN_PANE_SIZE, (available - MIN_PANE_SIZE).floor());
+                .clamp(MIN_LEFT_WIDTH, (available - MIN_RIGHT_WIDTH).floor());
             right = available - left;
         }
         self.set_widths(left, right, size.width);
@@ -141,14 +140,14 @@ impl Panels {
             left = (size.width * event.ratio - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
-                    MIN_PANE_SIZE,
+                    MIN_LEFT_WIDTH,
                     (size.width - right - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING).floor(),
                 );
         } else {
             right = ((size.width - left - PANE_SPACING) * (1.0 - event.ratio) - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
-                    MIN_PANE_SIZE,
+                    MIN_RIGHT_WIDTH,
                     size.width - left - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING,
                 );
         }
@@ -257,7 +256,7 @@ impl Window {
                 if let Err(error) = Settings::save_window_at(&self.settings_path, window) {
                     let _ = self.errors.send(io::Error::new(
                         error.kind(),
-                        format!("保存窗口布局失败：{error}"),
+                        i18n!(err_ui_save_layout, error = error),
                     ));
                 }
                 iced::exit()
@@ -338,7 +337,7 @@ impl Window {
                 pane_grid::Content::new(content)
             })
             .spacing(PANE_SPACING)
-            .min_size(MIN_PANE_SIZE)
+            .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
             .on_resize(4, move |mut event| {
                 if settings {
                     event.split = self.panels.left_split;
@@ -363,20 +362,209 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "需要GPU的多语言页面布局回归"]
+    fn localized_pages_keep_controls_single_line_at_minimum_width() {
+        use iced::advanced::{Layout, Renderer as _, layout, mouse, renderer, widget};
+        use iced::{Rectangle, Renderer};
+
+        #[derive(Default)]
+        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>);
+
+        impl widget::Operation for TextBounds {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+                operate(self);
+            }
+
+            fn text(&mut self, _: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+                self.0.push((text.to_owned(), bounds));
+            }
+
+            fn container(&mut self, _: Option<&widget::Id>, bounds: Rectangle) {
+                self.1.push(bounds);
+            }
+        }
+
+        fn check<Message>(mut view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
+            let mut tree = widget::Tree::new(&view);
+            let node =
+                view.as_widget_mut()
+                    .layout(&mut tree, renderer, &layout::Limits::new(size, size));
+            let mut text = TextBounds::default();
+            view.as_widget_mut()
+                .operate(&mut tree, Layout::new(&node), renderer, &mut text);
+            let labels = [
+                i18n!(reload),
+                i18n!(save_apply),
+                i18n!(defaults),
+                i18n!(add),
+                i18n!(check_updates),
+                i18n!(install_file),
+                i18n!(reset_button),
+                i18n!(reset_stick),
+                i18n!(reset_trigger),
+                i18n!(reset_region),
+                i18n!(gamepad),
+                i18n!(keyboard),
+                i18n!(mouse),
+                i18n!(system),
+                i18n!(filter_all),
+                i18n!(filter_enabled),
+                i18n!(filter_disabled),
+                i18n!(mapping_loaded),
+                i18n!(mapping_saved),
+                i18n!(mapping_dirty),
+                i18n!(default_profile),
+            ];
+            let mut checked = 0;
+            for (label, bounds) in text.0 {
+                if label == i18n!(add) {
+                    let width = text
+                        .1
+                        .iter()
+                        .filter(|container| {
+                            container.height == 30.0 && container.contains(bounds.center())
+                        })
+                        .map(|container| container.width)
+                        .min_by(f32::total_cmp)
+                        .expect("添加按钮应有30px高的容纳框");
+                    assert!(width >= 100.0, "添加按钮小于100px：{width}");
+                    if crate::i18n::language() == crate::settings::Language::En {
+                        assert_eq!(width, 100.0);
+                    }
+                }
+                if labels.contains(&label.as_str()) {
+                    assert!(
+                        bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
+                        "{:?} {size:?} 控件文字换行：{label} {bounds:?}",
+                        crate::i18n::language()
+                    );
+                    assert!(
+                        bounds.x >= 0.0 && bounds.x + bounds.width <= size.width + 0.1,
+                        "{:?} {size:?} 控件文字越界：{label} {bounds:?}",
+                        crate::i18n::language()
+                    );
+                    checked += 1;
+                }
+            }
+            assert!(checked > 0);
+            let viewport = Rectangle::with_size(size);
+            renderer.reset(viewport);
+            view.as_widget().draw(
+                &tree,
+                renderer,
+                &Theme::Dark,
+                &renderer::Style {
+                    text_color: theme::TEXT,
+                },
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &viewport,
+            );
+            let physical = Size::new((size.width * 1.5) as u32, (size.height * 1.5) as u32);
+            let pixels = renderer::Headless::screenshot(renderer, physical, 1.5, theme::BACKGROUND);
+            assert_eq!(
+                pixels.len(),
+                physical.width as usize * physical.height as usize * 4
+            );
+        }
+
+        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let mut renderer = runtime
+            .block_on(<Renderer as renderer::Headless>::new(
+                theme::FONT,
+                theme::TEXT_SIZE.into(),
+                Some("wgpu"),
+            ))
+            .expect("多语言页面回归需要可用的GPU");
+        let directory =
+            std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
+        let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+        let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+        crate::mapping::Profile::load_active(&directory, &settings, device).unwrap();
+        let snapshot = crate::mapping::Snapshot::read(&directory, device).unwrap();
+        let mapping = pages::button_mapping::Page::new(directory.clone(), snapshot.clone());
+        let mut saved = mapping.clone();
+        drop(
+            saved.update(pages::button_mapping::Message::Written(Ok(Box::new(
+                snapshot,
+            )))),
+        );
+        let mut dirty = mapping.clone();
+        drop(dirty.update(pages::button_mapping::Message::Binding(
+            pages::button_mapping::BindingEdit::Turbo(true),
+        )));
+        let (commands, _) = mpsc::channel();
+        let plugins =
+            pages::plugin::Page::new(commands, crate::plugins::runtime::Wake::new().unwrap());
+        let catalog = crate::plugins::repository::Catalog::default();
+        let original_language = crate::i18n::language();
+        for language in [
+            crate::settings::Language::ZhHans,
+            crate::settings::Language::ZhHant,
+            crate::settings::Language::En,
+            crate::settings::Language::Ja,
+            crate::settings::Language::Ko,
+            crate::settings::Language::Fr,
+            crate::settings::Language::De,
+        ] {
+            crate::i18n::set_language(language);
+            let settings =
+                pages::setting::Page::new(directory.join("settings.yaml"), Default::default());
+            for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
+                check(mapping.view(), &mut renderer, Size::new(width, 720.0));
+            }
+            check(
+                saved.view(),
+                &mut renderer,
+                Size::new(MIN_MAIN_WIDTH, 720.0),
+            );
+            check(
+                dirty.view(),
+                &mut renderer,
+                Size::new(MIN_MAIN_WIDTH, 720.0),
+            );
+            let merged = Size::new(MIN_MAIN_WIDTH + PANE_SPACING + MIN_RIGHT_WIDTH, 720.0);
+            check(settings.view(), &mut renderer, merged);
+            check(plugins.view(&catalog, false), &mut renderer, merged);
+            check(
+                mapping.properties(),
+                &mut renderer,
+                Size::new(MIN_RIGHT_WIDTH, 720.0),
+            );
+            use pages::button_mapping::selection::Selection;
+            let mut properties = mapping.clone();
+            for selection in [
+                Selection::LeftStick,
+                Selection::Button(crate::mapping::dualsense::Button::L2.into()),
+                Selection::Touchpad(crate::mapping::dualsense::TouchpadSide::Left),
+            ] {
+                drop(properties.update(pages::button_mapping::Message::Select(selection)));
+                check(
+                    properties.properties(),
+                    &mut renderer,
+                    Size::new(MIN_RIGHT_WIDTH, 720.0),
+                );
+            }
+        }
+        crate::i18n::set_language(original_language);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn resizing_preserves_other_sidebar_and_minimum_widths() {
         let mut panels = Panels::new(WindowLayout::default());
         let initial = Size::new(
             Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
             672.0,
         );
-        assert_eq!(panels.widths(initial), [280.0, 930.0, 280.0]);
+        assert_eq!(panels.widths(initial), [280.0, MIN_MAIN_WIDTH, 440.0]);
 
         for size in [
             initial,
-            Size::new(1184.0, 672.0),
-            Size::new(1184.25, 672.0),
-            Size::new(1184.5, 672.0),
-            Size::new(1184.75, 672.0),
+            Size::new(1376.0, 672.0),
+            Size::new(1376.25, 672.0),
+            Size::new(1376.5, 672.0),
+            Size::new(1376.75, 672.0),
             Size::new(2384.0, 1032.0),
         ] {
             panels.constrain(size);
@@ -386,12 +574,19 @@ mod tests {
                     panels.resize(pane_grid::ResizeEvent { split, ratio }, size);
                     let after = panels.widths(size);
                     assert_eq!(after[unchanged], before[unchanged], "{size:?} at {ratio}");
-                    assert!(after.iter().all(|width| *width >= MIN_PANE_SIZE));
-                    assert!(after[1] >= MIN_MAIN_WIDTH);
+                    assert!(panels.sidebar_widths[0] >= MIN_LEFT_WIDTH);
+                    assert!(panels.sidebar_widths[1] >= MIN_RIGHT_WIDTH);
+                    // 几何尺寸沿用Iced原生取整，三栏使用同一检查规则。
+                    assert!(
+                        after
+                            .iter()
+                            .zip([MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH])
+                            .all(|(width, minimum)| width.round() >= minimum)
+                    );
                     assert_eq!(after.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
                     let settings_regions = panels.settings_state.layout().pane_regions(
                         PANE_SPACING,
-                        MIN_PANE_SIZE,
+                        MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
                         size,
                     );
                     for (pane, panel) in panels.settings_state.iter() {
@@ -412,7 +607,7 @@ mod tests {
     #[test]
     fn shrinking_window_preserves_minimum_content_width() {
         let large = Size::new(2384.0, 1032.0);
-        for left in [280.0, 900.0, 1440.0] {
+        for left in [280.0, 900.0, 1320.0] {
             let mut panels = Panels::new(WindowLayout::default());
             panels.set_widths(
                 left,
@@ -420,18 +615,23 @@ mod tests {
                 large.width,
             );
             for size in [
-                Size::new(1184.0, 672.0),
-                Size::new(1184.25, 672.0),
-                Size::new(1184.5, 672.0),
-                Size::new(1184.75, 672.0),
-                Size::new(1301.5, 672.0),
+                Size::new(1376.0, 672.0),
+                Size::new(1376.25, 672.0),
+                Size::new(1376.5, 672.0),
+                Size::new(1376.75, 672.0),
+                Size::new(1493.5, 672.0),
                 large,
             ] {
                 panels.constrain(size);
                 let widths = panels.widths(size);
-                assert!(widths[0] >= MIN_PANE_SIZE);
-                assert!(widths[1] >= MIN_MAIN_WIDTH);
-                assert!(widths[2] >= MIN_PANE_SIZE);
+                assert!(panels.sidebar_widths[0] >= MIN_LEFT_WIDTH);
+                assert!(panels.sidebar_widths[1] >= MIN_RIGHT_WIDTH);
+                assert!(
+                    widths
+                        .iter()
+                        .zip([MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH])
+                        .all(|(width, minimum)| width.round() >= minimum)
+                );
                 assert_eq!(widths.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
             }
         }
@@ -441,15 +641,15 @@ mod tests {
     fn saved_panel_widths_restore_window_size_without_height_drift() {
         let window = WindowLayout {
             left_width: 310.0,
-            main_width: 850.0,
-            right_width: 300.5,
+            main_width: 950.0,
+            right_width: 500.5,
             height: 880.0,
         };
         let size = Panels::window_size(window);
-        assert_eq!(size, Size::new(1492.5, window.height));
+        assert_eq!(size, Size::new(1792.5, window.height));
         let body = Size::new(size.width - 2.0 * BODY_PADDING, 832.0);
         let panels = Panels::new(window);
-        assert_eq!(panels.widths(body), [310.0, 850.0, 300.5]);
+        assert_eq!(panels.widths(body), [310.0, 950.0, 500.5]);
 
         let small = WindowLayout {
             left_width: 1.0,
@@ -462,7 +662,7 @@ mod tests {
         let panels = Panels::new(small);
         assert_eq!(
             panels.widths(Size::new(size.width - 2.0 * BODY_PADDING, 672.0)),
-            [280.0, 608.0, 280.0]
+            [280.0, MIN_MAIN_WIDTH, 400.0]
         );
     }
 
@@ -470,39 +670,39 @@ mod tests {
     fn window_resizing_changes_main_before_shrinking_sidebars() {
         let mut panels = Panels::new(WindowLayout {
             left_width: 360.0,
-            main_width: 872.0,
-            right_width: 380.0,
+            main_width: 1164.0,
+            right_width: 480.0,
             height: 820.0,
         });
-        for width in [1728.0, 1428.0] {
+        for width in [2020.0, 1820.0] {
             let size = Size::new(width, 772.0);
             panels.constrain(size);
             let [left, main, right] = panels.widths(size);
-            assert_eq!([left, right], [360.0, 380.0]);
+            assert_eq!([left, right], [360.0, 480.0]);
             assert_eq!(main, width - left - right - 2.0 * PANE_SPACING);
         }
         // 125% DPI下逐个物理像素缩放，取整误差不能累积到侧栏目标。
         for step in 0..100 {
-            let size = Size::new(1428.0 + step as f32 * 0.8, 772.0);
+            let size = Size::new(1820.0 + step as f32 * 0.8, 772.0);
             panels.constrain(size);
             let [left, _, right] = panels.widths(size);
             assert_eq!(left, 360.0);
-            assert!((right - 380.0).abs() < 1.0);
+            assert!((right - 480.0).abs() < 1.0);
         }
 
-        let size = Size::new(1304.0, 772.0);
+        let size = Size::new(1456.0, 772.0);
         panels.constrain(size);
         let [left, main, right] = panels.widths(size);
         assert_eq!(main, MIN_MAIN_WIDTH);
-        assert!((MIN_PANE_SIZE..360.0).contains(&left));
-        assert!((MIN_PANE_SIZE..380.0).contains(&right));
+        assert!((MIN_LEFT_WIDTH..360.0).contains(&left));
+        assert!((MIN_RIGHT_WIDTH..480.0).contains(&right));
 
         let size = Size::new(MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING, 672.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 608.0, 280.0]);
+        assert_eq!(panels.widths(size), [280.0, MIN_MAIN_WIDTH, 400.0]);
 
         let size = Size::new(1628.0, 772.0);
         panels.constrain(size);
-        assert_eq!(panels.widths(size), [280.0, 1052.0, 280.0]);
+        assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
     }
 }

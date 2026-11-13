@@ -88,12 +88,32 @@ pub enum Control {
     Trigger(Trigger),
 }
 
+/// 展示文字统一使用以语言代码为键的映射，单语言也只填写对应语言键。
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct LocalizedText(pub std::collections::BTreeMap<String, String>);
+
+impl LocalizedText {
+    /// 当前语言的译文缺失或空白时，直接回退到插件默认语言。
+    pub fn get(&self, language: &str, default_language: &str) -> &str {
+        [language, default_language]
+            .into_iter()
+            .filter_map(|language| self.0.get(language))
+            .find(|text| !text.trim().is_empty())
+            .map_or("", String::as_str)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.values().all(String::is_empty)
+    }
+}
+
 /// 声明表中的一个注册项，计算行为由外置 Lua 入口提供。
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControlDeclaration {
     pub id: String,
-    pub name: String,
+    pub name: LocalizedText,
     /// 相对插件目录的 PNG 图标路径。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -106,14 +126,17 @@ pub struct Manifest {
     pub id: String,
     /// 插件作者声明的固定 GUID，用于插件去重及与在线仓库对应。
     pub guid: String,
-    pub name: String,
+    pub name: LocalizedText,
+    /// 多语言展示文字的默认语言；省略时使用英语。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_language: Option<String>,
     /// 仅供列表展示，不参与兼容性判断。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
+    #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
+    pub description: LocalizedText,
     /// 本地及在线安装需要的相对文件路径，以 manifest.yaml 所在目录为根，不包含服务器信息。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
@@ -141,9 +164,9 @@ pub struct Configuration {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ConfigField {
     pub id: String,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
+    pub name: LocalizedText,
+    #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
+    pub description: LocalizedText,
     #[serde(flatten)]
     pub control: ConfigControl,
 }

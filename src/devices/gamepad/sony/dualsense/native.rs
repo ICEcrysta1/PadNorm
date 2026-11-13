@@ -46,7 +46,7 @@ impl NativeDevice {
         let BackendDefinition::DualSense(usb) = &model.backend else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "不是 DualSense USB 后端",
+                i18n!(err_device_dualsense_backend),
             ));
         };
         let server = UsbIpServer::load(path)?;
@@ -90,19 +90,14 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(format!(
-                "创建或挂接 raw {} 失败",
-                model.name
-            )));
+            return Err(io::Error::other(i18n!(err_device_raw_attach, model.name)));
         }
         Ok(device)
     }
 
     pub fn submit(&self, report: &InputReport) -> io::Result<()> {
         if unsafe { (self.submit)(self.device, report.as_bytes().as_ptr(), 64) } == 0 {
-            return Err(io::Error::other(
-                "raw 输入队列无法接收报告，已停止转发，避免静默丢帧",
-            ));
+            return Err(io::Error::other(i18n!(err_device_raw_queue)));
         }
         Ok(())
     }

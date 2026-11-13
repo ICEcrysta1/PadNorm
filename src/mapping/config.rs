@@ -65,7 +65,7 @@ impl Snapshot {
         if name.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "请输入配置名称",
+                i18n!(err_mapping_profile_name),
             ));
         }
         let name = if name.to_ascii_lowercase().ends_with(".yaml") {
@@ -108,11 +108,16 @@ impl Snapshot {
             .profiles
             .iter()
             .position(|profile| profile == name)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "只能删除已登记的配置"))?;
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    i18n!(err_mapping_delete_registered),
+                )
+            })?;
         if name.eq_ignore_ascii_case("default.yaml") || catalog.profiles.len() == 1 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "不能删除默认配置或最后一个配置",
+                i18n!(err_mapping_delete_default),
             ));
         }
         catalog.profiles.remove(index);
@@ -135,8 +140,10 @@ impl Snapshot {
                 &previous_settings,
             )
             .map_err(|rollback| {
-                io::Error::other(format!(
-                    "删除配置失败：{error}；恢复配置列表失败：{rollback}"
+                io::Error::other(i18n!(
+                    err_mapping_delete_rollback,
+                    error = error,
+                    rollback = rollback
                 ))
             })?;
             return Err(error);
@@ -150,7 +157,7 @@ impl Snapshot {
         if !catalog.profiles.iter().any(|profile| profile == name) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "只能切换到 settings.yaml 中已登记的配置",
+                i18n!(err_mapping_switch_registered),
             ));
         }
         catalog.active = name.into();
@@ -179,9 +186,7 @@ impl Snapshot {
             || current.path != self.path
             || current.profile_text != self.profile_text
         {
-            return Err(io::Error::other(
-                "配置已被外部修改，请重新加载后再保存或切换",
-            ));
+            return Err(io::Error::other(i18n!(err_mapping_external_change)));
         }
         Ok(current)
     }
@@ -1194,7 +1199,7 @@ mod shift_tests {
         use crate::plugins::{InputAdapter, Registry};
         use padnorm_plugin_api::{ButtonState, Trigger};
         let mut registry = Registry::default();
-        registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 扳机探针\ntriggers: [{id: captured, name: 系统扳机}, {id: other, name: 普通扳机}]\n").unwrap()).unwrap();
+        registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
         for device in gamepad::DEVICES {
             for side in 0..2 {
                 let mut profile = profile(device, false);

@@ -17,7 +17,7 @@ pub(in crate::ui) enum Appearance {
 
 /// 任意数量的选项共享布局；点击已选项仍发送消息，选中结果由调用方决定。
 pub(in crate::ui) fn view<'a, T, Message>(
-    options: &'a [T],
+    options: &[T],
     is_selected: impl Fn(T) -> bool,
     on_press: impl Fn(T) -> Option<Message>,
     appearance: Appearance,

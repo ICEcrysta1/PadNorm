@@ -50,7 +50,7 @@ pub(super) fn discover(model: &'static DeviceDefinition) -> io::Result<Vec<Physi
             .strip_prefix(r"\\?\")
             .and_then(|path| path.split("#{").next())
         else {
-            return Err(io::Error::other("XUSB 接口路径格式无效"));
+            return Err(io::Error::other(i18n!(err_device_xusb_path)));
         };
         let instance_id = instance_id.replace('#', "\\").to_ascii_uppercase();
         match physical_usb(&instance_id) {
@@ -90,8 +90,8 @@ impl PhysicalMetadata {
             let opened = (|| {
                 let device = Physical::open(&self.path)?;
                 if !device.matches_model(self.model)? {
-                    return Err(io::Error::other(format!(
-                        "所选接口不再是 {} 游戏手柄",
+                    return Err(io::Error::other(i18n!(
+                        err_device_xusb_model,
                         self.model.name
                     )));
                 }
@@ -161,7 +161,7 @@ impl Physical {
         let mut motors = self
             .motors
             .lock()
-            .map_err(|_| io::Error::other("Xbox 电机状态锁已损坏"))?;
+            .map_err(|_| io::Error::other(i18n!(err_device_xbox_motor_lock)))?;
         // xusb22 的五字节 SET_STATE：设备索引、LED、双电机、子命令2。
         self.ioctl(SET_STATE, &[0, 0, left, right, 2], &mut [])?;
         *motors = [left, right];
@@ -194,7 +194,7 @@ impl Physical {
             return Err(io::Error::last_os_error());
         }
         if returned as usize > output.len() {
-            return Err(io::Error::other("XUSB 返回的数据超过输出缓冲区"));
+            return Err(io::Error::other(i18n!(err_device_xusb_buffer)));
         }
         Ok(returned as usize)
     }
@@ -211,7 +211,7 @@ impl Drop for Physical {
 
 fn decode(state: &[u8]) -> io::Result<Option<InputReport>> {
     if state.len() != 29 {
-        return Err(io::Error::other("Xbox 360 状态长度不是29字节"));
+        return Err(io::Error::other(i18n!(err_device_xbox_state_length)));
     }
     if state[2] == 0 {
         return Err(io::Error::from_raw_os_error(1167));

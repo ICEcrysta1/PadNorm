@@ -127,9 +127,9 @@ impl Workspace {
         controls::panel(
             container(
                 controls::label(self.error.as_deref().unwrap_or(if self.selected.is_some() {
-                    "正在加载映射配置…"
+                    i18n!(loading_mapping)
                 } else {
-                    "未检测到支持的手柄，请连接设备。"
+                    i18n!(connect_gamepad)
                 }))
                 .color(theme::TEXT),
             )

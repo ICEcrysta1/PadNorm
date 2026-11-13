@@ -177,7 +177,7 @@ impl crate::plugins::InputAdapter for InputReport {
         if !matches!(device.backend, BackendDefinition::DualSense(_)) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "DualSense 报告与所选手柄协议不匹配",
+                i18n!(err_mapping_dualsense_protocol),
             ));
         }
         let mut input = InputState::default();

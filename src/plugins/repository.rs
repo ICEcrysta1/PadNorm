@@ -46,7 +46,7 @@ impl Sources {
     pub fn add(&mut self, address: &str) -> io::Result<()> {
         let url = index_url(address)?;
         if url == OFFICIAL_URL || self.third_party.iter().any(|source| source.url == url) {
-            return Err(super::invalid("仓库地址已存在"));
+            return Err(super::invalid(i18n!(err_repository_exists)));
         }
         self.third_party.push(Source { url, enabled: true });
         Ok(())
@@ -58,7 +58,7 @@ impl Sources {
             .third_party
             .iter()
             .position(|source| source.url == url)
-            .ok_or_else(|| super::invalid("只能移除已添加的第三方仓库"))?;
+            .ok_or_else(|| super::invalid(i18n!(err_repository_remove)))?;
         self.third_party.remove(position);
         Ok(())
     }
@@ -69,7 +69,7 @@ impl Sources {
             .third_party
             .iter_mut()
             .find(|source| source.url == url)
-            .ok_or_else(|| super::invalid("只能切换已添加的第三方仓库"))?;
+            .ok_or_else(|| super::invalid(i18n!(err_repository_toggle)))?;
         source.enabled = enabled;
         Ok(())
     }
@@ -79,7 +79,7 @@ impl Sources {
         for source in &mut self.third_party {
             source.url = index_url(&source.url)?;
             if !urls.insert(source.url.clone()) {
-                return Err(super::invalid(format!("仓库地址重复：{}", source.url)));
+                return Err(super::invalid(i18n!(err_repository_duplicate, source.url)));
             }
         }
         Ok(())
@@ -91,12 +91,14 @@ impl Sources {
 pub struct Plugin {
     pub id: String,
     pub guid: String,
-    pub name: String,
+    pub name: padnorm_plugin_api::LocalizedText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_language: Option<String>,
     pub version: String,
     #[serde(default)]
     pub author: String,
     #[serde(default)]
-    pub description: String,
+    pub description: padnorm_plugin_api::LocalizedText,
     pub download_url: String,
 }
 
@@ -185,11 +187,19 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
     for plugin in &mut plugins {
         super::validate_id(&plugin.id)?;
         super::validate_guid(&plugin.guid)?;
-        super::validate_name(&plugin.name)?;
+        let default_language = plugin.default_language.as_deref().unwrap_or("en");
+        super::validate_id(default_language)?;
+        super::validate_name(
+            plugin
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
-            return Err(super::invalid(format!(
-                "仓库中的插件 GUID 重复：{}",
+            return Err(super::invalid(i18n!(
+                err_repository_duplicate_guid,
                 plugin.guid
             )));
         }
@@ -217,12 +227,10 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     let mut validation = super::Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.guid.eq_ignore_ascii_case(&plugin.guid) || manifest.version != plugin.version {
-        return Err(super::invalid(
-            "下载的插件 GUID 或版本与仓库清单不一致，请重新检查更新",
-        ));
+        return Err(super::invalid(i18n!(err_repository_manifest_mismatch)));
     }
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(super::invalid("在线插件必须在 files 中声明 main.lua"));
+        return Err(super::invalid(i18n!(err_repository_missing_main)));
     }
     let parent = uri.path().rsplit_once('/').map_or("", |(parent, _)| parent);
     let base = format!(
@@ -263,9 +271,9 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| super::invalid(format!("仓库地址无效：{error}")))?;
+        .map_err(|error| super::invalid(i18n!(err_repository_invalid_url, error = error)))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
-        return Err(super::invalid("仓库地址必须使用 HTTP(S)"));
+        return Err(super::invalid(i18n!(err_repository_http)));
     }
     Ok(uri)
 }
@@ -283,7 +291,7 @@ fn index_url(address: &str) -> io::Result<String> {
             let owner = parts[0].to_ascii_lowercase();
             let repo = parts[1].trim_end_matches(".git").to_ascii_lowercase();
             if repo.is_empty() {
-                return Err(super::invalid("GitHub 仓库名称不能为空"));
+                return Err(super::invalid(i18n!(err_repository_github_name)));
             }
             return Ok(format!(
                 "https://raw.githubusercontent.com/{owner}/{repo}/HEAD/online_repo.yaml"
@@ -297,7 +305,7 @@ fn index_url(address: &str) -> io::Result<String> {
                 parts[3..].join("/")
             ));
         }
-        return Err(super::invalid("请填写 GitHub 仓库根链接或索引文件链接"));
+        return Err(super::invalid(i18n!(err_repository_github_root)));
     }
     Ok(uri.to_string())
 }
@@ -311,7 +319,7 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
+        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
         let prefixes = [
             "/plain/plugin",
             "/gitlab/repo/-/raw/feature/foo/plugin",
@@ -382,10 +390,11 @@ mod tests {
         let mut plugin = Plugin {
             id: "../untrusted-id".into(),
             guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-            name: "示例".into(),
+            name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
             version: "0.1.0".into(),
             author: String::new(),
-            description: String::new(),
+            description: Default::default(),
+            default_language: None,
             download_url: String::new(),
         };
         for (index, prefix) in prefixes.iter().enumerate() {
@@ -450,7 +459,7 @@ mod tests {
             .unwrap();
         settings.debug = true;
         std::fs::write(&path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
-        crate::settings::Settings::save_repositories_at(&path, &sources).unwrap();
+        crate::settings::Settings::save_preferences_at(&path, &sources, settings.language).unwrap();
         let saved = crate::settings::Settings::load_at(&path).unwrap();
         assert!(saved.debug);
         assert_eq!(saved.devices, settings.devices);
@@ -472,7 +481,10 @@ mod tests {
             .unwrap();
         assert_eq!(sources.list().len(), 2);
         std::fs::write(&path, "debug: [").unwrap();
-        assert!(crate::settings::Settings::save_repositories_at(&path, &sources).is_err());
+        assert!(
+            crate::settings::Settings::save_preferences_at(&path, &sources, settings.language)
+                .is_err()
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "debug: [");
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -482,9 +494,21 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/online_repo.yaml", listener.local_addr().unwrap());
-        let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: 示例\n  version: '0.1.0'\n  author: 作者\n  description: 简介\n  download_url: https://example.com/manifest.yaml\n";
+        let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: {en: 示例}\n  version: '0.1.0'\n  author: 作者\n  description: {en: 简介}\n  download_url: https://example.com/manifest.yaml\n";
         let responses = [
             (200, yaml.to_owned()),
+            (
+                200,
+                yaml.replace(
+                    "  name: {en: 示例}",
+                    "  default_language: fr\n  name: {zh-hans: 示例, en: Example, fr: Exemple}",
+                )
+                .replace(
+                    "  description: {en: 简介}",
+                    "  description: {fr: Description par défaut}",
+                ),
+            ),
+            (200, format!("{yaml}  default_language: fr\n")),
             (200, format!("{yaml}{yaml}")),
             (
                 200,
@@ -512,7 +536,15 @@ mod tests {
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
         assert_eq!(plugins[0].author, "作者");
-        assert_eq!(plugins[0].description, "简介");
+        assert_eq!(plugins[0].description.get("en", "en"), "简介");
+        let localized = fetch(&agent, &url).unwrap();
+        assert_eq!(localized[0].default_language.as_deref(), Some("fr"));
+        assert_eq!(localized[0].name.get("de", "fr"), "Exemple");
+        assert_eq!(
+            localized[0].description.get("de", "fr"),
+            "Description par défaut"
+        );
+        assert!(fetch(&agent, &url).is_err());
         assert!(
             fetch(&agent, &url)
                 .unwrap_err()

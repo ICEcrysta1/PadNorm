@@ -12,7 +12,7 @@ impl InputReport {
         if bytes[0] != 0x01 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "不是 DualSense USB 输入报告",
+                i18n!(err_device_dualsense_report),
             ));
         }
         Ok(Self(bytes))

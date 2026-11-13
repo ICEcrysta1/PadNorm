@@ -78,7 +78,7 @@ impl SvgGeometry {
         let width = (size.width * scale).ceil() as u32 + 8;
         let height = (size.height * scale).ceil() as u32 + 8;
         let mut pixmap = tiny_skia::Pixmap::new(width, height)
-            .ok_or_else(|| io::Error::other("无法创建 SVG 测量缓冲"))?;
+            .ok_or_else(|| io::Error::other(i18n!(err_ui_svg_buffer)))?;
         let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, 4.0, 4.0);
         resvg::render(&tree, transform, &mut pixmap.as_mut());
         let mut bounds = (width, height, 0, 0);
@@ -93,7 +93,7 @@ impl SvgGeometry {
             }
         }
         if bounds.0 >= bounds.2 || bounds.1 >= bounds.3 {
-            return Err(io::Error::other("SVG 没有可见内容"));
+            return Err(io::Error::other(i18n!(err_ui_svg_empty)));
         }
         let bounds = Rectangle::new(
             Point::new(
@@ -192,12 +192,12 @@ impl SvgGeometry {
             let node = self
                 .tree
                 .node_by_id(id)
-                .ok_or_else(|| io::Error::other(format!("SVG 找不到按钮轮廓：{id}")))?;
+                .ok_or_else(|| io::Error::other(i18n!(err_ui_svg_outline, id = id)))?;
             collect_paths(node, &mut paths)?;
         }
         let first = paths
             .first()
-            .ok_or_else(|| io::Error::other("按钮轮廓不包含路径"))?
+            .ok_or_else(|| io::Error::other(i18n!(err_ui_outline_path)))?
             .bounds();
         let mut bounds = Rectangle::new(
             Point::new(first.x(), first.y()),
@@ -241,7 +241,7 @@ impl SvgGeometry {
             (bounds.width * 2.0).ceil() as u32,
             (bounds.height * 2.0).ceil() as u32,
         )
-        .ok_or_else(|| io::Error::other("无法创建按钮命中区域"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_ui_hit_region)))?;
         let transform =
             tiny_skia::Transform::from_row(2.0, 0.0, 0.0, 2.0, -bounds.x * 2.0, -bounds.y * 2.0);
         for path in &paths {
@@ -337,14 +337,14 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> io::Res
             path.data()
                 .clone()
                 .transform(path.abs_transform())
-                .ok_or_else(|| io::Error::other("按钮轮廓变换无效"))?,
+                .ok_or_else(|| io::Error::other(i18n!(err_ui_outline_transform)))?,
         ),
         usvg::Node::Group(group) => {
             for child in group.children() {
                 collect_paths(child, paths)?;
             }
         }
-        _ => return Err(io::Error::other("按钮轮廓必须是 SVG 矢量路径")),
+        _ => return Err(io::Error::other(i18n!(err_ui_outline_vector))),
     }
     Ok(())
 }

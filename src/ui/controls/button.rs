@@ -1,7 +1,7 @@
 //! 操作按钮统一使用同一模板，由色调区分用途。
 
 use iced::widget::{Button, Space, button, container, image, stack, svg};
-use iced::{Border, Color, Element, alignment};
+use iced::{Border, Color, Element, Length, alignment};
 
 use super::super::theme;
 
@@ -64,12 +64,13 @@ pub(in crate::ui) enum Tone {
     DangerText,
 }
 
-/// 内容可为文字、图标或两者组合；未设置 `on_press` 时由原生按钮禁用。
+/// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
 pub(in crate::ui) fn view<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     tone: Tone,
 ) -> Button<'a, Message> {
     button(content)
+        .width(Length::Shrink)
         .padding(if matches!(tone, Tone::Text | Tone::DangerText) {
             [0, 0]
         } else {

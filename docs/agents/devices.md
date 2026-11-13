@@ -16,7 +16,7 @@ src/devices/
 ├── keyboard_mouse/mod.rs             集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
 └── gamepad/
     ├── mod.rs                        型号注册表及插件输入能力来源、协议后端参数与报告枚举、统一DLL加载和USB/IP生命周期、系统分配端口及重连清理
-    ├── hiding.rs                     HID/XUSB实例组隔离及重枚举后子设备刷新、USB端口重连或实体短暂暂停、父进程退出时恢复监护
+    ├── hiding.rs                     HID/XUSB实例组隔离及重枚举后子设备刷新、USB端口重连或实体短暂暂停、携带宿主语言的设备任务与父进程退出时恢复监护
     ├── sony/
     │   ├── mod.rs                    共用实现与具体型号入口
     │   ├── dualsense/

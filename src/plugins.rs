@@ -21,7 +21,12 @@ pub(crate) use worker::run_if_requested;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
-    Start(Manifest, padnorm_plugin_api::Configuration),
+    Start(
+        Manifest,
+        padnorm_plugin_api::Configuration,
+        crate::settings::Language,
+    ),
+    Language(crate::settings::Language),
     Input {
         generation: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
@@ -127,10 +132,13 @@ pub struct PluginEntry {
 impl PluginEntry {
     /// 声明不可读时用目录名展示，不从损坏的 YAML 中猜测字段。
     pub fn name(&self) -> Cow<'_, str> {
-        if let Some(manifest) = &self.manifest
-            && !manifest.name.trim().is_empty()
+        if let Some(name) = self
+            .manifest
+            .as_ref()
+            .map(|manifest| localized_text(&manifest.name, manifest.default_language.as_deref()))
+            .filter(|name| !name.trim().is_empty())
         {
-            return Cow::Borrowed(&manifest.name);
+            return Cow::Borrowed(name);
         }
         self.directory.file_name().map_or_else(
             || self.directory.to_string_lossy(),
@@ -146,6 +154,23 @@ impl PluginEntry {
                 .iter()
                 .any(|item| item.level == DiagnosticLevel::Error)
     }
+}
+
+/// 展示时使用当前语言，原始译文随声明保留，语言切换无需重读文件。
+pub(crate) fn localized_text<'a>(
+    text: &'a padnorm_plugin_api::LocalizedText,
+    default_language: Option<&str>,
+) -> &'a str {
+    let language = match crate::i18n::language() {
+        crate::settings::Language::ZhHans => "zh-hans",
+        crate::settings::Language::ZhHant => "zh-hant",
+        crate::settings::Language::En => "en",
+        crate::settings::Language::Ja => "ja",
+        crate::settings::Language::Ko => "ko",
+        crate::settings::Language::Fr => "fr",
+        crate::settings::Language::De => "de",
+    };
+    text.get(language, default_language.unwrap_or("en"))
 }
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
@@ -177,7 +202,7 @@ fn retain_reference(mut key: ControlId) -> usize {
 pub(crate) fn directory() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?
         .parent()
-        .ok_or_else(|| invalid("无法确定程序所在目录"))?
+        .ok_or_else(|| invalid(i18n!(err_program_directory)))?
         .join("plugins"))
 }
 
@@ -253,11 +278,19 @@ macro_rules! control_target {
                     write!(
                         formatter,
                         "{} / {}",
-                        manifest.name, manifest.$field[control].name
+                        localized_text(&manifest.name, manifest.default_language.as_deref()),
+                        localized_text(
+                            &manifest.$field[control].name,
+                            manifest.default_language.as_deref()
+                        )
                     )
                 } else {
                     let key = self.key(&registry);
-                    write!(formatter, "未加载：{} / {}", key.plugin, key.id)
+                    write!(
+                        formatter,
+                        "{}",
+                        i18n!(err_plugin_unloaded, key.plugin, key.id)
+                    )
                 }
             }
         }
@@ -301,7 +334,7 @@ impl Registry {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        format!("无法读取插件目录 {}：{error}", root.display()),
+                        i18n!(err_plugin_directory, root.display(), error = error),
                     ));
                 }
             };
@@ -362,16 +395,10 @@ impl Registry {
                     match incumbent {
                         Some(directory) if directory == &entry.directory => {}
                         Some(_) => {
-                            return Err(invalid(format!(
-                                "相同 GUID 已由原插件占用，拒绝加载新的重复插件：{}",
-                                manifest.guid
-                            )));
+                            return Err(invalid(i18n!(err_plugin_guid_occupied, manifest.guid)));
                         }
                         None => {
-                            return Err(invalid(format!(
-                                "offline 与 online 存在相同 GUID，两边均拒绝加载：{}",
-                                manifest.guid
-                            )));
+                            return Err(invalid(i18n!(err_plugin_guid_sources, manifest.guid)));
                         }
                     }
                 }
@@ -405,7 +432,15 @@ impl Registry {
         validate_id(&manifest.id)?;
         validate_guid(&manifest.guid)?;
         manifest.guid.make_ascii_lowercase();
-        validate_name(&manifest.name)?;
+        let default_language = manifest.default_language.as_deref().unwrap_or("en");
+        validate_id(default_language)?;
+        validate_name(
+            manifest
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         if let Some(path) = &manifest.config {
             configuration_path(Path::new("."), path)?;
         }
@@ -415,7 +450,7 @@ impl Registry {
                     .split('/')
                     .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
             {
-                return Err(invalid(format!("插件文件必须使用目录内的相对路径：{file}")));
+                return Err(invalid(i18n!(err_plugin_relative_file, file = file)));
             }
         }
         if self
@@ -423,7 +458,7 @@ impl Registry {
             .iter()
             .any(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
         {
-            return Err(invalid(format!("插件 GUID 重复：{}", manifest.guid)));
+            return Err(invalid(i18n!(err_plugin_duplicate_guid, manifest.guid)));
         }
         let mut ids = BTreeSet::new();
         for item in manifest
@@ -433,11 +468,12 @@ impl Registry {
             .chain(&manifest.triggers)
         {
             validate_id(&item.id)?;
-            validate_name(&item.name)?;
+            validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
             if !ids.insert(&item.id) {
-                return Err(invalid(format!(
-                    "插件 {} 的控件 ID 重复：{}",
-                    manifest.id, item.id
+                return Err(invalid(i18n!(
+                    err_plugin_duplicate_control,
+                    manifest.id,
+                    item.id
                 )));
             }
         }
@@ -523,10 +559,11 @@ impl Registry {
                 Err(error) => diagnostics.push(Diagnostic {
                     plugin: Some(manifest.guid.clone()),
                     level: DiagnosticLevel::Warning,
-                    message: format!(
-                        "{} 图标 {} 无法读取，将使用通用图标：{error}",
-                        manifest.name,
-                        path.display()
+                    message: i18n!(
+                        err_plugin_icon,
+                        localized_text(&manifest.name, manifest.default_language.as_deref()),
+                        path.display(),
+                        error = error
                     ),
                 }),
             }
@@ -586,7 +623,7 @@ impl Registry {
 }
 
 pub(crate) fn device(id: &str) -> io::Result<&'static crate::devices::gamepad::DeviceDefinition> {
-    crate::devices::gamepad::find(id).ok_or_else(|| invalid(format!("未知手柄型号：{id}")))
+    crate::devices::gamepad::find(id).ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
 }
 
 pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
@@ -599,7 +636,7 @@ pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<Pat
             "manifest.yaml" | "main.lua"
         )
     {
-        return Err(invalid("插件配置必须是插件目录内独立文件的相对路径"));
+        return Err(invalid(i18n!(err_plugin_config_path)));
     }
     let target = directory.join(path);
     if target.exists()
@@ -607,7 +644,7 @@ pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<Pat
             .canonicalize()?
             .starts_with(directory.canonicalize()?)
     {
-        return Err(invalid("插件配置文件不能位于插件目录之外"));
+        return Err(invalid(i18n!(err_plugin_config_outside)));
     }
     Ok(target)
 }
@@ -621,18 +658,30 @@ fn read_configuration(
     };
     let text = fs::read_to_string(configuration_path(directory, path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-    validate_configuration(&configuration)?;
+    validate_configuration(
+        &configuration,
+        manifest.default_language.as_deref().unwrap_or("en"),
+    )?;
     Ok(configuration)
 }
 
-fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> io::Result<()> {
+fn validate_configuration(
+    configuration: &padnorm_plugin_api::Configuration,
+    default_language: &str,
+) -> io::Result<()> {
     use padnorm_plugin_api::ConfigControl;
     let mut ids = BTreeSet::new();
     for field in &configuration.fields {
         validate_id(&field.id)?;
-        validate_name(&field.name)?;
+        validate_name(
+            field
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         if !ids.insert(&field.id) {
-            return Err(invalid(format!("插件配置字段 ID 重复：{}", field.id)));
+            return Err(invalid(i18n!(err_plugin_duplicate_field, field.id)));
         }
         match &field.control {
             ConfigControl::Slider {
@@ -649,10 +698,7 @@ fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> 
                 || *step > max - min
                 || !(*min..=*max).contains(value) =>
             {
-                return Err(invalid(format!(
-                    "插件滑块范围、步长或当前值无效：{}",
-                    field.id
-                )));
+                return Err(invalid(i18n!(err_plugin_slider, field.id)));
             }
             ConfigControl::Button {
                 value: Some(control),
@@ -660,10 +706,7 @@ fn validate_configuration(configuration: &padnorm_plugin_api::Configuration) -> 
                 Control::Button(button) if !matches!(button, Button::Plugin(_)))
                 && !matches!(control, Control::Trigger(Trigger::Left | Trigger::Right)) =>
             {
-                return Err(invalid(format!(
-                    "插件配置只允许实体手柄按钮或扳机：{}",
-                    field.id
-                )));
+                return Err(invalid(i18n!(err_plugin_physical_control, field.id)));
             }
             _ => {}
         }
@@ -678,23 +721,21 @@ fn validate_guid(guid: &str) -> io::Result<()> {
             .filter(|byte| *byte != b'-')
             .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(invalid(format!("插件 GUID 格式无效：{guid:?}")));
+        return Err(invalid(i18n!(err_plugin_invalid_guid, guid = guid)));
     }
     Ok(())
 }
 
 fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
-        return Err(invalid(format!(
-            "插件及控件 ID 不能为空或包含首尾空白：{id:?}"
-        )));
+        return Err(invalid(i18n!(err_plugin_invalid_id, id = id)));
     }
     Ok(())
 }
 
 fn validate_name(name: &str) -> io::Result<()> {
     if name.trim().is_empty() {
-        return Err(invalid("插件及控件名称不能为空"));
+        return Err(invalid(i18n!(err_plugin_empty_name)));
     }
     Ok(())
 }
@@ -712,13 +753,80 @@ mod tests {
 
     fn manifest() -> Manifest {
         serde_saphyr::from_str(
-            "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nsticks: [{id: a, name: 摇杆A}]\nbuttons: [{id: d, name: 按键D}]\ntriggers: [{id: g, name: 扳机G}]\n",
+            "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nsticks: [{id: a, name: {en: 摇杆A}}]\nbuttons: [{id: d, name: {en: 按键D}}]\ntriggers: [{id: g, name: {en: 扳机G}}]\n",
         ).unwrap()
     }
 
     #[test]
+    fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
+        for legacy in ["旧格式名称", "[{en: Old name}]"] {
+            assert!(serde_saphyr::from_str::<padnorm_plugin_api::LocalizedText>(legacy).is_err());
+        }
+        assert!(serde_json::from_str::<padnorm_plugin_api::LocalizedText>("\"Old name\"").is_err());
+        let yaml = r#"
+id: localized
+guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
+default_language: fr
+name: {zh-hans: 中文名称, en: English name, fr: Nom par défaut, de: ' '}
+description: {zh-hans: 中文简介, fr: Description par défaut}
+buttons: [{id: action, name: {fr: Bouton, en: Button, zh-hans: 按钮}}]
+sticks: [{id: stick, name: {fr: Stick monolingue}}]
+triggers: [{id: trigger, name: {fr: Gâchette}}]
+"#;
+        let manifest: Manifest = serde_saphyr::from_str(yaml).unwrap();
+        let reordered: Manifest = serde_saphyr::from_str(&yaml.replace(
+            "zh-hans: 中文名称, en: English name, fr: Nom par défaut",
+            "fr: Nom par défaut, zh-hans: 中文名称, en: English name",
+        ))
+        .unwrap();
+        assert_eq!(manifest, reordered);
+        assert_eq!(manifest.name.get("zh-hans", "fr"), "中文名称");
+        assert_eq!(manifest.name.get("en", "fr"), "English name");
+        assert_eq!(manifest.name.get("ko", "fr"), "Nom par défaut");
+        assert_eq!(manifest.name.get("de", "fr"), "Nom par défaut");
+        assert_eq!(
+            manifest.description.get("ko", "fr"),
+            "Description par défaut"
+        );
+        assert_eq!(manifest.buttons[0].name.get("de", "fr"), "Bouton");
+        assert_eq!(manifest.sticks[0].name.get("en", "fr"), "Stick monolingue");
+        assert_eq!(manifest.triggers[0].name.get("en", "fr"), "Gâchette");
+        let wire = serde_json::to_string(&manifest).unwrap();
+        assert_eq!(serde_json::from_str::<Manifest>(&wire).unwrap(), manifest);
+        let configuration: padnorm_plugin_api::Configuration = serde_saphyr::from_str(
+            "fields: [{id: enabled, name: {fr: Activer, en: Enable, zh-hans: 启用}, description: {fr: Description}, type: toggle, value: true}, {id: fallback, name: {fr: Activer}, type: toggle, value: false}]",
+        )
+        .unwrap();
+        validate_configuration(&configuration, "fr").unwrap();
+        assert!(validate_configuration(&configuration, "en").is_err());
+        let field = &configuration.fields[0];
+        assert_eq!(field.name.get("zh-hans", "fr"), "启用");
+        assert_eq!(field.name.get("de", "fr"), "Activer");
+        assert_eq!(field.description.get("de", "fr"), "Description");
+        let wire = serde_json::to_string(&configuration).unwrap();
+        assert_eq!(
+            serde_json::from_str::<padnorm_plugin_api::Configuration>(&wire).unwrap(),
+            configuration
+        );
+        let mut registry = Registry::default();
+        let mut missing_default = manifest.clone();
+        missing_default.name.0.remove("fr");
+        assert!(registry.register(missing_default).is_err());
+        let mut missing_default = manifest.clone();
+        missing_default.buttons[0].name.0.remove("fr");
+        assert!(registry.register(missing_default).is_err());
+        let mut missing_default = configuration;
+        missing_default.fields[0].name.0.remove("fr");
+        assert!(validate_configuration(&missing_default, "fr").is_err());
+        registry.register(manifest).unwrap();
+        assert_eq!(registry.button_targets()[0].key(&registry).id, "action");
+        assert_eq!(registry.sticks()[0].key(&registry).id, "stick");
+        assert_eq!(registry.triggers()[0].key(&registry).id, "trigger");
+    }
+
+    #[test]
     fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
-        let yaml = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nbuttons: [{id: first, name: 第一个}, {id: second, name: 第二个}]\nsticks: [{id: axis, name: 摇杆}, {id: axis2, name: 摇杆2}]\ntriggers: [{id: fire, name: 扳机}, {id: fire2, name: 扳机2}]\n";
+        let yaml = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nbuttons: [{id: first, name: {en: 第一个}}, {id: second, name: {en: 第二个}}]\nsticks: [{id: axis, name: {en: 摇杆}}, {id: axis2, name: {en: 摇杆2}}]\ntriggers: [{id: fire, name: {en: 扳机}}, {id: fire2, name: {en: 扳机2}}]\n";
         let mut first = Registry::default();
         first
             .register(serde_saphyr::from_str(yaml).unwrap())
@@ -741,14 +849,14 @@ mod tests {
         reordered.buttons.reverse();
         reordered.sticks.reverse();
         reordered.triggers.reverse();
-        reordered.name = "改名后的插件".into();
+        reordered.name.0.insert("en".into(), "改名后的插件".into());
         for control in reordered
             .buttons
             .iter_mut()
             .chain(&mut reordered.sticks)
             .chain(&mut reordered.triggers)
         {
-            control.name = "改名后的控件".into();
+            control.name.0.insert("en".into(), "改名后的控件".into());
         }
         registry.register(reordered).unwrap();
         let key: ControlId = serde_saphyr::from_str(&saved).unwrap();
@@ -807,18 +915,18 @@ mod tests {
         let path = root.join("offline").join("b").join("manifest.yaml");
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 初始名称\nversion: 开发预览\nauthor: 插件作者\ndescription: 列表展示用简介\nbuttons: [{id: action, name: 动作}]\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 初始名称}\nversion: 开发预览\nauthor: 插件作者\ndescription: {en: 列表展示用简介}\nbuttons: [{id: action, name: {en: 动作}}]\n",
         )
         .unwrap();
         fs::create_dir(root.join("offline/a")).unwrap();
         fs::write(
             root.join("offline/a/manifest.yaml"),
-            "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: A\n",
+            "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\n",
         )
         .unwrap();
         let loaded = Registry::load(&root).unwrap();
         assert_eq!(loaded.manifests()[0].id, "a");
-        assert_eq!(loaded.manifests()[1].name, "初始名称");
+        assert_eq!(loaded.manifests()[1].name.get("en", "en"), "初始名称");
         assert_eq!(loaded.entries().len(), 2);
         assert!(loaded.entries().iter().all(PluginEntry::is_registered));
         assert_eq!(loaded.entries()[1].name(), "初始名称");
@@ -834,21 +942,24 @@ mod tests {
                 .author
                 .is_empty()
         );
-        assert_eq!(metadata.description, "列表展示用简介");
+        assert_eq!(metadata.description.get("en", "en"), "列表展示用简介");
         assert_eq!(metadata.buttons[0].id, "action");
         let key = loaded.button_targets()[0].key(&loaded);
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 修改后的名称\nbuttons: [{id: action, name: 新动作名称}]\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 修改后的名称}\nbuttons: [{id: action, name: {en: 新动作名称}}]\n",
         )
         .unwrap();
         let reloaded = Registry::load(&root).unwrap();
         assert!(reloaded.resolve_button(&key).is_some());
-        assert_eq!(reloaded.manifests()[1].name, "修改后的名称");
-        assert_eq!(reloaded.manifests()[1].buttons[0].name, "新动作名称");
+        assert_eq!(reloaded.manifests()[1].name.get("en", "en"), "修改后的名称");
+        assert_eq!(
+            reloaded.manifests()[1].buttons[0].name.get("en", "en"),
+            "新动作名称"
+        );
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 错误声明\nbutton: []\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 错误声明}\nbutton: []\n",
         )
         .unwrap();
         let invalid = Registry::load(&root).unwrap();
@@ -864,7 +975,7 @@ mod tests {
         );
         fs::write(
             &path,
-            "id: b\nguid: 00000000-0000-4000-8000-000000000001\nname: 重复插件\n",
+            "id: b\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: 重复插件}\n",
         )
         .unwrap();
         let duplicate = Registry::load(&root).unwrap();
@@ -882,7 +993,7 @@ mod tests {
         fs::create_dir_all(root.join("online/conflict")).unwrap();
         fs::write(
             root.join("online/conflict/manifest.yaml"),
-            "id: online\nguid: 00000000-0000-4000-8000-000000000001\nname: 在线重复\n",
+            "id: online\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: 在线重复}\n",
         )
         .unwrap();
         let conflict = Registry::load(&root).unwrap();
@@ -915,7 +1026,7 @@ mod tests {
         image.fill(resvg::tiny_skia::Color::from_rgba8(240, 80, 20, 128));
         image.save_png(directory.join("button.png")).unwrap();
         fs::write(directory.join("broken.png"), "不是 PNG").unwrap();
-        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: PNG测试\nlogo: button.png\nbuttons:\n  - {id: good, name: 图标按钮, icon: button.png}\n  - {id: bad, name: 坏图标, icon: broken.png}\n  - {id: absent, name: 缺失图标, icon: missing.png}\n").unwrap();
+        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\nbuttons:\n  - {id: good, name: {en: 图标按钮}, icon: button.png}\n  - {id: bad, name: {en: 坏图标}, icon: broken.png}\n  - {id: absent, name: {en: 缺失图标}, icon: missing.png}\n").unwrap();
         let registry = Registry::load(&root).unwrap();
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.button_targets().len(), 3);
@@ -939,7 +1050,7 @@ mod tests {
                         == Some("019b6bae-8fc4-49c9-aef2-2e392d022e7e"))
         );
         // 即使声明未通过注册，列表仍能访问已读出的信息和 logo。
-        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 未通过声明\nlogo: button.png\nbuttons: [{id: duplicate, name: A}, {id: duplicate, name: B}]\n").unwrap();
+        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 未通过声明}\nlogo: button.png\nbuttons: [{id: duplicate, name: {en: A}}, {id: duplicate, name: {en: B}}]\n").unwrap();
         let rejected = Registry::load(&root).unwrap();
         assert!(rejected.manifests().is_empty());
         assert_eq!(rejected.entries().len(), 1);
@@ -954,7 +1065,7 @@ mod tests {
         fs::create_dir(root.join("offline/a-broken")).unwrap();
         fs::write(
             directory.join("manifest.yaml"),
-            "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: PNG测试\nlogo: button.png\n",
+            "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\n",
         )
         .unwrap();
         let mixed = Registry::load(&root).unwrap();
@@ -1026,7 +1137,7 @@ mod tests {
         registry.register(manifest()).unwrap();
         let controls: Vec<_> = registry
             .controls()
-            .map(|(id, item)| (id, item.name.as_str()))
+            .map(|(id, item)| (id, item.name.get("en", "en")))
             .collect();
         let key = |id: &str| ControlId {
             plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
@@ -1100,7 +1211,7 @@ mod tests {
         }
         let mut invalid = manifest();
         invalid.id = "invalid".into();
-        invalid.buttons[0].name = "  ".into();
+        invalid.buttons[0].name.0.insert("en".into(), "  ".into());
         assert!(registry.register(invalid).is_err());
         for path in [
             "../config.yaml",
@@ -1116,15 +1227,18 @@ mod tests {
             assert!(registry.register(invalid).is_err(), "{path}");
         }
         for fields in [
-            "[{id: n, name: 数值, type: slider, min: 1, max: 0, step: 1, value: 0}]",
-            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 0, value: 0}]",
-            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 1, value: 2}]",
-            "[{id: a, name: 开关, type: toggle, value: true}, {id: a, name: 重复, type: toggle, value: false}]",
-            "[{id: a, name: 按钮, type: button, value: {stick: left}}]",
-            "[{id: a, name: 按钮, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 1, max: 0, step: 1, value: 0}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 0, value: 0}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 1, value: 2}]",
+            "[{id: a, name: {en: 开关}, type: toggle, value: true}, {id: a, name: {en: 重复}, type: toggle, value: false}]",
+            "[{id: a, name: {en: 按钮}, type: button, value: {stick: left}}]",
+            "[{id: a, name: {en: 按钮}, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
         ] {
             let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();
-            assert!(validate_configuration(&configuration).is_err(), "{fields}");
+            assert!(
+                validate_configuration(&configuration, "en").is_err(),
+                "{fields}"
+            );
         }
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.controls().count(), 3);
@@ -1154,10 +1268,10 @@ mod tests {
             serde_saphyr::from_str("{plugin: AAAAAAAA-0000-4000-8000-000000000002, id: d}")
                 .unwrap();
         assert_eq!(uppercase, registry.button_targets()[2]);
-        assert!(serde_saphyr::from_str::<Manifest>("id: p\nname: 插件\n").is_err());
+        assert!(serde_saphyr::from_str::<Manifest>("id: p\nname: {en: 插件}\n").is_err());
         assert!(
             serde_saphyr::from_str::<Manifest>(
-                "id: p\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 插件\nbutton: []"
+                "id: p\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 插件}\nbutton: []"
             )
             .is_err()
         );

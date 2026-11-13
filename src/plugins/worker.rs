@@ -11,10 +11,10 @@ pub(crate) fn run_if_requested() -> io::Result<bool> {
     }
     let directory = args
         .next()
-        .ok_or_else(|| io::Error::other("插件工作进程缺少目录"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_worker_directory)))?;
     let pipe = args
         .next()
-        .ok_or_else(|| io::Error::other("插件工作进程缺少管道"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_worker_pipe)))?;
     run(Path::new(&directory), Path::new(&pipe))?;
     Ok(true)
 }
@@ -36,12 +36,13 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result = async {
-            let Some(Ok(Request::Start(manifest, configuration))) = commands.recv().await else {
-                return Err(mlua::Error::external("缺少插件启动消息"));
+            let Some(Ok(Request::Start(manifest, configuration, language))) = commands.recv().await else {
+                return Err(mlua::Error::external(i18n!(err_plugin_missing_start)));
             };
+            crate::i18n::set_language(language);
             let (updates, mut requested) = mpsc::channel(1);
             let mut session = Session::load(directory, updates)?;
-            session.init(&manifest, &configuration).await?;
+            session.init(&manifest, &configuration, language).await?;
             send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
             let started = Instant::now();
             let mut last = None;
@@ -61,6 +62,10 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                 };
                 match command {
+                    Some(Ok(Request::Language(language))) => {
+                        crate::i18n::set_language(language);
+                        session.language_changed(language).await?;
+                    }
                     Some(Ok(Request::Input { generation, reset, input })) => {
                         if let Some(reason) = reset {
                             session.reset(&input, reason).await?;
@@ -72,7 +77,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     Some(Ok(Request::Stop)) | None => { session.shutdown().await?; break; }
                     Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Start(..))) => return Err(mlua::Error::external("重复启动插件")),
+                    Some(Ok(Request::Start(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
                 }
             }
             Ok(())
@@ -80,7 +85,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
         reading.abort();
         if let Err(error) = result {
             let _ = send_message(&mut writer, &Response::Error(error.to_string())).await;
-            eprintln!("插件执行失败：{error}");
+            eprintln!("{}", i18n!(err_plugin_execution_failed, error = error));
         }
         Ok(())
     })

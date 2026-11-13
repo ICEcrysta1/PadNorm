@@ -10,10 +10,75 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+// 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
+pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
+pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
+pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
+
+/// 由统一配置管理的界面语言。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    ZhHans,
+    ZhHant,
+    En,
+    Ja,
+    Ko,
+    Fr,
+    De,
+}
+
+impl std::fmt::Display for Language {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::ZhHans => "简体中文",
+            Self::ZhHant => "繁體中文",
+            Self::En => "English",
+            Self::Ja => "日本語",
+            Self::Ko => "한국어",
+            Self::Fr => "Français",
+            Self::De => "Deutsch",
+        })
+    }
+}
+
+impl Default for Language {
+    fn default() -> Self {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+
+            Self::from_windows_ui_language(unsafe { GetUserDefaultUILanguage() })
+        }
+        #[cfg(not(windows))]
+        Self::En
+    }
+}
+
+#[cfg(windows)]
+impl Language {
+    fn from_windows_ui_language(language: u16) -> Self {
+        match language {
+            // 台湾、香港、澳门及繁体中文中性语言标识。
+            0x0404 | 0x0c04 | 0x1404 | 0x7c04 => Self::ZhHant,
+            // LANGID低10位为主语言；其余中文区域使用简体。
+            language if language & 0x03ff == 0x0004 => Self::ZhHans,
+            language if language & 0x03ff == 0x0011 => Self::Ja,
+            language if language & 0x03ff == 0x0012 => Self::Ko,
+            language if language & 0x03ff == 0x000c => Self::Fr,
+            language if language & 0x03ff == 0x0007 => Self::De,
+            _ => Self::En,
+        }
+    }
+}
+
 /// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// 界面语言；缺失时按系统显示语言选择。
+    #[serde(default)]
+    pub language: Language,
     /// 启动时启用未连接设备的映射预览。
     pub debug: bool,
     /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
@@ -37,15 +102,12 @@ pub struct WindowLayout {
 }
 
 impl WindowLayout {
-    pub(crate) const MIN_SIDEBAR_WIDTH: f32 = 280.0;
-    pub(crate) const MIN_MAIN_WIDTH: f32 = 608.0;
-
     pub(crate) fn clamp_widths(&mut self) -> bool {
         let mut changed = false;
         for (width, minimum) in [
-            (&mut self.left_width, Self::MIN_SIDEBAR_WIDTH),
-            (&mut self.main_width, Self::MIN_MAIN_WIDTH),
-            (&mut self.right_width, Self::MIN_SIDEBAR_WIDTH),
+            (&mut self.left_width, MIN_LEFT_WIDTH),
+            (&mut self.main_width, MIN_MAIN_WIDTH),
+            (&mut self.right_width, MIN_RIGHT_WIDTH),
         ] {
             if width.is_finite() && *width < minimum {
                 *width = minimum;
@@ -60,8 +122,8 @@ impl Default for WindowLayout {
     fn default() -> Self {
         Self {
             left_width: 280.0,
-            main_width: 930.0,
-            right_width: 280.0,
+            main_width: MIN_MAIN_WIDTH,
+            right_width: 440.0,
             height: 720.0,
         }
     }
@@ -91,8 +153,20 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
-        create_if_missing(path, include_str!("../config/settings.yaml"))?;
-        let content = fs::read_to_string(path)?;
+        let content = match fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let language =
+                    serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+                let defaults = format!(
+                    "language: {language}\n{}",
+                    include_str!("../config/settings.yaml")
+                );
+                create_if_missing(path, &defaults)?;
+                fs::read_to_string(path)?
+            }
+            Err(error) => return Err(error),
+        };
         let mut settings = Self::parse(&content).map_err(|error| {
             io::Error::new(error.kind(), format!("{}：{error}", path.display()))
         })?;
@@ -127,20 +201,20 @@ impl Settings {
             if !value.is_finite() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("window.{name} 必须是有限数值"),
+                    i18n!(err_settings_finite_width, name = name),
                 ));
             }
         }
         if !settings.window.height.is_finite() || settings.window.height <= 0.0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "window.height 必须是有限的正数",
+                i18n!(err_settings_positive_height),
             ));
         }
         if settings.devices.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "devices 必须至少登记一个设备",
+                i18n!(err_settings_empty_devices),
             ));
         }
         let mut device_names = BTreeSet::new();
@@ -149,34 +223,34 @@ impl Settings {
             if !device_names.insert(device.to_lowercase()) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("设备目录重复：{device}"),
+                    i18n!(err_settings_duplicate_device, device = device),
                 ));
             }
             let mut profile_names = BTreeSet::new();
             for name in &catalog.profiles {
                 validate_component(name).map_err(|error| {
-                    io::Error::new(error.kind(), format!("设备 {device}：{error}"))
+                    io::Error::new(
+                        error.kind(),
+                        i18n!(err_settings_device, device = device, error = error),
+                    )
                 })?;
                 if name.len() <= 5 || !name.to_ascii_lowercase().ends_with(".yaml") {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("设备 {device} 的配置必须是 .yaml 文件：{name}"),
+                        i18n!(err_settings_yaml_profile, device = device, name = name),
                     ));
                 }
                 if !profile_names.insert(name.to_lowercase()) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("设备 {device} 的配置文件重复：{name}"),
+                        i18n!(err_settings_duplicate_profile, device = device, name = name),
                     ));
                 }
             }
             if !catalog.profiles.contains(&catalog.active) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!(
-                        "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表",
-                        catalog.active
-                    ),
+                    i18n!(err_settings_active_profile, catalog.active, device = device),
                 ));
             }
         }
@@ -194,14 +268,16 @@ impl Settings {
         replace_unchanged(path, &content, &updated)
     }
 
-    /// 合并磁盘上的其他设置，仅保存仓库草稿；调用方在后台执行。
-    pub(crate) fn save_repositories_at(
+    /// 合并磁盘上的其他设置，保存设置页的仓库及语言草稿；调用方在后台执行。
+    pub(crate) fn save_preferences_at(
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
+        language: Language,
     ) -> io::Result<()> {
         let content = fs::read_to_string(path)?;
         let mut settings = Self::parse(&content)?;
         settings.repositories = repositories.clone();
+        settings.language = language;
         let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&updated)?;
         replace_unchanged(path, &content, &updated)
@@ -215,7 +291,7 @@ impl Settings {
         let catalog = self.devices.get(device).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("settings.yaml 未登记设备配置：{device}"),
+                i18n!(err_settings_missing_device, device = device),
             )
         })?;
         Ok(config_dir.join(device).join(&catalog.active))
@@ -241,7 +317,7 @@ fn validate_component(name: &str) -> io::Result<()> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("无效的设备目录或配置文件名：{name}"),
+            i18n!(err_settings_invalid_name, name = name),
         ));
     }
     Ok(())
@@ -252,7 +328,7 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let parent = executable
         .parent()
-        .ok_or_else(|| io::Error::other("无法定位 EXE 目录"))?;
+        .ok_or_else(|| io::Error::other(i18n!(err_settings_exe_directory)))?;
     Ok(parent.join("config"))
 }
 
@@ -278,9 +354,12 @@ pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> i
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
-    let filename = path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "配置路径缺少文件名"))?;
+    let filename = path.file_name().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            i18n!(err_settings_missing_filename),
+        )
+    })?;
     let temporary = path.with_file_name(format!(
         ".{}.{}.{}.tmp",
         filename.to_string_lossy(),
@@ -296,7 +375,7 @@ pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> i
         file.sync_all()?;
         drop(file);
         if fs::read_to_string(path)? != expected {
-            return Err(io::Error::other("配置已被外部修改，请重新加载后再保存"));
+            return Err(io::Error::other(i18n!(err_settings_external_change)));
         }
         fs::rename(&temporary, path)
     })();
@@ -321,6 +400,27 @@ mod tests {
         let path = directory.join("settings.yaml");
         let legacy = "debug: false\ndevices:\n  dualsense_5: {}\n";
         assert_eq!(
+            Settings::parse(legacy).unwrap().language,
+            Language::default()
+        );
+        for (locale, language) in [
+            ("en", Language::En),
+            ("ja", Language::Ja),
+            ("ko", Language::Ko),
+            ("fr", Language::Fr),
+            ("de", Language::De),
+        ] {
+            let settings = Settings::parse(&format!("{legacy}language: {locale}\n")).unwrap();
+            assert_eq!(settings.language, language);
+            assert_eq!(
+                Settings::parse(&serde_saphyr::to_string(&settings).unwrap())
+                    .unwrap()
+                    .language,
+                language
+            );
+        }
+        assert!(Settings::parse(&format!("{legacy}language: unknown\n")).is_err());
+        assert_eq!(
             Settings::parse(legacy).unwrap().window,
             WindowLayout::default()
         );
@@ -328,17 +428,32 @@ mod tests {
             "dualsense_5: {}",
             "dualsense_5: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
         );
+        let latest = format!("{latest}language: zh-hant\n");
         create_if_missing(&path, &latest).unwrap();
         let window = WindowLayout {
             left_width: 280.5,
             main_width: 1050.25,
-            right_width: 320.0,
+            right_width: 460.0,
             height: 840.75,
         };
         Settings::save_window_at(&path, window).unwrap();
         let content = fs::read_to_string(&path).unwrap();
         let saved = Settings::parse(&content).unwrap();
         assert_eq!(saved.window, window);
+        assert_eq!(saved.language, Language::ZhHant);
+        assert!(content.contains("language: zh-hant"));
+        Settings::save_preferences_at(&path, &saved.repositories, Language::De).unwrap();
+        assert_eq!(
+            Settings::parse(&fs::read_to_string(&path).unwrap())
+                .unwrap()
+                .language,
+            Language::De
+        );
+        let preferences = Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(preferences.window, saved.window);
+        assert_eq!(preferences.debug, saved.debug);
+        assert_eq!(preferences.devices, saved.devices);
+        assert_eq!(preferences.repositories, saved.repositories);
         assert!(saved.debug);
         assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
         assert_eq!(
@@ -352,9 +467,9 @@ mod tests {
             window
         );
         for (field, minimum) in [
-            ("left_width", WindowLayout::MIN_SIDEBAR_WIDTH),
-            ("main_width", WindowLayout::MIN_MAIN_WIDTH),
-            ("right_width", WindowLayout::MIN_SIDEBAR_WIDTH),
+            ("left_width", MIN_LEFT_WIDTH),
+            ("main_width", MIN_MAIN_WIDTH),
+            ("right_width", MIN_RIGHT_WIDTH),
         ] {
             for too_small in [-1.0, 0.0, minimum - 1.0] {
                 let mut edited = saved.clone();
@@ -437,6 +552,35 @@ mod tests {
 
     #[test]
     fn defaults_are_created_once_and_invalid_user_settings_are_preserved() {
+        #[cfg(windows)]
+        for (language, expected) in [
+            (0x0804, Language::ZhHans),
+            (0x1004, Language::ZhHans),
+            (0x0004, Language::ZhHans),
+            (0x7804, Language::ZhHans),
+            (0x0404, Language::ZhHant),
+            (0x0c04, Language::ZhHant),
+            (0x1404, Language::ZhHant),
+            (0x7c04, Language::ZhHant),
+            (0x0409, Language::En),
+            (0x0809, Language::En),
+            (0x040a, Language::En),
+            (0x040c, Language::Fr),
+            (0x080c, Language::Fr),
+            (0x0c0c, Language::Fr),
+            (0x000c, Language::Fr),
+            (0x0407, Language::De),
+            (0x0807, Language::De),
+            (0x0c07, Language::De),
+            (0x0007, Language::De),
+            (0x0411, Language::Ja),
+            (0x0011, Language::Ja),
+            (0x0412, Language::Ko),
+            (0x0012, Language::Ko),
+            (0, Language::En),
+        ] {
+            assert_eq!(Language::from_windows_ui_language(language), expected);
+        }
         let executable = std::env::current_exe().unwrap();
         assert_eq!(
             directory().unwrap(),
@@ -450,12 +594,26 @@ mod tests {
             std::env::temp_dir().join(format!("padnorm-settings-{}-{unique}", std::process::id()));
         let path = directory.join("config/settings.yaml");
         let defaults = Settings::load_at(&path).unwrap();
+        assert_eq!(defaults.language, Language::default());
         assert!(!defaults.debug);
         assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
         let original = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            original
+                .lines()
+                .filter(|line| line.starts_with("language:"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            Settings::load_at(&path).unwrap().language,
+            defaults.language
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
         fs::write(&path, original.replace("debug: false", "debug: true")).unwrap();
         assert!(Settings::load_at(&path).unwrap().debug);
         let mut older = defaults.clone();
+        older.language = Language::ZhHant;
         older.debug = true;
         older.devices.remove("dualsense_5");
         older
@@ -467,6 +625,7 @@ mod tests {
         older.devices.get_mut("dualsense_edge").unwrap().active = "custom.yaml".into();
         fs::write(&path, serde_saphyr::to_string(&older).unwrap()).unwrap();
         let expanded = Settings::load_at(&path).unwrap();
+        assert_eq!(expanded.language, Language::ZhHant);
         assert!(expanded.debug);
         assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
         assert_eq!(expanded.devices["dualsense_5"].active, "default.yaml");

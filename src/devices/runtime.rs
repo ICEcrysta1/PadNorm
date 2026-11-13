@@ -209,7 +209,7 @@ impl DeviceBackend {
         let library = library.canonicalize().map_err(|error| {
             io::Error::new(
                 error.kind(),
-                format!("无法读取虚拟手柄运行库 {}：{error}", library.display()),
+                i18n!(err_device_library, library.display(), error = error),
             )
         })?;
         match &model.backend {
@@ -237,7 +237,7 @@ impl DeviceBackend {
             (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "输出报告与手柄协议不匹配",
+                i18n!(err_device_output_protocol),
             )),
         }
     }
@@ -331,15 +331,18 @@ impl Active {
         }
         let mut failure = None;
         for (context, result) in [
-            ("释放映射键盘", keyboard_result),
-            ("释放映射鼠标", mouse_result),
-            ("恢复实体手柄", device_result),
+            (i18n!(err_device_release_keyboard), keyboard_result),
+            (i18n!(err_device_release_mouse), mouse_result),
+            (i18n!(err_device_restore), device_result),
         ] {
             if let Err(error) = result {
                 failure = Some(match failure {
-                    Some(previous) => {
-                        io::Error::other(format!("{previous}；{context}失败：{error}"))
-                    }
+                    Some(previous) => io::Error::other(i18n!(
+                        err_device_cleanup,
+                        previous = previous,
+                        context = context,
+                        error = error
+                    )),
                     None => error,
                 });
             }
@@ -502,7 +505,9 @@ fn run_input(
                 // 等待和文件删除留在后台，设备线程先撤销贡献并继续处理报告。
                 std::thread::spawn(move || {
                     let result = workers.into_iter().try_for_each(|worker| {
-                        worker.join().map_err(|_| "插件回收线程异常退出".to_owned())
+                        worker
+                            .join()
+                            .map_err(|_| i18n!(err_plugin_reaper_panicked).to_owned())
                     });
                     let _ = complete.send(result);
                 });
@@ -521,11 +526,11 @@ fn run_input(
                     continue;
                 };
                 let error = if !model.passthrough_supported {
-                    Some("当前型号尚未实现实体接管".to_owned())
+                    Some(i18n!(err_device_takeover_unsupported).to_owned())
                 } else if active.is_some() {
-                    Some("请先释放正在映射的手柄，再接管此设备".to_owned())
+                    Some(i18n!(err_device_release_first).to_owned())
                 } else if !profiles.contains_key(model.id) {
-                    Some("当前型号尚无有效映射配置".to_owned())
+                    Some(i18n!(err_device_no_profile).to_owned())
                 } else {
                     None
                 };
@@ -620,9 +625,11 @@ fn run_input(
                     status.set(&updates, &id, Phase::Stopping, None);
                     let error = match current.close() {
                         Ok(()) => error,
-                        Err(release_error) => {
-                            io::Error::other(format!("{error}；恢复实体手柄失败：{release_error}"))
-                        }
+                        Err(release_error) => io::Error::other(i18n!(
+                            err_device_restore_after_error,
+                            error = error,
+                            release_error = release_error
+                        )),
                     };
                     status.set(&updates, &id, Phase::Failed(error.to_string()), None);
                 }

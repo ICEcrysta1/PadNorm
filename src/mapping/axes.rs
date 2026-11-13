@@ -60,7 +60,7 @@ impl Default for StickConfig {
 impl StickConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: "内死区",
+            label: || i18n!(inner_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -70,7 +70,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: "外死区",
+            label: || i18n!(outer_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -80,7 +80,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: "灵敏度",
+            label: || i18n!(sensitivity),
             step: 0.01,
             display: |value| format!("{value:.2}×"),
             value: |config| Some(config.sensitivity),
@@ -224,7 +224,7 @@ impl Processor for BuiltinStick {
     fn validate_config(config: &StickConfig) -> io::Result<()> {
         validate_deadzones(config.inner_deadzone, config.outer_deadzone)?;
         if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
-            return Err(invalid("sensitivity 必须为有限的正数"));
+            return Err(invalid(i18n!(err_mapping_sensitivity)));
         }
         Ok(())
     }
@@ -322,7 +322,7 @@ impl Default for TriggerConfig {
 impl TriggerConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: "起始死区",
+            label: || i18n!(start_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -332,7 +332,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: "结束范围",
+            label: || i18n!(end_range),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -342,7 +342,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: "触发行程",
+            label: || i18n!(actuation),
             step: 1.0,
             display: percent,
             value: |config| config.actuation,
@@ -356,7 +356,7 @@ impl TriggerConfig {
         if let Some(actuation) = self.actuation
             && (!actuation.is_finite() || !(0.0..=100.0).contains(&actuation))
         {
-            return Err(invalid("actuation 必须是 0..=100 的有限百分比或 null"));
+            return Err(invalid(i18n!(err_mapping_actuation)));
         }
         Ok(())
     }
@@ -486,9 +486,7 @@ fn edit_deadzone(value: f64, boundary: f64, inner: bool) -> f64 {
 
 fn validate_deadzones(inner: f64, outer: f64) -> io::Result<()> {
     if !inner.is_finite() || !outer.is_finite() || inner < 0.0 || inner >= outer || outer > 100.0 {
-        return Err(invalid(
-            "死区必须是有限百分比，并满足 0 <= inner_deadzone < outer_deadzone <= 100",
-        ));
+        return Err(invalid(i18n!(err_mapping_deadzone)));
     }
     Ok(())
 }

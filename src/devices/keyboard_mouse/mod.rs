@@ -2,7 +2,7 @@
 
 #![cfg(windows)]
 
-use std::{fmt, io, mem::size_of};
+use std::{io, mem::size_of};
 
 use windows_sys::Win32::{
     Foundation::SetLastError,
@@ -24,7 +24,7 @@ use crate::mapping::{
 /// 便于诊断进程仅识别 PadNorm 注入的键鼠事件。
 pub(crate) const INPUT_TAG: usize = 0x504e_4b42;
 
-fn send_input(input: &INPUT, context: fmt::Arguments<'_>) -> io::Result<()> {
+fn send_input(input: &INPUT, context: impl FnOnce() -> String) -> io::Result<()> {
     let sent = unsafe {
         SetLastError(0);
         SendInput(1, input, size_of::<INPUT>() as i32)
@@ -33,12 +33,14 @@ fn send_input(input: &INPUT, context: fmt::Arguments<'_>) -> io::Result<()> {
         return Ok(());
     }
     let error = io::Error::last_os_error();
+    let context = context();
     Err(if error.raw_os_error().is_some_and(|code| code != 0) {
-        io::Error::new(error.kind(), format!("{context}失败：{error}"))
+        io::Error::new(
+            error.kind(),
+            i18n!(err_input_send_failed, context = context, error = error),
+        )
     } else {
-        io::Error::other(format!(
-            "Windows 未接受{context}事件（SendInput：{sent}/1）"
-        ))
+        io::Error::other(i18n!(err_input_rejected, context = context, sent = sent))
     })
 }
 
@@ -65,8 +67,14 @@ impl KeyboardOutput {
                     continue;
                 }
                 let input = keyboard_input(key, pressed);
-                let action = if pressed { "按下" } else { "释放" };
-                if let Err(error) = send_input(&input, format_args!("键盘 {key} 键{action}")) {
+                if let Err(error) = send_input(&input, || {
+                    let action = if pressed {
+                        i18n!(err_input_press)
+                    } else {
+                        i18n!(err_input_release)
+                    };
+                    i18n!(err_input_keyboard, key = key, action = action)
+                }) {
                     // 按下失败后立即停止，避免修饰键失败却继续输出普通键。
                     if pressed {
                         return Err(error);
@@ -105,15 +113,21 @@ impl MouseOutput {
                 if desired.pressed(action) != pressed || self.held.pressed(action) == pressed {
                     continue;
                 }
-                if let Some(input) = mouse_input(action, pressed) {
-                    let verb = if pressed { "输出" } else { "释放" };
-                    if let Err(error) = send_input(&input, format_args!("鼠标 {action} {verb}")) {
-                        if pressed {
-                            return Err(error);
-                        }
-                        failure.get_or_insert(error);
-                        continue;
+                if let Some(input) = mouse_input(action, pressed)
+                    && let Err(error) = send_input(&input, || {
+                        let verb = if pressed {
+                            i18n!(err_input_output)
+                        } else {
+                            i18n!(err_input_release)
+                        };
+                        i18n!(err_input_mouse, action = action, verb = verb)
+                    })
+                {
+                    if pressed {
+                        return Err(error);
                     }
+                    failure.get_or_insert(error);
+                    continue;
                 }
                 // 滚轮松开只重置上升沿；按钮仅记录成功事件，释放失败由关闭路径重试。
                 self.held.set(action, pressed);
@@ -329,7 +343,7 @@ fn keyboard_input(key: KeyboardKey, pressed: bool) -> INPUT {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("释放本次映射持有的键盘按键失败：{error}");
+            eprintln!("{}", i18n!(err_input_keyboard_release, error = error));
         }
     }
 }
@@ -337,7 +351,7 @@ impl Drop for KeyboardOutput {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("释放本次映射持有的鼠标按键失败：{error}");
+            eprintln!("{}", i18n!(err_input_mouse_release, error = error));
         }
     }
 }

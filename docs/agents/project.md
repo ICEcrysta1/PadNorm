@@ -11,27 +11,36 @@ Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
-├── Cargo.toml                          主程序与接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
+├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── build.rs                            raw后端和MSVC运行库、LuaJIT统一CRT与Windows UTF-8进程清单；不读取插件文件
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、声明式配置控件与路径、展示元信息及相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
+│       └── src/lib.rs                  抽象控件、固定GUID、声明式配置控件与路径、统一语言映射的展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
 ├── config/
-│   ├── app.yaml                        编译时嵌入的应用显示版本，修改后重新编译生效
-│   └── settings.yaml                   编译时嵌入的调试预览、在线仓库、窗口布局与设备目录模板，运行配置位于EXE同级config/
+│   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
-│   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明Windows ui
-│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、可发布注册快照及声明式配置校验、PNG与控件引用、输入适配及管道消息
+│   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明i18n与Windows ui
+│   ├── i18n/
+│   │   ├── i18n.rs                     编译期文案引用与格式化，原子读取统一配置路径应用的语言并通知插件，不读写配置
+│   │   └── locales/
+│   │       ├── zh-hans.rs              简体中文界面及宿主诊断，按模块分组并保留依赖错误原文
+│   │       ├── zh-hant.rs              繁体中文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   │       ├── en.rs                   英文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   │       ├── ja.rs                   日文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   │       ├── ko.rs                   韩文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   │       ├── fr.rs                   法文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   │       └── de.rs                   德文界面及宿主诊断，与其他语言使用相同分组与格式参数
+│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、PNG与控件引用、输入适配及管道消息
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
-│   │   ├── repository.rs               固定官方源与第三方源配置、YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、分级诊断、有界通信及Job回收
-│   │   └── worker.rs                   隐藏工作进程、LocalSet会话与异步重算
-│   ├── app.rs                          内嵌显示版本、隐藏任务分派、声明校验、配置、窗口及设备线程、退出唤醒与回收
+│   │   ├── repository.rs               固定官方源与第三方源配置、多语言YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、host.language与可选language_changed回调、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、宿主显示语言订阅与推送、分级诊断、有界通信及Job回收
+│   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示及诊断语言更新与回调分派、异步重算
+│   ├── app.rs                          系统语言错误回退、隐藏任务分派、配置语言应用后校验插件声明、窗口及设备线程、退出唤醒与回收
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      Iced三栏布局与设置页合并主区、保留侧栏宽度、关闭保存、设备唤醒及插件运行状态传递
 │   │   ├── left_sidebar.rs             实例选择、接管命令及唤醒、状态订阅及汇总目录声明与会话运行诊断、映射和插件导航及底部固定设置入口
@@ -40,10 +49,10 @@ Vision_output/
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面入口
 │   │   │   ├── plugin/
-│   │   │   │   ├── mod.rs              仅offline插件分组及最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、按声明生成配置控件与保存草稿和当前连接型号按钮选择
+│   │   │   │   ├── mod.rs              仅offline插件分组及最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、按声明生成多语言配置控件与保存草稿和当前连接型号按钮选择
 │   │   │   │   └── online.rs           在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
 │   │   │   ├── setting/
-│   │   │   │   └── mod.rs              在线仓库列表与草稿增删启停、保存应用和撤销重载及恢复默认、后台清单刷新和旧结果归属
+│   │   │   │   └── mod.rs              在线仓库列表与草稿增删启停、其他分组的界面语言选择、统一保存应用和撤销重载及恢复默认、保存后即时语言切换、后台清单刷新和旧结果归属
 │   │   │   └── button_mapping/
 │   │   │       ├── mod.rs              从快照初始化映射草稿、左侧配置列表与新建切换删除、当前配置只读展示、保存与外部修改提示
 │   │   │       ├── workspace.rs        按型号异步首载与重试、保留各型号草稿及任务结果归属、分发当前型号配置导航
@@ -67,7 +76,7 @@ Vision_output/
 │   │   │   └── plugin.svg              插件映射目标图标，使用抗锯齿矢量轮廓
 │   │   ├── controls/                   按交互模式复用的公共控件模板，不持有业务状态
 │   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
-│   │   │   ├── button.rs               色调按钮、等比SVG/PNG及可着色操作图标、带选中和待应用及禁用状态的映射按钮
+│   │   │   ├── button.rs               原生色调按钮（默认按内容取宽）、等比SVG/PNG及可着色操作图标、带选中和待应用及禁用状态的映射按钮
 │   │   │   ├── segmented.rs            任意数量选项、黑底紧凑筛选页签，单选或多选由调用方决定
 │   │   │   ├── select.rs               可编辑及只读文本下拉、带SVG/PNG图标的映射目标菜单及父滚动隔离
 │   │   │   ├── slider.rs               可编辑及只读数值滑块，范围与步长由调用方设置
@@ -87,7 +96,7 @@ Vision_output/
 │   │   ├── assets/                     按设备系列分类的界面图标，详见devices.md
 │   │   ├── gamepad/
 │   │   │   ├── mod.rs                  型号注册表、协议后端参数与报告枚举、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
-│   │   │   ├── hiding.rs               DS与Xbox共用实例组HidHide租约、重枚举后子设备刷新、USB端口重连或实体短暂暂停及恢复监护
+│   │   │   ├── hiding.rs               DS与Xbox共用实例组HidHide租约、重枚举后子设备刷新、USB端口重连或实体短暂暂停、携带宿主语言的恢复监护与设备任务
 │   │   │   ├── sony/
 │   │   │   │   ├── dualsense/          共用USB报告、标准19键、轴与触摸、实体接管及raw转发
 │   │   │   │   ├── dualsense_5/        标准DualSense的型号身份、能力、布局及共用字段导出
@@ -123,7 +132,7 @@ Vision_output/
 │   │   │   └── mod.rs                  完整键盘目标集合、显示名称与多源合并后的期望位集
 │   │   └── mouse/
 │   │       └── mod.rs                  五个鼠标按钮与四向滚轮目标、显示名称及多源OR合并后的期望状态
-│   └── settings.rs                     EXE同级config定位、型号索引补齐与分区最小宽度修正、布局及第三方仓库合并保存和原子替换
+│   └── settings.rs                     EXE同级config定位、首次按系统显示语言生成设置及缺失语言时自动选择并保留已有选择、左280及中680和右400的独立最小宽度统一定义、型号索引补齐与分区宽度修正、布局及第三方仓库合并保存和原子替换
 ├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
 │   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
 │   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
