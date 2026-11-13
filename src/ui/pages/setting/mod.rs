@@ -126,9 +126,7 @@ impl Page {
                 self.work = None;
                 match result {
                     Ok((sources, language)) => {
-                        self.catalog.indexes.retain(|index| {
-                            sources.list().contains(&index.source) && index.source.enabled
-                        });
+                        let sources_changed = sources != self.saved;
                         self.saved = sources.clone();
                         self.draft = sources;
                         self.saved_language = language;
@@ -136,7 +134,12 @@ impl Page {
                         crate::i18n::set_language(language);
                         self.address.clear();
                         self.error = None;
-                        return self.refresh();
+                        if sources_changed {
+                            self.catalog.indexes.retain(|index| {
+                                self.saved.list().contains(&index.source) && index.source.enabled
+                            });
+                            return self.refresh();
+                        }
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -641,5 +644,22 @@ mod tests {
         assert_eq!(page.saved_language, saved_language);
         assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
+        for message in [
+            Message::Saved(Ok((page.saved.clone(), saved_language))),
+            Message::Reloaded(Ok((page.saved.clone(), saved_language))),
+        ] {
+            assert_eq!(page.update(message).units(), 0);
+            assert!(!page.refreshing);
+            assert_eq!(page.catalog.indexes.len(), 1);
+            assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
+        }
+        let mut sources = page.saved.clone();
+        sources.add("https://new.example/online_repo.yaml").unwrap();
+        assert!(
+            page.update(Message::Saved(Ok((sources, saved_language))))
+                .units()
+                > 0
+        );
+        assert!(page.refreshing);
     }
 }
