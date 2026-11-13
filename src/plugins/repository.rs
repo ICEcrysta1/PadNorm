@@ -189,7 +189,13 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
         super::validate_guid(&plugin.guid)?;
         let default_language = plugin.default_language.as_deref().unwrap_or("en");
         super::validate_id(default_language)?;
-        super::validate_name(plugin.name.get("en", default_language))?;
+        super::validate_name(
+            plugin
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
             return Err(super::invalid(i18n!(
@@ -502,6 +508,7 @@ mod tests {
                     "  description: {fr: Description par défaut}",
                 ),
             ),
+            (200, format!("{yaml}  default_language: fr\n")),
             (200, format!("{yaml}{yaml}")),
             (
                 200,
@@ -532,11 +539,12 @@ mod tests {
         assert_eq!(plugins[0].description.get("en", "en"), "简介");
         let localized = fetch(&agent, &url).unwrap();
         assert_eq!(localized[0].default_language.as_deref(), Some("fr"));
-        assert_eq!(localized[0].name.get("de", "fr"), "Example");
+        assert_eq!(localized[0].name.get("de", "fr"), "Exemple");
         assert_eq!(
             localized[0].description.get("de", "fr"),
             "Description par défaut"
         );
+        assert!(fetch(&agent, &url).is_err());
         assert!(
             fetch(&agent, &url)
                 .unwrap_err()

@@ -434,7 +434,13 @@ impl Registry {
         manifest.guid.make_ascii_lowercase();
         let default_language = manifest.default_language.as_deref().unwrap_or("en");
         validate_id(default_language)?;
-        validate_name(manifest.name.get("en", default_language))?;
+        validate_name(
+            manifest
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         if let Some(path) = &manifest.config {
             configuration_path(Path::new("."), path)?;
         }
@@ -462,7 +468,7 @@ impl Registry {
             .chain(&manifest.triggers)
         {
             validate_id(&item.id)?;
-            validate_name(item.name.get("en", default_language))?;
+            validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
             if !ids.insert(&item.id) {
                 return Err(invalid(i18n!(
                     err_plugin_duplicate_control,
@@ -667,7 +673,13 @@ fn validate_configuration(
     let mut ids = BTreeSet::new();
     for field in &configuration.fields {
         validate_id(&field.id)?;
-        validate_name(field.name.get("en", default_language))?;
+        validate_name(
+            field
+                .name
+                .0
+                .get(default_language)
+                .map_or("", String::as_str),
+        )?;
         if !ids.insert(&field.id) {
             return Err(invalid(i18n!(err_plugin_duplicate_field, field.id)));
         }
@@ -746,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn localized_declarations_accept_any_order_and_fall_back_to_english_then_default() {
+    fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
         for legacy in ["旧格式名称", "[{en: Old name}]"] {
             assert!(serde_saphyr::from_str::<padnorm_plugin_api::LocalizedText>(legacy).is_err());
         }
@@ -758,7 +770,7 @@ default_language: fr
 name: {zh-hans: 中文名称, en: English name, fr: Nom par défaut, de: ' '}
 description: {zh-hans: 中文简介, fr: Description par défaut}
 buttons: [{id: action, name: {fr: Bouton, en: Button, zh-hans: 按钮}}]
-sticks: [{id: stick, name: {en: 单语言摇杆}}]
+sticks: [{id: stick, name: {fr: Stick monolingue}}]
 triggers: [{id: trigger, name: {fr: Gâchette}}]
 "#;
         let manifest: Manifest = serde_saphyr::from_str(yaml).unwrap();
@@ -769,14 +781,15 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         .unwrap();
         assert_eq!(manifest, reordered);
         assert_eq!(manifest.name.get("zh-hans", "fr"), "中文名称");
-        assert_eq!(manifest.name.get("ko", "fr"), "English name");
-        assert_eq!(manifest.name.get("de", "fr"), "English name");
+        assert_eq!(manifest.name.get("en", "fr"), "English name");
+        assert_eq!(manifest.name.get("ko", "fr"), "Nom par défaut");
+        assert_eq!(manifest.name.get("de", "fr"), "Nom par défaut");
         assert_eq!(
             manifest.description.get("ko", "fr"),
             "Description par défaut"
         );
-        assert_eq!(manifest.buttons[0].name.get("de", "fr"), "Button");
-        assert_eq!(manifest.sticks[0].name.get("en", "fr"), "单语言摇杆");
+        assert_eq!(manifest.buttons[0].name.get("de", "fr"), "Bouton");
+        assert_eq!(manifest.sticks[0].name.get("en", "fr"), "Stick monolingue");
         assert_eq!(manifest.triggers[0].name.get("en", "fr"), "Gâchette");
         let wire = serde_json::to_string(&manifest).unwrap();
         assert_eq!(serde_json::from_str::<Manifest>(&wire).unwrap(), manifest);
@@ -788,7 +801,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         assert!(validate_configuration(&configuration, "en").is_err());
         let field = &configuration.fields[0];
         assert_eq!(field.name.get("zh-hans", "fr"), "启用");
-        assert_eq!(field.name.get("de", "fr"), "Enable");
+        assert_eq!(field.name.get("de", "fr"), "Activer");
         assert_eq!(field.description.get("de", "fr"), "Description");
         let wire = serde_json::to_string(&configuration).unwrap();
         assert_eq!(
@@ -796,6 +809,15 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
             configuration
         );
         let mut registry = Registry::default();
+        let mut missing_default = manifest.clone();
+        missing_default.name.0.remove("fr");
+        assert!(registry.register(missing_default).is_err());
+        let mut missing_default = manifest.clone();
+        missing_default.buttons[0].name.0.remove("fr");
+        assert!(registry.register(missing_default).is_err());
+        let mut missing_default = configuration;
+        missing_default.fields[0].name.0.remove("fr");
+        assert!(validate_configuration(&missing_default, "fr").is_err());
         registry.register(manifest).unwrap();
         assert_eq!(registry.button_targets()[0].key(&registry).id, "action");
         assert_eq!(registry.sticks()[0].key(&registry).id, "stick");

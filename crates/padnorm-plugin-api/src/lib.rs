@@ -94,9 +94,9 @@ pub enum Control {
 pub struct LocalizedText(pub std::collections::BTreeMap<String, String>);
 
 impl LocalizedText {
-    /// 缺失或空白的译文依次回退到英语、插件默认语言。
+    /// 当前语言的译文缺失或空白时，直接回退到插件默认语言。
     pub fn get(&self, language: &str, default_language: &str) -> &str {
-        [language, "en", default_language]
+        [language, default_language]
             .into_iter()
             .filter_map(|language| self.0.get(language))
             .find(|text| !text.trim().is_empty())

@@ -448,7 +448,7 @@ mod tests {
                 .to_owned();
             let source = root.join("source");
             fs::create_dir(&source).unwrap();
-            fs::write(source.join("manifest.yaml"), "id: local\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 本地插件}\nbuttons: [{id: action, name: {en: 动作}}]\nlogo: absent.png\n").unwrap();
+            fs::write(source.join("manifest.yaml"), "id: local\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 本地插件, fr: Plugin local}\nbuttons: [{id: action, name: {en: 动作, fr: Action}}]\nlogo: absent.png\n").unwrap();
             let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
             fs::write(
                 source.join("manifest.yaml"),

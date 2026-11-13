@@ -737,6 +737,10 @@ mod tests {
         registry.manifests[0].default_language = Some("zh-hans".into());
         registry.manifests[0].buttons[0].name =
             serde_saphyr::from_str("{zh-hans: 默认按钮, fr: Bouton français}").unwrap();
+        registry.manifests[0].sticks[0]
+            .name
+            .0
+            .insert("zh-hans".into(), "默认摇杆".into());
         let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
         wait(&mut runtime, |runtime| {
             runtime
@@ -764,18 +768,18 @@ mod tests {
             runtime
                 .diagnostics
                 .iter()
-                .any(|item| item.message == "English name：changed:de")
+                .any(|item| item.message == "默认名称：changed:de")
         );
         assert_eq!(
             super::super::localized_text(&registry.manifests[0].name, Some("zh-hans")),
-            "English name"
+            "默认名称"
         );
         crate::i18n::set_language(crate::settings::Language::Ko);
         wait(&mut runtime, |runtime| {
             runtime
                 .diagnostics
                 .iter()
-                .any(|item| item.message == "English name：changed:ko")
+                .any(|item| item.message == "默认名称：changed:ko")
         });
         assert_eq!(
             super::super::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
