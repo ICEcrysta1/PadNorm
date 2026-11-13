@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "外部リポジトリ" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "コントローラーのマッピング状態を記憶" };
+    (restore_mapping_hint) => { "前回マッピングを有効にした実機を非表示に保ち、起動時や再接続時に自動再開します。手動でオフにすると自動再開を解除します。" };
     (settings_other) => { "その他" };
     (interface_language) => { "表示言語" };
     (interface_language_hint) => { "画面とメッセージに使用する言語" };

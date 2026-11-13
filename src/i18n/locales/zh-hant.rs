@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "第三方儲存庫" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "記住控制器映射狀態" };
+    (restore_mapping_hint) => { "持續隱藏上次開啟映射的實體；啟動或重新連線後自動映射。手動關閉映射可取消此裝置的自動恢復。" };
     (settings_other) => { "其他" };
     (interface_language) => { "介面語言" };
     (interface_language_hint) => { "應用程式介面與提示文字的語言" };

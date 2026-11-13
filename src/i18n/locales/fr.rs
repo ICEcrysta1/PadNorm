@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "Dépôt tiers" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "Mémoriser l’état du mappage" };
+    (restore_mapping_hint) => { "Garder les manettes mappées masquées et reprendre au démarrage ou à la reconnexion. Désactiver manuellement le mappage annule la reprise pour cette manette." };
     (settings_other) => { "Autres" };
     (interface_language) => { "Langue de l'interface" };
     (interface_language_hint) => { "Langue de l'interface et des messages" };

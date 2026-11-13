@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "Third-party Repository" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "Remember controller mapping state" };
+    (restore_mapping_hint) => { "Keep previously mapped controllers hidden and resume mapping on startup or reconnection. Turn mapping off manually to cancel automatic recovery for that device." };
     (settings_other) => { "Other" };
     (interface_language) => { "Interface language" };
     (interface_language_hint) => { "Language used for the interface and messages" };

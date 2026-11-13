@@ -10,6 +10,22 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+/// 设备上次启用的映射和本程序拥有的隐藏条目；不接管其他工具的配置。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ControllerState {
+    pub mapped: BTreeMap<String, Vec<String>>,
+    pub hidden: Vec<String>,
+    pub applications: Vec<String>,
+    pub activated: bool,
+}
+
 // 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
 pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
 pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
@@ -76,6 +92,11 @@ impl Language {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// 保留已开启映射设备的隐藏状态，并在启动及重连时恢复映射。
+    #[serde(default = "enabled_by_default")]
+    pub(crate) restore_mapping: bool,
+    #[serde(default)]
+    pub(crate) controller_state: ControllerState,
     /// 界面语言；缺失时按系统显示语言选择。
     #[serde(default)]
     pub language: Language,
@@ -259,6 +280,9 @@ impl Settings {
 
     /// 合并最新设置后仅保存窗口布局，外部编辑冲突时保留磁盘版本。
     pub(crate) fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
         let content = fs::read_to_string(path)?;
         let mut settings = Self::parse(&content)?;
         settings.window = window;
@@ -273,11 +297,29 @@ impl Settings {
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
+        restore_mapping: bool,
     ) -> io::Result<()> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
         let content = fs::read_to_string(path)?;
         let mut settings = Self::parse(&content)?;
         settings.repositories = repositories.clone();
         settings.language = language;
+        settings.restore_mapping = restore_mapping;
+        let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+        Self::parse(&updated)?;
+        replace_unchanged(path, &content, &updated)
+    }
+
+    /// 合并最新界面设置，原子保存设备状态；与设置页及退出布局保存串行。
+    pub(crate) fn save_controller_state_at(path: &Path, state: &ControllerState) -> io::Result<()> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let content = fs::read_to_string(path)?;
+        let mut settings = Self::parse(&content)?;
+        settings.controller_state = state.clone();
         let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&updated)?;
         replace_unchanged(path, &content, &updated)
@@ -390,6 +432,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn remembered_mapping_survives_preferences_and_window_saves() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-controller-state-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        let settings = Settings::load_at(&path).unwrap();
+        assert!(settings.restore_mapping);
+        let state = ControllerState {
+            mapped: BTreeMap::from([(
+                "controller-path".into(),
+                vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            )]),
+            hidden: vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            applications: vec!["application-path".into()],
+            activated: true,
+        };
+        Settings::save_controller_state_at(&path, &state).unwrap();
+        Settings::save_preferences_at(&path, &settings.repositories, Language::En, false).unwrap();
+        Settings::save_window_at(&path, settings.window).unwrap();
+        let saved = Settings::load_at(&path).unwrap();
+        assert!(!saved.restore_mapping);
+        assert_eq!(saved.controller_state, state);
+        assert_eq!(saved.language, Language::En);
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn window_layout_defaults_merge_latest_settings_and_preserve_invalid_files() {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -442,7 +517,13 @@ mod tests {
         assert_eq!(saved.window, window);
         assert_eq!(saved.language, Language::ZhHant);
         assert!(content.contains("language: zh-hant"));
-        Settings::save_preferences_at(&path, &saved.repositories, Language::De).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &saved.repositories,
+            Language::De,
+            saved.restore_mapping,
+        )
+        .unwrap();
         assert_eq!(
             Settings::parse(&fs::read_to_string(&path).unwrap())
                 .unwrap()

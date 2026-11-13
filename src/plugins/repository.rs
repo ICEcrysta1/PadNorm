@@ -459,7 +459,13 @@ mod tests {
             .unwrap();
         settings.debug = true;
         std::fs::write(&path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
-        crate::settings::Settings::save_preferences_at(&path, &sources, settings.language).unwrap();
+        crate::settings::Settings::save_preferences_at(
+            &path,
+            &sources,
+            settings.language,
+            settings.restore_mapping,
+        )
+        .unwrap();
         let saved = crate::settings::Settings::load_at(&path).unwrap();
         assert!(saved.debug);
         assert_eq!(saved.devices, settings.devices);
@@ -482,8 +488,13 @@ mod tests {
         assert_eq!(sources.list().len(), 2);
         std::fs::write(&path, "debug: [").unwrap();
         assert!(
-            crate::settings::Settings::save_preferences_at(&path, &sources, settings.language)
-                .is_err()
+            crate::settings::Settings::save_preferences_at(
+                &path,
+                &sources,
+                settings.language,
+                settings.restore_mapping
+            )
+            .is_err()
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "debug: [");
         std::fs::remove_dir_all(root).unwrap();

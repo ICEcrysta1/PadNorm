@@ -26,6 +26,8 @@ pub(in crate::ui) struct Page {
     draft: Sources,
     saved_language: Language,
     draft_language: Language,
+    saved_restore_mapping: bool,
+    draft_restore_mapping: bool,
     address: String,
     catalog: Catalog,
     work: Option<Work>,
@@ -40,11 +42,12 @@ pub(in crate::ui) enum Message {
     Remove(String),
     Toggle(String, bool),
     Language(Language),
+    RestoreMapping(bool),
     Save,
     Reload,
     Defaults,
-    Saved(Result<(Sources, Language), String>),
-    Reloaded(Result<(Sources, Language), String>),
+    Saved(Result<(Sources, Language, bool), String>),
+    Reloaded(Result<(Sources, Language, bool), String>),
     Refreshed(Sources, Result<Catalog, String>),
     Tick,
 }
@@ -58,13 +61,15 @@ impl Page {
         self.refreshing
     }
 
-    pub(in crate::ui) fn new(path: PathBuf, sources: Sources) -> Self {
+    pub(in crate::ui) fn new(path: PathBuf, sources: Sources, restore_mapping: bool) -> Self {
         Self {
             path,
             saved: sources.clone(),
             draft: sources,
             saved_language: crate::i18n::language(),
             draft_language: crate::i18n::language(),
+            saved_restore_mapping: restore_mapping,
+            draft_restore_mapping: restore_mapping,
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
@@ -125,12 +130,14 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
                 match result {
-                    Ok((sources, language)) => {
+                    Ok((sources, language, restore_mapping)) => {
                         let sources_changed = sources != self.saved;
                         self.saved = sources.clone();
                         self.draft = sources;
                         self.saved_language = language;
                         self.draft_language = language;
+                        self.saved_restore_mapping = restore_mapping;
+                        self.draft_restore_mapping = restore_mapping;
                         crate::i18n::set_language(language);
                         self.address.clear();
                         self.error = None;
@@ -170,11 +177,16 @@ impl Page {
             Message::Defaults => {
                 self.draft = Sources::default();
                 self.draft_language = Language::default();
+                self.draft_restore_mapping = true;
                 self.address.clear();
                 self.error = None;
             }
             Message::Language(language) => {
                 self.draft_language = language;
+                self.error = None;
+            }
+            Message::RestoreMapping(enabled) => {
+                self.draft_restore_mapping = enabled;
                 self.error = None;
             }
             Message::Save => {
@@ -183,12 +195,18 @@ impl Page {
                 let path = self.path.clone();
                 let sources = self.draft.clone();
                 let language = self.draft_language;
+                let restore_mapping = self.draft_restore_mapping;
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            Settings::save_preferences_at(&path, &sources, language)
-                                .map(|()| (sources, language))
-                                .map_err(|error| error.to_string())
+                            Settings::save_preferences_at(
+                                &path,
+                                &sources,
+                                language,
+                                restore_mapping,
+                            )
+                            .map(|()| (sources, language, restore_mapping))
+                            .map_err(|error| error.to_string())
                         })
                         .await
                         .map_err(|error| error.to_string())?
@@ -205,7 +223,13 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             std::fs::read_to_string(path)
                                 .and_then(|content| Settings::parse(&content))
-                                .map(|settings| (settings.repositories, settings.language))
+                                .map(|settings| {
+                                    (
+                                        settings.repositories,
+                                        settings.language,
+                                        settings.restore_mapping,
+                                    )
+                                })
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -267,7 +291,10 @@ impl Page {
         let (status, color) = match self.work {
             Some(Work::Save) => (i18n!(status_saving), theme::WARNING),
             Some(Work::Reload) => (i18n!(status_reloading), theme::WARNING),
-            None if self.draft != self.saved || self.draft_language != self.saved_language => {
+            None if self.draft != self.saved
+                || self.draft_language != self.saved_language
+                || self.draft_restore_mapping != self.saved_restore_mapping =>
+            {
                 (i18n!(status_dirty), theme::WARNING)
             }
             None if self.error.is_some() => (i18n!(status_failed), theme::DANGER),
@@ -400,6 +427,24 @@ impl Page {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
+            container(
+                row![
+                    column![
+                        controls::label(i18n!(restore_mapping)).line_height(Pixels(19.0)),
+                        controls::caption(i18n!(restore_mapping_hint)).line_height(Pixels(16.0)),
+                    ]
+                    .spacing(3)
+                    .width(Fill),
+                    controls::toggle(
+                        self.draft_restore_mapping,
+                        editable.then_some(Message::RestoreMapping(!self.draft_restore_mapping))
+                    ),
+                ]
+                .spacing(12)
+                .align_y(iced::Center),
+            )
+            .padding(12),
+            controls::divider(),
             container(
                 row![
                     column![
@@ -575,11 +620,12 @@ mod tests {
     fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         let mut old = Sources::default();
         old.add("https://removed.example/online_repo.yaml").unwrap();
-        let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone());
+        let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone(), true);
         drop(page.enter());
         drop(page.update(Message::Saved(Ok((
             Sources::default(),
             page.saved_language,
+            true,
         )))));
         drop(page.update(Message::Address(
             "https://draft.example/online_repo.yaml".into(),
@@ -645,8 +691,8 @@ mod tests {
         assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
         for message in [
-            Message::Saved(Ok((page.saved.clone(), saved_language))),
-            Message::Reloaded(Ok((page.saved.clone(), saved_language))),
+            Message::Saved(Ok((page.saved.clone(), saved_language, true))),
+            Message::Reloaded(Ok((page.saved.clone(), saved_language, true))),
         ] {
             assert_eq!(page.update(message).units(), 0);
             assert!(!page.refreshing);
@@ -656,7 +702,7 @@ mod tests {
         let mut sources = page.saved.clone();
         sources.add("https://new.example/online_repo.yaml").unwrap();
         assert!(
-            page.update(Message::Saved(Ok((sources, saved_language))))
+            page.update(Message::Saved(Ok((sources, saved_language, true))))
                 .units()
                 > 0
         );

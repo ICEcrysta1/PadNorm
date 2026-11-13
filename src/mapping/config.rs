@@ -202,6 +202,7 @@ pub(crate) struct DeviceProfile {
 /// 配置更新与错误恢复共用同一条通道，错误不会替换正在使用的有效配置。
 #[derive(Clone, Debug)]
 pub(crate) enum Update {
+    Persistence,
     Profile(Box<DeviceProfile>),
     Error {
         device: Option<&'static str>,
@@ -273,6 +274,11 @@ pub(crate) fn watch(
             let text = fs::read_to_string(&settings_path)?;
             if previous_settings.as_ref().map(|(content, _)| content) != Some(&text) {
                 let settings = Settings::parse(&text)?;
+                if previous_settings.as_ref().is_some_and(|(_, previous)| {
+                    previous.restore_mapping != settings.restore_mapping
+                }) {
+                    let _ = updates.send(Update::Persistence);
+                }
                 previous_settings = Some((text, settings));
             }
             Ok(())
@@ -786,6 +792,7 @@ mod tests {
                             deadline.saturating_duration_since(std::time::Instant::now()),
                         )? {
                             Update::Profile(profile) => return Ok(*profile),
+                            Update::Persistence => continue,
                             Update::Error { device, error } => {
                                 errors.borrow_mut().push((device, error))
                             }

@@ -190,8 +190,13 @@ pub(crate) fn run(
         left_sidebar::Sidebar::new(commands.clone(), statuses, settings.debug, wake.clone());
     let directory = crate::settings::directory()?;
     let settings_path = directory.join("settings.yaml");
-    let main_page =
-        main_page::MainPage::new(directory, commands, wake, settings.repositories.clone());
+    let main_page = main_page::MainPage::new(
+        directory,
+        commands,
+        wake,
+        settings.repositories.clone(),
+        settings.restore_mapping,
+    );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
     iced::application(
@@ -508,8 +513,11 @@ mod tests {
             crate::settings::Language::De,
         ] {
             crate::i18n::set_language(language);
-            let settings =
-                pages::setting::Page::new(directory.join("settings.yaml"), Default::default());
+            let settings = pages::setting::Page::new(
+                directory.join("settings.yaml"),
+                Default::default(),
+                true,
+            );
             for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
                 check(mapping.view(), &mut renderer, Size::new(width, 720.0));
             }

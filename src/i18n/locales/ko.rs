@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "타사 저장소" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "컨트롤러 매핑 상태 기억" };
+    (restore_mapping_hint) => { "매핑을 켠 실제 컨트롤러를 계속 숨기고 시작하거나 다시 연결하면 매핑을 재개합니다. 수동으로 끄면 해당 장치의 자동 재개를 취소합니다." };
     (settings_other) => { "기타" };
     (interface_language) => { "인터페이스 언어" };
     (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };

@@ -564,6 +564,7 @@ mod tests {
         let ds5 = crate::devices::gamepad::find("dualsense_5").unwrap();
         let device = |id: &str, model| DeviceStatus {
             id: id.into(),
+            arrival: 0,
             model,
             transport: Transport::Usb,
             phase: Phase::Released,
@@ -631,6 +632,7 @@ mod tests {
         sidebar.update(Message::Status(Status {
             devices: vec![DeviceStatus {
                 id: "ds5-instance".into(),
+                arrival: 0,
                 model: ds5,
                 transport: Transport::Bluetooth,
                 phase: Phase::Released,

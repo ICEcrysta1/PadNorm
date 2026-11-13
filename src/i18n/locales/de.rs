@@ -257,6 +257,8 @@ macro_rules! message {
     (third_party_repository) => { "Drittanbieter-Repository" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "Controller-Mappingstatus merken" };
+    (restore_mapping_hint) => { "Zuvor zugeordnete Controller verborgen halten und beim Start oder Wiederverbinden fortsetzen. Manuelles Ausschalten beendet die automatische Wiederaufnahme für diesen Controller." };
     (settings_other) => { "Sonstiges" };
     (interface_language) => { "Oberflächensprache" };
     (interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };

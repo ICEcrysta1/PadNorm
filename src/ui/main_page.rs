@@ -36,10 +36,15 @@ impl MainPage {
         commands: std::sync::mpsc::Sender<crate::devices::Command>,
         wake: crate::plugins::runtime::Wake,
         repositories: crate::plugins::repository::Sources,
+        restore_mapping: bool,
     ) -> Self {
         Self {
             active: Page::Mapping,
-            setting: setting::Page::new(directory.join("settings.yaml"), repositories),
+            setting: setting::Page::new(
+                directory.join("settings.yaml"),
+                repositories,
+                restore_mapping,
+            ),
             mapping: workspace::Workspace::new(directory),
             plugin: plugin::Page::new(commands, wake),
         }

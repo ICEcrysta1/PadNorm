@@ -2,6 +2,9 @@
 # 全局调试：显示未连接设备供映射预览；启动时读取。
 debug: false
 
+# 记住手柄上次的映射开关，持续隐藏已开启映射的实体，并在下次连接时自动映射。
+restore_mapping: true
+
 # 首次生成时按系统显示语言写入 language：zh-hans、zh-hant、en、ja、ko、fr 或 de；其他语言使用 en。
 # 已有 language 值保持不变；未设置时按系统显示语言选择。
 

@@ -525,6 +525,150 @@ fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
     Ok(())
 }
 
+/// 在发现设备前恢复持久隐藏；仅增删本程序登记的条目，活动租约结束前不撤销其基线。
+pub(crate) fn sync_persistent(
+    path: &std::path::Path,
+    hold_active: bool,
+) -> io::Result<crate::settings::Settings> {
+    use crate::settings::Settings;
+
+    let mut settings = Settings::parse(&std::fs::read_to_string(path)?)?;
+    let previous = settings.controller_state.clone();
+    let mut desired = Vec::new();
+    if settings.restore_mapping {
+        for instances in previous.mapped.values() {
+            for instance in instances {
+                if !contains(&desired, instance) {
+                    desired.push(instance.clone());
+                }
+            }
+        }
+    }
+    if hold_active {
+        for instance in &previous.hidden {
+            if !contains(&desired, instance) {
+                desired.push(instance.clone());
+            }
+        }
+    }
+    if desired.is_empty()
+        && previous.hidden.is_empty()
+        && previous.applications.is_empty()
+        && !previous.activated
+    {
+        return Ok(settings);
+    }
+    let driver = Driver::open()?;
+    let current = driver.snapshot()?;
+    if !desired.is_empty() && current.inverse {
+        return Err(io::Error::other(i18n!(err_hidhide_inverse)));
+    }
+    if !desired.is_empty()
+        && !current.active
+        && !current.blacklist.is_empty()
+        && !previous.activated
+    {
+        return Err(io::Error::other(i18n!(err_hidhide_disabled_entries)));
+    }
+    let executable = nt_image_path()?;
+    let mut next = previous.clone();
+    next.hidden.retain(|instance| contains(&desired, instance));
+    for instance in &desired {
+        if !contains(&current.blacklist, instance) && !contains(&next.hidden, instance) {
+            next.hidden.push(instance.clone());
+        }
+    }
+    next.applications
+        .retain(|application| !desired.is_empty() && same(application, &executable));
+    if !desired.is_empty()
+        && !contains(&current.whitelist, &executable)
+        && !contains(&next.applications, &executable)
+    {
+        next.applications.push(executable.clone());
+    }
+    next.activated |= !desired.is_empty() && !current.active;
+    // 先保存新增与待清理条目的并集；中途失败或退出后仍有足够信息完成清理。
+    let mut pending = next.clone();
+    for instance in &previous.hidden {
+        if !contains(&pending.hidden, instance) {
+            pending.hidden.push(instance.clone());
+        }
+    }
+    for application in &previous.applications {
+        if !contains(&pending.applications, application) {
+            pending.applications.push(application.clone());
+        }
+    }
+    if pending != previous {
+        Settings::save_controller_state_at(path, &pending)?;
+    }
+    let mut blacklist = current.blacklist.clone();
+    blacklist
+        .retain(|instance| !contains(&pending.hidden, instance) || contains(&desired, instance));
+    for instance in &desired {
+        if !contains(&blacklist, instance) {
+            blacklist.push(instance.clone());
+        }
+    }
+    let mut whitelist = current.whitelist.clone();
+    whitelist.retain(|application| {
+        !contains(&pending.applications, application)
+            || (!desired.is_empty() && same(application, &executable))
+    });
+    if !desired.is_empty() && !contains(&whitelist, &executable) {
+        whitelist.push(executable);
+    }
+    if !same_set(&whitelist, &current.whitelist) {
+        driver.set_list(SET_WHITELIST, &whitelist)?;
+    }
+    if !same_set(&blacklist, &current.blacklist) {
+        driver.set_list(SET_BLACKLIST, &blacklist)?;
+    }
+    if !desired.is_empty() && !current.active {
+        driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
+    } else if desired.is_empty() {
+        if next.activated && current.active && blacklist.is_empty() {
+            driver.ioctl(SET_ACTIVE, &[0], &mut [])?;
+        }
+        next.activated = false;
+    }
+    if next != pending {
+        Settings::save_controller_state_at(path, &next)?;
+    }
+    settings.controller_state = next;
+    Ok(settings)
+}
+
+fn interface_instance(id: &str) -> io::Result<String> {
+    id.strip_prefix(r"\\?\")
+        .and_then(|id| id.rsplit_once("#{"))
+        .map(|(instance, _)| instance.replace('#', "\\"))
+        .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
+}
+
+/// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。
+pub(crate) fn device_arrival(id: &str) -> io::Result<u64> {
+    let instance = wide(&interface_instance(id)?);
+    let mut node = 0;
+    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
+    device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
+        .map(u64::from_le_bytes)
+}
+
+pub(crate) fn remember_mapping(path: &std::path::Path, id: &str, enabled: bool) -> io::Result<()> {
+    let mut settings = crate::settings::Settings::parse(&std::fs::read_to_string(path)?)?;
+    if enabled {
+        let instance = interface_instance(id)?;
+        settings
+            .controller_state
+            .mapped
+            .insert(id.to_owned(), device_instances(&instance)?);
+    } else {
+        settings.controller_state.mapped.remove(id);
+    }
+    crate::settings::Settings::save_controller_state_at(path, &settings.controller_state)
+}
+
 fn restore(plan: &GuardianPlan) -> io::Result<()> {
     let deadline = Instant::now() + GUARDIAN_TIMEOUT;
     let driver = loop {
@@ -537,15 +681,61 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
         }
     };
     let mut current = driver.snapshot()?;
+    let settings_path = crate::settings::directory()?.join("settings.yaml");
+    let mut retained = Vec::new();
+    let mut keep_application = false;
+    if settings_path.is_file() {
+        let mut settings =
+            crate::settings::Settings::parse(&std::fs::read_to_string(&settings_path)?)?;
+        if settings.restore_mapping {
+            retained = settings
+                .controller_state
+                .mapped
+                .values()
+                .flatten()
+                .cloned()
+                .collect();
+            // 活动期间开启持久隐藏时，原租约新增的条目转交给持久状态，避免退出时先暴露实体。
+            let previous = settings.controller_state.clone();
+            for instance in &plan.instance_ids {
+                if contains(&retained, instance)
+                    && !contains(&plan.before.blacklist, instance)
+                    && !contains(&settings.controller_state.hidden, instance)
+                {
+                    settings.controller_state.hidden.push(instance.clone());
+                }
+            }
+            keep_application = !retained.is_empty();
+            if keep_application {
+                if !contains(&plan.before.whitelist, &plan.executable)
+                    && !contains(&settings.controller_state.applications, &plan.executable)
+                {
+                    settings
+                        .controller_state
+                        .applications
+                        .push(plan.executable.clone());
+                }
+                settings.controller_state.activated |= !plan.before.active;
+            }
+            if settings.controller_state != previous {
+                crate::settings::Settings::save_controller_state_at(
+                    &settings_path,
+                    &settings.controller_state,
+                )?;
+            }
+        }
+    }
     // 恢复时读取最新集合，仅撤销本租约新增的条目，保留其他工具的修改。
     let blacklist_len = current.blacklist.len();
     current.blacklist.retain(|entry| {
-        !contains(&plan.instance_ids, entry) || contains(&plan.before.blacklist, entry)
+        contains(&retained, entry)
+            || !contains(&plan.instance_ids, entry)
+            || contains(&plan.before.blacklist, entry)
     });
     if current.blacklist.len() != blacklist_len {
         driver.set_list(SET_BLACKLIST, &current.blacklist)?;
     }
-    if !contains(&plan.before.whitelist, &plan.executable) {
+    if !keep_application && !contains(&plan.before.whitelist, &plan.executable) {
         current
             .whitelist
             .retain(|entry| !same(entry, &plan.executable));
@@ -557,6 +747,10 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
         && current.inverse == plan.before.inverse;
     if !plan.before.active && current.active && unchanged {
         driver.ioctl(SET_ACTIVE, &[0], &mut [])?;
+    }
+    drop(driver);
+    if settings_path.is_file() {
+        sync_persistent(&settings_path, false)?;
     }
     Ok(())
 }
@@ -714,8 +908,8 @@ fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     }
 }
 
-/// 蓝牙仅隐藏所选HID及其子设备，USB仍使用原有复合设备实例组。
-fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
+/// 蓝牙从所选BTHENUM HID服务收集父子实例，USB仍使用原有复合设备实例组。
+pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
     let instance = wide(instance_id);
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
@@ -728,7 +922,7 @@ fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
         .to_ascii_uppercase()
         .starts_with("BTHENUM\\")
     {
-        hidden_instances(node)
+        hidden_instances(parent)
     } else {
         hidden_instances(usb_device(instance_id)?.node)
     }
@@ -1015,4 +1209,91 @@ fn suspend_until_requested(
         }
     }
     paused
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+
+    #[test]
+    #[ignore = "需要本机HidHide；仅登记不存在的测试实例，并自动撤销"]
+    fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
+        let _reservation = Handle::reserve().unwrap();
+        let before = Driver::open().unwrap().snapshot().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-hiding-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        let mut settings = Settings::load_at(&path).unwrap();
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                if let Ok(content) = std::fs::read_to_string(&self.0)
+                    && let Ok(settings) = Settings::parse(&content)
+                {
+                    let _ = Settings::save_preferences_at(
+                        &self.0,
+                        &settings.repositories,
+                        settings.language,
+                        false,
+                    );
+                    let _ = sync_persistent(&self.0, false);
+                }
+                if let Some(root) = self.0.parent()
+                    && root.starts_with(std::env::temp_dir())
+                {
+                    let _ = std::fs::remove_dir_all(root);
+                }
+            }
+        }
+        let _cleanup = Cleanup(path.clone());
+        let instances = vec![
+            r"HID\VID_0000&PID_0000\PADNORM-PERSISTENCE-TEST".to_owned(),
+            r"BTHENUM\PADNORM-PERSISTENCE-TEST".to_owned(),
+        ];
+        settings
+            .controller_state
+            .mapped
+            .insert("test-controller".into(), instances.clone());
+        Settings::save_controller_state_at(&path, &settings.controller_state).unwrap();
+        let applied = sync_persistent(&path, false).unwrap();
+        assert_eq!(applied.controller_state.hidden, instances);
+        let cloaked = Driver::open().unwrap().snapshot().unwrap();
+        assert!(cloaked.active);
+        assert!(instances.iter().all(|id| contains(&cloaked.blacklist, id)));
+        assert_eq!(
+            sync_persistent(&path, false).unwrap().controller_state,
+            applied.controller_state
+        );
+        Settings::save_preferences_at(&path, &settings.repositories, settings.language, false)
+            .unwrap();
+        assert_eq!(
+            sync_persistent(&path, true)
+                .unwrap()
+                .controller_state
+                .hidden,
+            instances
+        );
+        let cleared = sync_persistent(&path, false).unwrap();
+        assert!(cleared.controller_state.hidden.is_empty());
+        assert!(
+            cleared
+                .controller_state
+                .mapped
+                .contains_key("test-controller")
+        );
+        assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
+        Settings::save_preferences_at(&path, &settings.repositories, settings.language, true)
+            .unwrap();
+        sync_persistent(&path, false).unwrap();
+        remember_mapping(&path, "test-controller", false).unwrap();
+        sync_persistent(&path, false).unwrap();
+        assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
+    }
 }
