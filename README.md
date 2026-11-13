@@ -49,8 +49,8 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 编译环境：
 
-- Windows x64，Rust **1.92 或更高版本**，使用 `x86_64-pc-windows-msvc` 工具链。
-- Visual Studio 或 Build Tools，安装 C++ 桌面开发工具与 Windows SDK。
+- Windows x64，Rust **1.99.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
+- LLVM-MinGW（UCRT）和 GNU Make。
 - Git、Windows PowerShell、`curl.exe`，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
 
 在 PowerShell 中执行：
@@ -63,7 +63,7 @@ cargo build --release --locked
 .\target\release\padnorm.exe
 ```
 
-主程序位于 `target/release/padnorm.exe`。构建过程会自动准备 VIIPER 原生扩展及运行资源，首次构建需要下载工具链，后续构建复用缓存。
+发布文件位于 `target/release/`，编译缓存留在 `target/x86_64-pc-windows-gnullvm/`。构建过程会自动准备 VIIPER 原生扩展及运行资源，首次构建需要下载工具链，后续构建复用缓存。
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。插件通过程序界面单独安装，构建时不会自动复制仓库中的插件。
 
@@ -86,7 +86,7 @@ cargo build --release --locked
 
 第三方组件、Rust 依赖与界面素材的来源、许可证及必要版权声明统一见 [THIRD_PARTY_NOTICES.md](./third_party/THIRD_PARTY_NOTICES.md)。依赖版本由 `Cargo.lock` 锁定；清单以表格链接上游来源，随二进制所需的许可文本集中保存在附录。
 
-随仓库提供的组件与运行库另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt)、[VIIPER GPL 全文](./third_party/viiper/COPYING.txt) 和 [Microsoft Visual C++ 运行库条款](./third_party/msvc/Visual_Studio_2026_LICENSE.docx)。
+随仓库提供的组件另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt) 和 [VIIPER GPL 全文](./third_party/viiper/COPYING.txt)。
 
 构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序及示例的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
 

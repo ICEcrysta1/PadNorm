@@ -9,35 +9,68 @@ use std::{
 const MANIFEST: &str = "padnorm.runtime-files";
 
 fn main() -> io::Result<()> {
+    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--compile")
+    {
+        return compile(&arguments[1..]);
+    }
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=scripts/rustc.cmd");
+    println!(
+        "cargo:rustc-env=PADNORM_BUILD_HELPER={}",
+        env::current_exe()?.display()
+    );
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Err(io::Error::other("原始 HID 运行库仅支持 Windows x64"));
     }
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        // vendored LuaJIT 的静态库声明 LIBCMT；宿主统一链接动态 CRT，避免混用两套运行库。
-        println!("cargo:rustc-link-arg=/NODEFAULTLIB:LIBCMT");
-    }
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"));
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo 提供输出目录"));
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        // LuaJIT 的 require/FFI 使用窄字符文件接口；进程代码页统一为 UTF-8 才能读取中文路径。
-        let manifest = out.join("windows-utf8.manifest");
-        fs::write(
-            &manifest,
-            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    // LuaJIT 的窄字符文件接口使用 UTF-8，资源文件随每个 Windows 程序链接。
+    fs::write(
+        out.join("windows-utf8.manifest"),
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings>
   </application>
 </assembly>
 "#,
-        )?;
-        println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+    )?;
+    fs::write(
+        out.join("windows-utf8.rc"),
+        "1 24 \"windows-utf8.manifest\"\n",
+    )?;
+    let status = Command::new("x86_64-w64-mingw32-windres")
+        .current_dir(&out)
+        .args([
+            "-i",
+            "windows-utf8.rc",
+            "-o",
+            "windows-utf8.o",
+            "-O",
+            "coff",
+        ])
+        .status()
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!(
+                    "无法执行 x86_64-w64-mingw32-windres，请确认 LLVM-MinGW 的 bin 已加入 PATH；安装后需刷新终端环境：{error}"
+                ),
+            )
+        })?;
+    if !status.success() {
+        return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
     }
+    println!(
+        "cargo:rustc-link-arg={}",
+        out.join("windows-utf8.o").display()
+    );
     let destination = out.ancestors().nth(3).expect("Cargo 提供 profile 目录");
     let raw = destination
         .parent()
@@ -72,6 +105,16 @@ fn main() -> io::Result<()> {
     let runtime = raw.join("runtime");
     let mut files = BTreeMap::new();
     collect_files(&runtime, &runtime, &mut files)?;
+    let unwind = Command::new("x86_64-w64-mingw32-clang")
+        .arg("--print-file-name=../bin/libunwind.dll")
+        .output()?;
+    if !unwind.status.success() {
+        return Err(io::Error::other("查找 LLVM 运行库失败"));
+    }
+    let unwind = PathBuf::from(String::from_utf8_lossy(&unwind.stdout).trim());
+    reject_link(&fs::symlink_metadata(&unwind)?, &unwind)?;
+    println!("cargo:rerun-if-changed={}", unwind.display());
+    files.insert(PathBuf::from("libunwind.dll"), unwind);
     // 许可与运行库使用同一部署清单，随主程序和示例一起增量同步。
     for (relative, source) in [
         ("LICENSE", "LICENSE"),
@@ -91,137 +134,94 @@ fn main() -> io::Result<()> {
             "licenses/VIIPER/COPYING.txt",
             "third_party/viiper/COPYING.txt",
         ),
-        (
-            "licenses/MSVC/Visual_Studio_2026_LICENSE.docx",
-            "third_party/msvc/Visual_Studio_2026_LICENSE.docx",
-        ),
     ] {
         let source = root.join(source);
         reject_link(&fs::symlink_metadata(&source)?, &source)?;
         println!("cargo:rerun-if-changed={}", source.display());
         files.insert(PathBuf::from(relative), source);
     }
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        let crt = msvc_runtime()?;
-        println!("cargo:rerun-if-changed={}", crt.display());
-        for entry in fs::read_dir(crt)? {
-            let path = entry?.path();
-            if path
-                .extension()
-                .is_some_and(|value| value.to_string_lossy().eq_ignore_ascii_case("dll"))
-            {
-                let metadata = fs::symlink_metadata(&path)?;
-                reject_link(&metadata, &path)?;
-                println!("cargo:rerun-if-changed={}", path.display());
-                files.insert(
-                    PathBuf::from(path.file_name().expect("运行库有文件名")),
-                    path,
-                );
-            }
+    if env::var("PROFILE").as_deref() == Ok("release") {
+        // 删除发布目录或运行资源后重新发布，不将编译后生成的 EXE 作为构建输入。
+        for relative in files
+            .keys()
+            .map(PathBuf::as_path)
+            .chain([Path::new(MANIFEST)])
+        {
+            println!(
+                "cargo:rerun-if-changed={}",
+                root.join("target/release").join(relative).display()
+            );
         }
     }
-    sync_files(&files, destination)?;
+    sync_files(&files, destination, true)?;
     let examples = destination.join("examples");
     fs::create_dir_all(&examples)?;
-    sync_files(&files, &examples)
+    sync_files(&files, &examples, true)
 }
 
-fn msvc_runtime() -> io::Result<PathBuf> {
-    println!("cargo:rerun-if-env-changed=VCToolsRedistDir");
-    println!("cargo:rerun-if-env-changed=ProgramFiles(x86)");
-    if let Some(root) = env::var_os("VCToolsRedistDir")
-        && let Some(crt) = crt_directory(Path::new(&root))?
-    {
-        return Ok(crt);
+// Cargo 没有稳定的构建后钩子；只在正式 release 程序编译成功后复用部署清单。
+fn compile(arguments: &[std::ffi::OsString]) -> io::Result<()> {
+    let status = Command::new(&arguments[0]).args(&arguments[1..]).status()?;
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
     }
-    let installer = env::var_os("ProgramFiles(x86)")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("缺少 Visual Studio 安装位置"))?
-        .join("Microsoft Visual Studio/Installer/vswhere.exe");
-    let result = Command::new(installer)
-        .args([
-            "-latest",
-            "-products",
-            "*",
-            "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-            "-property",
-            "installationPath",
-            "-utf8",
-        ])
-        .output()?;
-    let installation = String::from_utf8(result.stdout).map_err(io::Error::other)?;
-    if !result.status.success() || installation.trim().is_empty() {
-        return Err(io::Error::other(
-            "找不到 MSVC x64 运行库，请安装 Visual Studio C++ 工具",
-        ));
-    }
-    let redist = Path::new(installation.trim()).join("VC/Redist/MSVC");
-    println!("cargo:rerun-if-changed={}", redist.display());
-    let mut versions = Vec::new();
-    for entry in fs::read_dir(redist)? {
-        let entry = entry?;
-        let version: Result<Vec<u32>, _> = entry
-            .file_name()
-            .to_string_lossy()
-            .split('.')
-            .map(str::parse)
-            .collect();
-        if let Ok(version) = version
-            && entry.file_type()?.is_dir()
-        {
-            versions.push((version, entry.path()));
-        }
-    }
-    versions.sort_by(|left, right| right.0.cmp(&left.0));
-    for (_, directory) in versions {
-        if let Some(crt) = crt_directory(&directory)? {
-            return Ok(crt);
-        }
-    }
-    Err(io::Error::other("找不到可分发的 MSVC x64 CRT 目录"))
-}
-
-fn crt_directory(version: &Path) -> io::Result<Option<PathBuf>> {
-    let name = version.file_name().unwrap_or_default().to_string_lossy();
-    if name.starts_with("Microsoft.VC")
-        && name.ends_with(".CRT")
-        && version.is_dir()
-        && version
-            .parent()
-            .and_then(Path::file_name)
-            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("x64"))
-    {
-        return Ok(Some(version.to_owned()));
-    }
-    let x64 = if name.eq_ignore_ascii_case("x64") {
-        version.to_owned()
-    } else {
-        version.join("x64")
+    let option = |name: &str| {
+        arguments
+            .windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| &pair[1])
     };
-    let entries = match fs::read_dir(&x64) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    println!("cargo:rerun-if-changed={}", x64.display());
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("Microsoft.VC") && name.ends_with(".CRT") && entry.file_type()?.is_dir()
-        {
-            return Ok(Some(entry.path()));
-        }
+    if option("--crate-name").is_none_or(|name| name != "padnorm")
+        || option("--crate-type").is_none_or(|kind| kind != "bin")
+        || arguments.iter().any(|argument| argument == "--test")
+    {
+        return Ok(());
     }
-    Ok(None)
+    let Some(output) = option("--out-dir").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let profile = output.parent().expect("Cargo 提供 deps 目录");
+    if profile.file_name().is_none_or(|name| name != "release") {
+        return Ok(());
+    }
+    let suffix = arguments
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .find_map(|arg| arg.strip_prefix("extra-filename="))
+        .unwrap_or("");
+    let executable = output.join(format!("padnorm{suffix}.exe"));
+    // cargo check 只生成元数据，不发布上次构建的程序。
+    if !arguments.iter().filter_map(|arg| arg.to_str()).any(|arg| {
+        arg.strip_prefix("--emit=")
+            .is_some_and(|emit| emit.split(',').any(|kind| kind == "link"))
+    }) {
+        return Ok(());
+    }
+    let profile = profile.canonicalize()?;
+    let mut files = BTreeMap::new();
+    for relative in fs::read_to_string(profile.join(MANIFEST))?.lines() {
+        let relative = PathBuf::from(relative);
+        validate_resource(&relative)?;
+        files.insert(relative.clone(), checked_target(&profile, &relative)?);
+    }
+    files.insert(PathBuf::from("padnorm.exe"), executable);
+    let release = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"))
+        .join("target/release");
+    fs::create_dir_all(&release)?;
+    sync_files(&files, &release, false)
 }
 
-fn sync_files(files: &BTreeMap<PathBuf, PathBuf>, destination: &Path) -> io::Result<()> {
+fn sync_files(
+    files: &BTreeMap<PathBuf, PathBuf>,
+    destination: &Path,
+    track: bool,
+) -> io::Result<()> {
     reject_link(&fs::symlink_metadata(destination)?, destination)?;
     let destination = destination.canonicalize()?;
     let manifest_path = checked_target(&destination, Path::new(MANIFEST))?;
-    println!("cargo:rerun-if-changed={}", manifest_path.display());
+    if track {
+        println!("cargo:rerun-if-changed={}", manifest_path.display());
+    }
     let previous = match fs::read_to_string(&manifest_path) {
         Ok(content) => content,
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
@@ -249,7 +249,9 @@ fn sync_files(files: &BTreeMap<PathBuf, PathBuf>, destination: &Path) -> io::Res
     let mut manifest = String::new();
     for (relative, source) in files {
         let target = checked_target(&destination, relative)?;
-        println!("cargo:rerun-if-changed={}", target.display());
+        if track {
+            println!("cargo:rerun-if-changed={}", target.display());
+        }
         if !files_equal(source, &target)? {
             fs::create_dir_all(target.parent().expect("资源文件有父目录"))?;
             fs::copy(source, &target)?;
@@ -389,7 +391,7 @@ mod tests {
     fn sync_runtime(source: &Path, destination: &Path) -> io::Result<()> {
         let mut files = BTreeMap::new();
         collect_files(source, source, &mut files)?;
-        sync_files(&files, destination)
+        sync_files(&files, destination, false)
     }
 
     fn fixture() -> PathBuf {

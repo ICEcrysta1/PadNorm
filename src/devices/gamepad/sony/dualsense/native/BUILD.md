@@ -10,9 +10,9 @@ cargo build
 
 根目录 `build.rs` 自动调用 `scripts/build_viiper_raw.ps1`；脚本、补丁及已有DLL的哈希与 `build.sha256` 匹配时复用原生缓存，固定源码与工具链版本包含在脚本签名中。`cargo check`、`cargo test` 首次触发同一个构建入口时也需要准备这些资源。只需单独维护raw后端时，可执行 `powershell -ExecutionPolicy Bypass -File scripts/build_viiper_raw.ps1`；这只准备原生资源，EXE同级部署由Cargo构建入口负责。
 
-脚本需要 Git、curl 和网络，首次下载约 270 MB 的固定工具链。源码归档、Go 1.27.2、LLVM-MinGW 20261020 均核对 SHA256；Go 依赖使用上游 `go.mod`、`go.sum`，以 `-mod=readonly` 构建。下载和工具链放在 `.tmp/viiper_raw/`，默认源码工作副本与构建缓存位于 `target/viiper_raw/`，分发资源位于其 `runtime/`；实际需要重新编译时才重建 `source/`，不会修改官方 DLL。指定Cargo目标目录时，由构建入口传入对应的原生输出目录。生成的 `libVIIPER_raw.h` 是 Go 导出的全量头，项目仅维护精简的 `viiper_raw.h`。需要重新分发修改版 DLL 时，应同时提供该固定版本的完整对应源码及补丁。
+脚本需要 PATH 中的 LLVM-MinGW（UCRT）、Git、curl 和网络。源码归档、Go 1.27.2 均核对 SHA256；Go 依赖使用上游 `go.mod`、`go.sum`，以 `-mod=readonly` 构建。下载和工具链放在 `.tmp/viiper_raw/`，默认源码工作副本与构建缓存位于 `target/viiper_raw/`，分发资源位于其 `runtime/`；实际需要重新编译时才重建 `source/`，不会修改官方 DLL。指定Cargo目标目录时，由构建入口传入对应的原生输出目录。生成的 `libVIIPER_raw.h` 是 Go 导出的全量头，项目仅维护精简的 `viiper_raw.h`。需要重新分发修改版 DLL 时，应同时提供该固定版本的完整对应源码及补丁。
 
-根构建脚本收集runtime资源及对应架构的官方MSVC CRT再分发DLL，按内容增量复制到当前profile根目录和其 `examples/`。每个部署目录通过 `padnorm.runtime-files` 记录文件，只删除旧清单登记且当前资源集合不再包含的文件，用户 `config/` 不参与部署。正式应用与Edge示例默认从各自EXE同级读取 `libVIIPER_raw.dll`，不依赖启动工作目录；示例仍接受显式DLL路径。分发时应携带清单中的完整运行资源。
+根构建脚本收集runtime资源、LLVM运行库及许可证，按内容增量复制到当前profile根目录和其 `examples/`。正式release编译成功后，将程序及清单资源复制到 `target/release/`，不复制编译缓存与调试文件。每个部署目录通过 `padnorm.runtime-files` 记录文件，只删除旧清单登记且当前资源集合不再包含的文件，用户 `config/` 不参与部署。正式应用与Edge示例默认从各自EXE同级读取 `libVIIPER_raw.dll`，不依赖启动工作目录；示例仍接受显式DLL路径。分发时应携带清单中的完整运行资源。
 
 `CreateDualSenseRawDevice` 创建标准 DualSense（054c:0ce6），`CreateDualSenseEdgeRawDevice` 保留 Edge（054c:0df2）身份与原 ABI；两者参数相同，都接收实体 HID 报告描述符、USB speed 和 bInterval，并在挂接前注册原始控制回调。标准与 Edge 的产品字符串、报告描述符和端点参数各自独立，不共享可变描述符。两种设备继续共用 `SubmitDualSenseEdgeRawInput` 和原有移除入口。
 

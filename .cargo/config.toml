@@ -1,0 +1,10 @@
+[build]
+target-dir = "target/x86_64-pc-windows-gnullvm"
+rustc-workspace-wrapper = "scripts/rustc.cmd"
+
+[target.x86_64-pc-windows-gnullvm]
+linker = "x86_64-w64-mingw32-clang"
+
+[env]
+CC = "x86_64-w64-mingw32-clang"
+AR = "llvm-ar"

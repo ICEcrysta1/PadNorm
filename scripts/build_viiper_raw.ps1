@@ -38,15 +38,6 @@ function Publish-Runtime {
     Write-Output $runtime
 }
 
-$buildSignature = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash + ':' + (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash
-if ((Test-Path -LiteralPath $library) -and (Test-Path -LiteralPath $stamp)) {
-    $expected = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
-    if ([IO.File]::ReadAllText($stamp).Trim() -eq $expected) {
-        Publish-Runtime
-        return
-    }
-}
-
 function Get-VerifiedArchive($Name, $Url, $Sha256) {
     $archive = Join-Path $cache $Name
     if (-not (Test-Path -LiteralPath $archive)) {
@@ -59,20 +50,24 @@ function Get-VerifiedArchive($Name, $Url, $Sha256) {
     return $archive
 }
 
+$compiler = (Get-Command x86_64-w64-mingw32-clang.exe -ErrorAction Stop).Source
+$compilerBin = Split-Path -Parent $compiler
+$buildSignature = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash + ':' + (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash + ':' + (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash
+if ((Test-Path -LiteralPath $library) -and (Test-Path -LiteralPath $stamp)) {
+    $expected = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
+    if ([IO.File]::ReadAllText($stamp).Trim() -eq $expected) {
+        Publish-Runtime
+        return
+    }
+}
+
 $sourceArchive = Get-VerifiedArchive 'source.zip' "https://codeload.github.com/Alia5/VIIPER/zip/$commit" 'F028404F10698FABCD63195EA13B36DDA077CA5EC5A728B14433BDFEF991E43B'
 $goArchive = Get-VerifiedArchive 'go1.27.2.windows-amd64.zip' 'https://dl.google.com/go/go1.27.2.windows-amd64.zip' '1314008898BD40DF77AF4B014F777F08873DBDFBCD3D92308728EE03304FE04F'
-$llvmArchive = Get-VerifiedArchive 'llvm-mingw.zip' 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-x86_64.zip' 'FD5462B7F5D93B2FF981FCD3F9C7E427E47F3203C64EA91C27BCC444EEBD74CD'
-
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $toolchains = Join-Path $cache 'toolchains'
 $go = Join-Path $toolchains 'go\bin\go.exe'
-$compilerBin = Join-Path $toolchains 'llvm-mingw-20261020-ucrt-x86_64\bin'
-$compiler = Join-Path $compilerBin 'x86_64-w64-mingw32-gcc.exe'
 if (-not (Test-Path -LiteralPath $go)) {
     [IO.Compression.ZipFile]::ExtractToDirectory($goArchive, $toolchains)
-}
-if (-not (Test-Path -LiteralPath $compiler)) {
-    [IO.Compression.ZipFile]::ExtractToDirectory($llvmArchive, $toolchains)
 }
 
 # 仅重建 target 下由本脚本生成的源码，不接触下载包和仓库源码。
