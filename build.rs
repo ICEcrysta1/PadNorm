@@ -72,6 +72,35 @@ fn main() -> io::Result<()> {
     let runtime = raw.join("runtime");
     let mut files = BTreeMap::new();
     collect_files(&runtime, &runtime, &mut files)?;
+    // 许可与运行库使用同一部署清单，随主程序和示例一起增量同步。
+    for (relative, source) in [
+        ("LICENSE", "LICENSE"),
+        (
+            "THIRD_PARTY_NOTICES.md",
+            "third_party/THIRD_PARTY_NOTICES.md",
+        ),
+        (
+            "licenses/HidHide/LICENSE.txt",
+            "third_party/hidhide/LICENSE.txt",
+        ),
+        (
+            "licenses/USBip/LICENSE.txt",
+            "third_party/usbip-win2/LICENSE.txt",
+        ),
+        (
+            "licenses/VIIPER/COPYING.txt",
+            "third_party/viiper/COPYING.txt",
+        ),
+        (
+            "licenses/MSVC/Visual_Studio_2026_LICENSE.docx",
+            "third_party/msvc/Visual_Studio_2026_LICENSE.docx",
+        ),
+    ] {
+        let source = root.join(source);
+        reject_link(&fs::symlink_metadata(&source)?, &source)?;
+        println!("cargo:rerun-if-changed={}", source.display());
+        files.insert(PathBuf::from(relative), source);
+    }
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         let crt = msvc_runtime()?;
         println!("cargo:rerun-if-changed={}", crt.display());

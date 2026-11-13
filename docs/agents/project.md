@@ -13,7 +13,7 @@ Vision_output/
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
-├── build.rs                            raw后端和MSVC运行库、LuaJIT统一CRT与Windows UTF-8进程清单；不读取插件文件
+├── build.rs                            raw后端和MSVC运行库、项目LICENSE与第三方清单及组件声明统一部署、LuaJIT统一CRT与Windows UTF-8进程清单；不读取插件文件
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
@@ -148,11 +148,14 @@ Vision_output/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── third_party/                        第三方分发依赖及其原始许可证
+│   ├── THIRD_PARTY_NOTICES.md           组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序与示例目录
+│   ├── msvc/Visual_Studio_2026_LICENSE.docx  当前构建工具对应的微软原始许可文档，含CRT再分发条款
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
 │   │   ├── libVIIPER.def               DLL 导出符号定义
-│   │   └── LICENSE.txt                 分发包附带的许可证声明
+│   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
+│   │   └── COPYING.txt                 raw后端固定源码版本的GPL v3全文
 │   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
 │   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
 │   │   └── LICENSE.txt                 项目许可证
