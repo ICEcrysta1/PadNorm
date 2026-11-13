@@ -15,15 +15,17 @@ src/devices/
 │   └── Xbox Series/                  Xbox大图、Vector按键图标与内嵌xbox_360.yaml布局
 ├── keyboard_mouse/mod.rs             集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
 └── gamepad/
-    ├── mod.rs                        型号注册表及插件输入能力来源、协议后端参数与报告枚举、统一DLL加载和USB/IP生命周期、系统分配端口及重连清理
+    ├── mod.rs                        型号注册表及插件输入能力来源、家族统一发现与打开/读取/提交/关闭接口、协议报告枚举、统一DLL加载和USB/IP生命周期、系统分配端口及重连清理
     ├── hiding.rs                     HID/XUSB实例组隔离及重枚举后子设备刷新、USB端口重连或实体短暂暂停、携带宿主语言的设备任务与父进程退出时恢复监护
     ├── sony/
     │   ├── mod.rs                    共用实现与具体型号入口
     │   ├── dualsense/
-    │   │   ├── mod.rs                共用Passthrough生命周期、按型号接管、原始读取与手柄报告提交
+    │   │   ├── mod.rs                DualSense家族总控、统一Passthrough接口与连接方式分派、共用报告及控件导出
     │   │   ├── report.rs             共用64字节USB输入报告及内部字段写入入口
-    │   │   ├── physical.rs           实体HID、持久挂起读取与插件事件唤醒、完成后复用缓冲和退出取消、控制传输
-    │   │   ├── native.rs             复用公共USB/IP资源、按型号调用raw工厂、提交及移除虚拟设备
+    │   │   ├── usb/
+    │   │   │   ├── mod.rs            USB后端参数、实体发现及身份匹配、按型号接管与原始报告转发及隔离生命周期
+    │   │   │   ├── physical.rs       USB实体HID、持久挂起读取与插件事件唤醒、完成后复用缓冲和退出取消、控制传输
+    │   │   │   └── native.rs         复用公共USB/IP资源、按型号调用raw工厂、提交及移除虚拟设备
     │   │   ├── left_stick.rs         左摇杆原始X/Y
     │   │   ├── right_stick.rs        右摇杆原始X/Y
     │   │   ├── touchpad.rs           两个触点的ID、活动位和原始坐标
@@ -49,9 +51,11 @@ src/devices/
     └── xbox/
         ├── mod.rs                    Xbox厂商入口与公共类型导出
         ├── xbox/
-        │   ├── mod.rs                共用16位摇杆状态、轮询读取、实体暂停期间先创建虚拟输出的接管顺序
-        │   ├── physical.rs           XUSB发现、真实USB祖先校验、状态及输入暂停期间Guide读取和双电机控制
-        │   └── native.rs             复用公共USB/IP资源、VIIPER虚拟Xbox 360独立创建及XInput就绪确认、输入提交、实体反馈后绑定及释放
+        │   ├── mod.rs                Xbox家族总控、共用16位摇杆状态与统一Passthrough接口、连接方式分派
+        │   └── usb/
+        │       ├── mod.rs            USB/XUSB实体发现、轮询读取、实体暂停期间先创建虚拟输出的接管顺序及清理
+        │       ├── physical.rs       XUSB发现、真实USB祖先校验、状态及输入暂停期间Guide读取和双电机控制
+        │       └── native.rs         复用公共USB/IP资源、VIIPER虚拟Xbox 360独立创建及XInput就绪确认、输入提交、实体反馈后绑定及释放
         ├── xbox_360/mod.rs           360型号身份、17项按键能力与Xbox独立素材及布局
         ├── xbox_one/.gitkeep         空目录占位，不注册设备或后端
         └── xbox_series/.gitkeep      空目录占位，不注册设备或后端

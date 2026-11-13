@@ -55,7 +55,7 @@ impl Physical {
         let api = HidApi::new().map_err(io::Error::other)?;
         let paths: Vec<CString> = api
             .device_list()
-            .filter(|device| model.matches_hid(device))
+            .filter(|device| super::matches_hid(model, device))
             .filter(|device| {
                 selected_path.is_none_or(|selected| device.path().to_bytes() == selected.as_bytes())
             })

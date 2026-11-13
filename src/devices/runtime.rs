@@ -11,14 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hidapi::HidApi;
-
 use super::{
-    gamepad::{
-        BackendDefinition, DEVICES, DeviceDefinition, InputReport,
-        sony::dualsense::Passthrough as DualSensePassthrough,
-        xbox::{self, Passthrough as XboxPassthrough},
-    },
+    gamepad::{self, DeviceBackend, DeviceDefinition, InputReport},
     keyboard_mouse::{KeyboardOutput, MouseOutput},
 };
 use crate::mapping::{DeviceProfile, Mapper, Update};
@@ -166,88 +160,17 @@ impl Status {
     }
 }
 
-/// Sony 读取 HID 元数据，Xbox 枚举实体 XUSB 接口；两者均排除软件虚拟设备。
+/// 将设备层发现结果转换为运行状态，不参与具体传输的枚举。
 fn discover() -> io::Result<Vec<DeviceStatus>> {
-    let api = HidApi::new().map_err(io::Error::other)?;
-    let mut devices = Vec::new();
-    for info in api.device_list() {
-        if let Some(model) = DEVICES
-            .iter()
-            .copied()
-            .find(|model| model.matches_hid(info))
-        {
-            devices.push(DeviceStatus {
-                id: info.path().to_str().map_err(io::Error::other)?.to_owned(),
-                model,
-                phase: Phase::Released,
-                metrics: None,
-            });
-        }
-    }
-    for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
-        for path in xbox::discover(model)? {
-            devices.push(DeviceStatus {
-                id: path,
-                model,
-                phase: Phase::Released,
-                metrics: None,
-            });
-        }
-    }
-    Ok(devices)
-}
-
-enum DeviceBackend {
-    DualSense(DualSensePassthrough),
-    Xbox(XboxPassthrough),
-}
-
-impl DeviceBackend {
-    fn open(model: &'static DeviceDefinition, path: &str) -> io::Result<Self> {
-        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
-        // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
-        let library = library.canonicalize().map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                i18n!(err_device_library, library.display(), error = error),
-            )
-        })?;
-        match &model.backend {
-            BackendDefinition::DualSense(_) => {
-                DualSensePassthrough::open_path(&library, 0, model, path).map(Self::DualSense)
-            }
-            BackendDefinition::Xbox360 => {
-                XboxPassthrough::open_path(&library, 0, model, path).map(Self::Xbox)
-            }
-        }
-    }
-
-    fn read(&mut self, wake: &crate::plugins::runtime::Wake) -> io::Result<Option<InputReport>> {
-        match self {
-            Self::DualSense(device) => device
-                .read_with_wake(wake.handle())
-                .map(|report| report.map(InputReport::DualSense)),
-            Self::Xbox(device) => device.read().map(|report| report.map(InputReport::Xbox)),
-        }
-    }
-
-    fn submit(&mut self, report: &InputReport) -> io::Result<()> {
-        match (self, report) {
-            (Self::DualSense(device), InputReport::DualSense(report)) => device.submit(report),
-            (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_device_output_protocol),
-            )),
-        }
-    }
-
-    fn close(self) -> io::Result<()> {
-        match self {
-            Self::DualSense(device) => device.close(),
-            Self::Xbox(device) => device.close(),
-        }
-    }
+    Ok(gamepad::discover()?
+        .into_iter()
+        .map(|device| DeviceStatus {
+            id: device.id,
+            model: device.model,
+            phase: Phase::Released,
+            metrics: None,
+        })
+        .collect())
 }
 
 struct Active {
@@ -270,7 +193,7 @@ impl Active {
         self.mouse.sync(self.mapping.mouse_state())?;
         let changed = self.plugins.poll();
         // 结果更新也先取已就绪的实体输入，避免频繁插件更新饿死真实按下/释放。
-        let next = self.device.read(&self.plugins.wake)?;
+        let next = self.device.read(self.plugins.wake.handle())?;
         if let Some(report) = next {
             self.last_report = Some(report);
         }
@@ -653,6 +576,7 @@ fn run_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::gamepad::DEVICES;
 
     #[test]
     fn plugin_warning_history_stays_bounded_without_evicting_errors() {
