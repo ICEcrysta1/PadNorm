@@ -31,19 +31,25 @@ files:
   - images/action.png
 sticks:
   - id: assist
-    name: {en: Assist Stick, zh-hans: 辅助摇杆}
+    name:
+      en: Assist Stick
+      zh-hans: 辅助摇杆
 buttons:
   - id: action
-    name: {en: Custom Action, zh-hans: 自定义动作}
+    name:
+      en: Custom Action
+      zh-hans: 自定义动作
     icon: images/action.png
 triggers:
   - id: trigger
-    name: {en: Custom Trigger, zh-hans: 自定义扳机}
+    name:
+      en: Custom Trigger
+      zh-hans: 自定义扳机
 ```
 
 `id` 是插件声明中的文本标识，`name` 是显示名称。插件按 GUID 检查重复，不检查插件 ID 是否重复；同一插件的各类控件 ID 不能重复；没有注册项的类别可以省略。能力声明统一使用 `padnorm-plugin-api::Manifest` 格式，不在 Rust 源码中重复维护另一份声明表。
 
-插件的 `name`、`description` 以及 `sticks`、`buttons`、`triggers` 内的 `name` 统一使用语言代码到文字的映射。只支持一种语言也使用映射，例如 `name: {en: Example Plugin}`；旧的字符串格式不再接受，也不自动迁移。
+插件的 `name`、`description` 以及 `sticks`、`buttons`、`triggers` 内的 `name` 统一使用语言代码到文字的映射，按官方示例的展开格式书写。只支持一种语言时，仅保留该语言对应的一项；旧的字符串格式不再接受，也不自动迁移。
 
 显示文字按“当前界面语言 → `en` → `default_language`”选择，缺失或空白的译文视为未提供。`default_language` 可省略，省略时为 `en`。名称需要包含英语或默认语言对应的非空文字，以保证回退后仍有名称；简介可省略。示例按语言代码字母顺序排版，加载器接受任意键顺序，也允许各字段只提供部分语言。保存并应用宿主语言后，列表、详情和映射选项立即使用对应译文，插件 GUID、控件 ID 和已有绑定继续作为身份依据。
 
@@ -61,7 +67,9 @@ triggers:
 - id: example
   guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
   default_language: en
-  name: {en: Example Plugin, zh-hans: 示例插件}
+  name:
+    en: Example Plugin
+    zh-hans: 示例插件
   version: "0.1.0"
   author: 插件作者
   description:
@@ -179,14 +187,18 @@ end,
 ```yaml
 fields:
   - id: enabled
-    name: {en: Enable processing, zh-hans: 启用处理}
+    name:
+      en: Enable processing
+      zh-hans: 启用处理
     description:
       en: When disabled, this plugin produces no output.
       zh-hans: 关闭后，插件不再提交输出。
     type: toggle
     value: true
   - id: strength
-    name: {en: Strength, zh-hans: 强度}
+    name:
+      en: Strength
+      zh-hans: 强度
     type: slider
     min: 0
     max: 100
@@ -194,7 +206,9 @@ fields:
     unit: "%"
     value: 5
   - id: activation
-    name: {en: Activation button, zh-hans: 启用按钮}
+    name:
+      en: Activation button
+      zh-hans: 启用按钮
     type: button
     value: {button: south}
 ```
