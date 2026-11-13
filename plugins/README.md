@@ -242,7 +242,7 @@ return {
 - id: passthrough_example
   guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
   version: "0.1.0"
-  author: ICE_crystal
+  author: author
   default_language: en
   name:
     en: Passthrough Example
