@@ -313,7 +313,7 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
+        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
         let prefixes = [
             "/plain/plugin",
             "/gitlab/repo/-/raw/feature/foo/plugin",
@@ -384,7 +384,7 @@ mod tests {
         let mut plugin = Plugin {
             id: "../untrusted-id".into(),
             guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-            name: "示例".into(),
+            name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
             version: "0.1.0".into(),
             author: String::new(),
             description: Default::default(),
@@ -488,17 +488,17 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/online_repo.yaml", listener.local_addr().unwrap());
-        let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: 示例\n  version: '0.1.0'\n  author: 作者\n  description: 简介\n  download_url: https://example.com/manifest.yaml\n";
+        let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: {en: 示例}\n  version: '0.1.0'\n  author: 作者\n  description: {en: 简介}\n  download_url: https://example.com/manifest.yaml\n";
         let responses = [
             (200, yaml.to_owned()),
             (
                 200,
                 yaml.replace(
-                    "  name: 示例",
+                    "  name: {en: 示例}",
                     "  default_language: fr\n  name: {zh-hans: 示例, en: Example, fr: Exemple}",
                 )
                 .replace(
-                    "  description: 简介",
+                    "  description: {en: 简介}",
                     "  description: {fr: Description par défaut}",
                 ),
             ),

@@ -1199,7 +1199,7 @@ mod shift_tests {
         use crate::plugins::{InputAdapter, Registry};
         use padnorm_plugin_api::{ButtonState, Trigger};
         let mut registry = Registry::default();
-        registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 扳机探针\ntriggers: [{id: captured, name: 系统扳机}, {id: other, name: 普通扳机}]\n").unwrap()).unwrap();
+        registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
         for device in gamepad::DEVICES {
             for side in 0..2 {
                 let mut profile = profile(device, false);

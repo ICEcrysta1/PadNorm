@@ -741,12 +741,16 @@ mod tests {
 
     fn manifest() -> Manifest {
         serde_saphyr::from_str(
-            "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nsticks: [{id: a, name: 摇杆A}]\nbuttons: [{id: d, name: 按键D}]\ntriggers: [{id: g, name: 扳机G}]\n",
+            "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nsticks: [{id: a, name: {en: 摇杆A}}]\nbuttons: [{id: d, name: {en: 按键D}}]\ntriggers: [{id: g, name: {en: 扳机G}}]\n",
         ).unwrap()
     }
 
     #[test]
     fn localized_declarations_accept_any_order_and_fall_back_to_english_then_default() {
+        for legacy in ["旧格式名称", "[{en: Old name}]"] {
+            assert!(serde_saphyr::from_str::<padnorm_plugin_api::LocalizedText>(legacy).is_err());
+        }
+        assert!(serde_json::from_str::<padnorm_plugin_api::LocalizedText>("\"Old name\"").is_err());
         let yaml = r#"
 id: localized
 guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
@@ -754,7 +758,7 @@ default_language: fr
 name: {zh-hans: 中文名称, en: English name, fr: Nom par défaut, de: ' '}
 description: {zh-hans: 中文简介, fr: Description par défaut}
 buttons: [{id: action, name: {fr: Bouton, en: Button, zh-hans: 按钮}}]
-sticks: [{id: stick, name: 单语言摇杆}]
+sticks: [{id: stick, name: {en: 单语言摇杆}}]
 triggers: [{id: trigger, name: {fr: Gâchette}}]
 "#;
         let manifest: Manifest = serde_saphyr::from_str(yaml).unwrap();
@@ -800,7 +804,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
 
     #[test]
     fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
-        let yaml = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nbuttons: [{id: first, name: 第一个}, {id: second, name: 第二个}]\nsticks: [{id: axis, name: 摇杆}, {id: axis2, name: 摇杆2}]\ntriggers: [{id: fire, name: 扳机}, {id: fire2, name: 扳机2}]\n";
+        let yaml = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nbuttons: [{id: first, name: {en: 第一个}}, {id: second, name: {en: 第二个}}]\nsticks: [{id: axis, name: {en: 摇杆}}, {id: axis2, name: {en: 摇杆2}}]\ntriggers: [{id: fire, name: {en: 扳机}}, {id: fire2, name: {en: 扳机2}}]\n";
         let mut first = Registry::default();
         first
             .register(serde_saphyr::from_str(yaml).unwrap())
@@ -823,14 +827,14 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         reordered.buttons.reverse();
         reordered.sticks.reverse();
         reordered.triggers.reverse();
-        reordered.name = "改名后的插件".into();
+        reordered.name.0.insert("en".into(), "改名后的插件".into());
         for control in reordered
             .buttons
             .iter_mut()
             .chain(&mut reordered.sticks)
             .chain(&mut reordered.triggers)
         {
-            control.name = "改名后的控件".into();
+            control.name.0.insert("en".into(), "改名后的控件".into());
         }
         registry.register(reordered).unwrap();
         let key: ControlId = serde_saphyr::from_str(&saved).unwrap();
@@ -889,13 +893,13 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         let path = root.join("offline").join("b").join("manifest.yaml");
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 初始名称\nversion: 开发预览\nauthor: 插件作者\ndescription: 列表展示用简介\nbuttons: [{id: action, name: 动作}]\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 初始名称}\nversion: 开发预览\nauthor: 插件作者\ndescription: {en: 列表展示用简介}\nbuttons: [{id: action, name: {en: 动作}}]\n",
         )
         .unwrap();
         fs::create_dir(root.join("offline/a")).unwrap();
         fs::write(
             root.join("offline/a/manifest.yaml"),
-            "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: A\n",
+            "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\n",
         )
         .unwrap();
         let loaded = Registry::load(&root).unwrap();
@@ -921,7 +925,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         let key = loaded.button_targets()[0].key(&loaded);
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 修改后的名称\nbuttons: [{id: action, name: 新动作名称}]\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 修改后的名称}\nbuttons: [{id: action, name: {en: 新动作名称}}]\n",
         )
         .unwrap();
         let reloaded = Registry::load(&root).unwrap();
@@ -933,7 +937,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         );
         fs::write(
             &path,
-            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 错误声明\nbutton: []\n",
+            "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 错误声明}\nbutton: []\n",
         )
         .unwrap();
         let invalid = Registry::load(&root).unwrap();
@@ -949,7 +953,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         );
         fs::write(
             &path,
-            "id: b\nguid: 00000000-0000-4000-8000-000000000001\nname: 重复插件\n",
+            "id: b\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: 重复插件}\n",
         )
         .unwrap();
         let duplicate = Registry::load(&root).unwrap();
@@ -967,7 +971,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         fs::create_dir_all(root.join("online/conflict")).unwrap();
         fs::write(
             root.join("online/conflict/manifest.yaml"),
-            "id: online\nguid: 00000000-0000-4000-8000-000000000001\nname: 在线重复\n",
+            "id: online\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: 在线重复}\n",
         )
         .unwrap();
         let conflict = Registry::load(&root).unwrap();
@@ -1000,7 +1004,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         image.fill(resvg::tiny_skia::Color::from_rgba8(240, 80, 20, 128));
         image.save_png(directory.join("button.png")).unwrap();
         fs::write(directory.join("broken.png"), "不是 PNG").unwrap();
-        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: PNG测试\nlogo: button.png\nbuttons:\n  - {id: good, name: 图标按钮, icon: button.png}\n  - {id: bad, name: 坏图标, icon: broken.png}\n  - {id: absent, name: 缺失图标, icon: missing.png}\n").unwrap();
+        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\nbuttons:\n  - {id: good, name: {en: 图标按钮}, icon: button.png}\n  - {id: bad, name: {en: 坏图标}, icon: broken.png}\n  - {id: absent, name: {en: 缺失图标}, icon: missing.png}\n").unwrap();
         let registry = Registry::load(&root).unwrap();
         assert_eq!(registry.manifests().len(), 1);
         assert_eq!(registry.button_targets().len(), 3);
@@ -1024,7 +1028,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
                         == Some("019b6bae-8fc4-49c9-aef2-2e392d022e7e"))
         );
         // 即使声明未通过注册，列表仍能访问已读出的信息和 logo。
-        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 未通过声明\nlogo: button.png\nbuttons: [{id: duplicate, name: A}, {id: duplicate, name: B}]\n").unwrap();
+        fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 未通过声明}\nlogo: button.png\nbuttons: [{id: duplicate, name: {en: A}}, {id: duplicate, name: {en: B}}]\n").unwrap();
         let rejected = Registry::load(&root).unwrap();
         assert!(rejected.manifests().is_empty());
         assert_eq!(rejected.entries().len(), 1);
@@ -1039,7 +1043,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         fs::create_dir(root.join("offline/a-broken")).unwrap();
         fs::write(
             directory.join("manifest.yaml"),
-            "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: PNG测试\nlogo: button.png\n",
+            "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\n",
         )
         .unwrap();
         let mixed = Registry::load(&root).unwrap();
@@ -1185,7 +1189,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
         }
         let mut invalid = manifest();
         invalid.id = "invalid".into();
-        invalid.buttons[0].name = "  ".into();
+        invalid.buttons[0].name.0.insert("en".into(), "  ".into());
         assert!(registry.register(invalid).is_err());
         for path in [
             "../config.yaml",
@@ -1201,12 +1205,12 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
             assert!(registry.register(invalid).is_err(), "{path}");
         }
         for fields in [
-            "[{id: n, name: 数值, type: slider, min: 1, max: 0, step: 1, value: 0}]",
-            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 0, value: 0}]",
-            "[{id: n, name: 数值, type: slider, min: 0, max: 1, step: 1, value: 2}]",
-            "[{id: a, name: 开关, type: toggle, value: true}, {id: a, name: 重复, type: toggle, value: false}]",
-            "[{id: a, name: 按钮, type: button, value: {stick: left}}]",
-            "[{id: a, name: 按钮, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 1, max: 0, step: 1, value: 0}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 0, value: 0}]",
+            "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 1, value: 2}]",
+            "[{id: a, name: {en: 开关}, type: toggle, value: true}, {id: a, name: {en: 重复}, type: toggle, value: false}]",
+            "[{id: a, name: {en: 按钮}, type: button, value: {stick: left}}]",
+            "[{id: a, name: {en: 按钮}, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
         ] {
             let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();
             assert!(
@@ -1242,10 +1246,10 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
             serde_saphyr::from_str("{plugin: AAAAAAAA-0000-4000-8000-000000000002, id: d}")
                 .unwrap();
         assert_eq!(uppercase, registry.button_targets()[2]);
-        assert!(serde_saphyr::from_str::<Manifest>("id: p\nname: 插件\n").is_err());
+        assert!(serde_saphyr::from_str::<Manifest>("id: p\nname: {en: 插件}\n").is_err());
         assert!(
             serde_saphyr::from_str::<Manifest>(
-                "id: p\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 插件\nbutton: []"
+                "id: p\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 插件}\nbutton: []"
             )
             .is_err()
         );

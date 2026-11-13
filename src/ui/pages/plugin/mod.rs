@@ -1055,8 +1055,8 @@ mod tests {
             std::env::temp_dir().join(format!("padnorm-plugin-drafts-{}", std::process::id()));
         let directory = root.join("online/example");
         std::fs::create_dir_all(&directory).unwrap();
-        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nconfig: config.yaml\n";
-        let original = "fields: [{id: strength, name: 强度, type: slider, min: 0, max: 100, step: 1, value: 5}]\n";
+        let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\n";
+        let original = "fields: [{id: strength, name: {en: 强度}, type: slider, min: 0, max: 100, step: 1, value: 5}]\n";
         std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
         std::fs::write(directory.join("config.yaml"), original).unwrap();
         let (commands, _receiver) = mpsc::channel();
@@ -1098,8 +1098,8 @@ mod tests {
         for updated in [
             original.replace("value: 5", "value: 10"),
             original.replace("max: 100", "max: 10"),
-            "fields: [{id: strength, name: 强度, type: toggle, value: true}]\n".into(),
-            "fields: [{id: strength, name: 强度, type: slider, min: 0, max: 100, step: 1, value: 5}, {id: enabled, name: 启用, type: toggle, value: true}]\n".into(),
+            "fields: [{id: strength, name: {en: 强度}, type: toggle, value: true}]\n".into(),
+            "fields: [{id: strength, name: {en: 强度}, type: slider, min: 0, max: 100, step: 1, value: 5}, {id: enabled, name: {en: 启用}, type: toggle, value: true}]\n".into(),
         ] {
             std::fs::write(directory.join("config.yaml"), original).unwrap();
             page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));

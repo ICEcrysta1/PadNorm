@@ -12,26 +12,26 @@ default_language: en
 name:
   de: Passthrough-Beispiel
   en: Passthrough Example
-  fr: Exemple de passage direct
+  fr: Exemple de transmission directe
   ja: パススルーサンプル
   ko: 패스스루 예제
   zh-hans: 直通示例
   zh-hant: 直通範例
 description:
-  de: Leitet abstrakte Eingaben unverändert weiter. Der Quellcode kann um eigene Verarbeitungslogik ergänzt werden.
-  en: Passes abstract input through unchanged. Edit the source to add processing logic.
+  de: Leitet abstrakte Eingaben unverändert weiter. Passen Sie den Quellcode an, um eigene Verarbeitungslogik hinzuzufügen.
+  en: Forwards abstract input unchanged. Modify the source code to add processing logic.
   fr: Transmet les entrées abstraites sans modification. Modifiez le code source pour ajouter une logique de traitement.
-  ja: 抽象入力をそのまま転送します。ソースコードを変更して処理ロジックを追加できます。
-  ko: 추상 입력을 그대로 전달합니다. 소스 코드를 수정해 처리 로직을 추가할 수 있습니다.
+  ja: 抽象化された入力をそのまま転送します。ソースコードを変更して独自の処理を追加できます。
+  ko: 추상화된 입력을 그대로 전달합니다. 소스 코드를 수정하여 처리 로직을 추가할 수 있습니다.
   zh-hans: 原样传递抽象输入，可修改源码添加处理逻辑。
-  zh-hant: 原樣傳遞抽象輸入，可修改原始碼加入處理邏輯。
+  zh-hant: 原樣傳遞抽象化輸入，可修改原始碼加入處理邏輯。
 sticks:
   - id: stick
     icon: icon.png
     name:
       de: Passthrough-Stick
       en: Passthrough Stick
-      fr: Stick en passage direct
+      fr: Stick en transmission directe
       ja: パススルースティック
       ko: 패스스루 스틱
       zh-hans: 直通摇杆
@@ -42,7 +42,7 @@ buttons:
     name:
       de: Passthrough-Taste
       en: Passthrough Button
-      fr: Bouton en passage direct
+      fr: Bouton en transmission directe
       ja: パススルーボタン
       ko: 패스스루 버튼
       zh-hans: 直通按钮
@@ -52,7 +52,7 @@ triggers:
     name:
       de: Passthrough-Trigger
       en: Passthrough Trigger
-      fr: Gâchette en passage direct
+      fr: Gâchette en transmission directe
       ja: パススルートリガー
       ko: 패스스루 트리거
       zh-hans: 直通扳机

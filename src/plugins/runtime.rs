@@ -902,7 +902,7 @@ mod tests {
         registry.configurations.insert(
             registry.manifests[0].guid.clone(),
             serde_saphyr::from_str(
-                "fields: [{id: enabled, name: 启用, type: toggle, value: true}]\n",
+                "fields: [{id: enabled, name: {en: 启用}, type: toggle, value: true}]\n",
             )
             .unwrap(),
         );
@@ -926,7 +926,10 @@ mod tests {
             worker.join().unwrap();
         }
         std::fs::write(first.join("main.lua"), "return {init=function() error('same-id failure') end,reset=function() end,process=function() return {} end,shutdown=function() end}").unwrap();
-        registry.manifests[0].name = "初始化失败的同ID插件".into();
+        registry.manifests[0]
+            .name
+            .0
+            .insert("en".into(), "初始化失败的同ID插件".into());
         runtime.configure(&registry);
         wait(&mut runtime, |runtime| runtime.workers[0].is_none());
         assert_eq!(
@@ -1387,7 +1390,7 @@ mod tests {
             .register(Manifest {
                 id: name.into(),
                 guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-                name: name.into(),
+                name: padnorm_plugin_api::LocalizedText([("en".into(), name.into())].into()),
                 version: String::new(),
                 author: String::new(),
                 description: Default::default(),
@@ -1397,12 +1400,12 @@ mod tests {
                 config: None,
                 buttons: vec![ControlDeclaration {
                     id: "action".into(),
-                    name: "按钮".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "按钮".into())].into()),
                     icon: None,
                 }],
                 sticks: vec![ControlDeclaration {
                     id: "aim".into(),
-                    name: "摇杆".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "摇杆".into())].into()),
                     icon: None,
                 }],
                 triggers: vec![],

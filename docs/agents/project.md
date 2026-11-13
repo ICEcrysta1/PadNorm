@@ -17,7 +17,7 @@ Vision_output/
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、声明式配置控件与路径、普通或多语言展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
+│       └── src/lib.rs                  抽象控件、固定GUID、声明式配置控件与路径、统一语言映射的展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置

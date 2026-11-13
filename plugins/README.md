@@ -15,10 +15,15 @@
 ```yaml
 id: example
 guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
-name: 示例插件
+default_language: en
+name:
+  en: Example Plugin
+  zh-hans: 示例插件
 version: "0.1.0"
 author: 插件作者
-description: 展示插件能力并提供可修改的输入处理入口。
+description:
+  en: Demonstrates plugin capabilities and provides editable input processing logic.
+  zh-hans: 展示插件能力并提供可修改的输入处理入口。
 logo: images/logo.png
 files:
   - main.lua
@@ -26,38 +31,23 @@ files:
   - images/action.png
 sticks:
   - id: assist
-    name: 辅助摇杆
+    name: {en: Assist Stick, zh-hans: 辅助摇杆}
 buttons:
   - id: action
-    name: 自定义动作
+    name: {en: Custom Action, zh-hans: 自定义动作}
     icon: images/action.png
 triggers:
   - id: trigger
-    name: 自定义扳机
+    name: {en: Custom Trigger, zh-hans: 自定义扳机}
 ```
 
 `id` 是插件声明中的文本标识，`name` 是显示名称。插件按 GUID 检查重复，不检查插件 ID 是否重复；同一插件的各类控件 ID 不能重复；没有注册项的类别可以省略。能力声明统一使用 `padnorm-plugin-api::Manifest` 格式，不在 Rust 源码中重复维护另一份声明表。
 
-插件的 `name`、`description` 以及 `sticks`、`buttons`、`triggers` 内的 `name` 都可以填写普通字符串或语言映射。单语言声明沿用上例。多语言声明使用语言代码作为映射键，例如：
+插件的 `name`、`description` 以及 `sticks`、`buttons`、`triggers` 内的 `name` 统一使用语言代码到文字的映射。只支持一种语言也使用映射，例如 `name: {en: Example Plugin}`；旧的字符串格式不再接受，也不自动迁移。
 
-```yaml
-default_language: en
-name:
-  en: Example Plugin
-  zh-hans: 示例插件
-description:
-  en: Passes input through unchanged.
-  zh-hans: 原样传递输入。
-buttons:
-  - id: action
-    name:
-      en: Passthrough Button
-      zh-hans: 直通按钮
-```
+显示文字按“当前界面语言 → `en` → `default_language`”选择，缺失或空白的译文视为未提供。`default_language` 可省略，省略时为 `en`。名称需要包含英语或默认语言对应的非空文字，以保证回退后仍有名称；简介可省略。示例按语言代码字母顺序排版，加载器接受任意键顺序，也允许各字段只提供部分语言。保存并应用宿主语言后，列表、详情和映射选项立即使用对应译文，插件 GUID、控件 ID 和已有绑定继续作为身份依据。
 
-显示文字按“当前界面语言 → `en` → `default_language`”选择，缺失或空白的译文视为未提供。`default_language` 可省略，省略时为 `en`；单语言字符串直接显示原文。多语言名称需要包含英语或默认语言对应的非空文字，以保证回退后仍有名称；简介可省略。示例按语言代码字母顺序排版，加载器接受任意键顺序，也允许各字段只提供部分语言。保存并应用宿主语言后，列表、详情和映射选项立即使用对应译文，插件 GUID、控件 ID 和已有绑定继续作为身份依据。
-
-在线仓库清单中的 `name`、`description` 和 `default_language` 使用相同格式。Lua 的 `init(manifest, host)` 接收声明中的原始字符串或语言映射，插件可通过 `host.language` 和 `manifest.default_language` 选择自身使用的文字。
+在线仓库清单中的 `name`、`description` 和 `default_language` 使用相同格式。Lua 的 `init(manifest, host)` 接收声明中的语言映射，插件可通过 `host.language` 和 `manifest.default_language` 选择自身使用的文字。
 
 `guid` 为必填的固定 GUID，格式为 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`（十六进制），由插件作者定义并在后续版本中保持不变，用于对应在线仓库清单中的 `guid`。上例沿用官方插件示例的 GUID，新插件应生成自己的 GUID。注册和安装均按 GUID 检查重复，比较时忽略十六进制字母大小写；宿主使用小写 GUID 作为身份；安装目录冲突检查保持不变。GUID 缺失、格式无效或重复时只拒绝对应插件。
 
@@ -70,10 +60,13 @@ buttons:
 ```yaml
 - id: example
   guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
-  name: 示例插件
+  default_language: en
+  name: {en: Example Plugin, zh-hans: 示例插件}
   version: "0.1.0"
   author: 插件作者
-  description: 展示插件能力并提供可修改的输入处理入口。
+  description:
+    en: Demonstrates plugin capabilities and provides editable input processing logic.
+    zh-hans: 展示插件能力并提供可修改的输入处理入口。
   download_url: https://example.com/plugins/example/manifest.yaml
 ```
 
@@ -186,12 +179,14 @@ end,
 ```yaml
 fields:
   - id: enabled
-    name: 启用处理
-    description: 关闭后不提交贡献。
+    name: {en: Enable processing, zh-hans: 启用处理}
+    description:
+      en: When disabled, this plugin produces no output.
+      zh-hans: 关闭后，插件不再提交输出。
     type: toggle
     value: true
   - id: strength
-    name: 强度
+    name: {en: Strength, zh-hans: 强度}
     type: slider
     min: 0
     max: 100
@@ -199,12 +194,12 @@ fields:
     unit: "%"
     value: 5
   - id: activation
-    name: 启用按钮
+    name: {en: Activation button, zh-hans: 启用按钮}
     type: button
     value: {button: south}
 ```
 
-配置项的 `name` 和 `description` 与插件展示文字使用相同的字符串或语言映射格式，默认语言沿用 `manifest.yaml` 的 `default_language`，无需在配置文件中重复声明。例如：
+配置项的 `name` 和 `description` 与插件展示文字使用相同的语言映射格式，默认语言沿用 `manifest.yaml` 的 `default_language`，无需在配置文件中重复声明。例如：
 
 ```yaml
 fields:
@@ -215,8 +210,8 @@ fields:
       en: Enable processing
       zh-hans: 启用处理
     description:
-      en: When off, the plugin submits no output contributions.
-      zh-hans: 关闭后不提交插件贡献。
+      en: When disabled, this plugin produces no output.
+      zh-hans: 关闭后，插件不再提交输出。
 ```
 
 显示时同样按“当前界面语言 → `en` → 插件默认语言”回退，名称须提供英语或默认语言的非空译文；缺少对应说明时不显示说明。切换宿主语言立即更新配置项文案，未保存的值仍保留；保存配置会保留全部译文。语言键顺序任意，译文必须填写字符串，暂未翻译的语言直接省略，不要留空键（如 `en:`，YAML 会将其解析为 `null`）。

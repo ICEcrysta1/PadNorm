@@ -88,50 +88,23 @@ pub enum Control {
     Trigger(Trigger),
 }
 
-/// 展示文字可使用普通字符串，或以语言代码为键的映射。
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(untagged)]
-pub enum LocalizedText {
-    Plain(String),
-    Languages(std::collections::BTreeMap<String, String>),
-}
+/// 展示文字统一使用以语言代码为键的映射，单语言也只填写对应语言键。
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct LocalizedText(pub std::collections::BTreeMap<String, String>);
 
 impl LocalizedText {
     /// 缺失或空白的译文依次回退到英语、插件默认语言。
     pub fn get(&self, language: &str, default_language: &str) -> &str {
-        match self {
-            Self::Plain(text) => text,
-            Self::Languages(texts) => [language, "en", default_language]
-                .into_iter()
-                .filter_map(|language| texts.get(language))
-                .find(|text| !text.trim().is_empty())
-                .map_or("", String::as_str),
-        }
+        [language, "en", default_language]
+            .into_iter()
+            .filter_map(|language| self.0.get(language))
+            .find(|text| !text.trim().is_empty())
+            .map_or("", String::as_str)
     }
 
     pub fn is_empty(&self) -> bool {
-        match self {
-            Self::Plain(text) => text.is_empty(),
-            Self::Languages(texts) => texts.values().all(String::is_empty),
-        }
-    }
-}
-
-impl Default for LocalizedText {
-    fn default() -> Self {
-        Self::Plain(String::new())
-    }
-}
-
-impl From<String> for LocalizedText {
-    fn from(text: String) -> Self {
-        Self::Plain(text)
-    }
-}
-
-impl From<&str> for LocalizedText {
-    fn from(text: &str) -> Self {
-        Self::Plain(text.to_owned())
+        self.0.values().all(String::is_empty)
     }
 }
 

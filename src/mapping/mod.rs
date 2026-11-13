@@ -743,7 +743,7 @@ mod tests {
             Button, InputState, OutputFrame, Stick, StickContribution, Trigger, TriggerContribution,
         };
         let mut registry = Registry::default();
-        registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 正常插件\nbuttons: [{id: action, name: 动作}]\nsticks: [{id: assist, name: 摇杆}]\ntriggers: [{id: trigger, name: 扳机}]\n").unwrap()).unwrap();
+        registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
         let registry = Box::leak(Box::new(registry));
         let missing: Target =
             serde_saphyr::from_str("{plugin: {plugin: __failed_plugin__, id: button}}").unwrap();
@@ -850,7 +850,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
         let directory = root.join("offline/directory-is-not-id");
         std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(directory.join("manifest.yaml"), "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 测试\nsticks: [{id: aim, name: 摇杆}]\nbuttons: [{id: action, name: 按钮}]\ntriggers: [{id: fire, name: 扳机}]\n").unwrap();
+        std::fs::write(directory.join("manifest.yaml"), "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 测试}\nsticks: [{id: aim, name: {en: 摇杆}}]\nbuttons: [{id: action, name: {en: 按钮}}]\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap();
         std::fs::write(
             directory.join("main.lua"),
             r#"
@@ -1078,7 +1078,7 @@ mod tests {
         registry
             .register(
                 serde_saphyr::from_str(
-                    "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 示例\nbuttons: [{id: action, name: 动作}]\n",
+                    "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nbuttons: [{id: action, name: {en: 动作}}]\n",
                 )
                 .unwrap(),
             )

@@ -448,7 +448,7 @@ mod tests {
                 .to_owned();
             let source = root.join("source");
             fs::create_dir(&source).unwrap();
-            fs::write(source.join("manifest.yaml"), "id: local\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 本地插件\nbuttons: [{id: action, name: 动作}]\nlogo: absent.png\n").unwrap();
+            fs::write(source.join("manifest.yaml"), "id: local\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 本地插件}\nbuttons: [{id: action, name: {en: 动作}}]\nlogo: absent.png\n").unwrap();
             let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
             fs::write(
                 source.join("manifest.yaml"),
@@ -707,7 +707,7 @@ mod tests {
             assert!(!registry().unwrap().enabled(GUID));
             fs::write(
                 source.join("manifest.yaml"),
-                "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: 损坏插件\nbuttons: [{id: a, name: A}, {id: a, name: B}]\n",
+                "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",
             )
             .unwrap();
             assert!(install(&source.join("manifest.yaml"), &wake).is_err());
