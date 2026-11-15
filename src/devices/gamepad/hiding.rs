@@ -293,7 +293,12 @@ impl HidingLease {
             match self.guardian.try_wait()? {
                 Some(status) => {
                     return if status.success() {
-                        Ok(())
+                        // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
+                        crate::settings::directory()
+                            .and_then(|directory| {
+                                sync_persistent(&directory.join("settings.yaml"), None)
+                            })
+                            .map(|_| ())
                     } else {
                         Err(io::Error::other(i18n!(
                             err_hidhide_guardian_restore,
@@ -317,7 +322,7 @@ impl HidingLease {
 
 impl Drop for HidingLease {
     fn drop(&mut self) {
-        // Child 缓存已退出进程的结果，显式 release 成功后这里不再等待。
+        // Child 缓存已退出进程的结果，显式 release 后不再等待，持久清理失败仍可重试。
         if let Err(error) = self.release() {
             eprintln!("{}", i18n!(err_device_restore_failed, error = error));
         }
