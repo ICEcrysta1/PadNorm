@@ -1,4 +1,4 @@
-//! 映射配置快照、保存冲突检查与后台热加载。
+//! 已应用设置与映射文件快照、映射文件冲突检查及后台热加载。
 
 use std::{
     fs, io,
@@ -12,22 +12,20 @@ use crate::{devices::gamepad::DeviceDefinition, settings::Settings};
 
 use super::Profile;
 
-/// 界面编辑的磁盘基线；草稿由页面持有，保存前检查外部热更新，避免静默覆盖。
+/// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
 pub(crate) struct Snapshot {
     pub(crate) device: &'static DeviceDefinition,
     pub(crate) settings: Settings,
     pub(crate) path: PathBuf,
     pub(crate) profile: Profile,
-    settings_text: String,
     profile_text: String,
 }
 
 impl Snapshot {
-    /// 编辑入口只读取现有文件，不将损坏或缺失的配置重建为默认值。
+    /// 编辑入口使用已应用设置，只读取现有映射文件，不将损坏的映射重建为默认值。
     pub(crate) fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
-        let settings_text = fs::read_to_string(directory.join("settings.yaml"))?;
-        let settings = Settings::parse(&settings_text)?;
+        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, device.id)?;
         let (profile_text, profile) = Profile::read_at(&path, device)?;
         Ok(Self {
@@ -35,7 +33,6 @@ impl Snapshot {
             settings,
             path,
             profile,
-            settings_text,
             profile_text,
         })
     }
@@ -103,6 +100,7 @@ impl Snapshot {
 
     pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
+        let previous_catalog = current.settings.devices[self.device.id].clone();
         let catalog = current.settings.devices.get_mut(self.device.id).unwrap();
         let index = catalog
             .profiles
@@ -130,15 +128,15 @@ impl Snapshot {
                 .clone();
         }
         let active = catalog.active.clone();
-        let previous_settings = current.settings_text.clone();
         // 先验证并发布仍然有效的激活项，再删除文件，热加载不会读取到已删除的激活文件。
         let updated = current.set_active(directory, &active)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
-            crate::settings::replace_unchanged(
-                &directory.join("settings.yaml"),
-                &updated.settings_text,
-                &previous_settings,
-            )
+            Settings::update_at(&directory.join("settings.yaml"), |settings| {
+                settings
+                    .devices
+                    .insert(self.device.id.to_owned(), previous_catalog);
+                Ok(())
+            })
             .map_err(|rollback| {
                 io::Error::other(i18n!(
                     err_mapping_delete_rollback,
@@ -164,18 +162,16 @@ impl Snapshot {
         let path = settings.active_profile_path(directory, self.device.id)?;
         // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
         let (profile_text, profile) = Profile::read_at(&path, self.device)?;
-        let settings_text = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        crate::settings::replace_unchanged(
-            &directory.join("settings.yaml"),
-            &self.settings_text,
-            &settings_text,
-        )?;
+        let catalog = settings.devices[self.device.id].clone();
+        let settings = Settings::update_at(&directory.join("settings.yaml"), |current| {
+            current.devices.insert(self.device.id.to_owned(), catalog);
+            Ok(())
+        })?;
         Ok(Self {
             device: self.device,
             settings,
             path,
             profile,
-            settings_text,
             profile_text,
         })
     }
@@ -255,7 +251,7 @@ pub(crate) fn watch(
     should_stop: fn() -> bool,
 ) {
     let settings_path = directory.join("settings.yaml");
-    let mut previous_settings: Option<(String, Settings)> = None;
+    let mut previous_settings: Option<Settings> = None;
     let mut settings_error = None;
     let mut profiles: Vec<_> = crate::devices::gamepad::DEVICES
         .iter()
@@ -270,11 +266,9 @@ pub(crate) fn watch(
         })
         .collect();
     while !should_stop() {
-        let result = (|| -> io::Result<()> {
-            let text = fs::read_to_string(&settings_path)?;
-            if previous_settings.as_ref().map(|(content, _)| content) != Some(&text) {
-                let settings = Settings::parse(&text)?;
-                if previous_settings.as_ref().is_some_and(|(_, previous)| {
+        let result = Settings::current_at(&settings_path)
+            .map(|settings| {
+                if previous_settings.as_ref().is_some_and(|previous| {
                     previous.restore_mapping != settings.restore_mapping
                         || previous.controller_state.mapped != settings.controller_state.mapped
                         || previous.controller_state.device_names
@@ -282,20 +276,18 @@ pub(crate) fn watch(
                 }) {
                     let _ = updates.send(Update::Persistence);
                 }
-                previous_settings = Some((text, settings));
-            }
-            Ok(())
-        })()
-        .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("{}：{error}", settings_path.display()),
-            )
-        });
+                previous_settings = Some(settings);
+            })
+            .map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("{}：{error}", settings_path.display()),
+                )
+            });
         match result {
             Ok(()) => {
                 report_reload_error(&mut settings_error, None, None, &updates);
-                let settings = &previous_settings.as_ref().unwrap().1;
+                let settings = previous_settings.as_ref().unwrap();
                 for profile in &mut profiles {
                     let result = profile.refresh(&directory, settings);
                     let device = profile.device;
@@ -451,7 +443,11 @@ mod tests {
             .unwrap()
             .profiles
             .retain(|name| name != "default.yaml");
-        fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
+        Settings::update_at(&settings_path, |current| {
+            *current = settings.clone();
+            Ok(())
+        })
+        .unwrap();
         let only = Snapshot::read(&directory, device()).unwrap();
         assert!(only.delete(&directory, "唯一配置.yaml").is_err());
         let second = only.create(&directory, "另一配置").unwrap();
@@ -565,7 +561,11 @@ mod tests {
             .unwrap()
             .profiles
             .push("自定义.yaml".into());
-        fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
+        Settings::update_at(&settings_path, |current| {
+            *current = settings.clone();
+            Ok(())
+        })
+        .unwrap();
         let current = Snapshot::read(&directory, device()).unwrap();
         let settings_text = fs::read_to_string(&settings_path).unwrap();
         assert!(current.activate(&directory, "未登记.yaml").is_err());
@@ -623,7 +623,11 @@ mod tests {
             )
             .unwrap();
         }
-        fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
+        Settings::update_at(&settings_path, |current| {
+            *current = settings.clone();
+            Ok(())
+        })
+        .unwrap();
 
         let original = Snapshot::read(&directory, edge).unwrap();
         let mut edited = original.profile.clone();
@@ -654,7 +658,7 @@ mod tests {
             Snapshot::read(&directory, standard).unwrap().path,
             other.path
         );
-        // 本型号索引变化仍然冲突，即使活动文件本身没有变化。
+        // 外部修改 settings.yaml 不改变应用内存；保存时覆盖未应用的索引。
         let mut settings = activated.settings.clone();
         settings
             .devices
@@ -662,9 +666,21 @@ mod tests {
             .unwrap()
             .profiles
             .push("another.yaml".into());
-        fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
-        assert!(activated.save(&directory, &edited).is_err());
-        assert!(activated.activate(&directory, "default.yaml").is_err());
+        fs::write(
+            &settings_path,
+            format!(
+                "# 外部编辑\n{}",
+                serde_saphyr::to_string(&settings).unwrap()
+            ),
+        )
+        .unwrap();
+        let saved = activated.save(&directory, &edited).unwrap();
+        let saved = saved.activate(&directory, "default.yaml").unwrap();
+        assert!(
+            !saved.settings.devices[edge.id]
+                .profiles
+                .contains(&"another.yaml".to_owned())
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -886,7 +902,11 @@ mod tests {
             let catalog = settings.devices.get_mut(device().id).unwrap();
             catalog.profiles.push("自定义.yaml".into());
             catalog.active = "自定义.yaml".into();
-            fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
+            Settings::update_at(&settings_path, |current| {
+                *current = settings.clone();
+                Ok(())
+            })
+            .unwrap();
             assert!(receive_profile(Duration::from_millis(600)).is_err());
             fs::write(&path, &original).unwrap();
             assert!(receive_profile(Duration::from_millis(600)).is_err());
@@ -902,20 +922,13 @@ mod tests {
             assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
             fs::write(&settings_path, "devices: [").unwrap();
             fs::write(&alternate, &original).unwrap();
-            assert!(receive_profile(Duration::from_millis(600)).is_err());
+            // 外部损坏的全局设置不能阻断仍有效的映射配置恢复。
+            let restored = receive_profile(Duration::from_secs(3)).unwrap();
             assert!(
-                errors
+                !errors
                     .borrow()
                     .iter()
                     .any(|(id, error)| id.is_none() && error.is_some())
-            );
-            fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
-            let restored = receive_profile(Duration::from_secs(3)).unwrap();
-            assert!(
-                errors
-                    .borrow()
-                    .iter()
-                    .any(|(id, error)| id.is_none() && error.is_none())
             );
             assert_eq!(restored.device.id, device().id);
             mapper.replace(restored.profile);
@@ -924,7 +937,11 @@ mod tests {
             // 改激活项会切换到已有配置；原文件恢复后仍可再次选回。
             fs::write(&path, &yaml).unwrap();
             settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
-            fs::write(&settings_path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
+            Settings::update_at(&settings_path, |current| {
+                *current = settings.clone();
+                Ok(())
+            })
+            .unwrap();
             mapper.replace(receive_profile(Duration::from_secs(3)).unwrap().profile);
             assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
             let mut other_profile = Profile::for_device(other);

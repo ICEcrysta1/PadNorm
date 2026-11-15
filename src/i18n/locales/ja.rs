@@ -546,6 +546,8 @@ macro_rules! message {
     (err_ui_layout_outline) => { "クリック可能な実機コントロールに SVG 輪郭がありません" };
     (err_ui_layout_anchor) => { "内蔵レイアウトのコントロールに接続点または判定領域がありません" };
     (err_ui_layout_incomplete) => { "内蔵レイアウトがモデルの全ボタン、スティック、タッチパッド領域を網羅していません" };
+    (err_hidhide_persistence) => { "永続マッピング状態の処理に失敗しました：{error}" };
+    (err_hidhide_persistence) => { "永続マッピング状態の処理に失敗しました：{error}" };
 }
 
 pub(crate) use message;

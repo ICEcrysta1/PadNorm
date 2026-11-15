@@ -358,8 +358,7 @@ fn run_input(
         Ok(settings) => settings,
         Err(error) => {
             status.mapping_errors.insert(None, error.to_string());
-            let mut settings =
-                crate::settings::Settings::parse(&std::fs::read_to_string(&settings_path)?)?;
+            let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
             settings
@@ -379,9 +378,7 @@ fn run_input(
             match next {
                 Update::Persistence => {
                     let refreshed = (|| {
-                        let next = crate::settings::Settings::parse(&std::fs::read_to_string(
-                            &settings_path,
-                        )?)?;
+                        let next = crate::settings::Settings::current_at(&settings_path)?;
                         if !settings.restore_mapping && next.restore_mapping {
                             auto_attempted.clear();
                         } else {

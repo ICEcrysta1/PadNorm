@@ -214,7 +214,7 @@ impl Driver {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct GuardianPlan {
     language: crate::settings::Language,
     parent_pid: u32,
@@ -229,6 +229,7 @@ struct GuardianPlan {
 }
 
 pub(crate) struct HidingLease {
+    plan: GuardianPlan,
     stop: Handle,
     // 主进程保留事件句柄，监护进程在 READY 之前打开同名事件。
     armed: Handle,
@@ -248,7 +249,14 @@ impl HidingLease {
         self.refresh.signal()?;
         let handles = [self.refreshed.0, self.guardian.as_raw_handle()];
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
-            WAIT_OBJECT_0 => Ok(()),
+            WAIT_OBJECT_0 => {
+                for instance in device_instances(&self.plan.device_instance_id)? {
+                    if !contains(&self.plan.instance_ids, &instance) {
+                        self.plan.instance_ids.push(instance);
+                    }
+                }
+                Ok(())
+            }
             WAIT_FAILED => Err(io::Error::last_os_error()),
             _ => Err(io::Error::other(i18n!(err_hidhide_isolation_ack))),
         }
@@ -256,6 +264,22 @@ impl HidingLease {
 
     /// 等待监护进程确认恢复；失败仍保留监护进程，不强制结束清理。
     pub(crate) fn release(&mut self) -> io::Result<()> {
+        if self.guardian.try_wait()?.is_none()
+            && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
+        {
+            // 正常退出由主进程内存完成所有权移交并覆盖设置；异常退出仍由监护独立处理。
+            let persisted = crate::settings::directory().and_then(|directory| {
+                let path = directory.join("settings.yaml");
+                if path.is_file() {
+                    preserve_mapping(&self.plan, &path)
+                } else {
+                    Ok(Vec::new())
+                }
+            });
+            if let Err(error) = persisted {
+                eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
+            }
+        }
         self.stop.signal()?;
         let deadline = Instant::now() + GUARDIAN_TIMEOUT;
         loop {
@@ -333,6 +357,7 @@ pub(crate) fn activate<T>(
         .stderr(Stdio::inherit())
         .spawn()?;
     let mut lease = HidingLease {
+        plan: plan.clone(),
         stop,
         armed,
         refresh,
@@ -532,7 +557,7 @@ pub(crate) fn sync_persistent(
 ) -> io::Result<crate::settings::Settings> {
     use crate::settings::Settings;
 
-    let mut settings = Settings::parse(&std::fs::read_to_string(path)?)?;
+    let mut settings = Settings::current_at(path)?;
     let previous = settings.controller_state.clone();
     let mut desired = Vec::new();
     if settings.restore_mapping {
@@ -677,24 +702,13 @@ pub(crate) fn remember_mapping(
     })
 }
 
-fn restore(plan: &GuardianPlan) -> io::Result<()> {
-    let deadline = Instant::now() + GUARDIAN_TIMEOUT;
-    let driver = loop {
-        match Driver::open() {
-            Ok(driver) => break driver,
-            Err(_) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            Err(error) => return Err(error),
-        }
-    };
-    let mut current = driver.snapshot()?;
-    let settings_path = crate::settings::directory()?.join("settings.yaml");
+/// 持久状态是可独立失败的操作，不能决定租约恢复是否继续。
+fn preserve_mapping(
+    plan: &GuardianPlan,
+    settings_path: &std::path::Path,
+) -> io::Result<Vec<String>> {
     let mut retained = Vec::new();
-    let mut keep_application = false;
-    if settings_path.is_file() {
-        let mut settings =
-            crate::settings::Settings::parse(&std::fs::read_to_string(&settings_path)?)?;
+    crate::settings::Settings::update_at(settings_path, |settings| {
         if settings.restore_mapping {
             retained = settings
                 .controller_state
@@ -704,7 +718,6 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
                 .cloned()
                 .collect();
             // 活动期间开启持久隐藏时，原租约新增的条目转交给持久状态，避免退出时先暴露实体。
-            let previous = settings.controller_state.clone();
             for instance in &plan.instance_ids {
                 if contains(&retained, instance)
                     && !contains(&plan.before.blacklist, instance)
@@ -713,8 +726,7 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
                     settings.controller_state.hidden.push(instance.clone());
                 }
             }
-            keep_application = !retained.is_empty();
-            if keep_application {
+            if !retained.is_empty() {
                 if !contains(&plan.before.whitelist, &plan.executable)
                     && !contains(&settings.controller_state.applications, &plan.executable)
                 {
@@ -725,39 +737,78 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
                 }
                 settings.controller_state.activated |= !plan.before.active;
             }
-            if settings.controller_state != previous {
-                crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
-                    state.update_hiding(&settings.controller_state)
-                })?;
-            }
         }
-    }
+        Ok(())
+    })?;
+    Ok(retained)
+}
+
+fn restored_snapshot(plan: &GuardianPlan, mut current: Snapshot, retained: &[String]) -> Snapshot {
     // 恢复时读取最新集合，仅撤销本租约新增的条目，保留其他工具的修改。
-    let blacklist_len = current.blacklist.len();
     current.blacklist.retain(|entry| {
-        contains(&retained, entry)
+        contains(retained, entry)
             || !contains(&plan.instance_ids, entry)
             || contains(&plan.before.blacklist, entry)
     });
-    if current.blacklist.len() != blacklist_len {
-        driver.set_list(SET_BLACKLIST, &current.blacklist)?;
-    }
-    if !keep_application && !contains(&plan.before.whitelist, &plan.executable) {
+    if retained.is_empty() && !contains(&plan.before.whitelist, &plan.executable) {
         current
             .whitelist
             .retain(|entry| !same(entry, &plan.executable));
-        driver.set_list(SET_WHITELIST, &current.whitelist)?;
     }
     // 用撤销后的集合比较，确保上一次仅恢复了部分名单时仍可安全重试。
     let unchanged = same_set(&current.whitelist, &plan.before.whitelist)
         && same_set(&current.blacklist, &plan.before.blacklist)
         && current.inverse == plan.before.inverse;
     if !plan.before.active && current.active && unchanged {
-        driver.ioctl(SET_ACTIVE, &[0], &mut [])?;
+        current.active = false;
+    }
+    current
+}
+
+fn restore(plan: &GuardianPlan) -> io::Result<()> {
+    let persistence = crate::settings::directory().and_then(|directory| {
+        let path = directory.join("settings.yaml");
+        let retained = if path.is_file() {
+            // 监护是独立进程；主进程崩溃后从最后保存的文件恢复持久状态。
+            crate::settings::Settings::load_at(&path)?;
+            preserve_mapping(plan, &path)?
+        } else {
+            Vec::new()
+        };
+        Ok((path, retained))
+    });
+    let retained = match &persistence {
+        Ok((_, retained)) => retained.as_slice(),
+        Err(error) => {
+            eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
+            &[]
+        }
+    };
+    let deadline = Instant::now() + GUARDIAN_TIMEOUT;
+    let driver = loop {
+        match Driver::open() {
+            Ok(driver) => break driver,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Err(error) => return Err(error),
+        }
+    };
+    let current = driver.snapshot()?;
+    let restored = restored_snapshot(plan, current.clone(), retained);
+    if !same_set(&restored.blacklist, &current.blacklist) {
+        driver.set_list(SET_BLACKLIST, &restored.blacklist)?;
+    }
+    if !same_set(&restored.whitelist, &current.whitelist) {
+        driver.set_list(SET_WHITELIST, &restored.whitelist)?;
+    }
+    if restored.active != current.active {
+        driver.ioctl(SET_ACTIVE, &[u8::from(restored.active)], &mut [])?;
     }
     drop(driver);
-    if settings_path.is_file() {
-        sync_persistent(&settings_path, None)?;
+    if let Ok((path, _)) = persistence
+        && path.is_file()
+        && let Err(error) = sync_persistent(&path, None)
+    {
+        eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
     }
     Ok(())
 }
@@ -1222,6 +1273,80 @@ fn suspend_until_requested(
 mod tests {
     use super::*;
     use crate::settings::Settings;
+
+    #[test]
+    fn lease_restoration_is_independent_of_settings_recovery() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-restore-settings-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        Settings::load_at(&path).unwrap();
+        let before = Snapshot {
+            whitelist: Vec::new(),
+            blacklist: Vec::new(),
+            active: false,
+            inverse: false,
+        };
+        let plan = GuardianPlan {
+            language: crate::settings::Language::En,
+            parent_pid: std::process::id(),
+            stop_event: String::new(),
+            armed_event: String::new(),
+            refresh_event: String::new(),
+            refreshed_event: String::new(),
+            device_instance_id: "lease-device".into(),
+            instance_ids: vec!["lease-device".into()],
+            executable: "application".into(),
+            before: before.clone(),
+        };
+        Settings::save_controller_state_at(&path, |state| {
+            state
+                .mapped
+                .insert("controller".into(), plan.instance_ids.clone());
+        })
+        .unwrap();
+        std::fs::write(&path, "debug: [").unwrap();
+        // 正常退出用主进程内存移交所有权，同时覆盖已经损坏的磁盘文件。
+        let retained = preserve_mapping(&plan, &path).unwrap();
+        assert_eq!(retained, plan.instance_ids);
+        assert_eq!(
+            Settings::current_at(&path).unwrap().controller_state.hidden,
+            plan.instance_ids
+        );
+        assert!(Settings::parse(&std::fs::read_to_string(&path).unwrap()).is_ok());
+        let current = Snapshot {
+            whitelist: vec![plan.executable.clone()],
+            blacklist: plan.instance_ids.clone(),
+            active: true,
+            inverse: false,
+        };
+        assert_eq!(
+            restored_snapshot(&plan, current.clone(), &retained),
+            current
+        );
+        // 崩溃后的独立监护没有主进程内存；解析失败仍按租约快照归还自己的修改。
+        std::fs::write(&path, "debug: [").unwrap();
+        let persistence = Settings::load_at(&path).and_then(|_| preserve_mapping(&plan, &path));
+        assert!(persistence.is_err());
+        assert_eq!(
+            restored_snapshot(&plan, current.clone(), &persistence.unwrap_or_default()),
+            before
+        );
+        let mut changed = current;
+        changed.blacklist.push("other-device".into());
+        changed.whitelist.push("other-application".into());
+        let restored = restored_snapshot(&plan, changed, &[]);
+        assert_eq!(restored.blacklist, ["other-device"]);
+        assert_eq!(restored.whitelist, ["other-application"]);
+        assert!(restored.active);
+        assert!(root.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     #[ignore = "需要本机HidHide；仅登记不存在的测试实例，并自动撤销"]

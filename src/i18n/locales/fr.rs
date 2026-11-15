@@ -546,6 +546,8 @@ macro_rules! message {
     (err_ui_layout_outline) => { "Une commande physique cliquable n'a pas de contour SVG" };
     (err_ui_layout_anchor) => { "Une commande de la disposition intégrée n'a pas de point d'ancrage ou de zone de détection" };
     (err_ui_layout_incomplete) => { "La disposition intégrée ne couvre pas tous les boutons, joysticks et zones du pavé tactile du modèle" };
+    (err_hidhide_persistence) => { "Échec du traitement de l’état du mappage persistant : {error}" };
+    (err_hidhide_persistence) => { "Échec du traitement de l’état du mappage persistant : {error}" };
 }
 
 pub(crate) use message;

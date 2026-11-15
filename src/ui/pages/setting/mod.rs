@@ -111,8 +111,7 @@ impl Page {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    std::fs::read_to_string(path)
-                        .and_then(|content| Settings::parse(&content))
+                    Settings::current_at(&path)
                         .map(|settings| settings.controller_state.remembered_devices())
                         .map_err(|error| error.to_string())
                 })
@@ -294,9 +293,7 @@ impl Page {
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            std::fs::read_to_string(path)
-                                .and_then(|content| Settings::parse(&content))
-                                .map_err(|error| error.to_string())
+                            Settings::current_at(&path).map_err(|error| error.to_string())
                         })
                         .await
                         .map_err(|error| error.to_string())?

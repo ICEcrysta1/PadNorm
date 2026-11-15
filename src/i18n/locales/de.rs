@@ -546,6 +546,8 @@ macro_rules! message {
     (err_ui_layout_outline) => { "Ein anklickbares physisches Steuerelement hat keinen SVG-Umriss" };
     (err_ui_layout_anchor) => { "Einem Steuerelement im integrierten Layout fehlt ein Ankerpunkt oder Trefferbereich" };
     (err_ui_layout_incomplete) => { "Das integrierte Layout deckt nicht alle Tasten, Sticks und Touchpad-Bereiche des Modells ab" };
+    (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
+    (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
 }
 
 pub(crate) use message;
