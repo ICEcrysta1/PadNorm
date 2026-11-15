@@ -1,12 +1,12 @@
-//! 项目自己的 raw HID 扩展 ABI；官方分发 DLL 不包含这些导出。
+//! DualSense 共用虚拟 USB 输出：raw HID 扩展 ABI、输入提交及实体控制回调。
 
 use std::{ffi::c_void, io, path::Path, ptr, sync::Mutex};
 
 use super::{
-    InputReport,
+    DualSenseUsb, InputReport,
     physical::{Physical, PhysicalControl},
 };
-use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, Transport, UsbIpServer};
+use crate::devices::gamepad::UsbIpServer;
 
 type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
 type GetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;
@@ -40,15 +40,11 @@ impl NativeDevice {
     pub unsafe fn open(
         path: &Path,
         port: u16,
-        model: &DeviceDefinition,
+        model_name: &str,
+        usb: &DualSenseUsb,
         physical: &Physical,
+        endpoint: (u32, u8),
     ) -> io::Result<Self> {
-        let BackendDefinition::DualSense(usb) = &model.backend else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_device_dualsense_backend),
-            ));
-        };
         let server = UsbIpServer::load(path)?;
         let library = &server.library;
         // 先验证所有符号，再开始创建资源；加载失败也不卸载已启动的 Go runtime。
@@ -72,12 +68,7 @@ impl NativeDevice {
             device: 0,
         };
         device.server.start(port)?;
-        // 蓝牙无实体USB端点，虚拟端点按1ms轮询；USB保留型号原有参数。
-        let (speed, interval) = if physical.transport == Transport::Bluetooth {
-            (2, 1)
-        } else {
-            (usb.usb_speed, usb.usb_interval)
-        };
+        let (speed, interval) = endpoint;
         if unsafe {
             create_raw(
                 device.server.handle,
@@ -95,7 +86,7 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(i18n!(err_device_raw_attach, model.name)));
+            return Err(io::Error::other(i18n!(err_device_raw_attach, model_name)));
         }
         Ok(device)
     }

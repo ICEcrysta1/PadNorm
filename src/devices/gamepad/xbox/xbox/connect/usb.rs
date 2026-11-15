@@ -1,16 +1,8 @@
 //! Xbox 的 USB/XUSB 发现、轮询读取和虚拟设备生命周期。
 
-#[cfg(windows)]
-mod native;
-#[cfg(windows)]
-mod physical;
-
-#[cfg(windows)]
-use super::InputReport;
-#[cfg(windows)]
+use super::{InputReport, native, physical};
 use crate::devices::gamepad::{DEVICES, DeviceDefinition, DeviceInstance, Transport};
 
-#[cfg(windows)]
 pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
     let mut devices = Vec::new();
     for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
@@ -26,7 +18,6 @@ pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
 }
 
 /// 实体与虚拟设备分别持有句柄，不通过全局 XInput 槽位读回自己的输出。
-#[cfg(windows)]
 pub(crate) struct Passthrough {
     native: native::NativeDevice,
     physical: std::sync::Arc<physical::Physical>,
@@ -34,7 +25,6 @@ pub(crate) struct Passthrough {
     next_poll: std::time::Instant,
 }
 
-#[cfg(windows)]
 impl Passthrough {
     pub(crate) fn open_path(
         library_path: impl AsRef<std::path::Path>,

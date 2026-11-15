@@ -1,13 +1,115 @@
-//! DualSense 经典蓝牙 HID：设备识别、报告转换及 CRC，不管理虚拟 USB 生命周期。
+//! DualSense 经典蓝牙 HID：身份、完整报告初始化、输入与反馈转换及 feature/CRC。
 
-use std::{collections::BTreeMap, io};
+use std::{collections::BTreeMap, io, sync::Mutex};
 
 use hidapi::{BusType, DeviceInfo};
 
-use super::InputReport;
+use super::{
+    InputReport,
+    physical::{HidControl, PhysicalControl},
+};
 use crate::devices::gamepad::{
     BackendDefinition, DEVICES, DeviceDefinition, DeviceInstance, Transport,
 };
+
+// 蓝牙来源使用内置虚拟 USB 布局，端点按 1ms 轮询。
+pub(super) const VIRTUAL_ENDPOINT: (u32, u8) = (2, 1);
+
+pub(super) fn initialize(control: &Mutex<PhysicalControl>) -> io::Result<()> {
+    // 读取固件 feature 启用完整报告，随后再创建虚拟设备并清空输入队列。
+    let mut firmware = [0; 64];
+    firmware[0] = 0x20;
+    control
+        .lock()
+        .map_err(|_| io::Error::other(i18n!(err_device_bluetooth_report)))?
+        .get_feature_report(&mut firmware)?;
+    Ok(())
+}
+
+/// 蓝牙专有的报告长度和反馈序号；底层 HID 请求由共用 I/O 执行。
+#[derive(Clone)]
+pub(super) struct Control {
+    feature_lengths: BTreeMap<u8, usize>,
+    output_length: usize,
+    sequence: u8,
+}
+
+impl Control {
+    pub(super) fn from_descriptor(descriptor: &[u8]) -> io::Result<Self> {
+        let (feature_lengths, output_length) = report_sizes(descriptor)?;
+        Ok(Self {
+            feature_lengths,
+            output_length,
+            sequence: 0,
+        })
+    }
+
+    pub(super) fn write(&mut self, io: &HidControl, bytes: &[u8]) -> io::Result<usize> {
+        let frame = encode_output(bytes, self.sequence)?;
+        // HID WriteFile 缓冲按集合的最大输出长度填充，CRC 仍位于 78 字节帧末尾。
+        let mut output = vec![0; self.output_length.max(frame.len())];
+        output[..frame.len()].copy_from_slice(&frame);
+        if io.write(&output)? != output.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                i18n!(err_device_bluetooth_report),
+            ));
+        }
+        self.sequence = self.sequence.wrapping_add(1) & 15;
+        Ok(bytes.len())
+    }
+
+    pub(super) fn get_feature_report(
+        &self,
+        io: &HidControl,
+        bytes: &mut [u8],
+    ) -> io::Result<usize> {
+        let id = *bytes
+            .first()
+            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                i18n!(err_device_bluetooth_report),
+            )
+        })?;
+        let mut report = vec![0; length];
+        report[0] = id;
+        let received = io.get_feature_report(&mut report)?;
+        if received != length
+            || report[0] != id
+            || (matches!(id, 0x05 | 0x09 | 0x20) && !check_crc(0xa3, &report))
+        {
+            return Err(invalid_report());
+        }
+        virtual_feature(&mut report);
+        let copied = bytes.len().min(report.len());
+        bytes[..copied].copy_from_slice(&report[..copied]);
+        Ok(copied)
+    }
+
+    pub(super) fn send_feature_report(&self, io: &HidControl, bytes: &[u8]) -> io::Result<()> {
+        let id = *bytes
+            .first()
+            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                i18n!(err_device_bluetooth_report),
+            )
+        })?;
+        if length < 5 || bytes.len() > length {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                i18n!(err_device_bluetooth_report),
+            ));
+        }
+        let mut report = vec![0; length];
+        report[..bytes.len()].copy_from_slice(bytes);
+        sign(0xa3, &mut report);
+        io.send_feature_report(&report)
+    }
+}
 
 pub(super) fn matches_hid(model: &DeviceDefinition, device: &DeviceInfo) -> bool {
     matches!(model.backend, BackendDefinition::DualSense(_))

@@ -20,20 +20,21 @@ src/devices/
     ├── sony/
     │   ├── mod.rs                    共用实现与具体型号入口
     │   ├── dualsense/
-    │   │   ├── mod.rs                DualSense家族总控、USB及蓝牙发现与统一Passthrough生命周期、蓝牙完整报告初始化、共用报告及控件导出
+    │   │   ├── mod.rs                DualSense家族共用报告、控件及连接入口导出
     │   │   ├── report.rs             USB原始及蓝牙转换后的共用64字节输入状态与内部字段写入入口
-    │   │   ├── bluetooth.rs          经典蓝牙HID身份匹配与发现、78字节输入校验与状态转换、反馈序号及CRC封包、独立虚拟配对身份、实体feature及输出长度解析
-    │   │   ├── physical.rs           共用HID异步读写及取消、USB独占与蓝牙共享句柄、按连接方式读写报告及feature转换
-    │   │   ├── native.rs             共用虚拟USB生命周期、USB实体描述符及蓝牙来源内置布局选择、输入提交和实体反馈回调
-    │   │   ├── usb/
-    │   │   │   └── mod.rs            USB后端参数、实体发现及身份匹配，接管和转发复用家族总控
+    │   │   ├── connect/
+    │   │   │   ├── mod.rs            USB及蓝牙发现汇总、统一Passthrough生命周期、按连接方式协调隔离、初始化及虚拟端点参数
+    │   │   │   ├── usb.rs            USB后端参数、实体发现及身份匹配
+    │   │   │   ├── bluetooth.rs      经典蓝牙HID身份与发现、完整报告初始化、78字节输入转换、反馈序号与CRC、feature收发转换及独立虚拟配对身份
+    │   │   │   ├── physical.rs       共用实体元数据与句柄、HID异步读写及取消、按连接方式分派报告和控制请求，底层I/O不解释协议内容
+    │   │   │   ├── native.rs         共用虚拟USB生命周期、按总控传入的端点参数创建输出、输入提交和实体控制回调
+    │   │   │   └── native/
+    │   │   │       ├── viiper_raw.h  项目扩展ABI，非官方分发头文件
+    │   │   │       ├── raw.patch     标准DualSense与Edge的原始报告扩展补丁
+    │   │   │       └── BUILD.md      源码、工具链与可复现构建边界
     │   │   ├── left_stick.rs         左摇杆原始X/Y
     │   │   ├── right_stick.rs        右摇杆原始X/Y
     │   │   ├── touchpad.rs           两个触点的ID、活动位和原始坐标
-    │   │   ├── native/
-    │   │   │   ├── viiper_raw.h      项目扩展ABI，非官方分发头文件
-    │   │   │   ├── raw.patch         标准DualSense与Edge的原始报告扩展补丁
-    │   │   │   └── BUILD.md          源码、工具链与可复现构建边界
     │   │   └── buttons/
     │   │       ├── mod.rs
     │   │       ├── face/             triangle.rs、circle.rs、cross.rs、square.rs
@@ -52,9 +53,10 @@ src/devices/
     └── xbox/
         ├── mod.rs                    Xbox厂商入口与公共类型导出
         ├── xbox/
-        │   ├── mod.rs                Xbox家族总控、共用16位摇杆状态与统一Passthrough接口、连接方式分派
-        │   └── usb/
-        │       ├── mod.rs            USB/XUSB实体发现、轮询读取、实体暂停期间先创建虚拟输出的接管顺序及清理
+        │   ├── mod.rs                Xbox家族共用16位摇杆状态与统一连接入口导出
+        │   └── connect/
+        │       ├── mod.rs            连接模块声明及统一发现、Passthrough接口导出
+        │       ├── usb.rs            USB/XUSB实体发现、轮询读取、实体暂停期间先创建虚拟输出的接管顺序及清理
         │       ├── physical.rs       XUSB发现、真实USB祖先校验、状态及输入暂停期间Guide读取和双电机控制
         │       └── native.rs         复用公共USB/IP资源、VIIPER虚拟Xbox 360独立创建及XInput就绪确认、输入提交、实体反馈后绑定及释放
         ├── xbox_360/mod.rs           360型号身份、17项按键能力与Xbox独立素材及布局

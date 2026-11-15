@@ -100,12 +100,14 @@ Vision_output/
 │   │   │   ├── mod.rs                  型号注册表、家族统一发现与设备接口、协议报告枚举、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
 │   │   │   ├── hiding.rs               DS与Xbox共用HidHide租约、USB实例组与蓝牙HID隔离及刷新、USB端口重连或实体短暂暂停、携带宿主语言的恢复监护与设备任务
 │   │   │   ├── sony/
-│   │   │   │   ├── dualsense/          USB及经典蓝牙总控、共用输入状态与HID读写及虚拟USB输出、标准19键、轴与触摸
+│   │   │   │   ├── dualsense/          共用输入状态、标准19键、轴、触摸及连接入口
+│   │   │   │   │   └── connect/        USB与蓝牙模块、连接总控、共用实体HID机制及虚拟USB输出，含原生扩展源码资源
 │   │   │   │   ├── dualsense_5/        标准DualSense的型号身份、能力、布局及共用字段导出
 │   │   │   │   └── dualsense_edge/     Edge型号定义、共用接口导出及四个特有按键
 │   │   │   └── xbox/
 │   │   │       ├── mod.rs              Xbox厂商入口与公共类型导出
-│   │   │       ├── xbox/               共用16位状态、实体XUSB及输入暂停时Guide读取、实体暂停期间先创建虚拟输出及绑定反馈
+│   │   │       ├── xbox/               共用16位状态及连接入口
+│   │   │       │   └── connect/        USB/XUSB接管、实体输入与Guide读取、虚拟输出就绪确认及反馈绑定
 │   │   │       ├── xbox_360/           360型号身份、17项按键能力与Xbox素材、内嵌布局
 │   │   │       ├── xbox_one/.gitkeep   空目录占位，未实现或注册
 │   │   │       └── xbox_series/.gitkeep  空目录占位，未实现或注册
