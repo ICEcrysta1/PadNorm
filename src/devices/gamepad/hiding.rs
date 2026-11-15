@@ -8,6 +8,7 @@ use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use super::interface_instance;
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::Devices::{
     DeviceAndDriverInstallation::{
@@ -680,13 +681,6 @@ pub(crate) fn sync_persistent(
     }
     settings.controller_state = next;
     Ok(settings)
-}
-
-fn interface_instance(id: &str) -> io::Result<String> {
-    id.strip_prefix(r"\\?\")
-        .and_then(|id| id.rsplit_once("#{"))
-        .map(|(instance, _)| instance.replace('#', "\\"))
-        .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
 }
 
 /// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。

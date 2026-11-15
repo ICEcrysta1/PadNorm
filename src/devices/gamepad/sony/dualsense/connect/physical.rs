@@ -26,7 +26,7 @@ use windows_sys::Win32::{
 };
 
 use super::{InputReport, bluetooth, usb};
-use crate::devices::gamepad::{DeviceDefinition, Transport};
+use crate::devices::gamepad::{DeviceDefinition, Transport, interface_instance};
 
 impl Transport {
     fn input_length(self) -> usize {
@@ -108,7 +108,7 @@ impl Physical {
         } else {
             None
         };
-        let instance_id = instance_id(path)?;
+        let instance_id = interface_instance(path.to_str().map_err(io::Error::other)?)?;
         Ok(PhysicalMetadata {
             transport,
             bluetooth,
@@ -443,16 +443,6 @@ fn own_handle(handle: HANDLE) -> io::Result<OwnedHandle> {
     }
 }
 
-fn instance_id(path: &CStr) -> io::Result<String> {
-    // 蓝牙服务GUID也位于路径内部；只能剥离末尾的接口类GUID。
-    path.to_str()
-        .map_err(io::Error::other)?
-        .strip_prefix(r"\\?\")
-        .and_then(|path| path.rsplit_once("#{"))
-        .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
-        .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,22 +454,6 @@ mod tests {
             Threading::SetEvent,
         },
     };
-
-    #[test]
-    fn hid_instance_keeps_bluetooth_service_guid_and_usb_identity() {
-        let suffix = "#{4d1e55b2-f16f-11cf-88cb-001111000030}";
-        for source in [
-            "HID#VID_054C&PID_0DF2&MI_03#7&1234&0&0000",
-            "HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0df2#8&1234&1&0000",
-        ] {
-            let path = CString::new(format!(r"\\?\{source}{suffix}")).unwrap();
-            assert_eq!(
-                instance_id(&path).unwrap(),
-                source.replace('#', "\\").to_ascii_uppercase()
-            );
-        }
-        assert!(instance_id(&CString::new(r"\\?\HID").unwrap()).is_err());
-    }
 
     #[test]
     fn wake_preserves_pending_read_and_drop_finishes_cancellation() {
