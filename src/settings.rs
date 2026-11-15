@@ -1,4 +1,4 @@
-//! 从 YAML 加载窗口、设备与映射预览的运行设置。
+//! 启动时加载并修复 YAML；运行期间以内存设置为权威，保存时原子覆盖磁盘。
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,6 +9,68 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+
+static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
+    std::sync::Mutex::new(BTreeMap::new());
+static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Clone, Copy)]
+pub(crate) enum WriteMode<'a> {
+    CreateNew,
+    Overwrite,
+    IfUnchanged(&'a str),
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+/// 设备上次启用的映射和本程序拥有的隐藏条目；不接管其他工具的配置。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ControllerState {
+    pub mapped: BTreeMap<String, Vec<String>>,
+    pub device_names: BTreeMap<String, String>,
+    pub hidden: Vec<String>,
+    pub applications: Vec<String>,
+    pub activated: bool,
+}
+
+impl ControllerState {
+    pub(crate) fn update_hiding(&mut self, next: &Self) {
+        self.hidden.clone_from(&next.hidden);
+        self.applications.clone_from(&next.applications);
+        self.activated = next.activated;
+    }
+
+    pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
+        self.mapped
+            .keys()
+            .map(|id| {
+                let name = self.device_names.get(id).cloned().unwrap_or_else(|| {
+                    // 旧记录没有保存名称，按已支持型号的 USB 或经典蓝牙身份还原显示名。
+                    let identity = id.to_ascii_lowercase();
+                    crate::devices::gamepad::DEVICES
+                        .iter()
+                        .find(|model| {
+                            identity.contains(&format!(
+                                "vid_{:04x}&pid_{:04x}",
+                                model.vendor_id, model.product_id
+                            )) || identity.contains(&format!(
+                                "vid&0002{:04x}_pid&{:04x}",
+                                model.vendor_id, model.product_id
+                            ))
+                        })
+                        .map_or_else(
+                            || i18n!(remembered_controller).to_owned(),
+                            |model| model.name.to_owned(),
+                        )
+                });
+                (id.clone(), name)
+            })
+            .collect()
+    }
+}
 
 // 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
 pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
@@ -73,9 +135,14 @@ impl Language {
 }
 
 /// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// 保留已开启映射设备的隐藏状态，并在启动及重连时恢复映射。
+    #[serde(default = "enabled_by_default")]
+    pub(crate) restore_mapping: bool,
+    #[serde(default)]
+    pub(crate) controller_state: ControllerState,
     /// 界面语言；缺失时按系统显示语言选择。
     #[serde(default)]
     pub language: Language,
@@ -153,6 +220,28 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
+        let mut loaded = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let settings = Self::read_disk(path)?;
+        loaded.insert(path.to_owned(), settings.clone());
+        Ok(settings)
+    }
+
+    /// 运行期间只读取已应用的内存设置，外部编辑在下次启动时处理。
+    pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
+        let mut loaded = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        if let Some(settings) = loaded.get(path) {
+            return Ok(settings.clone());
+        }
+        let settings = Self::read_disk(path)?;
+        loaded.insert(path.to_owned(), settings.clone());
+        Ok(settings)
+    }
+
+    fn read_disk(path: &Path) -> io::Result<Self> {
         let content = match fs::read_to_string(path) {
             Ok(content) => content,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -167,10 +256,16 @@ impl Settings {
             }
             Err(error) => return Err(error),
         };
-        let mut settings = Self::parse(&content).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })?;
-        let mut rewritten = settings.window.clamp_widths();
+        let (mut settings, mut rewritten) = match Self::parse(&content) {
+            Ok(settings) => (settings, false),
+            Err(_) => (
+                Self::repair(&content).map_err(|error| {
+                    io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+                })?,
+                true,
+            ),
+        };
+        rewritten |= settings.window.clamp_widths();
         for device in crate::devices::gamepad::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 settings.devices.entry(device.id.into())
@@ -181,14 +276,128 @@ impl Settings {
         }
         if rewritten {
             let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            // 已有目录名大小写冲突时保留原文件，不生成重复的设备目录。
             Self::parse(&updated)?;
-            replace_unchanged(path, &content, &updated)?;
+            save_file(path, &updated, WriteMode::Overwrite)?;
         }
         Ok(settings)
     }
 
-    /// 仅解析和验证，不读取文件或生成配置，供热加载使用。
+    /// 只修复可解析的 YAML：保留有效字段，忽略未知字段，损坏部分使用默认值。
+    fn repair(content: &str) -> io::Result<Self> {
+        use serde_json::Value;
+        let value: BTreeMap<String, Value> = serde_saphyr::from_str(content)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let mut settings = Self::parse(include_str!("../config/settings.yaml"))?;
+        macro_rules! field {
+            ($source:expr, $target:expr, $name:ident) => {
+                if let Some(value) = $source.get(stringify!($name))
+                    && let Ok(value) = serde_json::from_value(value.clone())
+                {
+                    $target.$name = value;
+                }
+            };
+        }
+        field!(value, settings, language);
+        field!(value, settings, debug);
+        field!(value, settings, restore_mapping);
+        if let Some(window) = value.get("window").and_then(Value::as_object) {
+            field!(window, settings.window, left_width);
+            field!(window, settings.window, main_width);
+            field!(window, settings.window, right_width);
+            field!(window, settings.window, height);
+            let defaults = WindowLayout::default();
+            for (width, fallback) in [
+                (&mut settings.window.left_width, defaults.left_width),
+                (&mut settings.window.main_width, defaults.main_width),
+                (&mut settings.window.right_width, defaults.right_width),
+                (&mut settings.window.height, defaults.height),
+            ] {
+                if !width.is_finite() || *width <= 0.0 {
+                    *width = fallback;
+                }
+            }
+            settings.window.clamp_widths();
+        }
+        if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
+            field!(state, settings.controller_state, mapped);
+            field!(state, settings.controller_state, device_names);
+            field!(state, settings.controller_state, hidden);
+            field!(state, settings.controller_state, applications);
+            field!(state, settings.controller_state, activated);
+        }
+        if let Some(sources) = value
+            .get("repositories")
+            .and_then(|value| value.get("third_party"))
+            .and_then(Value::as_array)
+        {
+            for source in sources {
+                if let Some(url) = source.get("url").and_then(Value::as_str)
+                    && settings.repositories.add(url).is_ok()
+                {
+                    let enabled = source
+                        .get("enabled")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true);
+                    settings.repositories.set_enabled(url, enabled)?;
+                }
+            }
+        }
+        if let Some(devices) = value.get("devices").and_then(Value::as_object) {
+            for (name, value) in devices {
+                if validate_component(name).is_err()
+                    || settings
+                        .devices
+                        .keys()
+                        .any(|key| key != name && key.eq_ignore_ascii_case(name))
+                {
+                    continue;
+                }
+                let Some(value) = value.as_object() else {
+                    continue;
+                };
+                let mut catalog = DeviceProfiles::default();
+                field!(value, catalog, profiles);
+                field!(value, catalog, active);
+                let mut names = BTreeSet::new();
+                catalog.profiles.retain(|name| {
+                    validate_component(name).is_ok()
+                        && name.len() > 5
+                        && name.to_ascii_lowercase().ends_with(".yaml")
+                        && names.insert(name.to_lowercase())
+                });
+                if catalog.profiles.is_empty() {
+                    catalog = DeviceProfiles::default();
+                }
+                if !catalog.profiles.contains(&catalog.active) {
+                    catalog.active = catalog.profiles[0].clone();
+                }
+                settings.devices.insert(name.clone(), catalog);
+            }
+        }
+        Ok(settings)
+    }
+
+    /// 在内存中合并应用各模块的修改，验证成功后原子覆盖磁盘，不采纳外部文件内容。
+    pub(crate) fn update_at(
+        path: &Path,
+        update: impl FnOnce(&mut Self) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let mut loaded = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let mut settings = match loaded.get(path) {
+            Some(settings) => settings.clone(),
+            None => Self::read_disk(path)?,
+        };
+        update(&mut settings)?;
+        let content = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+        Self::parse(&content)?;
+        save_file(path, &content, WriteMode::Overwrite)?;
+        loaded.insert(path.to_owned(), settings.clone());
+        Ok(settings)
+    }
+
+    /// 严格解析和验证，不读取文件；应用生成的设置必须通过此校验。
     pub(crate) fn parse(content: &str) -> io::Result<Self> {
         let mut settings: Self = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
@@ -257,30 +466,62 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 合并最新设置后仅保存窗口布局，外部编辑冲突时保留磁盘版本。
+    /// 合并内存中的设置并覆盖保存窗口布局。
     pub(crate) fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
-        let content = fs::read_to_string(path)?;
-        let mut settings = Self::parse(&content)?;
-        settings.window = window;
-        settings.window.clamp_widths();
-        let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        Self::parse(&updated)?;
-        replace_unchanged(path, &content, &updated)
+        Self::update_at(path, |settings| {
+            settings.window = window;
+            settings.window.clamp_widths();
+            Ok(())
+        })
+        .map(|_| ())
     }
 
-    /// 合并磁盘上的其他设置，保存设置页的仓库及语言草稿；调用方在后台执行。
+    /// 合并最新设置，只移除草稿明确删除的映射记录，保留后台刚记住的设备及隐藏清理信息。
     pub(crate) fn save_preferences_at(
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
-    ) -> io::Result<()> {
-        let content = fs::read_to_string(path)?;
-        let mut settings = Self::parse(&content)?;
-        settings.repositories = repositories.clone();
-        settings.language = language;
-        let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        Self::parse(&updated)?;
-        replace_unchanged(path, &content, &updated)
+        restore_mapping: bool,
+        removed_mappings: &BTreeSet<String>,
+    ) -> io::Result<Self> {
+        Self::update_at(path, |settings| {
+            settings.repositories = repositories.clone();
+            settings.language = language;
+            settings.restore_mapping = restore_mapping;
+            for id in removed_mappings {
+                settings.controller_state.mapped.remove(id);
+                settings.controller_state.device_names.remove(id);
+            }
+            Ok(())
+        })
+    }
+
+    /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。
+    pub(crate) fn save_controller_state_at(
+        path: &Path,
+        update: impl FnOnce(&mut ControllerState),
+    ) -> io::Result<ControllerState> {
+        Self::update_at(path, |settings| {
+            update(&mut settings.controller_state);
+            Ok(())
+        })
+        .map(|settings| settings.controller_state)
+    }
+
+    /// 同型号目录的基线比较与替换必须处于同一把设置写锁内，回滚也不能覆盖后续修改。
+    pub(crate) fn save_device_profiles_at(
+        path: &Path,
+        device: &str,
+        expected: &DeviceProfiles,
+        catalog: DeviceProfiles,
+    ) -> io::Result<Self> {
+        Self::update_at(path, |settings| {
+            if settings.devices.get(device) != Some(expected) {
+                return Err(io::Error::other(i18n!(err_mapping_external_change)));
+            }
+            settings.devices.insert(device.to_owned(), catalog);
+            Ok(())
+        })
     }
 
     pub(crate) fn active_profile_path(
@@ -334,25 +575,20 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 
 /// 只创建缺失的配置；首次写入失败时直接报告，已有内容绝不重置。
 pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-    {
-        Ok(mut file) => file.write_all(content.as_bytes()),
+    match save_file(path, content, WriteMode::CreateNew) {
+        Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         Err(error) => Err(error),
     }
 }
 
-/// 在同一目录完整写入后替换，监视线程不会读到界面写到一半的 YAML。
-/// 替换前重新检查原文，外部编辑发生变化时保留磁盘版本并报告冲突。
-pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> io::Result<()> {
+/// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
+pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    let _write = FILE_WRITE
+        .lock()
+        .map_err(|error| io::Error::other(error.to_string()))?;
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
     let filename = path.file_name().ok_or_else(|| {
         io::Error::new(
@@ -360,27 +596,39 @@ pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> i
             i18n!(err_settings_missing_filename),
         )
     })?;
-    let temporary = path.with_file_name(format!(
-        ".{}.{}.{}.tmp",
-        filename.to_string_lossy(),
-        std::process::id(),
-        NEXT_FILE.fetch_add(1, Ordering::Relaxed),
-    ));
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let destination = if matches!(mode, WriteMode::CreateNew) {
+        path.to_owned()
+    } else {
+        path.with_file_name(format!(
+            ".{}.{}.{}.tmp",
+            filename.to_string_lossy(),
+            std::process::id(),
+            NEXT_FILE.fetch_add(1, Ordering::Relaxed),
+        ))
+    };
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&temporary)?;
+        .open(&destination)?;
     let result = (|| {
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
         drop(file);
-        if fs::read_to_string(path)? != expected {
+        if matches!(mode, WriteMode::CreateNew) {
+            return Ok(());
+        }
+        if let WriteMode::IfUnchanged(expected) = mode
+            && fs::read_to_string(path)? != expected
+        {
             return Err(io::Error::other(i18n!(err_settings_external_change)));
         }
-        fs::rename(&temporary, path)
+        fs::rename(&destination, path)
     })();
     if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+        let _ = fs::remove_file(&destination);
     }
     result
 }
@@ -390,7 +638,135 @@ mod tests {
     use super::*;
 
     #[test]
-    fn window_layout_defaults_merge_latest_settings_and_preserve_invalid_files() {
+    fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-file-save-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        save_file(&path, "baseline", WriteMode::CreateNew).unwrap();
+        assert_eq!(
+            save_file(&path, "unexpected", WriteMode::CreateNew)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "baseline");
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                start.wait();
+                save_file(&path, "first", WriteMode::IfUnchanged("baseline"))
+            });
+            let second = scope.spawn(|| {
+                start.wait();
+                save_file(&path, "second", WriteMode::IfUnchanged("baseline"))
+            });
+            let results = [first.join().unwrap(), second.join().unwrap()];
+            assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        });
+        assert!(matches!(
+            fs::read_to_string(&path).unwrap().as_str(),
+            "first" | "second"
+        ));
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn remembered_mapping_survives_preferences_and_window_saves() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-controller-state-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        let settings = Settings::load_at(&path).unwrap();
+        assert!(settings.restore_mapping);
+        let state = ControllerState {
+            mapped: BTreeMap::from([(
+                "controller-path".into(),
+                vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            )]),
+            device_names: BTreeMap::from([("controller-path".into(), "DualSense Edge".into())]),
+            hidden: vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            applications: vec!["application-path".into()],
+            activated: true,
+        };
+        Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            Language::En,
+            false,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        Settings::save_window_at(&path, settings.window).unwrap();
+        let saved = Settings::load_at(&path).unwrap();
+        assert!(!saved.restore_mapping);
+        assert_eq!(saved.controller_state, state);
+        assert_eq!(saved.language, Language::En);
+        assert_eq!(
+            saved.controller_state.remembered_devices()["controller-path"],
+            "DualSense Edge"
+        );
+        // 名称和取消意图只由对应写入者修改；晚到的隐藏所有权快照不能恢复已删除记录。
+        Settings::save_controller_state_at(&path, |current| {
+            current
+                .mapped
+                .insert("new-controller".into(), vec!["HID\\new".into()]);
+            current
+                .device_names
+                .insert("new-controller".into(), "Xbox 360".into());
+        })
+        .unwrap();
+        let removed = BTreeSet::from(["controller-path".into()]);
+        let saved = Settings::save_preferences_at(
+            &path,
+            &saved.repositories,
+            saved.language,
+            true,
+            &removed,
+        )
+        .unwrap();
+        assert_eq!(
+            saved.controller_state.remembered_devices(),
+            BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
+        );
+        let refreshed =
+            Settings::save_controller_state_at(&path, |current| current.update_hiding(&state))
+                .unwrap();
+        assert_eq!(refreshed.mapped, saved.controller_state.mapped);
+        assert_eq!(refreshed.device_names, saved.controller_state.device_names);
+        assert_eq!(refreshed.hidden, state.hidden);
+        let mut legacy = ControllerState::default();
+        for id in [
+            r"\\?\hid#vid_054c&pid_0df2&mi_03#old",
+            r"\\?\hid#{service}_vid&0002054c_pid&0df2#old",
+        ] {
+            legacy.mapped.insert(id.into(), Vec::new());
+        }
+        assert!(
+            legacy
+                .remembered_devices()
+                .values()
+                .all(|name| name == "DualSense Edge")
+        );
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn window_layout_uses_memory_and_overwrites_external_edits() {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -442,7 +818,14 @@ mod tests {
         assert_eq!(saved.window, window);
         assert_eq!(saved.language, Language::ZhHant);
         assert!(content.contains("language: zh-hant"));
-        Settings::save_preferences_at(&path, &saved.repositories, Language::De).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &saved.repositories,
+            Language::De,
+            saved.restore_mapping,
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(
             Settings::parse(&fs::read_to_string(&path).unwrap())
                 .unwrap()
@@ -545,13 +928,15 @@ mod tests {
             fs::write(&path, &content).unwrap();
         }
         fs::write(&path, "debug: [").unwrap();
-        assert!(Settings::save_window_at(&path, window).is_err());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "debug: [");
+        Settings::save_window_at(&path, window).unwrap();
+        let saved = Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.window, window);
+        assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
-    fn defaults_are_created_once_and_invalid_user_settings_are_preserved() {
+    fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
         #[cfg(windows)]
         for (language, expected) in [
             (0x0804, Language::ZhHans),
@@ -638,12 +1023,61 @@ mod tests {
             format!("{original}weight_diameter_scale: 3.0\n"),
         ] {
             fs::write(&path, &invalid).unwrap();
-            assert!(Settings::load_at(&path).is_err());
-            assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+            let repaired = Settings::load_at(&path).unwrap();
+            assert_eq!(repaired.devices["dualsense_edge"].active, "default.yaml");
+            let content = fs::read_to_string(&path).unwrap();
+            assert!(Settings::parse(&content).is_ok());
+            assert!(!content.contains("highlight_radius"));
+            assert!(!content.contains("weight_diameter_scale"));
         }
         fs::write(&path, "debug: [").unwrap();
         assert!(Settings::load_at(&path).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "debug: [");
+        let repairable = r#"language: ja
+debug: true
+restore_mapping: false
+unknown: discard
+window:
+  left_width: 333.5
+  right_width: broken
+  unknown: discard
+controller_state:
+  mapped: {offline: ['HID\offline']}
+  device_names: {offline: DualSense Edge}
+  hidden: ['HID\offline']
+  unknown: discard
+repositories:
+  third_party:
+    - {url: 'https://example.com/online_repo.yaml', enabled: false, unknown: discard}
+    - {url: 'file:///invalid.yaml', enabled: true}
+devices:
+  dualsense_edge:
+    profiles: [custom.yaml, '../escape.yaml', CUSTOM.yaml]
+    active: missing.yaml
+    unknown: discard
+  dualsense_5: broken
+"#;
+        fs::write(&path, repairable).unwrap();
+        let repaired = Settings::load_at(&path).unwrap();
+        assert_eq!(repaired.language, Language::Ja);
+        assert!(repaired.debug);
+        assert!(!repaired.restore_mapping);
+        assert_eq!(repaired.window.left_width, 333.5);
+        assert_eq!(
+            repaired.window.right_width,
+            WindowLayout::default().right_width
+        );
+        assert_eq!(repaired.controller_state.hidden, [r"HID\offline"]);
+        assert_eq!(
+            repaired.controller_state.device_names["offline"],
+            "DualSense Edge"
+        );
+        assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);
+        assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
+        assert_eq!(repaired.devices["dualsense_5"], DeviceProfiles::default());
+        assert_eq!(repaired.repositories.list().len(), 2);
+        assert!(!repaired.repositories.list()[1].enabled);
+        assert!(!fs::read_to_string(&path).unwrap().contains("unknown"));
         fs::remove_dir_all(directory).unwrap();
     }
 

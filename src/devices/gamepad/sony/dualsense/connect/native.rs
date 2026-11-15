@@ -1,12 +1,12 @@
-//! 项目自己的 raw HID 扩展 ABI；官方分发 DLL 不包含这些导出。
+//! DualSense 共用虚拟 USB 输出：raw HID 扩展 ABI、输入提交及实体控制回调。
 
 use std::{ffi::c_void, io, path::Path, ptr, sync::Mutex};
 
 use super::{
-    InputReport,
+    DualSenseUsb, InputReport,
     physical::{Physical, PhysicalControl},
 };
-use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, UsbIpServer};
+use crate::devices::gamepad::UsbIpServer;
 
 type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
 type GetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;
@@ -40,15 +40,11 @@ impl NativeDevice {
     pub unsafe fn open(
         path: &Path,
         port: u16,
-        model: &DeviceDefinition,
+        model_name: &str,
+        usb: &DualSenseUsb,
         physical: &Physical,
+        endpoint: (u32, u8),
     ) -> io::Result<Self> {
-        let BackendDefinition::DualSense(usb) = &model.backend else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_device_dualsense_backend),
-            ));
-        };
         let server = UsbIpServer::load(path)?;
         let library = &server.library;
         // 先验证所有符号，再开始创建资源；加载失败也不卸载已启动的 Go runtime。
@@ -72,7 +68,7 @@ impl NativeDevice {
             device: 0,
         };
         device.server.start(port)?;
-        // 按型号保留实测USB轮询间隔；FIFO不批写、不合并，也不在应用中限频。
+        let (speed, interval) = endpoint;
         if unsafe {
             create_raw(
                 device.server.handle,
@@ -81,8 +77,8 @@ impl NativeDevice {
                 1,
                 physical.descriptor.as_ptr(),
                 physical.descriptor.len() as u32,
-                usb.usb_speed,
-                usb.usb_interval,
+                speed,
+                interval,
                 ptr::from_ref(&physical.control).cast_mut().cast(),
                 output,
                 get_feature,
@@ -90,7 +86,7 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(i18n!(err_device_raw_attach, model.name)));
+            return Err(io::Error::other(i18n!(err_device_raw_attach, model_name)));
         }
         Ok(device)
     }
@@ -122,7 +118,7 @@ unsafe extern "C" fn output(user: *mut c_void, data: *const u8, length: u32) -> 
     // Rust panic 不跨 C ABI；失败原样变成 USB 错误，绝不伪报成功。
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let Ok(device) = (unsafe { control(user) }).lock() else {
+        let Ok(mut device) = (unsafe { control(user) }).lock() else {
             return -5;
         };
         match device.write(bytes) {

@@ -11,14 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hidapi::HidApi;
-
 use super::{
-    gamepad::{
-        BackendDefinition, DEVICES, DeviceDefinition, InputReport,
-        sony::dualsense::Passthrough as DualSensePassthrough,
-        xbox::{self, Passthrough as XboxPassthrough},
-    },
+    gamepad::{self, DeviceBackend, DeviceDefinition, InputReport, Transport},
     keyboard_mouse::{KeyboardOutput, MouseOutput},
 };
 use crate::mapping::{DeviceProfile, Mapper, Update};
@@ -52,7 +46,9 @@ pub(crate) enum Phase {
 pub(crate) struct DeviceStatus {
     /// HID 或 XUSB 接口路径标识实体实例，同型号的多只手柄也分别列出。
     pub id: String,
+    pub arrival: u64,
     pub model: &'static DeviceDefinition,
+    pub transport: Transport,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
@@ -60,7 +56,9 @@ pub(crate) struct DeviceStatus {
 impl PartialEq for DeviceStatus {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
+            && self.arrival == other.arrival
             && self.model.id == other.model.id
+            && self.transport == other.transport
             && self.phase == other.phase
             && self.metrics == other.metrics
     }
@@ -71,6 +69,7 @@ impl Eq for DeviceStatus {}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Status {
     pub devices: Vec<DeviceStatus>,
+    pub remembered_devices: BTreeMap<String, String>,
     pub discovery_error: Option<String>,
     pub mapping_errors: BTreeMap<Option<&'static str>, String>,
     /// 会话运行诊断；声明诊断归注册表中的插件目录所有。
@@ -135,6 +134,7 @@ impl Status {
         &mut self,
         devices: Result<Vec<DeviceStatus>, String>,
         active_id: Option<&str>,
+        auto_attempted: &mut BTreeMap<String, u64>,
     ) -> bool {
         let mut devices = match devices {
             Ok(devices) => devices,
@@ -147,10 +147,22 @@ impl Status {
             }
         };
         let recovered = self.discovery_error.take().is_some();
+        // LastArrivalDate 与尝试结束时间均为 FILETIME；内部重枚举和排队中的旧快照不能重新授权尝试。
+        auto_attempted.retain(|id, completed| {
+            devices
+                .iter()
+                .find(|device| &device.id == id)
+                .is_none_or(|device| device.arrival <= *completed)
+        });
         for previous in &self.devices {
             if let Some(device) = devices.iter_mut().find(|device| device.id == previous.id) {
-                device.phase = previous.phase.clone();
-                device.metrics = previous.metrics;
+                if device.arrival == previous.arrival
+                    || active_id == Some(previous.id.as_str())
+                    || auto_attempted.contains_key(&device.id)
+                {
+                    device.phase = previous.phase.clone();
+                    device.metrics = previous.metrics;
+                }
             } else if active_id == Some(previous.id.as_str()) {
                 // 独占与 HID 重启期间枚举可能暂时不可见；存活由实际输入句柄判断。
                 devices.push(previous.clone());
@@ -166,88 +178,21 @@ impl Status {
     }
 }
 
-/// Sony 读取 HID 元数据，Xbox 枚举实体 XUSB 接口；两者均排除软件虚拟设备。
+/// 将设备层发现结果转换为运行状态，不参与具体传输的枚举。
 fn discover() -> io::Result<Vec<DeviceStatus>> {
-    let api = HidApi::new().map_err(io::Error::other)?;
-    let mut devices = Vec::new();
-    for info in api.device_list() {
-        if let Some(model) = DEVICES
-            .iter()
-            .copied()
-            .find(|model| model.matches_hid(info))
-        {
-            devices.push(DeviceStatus {
-                id: info.path().to_str().map_err(io::Error::other)?.to_owned(),
-                model,
+    gamepad::discover()?
+        .into_iter()
+        .map(|device| {
+            Ok(DeviceStatus {
+                arrival: gamepad::hiding::device_arrival(&device.id)?,
+                id: device.id,
+                model: device.model,
+                transport: device.transport,
                 phase: Phase::Released,
                 metrics: None,
-            });
-        }
-    }
-    for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
-        for path in xbox::discover(model)? {
-            devices.push(DeviceStatus {
-                id: path,
-                model,
-                phase: Phase::Released,
-                metrics: None,
-            });
-        }
-    }
-    Ok(devices)
-}
-
-enum DeviceBackend {
-    DualSense(DualSensePassthrough),
-    Xbox(XboxPassthrough),
-}
-
-impl DeviceBackend {
-    fn open(model: &'static DeviceDefinition, path: &str) -> io::Result<Self> {
-        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
-        // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
-        let library = library.canonicalize().map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                i18n!(err_device_library, library.display(), error = error),
-            )
-        })?;
-        match &model.backend {
-            BackendDefinition::DualSense(_) => {
-                DualSensePassthrough::open_path(&library, 0, model, path).map(Self::DualSense)
-            }
-            BackendDefinition::Xbox360 => {
-                XboxPassthrough::open_path(&library, 0, model, path).map(Self::Xbox)
-            }
-        }
-    }
-
-    fn read(&mut self, wake: &crate::plugins::runtime::Wake) -> io::Result<Option<InputReport>> {
-        match self {
-            Self::DualSense(device) => device
-                .read_with_wake(wake.handle())
-                .map(|report| report.map(InputReport::DualSense)),
-            Self::Xbox(device) => device.read().map(|report| report.map(InputReport::Xbox)),
-        }
-    }
-
-    fn submit(&mut self, report: &InputReport) -> io::Result<()> {
-        match (self, report) {
-            (Self::DualSense(device), InputReport::DualSense(report)) => device.submit(report),
-            (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_device_output_protocol),
-            )),
-        }
-    }
-
-    fn close(self) -> io::Result<()> {
-        match self {
-            Self::DualSense(device) => device.close(),
-            Self::Xbox(device) => device.close(),
-        }
-    }
+            })
+        })
+        .collect()
 }
 
 struct Active {
@@ -270,7 +215,7 @@ impl Active {
         self.mouse.sync(self.mapping.mouse_state())?;
         let changed = self.plugins.poll();
         // 结果更新也先取已就绪的实体输入，避免频繁插件更新饿死真实按下/释放。
-        let next = self.device.read(&self.plugins.wake)?;
+        let next = self.device.read(self.plugins.wake.handle())?;
         if let Some(report) = next {
             self.last_report = Some(report);
         }
@@ -359,6 +304,11 @@ pub(crate) fn run(
     should_stop: fn() -> bool,
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
+    // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
+    let persistent = gamepad::hiding::sync_persistent(
+        &crate::settings::directory()?.join("settings.yaml"),
+        None,
+    );
     let discovery_stop = AtomicBool::new(false);
     thread::scope(|scope| {
         let (sender, discovered) = mpsc::sync_channel(1);
@@ -385,7 +335,7 @@ pub(crate) fn run(
         run_input(
             commands,
             updates,
-            initial_profiles,
+            (initial_profiles, persistent),
             mapping_updates,
             discovered,
             should_stop,
@@ -397,23 +347,37 @@ pub(crate) fn run(
 fn run_input(
     commands: Receiver<Command>,
     updates: Sender<Status>,
-    initial_profiles: Vec<DeviceProfile>,
+    initial: (Vec<DeviceProfile>, io::Result<crate::settings::Settings>),
     mapping_updates: Receiver<Update>,
     discovered: Receiver<Result<Vec<DeviceStatus>, String>>,
     should_stop: fn() -> bool,
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
+    let (initial_profiles, persistent) = initial;
     let mut profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
         .collect();
     let mut plugin_registry = crate::plugins::registry()?;
     let mut status = Status::default();
-    let _ = updates.send(status.clone());
     let mut active: Option<Active> = None;
     let mut metrics_started = Instant::now();
     let mut report_count = 0u32;
     let mut submission_time = Duration::ZERO;
+    let settings_path = crate::settings::directory()?.join("settings.yaml");
+    let mut settings = match persistent {
+        Ok(settings) => settings,
+        Err(error) => {
+            status.mapping_errors.insert(None, error.to_string());
+            let mut settings = crate::settings::Settings::current_at(&settings_path)?;
+            // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
+            settings.restore_mapping = false;
+            settings
+        }
+    };
+    status.remembered_devices = settings.controller_state.remembered_devices();
+    let _ = updates.send(status.clone());
+    let mut auto_attempted = BTreeMap::new();
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         wake.clear();
@@ -423,6 +387,48 @@ fn run_input(
         // 只在完整报告之间应用同型号配置，切换界面不会改动另一型号的实际映射。
         for next in mapping_updates.try_iter() {
             match next {
+                Update::Persistence => {
+                    let refreshed = (|| {
+                        let next = crate::settings::Settings::current_at(&settings_path)?;
+                        if !settings.restore_mapping && next.restore_mapping {
+                            auto_attempted.clear();
+                        } else {
+                            auto_attempted
+                                .retain(|id, _| next.controller_state.mapped.contains_key(id));
+                        }
+                        // 映射意图已保存就立即采用；驱动清理失败也不能重新接管已取消的设备。
+                        settings = next;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                        if active.as_ref().is_some_and(|current| {
+                            !settings.controller_state.mapped.contains_key(&current.id)
+                        }) {
+                            let current = active.take().expect("已取得待取消的映射设备");
+                            let id = current.id.clone();
+                            status.set(&updates, &id, Phase::Stopping, None);
+                            let phase = match current.close() {
+                                Ok(()) => Phase::Released,
+                                Err(error) => Phase::Failed(error.to_string()),
+                            };
+                            status.set(&updates, &id, phase, None);
+                        }
+                        gamepad::hiding::sync_persistent(
+                            &settings_path,
+                            active.as_ref().map(|current| current.id.as_str()),
+                        )
+                    })();
+                    match refreshed {
+                        Ok(next) => {
+                            settings = next;
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
+                            status.mapping_errors.remove(&None);
+                        }
+                        Err(error) => {
+                            status.mapping_errors.insert(None, error.to_string());
+                        }
+                    }
+                    let _ = updates.send(status.clone());
+                }
                 Update::Profile(next) => {
                     if status
                         .mapping_errors
@@ -449,7 +455,11 @@ fn run_input(
             }
         }
         if let Some(devices) = discovered.try_iter().last()
-            && status.refresh(devices, active.as_ref().map(|current| current.id.as_str()))
+            && status.refresh(
+                devices,
+                active.as_ref().map(|current| current.id.as_str()),
+                &mut auto_attempted,
+            )
         {
             let _ = updates.send(status.clone());
         }
@@ -467,6 +477,20 @@ fn run_input(
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         };
+        let command = command.or_else(|| {
+            if active.is_some() || !settings.restore_mapping {
+                return None;
+            }
+            let device = status.devices.iter().find(|device| {
+                settings.controller_state.mapped.contains_key(&device.id)
+                    && !auto_attempted.contains_key(&device.id)
+                    && profiles.contains_key(device.model.id)
+            })?;
+            Some(Command::SetEnabled {
+                id: device.id.clone(),
+                enabled: true,
+            })
+        });
         let next_registry = crate::plugins::registry()?;
         if !std::sync::Arc::ptr_eq(&plugin_registry, &next_registry) {
             status.plugin_diagnostics.retain(|diagnostic| {
@@ -538,14 +562,24 @@ fn run_input(
                     status.set(&updates, &id, Phase::Failed(error), None);
                     continue;
                 }
+                let previously_enabled = settings.controller_state.mapped.contains_key(&id);
                 status.set(&updates, &id, Phase::Starting, None);
                 let plugins = PluginRuntime::new(&plugin_registry, wake.clone());
-                match DeviceBackend::open(model, &id) {
+                let opened =
+                    gamepad::hiding::remember_mapping(&settings_path, &id, Some(model.name))
+                        .and_then(|_| gamepad::hiding::sync_persistent(&settings_path, None))
+                        .and_then(|next| {
+                            settings = next;
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
+                            DeviceBackend::open(model, &id)
+                        });
+                match opened {
                     Ok(device) => {
                         status.plugin_diagnostics.clear();
                         status.set(&updates, &id, Phase::Active, None);
                         active = Some(Active {
-                            id,
+                            id: id.clone(),
                             model,
                             keyboard: KeyboardOutput::default(),
                             mouse: MouseOutput::default(),
@@ -559,21 +593,87 @@ fn run_input(
                         report_count = 0;
                         submission_time = Duration::ZERO;
                     }
-                    Err(error) => status.set(&updates, &id, Phase::Failed(error.to_string()), None),
+                    Err(error) => {
+                        let restored = if previously_enabled {
+                            Ok(settings.controller_state.clone())
+                        } else {
+                            gamepad::hiding::remember_mapping(&settings_path, &id, None)
+                        }
+                        .and_then(|state| {
+                            settings.controller_state = state;
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
+                            gamepad::hiding::sync_persistent(&settings_path, None)
+                        });
+                        let error = match restored {
+                            Ok(next) => {
+                                settings = next;
+                                status.remembered_devices =
+                                    settings.controller_state.remembered_devices();
+                                error
+                            }
+                            Err(release_error) => io::Error::other(i18n!(
+                                err_device_restore_after_error,
+                                error = error,
+                                release_error = release_error
+                            )),
+                        };
+                        status.set(&updates, &id, Phase::Failed(error.to_string()), None);
+                    }
                 }
+                // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
+                let mut completed = windows_sys::Win32::Foundation::FILETIME::default();
+                unsafe {
+                    windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime(
+                        &mut completed,
+                    );
+                }
+                auto_attempted.insert(
+                    id,
+                    (u64::from(completed.dwHighDateTime) << 32)
+                        | u64::from(completed.dwLowDateTime),
+                );
             }
-            Some(Command::SetEnabled { id, enabled: false })
-                if active.as_ref().is_some_and(|current| current.id == id) =>
-            {
-                let current = active.take().expect("已取得直通设备");
-                status.set(&updates, &id, Phase::Stopping, None);
-                let phase = match current.close() {
-                    Ok(()) => Phase::Released,
-                    Err(error) => Phase::Failed(error.to_string()),
-                };
-                status.set(&updates, &id, phase, None);
+            Some(Command::SetEnabled { id, enabled: false }) => {
+                match gamepad::hiding::remember_mapping(&settings_path, &id, None) {
+                    Ok(state) => {
+                        settings.controller_state = state;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                    }
+                    Err(error) => {
+                        status.set(&updates, &id, Phase::Failed(error.to_string()), None);
+                        status.mapping_errors.insert(None, error.to_string());
+                        let _ = updates.send(status.clone());
+                        continue;
+                    }
+                }
+                if active.as_ref().is_some_and(|current| current.id == id) {
+                    let current = active.take().expect("已取得直通设备");
+                    status.set(&updates, &id, Phase::Stopping, None);
+                    let phase = match current.close() {
+                        Ok(()) => Phase::Released,
+                        Err(error) => Phase::Failed(error.to_string()),
+                    };
+                    status.set(&updates, &id, phase, None);
+                } else {
+                    status.set(&updates, &id, Phase::Released, None);
+                }
+                match gamepad::hiding::sync_persistent(
+                    &settings_path,
+                    active.as_ref().map(|current| current.id.as_str()),
+                ) {
+                    Ok(next) => {
+                        settings = next;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                        status.mapping_errors.remove(&None);
+                    }
+                    Err(error) => {
+                        status.mapping_errors.insert(None, error.to_string());
+                    }
+                }
+                let _ = updates.send(status.clone());
             }
-            Some(Command::SetEnabled { enabled: false, .. }) | None => {}
+            None => {}
         }
         if active.is_none() && !status.plugin_phases.is_empty() {
             status.plugin_phases.clear();
@@ -653,6 +753,7 @@ fn run_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::gamepad::DEVICES;
 
     #[test]
     fn plugin_warning_history_stays_bounded_without_evicting_errors() {
@@ -715,12 +816,15 @@ mod tests {
     fn inventory_tracks_instances_and_keeps_only_the_active_hidden_device() {
         let first = DeviceStatus {
             id: "physical-one".into(),
+            arrival: 1,
             model: DEVICES[0],
+            transport: Transport::Bluetooth,
             phase: Phase::Active,
             metrics: None,
         };
         let second = DeviceStatus {
             id: "physical-two".into(),
+            transport: Transport::Usb,
             phase: Phase::Released,
             ..first.clone()
         };
@@ -728,13 +832,55 @@ mod tests {
             devices: vec![first.clone(), second],
             ..Status::default()
         };
-        assert!(status.refresh(Err("枚举失败".into()), Some(&first.id)));
+        let mut attempts = BTreeMap::new();
+        assert!(status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
         assert_eq!(status.devices.len(), 2);
-        assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id)));
-        assert!(status.refresh(Ok(Vec::new()), Some(&first.id)));
+        assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
+        assert!(status.refresh(Ok(Vec::new()), Some(&first.id), &mut attempts));
         assert!(status.discovery_error.is_none());
         assert_eq!(status.devices, vec![first]);
-        assert!(status.refresh(Ok(Vec::new()), None));
+        assert!(status.refresh(Ok(Vec::new()), None, &mut attempts));
         assert!(status.devices.is_empty());
+    }
+
+    #[test]
+    fn takeover_reenumeration_keeps_attempt_until_a_later_physical_connection() {
+        let failed = DeviceStatus {
+            id: "usb-controller".into(),
+            arrival: 10,
+            model: DEVICES[0],
+            transport: Transport::Usb,
+            phase: Phase::Failed("虚拟设备初始化失败".into()),
+            metrics: None,
+        };
+        let mut status = Status {
+            devices: vec![failed.clone()],
+            ..Status::default()
+        };
+        // 接管在时间30结束，内部USB重枚举在时间20到达；旧快照可能更晚才进入设备线程。
+        let mut attempts = BTreeMap::from([(failed.id.clone(), 30)]);
+        for arrival in [20, 10, 30] {
+            let next = DeviceStatus {
+                arrival,
+                phase: Phase::Released,
+                ..failed.clone()
+            };
+            status.refresh(Ok(vec![next]), None, &mut attempts);
+            assert!(attempts.contains_key(&failed.id));
+            assert_eq!(status.devices[0].phase, failed.phase);
+        }
+        status.refresh(Ok(Vec::new()), None, &mut attempts);
+        assert!(attempts.contains_key(&failed.id));
+        assert!(status.devices.is_empty());
+        status.refresh(Err("枚举失败".into()), None, &mut attempts);
+        assert!(attempts.contains_key(&failed.id));
+        let reconnected = DeviceStatus {
+            arrival: 40,
+            phase: Phase::Released,
+            ..failed.clone()
+        };
+        status.refresh(Ok(vec![reconnected]), None, &mut attempts);
+        assert!(!attempts.contains_key(&failed.id));
+        assert_eq!(status.devices[0].phase, Phase::Released);
     }
 }

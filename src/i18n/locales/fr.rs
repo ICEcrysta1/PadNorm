@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "Aucune manette détectée" };
     (discover_failed) => { "Échec de la détection des manettes : {error}" };
     (usb_connected) => { "USB · Connecté" };
+    (bluetooth_connected) => { "Bluetooth · Connecté" };
     (update_frequency) => { "Mises à jour : {frequency}" };
     (polling_frequency_hint) => { "Fréquence des cycles d'interrogation avec sortie affectée achevée, sur la dernière seconde. Distincte de la fréquence des rapports USB physiques." };
     (report_frequency_hint) => { "Fréquence des rapports transmis sur la dernière seconde." };
@@ -256,6 +257,12 @@ macro_rules! message {
     (third_party_repository) => { "Dépôt tiers" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "Mémoriser l’état du mappage" };
+    (restore_mapping_hint) => { "Garder les manettes mémorisées masquées et reprendre le mappage au démarrage ou à la reconnexion." };
+    (persistent_mapping) => { "Mappage persistant" };
+    (remembered_controller) => { "Manette mémorisée" };
+    (no_remembered_devices) => { "Aucune manette mémorisée." };
+    (remembered_devices_hint) => { "Les manettes sont enregistrées à l’activation du mappage. Supprimez puis enregistrez pour arrêter le mappage et la reprise automatique, même hors ligne ou après un échec de reprise." };
     (settings_other) => { "Autres" };
     (interface_language) => { "Langue de l'interface" };
     (interface_language_hint) => { "Langue de l'interface et des messages" };
@@ -486,16 +493,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Ce moteur n'est pas un moteur USB DualSense" };
     (err_device_raw_attach) => { "Impossible de créer ou de connecter raw {}" };
     (err_device_raw_queue) => { "La file d'entrée raw refuse les rapports. Transmission arrêtée pour éviter une perte silencieuse de trames" };
-    (err_device_usb_count) => { "Une seule manette USB {} correspondante est requise, {} détectée(s)" };
+    (err_device_hid_count) => { "Une seule manette HID {} correspondante est requise, {} détectée(s)" };
     (err_device_hid_descriptor) => { "Impossible de lire le descripteur HID complet de la manette physique" };
     (err_device_hid_path) => { "Chemin HID physique invalide" };
     (err_device_hid_buffer) => { "Impossible de configurer les tampons d'entrée HID physiques : {}" };
     (err_device_flush_input) => { "Impossible de vider la file d'entrée du périphérique physique {} : {}" };
-    (err_device_dualsense_length) => { "Le rapport DualSense physique ne fait pas 64 octets : {size}" };
+    (err_device_dualsense_length) => { "Le rapport DualSense physique ne fait pas {expected} octets : {size}" };
     (err_device_request_timeout) => { "Délai de requête à la manette physique dépassé" };
     (err_device_report_id) => { "Le rapport HID doit contenir un report ID" };
     (err_device_report_length) => { "La longueur du rapport HID dépasse la plage de l'API Windows" };
     (err_device_dualsense_report) => { "Ce rapport n'est pas un rapport d'entrée USB DualSense" };
+    (err_device_bluetooth_report) => { "Identifiant, longueur ou CRC du rapport Bluetooth DualSense invalide" };
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_xbox_restore) => { "Arrêt des vibrations Xbox impossible : {error} ; restauration de la manette physique impossible : {restore_error}" };
     (err_device_xinput_slots) => { "Aucun emplacement de manette XInput disponible" };
@@ -538,6 +546,7 @@ macro_rules! message {
     (err_ui_layout_outline) => { "Une commande physique cliquable n'a pas de contour SVG" };
     (err_ui_layout_anchor) => { "Une commande de la disposition intégrée n'a pas de point d'ancrage ou de zone de détection" };
     (err_ui_layout_incomplete) => { "La disposition intégrée ne couvre pas tous les boutons, joysticks et zones du pavé tactile du modèle" };
+    (err_hidhide_persistence) => { "Échec du traitement de l’état du mappage persistant : {error}" };
 }
 
 pub(crate) use message;

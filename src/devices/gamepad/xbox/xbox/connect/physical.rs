@@ -21,7 +21,7 @@ use windows_sys::{
 };
 
 use super::InputReport;
-use crate::devices::gamepad::{DeviceDefinition, hiding};
+use crate::devices::gamepad::{DeviceDefinition, hiding, interface_instance};
 
 // xusb22 的接口及 IOCTL 定义参见 nefarius/XInputHooker/XInputHooker/XUSB.h。
 const XUSB_INTERFACE: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
@@ -46,13 +46,8 @@ pub(super) fn discover(model: &'static DeviceDefinition) -> io::Result<Vec<Physi
     let paths = hiding::interfaces(&XUSB_INTERFACE, None)?;
     let mut devices = Vec::new();
     for path in paths {
-        let Some(instance_id) = path
-            .strip_prefix(r"\\?\")
-            .and_then(|path| path.split("#{").next())
-        else {
-            return Err(io::Error::other(i18n!(err_device_xusb_path)));
-        };
-        let instance_id = instance_id.replace('#', "\\").to_ascii_uppercase();
+        let instance_id =
+            interface_instance(&path).map_err(|_| io::Error::other(i18n!(err_device_xusb_path)))?;
         match physical_usb(&instance_id) {
             Ok(true) => {}
             Ok(false) => continue,

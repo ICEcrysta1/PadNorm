@@ -6,19 +6,19 @@ pub mod xbox;
 #[cfg(windows)]
 pub(crate) mod hiding;
 
+/// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
+#[cfg(windows)]
+pub(crate) fn interface_instance(path: &str) -> std::io::Result<String> {
+    path.strip_prefix(r"\\?\")
+        .and_then(|path| path.rsplit_once("#{"))
+        .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
+        .ok_or_else(|| std::io::Error::other(i18n!(err_device_hid_path)))
+}
+
 use self::{
     sony::dualsense::InputReport as DualSenseInputReport, xbox::InputReport as XboxInputReport,
 };
 use crate::mapping::GamepadButton;
-
-/// DualSense 原始 USB 后端参数；不要求其他协议提供无意义的 HID 参数。
-#[derive(Debug)]
-pub(crate) struct DualSenseUsb {
-    pub interface: &'static str,
-    pub raw_create_symbol: &'static [u8],
-    pub usb_speed: u32,
-    pub usb_interval: u8,
-}
 
 #[derive(Debug)]
 pub(crate) enum BackendDefinition {
@@ -60,23 +60,6 @@ impl DeviceDefinition {
     pub(crate) fn is_xbox(&self) -> bool {
         matches!(self.backend, BackendDefinition::Xbox360)
     }
-
-    /// 自动发现与接管复用同一身份条件，避免把本程序的虚拟接口识别成实体设备。
-    #[cfg(windows)]
-    pub(crate) fn matches_hid(&self, device: &hidapi::DeviceInfo) -> bool {
-        let BackendDefinition::DualSense(usb) = &self.backend else {
-            return false;
-        };
-        device.vendor_id() == self.vendor_id
-            && device.product_id() == self.product_id
-            && device.usage_page() == 1
-            && device.usage() == 5
-            && device
-                .path()
-                .to_string_lossy()
-                .to_ascii_lowercase()
-                .contains(usb.interface)
-    }
 }
 
 pub(crate) const DEVICES: &[&DeviceDefinition] = &[
@@ -87,6 +70,94 @@ pub(crate) const DEVICES: &[&DeviceDefinition] = &[
 
 pub(crate) fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
+}
+
+#[cfg(windows)]
+use self::{
+    sony::dualsense::Passthrough as DualSensePassthrough, xbox::Passthrough as XboxPassthrough,
+};
+pub(crate) use sony::dualsense::DualSenseUsb;
+
+/// 实体连接方式，与虚拟输出使用的协议分开。
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Transport {
+    Usb,
+    Bluetooth,
+}
+
+/// 已发现的实体实例；运行状态由外围设备线程维护。
+#[cfg(windows)]
+pub(crate) struct DeviceInstance {
+    pub id: String,
+    pub model: &'static DeviceDefinition,
+    pub transport: Transport,
+}
+
+/// 各设备家族自行发现实体，外围无需了解 HID 或 XUSB。
+#[cfg(windows)]
+pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
+    let mut devices = sony::dualsense::discover()?;
+    devices.extend(xbox::discover()?);
+    Ok(devices)
+}
+
+#[cfg(windows)]
+pub(crate) enum DeviceBackend {
+    DualSense(DualSensePassthrough),
+    Xbox(XboxPassthrough),
+}
+
+#[cfg(windows)]
+impl DeviceBackend {
+    pub(crate) fn open(model: &'static DeviceDefinition, path: &str) -> std::io::Result<Self> {
+        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
+        // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
+        let library = library.canonicalize().map_err(|error| {
+            std::io::Error::new(
+                error.kind(),
+                i18n!(err_device_library, library.display(), error = error),
+            )
+        })?;
+        match &model.backend {
+            BackendDefinition::DualSense(_) => {
+                DualSensePassthrough::open_path(&library, 0, model, path).map(Self::DualSense)
+            }
+            BackendDefinition::Xbox360 => {
+                XboxPassthrough::open_path(&library, 0, model, path).map(Self::Xbox)
+            }
+        }
+    }
+
+    pub(crate) fn read(
+        &mut self,
+        wake: windows_sys::Win32::Foundation::HANDLE,
+    ) -> std::io::Result<Option<InputReport>> {
+        match self {
+            Self::DualSense(device) => device
+                .read_with_wake(wake)
+                .map(|report| report.map(InputReport::DualSense)),
+            Self::Xbox(device) => device.read().map(|report| report.map(InputReport::Xbox)),
+        }
+    }
+
+    pub(crate) fn submit(&mut self, report: &InputReport) -> std::io::Result<()> {
+        match (self, report) {
+            (Self::DualSense(device), InputReport::DualSense(report)) => device.submit(report),
+            (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                i18n!(err_device_output_protocol),
+            )),
+        }
+    }
+
+    pub(crate) fn close(self) -> std::io::Result<()> {
+        match self {
+            Self::DualSense(device) => device.close(),
+            Self::Xbox(device) => device.close(),
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -259,6 +330,32 @@ pub(crate) fn stop_usbip_reconnect(port: u16, bus: u32) {
 
 #[cfg(all(test, windows))]
 mod tests {
+    #[test]
+    fn interface_instance_keeps_bluetooth_service_guid_and_usb_identity() {
+        for (source, suffix) in [
+            (
+                "HID#VID_054C&PID_0DF2&MI_03#7&1234&0&0000",
+                "#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+            ),
+            (
+                "HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0df2#8&1234&1&0000",
+                "#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+            ),
+            (
+                "USB#VID_045e&PID_028e#7&1234&0&2",
+                "#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}",
+            ),
+        ] {
+            let path = format!(r"\\?\{source}{suffix}");
+            assert_eq!(
+                super::interface_instance(&path).unwrap(),
+                source.replace('#', "\\").to_ascii_uppercase()
+            );
+        }
+        assert!(super::interface_instance(r"\\?\HID").is_err());
+        assert!(super::interface_instance(r"HID#VID_054C&PID_0DF2#{guid}").is_err());
+    }
+
     #[test]
     fn usbip_server_allocates_its_port_and_reports_occupied_addresses() {
         use std::net::{TcpListener, TcpStream};

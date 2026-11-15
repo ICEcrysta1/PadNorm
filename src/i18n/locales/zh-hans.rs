@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "未检测到手柄" };
     (discover_failed) => { "发现手柄失败：{error}" };
     (usb_connected) => { "USB · 已连接" };
+    (bluetooth_connected) => { "蓝牙 · 已连接" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "过去一秒完成映射输出的轮询更新频率，不代表实体 USB 报告频率。" };
     (report_frequency_hint) => { "过去一秒完成转发的实际报告频率。" };
@@ -256,6 +257,12 @@ macro_rules! message {
     (third_party_repository) => { "第三方仓库" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "记住手柄映射状态" };
+    (restore_mapping_hint) => { "持续隐藏已记忆的手柄，并在启动或重新连接后自动恢复映射。" };
+    (persistent_mapping) => { "持久映射" };
+    (remembered_controller) => { "已记忆的手柄" };
+    (no_remembered_devices) => { "暂无已记忆的手柄。" };
+    (remembered_devices_hint) => { "开启设备映射后自动记录。移除并保存后，将停止该设备的映射并取消自动恢复；设备离线或恢复失败时也可移除。" };
     (settings_other) => { "其他" };
     (interface_language) => { "界面语言" };
     (interface_language_hint) => { "应用界面与提示文字的语言" };
@@ -486,16 +493,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
     (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
     (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
-    (err_device_usb_count) => { "需要连接一只匹配的 USB {}，当前发现 {} 只" };
+    (err_device_hid_count) => { "需要连接一只匹配的 HID {}，当前发现 {} 只" };
     (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
     (err_device_hid_path) => { "实体 HID 路径格式无效" };
     (err_device_hid_buffer) => { "设置实体 HID 输入缓存失败：{}" };
     (err_device_flush_input) => { "清空实体 {} 的输入队列失败：{}" };
-    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是64：{size}" };
+    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是{expected}：{size}" };
     (err_device_request_timeout) => { "实体手柄请求等待超时" };
     (err_device_report_id) => { "HID 报告必须包含 report ID" };
     (err_device_report_length) => { "HID 报告长度超出 Windows API 范围" };
     (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
+    (err_device_bluetooth_report) => { "蓝牙 DualSense 报告的 ID、长度或 CRC 无效" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_xbox_restore) => { "停止 Xbox 震动失败：{error}；恢复实体手柄失败：{restore_error}" };
     (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };
@@ -538,6 +546,7 @@ macro_rules! message {
     (err_ui_layout_outline) => { "可点击的实体控件缺少 SVG 轮廓" };
     (err_ui_layout_anchor) => { "内置布局的普通控件缺少连接点或范围" };
     (err_ui_layout_incomplete) => { "内置布局未完整覆盖型号按键、摇杆和触摸板分区" };
+    (err_hidhide_persistence) => { "持久映射状态处理失败：{error}" };
 }
 
 pub(crate) use message;

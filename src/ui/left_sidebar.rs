@@ -13,7 +13,7 @@ use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, al
 
 use crate::devices::{
     Command, DeviceStatus, Phase, Status,
-    gamepad::{DEVICES, DeviceDefinition},
+    gamepad::{DEVICES, DeviceDefinition, Transport},
 };
 
 use super::{controls, main_page::Page, theme};
@@ -339,7 +339,9 @@ impl Sidebar {
     }
 
     fn device_card<'a>(&self, device: &'a DeviceStatus) -> Element<'a, Message> {
-        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping);
+        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
+            || (matches!(device.phase, Phase::Failed(_))
+                && self.status.remembered_devices.contains_key(&device.id));
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let toggle = controls::toggle(
             enabled,
@@ -380,9 +382,15 @@ impl Sidebar {
                 },
                 ..container::Style::default()
             });
-            let connection = row![online, controls::caption(i18n!(usb_connected)),]
-                .spacing(5)
-                .align_y(alignment::Vertical::Center);
+            let connection = row![
+                online,
+                controls::caption(match device.transport {
+                    Transport::Usb => i18n!(usb_connected),
+                    Transport::Bluetooth => i18n!(bluetooth_connected),
+                }),
+            ]
+            .spacing(5)
+            .align_y(alignment::Vertical::Center);
             let metrics = row![
                 metric(
                     if device.model.is_xbox() {
@@ -558,7 +566,9 @@ mod tests {
         let ds5 = crate::devices::gamepad::find("dualsense_5").unwrap();
         let device = |id: &str, model| DeviceStatus {
             id: id.into(),
+            arrival: 0,
             model,
+            transport: Transport::Usb,
             phase: Phase::Released,
             metrics: None,
         };
@@ -624,7 +634,9 @@ mod tests {
         sidebar.update(Message::Status(Status {
             devices: vec![DeviceStatus {
                 id: "ds5-instance".into(),
+                arrival: 0,
                 model: ds5,
+                transport: Transport::Bluetooth,
                 phase: Phase::Released,
                 metrics: None,
             }],

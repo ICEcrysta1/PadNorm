@@ -458,8 +458,19 @@ mod tests {
             .set_enabled("https://github.com/example/plugins", false)
             .unwrap();
         settings.debug = true;
-        std::fs::write(&path, serde_saphyr::to_string(&settings).unwrap()).unwrap();
-        crate::settings::Settings::save_preferences_at(&path, &sources, settings.language).unwrap();
+        crate::settings::Settings::update_at(&path, |current| {
+            current.debug = true;
+            Ok(())
+        })
+        .unwrap();
+        crate::settings::Settings::save_preferences_at(
+            &path,
+            &sources,
+            settings.language,
+            settings.restore_mapping,
+            &Default::default(),
+        )
+        .unwrap();
         let saved = crate::settings::Settings::load_at(&path).unwrap();
         assert!(saved.debug);
         assert_eq!(saved.devices, settings.devices);
@@ -481,11 +492,20 @@ mod tests {
             .unwrap();
         assert_eq!(sources.list().len(), 2);
         std::fs::write(&path, "debug: [").unwrap();
-        assert!(
-            crate::settings::Settings::save_preferences_at(&path, &sources, settings.language)
-                .is_err()
+        let repaired = crate::settings::Settings::save_preferences_at(
+            &path,
+            &sources,
+            settings.language,
+            settings.restore_mapping,
+            &Default::default(),
+        )
+        .unwrap();
+        assert_eq!(repaired.repositories, sources);
+        assert!(repaired.debug);
+        assert_eq!(
+            crate::settings::Settings::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+            repaired
         );
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "debug: [");
         std::fs::remove_dir_all(root).unwrap();
     }
 

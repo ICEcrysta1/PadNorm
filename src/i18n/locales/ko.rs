@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "컨트롤러를 찾을 수 없습니다" };
     (discover_failed) => { "컨트롤러 검색 실패: {error}" };
     (usb_connected) => { "USB · 연결됨" };
+    (bluetooth_connected) => { "Bluetooth · 연결됨" };
     (update_frequency) => { "업데이트 {frequency}" };
     (polling_frequency_hint) => { "최근 1초간 매핑 출력을 완료한 폴링 빈도. 실제 USB 보고서 빈도와는 다릅니다." };
     (report_frequency_hint) => { "최근 1초간 실제 전달한 보고서 빈도." };
@@ -256,6 +257,12 @@ macro_rules! message {
     (third_party_repository) => { "타사 저장소" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "컨트롤러 매핑 상태 기억" };
+    (restore_mapping_hint) => { "기억한 컨트롤러를 숨기고 시작하거나 다시 연결하면 매핑을 자동으로 재개합니다." };
+    (persistent_mapping) => { "매핑 상태 유지" };
+    (remembered_controller) => { "기억한 컨트롤러" };
+    (no_remembered_devices) => { "기억한 컨트롤러가 없습니다." };
+    (remembered_devices_hint) => { "매핑을 켜면 자동으로 기록됩니다. 삭제하고 저장하면 매핑과 자동 복구가 중지됩니다. 장치가 오프라인이거나 복구에 실패해도 삭제할 수 있습니다." };
     (settings_other) => { "기타" };
     (interface_language) => { "인터페이스 언어" };
     (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
@@ -486,16 +493,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB 백엔드가 아닙니다" };
     (err_device_raw_attach) => { "raw {} 생성 또는 연결 실패" };
     (err_device_raw_queue) => { "raw 입력 큐가 보고서를 수락할 수 없어 알림 없는 프레임 손실을 방지하도록 전달을 중지했습니다" };
-    (err_device_usb_count) => { "일치하는 USB {}가 한 대 필요합니다. 검색된 수: {}" };
+    (err_device_hid_count) => { "일치하는 HID {}가 한 대 필요합니다. 검색된 수: {}" };
     (err_device_hid_descriptor) => { "실제 컨트롤러 HID 설명자를 완전히 읽을 수 없습니다" };
     (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
     (err_device_hid_buffer) => { "실제 HID 입력 버퍼 설정 실패: {}" };
     (err_device_flush_input) => { "실제 장치 {}의 입력 큐 비우기 실패: {}" };
-    (err_device_dualsense_length) => { "실제 DualSense 보고서가 64바이트가 아닙니다: {size}" };
+    (err_device_dualsense_length) => { "실제 DualSense 보고서가 {expected}바이트가 아닙니다: {size}" };
     (err_device_request_timeout) => { "실제 컨트롤러 요청 시간이 초과되었습니다" };
     (err_device_report_id) => { "HID 보고서에는 report ID가 있어야 합니다" };
     (err_device_report_length) => { "HID 보고서 길이가 Windows API 범위를 초과합니다" };
     (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
+    (err_device_bluetooth_report) => { "Bluetooth DualSense 보고서의 ID, 길이 또는 CRC가 올바르지 않습니다" };
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_xbox_restore) => { "Xbox 진동 중지 실패: {error}; 실제 컨트롤러 복원 실패: {restore_error}" };
     (err_device_xinput_slots) => { "사용 가능한 XInput 컨트롤러 슬롯이 없습니다" };
@@ -538,6 +546,7 @@ macro_rules! message {
     (err_ui_layout_outline) => { "클릭 가능한 실제 컨트롤에 SVG 윤곽이 없습니다" };
     (err_ui_layout_anchor) => { "내장 레이아웃 컨트롤에 연결점 또는 적중 영역이 없습니다" };
     (err_ui_layout_incomplete) => { "내장 레이아웃이 모델의 모든 버튼, 스틱 및 터치패드 영역을 포함하지 않습니다" };
+    (err_hidhide_persistence) => { "매핑 유지 상태 처리 실패: {error}" };
 }
 
 pub(crate) use message;

@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "コントローラーが見つかりません" };
     (discover_failed) => { "コントローラーの検出に失敗しました：{error}" };
     (usb_connected) => { "USB · 接続済み" };
+    (bluetooth_connected) => { "Bluetooth · 接続済み" };
     (update_frequency) => { "更新 {frequency}" };
     (polling_frequency_hint) => { "直近1秒のマッピング出力完了後のポーリング頻度。実機USBレポート頻度とは異なる。" };
     (report_frequency_hint) => { "直近1秒に実際に転送したレポートの頻度。" };
@@ -256,6 +257,12 @@ macro_rules! message {
     (third_party_repository) => { "外部リポジトリ" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "コントローラーのマッピング状態を記憶" };
+    (restore_mapping_hint) => { "記憶したコントローラーを非表示に保ち、起動時や再接続時にマッピングを自動再開します。" };
+    (persistent_mapping) => { "マッピングの永続化" };
+    (remembered_controller) => { "記憶したコントローラー" };
+    (no_remembered_devices) => { "記憶したコントローラーはありません。" };
+    (remembered_devices_hint) => { "マッピングを有効にすると自動登録します。削除して保存すると、マッピングと自動再開を停止します。未接続や再開失敗時も削除できます。" };
     (settings_other) => { "その他" };
     (interface_language) => { "表示言語" };
     (interface_language_hint) => { "画面とメッセージに使用する言語" };
@@ -486,16 +493,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB バックエンドではありません" };
     (err_device_raw_attach) => { "raw {} を作成または接続できません" };
     (err_device_raw_queue) => { "raw 入力キューがレポートを受け付けないため、通知なしのフレーム欠落を防ぐために転送を停止しました" };
-    (err_device_usb_count) => { "一致する USB {} を1台接続してください。検出数：{}" };
+    (err_device_hid_count) => { "一致する HID {} を1台接続してください。検出数：{}" };
     (err_device_hid_descriptor) => { "実機コントローラーの HID 記述子を完全に読み取れません" };
     (err_device_hid_path) => { "実機の HID パスが無効です" };
     (err_device_hid_buffer) => { "実機の HID 入力バッファーを設定できません：{}" };
     (err_device_flush_input) => { "実機 {} の入力キューを空にできません：{}" };
-    (err_device_dualsense_length) => { "実機の DualSense レポートが64バイトではありません：{size}" };
+    (err_device_dualsense_length) => { "実機の DualSense レポートが{expected}バイトではありません：{size}" };
     (err_device_request_timeout) => { "実機コントローラーへの要求がタイムアウトしました" };
     (err_device_report_id) => { "HID レポートには report ID が必要です" };
     (err_device_report_length) => { "HID レポートの長さが Windows API の範囲を超えています" };
     (err_device_dualsense_report) => { "DualSense USB 入力レポートではありません" };
+    (err_device_bluetooth_report) => { "Bluetooth DualSenseレポートのID、長さ、またはCRCが無効です" };
     (err_device_disconnected) => { "選択した実機 {} は切断されています" };
     (err_device_xbox_restore) => { "Xbox の振動を停止できません：{error}；実機コントローラーの復元に失敗しました：{restore_error}" };
     (err_device_xinput_slots) => { "使用可能な XInput コントローラースロットがありません" };
@@ -538,6 +546,7 @@ macro_rules! message {
     (err_ui_layout_outline) => { "クリック可能な実機コントロールに SVG 輪郭がありません" };
     (err_ui_layout_anchor) => { "内蔵レイアウトのコントロールに接続点または判定領域がありません" };
     (err_ui_layout_incomplete) => { "内蔵レイアウトがモデルの全ボタン、スティック、タッチパッド領域を網羅していません" };
+    (err_hidhide_persistence) => { "永続マッピング状態の処理に失敗しました：{error}" };
 }
 
 pub(crate) use message;

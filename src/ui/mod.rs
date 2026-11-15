@@ -190,8 +190,13 @@ pub(crate) fn run(
         left_sidebar::Sidebar::new(commands.clone(), statuses, settings.debug, wake.clone());
     let directory = crate::settings::directory()?;
     let settings_path = directory.join("settings.yaml");
-    let main_page =
-        main_page::MainPage::new(directory, commands, wake, settings.repositories.clone());
+    let main_page = main_page::MainPage::new(
+        directory,
+        commands,
+        wake,
+        settings.repositories.clone(),
+        settings.restore_mapping,
+    );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
     iced::application(
@@ -281,15 +286,17 @@ impl Window {
                 } else {
                     Task::none()
                 };
-                if let left_sidebar::Message::Status(status) = &message {
-                    self.main_page.status(status);
-                }
+                let status = if let left_sidebar::Message::Status(status) = &message {
+                    self.main_page.status(status).map(Message::MainPage)
+                } else {
+                    Task::none()
+                };
                 self.left_sidebar.update(message);
                 let selection = self
                     .main_page
                     .select(self.left_sidebar.selected_model())
                     .map(Message::MainPage);
-                Task::batch([navigation, selection])
+                Task::batch([navigation, selection, status])
             }
             Message::Titlebar(message) => match self.titlebar.update(message) {
                 Ok(task) => task.map(Message::Titlebar),
@@ -414,7 +421,36 @@ mod tests {
                 i18n!(mapping_saved),
                 i18n!(mapping_dirty),
                 i18n!(default_profile),
+                i18n!(persistent_mapping),
+                i18n!(restore_mapping),
+                "DualSense Edge",
+                "Xbox 360",
             ];
+            if let Some((_, mapping)) = text
+                .0
+                .iter()
+                .find(|(label, _)| label == i18n!(persistent_mapping))
+            {
+                let repositories = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(online_repositories))
+                    .unwrap()
+                    .1;
+                let other = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(settings_other))
+                    .unwrap()
+                    .1;
+                assert!(repositories.y < mapping.y && mapping.y < other.y);
+                assert!(
+                    !text
+                        .0
+                        .iter()
+                        .any(|(label, _)| label.contains("VID_") || label.contains("\\\\?\\hid"))
+                );
+            }
             let mut checked = 0;
             for (label, bounds) in text.0 {
                 if label == i18n!(add) {
@@ -508,8 +544,18 @@ mod tests {
             crate::settings::Language::De,
         ] {
             crate::i18n::set_language(language);
-            let settings =
-                pages::setting::Page::new(directory.join("settings.yaml"), Default::default());
+            let mut settings = pages::setting::Page::new(
+                directory.join("settings.yaml"),
+                Default::default(),
+                true,
+            );
+            drop(settings.update(pages::setting::Message::MappingsLoaded(
+                Default::default(),
+                Ok(std::collections::BTreeMap::from([
+                    ("offline-controller".into(), "DualSense Edge".into()),
+                    ("another-controller".into(), "Xbox 360".into()),
+                ])),
+            )));
             for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
                 check(mapping.view(), &mut renderer, Size::new(width, 720.0));
             }

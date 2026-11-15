@@ -42,6 +42,7 @@ macro_rules! message {
     (no_gamepad) => { "Kein Controller erkannt" };
     (discover_failed) => { "Controller-Erkennung fehlgeschlagen: {error}" };
     (usb_connected) => { "USB · Verbunden" };
+    (bluetooth_connected) => { "Bluetooth · Verbunden" };
     (update_frequency) => { "Aktualisierung: {frequency}" };
     (polling_frequency_hint) => { "Abfragerate der letzten Sekunde nach abgeschlossener Belegungsausgabe, nicht die physische USB-Berichtsrate." };
     (report_frequency_hint) => { "Tatsächlich weitergeleitete Berichte in der letzten Sekunde." };
@@ -256,6 +257,12 @@ macro_rules! message {
     (third_party_repository) => { "Drittanbieter-Repository" };
 
     // 全局设置与仓库编辑。
+    (restore_mapping) => { "Controller-Mappingstatus merken" };
+    (restore_mapping_hint) => { "Gespeicherte Controller verborgen halten und das Mapping beim Start oder Wiederverbinden fortsetzen." };
+    (persistent_mapping) => { "Dauerhaftes Mapping" };
+    (remembered_controller) => { "Gespeicherter Controller" };
+    (no_remembered_devices) => { "Keine gespeicherten Controller." };
+    (remembered_devices_hint) => { "Controller werden beim Aktivieren des Mappings gespeichert. Entfernen und speichern beendet Mapping und automatische Wiederaufnahme, auch bei getrennten Geräten oder fehlgeschlagener Wiederaufnahme." };
     (settings_other) => { "Sonstiges" };
     (interface_language) => { "Oberflächensprache" };
     (interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };
@@ -486,16 +493,17 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Kein DualSense-USB-Backend" };
     (err_device_raw_attach) => { "raw {} konnte nicht erstellt oder verbunden werden" };
     (err_device_raw_queue) => { "Die raw-Eingabewarteschlange nimmt keine Berichte an. Weiterleitung wurde zum Verhindern unbemerkter Frameverluste gestoppt" };
-    (err_device_usb_count) => { "Genau ein passender USB-Controller {} erforderlich, {} gefunden" };
+    (err_device_hid_count) => { "Genau ein passender HID-Controller {} erforderlich, {} gefunden" };
     (err_device_hid_descriptor) => { "Der HID-Deskriptor des physischen Controllers kann nicht vollständig gelesen werden" };
     (err_device_hid_path) => { "Ungültiger physischer HID-Pfad" };
     (err_device_hid_buffer) => { "Physische HID-Eingabepuffer konnten nicht eingerichtet werden: {}" };
     (err_device_flush_input) => { "Eingabewarteschlange des physischen Geräts {} konnte nicht geleert werden: {}" };
-    (err_device_dualsense_length) => { "Physischer DualSense-Bericht ist nicht 64 Byte lang: {size}" };
+    (err_device_dualsense_length) => { "Physischer DualSense-Bericht ist nicht {expected} Byte lang: {size}" };
     (err_device_request_timeout) => { "Zeitüberschreitung bei der Anfrage an den physischen Controller" };
     (err_device_report_id) => { "Der HID-Bericht muss eine report ID enthalten" };
     (err_device_report_length) => { "Die HID-Berichtslänge überschreitet den Bereich der Windows-API" };
     (err_device_dualsense_report) => { "Kein DualSense-USB-Eingabebericht" };
+    (err_device_bluetooth_report) => { "Ungültige ID, Länge oder CRC des Bluetooth-DualSense-Berichts" };
     (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
     (err_device_xbox_restore) => { "Xbox-Vibration konnte nicht gestoppt werden: {error}; physischer Controller konnte nicht wiederhergestellt werden: {restore_error}" };
     (err_device_xinput_slots) => { "Keine XInput-Controller-Steckplätze verfügbar" };
@@ -538,6 +546,7 @@ macro_rules! message {
     (err_ui_layout_outline) => { "Ein anklickbares physisches Steuerelement hat keinen SVG-Umriss" };
     (err_ui_layout_anchor) => { "Einem Steuerelement im integrierten Layout fehlt ein Ankerpunkt oder Trefferbereich" };
     (err_ui_layout_incomplete) => { "Das integrierte Layout deckt nicht alle Tasten, Sticks und Touchpad-Bereiche des Modells ab" };
+    (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
 }
 
 pub(crate) use message;

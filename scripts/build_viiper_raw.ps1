@@ -6,7 +6,7 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $cache = Join-Path $repo '.tmp\viiper_raw'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $commit = 'ef817d51ca1175c86c6c485c0bf52822c5d6ae49'
-$patch = Join-Path $repo 'src\devices\gamepad\sony\dualsense\native\raw.patch'
+$patch = Join-Path $repo 'src\devices\gamepad\sony\dualsense\connect\native\raw.patch'
 New-Item -ItemType Directory -Path $cache, $output -Force | Out-Null
 $library = Join-Path $output 'libVIIPER_raw.dll'
 $stamp = Join-Path $output 'build.sha256'
