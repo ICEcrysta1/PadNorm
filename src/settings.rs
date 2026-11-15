@@ -12,6 +12,14 @@ use serde::{Deserialize, Serialize};
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
+static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Clone, Copy)]
+pub(crate) enum WriteMode<'a> {
+    CreateNew,
+    Overwrite,
+    IfUnchanged(&'a str),
+}
 
 fn enabled_by_default() -> bool {
     true
@@ -269,7 +277,7 @@ impl Settings {
         if rewritten {
             let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
             Self::parse(&updated)?;
-            replace(path, None, &updated)?;
+            save_file(path, &updated, WriteMode::Overwrite)?;
         }
         Ok(settings)
     }
@@ -384,7 +392,7 @@ impl Settings {
         update(&mut settings)?;
         let content = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&content)?;
-        replace(path, None, &content)?;
+        save_file(path, &content, WriteMode::Overwrite)?;
         loaded.insert(path.to_owned(), settings.clone());
         Ok(settings)
     }
@@ -500,6 +508,22 @@ impl Settings {
         .map(|settings| settings.controller_state)
     }
 
+    /// 同型号目录的基线比较与替换必须处于同一把设置写锁内，回滚也不能覆盖后续修改。
+    pub(crate) fn save_device_profiles_at(
+        path: &Path,
+        device: &str,
+        expected: &DeviceProfiles,
+        catalog: DeviceProfiles,
+    ) -> io::Result<Self> {
+        Self::update_at(path, |settings| {
+            if settings.devices.get(device) != Some(expected) {
+                return Err(io::Error::other(i18n!(err_mapping_external_change)));
+            }
+            settings.devices.insert(device.to_owned(), catalog);
+            Ok(())
+        })
+    }
+
     pub(crate) fn active_profile_path(
         &self,
         config_dir: &Path,
@@ -551,29 +575,20 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 
 /// 只创建缺失的配置；首次写入失败时直接报告，已有内容绝不重置。
 pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-    {
-        Ok(mut file) => file.write_all(content.as_bytes()),
+    match save_file(path, content, WriteMode::CreateNew) {
+        Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         Err(error) => Err(error),
     }
 }
 
-/// 在同一目录完整写入后替换，监视线程不会读到界面写到一半的 YAML。
-/// 替换前重新检查原文，外部编辑发生变化时保留磁盘版本并报告冲突。
-pub(crate) fn replace_unchanged(path: &Path, expected: &str, content: &str) -> io::Result<()> {
-    replace(path, Some(expected), content)
-}
-
-fn replace(path: &Path, expected: Option<&str>, content: &str) -> io::Result<()> {
+/// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
+pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    let _write = FILE_WRITE
+        .lock()
+        .map_err(|error| io::Error::other(error.to_string()))?;
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
     let filename = path.file_name().ok_or_else(|| {
         io::Error::new(
@@ -581,29 +596,39 @@ fn replace(path: &Path, expected: Option<&str>, content: &str) -> io::Result<()>
             i18n!(err_settings_missing_filename),
         )
     })?;
-    let temporary = path.with_file_name(format!(
-        ".{}.{}.{}.tmp",
-        filename.to_string_lossy(),
-        std::process::id(),
-        NEXT_FILE.fetch_add(1, Ordering::Relaxed),
-    ));
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let destination = if matches!(mode, WriteMode::CreateNew) {
+        path.to_owned()
+    } else {
+        path.with_file_name(format!(
+            ".{}.{}.{}.tmp",
+            filename.to_string_lossy(),
+            std::process::id(),
+            NEXT_FILE.fetch_add(1, Ordering::Relaxed),
+        ))
+    };
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&temporary)?;
+        .open(&destination)?;
     let result = (|| {
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
         drop(file);
-        if let Some(expected) = expected
+        if matches!(mode, WriteMode::CreateNew) {
+            return Ok(());
+        }
+        if let WriteMode::IfUnchanged(expected) = mode
             && fs::read_to_string(path)? != expected
         {
             return Err(io::Error::other(i18n!(err_settings_external_change)));
         }
-        fs::rename(&temporary, path)
+        fs::rename(&destination, path)
     })();
     if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+        let _ = fs::remove_file(&destination);
     }
     result
 }
@@ -611,6 +636,47 @@ fn replace(path: &Path, expected: Option<&str>, content: &str) -> io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-file-save-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        save_file(&path, "baseline", WriteMode::CreateNew).unwrap();
+        assert_eq!(
+            save_file(&path, "unexpected", WriteMode::CreateNew)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "baseline");
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                start.wait();
+                save_file(&path, "first", WriteMode::IfUnchanged("baseline"))
+            });
+            let second = scope.spawn(|| {
+                start.wait();
+                save_file(&path, "second", WriteMode::IfUnchanged("baseline"))
+            });
+            let results = [first.join().unwrap(), second.join().unwrap()];
+            assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        });
+        assert!(matches!(
+            fs::read_to_string(&path).unwrap().as_str(),
+            "first" | "second"
+        ));
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn remembered_mapping_survives_preferences_and_window_saves() {

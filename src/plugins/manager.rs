@@ -55,7 +55,11 @@ fn save(registry: Registry, wake: &Wake) -> io::Result<()> {
     let text = serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other)?;
     crate::settings::create_if_missing(&path, "{}\n")?;
     let original = fs::read_to_string(&path)?;
-    crate::settings::replace_unchanged(&path, &original, &text)?;
+    crate::settings::save_file(
+        &path,
+        &text,
+        crate::settings::WriteMode::IfUnchanged(&original),
+    )?;
     super::publish(registry)?;
     wake.signal();
     Ok(())
@@ -123,7 +127,11 @@ pub(crate) fn save_configuration(
     )?;
     let guid = manifest.guid.clone();
     let text = serde_saphyr::to_string(&configuration).map_err(io::Error::other)?;
-    crate::settings::replace_unchanged(&path, &original, &text)?;
+    crate::settings::save_file(
+        &path,
+        &text,
+        crate::settings::WriteMode::IfUnchanged(&original),
+    )?;
     registry.configurations.insert(guid, configuration);
     super::publish(registry)?;
     wake.signal();

@@ -8,7 +8,10 @@ use std::{
     time::Duration,
 };
 
-use crate::{devices::gamepad::DeviceDefinition, settings::Settings};
+use crate::{
+    devices::gamepad::DeviceDefinition,
+    settings::{self, DeviceProfiles, Settings, WriteMode},
+};
 
 use super::Profile;
 
@@ -41,7 +44,11 @@ impl Snapshot {
         edited.validate_for_device(self.device)?;
         let current = self.check_current(directory)?;
         let profile_text = edited.to_yaml()?;
-        crate::settings::replace_unchanged(&current.path, &current.profile_text, &profile_text)?;
+        settings::save_file(
+            &current.path,
+            &profile_text,
+            WriteMode::IfUnchanged(&current.profile_text),
+        )?;
         Ok(Self {
             profile: edited.clone(),
             profile_text,
@@ -51,12 +58,10 @@ impl Snapshot {
 
     pub(crate) fn activate(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
-        current.set_active(directory, name)
+        current.set_active(directory, name, &self.settings.devices[self.device.id])
     }
 
     pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        use std::io::Write;
-
         let mut current = self.check_current(directory)?;
         let name = name.trim();
         if name.is_empty() {
@@ -81,16 +86,8 @@ impl Snapshot {
         Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
         let path = directory.join(self.device.id).join(&name);
         let content = Profile::for_device(self.device).to_yaml()?;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
-        let result = (|| {
-            file.write_all(content.as_bytes())?;
-            file.sync_all()
-        })();
-        drop(file);
-        let result = result.and_then(|()| current.set_active(directory, &name));
+        settings::save_file(&path, &content, WriteMode::CreateNew)?;
+        let result = current.set_active(directory, &name, &self.settings.devices[self.device.id]);
         if result.is_err() {
             // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
             let _ = fs::remove_file(&path);
@@ -129,14 +126,14 @@ impl Snapshot {
         }
         let active = catalog.active.clone();
         // 先验证并发布仍然有效的激活项，再删除文件，热加载不会读取到已删除的激活文件。
-        let updated = current.set_active(directory, &active)?;
+        let updated = current.set_active(directory, &active, &previous_catalog)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
-            Settings::update_at(&directory.join("settings.yaml"), |settings| {
-                settings
-                    .devices
-                    .insert(self.device.id.to_owned(), previous_catalog);
-                Ok(())
-            })
+            Settings::save_device_profiles_at(
+                &directory.join("settings.yaml"),
+                self.device.id,
+                &updated.settings.devices[self.device.id],
+                previous_catalog,
+            )
             .map_err(|rollback| {
                 io::Error::other(i18n!(
                     err_mapping_delete_rollback,
@@ -149,7 +146,12 @@ impl Snapshot {
         Ok(updated)
     }
 
-    fn set_active(self, directory: &Path, name: &str) -> io::Result<Self> {
+    fn set_active(
+        self,
+        directory: &Path,
+        name: &str,
+        expected: &DeviceProfiles,
+    ) -> io::Result<Self> {
         let mut settings = self.settings;
         let catalog = settings.devices.get_mut(self.device.id).unwrap();
         if !catalog.profiles.iter().any(|profile| profile == name) {
@@ -163,10 +165,12 @@ impl Snapshot {
         // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
         let (profile_text, profile) = Profile::read_at(&path, self.device)?;
         let catalog = settings.devices[self.device.id].clone();
-        let settings = Settings::update_at(&directory.join("settings.yaml"), |current| {
-            current.devices.insert(self.device.id.to_owned(), catalog);
-            Ok(())
-        })?;
+        let settings = Settings::save_device_profiles_at(
+            &directory.join("settings.yaml"),
+            self.device.id,
+            expected,
+            catalog,
+        )?;
         Ok(Self {
             device: self.device,
             settings,
@@ -547,7 +551,9 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
         // 原子替换入口自身也必须拒绝过期原文，并清理未使用的临时文件。
-        assert!(crate::settings::replace_unchanged(&saved.path, "过期内容", "新内容").is_err());
+        assert!(
+            settings::save_file(&saved.path, "新内容", WriteMode::IfUnchanged("过期内容")).is_err()
+        );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
         assert_eq!(
             fs::read_dir(saved.path.parent().unwrap()).unwrap().count(),
@@ -593,6 +599,65 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn profile_index_commit_and_rollback_reject_stale_catalogs() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-profile-index-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("settings.yaml");
+        let settings = Settings::load_at(&path).unwrap();
+        Profile::load_active(&root, &settings, device()).unwrap();
+        let baseline = Snapshot::read(&root, device()).unwrap();
+        let expected = baseline.settings.devices[device().id].clone();
+        let mut first = baseline.clone();
+        let mut second = baseline.clone();
+        for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
+            snapshot
+                .settings
+                .devices
+                .get_mut(device().id)
+                .unwrap()
+                .profiles
+                .push(name.into());
+            settings::save_file(
+                &root.join(device().id).join(name),
+                &baseline.profile.to_yaml().unwrap(),
+                WriteMode::CreateNew,
+            )
+            .unwrap();
+        }
+        // 两份快照均在提交前取得；第二次写入只能在写锁内发现基线已经变化。
+        let applied = first.set_active(&root, "first.yaml", &expected).unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(second.set_active(&root, "second.yaml", &expected).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        assert_eq!(
+            Settings::current_at(&path).unwrap().devices[device().id],
+            applied.settings.devices[device().id]
+        );
+        let previous = applied.settings.devices[device().id].clone();
+        let mut latest = previous.clone();
+        latest.profiles.push("later.yaml".into());
+        Settings::save_device_profiles_at(&path, device().id, &previous, latest.clone()).unwrap();
+        // 删除失败后的回滚同样不能覆盖已经成功提交的后续修改。
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            Settings::save_device_profiles_at(&path, device().id, &previous, expected).is_err()
+        );
+        assert_eq!(
+            Settings::current_at(&path).unwrap().devices[device().id],
+            latest
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
