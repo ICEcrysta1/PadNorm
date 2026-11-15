@@ -228,6 +228,12 @@ struct GuardianPlan {
     before: Snapshot,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReleaseReason {
+    Requested,
+    ParentExited,
+}
+
 pub(crate) struct HidingLease {
     plan: GuardianPlan,
     stop: Handle,
@@ -504,11 +510,13 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         writeln!(stdout, "READY")?;
         stdout.flush()?;
     }
-    let waited = (|| -> io::Result<()> {
+    let waited = (|| -> io::Result<ReleaseReason> {
         let handles = [parent.0, stop.0, refresh.0];
         loop {
             match unsafe { WaitForMultipleObjects(3, handles.as_ptr(), 0, INFINITE) } {
                 WAIT_FAILED => return Err(io::Error::last_os_error()),
+                WAIT_OBJECT_0 => return Ok(ReleaseReason::ParentExited),
+                result if result == WAIT_OBJECT_0 + 1 => return Ok(ReleaseReason::Requested),
                 result if result == WAIT_OBJECT_0 + 2 => {
                     if unsafe { ResetEvent(refresh.0) } == 0 {
                         return Err(io::Error::last_os_error());
@@ -522,18 +530,25 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
                     hide_instances(&Driver::open()?, &plan.instance_ids)?;
                     refreshed.signal()?;
                 }
-                _ => return Ok(()),
+                _ => return Err(io::Error::last_os_error()),
             }
         }
     })();
     if unsafe { WaitForSingleObject(armed.0, 0) } == WAIT_OBJECT_0 {
+        let reason = match &waited {
+            Ok(reason) => *reason,
+            Err(_) if unsafe { WaitForSingleObject(parent.0, 0) } == WAIT_OBJECT_0 => {
+                ReleaseReason::ParentExited
+            }
+            Err(_) => ReleaseReason::Requested,
+        };
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
-        while let Err(error) = restore(&plan) {
+        while let Err(error) = restore(&plan, reason) {
             eprintln!("{}", i18n!(err_hidhide_restore_retry, error = error));
             std::thread::sleep(Duration::from_millis(500));
         }
     }
-    waited.map(|()| true)
+    waited.map(|_| true)
 }
 
 fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
@@ -765,16 +780,45 @@ fn restored_snapshot(plan: &GuardianPlan, mut current: Snapshot, retained: &[Str
     current
 }
 
-fn restore(plan: &GuardianPlan) -> io::Result<()> {
+/// 正常释放只读主进程已保存的意图；只有主进程退出后监护才接管设置写入。
+fn restore_persistence(
+    plan: &GuardianPlan,
+    path: &std::path::Path,
+    reason: ReleaseReason,
+) -> io::Result<Vec<String>> {
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    match reason {
+        ReleaseReason::Requested => {
+            let settings = crate::settings::Settings::parse(&std::fs::read_to_string(path)?)?;
+            Ok(if settings.restore_mapping {
+                // 只保留已完成所有权移交的条目；主进程保存失败时仍须归还本租约新增的隐藏。
+                settings
+                    .controller_state
+                    .mapped
+                    .into_values()
+                    .flatten()
+                    .filter(|instance| {
+                        contains(&settings.controller_state.hidden, instance)
+                            || contains(&plan.before.blacklist, instance)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            })
+        }
+        ReleaseReason::ParentExited => {
+            crate::settings::Settings::load_at(path)?;
+            preserve_mapping(plan, path)
+        }
+    }
+}
+
+fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
     let persistence = crate::settings::directory().and_then(|directory| {
         let path = directory.join("settings.yaml");
-        let retained = if path.is_file() {
-            // 监护是独立进程；主进程崩溃后从最后保存的文件恢复持久状态。
-            crate::settings::Settings::load_at(&path)?;
-            preserve_mapping(plan, &path)?
-        } else {
-            Vec::new()
-        };
+        let retained = restore_persistence(plan, &path, reason)?;
         Ok((path, retained))
     });
     let retained = match &persistence {
@@ -804,7 +848,8 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
         driver.ioctl(SET_ACTIVE, &[u8::from(restored.active)], &mut [])?;
     }
     drop(driver);
-    if let Ok((path, _)) = persistence
+    if reason == ReleaseReason::ParentExited
+        && let Ok((path, _)) = persistence
         && path.is_file()
         && let Err(error) = sync_persistent(&path, None)
     {
@@ -1276,6 +1321,7 @@ mod tests {
 
     #[test]
     fn lease_restoration_is_independent_of_settings_recovery() {
+        use std::os::windows::fs::OpenOptionsExt;
         let root = std::env::temp_dir().join(format!(
             "padnorm-restore-settings-{}-{}",
             std::process::id(),
@@ -1310,6 +1356,11 @@ mod tests {
                 .insert("controller".into(), plan.instance_ids.clone());
         })
         .unwrap();
+        assert!(
+            restore_persistence(&plan, &path, ReleaseReason::Requested)
+                .unwrap()
+                .is_empty()
+        );
         std::fs::write(&path, "debug: [").unwrap();
         // 正常退出用主进程内存移交所有权，同时覆盖已经损坏的磁盘文件。
         let retained = preserve_mapping(&plan, &path).unwrap();
@@ -1319,6 +1370,39 @@ mod tests {
             plan.instance_ids
         );
         assert!(Settings::parse(&std::fs::read_to_string(&path).unwrap()).is_ok());
+        let content = std::fs::read_to_string(&path).unwrap();
+        {
+            // 禁止替换目标文件，正常释放仍须成功读取意图，不能尝试保存或修复文件。
+            let _read_only = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(&path)
+                .unwrap();
+            assert_eq!(
+                restore_persistence(&plan, &path, ReleaseReason::Requested).unwrap(),
+                retained
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        }
+        let settings = Settings::current_at(&path).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            crate::settings::Language::Ja,
+            true,
+            &Default::default(),
+        )
+        .unwrap();
+        let latest = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            restore_persistence(&plan, &path, ReleaseReason::Requested).unwrap(),
+            retained
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), latest);
+        assert_eq!(
+            Settings::parse(&latest).unwrap().language,
+            crate::settings::Language::Ja
+        );
         let current = Snapshot {
             whitelist: vec![plan.executable.clone()],
             blacklist: plan.instance_ids.clone(),
@@ -1331,7 +1415,7 @@ mod tests {
         );
         // 崩溃后的独立监护没有主进程内存；解析失败仍按租约快照归还自己的修改。
         std::fs::write(&path, "debug: [").unwrap();
-        let persistence = Settings::load_at(&path).and_then(|_| preserve_mapping(&plan, &path));
+        let persistence = restore_persistence(&plan, &path, ReleaseReason::ParentExited);
         assert!(persistence.is_err());
         assert_eq!(
             restored_snapshot(&plan, current.clone(), &persistence.unwrap_or_default()),

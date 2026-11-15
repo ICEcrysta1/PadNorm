@@ -547,7 +547,6 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "内置布局的普通控件缺少连接点或范围" };
     (err_ui_layout_incomplete) => { "内置布局未完整覆盖型号按键、摇杆和触摸板分区" };
     (err_hidhide_persistence) => { "持久映射状态处理失败：{error}" };
-    (err_hidhide_persistence) => { "持久映射状态处理失败：{error}" };
 }
 
 pub(crate) use message;

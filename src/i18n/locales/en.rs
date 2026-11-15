@@ -547,7 +547,6 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "Built-in layout control has no anchor point or hit area" };
     (err_ui_layout_incomplete) => { "Built-in layout does not cover all model buttons, sticks, and touchpad regions" };
     (err_hidhide_persistence) => { "Persistent mapping state processing failed: {error}" };
-    (err_hidhide_persistence) => { "Persistent mapping state processing failed: {error}" };
 }
 
 pub(crate) use message;

@@ -1,7 +1,7 @@
 //! 设备线程：发现实际连接的型号与实例，按命令接管并应用对应型号的映射。
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     io,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -134,6 +134,7 @@ impl Status {
         &mut self,
         devices: Result<Vec<DeviceStatus>, String>,
         active_id: Option<&str>,
+        auto_attempted: &mut BTreeMap<String, u64>,
     ) -> bool {
         let mut devices = match devices {
             Ok(devices) => devices,
@@ -146,9 +147,19 @@ impl Status {
             }
         };
         let recovered = self.discovery_error.take().is_some();
+        // LastArrivalDate 与尝试结束时间均为 FILETIME；内部重枚举和排队中的旧快照不能重新授权尝试。
+        auto_attempted.retain(|id, completed| {
+            devices
+                .iter()
+                .find(|device| &device.id == id)
+                .is_none_or(|device| device.arrival <= *completed)
+        });
         for previous in &self.devices {
             if let Some(device) = devices.iter_mut().find(|device| device.id == previous.id) {
-                if device.arrival == previous.arrival || active_id == Some(previous.id.as_str()) {
+                if device.arrival == previous.arrival
+                    || active_id == Some(previous.id.as_str())
+                    || auto_attempted.contains_key(&device.id)
+                {
                     device.phase = previous.phase.clone();
                     device.metrics = previous.metrics;
                 }
@@ -366,7 +377,7 @@ fn run_input(
     };
     status.remembered_devices = settings.controller_state.remembered_devices();
     let _ = updates.send(status.clone());
-    let mut auto_attempted = BTreeSet::new();
+    let mut auto_attempted = BTreeMap::new();
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         wake.clear();
@@ -383,7 +394,7 @@ fn run_input(
                             auto_attempted.clear();
                         } else {
                             auto_attempted
-                                .retain(|id| next.controller_state.mapped.contains_key(id));
+                                .retain(|id, _| next.controller_state.mapped.contains_key(id));
                         }
                         // 映射意图已保存就立即采用；驱动清理失败也不能重新接管已取消的设备。
                         settings = next;
@@ -443,21 +454,14 @@ fn run_input(
                 }
             }
         }
-        if let Some(devices) = discovered.try_iter().last() {
-            if let Ok(devices) = &devices {
-                // 物理断连清除本次连接的尝试记录，但不改动磁盘上保存的映射开关。
-                auto_attempted.retain(|id| {
-                    devices.iter().any(|device| {
-                        &device.id == id
-                            && status.devices.iter().any(|previous| {
-                                previous.id == device.id && previous.arrival == device.arrival
-                            })
-                    })
-                });
-            }
-            if status.refresh(devices, active.as_ref().map(|current| current.id.as_str())) {
-                let _ = updates.send(status.clone());
-            }
+        if let Some(devices) = discovered.try_iter().last()
+            && status.refresh(
+                devices,
+                active.as_ref().map(|current| current.id.as_str()),
+                &mut auto_attempted,
+            )
+        {
+            let _ = updates.send(status.clone());
         }
         // 直通时只非阻塞检查命令；设备枚举在独立线程，不占用输入报告的处理时间。
         let command = if active.is_some() {
@@ -479,7 +483,7 @@ fn run_input(
             }
             let device = status.devices.iter().find(|device| {
                 settings.controller_state.mapped.contains_key(&device.id)
-                    && !auto_attempted.contains(&device.id)
+                    && !auto_attempted.contains_key(&device.id)
                     && profiles.contains_key(device.model.id)
             })?;
             Some(Command::SetEnabled {
@@ -558,7 +562,6 @@ fn run_input(
                     status.set(&updates, &id, Phase::Failed(error), None);
                     continue;
                 }
-                auto_attempted.insert(id.clone());
                 let previously_enabled = settings.controller_state.mapped.contains_key(&id);
                 status.set(&updates, &id, Phase::Starting, None);
                 let plugins = PluginRuntime::new(&plugin_registry, wake.clone());
@@ -576,7 +579,7 @@ fn run_input(
                         status.plugin_diagnostics.clear();
                         status.set(&updates, &id, Phase::Active, None);
                         active = Some(Active {
-                            id,
+                            id: id.clone(),
                             model,
                             keyboard: KeyboardOutput::default(),
                             mouse: MouseOutput::default(),
@@ -618,6 +621,18 @@ fn run_input(
                         status.set(&updates, &id, Phase::Failed(error.to_string()), None);
                     }
                 }
+                // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
+                let mut completed = windows_sys::Win32::Foundation::FILETIME::default();
+                unsafe {
+                    windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime(
+                        &mut completed,
+                    );
+                }
+                auto_attempted.insert(
+                    id,
+                    (u64::from(completed.dwHighDateTime) << 32)
+                        | u64::from(completed.dwLowDateTime),
+                );
             }
             Some(Command::SetEnabled { id, enabled: false }) => {
                 match gamepad::hiding::remember_mapping(&settings_path, &id, None) {
@@ -817,13 +832,55 @@ mod tests {
             devices: vec![first.clone(), second],
             ..Status::default()
         };
-        assert!(status.refresh(Err("枚举失败".into()), Some(&first.id)));
+        let mut attempts = BTreeMap::new();
+        assert!(status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
         assert_eq!(status.devices.len(), 2);
-        assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id)));
-        assert!(status.refresh(Ok(Vec::new()), Some(&first.id)));
+        assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
+        assert!(status.refresh(Ok(Vec::new()), Some(&first.id), &mut attempts));
         assert!(status.discovery_error.is_none());
         assert_eq!(status.devices, vec![first]);
-        assert!(status.refresh(Ok(Vec::new()), None));
+        assert!(status.refresh(Ok(Vec::new()), None, &mut attempts));
         assert!(status.devices.is_empty());
+    }
+
+    #[test]
+    fn takeover_reenumeration_keeps_attempt_until_a_later_physical_connection() {
+        let failed = DeviceStatus {
+            id: "usb-controller".into(),
+            arrival: 10,
+            model: DEVICES[0],
+            transport: Transport::Usb,
+            phase: Phase::Failed("虚拟设备初始化失败".into()),
+            metrics: None,
+        };
+        let mut status = Status {
+            devices: vec![failed.clone()],
+            ..Status::default()
+        };
+        // 接管在时间30结束，内部USB重枚举在时间20到达；旧快照可能更晚才进入设备线程。
+        let mut attempts = BTreeMap::from([(failed.id.clone(), 30)]);
+        for arrival in [20, 10, 30] {
+            let next = DeviceStatus {
+                arrival,
+                phase: Phase::Released,
+                ..failed.clone()
+            };
+            status.refresh(Ok(vec![next]), None, &mut attempts);
+            assert!(attempts.contains_key(&failed.id));
+            assert_eq!(status.devices[0].phase, failed.phase);
+        }
+        status.refresh(Ok(Vec::new()), None, &mut attempts);
+        assert!(attempts.contains_key(&failed.id));
+        assert!(status.devices.is_empty());
+        status.refresh(Err("枚举失败".into()), None, &mut attempts);
+        assert!(attempts.contains_key(&failed.id));
+        let reconnected = DeviceStatus {
+            arrival: 40,
+            phase: Phase::Released,
+            ..failed.clone()
+        };
+        status.refresh(Ok(vec![reconnected]), None, &mut attempts);
+        assert!(!attempts.contains_key(&failed.id));
+        assert_eq!(status.devices[0].phase, Phase::Released);
     }
 }

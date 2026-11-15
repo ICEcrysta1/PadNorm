@@ -547,7 +547,6 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "내장 레이아웃 컨트롤에 연결점 또는 적중 영역이 없습니다" };
     (err_ui_layout_incomplete) => { "내장 레이아웃이 모델의 모든 버튼, 스틱 및 터치패드 영역을 포함하지 않습니다" };
     (err_hidhide_persistence) => { "매핑 유지 상태 처리 실패: {error}" };
-    (err_hidhide_persistence) => { "매핑 유지 상태 처리 실패: {error}" };
 }
 
 pub(crate) use message;
