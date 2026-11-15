@@ -245,6 +245,7 @@ pub(crate) struct HidingLease {
     // 主进程和监护进程共同持有；恢复完成前不能创建第二份租约。
     _reservation: Handle,
     guardian: Child,
+    released: bool,
 }
 
 impl HidingLease {
@@ -269,8 +270,11 @@ impl HidingLease {
         }
     }
 
-    /// 等待监护进程确认恢复；失败仍保留监护进程，不强制结束清理。
+    /// 完整释放成功后不再重复操作；失败仍保留监护进程及清理重试路径。
     pub(crate) fn release(&mut self) -> io::Result<()> {
+        if self.released {
+            return Ok(());
+        }
         if self.guardian.try_wait()?.is_none()
             && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
         {
@@ -294,11 +298,11 @@ impl HidingLease {
                 Some(status) => {
                     return if status.success() {
                         // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
-                        crate::settings::directory()
-                            .and_then(|directory| {
-                                sync_persistent(&directory.join("settings.yaml"), None)
-                            })
-                            .map(|_| ())
+                        crate::settings::directory().and_then(|directory| {
+                            sync_persistent(&directory.join("settings.yaml"), None)
+                        })?;
+                        self.released = true;
+                        Ok(())
                     } else {
                         Err(io::Error::other(i18n!(
                             err_hidhide_guardian_restore,
@@ -322,7 +326,7 @@ impl HidingLease {
 
 impl Drop for HidingLease {
     fn drop(&mut self) {
-        // Child 缓存已退出进程的结果，显式 release 后不再等待，持久清理失败仍可重试。
+        // 显式释放成功后直接返回；失败则重试尚未完成的清理。
         if let Err(error) = self.release() {
             eprintln!("{}", i18n!(err_device_restore_failed, error = error));
         }
@@ -376,6 +380,7 @@ pub(crate) fn activate<T>(
         refreshed,
         _reservation: reservation,
         guardian,
+        released: false,
     };
     let stdout = lease
         .guardian
