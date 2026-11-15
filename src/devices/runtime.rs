@@ -69,6 +69,7 @@ impl Eq for DeviceStatus {}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Status {
     pub devices: Vec<DeviceStatus>,
+    pub remembered_devices: BTreeMap<String, String>,
     pub discovery_error: Option<String>,
     pub mapping_errors: BTreeMap<Option<&'static str>, String>,
     /// 会话运行诊断；声明诊断归注册表中的插件目录所有。
@@ -295,7 +296,7 @@ pub(crate) fn run(
     // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
     let persistent = gamepad::hiding::sync_persistent(
         &crate::settings::directory()?.join("settings.yaml"),
-        false,
+        None,
     );
     let discovery_stop = AtomicBool::new(false);
     thread::scope(|scope| {
@@ -364,6 +365,7 @@ fn run_input(
             settings
         }
     };
+    status.remembered_devices = settings.controller_state.remembered_devices();
     let _ = updates.send(status.clone());
     let mut auto_attempted = BTreeSet::new();
     loop {
@@ -376,10 +378,41 @@ fn run_input(
         for next in mapping_updates.try_iter() {
             match next {
                 Update::Persistence => {
-                    match gamepad::hiding::sync_persistent(&settings_path, active.is_some()) {
+                    let refreshed = (|| {
+                        let next = crate::settings::Settings::parse(&std::fs::read_to_string(
+                            &settings_path,
+                        )?)?;
+                        if !settings.restore_mapping && next.restore_mapping {
+                            auto_attempted.clear();
+                        } else {
+                            auto_attempted
+                                .retain(|id| next.controller_state.mapped.contains_key(id));
+                        }
+                        // 映射意图已保存就立即采用；驱动清理失败也不能重新接管已取消的设备。
+                        settings = next;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                        if active.as_ref().is_some_and(|current| {
+                            !settings.controller_state.mapped.contains_key(&current.id)
+                        }) {
+                            let current = active.take().expect("已取得待取消的映射设备");
+                            let id = current.id.clone();
+                            status.set(&updates, &id, Phase::Stopping, None);
+                            let phase = match current.close() {
+                                Ok(()) => Phase::Released,
+                                Err(error) => Phase::Failed(error.to_string()),
+                            };
+                            status.set(&updates, &id, phase, None);
+                        }
+                        gamepad::hiding::sync_persistent(
+                            &settings_path,
+                            active.as_ref().map(|current| current.id.as_str()),
+                        )
+                    })();
+                    match refreshed {
                         Ok(next) => {
                             settings = next;
-                            auto_attempted.clear();
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
                             status.mapping_errors.remove(&None);
                         }
                         Err(error) => {
@@ -532,12 +565,15 @@ fn run_input(
                 let previously_enabled = settings.controller_state.mapped.contains_key(&id);
                 status.set(&updates, &id, Phase::Starting, None);
                 let plugins = PluginRuntime::new(&plugin_registry, wake.clone());
-                let opened = gamepad::hiding::remember_mapping(&settings_path, &id, true)
-                    .and_then(|()| gamepad::hiding::sync_persistent(&settings_path, false))
-                    .and_then(|next| {
-                        settings = next;
-                        DeviceBackend::open(model, &id)
-                    });
+                let opened =
+                    gamepad::hiding::remember_mapping(&settings_path, &id, Some(model.name))
+                        .and_then(|_| gamepad::hiding::sync_persistent(&settings_path, None))
+                        .and_then(|next| {
+                            settings = next;
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
+                            DeviceBackend::open(model, &id)
+                        });
                 match opened {
                     Ok(device) => {
                         status.plugin_diagnostics.clear();
@@ -559,14 +595,21 @@ fn run_input(
                     }
                     Err(error) => {
                         let restored = if previously_enabled {
-                            Ok(())
+                            Ok(settings.controller_state.clone())
                         } else {
-                            gamepad::hiding::remember_mapping(&settings_path, &id, false)
+                            gamepad::hiding::remember_mapping(&settings_path, &id, None)
                         }
-                        .and_then(|()| gamepad::hiding::sync_persistent(&settings_path, false));
+                        .and_then(|state| {
+                            settings.controller_state = state;
+                            status.remembered_devices =
+                                settings.controller_state.remembered_devices();
+                            gamepad::hiding::sync_persistent(&settings_path, None)
+                        });
                         let error = match restored {
                             Ok(next) => {
                                 settings = next;
+                                status.remembered_devices =
+                                    settings.controller_state.remembered_devices();
                                 error
                             }
                             Err(release_error) => io::Error::other(i18n!(
@@ -579,23 +622,46 @@ fn run_input(
                     }
                 }
             }
-            Some(Command::SetEnabled { id, enabled: false })
-                if active.as_ref().is_some_and(|current| current.id == id) =>
-            {
-                if let Err(error) = gamepad::hiding::remember_mapping(&settings_path, &id, false) {
-                    status.set(&updates, &id, Phase::Failed(error.to_string()), None);
-                    continue;
+            Some(Command::SetEnabled { id, enabled: false }) => {
+                match gamepad::hiding::remember_mapping(&settings_path, &id, None) {
+                    Ok(state) => {
+                        settings.controller_state = state;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                    }
+                    Err(error) => {
+                        status.set(&updates, &id, Phase::Failed(error.to_string()), None);
+                        status.mapping_errors.insert(None, error.to_string());
+                        let _ = updates.send(status.clone());
+                        continue;
+                    }
                 }
-                let current = active.take().expect("已取得直通设备");
-                status.set(&updates, &id, Phase::Stopping, None);
-                let phase = match current.close() {
-                    Ok(()) => Phase::Released,
-                    Err(error) => Phase::Failed(error.to_string()),
-                };
-                status.set(&updates, &id, phase, None);
-                settings = gamepad::hiding::sync_persistent(&settings_path, false)?;
+                if active.as_ref().is_some_and(|current| current.id == id) {
+                    let current = active.take().expect("已取得直通设备");
+                    status.set(&updates, &id, Phase::Stopping, None);
+                    let phase = match current.close() {
+                        Ok(()) => Phase::Released,
+                        Err(error) => Phase::Failed(error.to_string()),
+                    };
+                    status.set(&updates, &id, phase, None);
+                } else {
+                    status.set(&updates, &id, Phase::Released, None);
+                }
+                match gamepad::hiding::sync_persistent(
+                    &settings_path,
+                    active.as_ref().map(|current| current.id.as_str()),
+                ) {
+                    Ok(next) => {
+                        settings = next;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                        status.mapping_errors.remove(&None);
+                    }
+                    Err(error) => {
+                        status.mapping_errors.insert(None, error.to_string());
+                    }
+                }
+                let _ = updates.send(status.clone());
             }
-            Some(Command::SetEnabled { enabled: false, .. }) | None => {}
+            None => {}
         }
         if active.is_none() && !status.plugin_phases.is_empty() {
             status.plugin_phases.clear();

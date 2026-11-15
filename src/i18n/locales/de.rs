@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "Controller-Mappingstatus merken" };
-    (restore_mapping_hint) => { "Zuvor zugeordnete Controller verborgen halten und beim Start oder Wiederverbinden fortsetzen. Manuelles Ausschalten beendet die automatische Wiederaufnahme für diesen Controller." };
+    (restore_mapping_hint) => { "Gespeicherte Controller verborgen halten und das Mapping beim Start oder Wiederverbinden fortsetzen." };
+    (persistent_mapping) => { "Dauerhaftes Mapping" };
+    (remembered_controller) => { "Gespeicherter Controller" };
+    (no_remembered_devices) => { "Keine gespeicherten Controller." };
+    (remembered_devices_hint) => { "Controller werden beim Aktivieren des Mappings gespeichert. Entfernen und speichern beendet Mapping und automatische Wiederaufnahme, auch bei getrennten Geräten oder fehlgeschlagener Wiederaufnahme." };
     (settings_other) => { "Sonstiges" };
     (interface_language) => { "Oberflächensprache" };
     (interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };

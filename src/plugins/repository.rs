@@ -464,6 +464,7 @@ mod tests {
             &sources,
             settings.language,
             settings.restore_mapping,
+            &Default::default(),
         )
         .unwrap();
         let saved = crate::settings::Settings::load_at(&path).unwrap();
@@ -492,7 +493,8 @@ mod tests {
                 &path,
                 &sources,
                 settings.language,
-                settings.restore_mapping
+                settings.restore_mapping,
+                &Default::default(),
             )
             .is_err()
         );

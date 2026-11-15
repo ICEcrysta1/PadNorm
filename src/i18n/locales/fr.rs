@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "Mémoriser l’état du mappage" };
-    (restore_mapping_hint) => { "Garder les manettes mappées masquées et reprendre au démarrage ou à la reconnexion. Désactiver manuellement le mappage annule la reprise pour cette manette." };
+    (restore_mapping_hint) => { "Garder les manettes mémorisées masquées et reprendre le mappage au démarrage ou à la reconnexion." };
+    (persistent_mapping) => { "Mappage persistant" };
+    (remembered_controller) => { "Manette mémorisée" };
+    (no_remembered_devices) => { "Aucune manette mémorisée." };
+    (remembered_devices_hint) => { "Les manettes sont enregistrées à l’activation du mappage. Supprimez puis enregistrez pour arrêter le mappage et la reprise automatique, même hors ligne ou après un échec de reprise." };
     (settings_other) => { "Autres" };
     (interface_language) => { "Langue de l'interface" };
     (interface_language_hint) => { "Langue de l'interface et des messages" };

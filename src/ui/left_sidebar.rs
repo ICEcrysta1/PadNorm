@@ -339,7 +339,9 @@ impl Sidebar {
     }
 
     fn device_card<'a>(&self, device: &'a DeviceStatus) -> Element<'a, Message> {
-        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping);
+        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
+            || (matches!(device.phase, Phase::Failed(_))
+                && self.status.remembered_devices.contains_key(&device.id));
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let toggle = controls::toggle(
             enabled,

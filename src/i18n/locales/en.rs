@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "Remember controller mapping state" };
-    (restore_mapping_hint) => { "Keep previously mapped controllers hidden and resume mapping on startup or reconnection. Turn mapping off manually to cancel automatic recovery for that device." };
+    (restore_mapping_hint) => { "Keep remembered controllers hidden and resume mapping on startup or reconnection." };
+    (persistent_mapping) => { "Persistent mapping" };
+    (remembered_controller) => { "Remembered controller" };
+    (no_remembered_devices) => { "No remembered controllers." };
+    (remembered_devices_hint) => { "Controllers are recorded when mapping is enabled. Remove and save to stop mapping and cancel recovery, even when a controller is offline or recovery has failed." };
     (settings_other) => { "Other" };
     (interface_language) => { "Interface language" };
     (interface_language_hint) => { "Language used for the interface and messages" };

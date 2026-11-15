@@ -21,9 +21,46 @@ fn enabled_by_default() -> bool {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ControllerState {
     pub mapped: BTreeMap<String, Vec<String>>,
+    pub device_names: BTreeMap<String, String>,
     pub hidden: Vec<String>,
     pub applications: Vec<String>,
     pub activated: bool,
+}
+
+impl ControllerState {
+    pub(crate) fn update_hiding(&mut self, next: &Self) {
+        self.hidden.clone_from(&next.hidden);
+        self.applications.clone_from(&next.applications);
+        self.activated = next.activated;
+    }
+
+    pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
+        self.mapped
+            .keys()
+            .map(|id| {
+                let name = self.device_names.get(id).cloned().unwrap_or_else(|| {
+                    // 旧记录没有保存名称，按已支持型号的 USB 或经典蓝牙身份还原显示名。
+                    let identity = id.to_ascii_lowercase();
+                    crate::devices::gamepad::DEVICES
+                        .iter()
+                        .find(|model| {
+                            identity.contains(&format!(
+                                "vid_{:04x}&pid_{:04x}",
+                                model.vendor_id, model.product_id
+                            )) || identity.contains(&format!(
+                                "vid&0002{:04x}_pid&{:04x}",
+                                model.vendor_id, model.product_id
+                            ))
+                        })
+                        .map_or_else(
+                            || i18n!(remembered_controller).to_owned(),
+                            |model| model.name.to_owned(),
+                        )
+                });
+                (id.clone(), name)
+            })
+            .collect()
+    }
 }
 
 // 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
@@ -292,13 +329,14 @@ impl Settings {
         replace_unchanged(path, &content, &updated)
     }
 
-    /// 合并磁盘上的其他设置，保存设置页的仓库及语言草稿；调用方在后台执行。
+    /// 合并最新设置，只移除草稿明确删除的映射记录，保留后台刚记住的设备及隐藏清理信息。
     pub(crate) fn save_preferences_at(
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
         restore_mapping: bool,
-    ) -> io::Result<()> {
+        removed_mappings: &BTreeSet<String>,
+    ) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -307,22 +345,31 @@ impl Settings {
         settings.repositories = repositories.clone();
         settings.language = language;
         settings.restore_mapping = restore_mapping;
+        for id in removed_mappings {
+            settings.controller_state.mapped.remove(id);
+            settings.controller_state.device_names.remove(id);
+        }
         let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&updated)?;
-        replace_unchanged(path, &content, &updated)
+        replace_unchanged(path, &content, &updated)?;
+        Ok(settings)
     }
 
-    /// 合并最新界面设置，原子保存设备状态；与设置页及退出布局保存串行。
-    pub(crate) fn save_controller_state_at(path: &Path, state: &ControllerState) -> io::Result<()> {
+    /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。
+    pub(crate) fn save_controller_state_at(
+        path: &Path,
+        update: impl FnOnce(&mut ControllerState),
+    ) -> io::Result<ControllerState> {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
         let content = fs::read_to_string(path)?;
         let mut settings = Self::parse(&content)?;
-        settings.controller_state = state.clone();
+        update(&mut settings.controller_state);
         let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
         Self::parse(&updated)?;
-        replace_unchanged(path, &content, &updated)
+        replace_unchanged(path, &content, &updated)?;
+        Ok(settings.controller_state)
     }
 
     pub(crate) fn active_profile_path(
@@ -449,17 +496,71 @@ mod tests {
                 "controller-path".into(),
                 vec!["HID\\test".into(), "BTHENUM\\test".into()],
             )]),
+            device_names: BTreeMap::from([("controller-path".into(), "DualSense Edge".into())]),
             hidden: vec!["HID\\test".into(), "BTHENUM\\test".into()],
             applications: vec!["application-path".into()],
             activated: true,
         };
-        Settings::save_controller_state_at(&path, &state).unwrap();
-        Settings::save_preferences_at(&path, &settings.repositories, Language::En, false).unwrap();
+        Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            Language::En,
+            false,
+            &BTreeSet::new(),
+        )
+        .unwrap();
         Settings::save_window_at(&path, settings.window).unwrap();
         let saved = Settings::load_at(&path).unwrap();
         assert!(!saved.restore_mapping);
         assert_eq!(saved.controller_state, state);
         assert_eq!(saved.language, Language::En);
+        assert_eq!(
+            saved.controller_state.remembered_devices()["controller-path"],
+            "DualSense Edge"
+        );
+        // 名称和取消意图只由对应写入者修改；晚到的隐藏所有权快照不能恢复已删除记录。
+        Settings::save_controller_state_at(&path, |current| {
+            current
+                .mapped
+                .insert("new-controller".into(), vec!["HID\\new".into()]);
+            current
+                .device_names
+                .insert("new-controller".into(), "Xbox 360".into());
+        })
+        .unwrap();
+        let removed = BTreeSet::from(["controller-path".into()]);
+        let saved = Settings::save_preferences_at(
+            &path,
+            &saved.repositories,
+            saved.language,
+            true,
+            &removed,
+        )
+        .unwrap();
+        assert_eq!(
+            saved.controller_state.remembered_devices(),
+            BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
+        );
+        let refreshed =
+            Settings::save_controller_state_at(&path, |current| current.update_hiding(&state))
+                .unwrap();
+        assert_eq!(refreshed.mapped, saved.controller_state.mapped);
+        assert_eq!(refreshed.device_names, saved.controller_state.device_names);
+        assert_eq!(refreshed.hidden, state.hidden);
+        let mut legacy = ControllerState::default();
+        for id in [
+            r"\\?\hid#vid_054c&pid_0df2&mi_03#old",
+            r"\\?\hid#{service}_vid&0002054c_pid&0df2#old",
+        ] {
+            legacy.mapped.insert(id.into(), Vec::new());
+        }
+        assert!(
+            legacy
+                .remembered_devices()
+                .values()
+                .all(|name| name == "DualSense Edge")
+        );
         assert!(root.starts_with(std::env::temp_dir()));
         fs::remove_dir_all(root).unwrap();
     }
@@ -522,6 +623,7 @@ mod tests {
             &saved.repositories,
             Language::De,
             saved.restore_mapping,
+            &BTreeSet::new(),
         )
         .unwrap();
         assert_eq!(

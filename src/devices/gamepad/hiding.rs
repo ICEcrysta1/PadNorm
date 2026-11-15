@@ -528,7 +528,7 @@ fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
 /// 在发现设备前恢复持久隐藏；仅增删本程序登记的条目，活动租约结束前不撤销其基线。
 pub(crate) fn sync_persistent(
     path: &std::path::Path,
-    hold_active: bool,
+    active_id: Option<&str>,
 ) -> io::Result<crate::settings::Settings> {
     use crate::settings::Settings;
 
@@ -544,8 +544,8 @@ pub(crate) fn sync_persistent(
             }
         }
     }
-    if hold_active {
-        for instance in &previous.hidden {
+    if let Some(instances) = active_id.and_then(|id| previous.mapped.get(id)) {
+        for instance in instances {
             if !contains(&desired, instance) {
                 desired.push(instance.clone());
             }
@@ -600,7 +600,10 @@ pub(crate) fn sync_persistent(
         }
     }
     if pending != previous {
-        Settings::save_controller_state_at(path, &pending)?;
+        let saved =
+            Settings::save_controller_state_at(path, |state| state.update_hiding(&pending))?;
+        next.mapped = saved.mapped;
+        next.device_names = saved.device_names;
     }
     let mut blacklist = current.blacklist.clone();
     blacklist
@@ -633,7 +636,7 @@ pub(crate) fn sync_persistent(
         next.activated = false;
     }
     if next != pending {
-        Settings::save_controller_state_at(path, &next)?;
+        next = Settings::save_controller_state_at(path, |state| state.update_hiding(&next))?;
     }
     settings.controller_state = next;
     Ok(settings)
@@ -655,18 +658,23 @@ pub(crate) fn device_arrival(id: &str) -> io::Result<u64> {
         .map(u64::from_le_bytes)
 }
 
-pub(crate) fn remember_mapping(path: &std::path::Path, id: &str, enabled: bool) -> io::Result<()> {
-    let mut settings = crate::settings::Settings::parse(&std::fs::read_to_string(path)?)?;
-    if enabled {
-        let instance = interface_instance(id)?;
-        settings
-            .controller_state
-            .mapped
-            .insert(id.to_owned(), device_instances(&instance)?);
-    } else {
-        settings.controller_state.mapped.remove(id);
-    }
-    crate::settings::Settings::save_controller_state_at(path, &settings.controller_state)
+pub(crate) fn remember_mapping(
+    path: &std::path::Path,
+    id: &str,
+    name: Option<&str>,
+) -> io::Result<crate::settings::ControllerState> {
+    let instances = name
+        .map(|_| interface_instance(id).and_then(|instance| device_instances(&instance)))
+        .transpose()?;
+    crate::settings::Settings::save_controller_state_at(path, |state| {
+        if let Some(name) = name {
+            state.mapped.insert(id.to_owned(), instances.unwrap());
+            state.device_names.insert(id.to_owned(), name.to_owned());
+        } else {
+            state.mapped.remove(id);
+            state.device_names.remove(id);
+        }
+    })
 }
 
 fn restore(plan: &GuardianPlan) -> io::Result<()> {
@@ -718,10 +726,9 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
                 settings.controller_state.activated |= !plan.before.active;
             }
             if settings.controller_state != previous {
-                crate::settings::Settings::save_controller_state_at(
-                    &settings_path,
-                    &settings.controller_state,
-                )?;
+                crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
+                    state.update_hiding(&settings.controller_state)
+                })?;
             }
         }
     }
@@ -750,7 +757,7 @@ fn restore(plan: &GuardianPlan) -> io::Result<()> {
     }
     drop(driver);
     if settings_path.is_file() {
-        sync_persistent(&settings_path, false)?;
+        sync_persistent(&settings_path, None)?;
     }
     Ok(())
 }
@@ -1242,8 +1249,9 @@ mod tests {
                         &settings.repositories,
                         settings.language,
                         false,
+                        &Default::default(),
                     );
-                    let _ = sync_persistent(&self.0, false);
+                    let _ = sync_persistent(&self.0, None);
                 }
                 if let Some(root) = self.0.parent()
                     && root.starts_with(std::env::temp_dir())
@@ -1261,26 +1269,35 @@ mod tests {
             .controller_state
             .mapped
             .insert("test-controller".into(), instances.clone());
-        Settings::save_controller_state_at(&path, &settings.controller_state).unwrap();
-        let applied = sync_persistent(&path, false).unwrap();
+        Settings::save_controller_state_at(&path, |state| {
+            *state = settings.controller_state.clone()
+        })
+        .unwrap();
+        let applied = sync_persistent(&path, None).unwrap();
         assert_eq!(applied.controller_state.hidden, instances);
         let cloaked = Driver::open().unwrap().snapshot().unwrap();
         assert!(cloaked.active);
         assert!(instances.iter().all(|id| contains(&cloaked.blacklist, id)));
         assert_eq!(
-            sync_persistent(&path, false).unwrap().controller_state,
+            sync_persistent(&path, None).unwrap().controller_state,
             applied.controller_state
         );
-        Settings::save_preferences_at(&path, &settings.repositories, settings.language, false)
-            .unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            settings.language,
+            false,
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(
-            sync_persistent(&path, true)
+            sync_persistent(&path, Some("test-controller"))
                 .unwrap()
                 .controller_state
                 .hidden,
             instances
         );
-        let cleared = sync_persistent(&path, false).unwrap();
+        let cleared = sync_persistent(&path, None).unwrap();
         assert!(cleared.controller_state.hidden.is_empty());
         assert!(
             cleared
@@ -1289,11 +1306,17 @@ mod tests {
                 .contains_key("test-controller")
         );
         assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
-        Settings::save_preferences_at(&path, &settings.repositories, settings.language, true)
-            .unwrap();
-        sync_persistent(&path, false).unwrap();
-        remember_mapping(&path, "test-controller", false).unwrap();
-        sync_persistent(&path, false).unwrap();
+        Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            settings.language,
+            true,
+            &Default::default(),
+        )
+        .unwrap();
+        sync_persistent(&path, None).unwrap();
+        remember_mapping(&path, "test-controller", None).unwrap();
+        sync_persistent(&path, None).unwrap();
         assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
     }
 }

@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "記住控制器映射狀態" };
-    (restore_mapping_hint) => { "持續隱藏上次開啟映射的實體；啟動或重新連線後自動映射。手動關閉映射可取消此裝置的自動恢復。" };
+    (restore_mapping_hint) => { "持續隱藏已記憶的控制器，並在啟動或重新連線後自動恢復映射。" };
+    (persistent_mapping) => { "持久映射" };
+    (remembered_controller) => { "已記憶的控制器" };
+    (no_remembered_devices) => { "尚無已記憶的控制器。" };
+    (remembered_devices_hint) => { "開啟裝置映射後自動記錄。移除並儲存後，將停止該裝置的映射並取消自動恢復；裝置離線或恢復失敗時也可移除。" };
     (settings_other) => { "其他" };
     (interface_language) => { "介面語言" };
     (interface_language_hint) => { "應用程式介面與提示文字的語言" };

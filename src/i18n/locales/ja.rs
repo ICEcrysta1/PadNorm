@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "コントローラーのマッピング状態を記憶" };
-    (restore_mapping_hint) => { "前回マッピングを有効にした実機を非表示に保ち、起動時や再接続時に自動再開します。手動でオフにすると自動再開を解除します。" };
+    (restore_mapping_hint) => { "記憶したコントローラーを非表示に保ち、起動時や再接続時にマッピングを自動再開します。" };
+    (persistent_mapping) => { "マッピングの永続化" };
+    (remembered_controller) => { "記憶したコントローラー" };
+    (no_remembered_devices) => { "記憶したコントローラーはありません。" };
+    (remembered_devices_hint) => { "マッピングを有効にすると自動登録します。削除して保存すると、マッピングと自動再開を停止します。未接続や再開失敗時も削除できます。" };
     (settings_other) => { "その他" };
     (interface_language) => { "表示言語" };
     (interface_language_hint) => { "画面とメッセージに使用する言語" };

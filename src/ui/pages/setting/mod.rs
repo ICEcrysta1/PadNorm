@@ -1,4 +1,4 @@
-//! 在线仓库与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
+//! 在线仓库、持久映射与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
 use crate::{
     plugins::repository::{Catalog, Source, Sources},
@@ -9,6 +9,7 @@ use controls::operation_icon;
 use iced::widget::{Column, Space, column, container, row, scrollable};
 use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, Task, font};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -28,6 +29,8 @@ pub(in crate::ui) struct Page {
     draft_language: Language,
     saved_restore_mapping: bool,
     draft_restore_mapping: bool,
+    saved_mappings: BTreeMap<String, String>,
+    draft_mappings: BTreeMap<String, String>,
     address: String,
     catalog: Catalog,
     work: Option<Work>,
@@ -43,11 +46,16 @@ pub(in crate::ui) enum Message {
     Toggle(String, bool),
     Language(Language),
     RestoreMapping(bool),
+    RemoveMapping(String),
     Save,
     Reload,
     Defaults,
-    Saved(Result<(Sources, Language, bool), String>),
-    Reloaded(Result<(Sources, Language, bool), String>),
+    Saved(Result<Settings, String>),
+    Reloaded(Result<Settings, String>),
+    MappingsLoaded(
+        BTreeMap<String, String>,
+        Result<BTreeMap<String, String>, String>,
+    ),
     Refreshed(Sources, Result<Catalog, String>),
     Tick,
 }
@@ -70,6 +78,8 @@ impl Page {
             draft_language: crate::i18n::language(),
             saved_restore_mapping: restore_mapping,
             draft_restore_mapping: restore_mapping,
+            saved_mappings: BTreeMap::new(),
+            draft_mappings: BTreeMap::new(),
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
@@ -79,11 +89,38 @@ impl Page {
     }
 
     pub(in crate::ui) fn enter(&mut self) -> Task<Message> {
-        if self.catalog.indexes.is_empty() {
+        let catalog = if self.catalog.indexes.is_empty() {
             self.refresh()
         } else {
             Task::none()
+        };
+        Task::batch([catalog, self.load_mappings()])
+    }
+
+    pub(in crate::ui) fn status(&self, status: &crate::devices::Status) -> Task<Message> {
+        if self.work.is_none() && self.saved_mappings != status.remembered_devices {
+            self.load_mappings()
+        } else {
+            Task::none()
         }
+    }
+
+    fn load_mappings(&self) -> Task<Message> {
+        let path = self.path.clone();
+        let baseline = self.saved_mappings.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    std::fs::read_to_string(path)
+                        .and_then(|content| Settings::parse(&content))
+                        .map(|settings| settings.controller_state.remembered_devices())
+                        .map_err(|error| error.to_string())
+                })
+                .await
+                .map_err(|error| error.to_string())?
+            },
+            move |result| Message::MappingsLoaded(baseline.clone(), result),
+        )
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
@@ -115,6 +152,26 @@ impl Page {
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => return Task::none(),
+            Message::MappingsLoaded(baseline, result) => {
+                if self.work.is_some() || baseline != self.saved_mappings {
+                    return Task::none();
+                }
+                match result {
+                    Ok(mappings) => {
+                        let removed: BTreeSet<_> = self
+                            .saved_mappings
+                            .keys()
+                            .filter(|id| !self.draft_mappings.contains_key(*id))
+                            .cloned()
+                            .collect();
+                        self.saved_mappings = mappings.clone();
+                        self.draft_mappings = mappings;
+                        self.draft_mappings.retain(|id, _| !removed.contains(id));
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+                return Task::none();
+            }
             Message::Refreshed(sources, result) => {
                 self.refreshing = false;
                 // 保存或重新加载可能先于旧请求完成，只接收当前已应用源的结果。
@@ -130,7 +187,10 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
                 match result {
-                    Ok((sources, language, restore_mapping)) => {
+                    Ok(settings) => {
+                        let sources = settings.repositories;
+                        let language = settings.language;
+                        let restore_mapping = settings.restore_mapping;
                         let sources_changed = sources != self.saved;
                         self.saved = sources.clone();
                         self.draft = sources;
@@ -138,6 +198,8 @@ impl Page {
                         self.draft_language = language;
                         self.saved_restore_mapping = restore_mapping;
                         self.draft_restore_mapping = restore_mapping;
+                        self.saved_mappings = settings.controller_state.remembered_devices();
+                        self.draft_mappings = self.saved_mappings.clone();
                         crate::i18n::set_language(language);
                         self.address.clear();
                         self.error = None;
@@ -178,6 +240,7 @@ impl Page {
                 self.draft = Sources::default();
                 self.draft_language = Language::default();
                 self.draft_restore_mapping = true;
+                self.draft_mappings = self.saved_mappings.clone();
                 self.address.clear();
                 self.error = None;
             }
@@ -189,6 +252,10 @@ impl Page {
                 self.draft_restore_mapping = enabled;
                 self.error = None;
             }
+            Message::RemoveMapping(id) => {
+                self.draft_mappings.remove(&id);
+                self.error = None;
+            }
             Message::Save => {
                 self.work = Some(Work::Save);
                 self.error = None;
@@ -196,6 +263,12 @@ impl Page {
                 let sources = self.draft.clone();
                 let language = self.draft_language;
                 let restore_mapping = self.draft_restore_mapping;
+                let removed_mappings: BTreeSet<_> = self
+                    .saved_mappings
+                    .keys()
+                    .filter(|id| !self.draft_mappings.contains_key(*id))
+                    .cloned()
+                    .collect();
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
@@ -204,8 +277,8 @@ impl Page {
                                 &sources,
                                 language,
                                 restore_mapping,
+                                &removed_mappings,
                             )
-                            .map(|()| (sources, language, restore_mapping))
                             .map_err(|error| error.to_string())
                         })
                         .await
@@ -223,13 +296,6 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             std::fs::read_to_string(path)
                                 .and_then(|content| Settings::parse(&content))
-                                .map(|settings| {
-                                    (
-                                        settings.repositories,
-                                        settings.language,
-                                        settings.restore_mapping,
-                                    )
-                                })
                                 .map_err(|error| error.to_string())
                         })
                         .await
@@ -293,7 +359,8 @@ impl Page {
             Some(Work::Reload) => (i18n!(status_reloading), theme::WARNING),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
-                || self.draft_restore_mapping != self.saved_restore_mapping =>
+                || self.draft_restore_mapping != self.saved_restore_mapping
+                || self.draft_mappings != self.saved_mappings =>
             {
                 (i18n!(status_dirty), theme::WARNING)
             }
@@ -422,8 +489,8 @@ impl Page {
             Language::Fr,
             Language::De,
         ];
-        let other = column![
-            container(controls::caption(i18n!(settings_other))).padding(Padding {
+        let mut mapping = column![
+            container(controls::caption(i18n!(persistent_mapping))).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
@@ -445,6 +512,47 @@ impl Page {
             )
             .padding(12),
             controls::divider(),
+        ];
+        for (id, name) in &self.draft_mappings {
+            mapping = mapping
+                .push(
+                    container(
+                        row![
+                            controls::label(name.clone())
+                                .line_height(Pixels(19.0))
+                                .width(Fill),
+                            controls::button(
+                                container(operation_icon(
+                                    include_bytes!("../../assets/trash.svg"),
+                                    13,
+                                    theme::TEXT
+                                ))
+                                .center(30),
+                                controls::ButtonTone::Outline,
+                            )
+                            .width(30)
+                            .height(30)
+                            .padding(0)
+                            .on_press_maybe(editable.then(|| Message::RemoveMapping(id.clone()))),
+                        ]
+                        .spacing(12)
+                        .align_y(iced::Center),
+                    )
+                    .padding(12),
+                )
+                .push(controls::divider());
+        }
+        if self.draft_mappings.is_empty() {
+            mapping = mapping
+                .push(container(controls::caption(i18n!(no_remembered_devices))).padding(12));
+        }
+        mapping =
+            mapping.push(container(controls::caption(i18n!(remembered_devices_hint))).padding(12));
+        let other = column![
+            container(controls::caption(i18n!(settings_other))).padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
             container(
                 row![
                     column![
@@ -467,7 +575,7 @@ impl Page {
             )
             .padding(12),
         ];
-        let list = column![list, other].spacing(20);
+        let list = column![list, mapping, other].spacing(20);
         let mut content = column![header, status].spacing(16);
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::DANGER));
@@ -616,13 +724,68 @@ mod tests {
     use super::*;
     use crate::plugins::repository::Index;
 
+    fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> Settings {
+        let mut settings =
+            Settings::parse("debug: false\ndevices:\n  dualsense_edge: {}\n").unwrap();
+        settings.repositories = sources;
+        settings.language = language;
+        settings.restore_mapping = restore_mapping;
+        settings
+    }
+
+    #[test]
+    fn mapping_removals_survive_late_reads_and_failed_saves() {
+        let mut page = Page::new(
+            PathBuf::from("unused/settings.yaml"),
+            Sources::default(),
+            true,
+        );
+        let original = BTreeMap::from([
+            ("offline".into(), "DualSense Edge".into()),
+            ("other".into(), "Xbox 360".into()),
+        ]);
+        drop(page.update(Message::MappingsLoaded(
+            BTreeMap::new(),
+            Ok(original.clone()),
+        )));
+        drop(page.update(Message::RemoveMapping("offline".into())));
+        let mut latest = original.clone();
+        latest.insert("new".into(), "DualSense".into());
+        drop(page.update(Message::MappingsLoaded(original, Ok(latest.clone()))));
+        assert!(!page.draft_mappings.contains_key("offline"));
+        assert!(page.draft_mappings.contains_key("new"));
+        drop(page.update(Message::Save));
+        drop(page.update(Message::Saved(Err("写入失败".into()))));
+        assert!(!page.draft_mappings.contains_key("offline"));
+        assert!(page.saved_mappings.contains_key("offline"));
+        let mut applied = preferences(page.saved.clone(), page.saved_language, true);
+        for (id, name) in &page.draft_mappings {
+            applied
+                .controller_state
+                .mapped
+                .insert(id.clone(), Vec::new());
+            applied
+                .controller_state
+                .device_names
+                .insert(id.clone(), name.clone());
+        }
+        drop(page.update(Message::Saved(Ok(applied.clone()))));
+        let expected = page.saved_mappings.clone();
+        drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
+        assert_eq!(page.saved_mappings, expected);
+        assert_eq!(page.draft_mappings, expected);
+        drop(page.update(Message::RemoveMapping("other".into())));
+        drop(page.update(Message::Reloaded(Ok(applied))));
+        assert_eq!(page.draft_mappings, expected);
+    }
+
     #[test]
     fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         let mut old = Sources::default();
         old.add("https://removed.example/online_repo.yaml").unwrap();
         let mut page = Page::new(PathBuf::from("unused/settings.yaml"), old.clone(), true);
         drop(page.enter());
-        drop(page.update(Message::Saved(Ok((
+        drop(page.update(Message::Saved(Ok(preferences(
             Sources::default(),
             page.saved_language,
             true,
@@ -691,8 +854,8 @@ mod tests {
         assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
         for message in [
-            Message::Saved(Ok((page.saved.clone(), saved_language, true))),
-            Message::Reloaded(Ok((page.saved.clone(), saved_language, true))),
+            Message::Saved(Ok(preferences(page.saved.clone(), saved_language, true))),
+            Message::Reloaded(Ok(preferences(page.saved.clone(), saved_language, true))),
         ] {
             assert_eq!(page.update(message).units(), 0);
             assert!(!page.refreshing);
@@ -702,8 +865,12 @@ mod tests {
         let mut sources = page.saved.clone();
         sources.add("https://new.example/online_repo.yaml").unwrap();
         assert!(
-            page.update(Message::Saved(Ok((sources, saved_language, true))))
-                .units()
+            page.update(Message::Saved(Ok(preferences(
+                sources,
+                saved_language,
+                true
+            ))))
+            .units()
                 > 0
         );
         assert!(page.refreshing);

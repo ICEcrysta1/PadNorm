@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "컨트롤러 매핑 상태 기억" };
-    (restore_mapping_hint) => { "매핑을 켠 실제 컨트롤러를 계속 숨기고 시작하거나 다시 연결하면 매핑을 재개합니다. 수동으로 끄면 해당 장치의 자동 재개를 취소합니다." };
+    (restore_mapping_hint) => { "기억한 컨트롤러를 숨기고 시작하거나 다시 연결하면 매핑을 자동으로 재개합니다." };
+    (persistent_mapping) => { "매핑 상태 유지" };
+    (remembered_controller) => { "기억한 컨트롤러" };
+    (no_remembered_devices) => { "기억한 컨트롤러가 없습니다." };
+    (remembered_devices_hint) => { "매핑을 켜면 자동으로 기록됩니다. 삭제하고 저장하면 매핑과 자동 복구가 중지됩니다. 장치가 오프라인이거나 복구에 실패해도 삭제할 수 있습니다." };
     (settings_other) => { "기타" };
     (interface_language) => { "인터페이스 언어" };
     (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };

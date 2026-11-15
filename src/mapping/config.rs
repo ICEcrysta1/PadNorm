@@ -276,6 +276,9 @@ pub(crate) fn watch(
                 let settings = Settings::parse(&text)?;
                 if previous_settings.as_ref().is_some_and(|(_, previous)| {
                     previous.restore_mapping != settings.restore_mapping
+                        || previous.controller_state.mapped != settings.controller_state.mapped
+                        || previous.controller_state.device_names
+                            != settings.controller_state.device_names
                 }) {
                     let _ = updates.send(Update::Persistence);
                 }
@@ -822,6 +825,32 @@ mod tests {
             let applied = receive_profile(Duration::from_secs(3)).unwrap();
             assert_eq!(applied.device.id, device().id);
             assert_eq!(applied.profile, changed);
+            // 持久列表的新增和移除都必须通知设备线程，不能只观察全局开关。
+            for remembered in [true, false] {
+                Settings::save_controller_state_at(&settings_path, |state| {
+                    if remembered {
+                        state
+                            .mapped
+                            .insert("offline-controller".into(), vec!["HID\\offline".into()]);
+                    } else {
+                        state.mapped.remove("offline-controller");
+                    }
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + Duration::from_secs(3);
+                loop {
+                    if matches!(
+                        receiver
+                            .recv_timeout(
+                                deadline.saturating_duration_since(std::time::Instant::now())
+                            )
+                            .unwrap(),
+                        Update::Persistence
+                    ) {
+                        break;
+                    }
+                }
+            }
             let mut mapper = Mapper::new(applied.profile);
             let mut bytes = [0; 64];
             bytes[0] = 1;

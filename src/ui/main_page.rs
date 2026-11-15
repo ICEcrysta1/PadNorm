@@ -59,8 +59,9 @@ impl MainPage {
         }
     }
 
-    pub(super) fn status(&mut self, status: &crate::devices::Status) {
+    pub(super) fn status(&mut self, status: &crate::devices::Status) -> Task<Message> {
         self.plugin.status(status);
+        self.setting.status(status).map(Message::Setting)
     }
 
     pub(super) fn select(&mut self, device: Option<&'static DeviceDefinition>) -> Task<Message> {

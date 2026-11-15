@@ -258,7 +258,11 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (restore_mapping) => { "记住手柄映射状态" };
-    (restore_mapping_hint) => { "持续隐藏上次开启映射的实体；启动或重新连接后自动映射。手动关闭映射可取消此设备的自动恢复。" };
+    (restore_mapping_hint) => { "持续隐藏已记忆的手柄，并在启动或重新连接后自动恢复映射。" };
+    (persistent_mapping) => { "持久映射" };
+    (remembered_controller) => { "已记忆的手柄" };
+    (no_remembered_devices) => { "暂无已记忆的手柄。" };
+    (remembered_devices_hint) => { "开启设备映射后自动记录。移除并保存后，将停止该设备的映射并取消自动恢复；设备离线或恢复失败时也可移除。" };
     (settings_other) => { "其他" };
     (interface_language) => { "界面语言" };
     (interface_language_hint) => { "应用界面与提示文字的语言" };
