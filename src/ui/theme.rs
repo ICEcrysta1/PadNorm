@@ -80,6 +80,8 @@ palette! {
     mapping_icon_foreground = 0xffffff;
     /// 主手柄 SVG 底图的轮廓、填充与符号，独立于标题文字。
     controller_foreground = 0xffffff;
+    /// 主手柄外发光，独立于开关和选中高亮。
+    controller_glow = 0x626eab;
     /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
     accent_background = 0x292e48;
     /// 开关启用状态的背景。
@@ -188,7 +190,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
         std::fs::write(
             directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, blue=0x123456, success_foreground=0x0a0c10} end}",
+            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, blue=0x123456, success_foreground=0x0a0c10} end}",
         )
         .unwrap();
         let registry = crate::plugins::Registry::load(&root).unwrap();
@@ -204,6 +206,23 @@ themes: [{id: sample, name: {en: Sample}}]
         apply(palette);
         assert!(revision() > previous_revision);
         assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
+        assert_eq!(controller_glow().into_rgba8(), [0x45, 0x67, 0x89, 255]);
+        let device = crate::devices::gamepad::sony::dualsense_edge::DEFINITION.svg;
+        let glow = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(device)
+            .unwrap()
+            .image(300.0, None);
+        let iced::advanced::image::Handle::Rgba { pixels, .. } = glow else {
+            panic!("预期 RGBA 纹理");
+        };
+        assert!(
+            pixels.as_chunks::<4>().0.iter().any(|pixel| {
+                (40..=100).contains(&pixel[3])
+                    && (pixel[0] as i16 - 0x45).abs() <= 3
+                    && (pixel[1] as i16 - 0x67).abs() <= 3
+                    && (pixel[2] as i16 - 0x89).abs() <= 3
+            }),
+            "外发光必须使用主题指定的独立颜色"
+        );
         assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
         assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
         let changed = geometry.image(100.0, None);
@@ -246,6 +265,7 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_eq!(text_bright(), DEFAULT.text_bright);
         assert_eq!(success_foreground(), Color::WHITE);
         assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
+        assert_eq!(controller_glow(), DEFAULT.controller_glow);
         assert_eq!(mapping_icon_foreground(), Color::WHITE);
         let restored_icon = dpad_icon();
         assert_ne!(restored_icon.id(), changed_icon.id());

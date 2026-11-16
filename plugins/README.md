@@ -173,6 +173,7 @@ return {
             blue_text = 0xb4bde5,
             mapping_icon_foreground = 0xffffff,
             controller_foreground = 0xffffff,
+            controller_glow = 0x626eab,
             curve = 0xa5abdb,
             success_foreground = 0xffffff,
         }
@@ -203,6 +204,7 @@ return {
 | `text_bright` | 标题与重点文字。 |
 | `mapping_icon_foreground` | 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，包含下拉选项和选中项摘要；保留彩色部分与插件 PNG 原色。默认白色。 |
 | `controller_foreground` | 主手柄 SVG 底图的轮廓、填充与符号；独立于标题文字。默认白色，选中高亮仍使用 `blue`。 |
+| `controller_glow` | 主手柄外发光颜色，独立于开关和选中高亮；默认 `0x626eab`。 |
 | `accent_background` | 强调按钮、摘要与文字选择背景。 |
 | `accent_emphasis` | 开关启用背景。 |
 | `navigation_background` | 当前导航项与插件列表选中背景。 |
