@@ -182,11 +182,30 @@ pub(crate) fn localized_text<'a>(
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
 #[cfg(windows)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PngIcon {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+}
+
+#[cfg(windows)]
+impl PngIcon {
+    fn from_pixmap(image: resvg::tiny_skia::Pixmap) -> Self {
+        let rgba = image
+            .pixels()
+            .iter()
+            .flat_map(|pixel| {
+                let pixel = pixel.demultiply();
+                [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
+            })
+            .collect();
+        Self {
+            width: image.width(),
+            height: image.height(),
+            rgba,
+        }
+    }
 }
 
 // 进程内按插件 GUID 和控件 ID 分配轻量引用，刷新不改变已有草稿的身份。
@@ -436,61 +455,14 @@ impl Registry {
 
     /// 完整校验后一次加入，失败不会留下部分注册项。
     pub fn register(&mut self, mut manifest: Manifest) -> io::Result<()> {
-        validate_id(&manifest.id)?;
-        validate_guid(&manifest.guid)?;
+        validate_manifest(&manifest)?;
         manifest.guid.make_ascii_lowercase();
-        let default_language = manifest.default_language.as_deref().unwrap_or("en");
-        validate_id(default_language)?;
-        validate_name(
-            manifest
-                .name
-                .0
-                .get(default_language)
-                .map_or("", String::as_str),
-        )?;
-        if let Some(path) = &manifest.config {
-            configuration_path(Path::new("."), path)?;
-        }
-        for file in &manifest.files {
-            if file.contains(['\\', ':'])
-                || file
-                    .split('/')
-                    .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
-            {
-                return Err(invalid(i18n!(err_plugin_relative_file, file = file)));
-            }
-        }
         if self
             .manifests
             .iter()
             .any(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
         {
             return Err(invalid(i18n!(err_plugin_duplicate_guid, manifest.guid)));
-        }
-        let mut ids = BTreeSet::new();
-        for item in manifest
-            .sticks
-            .iter()
-            .chain(&manifest.buttons)
-            .chain(&manifest.triggers)
-        {
-            validate_id(&item.id)?;
-            validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
-            if !ids.insert(&item.id) {
-                return Err(invalid(i18n!(
-                    err_plugin_duplicate_control,
-                    manifest.id,
-                    item.id
-                )));
-            }
-        }
-        let mut themes = BTreeSet::new();
-        for item in &manifest.themes {
-            validate_id(&item.id)?;
-            validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
-            if !themes.insert(&item.id) {
-                return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
-            }
         }
         let plugin = self.manifests.len();
         for (kind, items) in [
@@ -580,22 +552,8 @@ impl Registry {
         for path in paths {
             match resvg::tiny_skia::Pixmap::load_png(&path) {
                 Ok(image) => {
-                    let rgba = image
-                        .pixels()
-                        .iter()
-                        .flat_map(|pixel| {
-                            let pixel = pixel.demultiply();
-                            [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
-                        })
-                        .collect();
-                    self.icons.insert(
-                        path,
-                        Arc::new(PngIcon {
-                            width: image.width(),
-                            height: image.height(),
-                            rgba,
-                        }),
-                    );
+                    self.icons
+                        .insert(path, Arc::new(PngIcon::from_pixmap(image)));
                 }
                 Err(error) => diagnostics.push(Diagnostic {
                     plugin: Some(manifest.guid.clone()),
@@ -751,6 +709,64 @@ fn validate_configuration(
             }
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// 仅校验声明数据，在线预览不会分配控件引用或注册插件。
+fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
+    validate_id(&manifest.id)?;
+    validate_guid(&manifest.guid)?;
+    let default_language = manifest.default_language.as_deref().unwrap_or("en");
+    validate_id(default_language)?;
+    validate_name(
+        manifest
+            .name
+            .0
+            .get(default_language)
+            .map_or("", String::as_str),
+    )?;
+    if let Some(path) = &manifest.config {
+        configuration_path(Path::new("."), path)?;
+    }
+    for file in &manifest.files {
+        validate_relative_file(file)?;
+    }
+    let mut ids = BTreeSet::new();
+    for item in manifest
+        .sticks
+        .iter()
+        .chain(&manifest.buttons)
+        .chain(&manifest.triggers)
+    {
+        validate_id(&item.id)?;
+        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        if !ids.insert(&item.id) {
+            return Err(invalid(i18n!(
+                err_plugin_duplicate_control,
+                manifest.id,
+                item.id
+            )));
+        }
+    }
+    let mut themes = BTreeSet::new();
+    for item in &manifest.themes {
+        validate_id(&item.id)?;
+        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        if !themes.insert(&item.id) {
+            return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
+        }
+    }
+    Ok(())
+}
+
+fn validate_relative_file(file: &str) -> io::Result<()> {
+    if file.contains(['\\', ':'])
+        || file
+            .split('/')
+            .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
+    {
+        return Err(invalid(i18n!(err_plugin_relative_file, file = file)));
     }
     Ok(())
 }

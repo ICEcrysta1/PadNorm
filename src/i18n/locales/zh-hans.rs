@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "插件 GUID 重复：{}" };
     (err_plugin_duplicate_control) => { "插件 {} 的控件 ID 重复：{}" };
     (err_plugin_icon) => { "{} 图标 {} 无法读取，将使用通用图标：{error}" };
+    (err_plugin_preview_png) => { "插件预览图标必须为有效 PNG，宽高均不超过 4096 像素" };
     (err_plugin_config_path) => { "插件配置必须是插件目录内独立文件的相对路径" };
     (err_plugin_config_outside) => { "插件配置文件不能位于插件目录之外" };
     (err_plugin_duplicate_field) => { "插件配置字段 ID 重复：{}" };

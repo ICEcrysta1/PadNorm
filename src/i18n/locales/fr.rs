@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "GUID de plugin en double : {}" };
     (err_plugin_duplicate_control) => { "ID de commande en double dans le plugin {} : {}" };
     (err_plugin_icon) => { "Impossible de lire l'icône de {} à {}. Icône par défaut utilisée : {error}" };
+    (err_plugin_preview_png) => { "Les icônes d'aperçu des plugins doivent être des fichiers PNG valides dont la largeur et la hauteur ne dépassent pas 4096 pixels" };
     (err_plugin_config_path) => { "La configuration doit désigner un fichier distinct par un chemin relatif interne au plugin" };
     (err_plugin_config_outside) => { "Le fichier de configuration doit rester dans le dossier du plugin" };
     (err_plugin_duplicate_field) => { "ID de champ de configuration en double : {}" };

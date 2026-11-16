@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "중복된 플러그인 GUID: {}" };
     (err_plugin_duplicate_control) => { "플러그인 {}의 컨트롤 ID 중복: {}" };
     (err_plugin_icon) => { "{} 아이콘 {} 읽기 실패. 기본 아이콘을 사용합니다: {error}" };
+    (err_plugin_preview_png) => { "플러그인 미리 보기 아이콘은 너비와 높이가 각각 4096픽셀 이하인 유효한 PNG 파일이어야 합니다" };
     (err_plugin_config_path) => { "플러그인 설정은 플러그인 디렉터리 내부의 별도 파일에 대한 상대 경로여야 합니다" };
     (err_plugin_config_outside) => { "플러그인 설정 파일은 플러그인 디렉터리 내부에 있어야 합니다" };
     (err_plugin_duplicate_field) => { "중복된 플러그인 설정 필드 ID: {}" };
