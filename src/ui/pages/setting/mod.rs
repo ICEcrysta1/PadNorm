@@ -265,6 +265,7 @@ impl Page {
                 self.work = None;
                 match result {
                     Ok((settings, palette)) => {
+                        self.theme_request += 1;
                         let sources = settings.repositories;
                         let language = settings.language;
                         let restore_mapping = settings.restore_mapping;
@@ -907,6 +908,78 @@ mod tests {
         settings.language = language;
         settings.restore_mapping = restore_mapping;
         settings
+    }
+
+    #[test]
+    fn completed_preferences_reject_theme_loads_started_while_working() {
+        use std::os::windows::process::CommandExt;
+        const ISOLATED: &str = "PADNORM_TEST_THEME_SAVE_RACE";
+        if std::env::var_os(ISOLATED).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "ui::pages::setting::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
+                .env(ISOLATED, "1")
+                .creation_flags(0x08000000)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let root =
+            std::env::temp_dir().join(format!("padnorm-theme-save-race-{}", std::process::id()));
+        let directory = root.join("offline/colors");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("manifest.yaml"), "id: colors\nguid: 4d6a812c-2fc9-48e5-9084-7288db269218\nname: {en: Colors}\nfiles: [main.lua]\nthemes: [{id: a, name: {en: A}}, {id: b, name: {en: B}}]\n").unwrap();
+        std::fs::write(directory.join("main.lua"), "return {}").unwrap();
+        let registry = crate::plugins::Registry::load(&root).unwrap();
+        let selections: Vec<_> = registry
+            .themes()
+            .map(|(manifest, theme)| padnorm_plugin_api::ControlId {
+                plugin: manifest.guid.clone(),
+                id: theme.id.clone(),
+            })
+            .collect();
+        assert_eq!(selections.len(), 2);
+        crate::plugins::publish(registry).unwrap();
+        for reload in [false, true] {
+            let mut page = Page::new(
+                root.join("settings.yaml"),
+                Sources::default(),
+                true,
+                Some(selections[0].clone()),
+            );
+            drop(page.update(Message::Theme(Some(selections[1].clone()))));
+            drop(page.update(if reload {
+                Message::Reload
+            } else {
+                Message::Save
+            }));
+            // 插件操作在保存期间完成，启动仍持有主题 A 的加载请求。
+            drop(page.load_theme());
+            let request = page.theme_request;
+            let mut applied = preferences(page.saved.clone(), page.saved_language, true);
+            applied.theme = Some(selections[1].clone());
+            let result = Ok((applied, Default::default()));
+            drop(page.update(if reload {
+                Message::Reloaded(result)
+            } else {
+                Message::Saved(result)
+            }));
+            // 成功结果与错误结果都不能覆盖刚应用的主题 B 或其状态。
+            for result in [
+                Ok((Some(selections[0].clone()), Default::default())),
+                Err("旧请求错误".into()),
+            ] {
+                assert_eq!(
+                    page.update(Message::ThemeLoaded(request, result)).units(),
+                    0
+                );
+                assert_eq!(page.saved_theme, Some(selections[1].clone()));
+                assert_eq!(page.draft_theme, page.saved_theme);
+                assert!(page.work.is_none());
+                assert!(page.error.is_none());
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
