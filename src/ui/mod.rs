@@ -345,6 +345,12 @@ impl Window {
             })
             .spacing(PANE_SPACING)
             .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
+            .style(|iced_theme| {
+                let mut style = pane_grid::default(iced_theme);
+                style.hovered_split.color = theme::DRAG_HANDLE;
+                style.picked_split.color = theme::DRAG_HANDLE;
+                style
+            })
             .on_resize(4, move |mut event| {
                 if settings {
                     event.split = self.panels.left_split;

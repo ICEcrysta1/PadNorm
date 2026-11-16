@@ -318,6 +318,7 @@ impl Sidebar {
                     left: 20.0,
                 }),
         )
+        .style(controls::scrollable_style)
         .direction(scrollable::Direction::Vertical(
             scrollable::Scrollbar::default()
                 .width(theme::SCROLLBAR_WIDTH)

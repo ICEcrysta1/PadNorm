@@ -164,6 +164,7 @@ where
     let menu = container(
         scrollable(Column::with_children(rows).width(Fill))
             .width(Fill)
+            .style(super::scrollable_style)
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::default()
                     .width(4)

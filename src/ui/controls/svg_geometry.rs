@@ -160,7 +160,7 @@ impl SvgGeometry {
                     &mut pixmap.as_mut(),
                 );
             }
-            // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与蓝色边缘的抗锯齿。
+            // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
             let rgba = pixmap
                 .pixels()
                 .iter()
@@ -377,6 +377,8 @@ impl SvgShape {
             .is_none_or(|(previous, _)| *previous != scale)
         {
             let bounds = self.display_bounds(scale);
+            let [red, green, blue, _] = crate::ui::theme::BLUE.into_rgba8();
+            let color = format!("#{red:02x}{green:02x}{blue:02x}");
             let mut svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}">"#,
                 bounds.width, bounds.height, bounds.x, bounds.y, bounds.width, bounds.height
@@ -393,7 +395,7 @@ impl SvgShape {
                 write!(svg, r#"<defs><clipPath id="sector"><path d="M{} {}L{} {}L{} {}Z"/></clipPath></defs><g clip-path="url(#sector)">"#, a.x, a.y, b.x, b.y, c.x, c.y).unwrap();
             }
             for path in &self.paths {
-                write!(svg, r##"<path fill="#388bfd" fill-opacity="0.13" fill-rule="evenodd" stroke="#388bfd" stroke-width="{}" d=""##, OUTLINE_WIDTH / scale).unwrap();
+                write!(svg, r#"<path fill="{color}" fill-opacity="0.13" fill-rule="evenodd" stroke="{color}" stroke-width="{}" d=""#, OUTLINE_WIDTH / scale).unwrap();
                 for segment in path.segments() {
                     use tiny_skia::PathSegment::*;
                     match segment {
@@ -598,7 +600,7 @@ mod tests {
                 panic!("预期RGBA")
             };
             assert_eq!(original.len(), pixels.len());
-            let mut blue = false;
+            let mut highlighted = false;
             for (before, after) in original
                 .as_chunks::<4>()
                 .0
@@ -608,9 +610,9 @@ mod tests {
                 if before[3] == 0 {
                     assert!(after[3] <= 1, "宽度{width}时高亮不能偏离原描边");
                 }
-                blue |= after[2] > after[0].saturating_add(50) && after[3] > 128;
+                highlighted |= *after == crate::ui::theme::BLUE.into_rgba8();
             }
-            assert!(blue, "必须实际绘制蓝色高亮");
+            assert!(highlighted, "必须使用主题强调色绘制高亮");
             assert_ne!(selected.id(), geometry.image(width, Some(&second)).id());
             let restored = geometry.image(width, None);
             assert_ne!(selected.id(), restored.id());
@@ -804,14 +806,14 @@ mod tests {
                         let color = &pixels[index..index + 4];
                         if highlighted {
                             assert!(
-                                color[3] > 0 && color[2] > color[0].saturating_add(50),
-                                "所选半区必须有蓝色填充"
+                                color[3] > 0 && color != &original[index..index + 4],
+                                "所选半区必须有高亮填充"
                             );
                         } else {
                             assert_eq!(
                                 color,
                                 &original[index..index + 4],
-                                "合成纹理不能把另一半触摸板也染蓝"
+                                "合成纹理不能高亮另一半触摸板"
                             );
                         }
                     }
@@ -844,7 +846,7 @@ mod tests {
                                 .unwrap()
                                 .alpha(),
                             0,
-                            "上缘外不能出现蓝色填充"
+                            "上缘外不能出现高亮填充"
                         );
                     }
                 }

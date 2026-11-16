@@ -582,6 +582,7 @@ impl Page {
                 .push(
                     scrollable(list)
                         .height(Fill)
+                        .style(controls::scrollable_style)
                         .direction(scrollable::Direction::Vertical(
                             scrollable::Scrollbar::default().width(4).scroller_width(4),
                         )),

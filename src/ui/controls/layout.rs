@@ -91,6 +91,19 @@ pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
     .into()
 }
 
+/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色。
+pub(in crate::ui) fn scrollable_style(
+    iced_theme: &iced::Theme,
+    status: scrollable::Status,
+) -> scrollable::Style {
+    let mut style = scrollable::default(iced_theme, status);
+    style.vertical_rail.background = None;
+    style.horizontal_rail.background = None;
+    style.vertical_rail.scroller.background = theme::DRAG_HANDLE.into();
+    style.horizontal_rail.scroller.background = theme::DRAG_HANDLE.into();
+    style
+}
+
 /// 右栏内容随同留白滚动，页脚固定；沿用映射页的滚动条预留与20px内容边距。
 pub(in crate::ui) fn property_panel<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
@@ -104,6 +117,7 @@ pub(in crate::ui) fn property_panel<'a, Message: 'a>(
         right: scrollbar_space,
         bottom: 0.0,
     }))
+    .style(scrollable_style)
     .direction(scrollable::Direction::Vertical(
         scrollable::Scrollbar::default()
             .width(theme::SCROLLBAR_WIDTH)
