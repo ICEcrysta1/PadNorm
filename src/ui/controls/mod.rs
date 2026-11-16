@@ -21,6 +21,6 @@ pub(in crate::ui) use layout::{
     selection_summary,
 };
 pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as segmented};
-pub(in crate::ui) use select::{centered_select, select, with_icon as icon_select};
+pub(in crate::ui) use select::{select, settings_select, with_icon as icon_select};
 pub(in crate::ui) use slider::slider;
 pub(in crate::ui) use toggle::toggle;

@@ -493,7 +493,7 @@ mod tests {
                 assert_eq!(language_value.height, theme_value.height);
                 for value in [language_value, theme_value] {
                     assert!(text.1.iter().any(|bounds| {
-                        bounds.width == 100.0
+                        bounds.width == 200.0
                             && bounds.height == 30.0
                             && bounds.contains(value.center())
                     }));

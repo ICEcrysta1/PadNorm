@@ -703,14 +703,14 @@ impl Page {
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::centered_select(
+                    container(controls::settings_select(
                         &languages,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
                         7,
                         (theme::CAPTION_SIZE, 16.0),
                     ))
-                    .width(100),
+                    .width(200),
                 ]
                 .spacing(12)
                 .align_y(iced::Center),
@@ -725,14 +725,14 @@ impl Page {
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::centered_select(
+                    container(controls::settings_select(
                         &themes,
                         selected_theme,
                         editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),
                         7,
                         (theme::CAPTION_SIZE, 16.0),
                     ))
-                    .width(100),
+                    .width(200),
                 ]
                 .spacing(12)
                 .align_y(iced::Center),

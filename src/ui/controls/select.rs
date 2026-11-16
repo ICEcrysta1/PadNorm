@@ -72,8 +72,8 @@ where
         .into()
 }
 
-/// 设置页的文本选择器；左右等宽留白让文字相对整个选择框居中。
-pub(in crate::ui) fn centered_select<'a, T, Message>(
+/// 设置页的文本选择器；文字左对齐，箭头贴合右内边距。
+pub(in crate::ui) fn settings_select<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -97,8 +97,7 @@ where
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .color(theme::text_primary().scale_alpha(0.5))
-                .width(Fill)
-                .align_x(iced::Center),
+                .width(Fill),
         )
         .width(Fill)
         .clip(true)
@@ -115,13 +114,11 @@ where
     static ARROW: OnceLock<svg::Handle> = OnceLock::new();
     let header = button(
         row![
-            Space::new().width(arrow_width),
             super::label(selected_text)
                 .size(text_size)
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
-                .width(Fill)
-                .align_x(iced::Center),
+                .width(Fill),
             svg(ARROW.get_or_init(|| svg::Handle::from_memory(
                 br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 4"><path d="M0 0H8L4 4Z"/></svg>"#
             )).clone())
@@ -129,6 +126,7 @@ where
                 .height(arrow_width / 2.0)
                 .style(|_, _| svg::Style { color: Some(theme::text()) }),
         ]
+        .spacing(8)
         .align_y(iced::Center),
     )
     .width(Fill)
@@ -159,8 +157,7 @@ where
                 } else {
                     theme::text_primary()
                 })
-                .width(Fill)
-                .align_x(iced::Center),
+                .width(Fill),
         )
         .width(Fill)
         .padding(padding)
@@ -740,7 +737,7 @@ mod tests {
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
-            super::centered_select(
+            super::settings_select(
                 &[0, 1],
                 Some(0),
                 None::<fn(i32) -> usize>,
@@ -796,60 +793,57 @@ mod tests {
                 );
             }
         }
-        let mut centered = super::centered_select(
+        let mut selector = super::settings_select(
             &[0, 1],
             Some(0),
             Some(|value| value),
             7,
             (theme::CAPTION_SIZE, 16.0),
         );
-        let mut centered_tree = widget::Tree::new(&centered);
-        let centered_viewport = Rectangle::with_size(Size::new(100.0, 400.0));
-        let centered_node = centered.as_widget_mut().layout(
-            &mut centered_tree,
+        let mut selector_tree = widget::Tree::new(&selector);
+        let selector_viewport = Rectangle::with_size(Size::new(200.0, 400.0));
+        let selector_node = selector.as_widget_mut().layout(
+            &mut selector_tree,
             &renderer,
-            &layout::Limits::new(Size::new(100.0, 0.0), centered_viewport.size()),
+            &layout::Limits::new(Size::new(200.0, 0.0), selector_viewport.size()),
         );
-        assert_eq!(centered_node.size().height, 30.0);
-        let content = Layout::new(&centered_node).children().next().unwrap();
-        let arrow = content.children().nth(2).unwrap().bounds();
+        assert_eq!(selector_node.size().height, 30.0);
+        let content = Layout::new(&selector_node).children().next().unwrap();
+        let arrow = content.children().nth(1).unwrap().bounds();
         assert_eq!(content.bounds().x, 7.0);
         assert_eq!(content.bounds().y, 7.0);
-        assert_eq!(centered_node.size().width - arrow.x - arrow.width, 7.0);
-        assert_eq!(arrow.center_y(), centered_node.size().height / 2.0);
-        assert_eq!(
-            content.children().nth(1).unwrap().bounds().center_x(),
-            centered_node.size().width / 2.0
-        );
+        assert_eq!(selector_node.size().width - arrow.x - arrow.width, 7.0);
+        assert_eq!(arrow.center_y(), selector_node.size().height / 2.0);
+        assert_eq!(content.children().next().unwrap().bounds().x, 7.0);
         let mut selected = Vec::new();
         for event in [
             mouse::Event::ButtonPressed(mouse::Button::Left),
             mouse::Event::ButtonReleased(mouse::Button::Left),
         ] {
-            centered.as_widget_mut().update(
-                &mut centered_tree,
+            selector.as_widget_mut().update(
+                &mut selector_tree,
                 &Event::Mouse(event),
-                Layout::new(&centered_node),
+                Layout::new(&selector_node),
                 mouse::Cursor::Available(Point::new(50.0, 15.0)),
                 &renderer,
                 &mut clipboard::Null,
                 &mut Shell::new(&mut selected),
-                &centered_viewport,
+                &selector_viewport,
             );
         }
         {
-            let mut overlay = centered
+            let mut overlay = selector
                 .as_widget_mut()
                 .overlay(
-                    &mut centered_tree,
-                    Layout::new(&centered_node),
+                    &mut selector_tree,
+                    Layout::new(&selector_node),
                     &renderer,
-                    &centered_viewport,
+                    &selector_viewport,
                     Vector::ZERO,
                 )
                 .unwrap();
             let menu = overlay.as_overlay_mut();
-            let node = menu.layout(&renderer, centered_viewport.size());
+            let node = menu.layout(&renderer, selector_viewport.size());
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
                 mouse::Event::ButtonReleased(mouse::Button::Left),
@@ -865,7 +859,7 @@ mod tests {
             }
         }
         assert_eq!(selected, vec![1]);
-        assert!(!centered_tree.state.downcast_ref::<IconState>().open);
+        assert!(!selector_tree.state.downcast_ref::<IconState>().open);
         let temporary_root = std::env::temp_dir().canonicalize().unwrap();
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
