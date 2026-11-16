@@ -331,23 +331,15 @@ impl Page {
             || (self.online_selected.is_none()
                 && installed.is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)));
         let icon = if let Some(entry) = installed {
-            self.logo(entry, 18)
+            self.logo(entry, 40)
         } else {
             operation_icon(
                 include_bytes!("../../assets/plugin.svg"),
-                18,
+                40,
                 theme::curve(),
             )
             .into()
         };
-        let icon = container(icon).center(40).style(|_| container::Style {
-            background: Some(theme::control_hover().into()),
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
         let icon: Element<'_, Message> = if self.has_update(plugin) {
             iced::widget::stack![
                 icon,
@@ -369,7 +361,7 @@ impl Page {
             ]
             .into()
         } else {
-            icon.into()
+            icon
         };
         let select = button(
             row![
@@ -477,13 +469,12 @@ impl Page {
             controls::selection_summary(
                 operation_icon(
                     include_bytes!("../../assets/plugin.svg"),
-                    20,
+                    42,
                     theme::curve()
                 )
                 .into(),
                 localized_text(&plugin.name, plugin.default_language.as_deref()),
                 format!("ID · {}", plugin.id),
-                6.0
             ),
             controls::divider(),
             column![

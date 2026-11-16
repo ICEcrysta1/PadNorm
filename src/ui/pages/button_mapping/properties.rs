@@ -62,20 +62,14 @@ pub(super) fn view<'a>(
         },
         _ => kind,
     };
-    let icon_radius = if matches!(
-        selection,
-        Selection::LeftStick | Selection::RightStick | Selection::Touchpad(_)
-    ) || matches!(selection, Selection::Button(button) if button.trigger_index().is_some())
-    {
-        8.0
-    } else {
-        6.0
-    };
     let selected = controls::selection_summary(
-        svg(selection.icon(device)).width(32).height(32).into(),
+        svg(selection.icon(device))
+            .width(42)
+            .height(42)
+            .content_fit(iced::ContentFit::Contain)
+            .into(),
         selection.label(),
         selection.detail(),
-        icon_radius,
     );
 
     static SLIDERS: OnceLock<svg::Handle> = OnceLock::new();

@@ -313,6 +313,7 @@ impl Page {
             )))
             .width(size)
             .height(size)
+            .content_fit(iced::ContentFit::Contain)
             .style(move |_, _| svg::Style { color: Some(color) })
             .into()
         };
@@ -572,21 +573,9 @@ impl Page {
                 .push(controls::caption(i18n!(plugin_runtime_failed)).color(theme::danger()));
         }
         let select = button(
-            row![
-                container(self.logo(entry, 18))
-                    .center(40)
-                    .style(|_| container::Style {
-                        background: Some(theme::control_hover().into()),
-                        border: Border {
-                            radius: 6.0.into(),
-                            ..Border::default()
-                        },
-                        ..container::Style::default()
-                    }),
-                description
-            ]
-            .spacing(12)
-            .align_y(iced::Center),
+            row![self.logo(entry, 40), description]
+                .spacing(12)
+                .align_y(iced::Center),
         )
         .padding(0)
         .width(Fill)
@@ -801,13 +790,12 @@ impl Page {
         };
         let manifest = entry.manifest.as_ref();
         let summary = controls::selection_summary(
-            self.logo(entry, 20),
+            self.logo(entry, 42),
             entry.name().into_owned(),
             format!(
                 "ID · {}",
                 manifest.map_or(i18n!(unreadable), |item| item.id.as_str())
             ),
-            6.0,
         );
         let online_metadata = online.or_else(|| {
             if entry.source != PluginSource::Online {

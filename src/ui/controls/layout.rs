@@ -44,22 +44,12 @@ pub(in crate::ui) fn panel<'a, Message: 'a>(
         })
 }
 
-/// 映射与插件右栏共用选中项卡片；图标框和文字间距保持设计稿的同一套尺寸。
+/// 映射与插件右栏共用选中项卡片；图标直接等比展示，不添加底色和描边。
 pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
     icon: Element<'a, Message>,
     title: impl Into<Cow<'a, str>>,
     detail: impl Into<Cow<'a, str>>,
-    icon_radius: f32,
 ) -> Element<'a, Message> {
-    let icon = container(icon).center(42).style(move |_| container::Style {
-        background: Some(theme::accent_background().into()),
-        border: Border {
-            color: theme::blue(),
-            width: 1.0,
-            radius: icon_radius.into(),
-        },
-        ..container::Style::default()
-    });
     container(
         row![
             icon,
