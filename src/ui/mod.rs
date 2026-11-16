@@ -16,7 +16,7 @@ mod titlebar;
 use std::{io, path::PathBuf, sync::mpsc, time::Duration};
 
 use iced::widget::{column, container, pane_grid, responsive, sensor};
-use iced::{Color, Element, Fill, Size, Subscription, Task, Theme, window};
+use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme, window};
 
 use crate::settings::{MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout};
 
@@ -372,7 +372,10 @@ impl Window {
         let body = container(sensor(panels).on_resize(Message::PanelsSizeChanged))
             .width(Fill)
             .height(Fill)
-            .padding(BODY_PADDING)
+            .padding(Padding {
+                top: 0.0,
+                ..Padding::new(BODY_PADDING)
+            })
             .style(|_| container::background(theme::background()));
         sensor(column![self.titlebar.view().map(Message::Titlebar), body])
             .on_resize(Message::WindowSizeChanged)
