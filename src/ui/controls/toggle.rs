@@ -18,7 +18,7 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
             if value && enabled {
                 Color::WHITE
             } else {
-                theme::TEXT
+                theme::text()
             }
             .scale_alpha(opacity)
             .into(),
@@ -43,19 +43,19 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let background = if value {
-                theme::ACCENT_EMPHASIS
+                theme::accent_emphasis()
             } else {
-                theme::CONTROL_OUTLINE
+                theme::control_outline()
             };
             button::Style {
                 background: Some(
                     match status {
-                        button::Status::Disabled => theme::CONTROL_HOVER.scale_alpha(opacity),
+                        button::Status::Disabled => theme::control_hover().scale_alpha(opacity),
                         button::Status::Hovered => {
                             if value {
-                                theme::BLUE
+                                theme::blue()
                             } else {
-                                theme::OUTLINE
+                                theme::outline()
                             }
                         }
                         button::Status::Active | button::Status::Pressed => background,

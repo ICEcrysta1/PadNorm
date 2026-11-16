@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "활성" };
     (filter_disabled) => { "비활성" };
     (filter_updates) => { "업데이트" };
+    (search_plugins) => { "플러그인 ID 또는 이름 검색" };
+    (no_matching_plugins) => { "조건에 맞는 플러그인이 없습니다." };
     (plugins_hint) => { "입력 기능을 확장하는 플러그인 설치 및 관리" };
     (install_file) => { "파일에서 설치" };
     (local_plugins) => { "로컬 플러그인" };
@@ -227,6 +229,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "지원 기능을 읽을 수 없습니다" };
     (integration_status) => { "연동 상태" };
     (available_in_mapping) => { "버튼 매핑에서 선택 가능" };
+    (available_in_themes) => { "설정에서 색상 테마를 선택할 수 있습니다" };
     (plugin_identity_hint) => { "GUID와 컨트롤 ID로 설정 관리" };
     (disabled) => { "비활성" };
     (running) => { "실행 중" };
@@ -239,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "업데이트 확인" };
-    (search_plugins) => { "플러그인 ID 또는 이름 검색" };
     (online_plugins) => { "온라인 플러그인" };
     (checking) => { "확인 중…" };
     (unchecked) => { "아직 확인하지 않음" };
@@ -247,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
     (loading_online) => { "온라인 플러그인을 불러오는 중…" };
     (no_online_plugins) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
-    (no_matching_plugins) => { "조건에 맞는 온라인 플러그인이 없습니다." };
     (install_plugin) => { "플러그인 설치" };
     (previous_plugin_count) => { "플러그인 {}개 · 이전 결과" };
     (fetch_failed) => { "가져오기 실패" };
@@ -266,6 +267,9 @@ macro_rules! message {
     (settings_other) => { "기타" };
     (interface_language) => { "인터페이스 언어" };
     (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
+    (color_theme) => { "색상 테마" };
+    (default_theme) => { "기본 테마" };
+    (color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
     (status_saving) => { "•  저장 중…" };
     (status_reloading) => { "•  다시 불러오는 중…" };
     (status_dirty) => { "•  적용할 변경 사항 있음" };
@@ -426,6 +430,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "플러그인 작업 프로세스의 디렉터리가 없습니다" };
     (err_plugin_worker_pipe) => { "플러그인 작업 프로세스의 파이프가 없습니다" };
     (err_plugin_missing_start) => { "플러그인 시작 메시지가 없습니다" };
+    (err_theme_unavailable) => { "색상 테마 {}을 사용할 수 없습니다" };
+    (err_theme_duplicate) => { "플러그인 {}의 테마 ID 중복: {}" };
+    (err_plugin_unexpected_theme) => { "입력 처리 세션이 테마 색상을 반환했습니다" };
     (err_plugin_duplicate_start) => { "플러그인 시작 요청이 중복되었습니다" };
     (err_plugin_execution_failed) => { "플러그인 실행 실패: {error}" };
 
@@ -533,6 +540,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "창 레이아웃 저장 실패: {error}" };
     (err_ui_svg_buffer) => { "SVG 측정 버퍼를 만들 수 없습니다" };
+    (err_theme_access) => { "테마 색상에 접근할 수 없습니다" };
+    (err_theme_color) => { "테마 색상 {}은 0x000000부터 0xFFFFFF까지의 RGB 정수여야 합니다" };
     (err_ui_svg_empty) => { "SVG에 표시할 내용이 없습니다" };
     (err_ui_svg_outline) => { "SVG에서 버튼 윤곽을 찾을 수 없습니다: {id}" };
     (err_ui_outline_path) => { "버튼 윤곽에 경로가 없습니다" };

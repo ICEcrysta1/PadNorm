@@ -62,28 +62,22 @@ pub(super) fn view<'a>(
         },
         _ => kind,
     };
-    let icon_radius = if matches!(
-        selection,
-        Selection::LeftStick | Selection::RightStick | Selection::Touchpad(_)
-    ) || matches!(selection, Selection::Button(button) if button.trigger_index().is_some())
-    {
-        8.0
-    } else {
-        6.0
-    };
     let selected = controls::selection_summary(
-        svg(selection.icon(device)).width(32).height(32).into(),
+        svg(selection.icon(device))
+            .width(42)
+            .height(42)
+            .content_fit(iced::ContentFit::Contain)
+            .into(),
         selection.label(),
         selection.detail(),
-        icon_radius,
     );
 
     static SLIDERS: OnceLock<svg::Handle> = OnceLock::new();
     let heading = row![
-        body(i18n!(mapping_properties, kind = kind)).color(theme::TEXT_BRIGHT),
+        body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
         Space::new().width(Fill),
         svg(SLIDERS.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>"##)).clone())
-            .width(15).height(15).style(|_, _| svg::Style { color: Some(theme::TEXT) }),
+            .width(15).height(15).style(|_, _| svg::Style { color: Some(theme::text()) }),
     ].spacing(8).align_y(alignment::Vertical::Center);
     let mut content = column![heading, selected, controls::divider(),]
         .spacing(14)
@@ -103,7 +97,7 @@ pub(super) fn view<'a>(
             content
                 .push(trigger_fields(trigger, busy, device.is_xbox()))
                 .push(controls::divider())
-                .push(body(i18n!(press_mapping)).color(theme::TEXT))
+                .push(body(i18n!(press_mapping)).color(theme::text()))
                 .push(
                     binding_fields(
                         device,
@@ -141,7 +135,7 @@ pub(super) fn view<'a>(
         .into()
     } else {
         column![
-            caption(i18n!(settings_saved)).color(theme::SUCCESS_TEXT),
+            caption(i18n!(settings_saved)).color(theme::success_text()),
             caption(i18n!(edit_apply_hint)),
         ]
         .spacing(5)
@@ -165,7 +159,7 @@ pub(super) fn view<'a>(
                         .width(14)
                         .height(14)
                         .style(|_, _| svg::Style {
-                            color: Some(theme::TEXT)
+                            color: Some(theme::text())
                         })
                         .opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
                     body(reset),
@@ -308,7 +302,7 @@ fn binding_fields(
     show_labels: bool,
 ) -> Element<'static, BindingEdit> {
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior = column![body(i18n!(behavior)).color(theme::TEXT)].spacing(12);
+    let mut behavior = column![body(i18n!(behavior)).color(theme::text())].spacing(12);
     if !system_target {
         behavior = behavior.push(toggle_row(
             i18n!(turbo),
@@ -450,9 +444,9 @@ fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static,
         .height(40)
         .padding([10, 12])
         .style(|_| container::Style {
-            background: Some(theme::BACKGROUND.into()),
+            background: Some(theme::background().into()),
             border: Border {
-                color: theme::CONTROL_OUTLINE,
+                color: theme::control_outline(),
                 width: 1.0,
                 radius: 6.0.into(),
             },
@@ -498,7 +492,7 @@ fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static,
             busy,
         ),
         column![
-            body(i18n!(stick_advanced)).color(theme::TEXT),
+            body(i18n!(stick_advanced)).color(theme::text()),
             toggle_row(
                 i18n!(invert_y),
                 i18n!(invert_y_hint),
@@ -590,7 +584,7 @@ fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'sta
         )
         .into(),
         column![
-            body(i18n!(trigger_advanced)).color(theme::TEXT),
+            body(i18n!(trigger_advanced)).color(theme::text()),
             toggle_row(
                 if xbox {
                     i18n!(default_actuation)
@@ -653,7 +647,7 @@ fn number_fields<Config: Copy + 'static, Message: Clone + 'static>(
             column![
                 controls::labeled_row(
                     (parameter.label)(),
-                    body((parameter.display)(value)).color(theme::BLUE_TEXT),
+                    body((parameter.display)(value)).color(theme::blue_text()),
                 ),
                 controls::slider(
                     *range.start() as f32..=*range.end() as f32,

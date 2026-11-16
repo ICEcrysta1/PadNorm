@@ -83,14 +83,20 @@ pub(crate) fn set_enabled(
         .enabled = enabled;
     save(registry, wake)?;
     let (complete, applied) = mpsc::channel();
-    commands
+    let notification = commands
         .send(crate::devices::Command::PluginsChanged { complete })
-        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
-    wake.signal();
-    // 确认设备线程观察到本次开关，快速停用再启用也不会被快照合并掉。
-    applied
-        .recv()
-        .map_err(|_| io::Error::other(i18n!(err_plugin_toggle_interrupted)))
+        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))
+        .and_then(|_| {
+            wake.signal();
+            // 确认设备线程观察到本次开关，快速停用再启用也不会被快照合并掉。
+            applied
+                .recv()
+                .map_err(|_| io::Error::other(i18n!(err_plugin_toggle_interrupted)))
+        });
+    let settings = crate::settings::Settings::reconcile_theme_at(
+        &crate::settings::directory()?.join("settings.yaml"),
+    );
+    notification.and(settings.map(|_| ()))
 }
 
 /// 保存插件声明的当前值，发布新快照以重建对应会话。
@@ -436,7 +442,10 @@ pub(crate) fn uninstall(
     let next = with_preferences(current.reload(&directory()?)?)?;
     super::publish(next)?;
     wake.signal();
-    removal
+    let settings = crate::settings::Settings::reconcile_theme_at(
+        &crate::settings::directory()?.join("settings.yaml"),
+    );
+    removal.and(settings.map(|_| ()))
 }
 
 #[cfg(test)]
@@ -460,7 +469,7 @@ mod tests {
             let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
             fs::write(
                 source.join("manifest.yaml"),
-                format!("{manifest}default_language: fr\nconfig: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\n"),
+                format!("{manifest}default_language: fr\nconfig: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\nthemes: [{{id: colors, name: {{en: Colors, fr: Couleurs}}}}]\n"),
             )
             .unwrap();
             fs::create_dir(source.join("settings")).unwrap();
@@ -605,9 +614,73 @@ mod tests {
             });
             set_enabled(GUID, true, &commands, &wake).unwrap();
             assert!(registry().unwrap().enabled(GUID));
+            let settings_path = crate::settings::directory().unwrap().join("settings.yaml");
+            let theme = padnorm_plugin_api::ControlId {
+                plugin: GUID.into(),
+                id: "colors".into(),
+            };
+            crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
+                state
+                    .mapped
+                    .insert("controller-path".into(), vec!["HID\\test".into()]);
+                state
+                    .device_names
+                    .insert("controller-path".into(), "DualSense Edge".into());
+            })
+            .unwrap();
+            let settings = crate::settings::Settings::current_at(&settings_path).unwrap();
+            let mut selected = crate::settings::Settings::save_preferences_at(
+                &settings_path,
+                &settings.repositories,
+                crate::settings::Language::Fr,
+                Some(theme.clone()),
+                false,
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(selected.theme, Some(theme.clone()));
+            assert_eq!(registry().unwrap().themes().count(), 1);
             set_enabled(GUID, false, &commands, &wake).unwrap();
             assert!(!registry().unwrap().enabled(GUID));
+            assert_eq!(registry().unwrap().themes().count(), 0);
+            assert!(target.plugin(&registry().unwrap()).is_some());
+            selected.theme = None;
+            assert_eq!(
+                crate::settings::Settings::load_at(&settings_path).unwrap(),
+                selected
+            );
+            assert!(
+                fs::read_to_string(&settings_path)
+                    .unwrap()
+                    .contains("theme: default")
+            );
+            // 晚到的保存不能重新写入已停用的主题；其它偏好照常保存。
+            let saved = crate::settings::Settings::save_preferences_at(
+                &settings_path,
+                &selected.repositories,
+                selected.language,
+                Some(theme.clone()),
+                selected.restore_mapping,
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(saved, selected);
             set_enabled(GUID, true, &commands, &wake).unwrap();
+            assert_eq!(
+                crate::settings::Settings::load_at(&settings_path)
+                    .unwrap()
+                    .theme,
+                None
+            );
+            selected = crate::settings::Settings::save_preferences_at(
+                &settings_path,
+                &selected.repositories,
+                selected.language,
+                Some(theme.clone()),
+                selected.restore_mapping,
+                &Default::default(),
+            )
+            .unwrap();
             record_usage(vec![GUID.into()], wake.clone());
             let reloaded =
                 with_preferences(Registry::load(&directory().unwrap()).unwrap()).unwrap();
@@ -701,7 +774,21 @@ mod tests {
                 original
             );
             uninstall(&online_directory, &commands, &wake).unwrap();
+            assert_eq!(
+                crate::settings::Settings::load_at(&settings_path).unwrap(),
+                selected
+            );
             uninstall(&installed.entries()[0].directory, &commands, &wake).unwrap();
+            selected.theme = None;
+            assert_eq!(
+                crate::settings::Settings::load_at(&settings_path).unwrap(),
+                selected
+            );
+            assert!(
+                fs::read_to_string(&settings_path)
+                    .unwrap()
+                    .contains("theme: default")
+            );
             assert_eq!(registry().unwrap().entries().len(), 1);
             assert!(!registry().unwrap().enabled(SECOND_GUID));
             uninstall(&second_directory, &commands, &wake).unwrap();

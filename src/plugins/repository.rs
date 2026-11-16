@@ -467,6 +467,7 @@ mod tests {
             &path,
             &sources,
             settings.language,
+            None,
             settings.restore_mapping,
             &Default::default(),
         )
@@ -496,6 +497,7 @@ mod tests {
             &path,
             &sources,
             settings.language,
+            None,
             settings.restore_mapping,
             &Default::default(),
         )

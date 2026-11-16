@@ -5,5 +5,5 @@ use iced::Element;
 use super::{controls, theme};
 
 pub(super) fn view<'a, Message: 'a>(content: Element<'a, Message>) -> Element<'a, Message> {
-    controls::panel(content, theme::PANEL).into()
+    controls::panel(content, theme::panel()).into()
 }

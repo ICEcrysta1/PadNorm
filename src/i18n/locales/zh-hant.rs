@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "已啟用" };
     (filter_disabled) => { "未啟用" };
     (filter_updates) => { "可更新" };
+    (search_plugins) => { "搜尋外掛id或名稱" };
+    (no_matching_plugins) => { "沒有符合條件的外掛。" };
     (plugins_hint) => { "安裝並管理輸入增強外掛" };
     (install_file) => { "從檔案安裝" };
     (local_plugins) => { "本機外掛庫" };
@@ -227,6 +229,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "無法讀取能力聲明" };
     (integration_status) => { "接入狀態" };
     (available_in_mapping) => { "按鈕映射中可選擇" };
+    (available_in_themes) => { "可在設定中選擇主題配色" };
     (plugin_identity_hint) => { "設定檔按 GUID 和控制項 ID 讀寫" };
     (disabled) => { "已停用" };
     (running) => { "執行中" };
@@ -239,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "檢查更新" };
-    (search_plugins) => { "搜尋外掛id或名稱" };
     (online_plugins) => { "線上外掛庫" };
     (checking) => { "正在檢查…" };
     (unchecked) => { "尚未檢查" };
@@ -247,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
     (loading_online) => { "正在讀取線上外掛…" };
     (no_online_plugins) => { "暫無線上外掛，可點選「檢查更新」重試。" };
-    (no_matching_plugins) => { "沒有符合條件的線上外掛。" };
     (install_plugin) => { "安裝外掛" };
     (previous_plugin_count) => { "{} 個外掛 · 上次結果" };
     (fetch_failed) => { "取得失敗" };
@@ -266,6 +267,9 @@ macro_rules! message {
     (settings_other) => { "其他" };
     (interface_language) => { "介面語言" };
     (interface_language_hint) => { "應用程式介面與提示文字的語言" };
+    (color_theme) => { "主題配色" };
+    (default_theme) => { "預設配色" };
+    (color_theme_hint) => { "選擇應用程式介面的配色方案" };
     (status_saving) => { "•  正在儲存…" };
     (status_reloading) => { "•  正在重新載入…" };
     (status_dirty) => { "•  有待套用更改" };
@@ -426,6 +430,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "外掛工作處理程序缺少目錄" };
     (err_plugin_worker_pipe) => { "外掛工作處理程序缺少管道" };
     (err_plugin_missing_start) => { "缺少外掛啟動消息" };
+    (err_theme_unavailable) => { "主題配色 {} 無法使用" };
+    (err_theme_duplicate) => { "外掛 {} 的主題 ID 重複：{}" };
+    (err_plugin_unexpected_theme) => { "輸入處理工作階段傳回了主題配色" };
     (err_plugin_duplicate_start) => { "重複啟動外掛" };
     (err_plugin_execution_failed) => { "外掛執行失敗：{error}" };
 
@@ -533,6 +540,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "儲存視窗布局失敗：{error}" };
     (err_ui_svg_buffer) => { "無法創建 SVG 測量緩衝" };
+    (err_theme_access) => { "無法存取主題配色" };
+    (err_theme_color) => { "主題顏色 {} 必須是 0x000000 到 0xFFFFFF 的 RGB 整數" };
     (err_ui_svg_empty) => { "SVG 沒有可見內容" };
     (err_ui_svg_outline) => { "SVG 找不到按鈕輪廓：{id}" };
     (err_ui_outline_path) => { "按鈕輪廓不包含路徑" };

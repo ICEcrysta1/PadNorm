@@ -1,6 +1,15 @@
 //! 窗口外观与设计稿共用的颜色。
 
+use std::{
+    io,
+    sync::{
+        RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
 use iced::{Color, Font};
+use padnorm_plugin_api::{ControlId, ThemeColors};
 
 pub(super) const FONT: Font = Font::with_name("Noto Sans SC");
 pub(super) const TEXT_SIZE: f32 = 14.0;
@@ -11,25 +20,270 @@ pub(super) const CONTROL_HEIGHT: f32 = 40.0;
 pub(super) const PANEL_RADIUS: f32 = 10.0;
 pub(super) const SCROLLBAR_WIDTH: f32 = 4.0;
 
-pub(super) const BACKGROUND: Color = iced::color!(0x0d1117);
-pub(super) const PANEL: Color = iced::color!(0x01040a);
-pub(super) const OUTLINE: Color = iced::color!(0x3c434d);
-pub(super) const TEXT: Color = iced::color!(0x8b949e);
-pub(super) const TEXT_TERTIARY: Color = iced::color!(0x7d8590);
-pub(super) const CONTROL: Color = iced::color!(0x161b22);
-pub(super) const CONTROL_HOVER: Color = iced::color!(0x21262d);
-pub(super) const CONTROL_OUTLINE: Color = iced::color!(0x30363d);
-pub(super) const TEXT_PRIMARY: Color = iced::color!(0xc9d1d9);
-pub(super) const TEXT_BRIGHT: Color = iced::color!(0xf0f6fc);
-pub(super) const ACCENT_BACKGROUND: Color = iced::color!(0x132b49);
-pub(super) const ACCENT_EMPHASIS: Color = iced::color!(0x1f6feb);
-pub(super) const NAVIGATION_BACKGROUND: Color = iced::color!(0x152338);
-pub(super) const BLUE: Color = iced::color!(0x388bfd);
-pub(super) const BLUE_TEXT: Color = iced::color!(0x79c0ff);
-pub(super) const CURVE: Color = iced::color!(0x58a6ff);
-pub(super) const AXIS: Color = iced::color!(0x6e7681);
-pub(super) const SUCCESS: Color = iced::color!(0x238636);
-pub(super) const SUCCESS_OUTLINE: Color = iced::color!(0x3fb950);
-pub(super) const SUCCESS_TEXT: Color = iced::color!(0x7ee787);
-pub(super) const WARNING: Color = iced::color!(0xd29922);
-pub(super) const DANGER: Color = iced::color!(0xf85149);
+// 默认值、Lua 字段和运行时读取使用同一份字段表，避免新增配色时漏接调用入口。
+macro_rules! palette {
+    ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub(in crate::ui) struct Palette { $($name: Color,)* }
+
+        const DEFAULT: Palette = Palette { $($name: iced::color!($value),)* };
+        static COLORS: RwLock<Palette> = RwLock::new(DEFAULT);
+
+        impl Default for Palette {
+            fn default() -> Self { DEFAULT }
+        }
+
+        $($(#[$doc])*
+        pub(in crate::ui) fn $name() -> Color {
+            COLORS.read().expect(i18n!(err_theme_access)).$name
+        })*
+
+        impl Palette {
+            fn from_plugin(colors: ThemeColors) -> io::Result<Self> {
+                let mut palette = DEFAULT;
+                $(if let Some(rgb) = colors.$name {
+                    if rgb > 0xffffff {
+                        return Err(io::Error::other(i18n!(err_theme_color, stringify!($name))));
+                    }
+                    palette.$name = Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+                })*
+                Ok(palette)
+            }
+        }
+    };
+}
+
+palette! {
+    /// 窗口、工作区、输入框及下拉菜单的基础背景。
+    background = 0x14151b;
+    /// 侧栏面板、标签栏及部分按钮的背景。
+    panel = 0x1a1b23;
+    /// 面板外框及控件悬停时的描边。
+    outline = 0x4b4f63;
+    /// 分区拖拽线与滚动条滑块共用的颜色，可独立于面板描边调整。
+    drag_handle = 0x4b4f63;
+    /// 常规说明文字、次要标签与普通图标。
+    text = 0xa7aaba;
+    /// 弱化的辅助文字、占位提示与补充信息。
+    text_tertiary = 0x85899c;
+    /// 普通按钮、映射目标卡片及配置控件的背景。
+    control = 0x232530;
+    /// 普通按钮、选项及开关等控件悬停时的背景。
+    control_hover = 0x2d303e;
+    /// 控件默认描边、未选中的映射引线及滑条未填充部分。
+    control_outline = 0x373b4c;
+    /// 正文、输入内容与普通按钮文字。
+    text_primary = 0xd4d6e1;
+    /// 标题与重点文字。
+    text_bright = 0xeeeef5;
+    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，保留彩色部分。
+    mapping_icon_foreground = 0xffffff;
+    /// 主手柄 SVG 底图的轮廓、填充与符号，独立于标题文字。
+    controller_foreground = 0xffffff;
+    /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
+    accent_background = 0x292e48;
+    /// 开关启用状态的背景。
+    accent_emphasis = 0x626eab;
+    /// 当前导航项及插件列表选中项的背景。
+    navigation_background = 0x252a3e;
+    /// 通用强调色，用于选中高亮、焦点描边、映射引线及滑条已填充部分。
+    blue = 0x919bcc;
+    /// 强调按钮、选中项及参数数值的文字。
+    blue_text = 0xb4bde5;
+    /// 响应曲线、活动状态提示及部分功能图标。
+    curve = 0xa5abdb;
+    /// 未激活的轴与曲线图标。
+    axis = 0x777d95;
+    /// 确认、保存等成功色按钮的背景。
+    success = 0x287f53;
+    /// 成功状态图标与描边，以及成功色按钮悬停时的背景。
+    success_outline = 0x4bb77d;
+    /// 安装、确认与保存等实心按钮的文字和图标。
+    success_foreground = 0xffffff;
+    /// 保存完成等成功提示文字与确认图标。
+    success_text = 0x9adeb8;
+    /// 警告、未保存状态、进行中的操作及曲线死区提示。
+    warning = 0xe0ac4f;
+    /// 错误提示、删除操作与危险状态图标。
+    danger = 0xe4777f;
+}
+
+static REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub(in crate::ui) fn revision() -> u64 {
+    REVISION.load(Ordering::Acquire)
+}
+
+pub(in crate::ui) fn apply(palette: Palette) {
+    let mut colors = COLORS.write().expect(i18n!(err_theme_access));
+    if *colors != palette {
+        *colors = palette;
+        REVISION.fetch_add(1, Ordering::Release);
+    }
+}
+
+pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
+    selection.is_none_or(|selection| {
+        crate::plugins::registry().is_ok_and(|registry| registry.theme_plugin(selection).is_some())
+    })
+}
+
+pub(in crate::ui) fn load(
+    selection: Option<&ControlId>,
+    language: crate::settings::Language,
+) -> io::Result<Palette> {
+    match selection {
+        None => Ok(DEFAULT),
+        Some(selection) => Palette::from_plugin(crate::plugins::runtime::load_theme(
+            crate::plugins::registry()?.as_ref(),
+            selection,
+            language,
+        )?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
+        use std::os::windows::process::CommandExt;
+        const ISOLATED: &str = "PADNORM_TEST_THEME_COLORS";
+        if std::env::var_os(ISOLATED).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "ui::theme::tests::theme_changes_refresh_controller_textures_and_restore_default_colors", "--nocapture"])
+                .env(ISOLATED, "1").creation_flags(0x08000000).status().unwrap();
+            assert!(status.success());
+            return;
+        }
+        let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z"/></svg>"#,
+        ).unwrap();
+        let shape = geometry
+            .shape(&["button".into()], None, None)
+            .unwrap()
+            .unwrap();
+        let original = geometry.image(100.0, None);
+        let original_highlight = shape.handle(1.0);
+        let dpad_icon = || {
+            crate::ui::pages::button_mapping::selection::button_icon(
+                crate::mapping::dualsense::Button::DpadUp.into(),
+            )
+        };
+        let original_icon = dpad_icon();
+        let root = std::env::temp_dir().join(format!("padnorm-theme-ui-{}", std::process::id()));
+        let directory = root.join("offline/colors");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(
+            directory.join("manifest.yaml"),
+            r#"
+id: colors
+guid: 4d6a812c-2fc9-48e5-9084-7288db269218
+name: {en: Colors}
+files: [main.lua]
+themes: [{id: sample, name: {en: Sample}}]
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            directory.join("main.lua"),
+            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, blue=0x123456, success_foreground=0x0a0c10} end}",
+        )
+        .unwrap();
+        let registry = crate::plugins::Registry::load(&root).unwrap();
+        let (manifest, declared) = registry.themes().next().unwrap();
+        let selection = ControlId {
+            plugin: manifest.guid.clone(),
+            id: declared.id.clone(),
+        };
+        crate::plugins::publish(registry).unwrap();
+        let palette = load(Some(&selection), crate::settings::Language::En).unwrap();
+        assert_eq!(palette.background, DEFAULT.background);
+        let previous_revision = revision();
+        apply(palette);
+        assert!(revision() > previous_revision);
+        assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
+        assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
+        assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
+        let changed = geometry.image(100.0, None);
+        assert_ne!(original.id(), changed.id());
+        assert_ne!(original_highlight.id(), shape.handle(1.0).id());
+        assert_eq!(changed.id(), geometry.image(100.0, None).id());
+        let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
+            panic!("预期 RGBA 纹理");
+        };
+        assert!(pixels.as_chunks::<4>().0.contains(&[0x34, 0x56, 0x78, 255]));
+        let changed_icon = dpad_icon();
+        assert_ne!(original_icon.id(), changed_icon.id());
+        let iced::advanced::svg::Data::Bytes(bytes) = changed_icon.data() else {
+            panic!("按钮图标必须来自内存");
+        };
+        let tree = resvg::usvg::Tree::from_data(bytes, &Default::default()).unwrap();
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(64, 64).unwrap();
+        resvg::render(&tree, Default::default(), &mut pixmap.as_mut());
+        for color in [[0x23, 0x45, 0x67, 255], [0xe7, 0x32, 0x46, 255]] {
+            assert!(pixmap.data().as_chunks::<4>().0.contains(&color));
+        }
+        let mut page = crate::ui::pages::setting::Page::new(
+            root.join("settings.yaml"),
+            Default::default(),
+            true,
+            Some(selection.clone()),
+        );
+        drop(page.load_theme());
+        let mut disabled = (*crate::plugins::registry().unwrap()).clone();
+        disabled.preferences.insert(
+            selection.plugin.clone(),
+            crate::plugins::manager::Preference {
+                enabled: false,
+                last_used: 0,
+            },
+        );
+        crate::plugins::publish(disabled).unwrap();
+        assert!(!available(Some(&selection)));
+        drop(page.load_theme());
+        assert_eq!(text_bright(), DEFAULT.text_bright);
+        assert_eq!(success_foreground(), Color::WHITE);
+        assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
+        assert_eq!(mapping_icon_foreground(), Color::WHITE);
+        let restored_icon = dpad_icon();
+        assert_ne!(restored_icon.id(), changed_icon.id());
+        let iced::advanced::svg::Data::Bytes(bytes) = restored_icon.data() else {
+            panic!("按钮图标必须来自内存");
+        };
+        assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
+        // 旧请求及停用前已算完的配色都不能再次覆盖默认主题。
+        for request in [1, 2] {
+            drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
+                request,
+                Ok((Some(selection.clone()), Box::new(palette))),
+            )));
+            assert_eq!(blue(), DEFAULT.blue);
+        }
+        assert!(
+            Palette::from_plugin(ThemeColors {
+                danger: Some(0x1000000),
+                ..Default::default()
+            })
+            .is_err()
+        );
+        apply(DEFAULT);
+        let restored = geometry.image(100.0, None);
+        let (
+            iced::advanced::image::Handle::Rgba {
+                pixels: original, ..
+            },
+            iced::advanced::image::Handle::Rgba {
+                pixels: restored, ..
+            },
+        ) = (original, restored)
+        else {
+            panic!("预期 RGBA 纹理");
+        };
+        assert_eq!(original, restored);
+        crate::plugins::publish(crate::plugins::Registry::default()).unwrap();
+        assert!(load(Some(&selection), crate::settings::Language::En).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

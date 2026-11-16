@@ -8,6 +8,9 @@ restore_mapping: true
 # 首次生成时按系统显示语言写入 language：zh-hans、zh-hant、en、ja、ko、fr 或 de；其他语言使用 en。
 # 已有 language 值保持不变；未设置时按系统显示语言选择。
 
+# 主题配色；default 使用内置默认主题，也可填写插件的 {plugin: GUID, id: 主题ID}。
+theme: default
+
 # 第三方插件仓库；官方仓库固定提供，不在此列表中重复登记。
 # 每项包含 url 和 enabled；url 为 online_repo.yaml 地址或 GitHub 仓库链接。
 repositories:

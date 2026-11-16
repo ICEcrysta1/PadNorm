@@ -32,6 +32,10 @@ pub(super) enum Message {
 }
 
 impl Titlebar {
+    pub(super) fn refresh_theme(&self) -> Task<Message> {
+        window::latest().and_then(Self::measure)
+    }
+
     pub(super) fn update(&mut self, message: Message) -> Result<Task<Message>, String> {
         Ok(match message {
             Message::Opened(id) => window::run(id, |window| {
@@ -81,7 +85,7 @@ impl Titlebar {
                     weight: font::Weight::Medium,
                     ..theme::FONT
                 })
-                .color(theme::TEXT),
+                .color(theme::text()),
         )
         .width(Fill)
         .height(self.height)
@@ -90,7 +94,7 @@ impl Titlebar {
             ..Padding::ZERO
         })
         .align_y(alignment::Vertical::Center)
-        .style(|_| container::background(theme::BACKGROUND));
+        .style(|_| container::background(theme::background()));
 
         row![
             mouse_area(content)

@@ -9,11 +9,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 pub(super) struct Session {
     lua: Lua,
     host: Table,
-    init: Function,
-    language_changed: Option<Function>,
-    process: Function,
-    reset: Function,
-    shutdown: Function,
+    entry: Table,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<String>,
     warnings: mpsc::Receiver<String>,
@@ -94,11 +90,7 @@ impl Session {
             .set_mode(mlua::chunk::ChunkMode::Text)
             .eval()?;
         Ok(Self {
-            init: entry.get("init")?,
-            language_changed: entry.get("language_changed")?,
-            process: entry.get("process")?,
-            reset: entry.get("reset")?,
-            shutdown: entry.get("shutdown")?,
+            entry,
             lua,
             host,
             tasks,
@@ -110,6 +102,22 @@ impl Session {
     pub(super) async fn init(
         &self,
         manifest: &Manifest,
+        configuration: &padnorm_plugin_api::Configuration,
+        language: crate::settings::Language,
+    ) -> mlua::Result<()> {
+        // 输入处理会话仍要求完整生命周期；纯主题回调可独立加载。
+        for name in ["init", "process", "reset", "shutdown"] {
+            self.entry.get::<Function>(name)?;
+        }
+        self.configure(configuration, language)?;
+        self.entry
+            .get::<Function>("init")?
+            .call_async((self.lua.to_value(manifest)?, self.host.clone()))
+            .await
+    }
+
+    fn configure(
+        &self,
         configuration: &padnorm_plugin_api::Configuration,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
@@ -125,9 +133,22 @@ impl Session {
             values.set(field.id.as_str(), value)?;
         }
         self.host.set("config", values)?;
-        self.init
-            .call_async((self.lua.to_value(manifest)?, self.host.clone()))
-            .await
+        Ok(())
+    }
+
+    pub(super) async fn theme(
+        &self,
+        id: &str,
+        configuration: &padnorm_plugin_api::Configuration,
+        language: crate::settings::Language,
+    ) -> mlua::Result<padnorm_plugin_api::ThemeColors> {
+        self.configure(configuration, language)?;
+        let value = self
+            .entry
+            .get::<Function>("theme")?
+            .call_async((id, self.host.clone()))
+            .await?;
+        self.lua.from_value(value)
     }
 
     pub(super) async fn language_changed(
@@ -136,7 +157,7 @@ impl Session {
     ) -> mlua::Result<()> {
         let language = self.lua.to_value(&language)?;
         self.host.set("language", language.clone())?;
-        if let Some(callback) = &self.language_changed {
+        if let Some(callback) = self.entry.get::<Option<Function>>("language_changed")? {
             callback
                 .call_async::<()>((language, self.host.clone()))
                 .await?;
@@ -150,7 +171,8 @@ impl Session {
         reason: ResetReason,
     ) -> mlua::Result<()> {
         self.cancel().await;
-        self.reset
+        self.entry
+            .get::<Function>("reset")?
             .call_async((
                 self.lua.to_value(baseline)?,
                 self.host.clone(),
@@ -160,7 +182,10 @@ impl Session {
     }
 
     pub(super) fn process(&self, input: &InputFrame, now_ms: u64) -> mlua::Result<OutputFrame> {
-        let value = self.process.call((self.lua.to_value(input)?, now_ms))?;
+        let value = self
+            .entry
+            .get::<Function>("process")?
+            .call((self.lua.to_value(input)?, now_ms))?;
         let mut output: OutputFrame = self.lua.from_value(value)?;
         // JSON 不表示 NaN/无穷值；在唯一的 Lua 返回值转换处归零，范围仍由轴编码处理。
         for stick in output.sticks.values_mut() {
@@ -204,7 +229,7 @@ impl Session {
 
     pub(super) async fn shutdown(&mut self) -> mlua::Result<()> {
         self.cancel().await;
-        self.shutdown.call_async(()).await
+        self.entry.get::<Function>("shutdown")?.call_async(()).await
     }
 }
 
@@ -262,7 +287,7 @@ mod tests {
             "#).unwrap();
             let (sender, mut updates) = mpsc::channel(1);
             let mut session = Session::load(&directory, sender).unwrap();
-            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: padnorm_plugin_api::LocalizedText([("en".into(), "测试".into())].into()), default_language: None, version: String::new(), author: String::new(), description: Default::default(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![] };
+            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: padnorm_plugin_api::LocalizedText([("en".into(), "测试".into())].into()), default_language: None, version: String::new(), author: String::new(), description: Default::default(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![], themes: vec![] };
             session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
             let input = InputFrame::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);

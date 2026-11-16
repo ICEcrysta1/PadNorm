@@ -21,6 +21,12 @@ pub(crate) use worker::run_if_requested;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
+    Theme(
+        Manifest,
+        padnorm_plugin_api::Configuration,
+        crate::settings::Language,
+        String,
+    ),
     Start(
         Manifest,
         padnorm_plugin_api::Configuration,
@@ -37,6 +43,7 @@ enum Request {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Response {
+    Theme(padnorm_plugin_api::ThemeColors),
     Ready,
     Output {
         generation: u64,
@@ -477,6 +484,14 @@ impl Registry {
                 )));
             }
         }
+        let mut themes = BTreeSet::new();
+        for item in &manifest.themes {
+            validate_id(&item.id)?;
+            validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+            if !themes.insert(&item.id) {
+                return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
+            }
+        }
         let plugin = self.manifests.len();
         for (kind, items) in [
             (0, &manifest.buttons),
@@ -505,6 +520,32 @@ impl Registry {
 
     pub fn manifests(&self) -> &[Manifest] {
         &self.manifests
+    }
+
+    /// 可选主题按声明枚举；停用插件的主题不进入全局设置。
+    pub fn themes(
+        &self,
+    ) -> impl Iterator<Item = (&Manifest, &padnorm_plugin_api::ThemeDeclaration)> {
+        self.manifests.iter().flat_map(|manifest| {
+            #[cfg(windows)]
+            let enabled = self.enabled(&manifest.guid);
+            #[cfg(not(windows))]
+            let enabled = true;
+            manifest
+                .themes
+                .iter()
+                .filter(move |_| enabled)
+                .map(move |theme| (manifest, theme))
+        })
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn theme_plugin(&self, selection: &ControlId) -> Option<usize> {
+        self.manifests.iter().position(|manifest| {
+            manifest.guid == selection.plugin
+                && self.enabled(&manifest.guid)
+                && manifest.themes.iter().any(|theme| theme.id == selection.id)
+        })
     }
 
     /// 按目录顺序返回两种安装来源的条目，包括声明失败的插件。
@@ -1197,6 +1238,16 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
             invalid.id = invalid_id.into();
             assert!(registry.register(invalid).is_err());
         }
+        let mut duplicate_theme = manifest();
+        duplicate_theme.guid = "00000000-0000-4000-8000-000000000001".into();
+        let theme = padnorm_plugin_api::ThemeDeclaration {
+            id: "violet".into(),
+            name: padnorm_plugin_api::LocalizedText([("en".into(), "Violet".into())].into()),
+        };
+        duplicate_theme.themes = vec![theme.clone(), theme];
+        assert!(registry.register(duplicate_theme).is_err());
+        assert_eq!(registry.manifests().len(), 1);
+        assert_eq!(registry.themes().count(), 0);
         for invalid_guid in [
             "",
             "not-a-guid",

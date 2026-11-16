@@ -119,7 +119,50 @@ pub struct ControlDeclaration {
     pub icon: Option<String>,
 }
 
-/// 一个插件可以按声明顺序注册多个摇杆、按钮和扳机。
+/// 插件注册的主题名称与稳定标识，颜色由 Lua 的 theme 回调提供。
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeDeclaration {
+    pub id: String,
+    pub name: LocalizedText,
+}
+
+/// 主题只覆盖提供的颜色；RGB 使用 0xRRGGBB 整数，省略项继承宿主默认配色。
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeColors {
+    pub background: Option<u32>,
+    pub panel: Option<u32>,
+    pub outline: Option<u32>,
+    pub drag_handle: Option<u32>,
+    pub text: Option<u32>,
+    pub text_tertiary: Option<u32>,
+    pub control: Option<u32>,
+    pub control_hover: Option<u32>,
+    pub control_outline: Option<u32>,
+    pub text_primary: Option<u32>,
+    pub text_bright: Option<u32>,
+    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的中性前景色，保留彩色部分。
+    pub mapping_icon_foreground: Option<u32>,
+    /// 主手柄 SVG 底图的轮廓、填充与符号颜色。
+    pub controller_foreground: Option<u32>,
+    pub accent_background: Option<u32>,
+    pub accent_emphasis: Option<u32>,
+    pub navigation_background: Option<u32>,
+    pub blue: Option<u32>,
+    pub blue_text: Option<u32>,
+    pub curve: Option<u32>,
+    pub axis: Option<u32>,
+    pub success: Option<u32>,
+    pub success_outline: Option<u32>,
+    /// 安装、确认与保存等实心按钮的文字和图标颜色。
+    pub success_foreground: Option<u32>,
+    pub success_text: Option<u32>,
+    pub warning: Option<u32>,
+    pub danger: Option<u32>,
+}
+
+/// 一个插件可以按声明顺序注册多个摇杆、按钮、扳机和主题。
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -152,6 +195,8 @@ pub struct Manifest {
     pub buttons: Vec<ControlDeclaration>,
     #[serde(default)]
     pub triggers: Vec<ControlDeclaration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<ThemeDeclaration>,
 }
 
 /// 配置声明与当前值由插件随附，宿主只编辑已声明的字段。

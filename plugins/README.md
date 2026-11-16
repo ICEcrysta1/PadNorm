@@ -39,7 +39,7 @@ triggers:
 
 完整示例：[声明](./passthrough_example/manifest.yaml)、[配置](./passthrough_example/config.yaml)、[脚本](./passthrough_example/main.lua)。
 
-[声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
+[声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
 
 ## 声明字段
 
@@ -58,6 +58,7 @@ triggers:
 | `sticks` | 控件列表 | `[]` | 注册的摇杆，可在摇杆属性的“附加插件”中选择。 |
 | `buttons` | 控件列表 | `[]` | 注册的按钮，可在按钮映射的“插件”类型中选择。 |
 | `triggers` | 控件列表 | `[]` | 注册的扳机，可在扳机属性的“附加插件”中选择。 |
+| `themes` | 主题列表 | `[]` | 注册主题能力，每项填写 `id` 和多语言 `name`，在设置页选择。 |
 
 `sticks`、`buttons`、`triggers` 中的每项使用相同字段：
 
@@ -141,9 +142,84 @@ fields:
 
 保存配置会保留全部译文并重建对应插件会话。YAML 会重新生成，原注释和排版不会保留；文件被外部修改时，保存会提示冲突。
 
+## 主题配色
+
+在 `manifest.yaml` 的能力声明中注册主题，可与按钮、摇杆及扳机能力组合使用。纯主题插件可以使用以下完整声明，发布时请替换为自己的 GUID。
+
+```yaml
+id: violet_theme
+guid: 4d6a812c-2fc9-48e5-9084-7288db269218
+name:
+  en: Violet Theme
+  zh-hans: 蓝紫主题
+files:
+  - main.lua
+themes:
+  - id: violet
+    name:
+      en: Violet
+      zh-hans: 蓝紫
+```
+
+对应的 `main.lua` 返回主题回调，颜色使用 `0xRRGGBB` 整数。每次都以宿主默认配色为基础覆盖，省略的字段继承默认值。未知字段或超出 RGB 范围的值会使本次加载失败。
+
+```lua
+return {
+    theme = function(id, host)
+        return {
+            background = 0x14151b,
+            panel = 0x1a1b23,
+            blue = 0x919bcc,
+            blue_text = 0xb4bde5,
+            mapping_icon_foreground = 0xffffff,
+            controller_foreground = 0xffffff,
+            curve = 0xa5abdb,
+            success_foreground = 0xffffff,
+        }
+    end,
+}
+```
+
+| 回调 | 参数与结果 |
+| --- | --- |
+| `theme(id, host)` | `id` 为声明中的主题 ID，返回颜色表。可读取 `host.config`、`host.language` 和 `host.directory`，也可通过 `host.sleep` 等待异步计算。 |
+
+宿主在启动、保存或重新加载主题设置，以及插件安装、启停、更新、卸载或配置保存完成后，使用独立工作进程重新计算配色。回调返回后结束该工作进程，窗口负责显示返回的颜色。计算沿用插件初始化超时和进程回收机制，输入处理与主题计算各自运行。纯主题插件仅需提供 `theme` 回调，启用插件后即可选择主题，无须连接手柄。
+
+设置页“其他”分组只列出已启用插件声明的主题，保存后应用并记住选择。配置中的默认值为 `theme: default`，插件主题保存为 `theme: {plugin: 插件GUID, id: 主题ID}`。保存时先验证主题，求值失败时保留当前配色和设置。停用或卸载当前主题所属插件时，界面恢复默认配色，同时将 `settings.yaml` 中的主题写回 `default`；重新启用或安装后需重新选择。启动时也会清理已不可用的主题引用。手柄映射中的插件引用仍按原有规则保留。
+
+| 颜色字段 | 用途 |
+| --- | --- |
+| `background` | 窗口、工作区、输入框与菜单背景。 |
+| `panel` | 侧栏面板与标签栏背景。 |
+| `outline` | 面板外框与悬停描边。 |
+| `drag_handle` | 分区拖拽线与滚动条滑块。轨道保持透明。 |
+| `text` | 常规说明文字与图标。 |
+| `text_tertiary` | 辅助文字与占位提示。 |
+| `control` | 按钮与配置控件背景。 |
+| `control_hover` | 控件悬停背景。 |
+| `control_outline` | 控件默认描边、未选中引线与滑条未填充部分。 |
+| `text_primary` | 正文、输入内容与按钮文字。 |
+| `text_bright` | 标题与重点文字。 |
+| `mapping_icon_foreground` | 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，包含下拉选项和选中项摘要；保留彩色部分与插件 PNG 原色。默认白色。 |
+| `controller_foreground` | 主手柄 SVG 底图的轮廓、填充与符号；独立于标题文字。默认白色，选中高亮仍使用 `blue`。 |
+| `accent_background` | 强调按钮、摘要与文字选择背景。 |
+| `accent_emphasis` | 开关启用背景。 |
+| `navigation_background` | 当前导航项与插件列表选中背景。 |
+| `blue` | 通用强调色、选中高亮、焦点描边与滑条填充。 |
+| `blue_text` | 强调文字与参数数值。 |
+| `curve` | 响应曲线、活动提示与功能图标。 |
+| `axis` | 未激活的轴与曲线图标。 |
+| `success` | 安装、确认与保存按钮背景。 |
+| `success_outline` | 成功图标、描边与成功按钮悬停背景。 |
+| `success_foreground` | 安装、确认与保存等实心按钮的文字和图标；省略时默认白色。 |
+| `success_text` | 成功提示文字与确认图标。 |
+| `warning` | 警告、未保存状态与进行中的操作。 |
+| `danger` | 错误、删除操作与危险状态图标。 |
+
 ## Lua 入口
 
-`main.lua` 返回一个函数表。下面以直通按钮为例：
+`main.lua` 返回一个函数表。以下生命周期回调供输入处理会话使用，纯主题插件提供上一节的 `theme` 回调即可。下面以直通按钮为例：
 
 ```lua
 local config

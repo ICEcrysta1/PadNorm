@@ -186,7 +186,7 @@ impl Sidebar {
                     ..FONT
                 })
                 .line_height(Pixels(22.0))
-                .color(theme::TEXT_BRIGHT),
+                .color(theme::text_bright()),
         ]
         .spacing(10)
         .align_y(alignment::Vertical::Center);
@@ -202,9 +202,9 @@ impl Sidebar {
                     row![
                         navigation_icon(page).style(move |_, _| svg::Style {
                             color: Some(if active == page {
-                                theme::CURVE
+                                theme::curve()
                             } else {
-                                theme::TEXT
+                                theme::text()
                             }),
                         }),
                         text(title).size(14).font(FONT).line_height(Pixels(20.0)),
@@ -252,7 +252,7 @@ impl Sidebar {
                 .iter()
                 .map(|error| {
                     controls::caption(i18n!(discover_failed, error = error))
-                        .color(theme::WARNING)
+                        .color(theme::warning())
                         .into()
                 })
                 .chain(self.status.mapping_errors.iter().map(|(device, error)| {
@@ -260,7 +260,7 @@ impl Sidebar {
                         .and_then(crate::devices::gamepad::find)
                         .map_or(i18n!(global_settings), |device| device.name);
                     controls::caption(i18n!(profile_load_failed, name = name, error = error))
-                        .color(theme::WARNING)
+                        .color(theme::warning())
                         .into()
                 }))
                 .chain(
@@ -271,8 +271,10 @@ impl Sidebar {
                         .map(|diagnostic| {
                             controls::caption(diagnostic.message.clone())
                                 .color(match diagnostic.level {
-                                    padnorm_plugin_api::DiagnosticLevel::Warning => theme::WARNING,
-                                    padnorm_plugin_api::DiagnosticLevel::Error => theme::DANGER,
+                                    padnorm_plugin_api::DiagnosticLevel::Warning => {
+                                        theme::warning()
+                                    }
+                                    padnorm_plugin_api::DiagnosticLevel::Error => theme::danger(),
                                 })
                                 .into()
                         }),
@@ -291,14 +293,14 @@ impl Sidebar {
         let settings = controls::button(
             row![
                 navigation_icon(Page::Setting).style(|_, _| svg::Style {
-                    color: Some(theme::TEXT),
+                    color: Some(theme::text()),
                 }),
                 text(i18n!(settings))
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
                 controls::caption(concat!("v", env!("CARGO_PKG_VERSION")))
-                    .color(theme::TEXT_TERTIARY),
+                    .color(theme::text_tertiary()),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
@@ -318,6 +320,7 @@ impl Sidebar {
                     left: 20.0,
                 }),
         )
+        .style(controls::scrollable_style)
         .direction(scrollable::Direction::Vertical(
             scrollable::Scrollbar::default()
                 .width(theme::SCROLLBAR_WIDTH)
@@ -333,7 +336,7 @@ impl Sidebar {
             bottom: 20.0 - scrollbar_inset,
             left: 20.0,
         });
-        controls::panel(column![content, footer], theme::PANEL)
+        controls::panel(column![content, footer], theme::panel())
             .padding(Padding::ZERO.top(scrollbar_inset).bottom(scrollbar_inset))
             .into()
     }
@@ -356,7 +359,7 @@ impl Sidebar {
                     weight: font::Weight::Medium,
                     ..FONT
                 })
-                .color(theme::TEXT_BRIGHT)
+                .color(theme::text_bright())
                 .width(Fill),
             toggle,
         ]
@@ -375,7 +378,7 @@ impl Sidebar {
             .unwrap_or_else(|| "— ms".into());
         let info = responsive(move |size| {
             let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
-                background: Some(theme::SUCCESS_OUTLINE.into()),
+                background: Some(theme::success_outline().into()),
                 border: Border {
                     radius: 2.5.into(),
                     ..Border::default()
@@ -403,7 +406,7 @@ impl Sidebar {
                     } else {
                         i18n!(report_frequency_hint)
                     },
-                    theme::TEXT
+                    theme::text()
                 ),
                 metric(
                     conversion_time.clone(),
@@ -412,7 +415,7 @@ impl Sidebar {
                     } else {
                         i18n!(hid_latency_hint)
                     },
-                    theme::SUCCESS_TEXT,
+                    theme::success_text(),
                 ),
             ]
             .spacing(5)
@@ -436,9 +439,9 @@ impl Sidebar {
         };
         if let Some(detail) = detail {
             content = content.push(text(detail).size(10).font(FONT).color(if busy {
-                theme::TEXT
+                theme::text()
             } else {
-                theme::WARNING
+                theme::warning()
             }));
         }
 
@@ -455,7 +458,7 @@ impl Sidebar {
                         weight: font::Weight::Medium,
                         ..FONT
                     })
-                    .color(theme::TEXT_BRIGHT),
+                    .color(theme::text_bright()),
                 controls::caption(i18n!(debug_preview)),
             ]
             .spacing(6)
@@ -475,12 +478,12 @@ impl Sidebar {
                 .width(Fill)
                 .padding(10)
                 .style(move |_| container::Style {
-                    background: Some(theme::BACKGROUND.into()),
+                    background: Some(theme::background().into()),
                     border: Border {
                         color: if selected {
-                            theme::BLUE
+                            theme::blue()
                         } else {
-                            theme::CONTROL_OUTLINE
+                            theme::control_outline()
                         },
                         width: 1.0,
                         radius: 6.0.into(),
@@ -501,7 +504,7 @@ fn gamepad(size: u32) -> svg::Svg<'static> {
     .width(size)
     .height(size)
     .style(|_, _| svg::Style {
-        color: Some(theme::CURVE),
+        color: Some(theme::curve()),
     })
 }
 
@@ -527,14 +530,14 @@ fn metric(value: String, description: &'static str, color: Color) -> Element<'st
             text(description)
                 .size(11)
                 .font(FONT)
-                .color(theme::TEXT_PRIMARY),
+                .color(theme::text_primary()),
         )
         .max_width(280)
         .padding(8)
         .style(|_| container::Style {
-            background: Some(theme::CONTROL.into()),
+            background: Some(theme::control().into()),
             border: Border {
-                color: theme::CONTROL_OUTLINE,
+                color: theme::control_outline(),
                 width: 1.0,
                 radius: 6.0.into(),
             },

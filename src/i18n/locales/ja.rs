@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "有効" };
     (filter_disabled) => { "無効" };
     (filter_updates) => { "更新あり" };
+    (search_plugins) => { "IDまたは名前で検索" };
+    (no_matching_plugins) => { "条件に合うプラグインはありません。" };
     (plugins_hint) => { "入力拡張プラグインのインストールと管理" };
     (install_file) => { "ファイルから追加" };
     (local_plugins) => { "ローカルプラグイン" };
@@ -227,6 +229,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "対応機能を読み取れません" };
     (integration_status) => { "連携状態" };
     (available_in_mapping) => { "ボタンマッピングで選択可能" };
+    (available_in_themes) => { "設定で配色テーマを選択できます" };
     (plugin_identity_hint) => { "設定は GUID とコントロールID で管理" };
     (disabled) => { "無効" };
     (running) => { "実行中" };
@@ -239,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "更新を確認" };
-    (search_plugins) => { "IDまたは名前で検索" };
     (online_plugins) => { "オンラインプラグイン" };
     (checking) => { "確認しています…" };
     (unchecked) => { "未確認" };
@@ -247,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
     (loading_online) => { "オンラインプラグインを読み込んでいます…" };
     (no_online_plugins) => { "オンラインプラグインはありません。「更新を確認」で再試行できます。" };
-    (no_matching_plugins) => { "条件に合うオンラインプラグインはありません。" };
     (install_plugin) => { "インストール" };
     (previous_plugin_count) => { "{}件のプラグイン · 前回の結果" };
     (fetch_failed) => { "取得に失敗しました" };
@@ -266,6 +267,9 @@ macro_rules! message {
     (settings_other) => { "その他" };
     (interface_language) => { "表示言語" };
     (interface_language_hint) => { "画面とメッセージに使用する言語" };
+    (color_theme) => { "配色テーマ" };
+    (default_theme) => { "既定の配色" };
+    (color_theme_hint) => { "画面の配色を選択します" };
     (status_saving) => { "•  保存しています…" };
     (status_reloading) => { "•  再読み込み中…" };
     (status_dirty) => { "•  未適用の変更あり" };
@@ -426,6 +430,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "プラグインワーカーにディレクトリが指定されていません" };
     (err_plugin_worker_pipe) => { "プラグインワーカーにパイプが指定されていません" };
     (err_plugin_missing_start) => { "プラグインの起動メッセージがありません" };
+    (err_theme_unavailable) => { "配色テーマ {} は利用できません" };
+    (err_theme_duplicate) => { "プラグイン {} のテーマID が重複しています：{}" };
+    (err_plugin_unexpected_theme) => { "入力処理セッションがテーマの配色を返しました" };
     (err_plugin_duplicate_start) => { "プラグインの起動要求が重複しています" };
     (err_plugin_execution_failed) => { "プラグインの実行に失敗しました：{error}" };
 
@@ -533,6 +540,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "ウィンドウのレイアウトを保存できません：{error}" };
     (err_ui_svg_buffer) => { "SVG 計測バッファーを作成できません" };
+    (err_theme_access) => { "テーマの配色にアクセスできません" };
+    (err_theme_color) => { "テーマ色 {} は 0x000000 から 0xFFFFFF の RGB 整数で指定してください" };
     (err_ui_svg_empty) => { "SVG に表示可能な内容がありません" };
     (err_ui_svg_outline) => { "SVG にボタンの輪郭がありません：{id}" };
     (err_ui_outline_path) => { "ボタンの輪郭にパスがありません" };

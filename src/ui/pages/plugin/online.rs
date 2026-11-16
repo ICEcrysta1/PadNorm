@@ -37,9 +37,7 @@ impl<'a> Entry<'a> {
             Self::Available(_, plugin) => Some(plugin.id.as_str()),
             Self::Installed(entry) => entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
         };
-        query.is_empty()
-            || self.name().to_lowercase().contains(query)
-            || id.is_some_and(|id| id.to_lowercase().contains(query))
+        matches_search(&self.name(), id, query)
     }
 }
 
@@ -139,25 +137,14 @@ impl Page {
             }
         });
         let status = iced::widget::responsive(move |size| {
-            let search = controls::input(i18n!(search_plugins), &self.search)
-                .width(if size.width < 850.0 {
-                    (size.width - 24.0).min(384.0)
-                } else {
-                    384.0
-                })
-                .size(12)
-                .line_height(Pixels(17.0))
-                .padding([6.5, 12.0])
-                .on_input(Message::Search)
-                .style(|theme, status| {
-                    let mut style = controls::input_style(theme, status);
-                    style.background = crate::ui::theme::PANEL.into();
-                    style.placeholder = crate::ui::theme::TEXT_TERTIARY;
-                    style
-                });
+            let search = search_input(&self.search, size.width, Message::Search);
             let title = row![
-                operation_icon(include_bytes!("../../assets/plugin.svg"), 14, theme::CURVE),
-                controls::label(i18n!(online_plugins)).color(theme::TEXT_BRIGHT)
+                operation_icon(
+                    include_bytes!("../../assets/plugin.svg"),
+                    14,
+                    theme::curve()
+                ),
+                controls::label(i18n!(online_plugins)).color(theme::text_bright())
             ]
             .spacing(9)
             .align_y(iced::Center);
@@ -174,7 +161,7 @@ impl Page {
                 enabled_count = enabled_count,
                 updates = updates
             ))
-            .color(theme::SUCCESS_OUTLINE);
+            .color(theme::success_outline());
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
                     row![title, Space::new().width(Fill), state]
@@ -195,7 +182,7 @@ impl Page {
             container(inner)
                 .padding(12)
                 .style(|_| container::Style {
-                    background: Some(theme::CONTROL.into()),
+                    background: Some(theme::control().into()),
                     border: Border {
                         radius: 6.0.into(),
                         ..Border::default()
@@ -203,7 +190,8 @@ impl Page {
                     ..container::Style::default()
                 })
                 .into()
-        });
+        })
+        .height(iced::Shrink);
         let total = plugins.len();
         let filters = iced::widget::responsive(move |size| {
             let tabs = controls::segmented(
@@ -222,7 +210,7 @@ impl Page {
                 operation_icon(
                     include_bytes!("../../assets/arrow-down-wide-narrow.svg"),
                     13,
-                    theme::TEXT
+                    theme::text()
                 ),
                 controls::caption(i18n!(plugin_count_recent, total))
             ]
@@ -238,7 +226,8 @@ impl Page {
                     .align_y(iced::Center)
                     .into()
             }
-        });
+        })
+        .height(iced::Shrink);
         let mut content = column![status, filters].spacing(16).width(Fill);
         for index in catalog.indexes.iter().filter(|index| index.source.enabled) {
             if let Some(error) = &index.error {
@@ -247,10 +236,10 @@ impl Page {
                         operation_icon(
                             include_bytes!("../../assets/circle-x.svg"),
                             13,
-                            iced::color!(0xff5a3d)
+                            theme::danger()
                         ),
                         controls::caption(format!("{}：{error}", index.source.url))
-                            .color(iced::color!(0xff8670))
+                            .color(theme::danger())
                             .width(Fill)
                     ]
                     .spacing(7)
@@ -327,24 +316,21 @@ impl Page {
             || (self.online_selected.is_none()
                 && installed.is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)));
         let icon = if let Some(entry) = installed {
-            self.logo(entry, 18)
+            self.logo(entry, 40)
         } else {
-            operation_icon(include_bytes!("../../assets/plugin.svg"), 18, theme::CURVE).into()
+            operation_icon(
+                include_bytes!("../../assets/plugin.svg"),
+                40,
+                theme::curve(),
+            )
+            .into()
         };
-        let icon = container(icon).center(40).style(|_| container::Style {
-            background: Some(theme::CONTROL_HOVER.into()),
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
         let icon: Element<'_, Message> = if self.has_update(plugin) {
             iced::widget::stack![
                 icon,
                 container(
                     container(Space::new().width(6).height(6)).style(|_| container::Style {
-                        background: Some(theme::WARNING.into()),
+                        background: Some(theme::warning().into()),
                         border: Border {
                             radius: 3.0.into(),
                             ..Border::default()
@@ -360,7 +346,7 @@ impl Page {
             ]
             .into()
         } else {
-            icon.into()
+            icon
         };
         let select = button(
             row![
@@ -375,9 +361,9 @@ impl Page {
                         ..theme::FONT
                     })
                     .color(if installed.is_none() || enabled {
-                        theme::TEXT_PRIMARY
+                        theme::text_primary()
                     } else {
-                        theme::TEXT
+                        theme::text()
                     }),
                     controls::caption(localized_text(
                         &plugin.description,
@@ -397,7 +383,7 @@ impl Page {
             plugin.guid.clone(),
         ))
         .style(|_, _| button::Style {
-            text_color: theme::TEXT_PRIMARY,
+            text_color: theme::text_primary(),
             ..button::Style::default()
         });
         let action: Element<'_, Message> = if let Some(entry) = installed {
@@ -411,7 +397,7 @@ impl Page {
                 container(operation_icon(
                     include_bytes!("../../assets/download.svg"),
                     14,
-                    theme::CURVE,
+                    theme::curve(),
                 ))
                 .center(30),
                 controls::ButtonTone::Standard,
@@ -432,7 +418,7 @@ impl Page {
                             .and_then(|entry| entry.manifest.as_ref())
                             .map_or(plugin.version.as_str(), |item| item.version.as_str())
                     ))
-                    .color(theme::TEXT_TERTIARY)
+                    .color(theme::text_tertiary())
                     .width(Fill),
                     action,
                 ]
@@ -445,7 +431,7 @@ impl Page {
         )
         .padding(12)
         .style(move |_| container::Style {
-            background: selected.then_some(theme::NAVIGATION_BACKGROUND.into()),
+            background: selected.then_some(theme::navigation_background().into()),
             ..container::Style::default()
         })
         .into()
@@ -459,21 +445,25 @@ impl Page {
         let content = column![
             row![
                 controls::label(i18n!(plugin_details))
-                    .color(theme::TEXT_BRIGHT)
+                    .color(theme::text_bright())
                     .width(Fill),
-                operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::TEXT)
+                operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::text())
             ]
             .spacing(8)
             .align_y(iced::Center),
             controls::selection_summary(
-                operation_icon(include_bytes!("../../assets/plugin.svg"), 20, theme::CURVE).into(),
+                operation_icon(
+                    include_bytes!("../../assets/plugin.svg"),
+                    42,
+                    theme::curve()
+                )
+                .into(),
                 localized_text(&plugin.name, plugin.default_language.as_deref()),
                 format!("ID · {}", plugin.id),
-                6.0
             ),
             controls::divider(),
             column![
-                controls::label(i18n!(integration)).color(theme::TEXT),
+                controls::label(i18n!(integration)).color(theme::text()),
                 detail_row(
                     i18n!(source),
                     if source.is_official() {
@@ -509,9 +499,9 @@ impl Page {
                     operation_icon(
                         include_bytes!("../../assets/download.svg"),
                         14,
-                        iced::Color::WHITE
+                        theme::success_foreground()
                     ),
-                    controls::label(i18n!(install_plugin)).color(iced::Color::WHITE)
+                    controls::label(i18n!(install_plugin)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),

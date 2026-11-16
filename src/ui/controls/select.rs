@@ -1,8 +1,10 @@
 //! 文本下拉选择，选中值和选项由调用方持有。
 
+use std::sync::OnceLock;
+
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer, widget};
 use iced::widget::{
-    Column, Space, button, container, overlay::menu, pick_list, row, scrollable, text,
+    Column, Space, button, container, overlay::menu, pick_list, row, scrollable, svg, text,
 };
 use iced::{
     Border, Element, Event, Fill, Length, Padding, Point, Rectangle, Renderer, Shadow, Size, Theme,
@@ -34,7 +36,7 @@ where
             )
             .size(text_size)
             .line_height(text::LineHeight::Absolute(line_height.into()))
-            .color(theme::TEXT_PRIMARY.scale_alpha(0.5)),
+            .color(theme::text_primary().scale_alpha(0.5)),
         )
         .width(Fill)
         .padding(padding)
@@ -56,18 +58,127 @@ where
         })
         .style(|_, status| style(status))
         .menu_style(|_| menu::Style {
-            background: theme::BACKGROUND.into(),
+            background: theme::background().into(),
             border: Border {
-                color: theme::CONTROL_OUTLINE,
+                color: theme::control_outline(),
                 width: 1.0,
                 radius: 6.0.into(),
             },
-            text_color: theme::TEXT_PRIMARY,
-            selected_text_color: theme::BLUE_TEXT,
-            selected_background: theme::ACCENT_BACKGROUND.into(),
+            text_color: theme::text_primary(),
+            selected_text_color: theme::blue_text(),
+            selected_background: theme::accent_background().into(),
             shadow: Shadow::default(),
         })
         .into()
+}
+
+/// 设置页的文本选择器；文字左对齐，箭头贴合右内边距。
+pub(in crate::ui) fn settings_select<'a, T, Message>(
+    options: &[T],
+    selected: Option<T>,
+    on_select: Option<impl Fn(T) -> Message + 'a>,
+    padding: impl Into<Padding>,
+    (text_size, line_height): (f32, f32),
+) -> Element<'a, Message>
+where
+    T: Clone + PartialEq + ToString + 'a,
+    Message: Clone + 'a,
+{
+    let padding = padding.into();
+    let selected_text = selected
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    let Some(on_select) = on_select else {
+        let appearance = style(pick_list::Status::Active);
+        return container(
+            super::label(selected_text)
+                .size(text_size)
+                .wrapping(text::Wrapping::None)
+                .line_height(text::LineHeight::Absolute(line_height.into()))
+                .color(theme::text_primary().scale_alpha(0.5))
+                .width(Fill),
+        )
+        .width(Fill)
+        .clip(true)
+        .padding(padding)
+        .style(move |_| container::Style {
+            background: Some(appearance.background),
+            border: appearance.border,
+            ..Default::default()
+        })
+        .into();
+    };
+    let arrow_width = text_size.min(8.0);
+    // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
+    static ARROW: OnceLock<svg::Handle> = OnceLock::new();
+    let header = button(
+        row![
+            super::label(selected_text)
+                .size(text_size)
+                .wrapping(text::Wrapping::None)
+                .line_height(text::LineHeight::Absolute(line_height.into()))
+                .width(Fill),
+            svg(ARROW.get_or_init(|| svg::Handle::from_memory(
+                br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 4"><path d="M0 0H8L4 4Z"/></svg>"#
+            )).clone())
+                .width(arrow_width)
+                .height(arrow_width / 2.0)
+                .style(|_, _| svg::Style { color: Some(theme::text()) }),
+        ]
+        .spacing(8)
+        .align_y(iced::Center),
+    )
+    .width(Fill)
+    .padding(padding)
+    .on_press_maybe((!options.is_empty()).then_some(()))
+    .clip(true)
+    .style(|_, status| {
+        let appearance = style(if status == button::Status::Hovered {
+            pick_list::Status::Hovered
+        } else {
+            pick_list::Status::Active
+        });
+        button::Style {
+            background: Some(appearance.background),
+            text_color: appearance.text_color,
+            border: appearance.border,
+            ..Default::default()
+        }
+    });
+    let rows = options.iter().enumerate().map(|(index, option)| {
+        let is_selected = selected.as_ref() == Some(option);
+        button(
+            super::label(option.to_string())
+                .size(text_size)
+                .line_height(text::LineHeight::Absolute(line_height.into()))
+                .color(if is_selected {
+                    theme::blue_text()
+                } else {
+                    theme::text_primary()
+                })
+                .width(Fill),
+        )
+        .width(Fill)
+        .padding(padding)
+        .on_press(index)
+        .style(move |_, status| button::Style {
+            background: Some(
+                if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                    theme::control_hover()
+                } else if is_selected {
+                    theme::accent_background()
+                } else {
+                    theme::background()
+                }
+                .into(),
+            ),
+            ..Default::default()
+        })
+        .into()
+    });
+    let rows = rows.collect();
+    dropdown(options, selected, on_select, header.into(), rows)
 }
 
 /// 映射目标与展开列表共用同一 SVG 或 PNG 图标来源；业务只持有选中值。
@@ -101,7 +212,7 @@ where
             text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
                 .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
                 .size(12)
-                .color(theme::TEXT),
+                .color(theme::text()),
         ]
         .spacing(8)
         .align_y(iced::Center),
@@ -144,26 +255,42 @@ where
         .style(move |_, status| button::Style {
             background: Some(
                 if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    theme::CONTROL_HOVER
+                    theme::control_hover()
                 } else if is_selected {
-                    theme::ACCENT_BACKGROUND
+                    theme::accent_background()
                 } else {
-                    theme::BACKGROUND
+                    theme::background()
                 }
                 .into(),
             ),
             text_color: if is_selected {
-                theme::BLUE_TEXT
+                theme::blue_text()
             } else {
-                theme::TEXT_PRIMARY
+                theme::text_primary()
             },
             ..button::Style::default()
         })
         .into()
     });
+    let rows = rows.collect();
+    dropdown(options, selected, on_select, header.into(), rows)
+}
+
+fn dropdown<'a, T, Message>(
+    options: &[T],
+    selected: Option<T>,
+    on_select: impl Fn(T) -> Message + 'a,
+    header: Element<'a, ()>,
+    rows: Vec<Element<'a, usize>>,
+) -> Element<'a, Message>
+where
+    T: Clone + PartialEq + 'a,
+    Message: 'a,
+{
     let menu = container(
         scrollable(Column::with_children(rows).width(Fill))
             .width(Fill)
+            .style(super::scrollable_style)
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::default()
                     .width(4)
@@ -174,9 +301,9 @@ where
     .width(Fill)
     .padding(1)
     .style(|_| container::Style {
-        background: Some(theme::BACKGROUND.into()),
+        background: Some(theme::background().into()),
         border: Border {
-            color: theme::CONTROL_OUTLINE,
+            color: theme::control_outline(),
             width: 1.0,
             radius: 6.0.into(),
         },
@@ -184,7 +311,7 @@ where
     });
 
     Element::new(IconSelect {
-        header: header.into(),
+        header,
         menu: menu.into(),
         options: options.to_vec(),
         selected,
@@ -548,15 +675,15 @@ fn forward_requests<A, B>(source: &Shell<'_, A>, target: &mut Shell<'_, B>) {
 
 fn style(status: pick_list::Status) -> pick_list::Style {
     pick_list::Style {
-        text_color: theme::TEXT_PRIMARY,
-        placeholder_color: theme::TEXT,
-        handle_color: theme::TEXT,
-        background: theme::BACKGROUND.into(),
+        text_color: theme::text_primary(),
+        placeholder_color: theme::text(),
+        handle_color: theme::text(),
+        background: theme::background().into(),
         border: Border {
             color: match status {
-                pick_list::Status::Opened { .. } => theme::BLUE,
-                pick_list::Status::Hovered => theme::OUTLINE,
-                pick_list::Status::Active => theme::CONTROL_OUTLINE,
+                pick_list::Status::Opened { .. } => theme::blue(),
+                pick_list::Status::Hovered => theme::outline(),
+                pick_list::Status::Active => theme::control_outline(),
             },
             width: 1.0,
             radius: 6.0.into(),
@@ -610,6 +737,13 @@ mod tests {
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
+            super::settings_select(
+                &[0, 1],
+                Some(0),
+                None::<fn(i32) -> usize>,
+                [7, 10],
+                (theme::CAPTION_SIZE, 16.0),
+            ),
             crate::ui::controls::slider(0.0..=100.0, 50.0, 1.0, None::<fn(f32) -> usize>),
         ]
         .spacing(8)
@@ -621,7 +755,11 @@ mod tests {
             &renderer,
             &layout::Limits::new(readonly_bounds.size(), readonly_bounds.size()),
         );
-        for cursor in [Point::new(30.0, 20.0), Point::new(140.0, 55.0)] {
+        for cursor in [
+            Point::new(30.0, 20.0),
+            Point::new(140.0, 67.0),
+            Point::new(140.0, 97.0),
+        ] {
             for event in [
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
@@ -655,6 +793,73 @@ mod tests {
                 );
             }
         }
+        let mut selector = super::settings_select(
+            &[0, 1],
+            Some(0),
+            Some(|value| value),
+            7,
+            (theme::CAPTION_SIZE, 16.0),
+        );
+        let mut selector_tree = widget::Tree::new(&selector);
+        let selector_viewport = Rectangle::with_size(Size::new(200.0, 400.0));
+        let selector_node = selector.as_widget_mut().layout(
+            &mut selector_tree,
+            &renderer,
+            &layout::Limits::new(Size::new(200.0, 0.0), selector_viewport.size()),
+        );
+        assert_eq!(selector_node.size().height, 30.0);
+        let content = Layout::new(&selector_node).children().next().unwrap();
+        let arrow = content.children().nth(1).unwrap().bounds();
+        assert_eq!(content.bounds().x, 7.0);
+        assert_eq!(content.bounds().y, 7.0);
+        assert_eq!(selector_node.size().width - arrow.x - arrow.width, 7.0);
+        assert_eq!(arrow.center_y(), selector_node.size().height / 2.0);
+        assert_eq!(content.children().next().unwrap().bounds().x, 7.0);
+        let mut selected = Vec::new();
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            selector.as_widget_mut().update(
+                &mut selector_tree,
+                &Event::Mouse(event),
+                Layout::new(&selector_node),
+                mouse::Cursor::Available(Point::new(50.0, 15.0)),
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut selected),
+                &selector_viewport,
+            );
+        }
+        {
+            let mut overlay = selector
+                .as_widget_mut()
+                .overlay(
+                    &mut selector_tree,
+                    Layout::new(&selector_node),
+                    &renderer,
+                    &selector_viewport,
+                    Vector::ZERO,
+                )
+                .unwrap();
+            let menu = overlay.as_overlay_mut();
+            let node = menu.layout(&renderer, selector_viewport.size());
+            for event in [
+                mouse::Event::ButtonPressed(mouse::Button::Left),
+                mouse::Event::ButtonReleased(mouse::Button::Left),
+            ] {
+                menu.update(
+                    &Event::Mouse(event),
+                    Layout::new(&node),
+                    mouse::Cursor::Available(Point::new(50.0, 76.0)),
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut selected),
+                );
+            }
+        }
+        assert_eq!(selected, vec![1]);
+        assert!(!selector_tree.state.downcast_ref::<IconState>().open);
         let temporary_root = std::env::temp_dir().canonicalize().unwrap();
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

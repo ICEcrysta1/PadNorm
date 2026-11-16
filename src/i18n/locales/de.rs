@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "Aktiviert" };
     (filter_disabled) => { "Deaktiviert" };
     (filter_updates) => { "Updates" };
+    (search_plugins) => { "Plugins nach ID oder Name suchen" };
+    (no_matching_plugins) => { "Keine passenden Plugins." };
     (plugins_hint) => { "Plugins zur Eingabeerweiterung installieren und verwalten" };
     (install_file) => { "Aus Datei installieren" };
     (local_plugins) => { "Lokale Plugins" };
@@ -227,6 +229,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "Funktionsdeklaration nicht lesbar" };
     (integration_status) => { "Einbindungsstatus" };
     (available_in_mapping) => { "In der Tastenbelegung auswählbar" };
+    (available_in_themes) => { "Farbschemas sind in den Einstellungen verfügbar" };
     (plugin_identity_hint) => { "Einstellungen über GUID und Steuerelement-ID" };
     (disabled) => { "Deaktiviert" };
     (running) => { "Wird ausgeführt" };
@@ -239,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "Updates suchen" };
-    (search_plugins) => { "Plugins nach ID oder Name suchen" };
     (online_plugins) => { "Online-Plugins" };
     (checking) => { "Wird geprüft…" };
     (unchecked) => { "Noch nicht geprüft" };
@@ -247,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
     (loading_online) => { "Online-Plugins werden geladen…" };
     (no_online_plugins) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
-    (no_matching_plugins) => { "Keine passenden Online-Plugins." };
     (install_plugin) => { "Plugin installieren" };
     (previous_plugin_count) => { "Plugins: {} · Vorherige Ergebnisse" };
     (fetch_failed) => { "Abruf fehlgeschlagen" };
@@ -266,6 +267,9 @@ macro_rules! message {
     (settings_other) => { "Sonstiges" };
     (interface_language) => { "Oberflächensprache" };
     (interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };
+    (color_theme) => { "Farbschema" };
+    (default_theme) => { "Standardfarbschema" };
+    (color_theme_hint) => { "Farbschema der Oberfläche auswählen" };
     (status_saving) => { "•  Wird gespeichert…" };
     (status_reloading) => { "•  Wird neu geladen…" };
     (status_dirty) => { "•  Änderungen ausstehend" };
@@ -426,6 +430,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "Verzeichnis des Plugin-Arbeitsprozesses fehlt" };
     (err_plugin_worker_pipe) => { "Pipe des Plugin-Arbeitsprozesses fehlt" };
     (err_plugin_missing_start) => { "Plugin-Startnachricht fehlt" };
+    (err_theme_unavailable) => { "Das Farbschema {} ist nicht verfügbar" };
+    (err_theme_duplicate) => { "Doppelte Theme-ID in Plugin {}: {}" };
+    (err_plugin_unexpected_theme) => { "Eine Eingabesitzung hat Themefarben zurückgegeben" };
     (err_plugin_duplicate_start) => { "Doppelte Plugin-Startanforderung" };
     (err_plugin_execution_failed) => { "Plugin-Ausführung fehlgeschlagen: {error}" };
 
@@ -533,6 +540,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Fensterlayout konnte nicht gespeichert werden: {error}" };
     (err_ui_svg_buffer) => { "SVG-Messpuffer konnte nicht erstellt werden" };
+    (err_theme_access) => { "Zugriff auf die Themefarben nicht möglich" };
+    (err_theme_color) => { "Die Farbe {} muss eine RGB-Ganzzahl von 0x000000 bis 0xFFFFFF sein" };
     (err_ui_svg_empty) => { "SVG enthält keinen sichtbaren Inhalt" };
     (err_ui_svg_outline) => { "Tastenumriss im SVG nicht gefunden: {id}" };
     (err_ui_outline_path) => { "Der Tastenumriss enthält keinen Pfad" };

@@ -146,6 +146,13 @@ pub struct Settings {
     /// 界面语言；缺失时按系统显示语言选择。
     #[serde(default)]
     pub language: Language,
+    /// default 使用内置默认配色，插件主题保存 GUID 与主题 ID。
+    #[serde(
+        default,
+        serialize_with = "serialize_theme",
+        deserialize_with = "deserialize_theme"
+    )]
+    pub theme: Option<padnorm_plugin_api::ControlId>,
     /// 启动时启用未连接设备的映射预览。
     pub debug: bool,
     /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
@@ -156,6 +163,32 @@ pub struct Settings {
     pub repositories: crate::plugins::repository::Sources,
     /// 按设备目录名登记配置文件；配置数量由列表长度确定。
     pub devices: BTreeMap<String, DeviceProfiles>,
+}
+
+fn serialize_theme<S: serde::Serializer>(
+    theme: &Option<padnorm_plugin_api::ControlId>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match theme {
+        None => serializer.serialize_str("default"),
+        Some(theme) => theme.serialize(serializer),
+    }
+}
+
+fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<padnorm_plugin_api::ControlId>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Selection {
+        BuiltIn(String),
+        Plugin(padnorm_plugin_api::ControlId),
+    }
+    match Selection::deserialize(deserializer)? {
+        Selection::BuiltIn(name) if name == "default" => Ok(None),
+        Selection::BuiltIn(name) => Err(serde::de::Error::unknown_variant(&name, &["default"])),
+        Selection::Plugin(theme) => Ok(Some(theme)),
+    }
 }
 
 /// 分区宽度与客户区高度使用逻辑像素，加载时修正过小的分区宽度。
@@ -298,6 +331,7 @@ impl Settings {
             };
         }
         field!(value, settings, language);
+        field!(value, settings, theme);
         field!(value, settings, debug);
         field!(value, settings, restore_mapping);
         if let Some(window) = value.get("window").and_then(Value::as_object) {
@@ -481,12 +515,18 @@ impl Settings {
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
+        theme: Option<padnorm_plugin_api::ControlId>,
         restore_mapping: bool,
         removed_mappings: &BTreeSet<String>,
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
             settings.repositories = repositories.clone();
             settings.language = language;
+            settings.theme = theme;
+            #[cfg(windows)]
+            if settings.theme.is_some() {
+                settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
+            }
             settings.restore_mapping = restore_mapping;
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
@@ -494,6 +534,32 @@ impl Settings {
             }
             Ok(())
         })
+    }
+
+    /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
+    #[cfg(windows)]
+    pub(crate) fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
+        let mut current = Self::current_at(path)?;
+        if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
+            return Ok(current);
+        }
+        Self::update_at(path, |settings| {
+            settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
+            Ok(())
+        })
+    }
+
+    #[cfg(windows)]
+    fn clear_unavailable_theme(&mut self, registry: &crate::plugins::Registry) -> bool {
+        if self
+            .theme
+            .as_ref()
+            .is_some_and(|selection| registry.theme_plugin(selection).is_none())
+        {
+            self.theme = None;
+            return true;
+        }
+        false
     }
 
     /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。
@@ -706,6 +772,7 @@ mod tests {
             &path,
             &settings.repositories,
             Language::En,
+            None,
             false,
             &BTreeSet::new(),
         )
@@ -715,6 +782,7 @@ mod tests {
         assert!(!saved.restore_mapping);
         assert_eq!(saved.controller_state, state);
         assert_eq!(saved.language, Language::En);
+        assert_eq!(saved.theme, None);
         assert_eq!(
             saved.controller_state.remembered_devices()["controller-path"],
             "DualSense Edge"
@@ -734,10 +802,12 @@ mod tests {
             &path,
             &saved.repositories,
             saved.language,
+            saved.theme.clone(),
             true,
             &removed,
         )
         .unwrap();
+        assert_eq!(saved.theme, None);
         assert_eq!(
             saved.controller_state.remembered_devices(),
             BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
@@ -822,6 +892,7 @@ mod tests {
             &path,
             &saved.repositories,
             Language::De,
+            None,
             saved.restore_mapping,
             &BTreeSet::new(),
         )
@@ -990,6 +1061,8 @@ mod tests {
                 .count(),
             1
         );
+        assert!(original.lines().any(|line| line == "theme: default"));
+        assert!(Settings::parse(&original.replace("theme: default", "theme: Default")).is_err());
         assert_eq!(
             Settings::load_at(&path).unwrap().language,
             defaults.language

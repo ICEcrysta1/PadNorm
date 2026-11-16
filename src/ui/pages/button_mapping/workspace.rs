@@ -131,10 +131,10 @@ impl Workspace {
                 } else {
                     i18n!(connect_gamepad)
                 }))
-                .color(theme::TEXT),
+                .color(theme::text()),
             )
             .center(Fill),
-            theme::BACKGROUND,
+            theme::background(),
         )
         .into()
     }

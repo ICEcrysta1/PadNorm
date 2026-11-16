@@ -66,8 +66,8 @@ where
         .width(Fill)
         .style(move |_| container::Style {
             background: match appearance {
-                Appearance::Inset => Some(theme::BACKGROUND.into()),
-                Appearance::Tabs => Some(theme::PANEL.into()),
+                Appearance::Inset => Some(theme::background().into()),
+                Appearance::Tabs => Some(theme::panel().into()),
                 Appearance::Outlined => None,
             },
             border: Border {
@@ -91,30 +91,30 @@ fn style(appearance: Appearance, selected: bool, status: button::Status) -> butt
     match appearance {
         Appearance::Inset | Appearance::Tabs => {
             let background = if selected {
-                theme::CONTROL_HOVER
+                theme::control_hover()
             } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                theme::CONTROL
+                theme::control()
             } else if matches!(appearance, Appearance::Tabs) {
-                theme::PANEL
+                theme::panel()
             } else {
-                theme::BACKGROUND
+                theme::background()
             };
             style.background = Some(background.into());
             style.text_color = if selected {
-                theme::TEXT_BRIGHT
+                theme::text_bright()
             } else {
-                theme::TEXT
+                theme::text()
             };
             style.border.width = 0.0;
             style.border.radius = 4.0.into();
         }
         Appearance::Outlined => {
             if selected {
-                style.border.color = theme::BLUE;
+                style.border.color = theme::blue();
             } else {
-                style.text_color = theme::TEXT;
+                style.text_color = theme::text();
                 if matches!(status, button::Status::Active) {
-                    style.background = Some(theme::BACKGROUND.into());
+                    style.background = Some(theme::background().into());
                 }
             }
             style.border.radius = 5.0.into();
@@ -122,7 +122,7 @@ fn style(appearance: Appearance, selected: bool, status: button::Status) -> butt
     }
 
     if matches!(status, button::Status::Disabled) {
-        style.text_color = theme::TEXT.scale_alpha(0.45);
+        style.text_color = theme::text().scale_alpha(0.45);
     }
 
     style

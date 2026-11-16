@@ -196,6 +196,7 @@ pub(crate) fn run(
         wake,
         settings.repositories.clone(),
         settings.restore_mapping,
+        settings.theme.clone(),
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
@@ -205,6 +206,7 @@ pub(crate) fn run(
             let load = main_page
                 .select(left_sidebar.selected_model())
                 .map(Message::MainPage);
+            let load_theme = main_page.load_theme().map(Message::MainPage);
             (
                 Window {
                     should_stop,
@@ -217,7 +219,7 @@ pub(crate) fn run(
                     settings_path: settings_path.clone(),
                     errors: errors.clone(),
                 },
-                load,
+                Task::batch([load, load_theme]),
             )
         },
         Window::update,
@@ -237,7 +239,7 @@ pub(crate) fn run(
     .theme(Theme::Dark)
     .style(|_, _| iced::theme::Style {
         background_color: Color::TRANSPARENT,
-        text_color: theme::TEXT,
+        text_color: theme::text(),
     })
     .subscription(Window::subscription)
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
@@ -266,7 +268,15 @@ impl Window {
                 }
                 iced::exit()
             }
-            Message::MainPage(message) => self.main_page.update(message).map(Message::MainPage),
+            Message::MainPage(message) => {
+                let revision = theme::revision();
+                let task = self.main_page.update(message).map(Message::MainPage);
+                if revision != theme::revision() {
+                    Task::batch([task, self.titlebar.refresh_theme().map(Message::Titlebar)])
+                } else {
+                    task
+                }
+            }
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
                 Task::none()
@@ -345,6 +355,12 @@ impl Window {
             })
             .spacing(PANE_SPACING)
             .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
+            .style(|iced_theme| {
+                let mut style = pane_grid::default(iced_theme);
+                style.hovered_split.color = theme::drag_handle();
+                style.picked_split.color = theme::drag_handle();
+                style
+            })
             .on_resize(4, move |mut event| {
                 if settings {
                     event.split = self.panels.left_split;
@@ -357,7 +373,7 @@ impl Window {
             .width(Fill)
             .height(Fill)
             .padding(BODY_PADDING)
-            .style(|_| container::background(theme::BACKGROUND));
+            .style(|_| container::background(theme::background()));
         sensor(column![self.titlebar.view().map(Message::Titlebar), body])
             .on_resize(Message::WindowSizeChanged)
             .into()
@@ -375,7 +391,7 @@ mod tests {
         use iced::{Rectangle, Renderer};
 
         #[derive(Default)]
-        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>);
+        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>, Vec<Rectangle>);
 
         impl widget::Operation for TextBounds {
             fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
@@ -389,6 +405,17 @@ mod tests {
             fn container(&mut self, _: Option<&widget::Id>, bounds: Rectangle) {
                 self.1.push(bounds);
             }
+
+            fn scrollable(
+                &mut self,
+                _: Option<&widget::Id>,
+                bounds: Rectangle,
+                _: Rectangle,
+                _: iced::Vector,
+                _: &mut dyn widget::operation::Scrollable,
+            ) {
+                self.2.push(bounds);
+            }
         }
 
         fn check<Message>(mut view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
@@ -399,6 +426,48 @@ mod tests {
             let mut text = TextBounds::default();
             view.as_widget_mut()
                 .operate(&mut tree, Layout::new(&node), renderer, &mut text);
+            let plugin_headers: Vec<_> = [i18n!(local_plugins), i18n!(online_plugins)]
+                .into_iter()
+                .filter_map(|name| text.0.iter().find(|(label, _)| label == name))
+                .map(|(_, title)| {
+                    *text
+                        .1
+                        .iter()
+                        .filter(|bounds| {
+                            bounds.width >= size.width - 40.1 && bounds.contains(title.center())
+                        })
+                        .min_by(|a, b| a.height.total_cmp(&b.height))
+                        .unwrap()
+                })
+                .collect();
+            if plugin_headers.len() == 2 {
+                let filters: Vec<_> = text
+                    .0
+                    .iter()
+                    .filter(|(label, _)| label == i18n!(filter_all))
+                    .map(|(_, label)| {
+                        *text
+                            .1
+                            .iter()
+                            .find(|bounds| bounds.height == 36.0 && bounds.contains(label.center()))
+                            .unwrap()
+                    })
+                    .collect();
+                assert_eq!(filters.len(), 2);
+                assert_eq!(plugin_headers[0].height, plugin_headers[1].height);
+                for (header, filter) in plugin_headers.iter().zip(&filters) {
+                    assert!(
+                        (filter.y - header.y - header.height - 16.0).abs() < 0.1,
+                        "插件库标题与筛选栏间距异常：{header:?} {filter:?}"
+                    );
+                }
+                let viewport = text.2.first().unwrap();
+                assert!((viewport.y - filters[0].y - filters[0].height - 16.0).abs() < 0.1);
+                assert!(plugin_headers[1].y >= viewport.y);
+                assert!(
+                    plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height
+                );
+            }
             let labels = [
                 i18n!(reload),
                 i18n!(save_apply),
@@ -423,6 +492,9 @@ mod tests {
                 i18n!(default_profile),
                 i18n!(persistent_mapping),
                 i18n!(restore_mapping),
+                i18n!(interface_language),
+                i18n!(color_theme),
+                i18n!(default_theme),
                 "DualSense Edge",
                 "Xbox 360",
             ];
@@ -444,6 +516,61 @@ mod tests {
                     .unwrap()
                     .1;
                 assert!(repositories.y < mapping.y && mapping.y < other.y);
+                let language_label = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(interface_language))
+                    .unwrap()
+                    .1;
+                let theme_label = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(color_theme))
+                    .unwrap()
+                    .1;
+                let language_value = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == &crate::i18n::language().to_string())
+                    .unwrap()
+                    .1;
+                let theme_value = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(default_theme))
+                    .unwrap()
+                    .1;
+                assert_eq!(language_label.x, theme_label.x);
+                assert_eq!(language_value.x, theme_value.x);
+                assert_eq!(language_value.width, theme_value.width);
+                assert_eq!(language_value.height, theme_value.height);
+                for value in [language_value, theme_value] {
+                    assert!(text.1.iter().any(|bounds| {
+                        bounds.width == 200.0
+                            && bounds.height == 30.0
+                            && bounds.contains(value.center())
+                    }));
+                }
+                let language_hint = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(interface_language_hint))
+                    .unwrap()
+                    .1;
+                let theme_hint = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(color_theme_hint))
+                    .unwrap()
+                    .1;
+                assert_eq!(
+                    language_label.union(&language_hint).center_y(),
+                    language_value.center_y()
+                );
+                assert_eq!(
+                    theme_label.union(&theme_hint).center_y(),
+                    theme_value.center_y()
+                );
                 assert!(
                     !text
                         .0
@@ -490,18 +617,33 @@ mod tests {
                 renderer,
                 &Theme::Dark,
                 &renderer::Style {
-                    text_color: theme::TEXT,
+                    text_color: theme::text(),
                 },
                 Layout::new(&node),
                 mouse::Cursor::Unavailable,
                 &viewport,
             );
             let physical = Size::new((size.width * 1.5) as u32, (size.height * 1.5) as u32);
-            let pixels = renderer::Headless::screenshot(renderer, physical, 1.5, theme::BACKGROUND);
+            let pixels =
+                renderer::Headless::screenshot(renderer, physical, 1.5, theme::background());
             assert_eq!(
                 pixels.len(),
                 physical.width as usize * physical.height as usize * 4
             );
+            if plugin_headers.len() == 2
+                && crate::i18n::language() == crate::settings::Language::ZhHans
+            {
+                let path = std::env::temp_dir()
+                    .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
+                resvg::tiny_skia::Pixmap::from_vec(
+                    pixels,
+                    resvg::tiny_skia::IntSize::from_wh(physical.width, physical.height).unwrap(),
+                )
+                .unwrap()
+                .save_png(&path)
+                .unwrap();
+                println!("插件页绘制截图：{}", path.display());
+            }
         }
 
         let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -529,6 +671,27 @@ mod tests {
         drop(dirty.update(pages::button_mapping::Message::Binding(
             pages::button_mapping::BindingEdit::Turbo(true),
         )));
+        let previous_registry = crate::plugins::registry().unwrap();
+        let plugins_directory = directory.join("plugins");
+        for (name, guid) in [
+            ("GitHub Theme", "21bb14f0-e1fd-4ad6-b150-142cc0591ed0"),
+            ("RC Filter", "00000000-0000-4000-8000-000000000001"),
+        ] {
+            let plugin = plugins_directory.join("online").join(name);
+            std::fs::create_dir_all(&plugin).unwrap();
+            std::fs::write(
+                plugin.join("manifest.yaml"),
+                format!("id: example\nguid: {guid}\nname: {{en: {name}}}\nversion: '0.1.0'\n"),
+            )
+            .unwrap();
+        }
+        let mut registry = crate::plugins::Registry::load(&plugins_directory).unwrap();
+        registry
+            .preferences
+            .entry("00000000-0000-4000-8000-000000000001".into())
+            .or_default()
+            .enabled = false;
+        crate::plugins::publish(registry).unwrap();
         let (commands, _) = mpsc::channel();
         let plugins =
             pages::plugin::Page::new(commands, crate::plugins::runtime::Wake::new().unwrap());
@@ -548,6 +711,7 @@ mod tests {
                 directory.join("settings.yaml"),
                 Default::default(),
                 true,
+                None,
             );
             drop(settings.update(pages::setting::Message::MappingsLoaded(
                 Default::default(),
@@ -571,7 +735,14 @@ mod tests {
             );
             let merged = Size::new(MIN_MAIN_WIDTH + PANE_SPACING + MIN_RIGHT_WIDTH, 720.0);
             check(settings.view(), &mut renderer, merged);
-            check(plugins.view(&catalog, false), &mut renderer, merged);
+            for size in [
+                merged,
+                Size::new(800.0, 800.0),
+                Size::new(900.0, 800.0),
+                Size::new(1280.0, 800.0),
+            ] {
+                check(plugins.view(&catalog, false), &mut renderer, size);
+            }
             check(
                 mapping.properties(),
                 &mut renderer,
@@ -593,6 +764,7 @@ mod tests {
             }
         }
         crate::i18n::set_language(original_language);
+        crate::plugins::publish((*previous_registry).clone()).unwrap();
         std::fs::remove_dir_all(directory).unwrap();
     }
 
