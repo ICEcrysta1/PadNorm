@@ -523,6 +523,10 @@ impl Settings {
             settings.repositories = repositories.clone();
             settings.language = language;
             settings.theme = theme;
+            #[cfg(windows)]
+            if settings.theme.is_some() {
+                settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
+            }
             settings.restore_mapping = restore_mapping;
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
@@ -530,6 +534,32 @@ impl Settings {
             }
             Ok(())
         })
+    }
+
+    /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
+    #[cfg(windows)]
+    pub(crate) fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
+        let mut current = Self::current_at(path)?;
+        if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
+            return Ok(current);
+        }
+        Self::update_at(path, |settings| {
+            settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
+            Ok(())
+        })
+    }
+
+    #[cfg(windows)]
+    fn clear_unavailable_theme(&mut self, registry: &crate::plugins::Registry) -> bool {
+        if self
+            .theme
+            .as_ref()
+            .is_some_and(|selection| registry.theme_plugin(selection).is_none())
+        {
+            self.theme = None;
+            return true;
+        }
+        false
     }
 
     /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。
@@ -738,15 +768,11 @@ mod tests {
             activated: true,
         };
         Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
-        let selected_theme = padnorm_plugin_api::ControlId {
-            plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-            id: "violet".into(),
-        };
         Settings::save_preferences_at(
             &path,
             &settings.repositories,
             Language::En,
-            Some(selected_theme.clone()),
+            None,
             false,
             &BTreeSet::new(),
         )
@@ -756,7 +782,7 @@ mod tests {
         assert!(!saved.restore_mapping);
         assert_eq!(saved.controller_state, state);
         assert_eq!(saved.language, Language::En);
-        assert_eq!(saved.theme, Some(selected_theme.clone()));
+        assert_eq!(saved.theme, None);
         assert_eq!(
             saved.controller_state.remembered_devices()["controller-path"],
             "DualSense Edge"
@@ -781,7 +807,7 @@ mod tests {
             &removed,
         )
         .unwrap();
-        assert_eq!(saved.theme, Some(selected_theme));
+        assert_eq!(saved.theme, None);
         assert_eq!(
             saved.controller_state.remembered_devices(),
             BTreeMap::from([("new-controller".into(), "Xbox 360".into())])

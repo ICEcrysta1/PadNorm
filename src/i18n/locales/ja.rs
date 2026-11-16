@@ -270,7 +270,6 @@ macro_rules! message {
     (color_theme) => { "配色テーマ" };
     (default_theme) => { "既定の配色" };
     (color_theme_hint) => { "画面の配色を選択します" };
-    (theme_unavailable) => { "利用不可 · {}" };
     (status_saving) => { "•  保存しています…" };
     (status_reloading) => { "•  再読み込み中…" };
     (status_dirty) => { "•  未適用の変更あり" };

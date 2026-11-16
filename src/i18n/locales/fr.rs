@@ -270,7 +270,6 @@ macro_rules! message {
     (color_theme) => { "Thème de couleurs" };
     (default_theme) => { "Thème par défaut" };
     (color_theme_hint) => { "Choisir les couleurs de cette interface" };
-    (theme_unavailable) => { "Indisponible · {}" };
     (status_saving) => { "•  Enregistrement…" };
     (status_reloading) => { "•  Rechargement…" };
     (status_dirty) => { "•  Modifications en attente" };

@@ -522,13 +522,30 @@ impl Registry {
         &self.manifests
     }
 
-    /// 主题能力按声明枚举，选择主题独立于手柄输入处理的启停。
+    /// 可选主题按声明枚举；停用插件的主题不进入全局设置。
     pub fn themes(
         &self,
     ) -> impl Iterator<Item = (&Manifest, &padnorm_plugin_api::ThemeDeclaration)> {
-        self.manifests
-            .iter()
-            .flat_map(|manifest| manifest.themes.iter().map(move |theme| (manifest, theme)))
+        self.manifests.iter().flat_map(|manifest| {
+            #[cfg(windows)]
+            let enabled = self.enabled(&manifest.guid);
+            #[cfg(not(windows))]
+            let enabled = true;
+            manifest
+                .themes
+                .iter()
+                .filter(move |_| enabled)
+                .map(move |theme| (manifest, theme))
+        })
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn theme_plugin(&self, selection: &ControlId) -> Option<usize> {
+        self.manifests.iter().position(|manifest| {
+            manifest.guid == selection.plugin
+                && self.enabled(&manifest.guid)
+                && manifest.themes.iter().any(|theme| theme.id == selection.id)
+        })
     }
 
     /// 按目录顺序返回两种安装来源的条目，包括声明失败的插件。

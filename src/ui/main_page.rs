@@ -81,7 +81,7 @@ impl MainPage {
                 self.setting.refresh().map(Message::Setting)
             }
             Message::Plugin(message) => {
-                let changed = matches!(&message, plugin::Message::Finished(Ok(())));
+                let changed = matches!(&message, plugin::Message::Finished(_));
                 let task = self.plugin.update(message).map(Message::Plugin);
                 if changed {
                     Task::batch([task, self.load_theme()])

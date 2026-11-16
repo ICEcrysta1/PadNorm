@@ -270,7 +270,6 @@ macro_rules! message {
     (color_theme) => { "색상 테마" };
     (default_theme) => { "기본 테마" };
     (color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
-    (theme_unavailable) => { "사용 불가 · {}" };
     (status_saving) => { "•  저장 중…" };
     (status_reloading) => { "•  다시 불러오는 중…" };
     (status_dirty) => { "•  적용할 변경 사항 있음" };

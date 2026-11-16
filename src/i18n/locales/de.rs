@@ -270,7 +270,6 @@ macro_rules! message {
     (color_theme) => { "Farbschema" };
     (default_theme) => { "Standardfarbschema" };
     (color_theme_hint) => { "Farbschema der Oberfläche auswählen" };
-    (theme_unavailable) => { "Nicht verfügbar · {}" };
     (status_saving) => { "•  Wird gespeichert…" };
     (status_reloading) => { "•  Wird neu geladen…" };
     (status_dirty) => { "•  Änderungen ausstehend" };

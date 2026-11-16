@@ -270,7 +270,6 @@ macro_rules! message {
     (color_theme) => { "主題配色" };
     (default_theme) => { "預設配色" };
     (color_theme_hint) => { "選擇應用程式介面的配色方案" };
-    (theme_unavailable) => { "無法使用 · {}" };
     (status_saving) => { "•  正在儲存…" };
     (status_reloading) => { "•  正在重新載入…" };
     (status_dirty) => { "•  有待套用更改" };

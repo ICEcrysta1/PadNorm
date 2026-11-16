@@ -116,6 +116,12 @@ pub(in crate::ui) fn apply(palette: Palette) {
     }
 }
 
+pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
+    selection.is_none_or(|selection| {
+        crate::plugins::registry().is_ok_and(|registry| registry.theme_plugin(selection).is_some())
+    })
+}
+
 pub(in crate::ui) fn load(
     selection: Option<&ControlId>,
     language: crate::settings::Language,
@@ -191,6 +197,33 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_ne!(original.id(), changed.id());
         assert_ne!(original_highlight.id(), shape.handle(1.0).id());
         assert_eq!(changed.id(), geometry.image(100.0, None).id());
+        let mut page = crate::ui::pages::setting::Page::new(
+            root.join("settings.yaml"),
+            Default::default(),
+            true,
+            Some(selection.clone()),
+        );
+        drop(page.load_theme());
+        let mut disabled = (*crate::plugins::registry().unwrap()).clone();
+        disabled.preferences.insert(
+            selection.plugin.clone(),
+            crate::plugins::manager::Preference {
+                enabled: false,
+                last_used: 0,
+            },
+        );
+        crate::plugins::publish(disabled).unwrap();
+        assert!(!available(Some(&selection)));
+        drop(page.load_theme());
+        assert_eq!(text_bright(), DEFAULT.text_bright);
+        // 旧请求及停用前已算完的配色都不能再次覆盖默认主题。
+        for request in [1, 2] {
+            drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
+                request,
+                Ok((Some(selection.clone()), Box::new(palette))),
+            )));
+            assert_eq!(blue(), DEFAULT.blue);
+        }
         assert!(
             Palette::from_plugin(ThemeColors {
                 danger: Some(0x1000000),

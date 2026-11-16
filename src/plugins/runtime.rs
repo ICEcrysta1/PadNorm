@@ -175,12 +175,7 @@ pub(crate) fn load_theme(
     language: crate::settings::Language,
 ) -> io::Result<padnorm_plugin_api::ThemeColors> {
     let index = registry
-        .manifests
-        .iter()
-        .position(|manifest| {
-            manifest.guid == selection.plugin
-                && manifest.themes.iter().any(|theme| theme.id == selection.id)
-        })
+        .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
     let worker = Worker::start(
         registry,
@@ -791,6 +786,21 @@ mod tests {
         assert_eq!(colors.background, Some(0x14151b));
         assert_eq!(colors.blue, Some(0x919bcc));
         assert_eq!(colors.danger, None);
+        registry.preferences.insert(
+            selection.plugin.clone(),
+            crate::plugins::manager::Preference {
+                enabled: false,
+                last_used: 0,
+            },
+        );
+        assert_eq!(registry.themes().count(), 0);
+        assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+        registry
+            .preferences
+            .get_mut(&selection.plugin)
+            .unwrap()
+            .enabled = true;
+        assert_eq!(registry.themes().count(), 1);
         let missing = padnorm_plugin_api::ControlId {
             id: "missing".into(),
             ..selection.clone()

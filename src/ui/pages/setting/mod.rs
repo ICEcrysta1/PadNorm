@@ -61,7 +61,10 @@ pub(in crate::ui) enum Message {
     Toggle(String, bool),
     Language(Language),
     Theme(Option<padnorm_plugin_api::ControlId>),
-    ThemeLoaded(u64, Result<Box<theme::Palette>, String>),
+    ThemeLoaded(
+        u64,
+        Result<(Option<padnorm_plugin_api::ControlId>, Box<theme::Palette>), String>,
+    ),
     RestoreMapping(bool),
     RemoveMapping(String),
     Save,
@@ -116,14 +119,22 @@ impl Page {
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
         self.theme_request += 1;
         let request = self.theme_request;
-        let selection = self.saved_theme.clone();
-        let language = self.saved_language;
+        if !theme::available(self.saved_theme.as_ref()) {
+            self.saved_theme = None;
+            theme::apply(theme::Palette::default());
+        }
+        if !theme::available(self.draft_theme.as_ref()) {
+            self.draft_theme = None;
+        }
+        let path = self.path.clone();
         Task::perform(
             async move {
                 let result = tokio::task::spawn_blocking(move || {
-                    theme::load(selection.as_ref(), language)
-                        .map(Box::new)
-                        .map_err(|error| error.to_string())
+                    let settings =
+                        Settings::reconcile_theme_at(&path).map_err(|error| error.to_string())?;
+                    let palette = theme::load(settings.theme.as_ref(), settings.language)
+                        .map_err(|error| error.to_string())?;
+                    Ok((settings.theme, Box::new(palette)))
                 })
                 .await
                 .map_err(|error| error.to_string())
@@ -199,7 +210,16 @@ impl Page {
             Message::ThemeLoaded(request, result) => {
                 if request == self.theme_request && self.work.is_none() {
                     match result {
-                        Ok(palette) => theme::apply(*palette),
+                        Ok((selection, palette)) => {
+                            if !theme::available(selection.as_ref()) {
+                                return self.load_theme();
+                            }
+                            if self.draft_theme == self.saved_theme {
+                                self.draft_theme = selection.clone();
+                            }
+                            self.saved_theme = selection;
+                            theme::apply(*palette);
+                        }
                         Err(error) => {
                             theme::apply(theme::Palette::default());
                             self.error = Some(error);
@@ -260,15 +280,24 @@ impl Page {
                         self.saved_mappings = settings.controller_state.remembered_devices();
                         self.draft_mappings = self.saved_mappings.clone();
                         crate::i18n::set_language(language);
-                        theme::apply(*palette);
+                        let available = theme::available(self.saved_theme.as_ref());
+                        if available {
+                            theme::apply(*palette);
+                        }
                         self.address.clear();
                         self.error = None;
+                        let load_theme = if available {
+                            Task::none()
+                        } else {
+                            self.load_theme()
+                        };
                         if sources_changed {
                             self.catalog.indexes.retain(|index| {
                                 self.saved.list().contains(&index.source) && index.source.enabled
                             });
-                            return self.refresh();
+                            return Task::batch([self.refresh(), load_theme]);
                         }
+                        return load_theme;
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -310,7 +339,7 @@ impl Page {
                 self.error = None;
             }
             Message::Theme(selection) => {
-                self.draft_theme = selection;
+                self.draft_theme = selection.filter(|selection| theme::available(Some(selection)));
                 self.error = None;
             }
             Message::RestoreMapping(enabled) => {
@@ -349,7 +378,14 @@ impl Page {
                                 restore_mapping,
                                 &removed_mappings,
                             )
-                            .map(|settings| (settings, Box::new(palette)))
+                            .map(|settings| {
+                                let palette = if settings.theme.is_none() {
+                                    theme::Palette::default()
+                                } else {
+                                    palette
+                                };
+                                (settings, Box::new(palette))
+                            })
                             .map_err(|error| error.to_string())
                         })
                         .await
@@ -366,8 +402,8 @@ impl Page {
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            let settings =
-                                Settings::current_at(&path).map_err(|error| error.to_string())?;
+                            let settings = Settings::reconcile_theme_at(&path)
+                                .map_err(|error| error.to_string())?;
                             let palette = theme::load(settings.theme.as_ref(), settings.language)
                                 .map_err(|error| error.to_string())?;
                             Ok((settings, Box::new(palette)))
@@ -645,16 +681,6 @@ impl Page {
                     .to_owned(),
                 }
             }));
-        }
-        if let Some(selection) = &self.draft_theme
-            && !themes
-                .iter()
-                .any(|theme| theme.selection.as_ref() == Some(selection))
-        {
-            themes.push(ThemeChoice {
-                selection: Some(selection.clone()),
-                name: i18n!(theme_unavailable, selection.id),
-            });
         }
         let selected_theme = themes
             .iter()
@@ -980,8 +1006,8 @@ mod tests {
             plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
             id: "violet".into(),
         };
-        drop(page.update(Message::Theme(Some(selected_theme.clone()))));
-        assert_eq!(page.draft_theme, Some(selected_theme.clone()));
+        drop(page.update(Message::Theme(Some(selected_theme))));
+        assert_eq!(page.draft_theme, None);
         assert_eq!(page.saved_theme, None);
         assert_eq!(page.draft_language, language);
         assert_eq!(page.saved_language, saved_language);
@@ -1000,7 +1026,7 @@ mod tests {
         assert_eq!(page.saved_language, saved_language);
         assert_eq!(crate::i18n::language(), saved_language);
         assert!(page.work.is_none());
-        assert_eq!(page.draft_theme, Some(selected_theme));
+        assert_eq!(page.draft_theme, None);
         assert_eq!(page.saved_theme, None);
         drop(page.update(Message::ThemeLoaded(
             page.theme_request - 1,
