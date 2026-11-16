@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "プラグインの GUID が重複しています：{}" };
     (err_plugin_duplicate_control) => { "プラグイン {} のコントロールID が重複しています：{}" };
     (err_plugin_icon) => { "{} のアイコン {} を読み取れないため、標準アイコンを使用します：{error}" };
+    (err_plugin_preview_png) => { "プラグインのプレビューアイコンには、幅と高さがそれぞれ4096ピクセル以下の有効なPNGファイルを指定してください" };
     (err_plugin_config_path) => { "プラグイン設定には、プラグインディレクトリ内の独立したファイルへの相対パスを指定してください" };
     (err_plugin_config_outside) => { "プラグイン設定ファイルはプラグインディレクトリ内に配置してください" };
     (err_plugin_duplicate_field) => { "プラグイン設定フィールドID が重複しています：{}" };

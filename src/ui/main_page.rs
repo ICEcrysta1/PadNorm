@@ -90,7 +90,17 @@ impl MainPage {
                 }
             }
             Message::Mapping(message) => self.mapping.update(message).map(Message::Mapping),
-            Message::Setting(message) => self.setting.update(message).map(Message::Setting),
+            Message::Setting(message) => {
+                let refreshed = matches!(
+                    &message,
+                    setting::Message::Refreshed(..) | setting::Message::CatalogUpdated(..)
+                );
+                let task = self.setting.update(message).map(Message::Setting);
+                if refreshed {
+                    self.plugin.refresh_catalog(self.setting.catalog());
+                }
+                task
+            }
         }
     }
 

@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "Doppelte Plugin-GUID: {}" };
     (err_plugin_duplicate_control) => { "Doppelte Steuerelement-ID in Plugin {}: {}" };
     (err_plugin_icon) => { "Symbol von {} unter {} kann nicht gelesen werden. Standardsymbol wird verwendet: {error}" };
+    (err_plugin_preview_png) => { "Plugin-Vorschausymbole müssen gültige PNG-Dateien mit höchstens 4096 Pixeln Breite und Höhe sein" };
     (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
     (err_plugin_config_outside) => { "Die Konfigurationsdatei muss im Plugin-Verzeichnis liegen" };
     (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };

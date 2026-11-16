@@ -1,11 +1,12 @@
 //! 在线仓库、持久映射与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
 use crate::{
-    plugins::repository::{Catalog, Source, Sources},
+    plugins::repository::{Catalog, Source, Sources, Update},
     settings::{Language, Settings},
     ui::{controls, theme},
 };
 use controls::operation_icon;
+use iced::futures::SinkExt;
 use iced::widget::{Column, Space, column, container, row, scrollable};
 use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, Task, font};
 use std::{
@@ -77,6 +78,7 @@ pub(in crate::ui) enum Message {
         Result<BTreeMap<String, String>, String>,
     ),
     Refreshed(Sources, Result<Catalog, String>),
+    CatalogUpdated(Sources, Update),
     Tick,
 }
 
@@ -190,18 +192,26 @@ impl Page {
         self.refreshing = true;
         let sources = self.saved.clone();
         let mut catalog = self.catalog.clone();
-        Task::perform(
-            async move {
-                let request = sources.clone();
-                let result = tokio::task::spawn_blocking(move || {
-                    catalog.refresh(&request);
+        Task::run(
+            iced::stream::channel(16, async move |mut output| {
+                let request = sources.list();
+                let (progress, mut updates) = tokio::sync::mpsc::channel(16);
+                let work = tokio::task::spawn_blocking(move || {
+                    catalog.refresh(&request, |update| {
+                        let _ = progress.blocking_send(update);
+                    });
                     catalog
-                })
-                .await
-                .map_err(|error| error.to_string());
-                (sources, result)
-            },
-            |(sources, result)| Message::Refreshed(sources, result),
+                });
+                while let Some(update) = updates.recv().await {
+                    let _ = output
+                        .send(Message::CatalogUpdated(sources.clone(), update))
+                        .await;
+                }
+                // 完成消息沿同一条消息流发送，避免覆盖尚未应用的增量。
+                let result = work.await.map_err(|error| error.to_string());
+                let _ = output.send(Message::Refreshed(sources, result)).await;
+            }),
+            std::convert::identity,
         )
     }
 
@@ -258,6 +268,16 @@ impl Page {
                 match result {
                     Ok(catalog) => self.catalog = catalog,
                     Err(error) => self.error = Some(error),
+                }
+                return Task::none();
+            }
+            Message::CatalogUpdated(sources, update) => {
+                if sources == self.saved {
+                    self.catalog.update(update);
+                    let order = self.saved.list();
+                    self.catalog.indexes.sort_by_key(|index| {
+                        order.iter().position(|source| source == &index.source)
+                    });
                 }
                 return Task::none();
             }
@@ -1061,6 +1081,10 @@ mod tests {
                 })
                 .collect(),
         };
+        for index in expired.indexes.iter().cloned() {
+            drop(page.update(Message::CatalogUpdated(old.clone(), Update::Index(index))));
+        }
+        assert!(page.catalog.indexes.is_empty());
         drop(page.update(Message::Refreshed(old, Ok(expired))));
         assert!(page.catalog.indexes.is_empty());
         assert!(page.refreshing);
@@ -1076,6 +1100,14 @@ mod tests {
                 })
                 .collect(),
         };
+        for index in current.indexes.iter().cloned() {
+            drop(page.update(Message::CatalogUpdated(
+                Sources::default(),
+                Update::Index(index),
+            )));
+        }
+        assert_eq!(page.catalog.indexes.len(), 1);
+        assert!(page.refreshing);
         drop(page.update(Message::Refreshed(Sources::default(), Ok(current))));
         assert_eq!(page.catalog.indexes.len(), 1);
         assert!(page.catalog.indexes[0].source.is_official());

@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "外掛 GUID 重複：{}" };
     (err_plugin_duplicate_control) => { "外掛 {} 的控制項 ID 重複：{}" };
     (err_plugin_icon) => { "{} 圖示 {} 無法讀取，將使用通用圖示：{error}" };
+    (err_plugin_preview_png) => { "外掛預覽圖示必須為有效 PNG，寬高均不超過 4096 像素" };
     (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
     (err_plugin_config_outside) => { "外掛設定檔不能位於外掛目錄之外" };
     (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };

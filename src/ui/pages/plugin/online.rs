@@ -318,12 +318,13 @@ impl Page {
         let icon = if let Some(entry) = installed {
             self.logo(entry, 40)
         } else {
-            operation_icon(
-                include_bytes!("../../assets/plugin.svg"),
+            plugin_logo(
+                self.online_logos
+                    .get(&plugin.download_url)
+                    .map(|(_, handle)| handle),
                 40,
                 theme::curve(),
             )
-            .into()
         };
         let icon: Element<'_, Message> = if self.has_update(plugin) {
             iced::widget::stack![
@@ -442,7 +443,7 @@ impl Page {
         source: &'a Source,
         plugin: &'a Plugin,
     ) -> Element<'a, Message> {
-        let content = column![
+        let mut content = column![
             row![
                 controls::label(i18n!(plugin_details))
                     .color(theme::text_bright())
@@ -452,12 +453,13 @@ impl Page {
             .spacing(8)
             .align_y(iced::Center),
             controls::selection_summary(
-                operation_icon(
-                    include_bytes!("../../assets/plugin.svg"),
+                plugin_logo(
+                    self.online_logos
+                        .get(&plugin.download_url)
+                        .map(|(_, handle)| handle),
                     42,
                     theme::curve()
-                )
-                .into(),
+                ),
                 localized_text(&plugin.name, plugin.default_language.as_deref()),
                 format!("ID · {}", plugin.id),
             ),
@@ -486,13 +488,22 @@ impl Page {
             ]
             .spacing(10),
             controls::divider(),
-            controls::caption(localized_text(
-                &plugin.description,
-                plugin.default_language.as_deref()
-            )),
+            if plugin.manifest.is_none() && plugin.preview_error.is_none() {
+                column![
+                    controls::label(i18n!(capabilities)).color(theme::text()),
+                    controls::caption(i18n!(reading))
+                ]
+                .spacing(10)
+                .into()
+            } else {
+                capabilities(plugin.manifest.as_deref())
+            },
         ]
         .spacing(14)
         .width(Fill);
+        if let Some(error) = &plugin.preview_error {
+            content = content.push(controls::caption(error).color(theme::warning()));
+        }
         let footer = controls::button(
             container(
                 row![

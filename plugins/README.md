@@ -334,6 +334,7 @@ return {
 | 必填字段 | `id`、`guid`、`name`、`version`、`download_url`。`default_language` 默认 `en`，`author` 和 `description` 可省略。 |
 | `guid` / `version` | 必须与下载到的 `manifest.yaml` 一致；GUID 不区分大小写，版本文本须完全一致。 |
 | `download_url` | 指向 `manifest.yaml` 的 HTTP(S) 地址。其他文件按 `files` 列表，从同一 URL 目录下载。 |
+| 在线预览 | 清单返回后立即显示列表和简介，再逐项补齐 `download_url` 指向的声明能力及可选 `logo`。预览最多并发 8 个请求，能力请求优先排队，单个插件的图标在其能力返回后加载；会话内按 GUID、版本和声明地址复用成功预览。PNG 使用声明中的相对路径，从同一 URL 目录读取，最大宽高为 4096 像素；缺失或读取失败时显示通用图标。预览只读取声明和 PNG，不下载配置、脚本或原生库，不注册或运行插件。 |
 | 文件清单 | 安装只复制 `manifest.yaml` 和 `files` 中的文件，不递归复制目录。缺少清单中的文件会使安装失败。 |
 | 更新 | 保持 GUID 不变，修改版本并同步清单。更新失败会恢复旧目录；在线更新不覆盖本地安装的同一 GUID。 |
 

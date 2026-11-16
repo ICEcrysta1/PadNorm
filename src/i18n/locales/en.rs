@@ -388,6 +388,7 @@ macro_rules! message {
     (err_plugin_duplicate_guid) => { "Duplicate plugin GUID: {}" };
     (err_plugin_duplicate_control) => { "Duplicate control ID in plugin {}: {}" };
     (err_plugin_icon) => { "Cannot read icon for {} at {}. Using the default icon: {error}" };
+    (err_plugin_preview_png) => { "Plugin preview icons must be valid PNG files with width and height at most 4096 pixels" };
     (err_plugin_config_path) => { "Plugin configuration must be a relative path to a separate file inside the plugin directory" };
     (err_plugin_config_outside) => { "Plugin configuration file must stay inside the plugin directory" };
     (err_plugin_duplicate_field) => { "Duplicate plugin configuration field ID: {}" };

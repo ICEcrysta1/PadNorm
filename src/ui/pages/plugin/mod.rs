@@ -52,6 +52,7 @@ pub(in crate::ui) struct Page {
     busy: bool,
     error: Option<String>,
     logos: BTreeMap<PathBuf, image::Handle>,
+    online_logos: BTreeMap<String, (Arc<crate::plugins::PngIcon>, image::Handle)>,
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
@@ -94,6 +95,7 @@ impl Page {
             busy: false,
             error: None,
             logos: BTreeMap::new(),
+            online_logos: BTreeMap::new(),
             online_filter: Filter::All,
             search: String::new(),
             online_selected: None,
@@ -179,6 +181,28 @@ impl Page {
             .collect();
         self.phases.clone_from(&status.plugin_phases);
         self.diagnostics.clone_from(&status.plugin_diagnostics);
+    }
+
+    pub(in crate::ui) fn refresh_catalog(&mut self, catalog: &repository::Catalog) {
+        let previous = std::mem::take(&mut self.online_logos);
+        self.online_logos = catalog
+            .indexes
+            .iter()
+            .filter(|index| index.source.enabled)
+            .flat_map(|index| &index.plugins)
+            .filter_map(|plugin| {
+                plugin.logo.as_ref().map(|icon| {
+                    let handle = previous
+                        .get(&plugin.download_url)
+                        .filter(|(cached, _)| Arc::ptr_eq(cached, icon))
+                        .map_or_else(
+                            || image::Handle::from_rgba(icon.width, icon.height, icon.rgba.clone()),
+                            |(_, handle)| handle.clone(),
+                        );
+                    (plugin.download_url.clone(), (icon.clone(), handle))
+                })
+            })
+            .collect();
     }
 
     pub(in crate::ui) fn select_device(
@@ -307,24 +331,7 @@ impl Page {
         } else {
             theme::text()
         };
-        let icon: Element<'static, Message> = if let Some(handle) = self.logos.get(&entry.directory)
-        {
-            image(handle.clone())
-                .width(size)
-                .height(size)
-                .content_fit(iced::ContentFit::Contain)
-                .into()
-        } else {
-            svg(svg::Handle::from_memory(include_bytes!(
-                "../../assets/plugin.svg"
-            )))
-            .width(size)
-            .height(size)
-            .content_fit(iced::ContentFit::Contain)
-            .style(move |_, _| svg::Style { color: Some(color) })
-            .into()
-        };
-        icon
+        plugin_logo(self.logos.get(&entry.directory), size, color)
     }
 
     pub(in crate::ui) fn view<'a>(
@@ -853,38 +860,7 @@ impl Page {
         ]
         .spacing(10)
         .width(Fill);
-        let mut capabilities = column![controls::label(i18n!(capabilities)).color(theme::text())]
-            .spacing(10)
-            .width(Fill);
-        if let Some(manifest) = manifest {
-            for (name, items) in [
-                (i18n!(buttons), &manifest.buttons),
-                (i18n!(stick), &manifest.sticks),
-                (i18n!(trigger), &manifest.triggers),
-            ] {
-                for item in items {
-                    capabilities = capabilities.push(detail_row(
-                        name,
-                        localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
-                    ));
-                }
-            }
-            for item in &manifest.themes {
-                capabilities = capabilities.push(detail_row(
-                    i18n!(color_theme),
-                    localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
-                ));
-            }
-            if manifest.buttons.is_empty()
-                && manifest.sticks.is_empty()
-                && manifest.triggers.is_empty()
-                && manifest.themes.is_empty()
-            {
-                capabilities = capabilities.push(controls::caption(i18n!(no_extra_controls)));
-            }
-        } else {
-            capabilities = capabilities.push(controls::caption(i18n!(unreadable_capabilities)));
-        }
+        let capabilities = capabilities(manifest);
         let mut state = column![controls::label(i18n!(integration_status)).color(theme::text())]
             .spacing(10)
             .width(Fill);
@@ -1062,6 +1038,65 @@ impl Page {
         }
         controls::property_panel(content, footer)
     }
+}
+
+fn plugin_logo(
+    handle: Option<&image::Handle>,
+    size: u32,
+    color: iced::Color,
+) -> Element<'static, Message> {
+    if let Some(handle) = handle {
+        image(handle.clone())
+            .width(size)
+            .height(size)
+            .content_fit(iced::ContentFit::Contain)
+            .into()
+    } else {
+        svg(svg::Handle::from_memory(include_bytes!(
+            "../../assets/plugin.svg"
+        )))
+        .width(size)
+        .height(size)
+        .content_fit(iced::ContentFit::Contain)
+        .style(move |_, _| svg::Style { color: Some(color) })
+        .into()
+    }
+}
+
+fn capabilities(manifest: Option<&padnorm_plugin_api::Manifest>) -> Element<'_, Message> {
+    let mut capabilities = column![controls::label(i18n!(capabilities)).color(theme::text())]
+        .spacing(10)
+        .width(Fill);
+    if let Some(manifest) = manifest {
+        for (name, items) in [
+            (i18n!(buttons), &manifest.buttons),
+            (i18n!(stick), &manifest.sticks),
+            (i18n!(trigger), &manifest.triggers),
+        ] {
+            for item in items {
+                capabilities = capabilities.push(detail_row(
+                    name,
+                    localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
+                ));
+            }
+        }
+        for item in &manifest.themes {
+            capabilities = capabilities.push(detail_row(
+                i18n!(color_theme),
+                localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
+            ));
+        }
+        if manifest.buttons.is_empty()
+            && manifest.sticks.is_empty()
+            && manifest.triggers.is_empty()
+            && manifest.themes.is_empty()
+        {
+            capabilities = capabilities.push(controls::caption(i18n!(no_extra_controls)));
+        }
+    } else {
+        capabilities = capabilities.push(controls::caption(i18n!(unreadable_capabilities)));
+    }
+    capabilities.into()
 }
 
 fn search_input(
