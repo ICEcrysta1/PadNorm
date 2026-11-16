@@ -49,7 +49,7 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 编译环境：
 
-- Windows x64，Rust **1.99.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
+- Windows x64，Rust **1.100.0**，使用 `x86_64-pc-windows-gnullvm` 工具链。
 - LLVM-MinGW（UCRT）和 GNU Make。
 - Git、Windows PowerShell、`curl.exe`，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
 

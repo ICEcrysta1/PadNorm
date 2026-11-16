@@ -9,19 +9,7 @@ use std::{
 const MANIFEST: &str = "padnorm.runtime-files";
 
 fn main() -> io::Result<()> {
-    let arguments: Vec<_> = env::args_os().skip(1).collect();
-    if arguments
-        .first()
-        .is_some_and(|argument| argument == "--compile")
-    {
-        return compile(&arguments[1..]);
-    }
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=scripts/rustc.cmd");
-    println!(
-        "cargo:rustc-env=PADNORM_BUILD_HELPER={}",
-        env::current_exe()?.display()
-    );
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
@@ -71,7 +59,11 @@ fn main() -> io::Result<()> {
         "cargo:rustc-link-arg={}",
         out.join("windows-utf8.o").display()
     );
-    let destination = out.ancestors().nth(3).expect("Cargo 提供 profile 目录");
+    let destination = out.ancestors().nth(4).expect("Cargo 提供 profile 目录");
+    println!(
+        "cargo:rustc-env=PADNORM_RUNTIME_DIR={}",
+        destination.display()
+    );
     let raw = destination
         .parent()
         .expect("profile 有父目录")
@@ -140,75 +132,17 @@ fn main() -> io::Result<()> {
         println!("cargo:rerun-if-changed={}", source.display());
         files.insert(PathBuf::from(relative), source);
     }
-    if env::var("PROFILE").as_deref() == Ok("release") {
-        // 删除发布目录或运行资源后重新发布，不将编译后生成的 EXE 作为构建输入。
-        for relative in files
-            .keys()
-            .map(PathBuf::as_path)
-            .chain([Path::new(MANIFEST)])
-        {
-            println!(
-                "cargo:rerun-if-changed={}",
-                root.join("target/release").join(relative).display()
-            );
-        }
-    }
     sync_files(&files, destination, true)?;
     let examples = destination.join("examples");
     fs::create_dir_all(&examples)?;
+    sync_files(&files, &examples, true)?;
+    let profile = destination.file_name().expect("Cargo 提供 profile 名称");
+    let artifacts = root.join("target").join(profile);
+    fs::create_dir_all(&artifacts)?;
+    sync_files(&files, &artifacts, true)?;
+    let examples = artifacts.join("examples");
+    fs::create_dir_all(&examples)?;
     sync_files(&files, &examples, true)
-}
-
-// Cargo 没有稳定的构建后钩子；只在正式 release 程序编译成功后复用部署清单。
-fn compile(arguments: &[std::ffi::OsString]) -> io::Result<()> {
-    let status = Command::new(&arguments[0]).args(&arguments[1..]).status()?;
-    if !status.success() {
-        std::process::exit(status.code().unwrap_or(1));
-    }
-    let option = |name: &str| {
-        arguments
-            .windows(2)
-            .find(|pair| pair[0] == name)
-            .map(|pair| &pair[1])
-    };
-    if option("--crate-name").is_none_or(|name| name != "padnorm")
-        || option("--crate-type").is_none_or(|kind| kind != "bin")
-        || arguments.iter().any(|argument| argument == "--test")
-    {
-        return Ok(());
-    }
-    let Some(output) = option("--out-dir").map(PathBuf::from) else {
-        return Ok(());
-    };
-    let profile = output.parent().expect("Cargo 提供 deps 目录");
-    if profile.file_name().is_none_or(|name| name != "release") {
-        return Ok(());
-    }
-    let suffix = arguments
-        .iter()
-        .filter_map(|arg| arg.to_str())
-        .find_map(|arg| arg.strip_prefix("extra-filename="))
-        .unwrap_or("");
-    let executable = output.join(format!("padnorm{suffix}.exe"));
-    // cargo check 只生成元数据，不发布上次构建的程序。
-    if !arguments.iter().filter_map(|arg| arg.to_str()).any(|arg| {
-        arg.strip_prefix("--emit=")
-            .is_some_and(|emit| emit.split(',').any(|kind| kind == "link"))
-    }) {
-        return Ok(());
-    }
-    let profile = profile.canonicalize()?;
-    let mut files = BTreeMap::new();
-    for relative in fs::read_to_string(profile.join(MANIFEST))?.lines() {
-        let relative = PathBuf::from(relative);
-        validate_resource(&relative)?;
-        files.insert(relative.clone(), checked_target(&profile, &relative)?);
-    }
-    files.insert(PathBuf::from("padnorm.exe"), executable);
-    let release = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"))
-        .join("target/release");
-    fs::create_dir_all(&release)?;
-    sync_files(&files, &release, false)
 }
 
 fn sync_files(
@@ -234,7 +168,8 @@ fn sync_files(
         let relative = PathBuf::from(line.replace('\\', "/"));
         validate_resource(&relative)?;
         let target = checked_target(&destination, &relative)?;
-        if !current.contains(&path_key(&relative)) {
+        // 程序成品由 Cargo 管理，运行资源同步只清理自身负责的文件。
+        if relative != Path::new("padnorm.exe") && !current.contains(&path_key(&relative)) {
             match fs::symlink_metadata(&target) {
                 Ok(metadata) if metadata.is_file() => obsolete.push(relative),
                 Ok(_) => return Err(io::Error::other("旧运行资源必须是普通文件")),
@@ -425,13 +360,15 @@ mod tests {
         fs::write(output.join("current.dll"), b"old").unwrap();
         fs::write(output.join("old.dll"), b"old").unwrap();
         fs::write(output.join("user.dll"), b"user").unwrap();
+        fs::write(output.join("padnorm.exe"), b"program").unwrap();
         fs::create_dir(output.join("config")).unwrap();
         fs::write(output.join("config/settings.yaml"), b"user").unwrap();
-        fs::write(output.join(MANIFEST), "old.dll\nmissing.dll\n").unwrap();
+        fs::write(output.join(MANIFEST), "old.dll\nmissing.dll\npadnorm.exe\n").unwrap();
         sync_runtime(&root.join("source"), &output).unwrap();
         assert_eq!(fs::read(output.join("current.dll")).unwrap(), b"new");
         assert!(!output.join("old.dll").exists());
         assert_eq!(fs::read(output.join("user.dll")).unwrap(), b"user");
+        assert_eq!(fs::read(output.join("padnorm.exe")).unwrap(), b"program");
         assert_eq!(
             fs::read(output.join("config/settings.yaml")).unwrap(),
             b"user"

@@ -10,12 +10,12 @@
 Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
-├── .cargo/config.toml                  Cargo目标与LLVM-MinGW编译工具
+├── .cargo/config.toml                  Cargo成品与编译缓存目录、LLVM-MinGW编译工具
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
-├── build.rs                            构建raw后端、嵌入UTF-8清单及部署运行资源与许可证；正式release编译成功后复制发布目录
+├── build.rs                            构建raw后端、嵌入UTF-8清单及向Cargo成品与测试目录同步运行资源和许可证
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
@@ -141,8 +141,7 @@ Vision_output/
 │   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
 │   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
 ├── scripts/                            本地工具脚本
-│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
-│   └── rustc.cmd                       编译入口透传，由build.rs在正式release成功后同步发布文件
+│   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
 ├── examples/
 │   └── edge_passthrough.rs             独立Edge诊断示例，默认EXE同级DLL并保留路径参数、限时采集与报告统计
 ├── docs/
