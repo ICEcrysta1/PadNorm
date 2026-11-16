@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, Weak},
 };
 
-use crate::ui::controls::Icon;
+use crate::ui::{controls::Icon, theme};
 use iced::widget::{image, svg};
 use serde::{Deserialize, de::IntoDeserializer};
 
@@ -21,21 +21,42 @@ use crate::mapping::{
 
 macro_rules! icon {
     ($series:literal, $name:literal) => {{
-        static ICON: OnceLock<svg::Handle> = OnceLock::new();
-        ICON.get_or_init(|| {
-            svg::Handle::from_memory(
-                include_bytes!(concat!(
-                    "../../../devices/assets/",
-                    $series,
-                    "/Vector/",
-                    $name,
-                    ".svg"
-                ))
-                .as_slice(),
-            )
-        })
-        .clone()
+        static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
+        themed_icon(
+            include_str!(concat!(
+                "../../../devices/assets/",
+                $series,
+                "/Vector/",
+                $name,
+                ".svg"
+            )),
+            &ICON,
+        )
     }};
+}
+
+/// 只替换内置素材的中性前景，彩色按键和方向提示保持原色。
+fn themed_icon(source: &'static str, cache: &OnceLock<Mutex<(u64, svg::Handle)>>) -> svg::Handle {
+    let revision = theme::revision();
+    let render = || {
+        let [red, green, blue, _] = theme::mapping_icon_foreground().into_rgba8();
+        let color = format!("#{red:02x}{green:02x}{blue:02x}");
+        svg::Handle::from_memory(
+            source
+                .replace("#FFFFFF", &color)
+                .replace("#ffffff", &color)
+                .replace("#EEF2F6", &color)
+                .into_bytes(),
+        )
+    };
+    let mut icon = cache
+        .get_or_init(|| Mutex::new((revision, render())))
+        .lock()
+        .expect(i18n!(err_theme_access));
+    if icon.0 != revision {
+        *icon = (revision, render());
+    }
+    icon.1.clone()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -434,11 +455,8 @@ fn builtin_icon(target: Target) -> svg::Handle {
             }
         },
         Target::Plugin { .. } => {
-            static ICON: OnceLock<svg::Handle> = OnceLock::new();
-            ICON.get_or_init(|| {
-                svg::Handle::from_memory(include_bytes!("../../assets/plugin.svg").as_slice())
-            })
-            .clone()
+            static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
+            themed_icon(include_str!("../../assets/plugin.svg"), &ICON)
         }
         Target::System { system } => match system {
             SystemButton::Shift0 => icon!("System", "shift0"),

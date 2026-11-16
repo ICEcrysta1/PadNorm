@@ -74,8 +74,12 @@ palette! {
     control_outline = 0x373b4c;
     /// 正文、输入内容与普通按钮文字。
     text_primary = 0xd4d6e1;
-    /// 标题、重点文字与手柄底图的轮廓和符号。
+    /// 标题与重点文字。
     text_bright = 0xeeeef5;
+    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，保留彩色部分。
+    mapping_icon_foreground = 0xffffff;
+    /// 主手柄 SVG 底图的轮廓、填充与符号，独立于标题文字。
+    controller_foreground = 0xffffff;
     /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
     accent_background = 0x292e48;
     /// 开关启用状态的背景。
@@ -162,6 +166,12 @@ mod tests {
             .unwrap();
         let original = geometry.image(100.0, None);
         let original_highlight = shape.handle(1.0);
+        let dpad_icon = || {
+            crate::ui::pages::button_mapping::selection::button_icon(
+                crate::mapping::dualsense::Button::DpadUp.into(),
+            )
+        };
+        let original_icon = dpad_icon();
         let root = std::env::temp_dir().join(format!("padnorm-theme-ui-{}", std::process::id()));
         let directory = root.join("offline/colors");
         std::fs::create_dir_all(&directory).unwrap();
@@ -178,7 +188,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
         std::fs::write(
             directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, blue=0x123456, success_foreground=0x0a0c10} end}",
+            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, blue=0x123456, success_foreground=0x0a0c10} end}",
         )
         .unwrap();
         let registry = crate::plugins::Registry::load(&root).unwrap();
@@ -200,6 +210,21 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_ne!(original.id(), changed.id());
         assert_ne!(original_highlight.id(), shape.handle(1.0).id());
         assert_eq!(changed.id(), geometry.image(100.0, None).id());
+        let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
+            panic!("预期 RGBA 纹理");
+        };
+        assert!(pixels.as_chunks::<4>().0.contains(&[0x34, 0x56, 0x78, 255]));
+        let changed_icon = dpad_icon();
+        assert_ne!(original_icon.id(), changed_icon.id());
+        let iced::advanced::svg::Data::Bytes(bytes) = changed_icon.data() else {
+            panic!("按钮图标必须来自内存");
+        };
+        let tree = resvg::usvg::Tree::from_data(bytes, &Default::default()).unwrap();
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(64, 64).unwrap();
+        resvg::render(&tree, Default::default(), &mut pixmap.as_mut());
+        for color in [[0x23, 0x45, 0x67, 255], [0xe7, 0x32, 0x46, 255]] {
+            assert!(pixmap.data().as_chunks::<4>().0.contains(&color));
+        }
         let mut page = crate::ui::pages::setting::Page::new(
             root.join("settings.yaml"),
             Default::default(),
@@ -220,6 +245,14 @@ themes: [{id: sample, name: {en: Sample}}]
         drop(page.load_theme());
         assert_eq!(text_bright(), DEFAULT.text_bright);
         assert_eq!(success_foreground(), Color::WHITE);
+        assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
+        assert_eq!(mapping_icon_foreground(), Color::WHITE);
+        let restored_icon = dpad_icon();
+        assert_ne!(restored_icon.id(), changed_icon.id());
+        let iced::advanced::svg::Data::Bytes(bytes) = restored_icon.data() else {
+            panic!("按钮图标必须来自内存");
+        };
+        assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
         // 旧请求及停用前已算完的配色都不能再次覆盖默认主题。
         for request in [1, 2] {
             drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(

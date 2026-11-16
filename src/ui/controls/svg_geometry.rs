@@ -290,7 +290,7 @@ fn render_fixed_strokes(
     transform: tiny_skia::Transform,
     pixmap: &mut tiny_skia::Pixmap,
 ) {
-    let [red, green, blue, _] = crate::ui::theme::text_bright().into_rgba8();
+    let [red, green, blue, _] = crate::ui::theme::controller_foreground().into_rgba8();
     for node in group.children() {
         match node {
             usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap),
@@ -886,7 +886,7 @@ mod tests {
         let filled = ((32 * width + 32) * 4) as usize;
         assert_eq!(
             &pixels[filled..filled + 4],
-            &crate::ui::theme::text_bright().into_rgba8()
+            &crate::ui::theme::controller_foreground().into_rgba8()
         );
         assert_eq!(pixels[((166 * width + 106) * 4 + 3) as usize], 0);
         assert_ne!(image.id(), geometry.image(200.0, None).id());

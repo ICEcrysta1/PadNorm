@@ -142,6 +142,10 @@ pub struct ThemeColors {
     pub control_outline: Option<u32>,
     pub text_primary: Option<u32>,
     pub text_bright: Option<u32>,
+    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的中性前景色，保留彩色部分。
+    pub mapping_icon_foreground: Option<u32>,
+    /// 主手柄 SVG 底图的轮廓、填充与符号颜色。
+    pub controller_foreground: Option<u32>,
     pub accent_background: Option<u32>,
     pub accent_emphasis: Option<u32>,
     pub navigation_background: Option<u32>,

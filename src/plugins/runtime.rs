@@ -787,6 +787,8 @@ mod tests {
         assert_eq!(colors.blue, Some(0x919bcc));
         assert_eq!(colors.danger, None);
         assert_eq!(colors.success_foreground, None);
+        assert_eq!(colors.mapping_icon_foreground, None);
+        assert_eq!(colors.controller_foreground, None);
         registry.preferences.insert(
             selection.plugin.clone(),
             crate::plugins::manager::Preference {
