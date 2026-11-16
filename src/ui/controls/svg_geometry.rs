@@ -11,7 +11,8 @@ use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mous
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 
-pub(in crate::ui) const OUTLINE_PADDING: f32 = 3.0;
+pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
+const OUTLINE_PADDING: f32 = 3.0;
 const OUTLINE_WIDTH: f32 = 2.0;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -33,6 +34,7 @@ pub(in crate::ui) enum DpadSector {
 pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
+    glow: Mutex<Option<(f32, u64, tiny_skia::Pixmap)>>,
     image: Mutex<Option<RenderedImage>>,
 }
 
@@ -62,8 +64,8 @@ impl SvgGeometry {
         Element::new(ControllerImage {
             handle: self.image(size.width, selected),
             size: Size::new(
-                size.width + 2.0 * OUTLINE_PADDING,
-                size.height + 2.0 * OUTLINE_PADDING,
+                size.width + 2.0 * IMAGE_PADDING,
+                size.height + 2.0 * IMAGE_PADDING,
             ),
             allocation: OnceLock::new(),
         })
@@ -109,6 +111,7 @@ impl SvgGeometry {
         Ok(Self {
             bounds,
             tree,
+            glow: Mutex::new(None),
             image: Mutex::new(None),
         })
     }
@@ -126,20 +129,32 @@ impl SvgGeometry {
                 || previous.width != width
                 || previous.selected.as_ref().map(Arc::as_ptr) != selected.map(Arc::as_ptr)
         }) {
-            // 双倍尺寸栅格化保留抗锯齿；外侧留白容纳固定线宽，避免缩小时裁掉轮廓。
+            // 双倍尺寸栅格化保留抗锯齿，留白容纳手柄外侧的光晕。
             let scale = width / self.bounds.width;
-            let pixels = ((width + 2.0 * OUTLINE_PADDING) * 2.0).ceil() as u32;
-            let height = ((self.bounds.height * scale + 2.0 * OUTLINE_PADDING) * 2.0).ceil() as u32;
-            let mut pixmap =
-                tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
+            let pixels = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+            let height = ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
             let transform = tiny_skia::Transform::from_row(
                 scale * 2.0,
                 0.0,
                 0.0,
                 scale * 2.0,
-                (OUTLINE_PADDING - self.bounds.x * scale) * 2.0,
-                (OUTLINE_PADDING - self.bounds.y * scale) * 2.0,
+                (IMAGE_PADDING - self.bounds.x * scale) * 2.0,
+                (IMAGE_PADDING - self.bounds.y * scale) * 2.0,
             );
+            let mut glow = self.glow.lock().unwrap();
+            if glow
+                .as_ref()
+                .is_none_or(|(previous, previous_revision, _)| {
+                    *previous != width || *previous_revision != revision
+                })
+            {
+                let mut linework =
+                    tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
+                render_fixed_strokes(self.tree.root(), transform, &mut linework);
+                *glow = Some((width, revision, render_outer_glow(&linework)));
+            }
+            let mut pixmap = glow.as_ref().unwrap().2.clone();
+            drop(glow);
             render_fixed_strokes(self.tree.root(), transform, &mut pixmap);
             if let Some(shape) = selected {
                 let handle = shape.handle(scale);
@@ -157,8 +172,8 @@ impl SvgGeometry {
                         0.0,
                         0.0,
                         scale * 2.0,
-                        (OUTLINE_PADDING + (bounds.x - self.bounds.x) * scale) * 2.0,
-                        (OUTLINE_PADDING + (bounds.y - self.bounds.y) * scale) * 2.0,
+                        (IMAGE_PADDING + (bounds.x - self.bounds.x) * scale) * 2.0,
+                        (IMAGE_PADDING + (bounds.y - self.bounds.y) * scale) * 2.0,
                     ),
                     &mut pixmap.as_mut(),
                 );
@@ -283,6 +298,121 @@ impl SvgGeometry {
             sector,
         })))
     }
+}
+
+fn render_outer_glow(linework: &tiny_skia::Pixmap) -> tiny_skia::Pixmap {
+    let width = linework.width() as usize;
+    let height = linework.height() as usize;
+    let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height())
+        .expect("手柄显示纹理尺寸必须有效");
+    let mut mask: Vec<u8> = linework
+        .pixels()
+        .iter()
+        .map(|pixel| u8::from(pixel.alpha() > 0))
+        .collect();
+    let mut scratch_mask = vec![0; width * height];
+
+    // 闭运算弥合线稿中抗锯齿或端点造成的微小断口，再从外部泛洪，得到实体剪影。
+    for dilate in [true, false] {
+        for y in 0..height {
+            for x in 0..width {
+                let range = x.saturating_sub(2)..=(x + 2).min(width - 1);
+                scratch_mask[y * width + x] = u8::from(if dilate {
+                    range.into_iter().any(|xx| mask[y * width + xx] != 0)
+                } else {
+                    range.into_iter().all(|xx| mask[y * width + xx] != 0)
+                });
+            }
+        }
+        for y in 0..height {
+            for x in 0..width {
+                let range = y.saturating_sub(2)..=(y + 2).min(height - 1);
+                mask[y * width + x] = u8::from(if dilate {
+                    range
+                        .into_iter()
+                        .any(|yy| scratch_mask[yy * width + x] != 0)
+                } else {
+                    range
+                        .into_iter()
+                        .all(|yy| scratch_mask[yy * width + x] != 0)
+                });
+            }
+        }
+    }
+    let mut outside = vec![false; width * height];
+    let mut queue = std::collections::VecDeque::new();
+    outside[0] = true;
+    queue.push_back(0);
+    while let Some(index) = queue.pop_front() {
+        let x = index % width;
+        let y = index / width;
+        for next in [
+            (x > 0).then(|| index - 1),
+            (x + 1 < width).then(|| index + 1),
+            (y > 0).then(|| index - width),
+            (y + 1 < height).then(|| index + width),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !outside[next] && mask[next] == 0 {
+                outside[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+
+    // 三次盒式模糊近似高斯衰减，滑动窗口避免缩放时按半径逐像素采样。
+    let mut blurred: Vec<f32> = outside
+        .iter()
+        .map(|&outside| if outside { 0.0 } else { 255.0 })
+        .collect();
+    let mut scratch = vec![0.0; width * height];
+    for radius in [26, 27, 27] {
+        for y in 0..height {
+            let row = y * width;
+            let mut sum: f32 = blurred[row..row + (radius + 1).min(width)].iter().sum();
+            for x in 0..width {
+                scratch[row + x] = sum / (2 * radius + 1) as f32;
+                if x >= radius {
+                    sum -= blurred[row + x - radius];
+                }
+                if x + radius + 1 < width {
+                    sum += blurred[row + x + radius + 1];
+                }
+            }
+        }
+        for x in 0..width {
+            let mut sum: f32 = (0..(radius + 1).min(height))
+                .map(|y| scratch[y * width + x])
+                .sum();
+            for y in 0..height {
+                blurred[y * width + x] = sum / (2 * radius + 1) as f32;
+                if y >= radius {
+                    sum -= scratch[(y - radius) * width + x];
+                }
+                if y + radius + 1 < height {
+                    sum += scratch[(y + radius + 1) * width + x];
+                }
+            }
+        }
+    }
+    let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
+    for (index, value) in blurred.into_iter().enumerate() {
+        let alpha = if outside[index] {
+            (value.max(0.0) * 0.65).round() as u8
+        } else {
+            0
+        };
+        let pixel = &mut pixmap.data_mut()[index * 4..index * 4 + 4];
+        pixel.copy_from_slice(&[
+            ((red as u16 * alpha as u16 + 127) / 255) as u8,
+            ((green as u16 * alpha as u16 + 127) / 255) as u8,
+            ((blue as u16 * alpha as u16 + 127) / 255) as u8,
+            alpha,
+        ]);
+    }
+    pixmap
 }
 
 fn render_fixed_strokes(
@@ -583,6 +713,69 @@ mod tests {
     use super::*;
 
     #[test]
+    fn controller_glow_stays_outside_each_model_silhouette() {
+        for device in crate::devices::gamepad::DEVICES {
+            let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+            for width in [300.0, 600.0, 900.0] {
+                let scale = width / geometry.bounds.width;
+                let pixels = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+                let height =
+                    ((geometry.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+                let transform = tiny_skia::Transform::from_row(
+                    scale * 2.0,
+                    0.0,
+                    0.0,
+                    scale * 2.0,
+                    (IMAGE_PADDING - geometry.bounds.x * scale) * 2.0,
+                    (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
+                );
+                let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
+                render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
+                let glow = render_outer_glow(&linework);
+                assert!(
+                    glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
+                    "{} 应有外发光",
+                    device.id
+                );
+                for (x, y) in [
+                    (600.0, 250.0),
+                    if device.is_xbox() {
+                        (420.0, 90.0)
+                    } else {
+                        (380.0, 100.0)
+                    },
+                ] {
+                    let x = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
+                    let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
+                    let index = (y * pixels + x) as usize;
+                    assert_eq!(
+                        glow.pixels()[index].alpha(),
+                        0,
+                        "{} 宽度{width} 在 ({x}, {y}) 内部发光",
+                        device.id
+                    );
+                }
+                if device.id == "dualsense_edge" {
+                    for x in [489.0, 711.0] {
+                        for (y, expected_inside) in [(475.0, true), (500.0, false)] {
+                            let px =
+                                ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
+                            let py =
+                                ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
+                            let alpha = glow.pixels()[(py * pixels + px) as usize].alpha();
+                            assert_eq!(
+                                alpha == 0,
+                                expected_inside,
+                                "FN ({x}, {y}) 宽度{width} alpha={alpha}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache() {
         let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="160"><g transform="translate(20.35 17.65) rotate(13)"><path id="first" d="M10.125 10.375L90.875 70.625" fill="none" stroke="black" stroke-width="3"/></g><path id="second" d="M30.25 125.75H140.5" fill="none" stroke="black" stroke-width="3"/></svg>"#;
         let geometry = SvgGeometry::from_svg(source).unwrap();
@@ -643,21 +836,28 @@ mod tests {
             .unwrap()
             .unwrap();
         for width in [100.0, 200.0, 500.0, 800.0] {
-            let image = geometry.image(width, None);
-            let iced::advanced::image::Handle::Rgba {
-                width: pixels_width,
-                height,
-                pixels,
-                ..
-            } = image
-            else {
-                panic!("手柄纹理必须使用 RGBA");
-            };
             let scale = width / geometry.bounds.width;
-            let x = ((OUTLINE_PADDING + (60.0 - geometry.bounds.x) * scale) * 2.0) as u32;
+            let pixels_width = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+            let height =
+                ((geometry.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+            let mut linework = tiny_skia::Pixmap::new(pixels_width, height).unwrap();
+            render_fixed_strokes(
+                geometry.tree.root(),
+                tiny_skia::Transform::from_row(
+                    scale * 2.0,
+                    0.0,
+                    0.0,
+                    scale * 2.0,
+                    (IMAGE_PADDING - geometry.bounds.x * scale) * 2.0,
+                    (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
+                ),
+                &mut linework,
+            );
+            let pixels = linework.data();
+            let x = ((IMAGE_PADDING + (60.0 - geometry.bounds.x) * scale) * 2.0) as u32;
             for (source_y, expected) in [(20.0, 2.0), (60.0, 1.25)] {
                 let center =
-                    ((OUTLINE_PADDING + (source_y - geometry.bounds.y) * scale) * 2.0) as i32;
+                    ((IMAGE_PADDING + (source_y - geometry.bounds.y) * scale) * 2.0) as i32;
                 let coverage: f32 = (center - 8..=center + 8)
                     .filter(|&y| y >= 0 && y < height as i32)
                     .map(|y| {
@@ -710,8 +910,8 @@ mod tests {
                     (766.158, 279.684, false),
                     (881.806, 290.538, true),
                 ] {
-                    let x = ((OUTLINE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
-                    let y = ((OUTLINE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
+                    let x = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
+                    let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
                     let coverage: f32 = (-4..=4)
                         .map(|offset| {
                             let (x, y) = if horizontal {
@@ -806,10 +1006,10 @@ mod tests {
                     };
                     let scale = width / geometry.bounds.width;
                     for (source_x, highlighted) in [(x, true), (other_x, false)] {
-                        let px = ((OUTLINE_PADDING + (source_x - geometry.bounds.x) * scale) * 2.0)
-                            as u32;
+                        let px =
+                            ((IMAGE_PADDING + (source_x - geometry.bounds.x) * scale) * 2.0) as u32;
                         let py =
-                            ((OUTLINE_PADDING + (200.0 - geometry.bounds.y) * scale) * 2.0) as u32;
+                            ((IMAGE_PADDING + (200.0 - geometry.bounds.y) * scale) * 2.0) as u32;
                         let index = ((py * pixels_width + px) * 4) as usize;
                         let color = &pixels[index..index + 4];
                         if highlighted {
@@ -882,13 +1082,14 @@ mod tests {
         else {
             panic!("手柄纹理必须使用已解码 RGBA");
         };
-        assert_eq!((*width, *height), (212, 212));
-        let filled = ((32 * width + 32) * 4) as usize;
+        let padding = (IMAGE_PADDING * 2.0) as u32;
+        assert_eq!((*width, *height), (200 + 2 * padding, 200 + 2 * padding));
+        let filled = (((padding + 26) * width + padding + 26) * 4) as usize;
         assert_eq!(
             &pixels[filled..filled + 4],
             &crate::ui::theme::controller_foreground().into_rgba8()
         );
-        assert_eq!(pixels[((166 * width + 106) * 4 + 3) as usize], 0);
+        assert!(pixels[(((padding + 160) * width + padding + 100) * 4 + 3) as usize] > 0);
         assert_ne!(image.id(), geometry.image(200.0, None).id());
         assert_ne!(
             image.id(),

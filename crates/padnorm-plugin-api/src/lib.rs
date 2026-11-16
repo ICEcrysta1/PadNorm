@@ -146,6 +146,8 @@ pub struct ThemeColors {
     pub mapping_icon_foreground: Option<u32>,
     /// 主手柄 SVG 底图的轮廓、填充与符号颜色。
     pub controller_foreground: Option<u32>,
+    /// 主手柄外发光颜色。
+    pub controller_glow: Option<u32>,
     pub accent_background: Option<u32>,
     pub accent_emphasis: Option<u32>,
     pub navigation_background: Option<u32>,

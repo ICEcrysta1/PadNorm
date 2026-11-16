@@ -23,7 +23,7 @@ use crate::mapping::{
 };
 use crate::ui::{controls, theme};
 use controls::leader::{self, Obstacle, Side};
-use controls::svg_geometry::{DpadSector, HorizontalHalf, OUTLINE_PADDING, SvgGeometry, SvgShape};
+use controls::svg_geometry::{DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape};
 
 use super::{
     Message, changed,
@@ -234,7 +234,7 @@ impl Diagram {
                 .and_then(|target| target.shape.as_ref());
             content.push(
                 pin(self.builtin.geometry.view(image.size(), selected_shape))
-                    .position(image.position() - Vector::new(OUTLINE_PADDING, OUTLINE_PADDING))
+                    .position(image.position() - Vector::new(IMAGE_PADDING, IMAGE_PADDING))
                     .into(),
             );
             // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
@@ -701,8 +701,8 @@ mod tests {
                 377.25 * geometry.bounds.height / geometry.bounds.width,
             );
             let bounds = Rectangle::with_size(Size::new(
-                size.width + 2.0 * OUTLINE_PADDING,
-                size.height + 2.0 * OUTLINE_PADDING,
+                size.width + 2.0 * IMAGE_PADDING,
+                size.height + 2.0 * IMAGE_PADDING,
             ));
             for dpi in [1.0, 1.25, 1.5, 2.0] {
                 for shape in diagram.builtin.shapes.iter().flatten() {
