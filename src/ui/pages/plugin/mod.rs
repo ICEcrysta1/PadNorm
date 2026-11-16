@@ -507,17 +507,32 @@ impl Page {
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::danger()));
         }
+        let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
+        let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         controls::panel(
-            content
-                .push(
-                    scrollable(column![list, self.online_view(catalog, refreshing)].spacing(16))
-                        .height(Fill)
-                        .style(controls::scrollable_style)
-                        .direction(scrollable::Direction::Vertical(
-                            scrollable::Scrollbar::default().width(4).scroller_width(4),
-                        )),
+            column![
+                container(content).padding([0, 20]),
+                scrollable(
+                    container(column![list, self.online_view(catalog, refreshing)].spacing(16))
+                        .width(Fill)
+                        .padding(iced::Padding {
+                            top: 0.0,
+                            right: scrollbar_space,
+                            bottom: 20.0 - scrollbar_inset,
+                            left: 20.0,
+                        }),
                 )
-                .padding(20),
+                .height(Fill)
+                .style(controls::scrollable_style)
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::default()
+                        .width(theme::SCROLLBAR_WIDTH)
+                        .scroller_width(theme::SCROLLBAR_WIDTH)
+                        .margin(scrollbar_inset),
+                )),
+            ]
+            .spacing(16)
+            .padding(iced::Padding::ZERO.top(20.0).bottom(scrollbar_inset)),
             theme::background(),
         )
         .into()
@@ -842,22 +857,14 @@ impl Page {
                 for item in items {
                     capabilities = capabilities.push(detail_row(
                         name,
-                        format!(
-                            "{} · {}",
-                            localized_text(&item.name, manifest.default_language.as_deref()),
-                            item.id
-                        ),
+                        localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
                     ));
                 }
             }
             for item in &manifest.themes {
                 capabilities = capabilities.push(detail_row(
                     i18n!(color_theme),
-                    format!(
-                        "{} · {}",
-                        localized_text(&item.name, manifest.default_language.as_deref()),
-                        item.id
-                    ),
+                    localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
                 ));
             }
             if manifest.buttons.is_empty()

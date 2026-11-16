@@ -740,17 +740,28 @@ impl Page {
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::danger()));
         }
+        let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
+        let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         controls::panel(
-            content
-                .push(
-                    scrollable(list)
-                        .height(Fill)
-                        .style(controls::scrollable_style)
-                        .direction(scrollable::Direction::Vertical(
-                            scrollable::Scrollbar::default().width(4).scroller_width(4),
-                        )),
-                )
-                .padding(20),
+            column![
+                container(content).padding([0, 20]),
+                scrollable(container(list).width(Fill).padding(Padding {
+                    top: 0.0,
+                    right: scrollbar_space,
+                    bottom: 20.0 - scrollbar_inset,
+                    left: 20.0,
+                }))
+                .height(Fill)
+                .style(controls::scrollable_style)
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::default()
+                        .width(theme::SCROLLBAR_WIDTH)
+                        .scroller_width(theme::SCROLLBAR_WIDTH)
+                        .margin(scrollbar_inset),
+                )),
+            ]
+            .spacing(16)
+            .padding(Padding::ZERO.top(20.0).bottom(scrollbar_inset)),
             theme::background(),
         )
         .into()
