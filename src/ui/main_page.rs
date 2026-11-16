@@ -37,6 +37,7 @@ impl MainPage {
         wake: crate::plugins::runtime::Wake,
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
+        selected_theme: Option<padnorm_plugin_api::ControlId>,
     ) -> Self {
         Self {
             active: Page::Mapping,
@@ -44,10 +45,15 @@ impl MainPage {
                 directory.join("settings.yaml"),
                 repositories,
                 restore_mapping,
+                selected_theme,
             ),
             mapping: workspace::Workspace::new(directory),
             plugin: plugin::Page::new(commands, wake),
         }
+    }
+
+    pub(super) fn load_theme(&mut self) -> Task<Message> {
+        self.setting.load_theme().map(Message::Setting)
     }
 
     pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
@@ -74,7 +80,15 @@ impl MainPage {
             Message::Plugin(plugin::Message::CheckUpdates) => {
                 self.setting.refresh().map(Message::Setting)
             }
-            Message::Plugin(message) => self.plugin.update(message).map(Message::Plugin),
+            Message::Plugin(message) => {
+                let changed = matches!(&message, plugin::Message::Finished(Ok(())));
+                let task = self.plugin.update(message).map(Message::Plugin);
+                if changed {
+                    Task::batch([task, self.load_theme()])
+                } else {
+                    task
+                }
+            }
             Message::Mapping(message) => self.mapping.update(message).map(Message::Mapping),
             Message::Setting(message) => self.setting.update(message).map(Message::Setting),
         }

@@ -37,6 +37,7 @@ pub(in crate::ui) struct SvgGeometry {
 }
 
 struct RenderedImage {
+    revision: u64,
     width: f32,
     selected: Option<Arc<SvgShape>>,
     handle: iced::advanced::image::Handle,
@@ -44,7 +45,7 @@ struct RenderedImage {
 
 /// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
 pub(in crate::ui) struct SvgShape {
-    handle: Mutex<Option<(f32, iced::widget::svg::Handle)>>,
+    handle: Mutex<Option<(f32, u64, iced::widget::svg::Handle)>>,
     paths: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
@@ -119,8 +120,10 @@ impl SvgGeometry {
         selected: Option<&Arc<SvgShape>>,
     ) -> iced::advanced::image::Handle {
         let mut cached = self.image.lock().unwrap();
+        let revision = crate::ui::theme::revision();
         if cached.as_ref().is_none_or(|previous| {
-            previous.width != width
+            previous.revision != revision
+                || previous.width != width
                 || previous.selected.as_ref().map(Arc::as_ptr) != selected.map(Arc::as_ptr)
         }) {
             // 双倍尺寸栅格化保留抗锯齿；外侧留白容纳固定线宽，避免缩小时裁掉轮廓。
@@ -170,6 +173,7 @@ impl SvgGeometry {
                 })
                 .collect::<Vec<_>>();
             *cached = Some(RenderedImage {
+                revision,
                 width,
                 selected: selected.cloned(),
                 handle: iced::advanced::image::Handle::from_rgba(pixels, height, rgba),
@@ -286,7 +290,7 @@ fn render_fixed_strokes(
     transform: tiny_skia::Transform,
     pixmap: &mut tiny_skia::Pixmap,
 ) {
-    let [red, green, blue, _] = crate::ui::theme::TEXT_BRIGHT.into_rgba8();
+    let [red, green, blue, _] = crate::ui::theme::text_bright().into_rgba8();
     for node in group.children() {
         match node {
             usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap),
@@ -372,12 +376,15 @@ impl SvgShape {
     /// 选中时才生成高亮；局部视口避免为小按键分配整张手柄大小的纹理。
     pub fn handle(&self, scale: f32) -> iced::widget::svg::Handle {
         let mut cached = self.handle.lock().unwrap();
+        let revision = crate::ui::theme::revision();
         if cached
             .as_ref()
-            .is_none_or(|(previous, _)| *previous != scale)
+            .is_none_or(|(previous, previous_revision, _)| {
+                *previous != scale || *previous_revision != revision
+            })
         {
             let bounds = self.display_bounds(scale);
-            let [red, green, blue, _] = crate::ui::theme::BLUE.into_rgba8();
+            let [red, green, blue, _] = crate::ui::theme::blue().into_rgba8();
             let color = format!("#{red:02x}{green:02x}{blue:02x}");
             let mut svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}">"#,
@@ -420,10 +427,11 @@ impl SvgShape {
             svg.push_str("</svg>");
             *cached = Some((
                 scale,
+                revision,
                 iced::widget::svg::Handle::from_memory(svg.into_bytes()),
             ));
         }
-        cached.as_ref().unwrap().1.clone()
+        cached.as_ref().unwrap().2.clone()
     }
 
     pub fn contains(&self, point: Point) -> bool {
@@ -610,7 +618,7 @@ mod tests {
                 if before[3] == 0 {
                     assert!(after[3] <= 1, "宽度{width}时高亮不能偏离原描边");
                 }
-                highlighted |= *after == crate::ui::theme::BLUE.into_rgba8();
+                highlighted |= *after == crate::ui::theme::blue().into_rgba8();
             }
             assert!(highlighted, "必须使用主题强调色绘制高亮");
             assert_ne!(selected.id(), geometry.image(width, Some(&second)).id());
@@ -878,7 +886,7 @@ mod tests {
         let filled = ((32 * width + 32) * 4) as usize;
         assert_eq!(
             &pixels[filled..filled + 4],
-            &crate::ui::theme::TEXT_BRIGHT.into_rgba8()
+            &crate::ui::theme::text_bright().into_rgba8()
         );
         assert_eq!(pixels[((166 * width + 106) * 4 + 3) as usize], 0);
         assert_ne!(image.id(), geometry.image(200.0, None).id());

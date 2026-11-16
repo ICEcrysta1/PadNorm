@@ -296,9 +296,9 @@ impl Page {
 
     fn logo(&self, entry: &PluginEntry, size: u32) -> Element<'static, Message> {
         let color = if self.enabled(entry) || self.selected.as_ref() == Some(&entry.directory) {
-            theme::CURVE
+            theme::curve()
         } else {
-            theme::TEXT
+            theme::text()
         };
         let icon: Element<'static, Message> = if let Some(handle) = self.logos.get(&entry.directory)
         {
@@ -333,7 +333,7 @@ impl Page {
                 })
                 .size(24)
                 .line_height(Pixels(35.0))
-                .color(theme::TEXT_BRIGHT),
+                .color(theme::text_bright()),
             controls::caption(i18n!(plugins_hint))
         ]
         .spacing(5);
@@ -344,7 +344,7 @@ impl Page {
                     operation_icon(
                         include_bytes!("../../assets/refresh-cw.svg"),
                         14,
-                        theme::TEXT_PRIMARY
+                        theme::text_primary()
                     ),
                     controls::label(i18n!(check_updates))
                 ]
@@ -386,24 +386,24 @@ impl Page {
                 .width(14)
                 .height(14)
                 .style(|_, _| svg::Style {
-                    color: Some(theme::CURVE)
+                    color: Some(theme::curve())
                 }),
                 controls::label(i18n!(local_plugins))
-                    .color(theme::TEXT_BRIGHT)
+                    .color(theme::text_bright())
                     .width(Fill),
                 controls::caption(if self.busy {
                     i18n!(working).to_owned()
                 } else {
                     i18n!(enabled_count, count = count)
                 })
-                .color(theme::SUCCESS_OUTLINE)
+                .color(theme::success_outline())
             ]
             .spacing(9)
             .align_y(iced::Center),
         )
         .padding(12)
         .style(|_| container::Style {
-            background: Some(theme::CONTROL.into()),
+            background: Some(theme::control().into()),
             border: Border {
                 radius: 6.0.into(),
                 ..Border::default()
@@ -423,7 +423,7 @@ impl Page {
                 operation_icon(
                     include_bytes!("../../assets/arrow-down-wide-narrow.svg"),
                     13,
-                    theme::TEXT
+                    theme::text()
                 ),
                 controls::caption(i18n!(
                     plugin_count_recent,
@@ -505,7 +505,7 @@ impl Page {
         }
         let mut content = column![header, status, filters].spacing(16);
         if let Some(error) = &self.error {
-            content = content.push(controls::caption(error).color(theme::DANGER));
+            content = content.push(controls::caption(error).color(theme::danger()));
         }
         controls::panel(
             content
@@ -518,7 +518,7 @@ impl Page {
                         )),
                 )
                 .padding(20),
-            theme::BACKGROUND,
+            theme::background(),
         )
         .into()
     }
@@ -534,9 +534,9 @@ impl Page {
                     ..theme::FONT
                 })
                 .color(if self.enabled(entry) {
-                    theme::TEXT_PRIMARY
+                    theme::text_primary()
                 } else {
-                    theme::TEXT
+                    theme::text()
                 })
         ]
         .spacing(3)
@@ -548,20 +548,20 @@ impl Page {
             description = description.push(controls::caption(text));
         }
         if !entry.is_registered() {
-            description =
-                description.push(controls::caption(i18n!(plugin_load_failed)).color(theme::DANGER));
+            description = description
+                .push(controls::caption(i18n!(plugin_load_failed)).color(theme::danger()));
         } else if manifest
             .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed(_))))
         {
             description = description
-                .push(controls::caption(i18n!(plugin_runtime_failed)).color(theme::DANGER));
+                .push(controls::caption(i18n!(plugin_runtime_failed)).color(theme::danger()));
         }
         let select = button(
             row![
                 container(self.logo(entry, 18))
                     .center(40)
                     .style(|_| container::Style {
-                        background: Some(theme::CONTROL_HOVER.into()),
+                        background: Some(theme::control_hover().into()),
                         border: Border {
                             radius: 6.0.into(),
                             ..Border::default()
@@ -577,7 +577,7 @@ impl Page {
         .width(Fill)
         .on_press(Message::Select(entry.directory.clone()))
         .style(|_, _| button::Style {
-            text_color: theme::TEXT_PRIMARY,
+            text_color: theme::text_primary(),
             ..button::Style::default()
         });
         let version = manifest
@@ -598,7 +598,7 @@ impl Page {
                 select,
                 row![
                     controls::caption(version)
-                        .color(theme::TEXT_TERTIARY)
+                        .color(theme::text_tertiary())
                         .width(Fill),
                     toggle,
                 ]
@@ -611,7 +611,7 @@ impl Page {
         )
         .padding(12)
         .style(move |_| container::Style {
-            background: selected.then_some(theme::NAVIGATION_BACKGROUND.into()),
+            background: selected.then_some(theme::navigation_background().into()),
             ..container::Style::default()
         })
         .into()
@@ -621,9 +621,10 @@ impl Page {
         let manifest = entry.manifest.as_ref().expect("有效插件声明");
         let saved = self.registry.configuration(&manifest.guid);
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        let mut content = column![controls::label(i18n!(plugin_configuration)).color(theme::TEXT)]
-            .spacing(12)
-            .width(Fill);
+        let mut content =
+            column![controls::label(i18n!(plugin_configuration)).color(theme::text())]
+                .spacing(12)
+                .width(Fill);
         let device = self
             .device
             .filter(|device| self.connected.contains(&device.id));
@@ -668,7 +669,7 @@ impl Page {
                     column![
                         row![
                             heading,
-                            controls::label(format!("{value}{}", unit)).color(theme::BLUE_TEXT)
+                            controls::label(format!("{value}{}", unit)).color(theme::blue_text())
                         ]
                         .spacing(8)
                         .align_y(iced::Center),
@@ -729,7 +730,7 @@ impl Page {
                     if device.is_some() && value.is_some() && selected.is_none() {
                         field = field.push(
                             controls::caption(i18n!(unsupported_configured_button))
-                                .color(theme::WARNING),
+                                .color(theme::warning()),
                         );
                     }
                     field.into()
@@ -764,9 +765,9 @@ impl Page {
         }
         let heading = row![
             controls::label(i18n!(plugin_details))
-                .color(theme::TEXT_BRIGHT)
+                .color(theme::text_bright())
                 .width(Fill),
-            operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::TEXT),
+            operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::text()),
         ]
         .spacing(8)
         .align_y(iced::Center);
@@ -822,14 +823,14 @@ impl Page {
             .filter(|author| !author.is_empty())
             .unwrap_or(i18n!(unspecified));
         let integration = column![
-            controls::label(i18n!(integration)).color(theme::TEXT),
+            controls::label(i18n!(integration)).color(theme::text()),
             detail_row(i18n!(source), source.to_owned()),
             detail_row(i18n!(author), author.to_owned()),
             guid_row(manifest.map_or(i18n!(unreadable), |item| item.guid.as_str())),
         ]
         .spacing(10)
         .width(Fill);
-        let mut capabilities = column![controls::label(i18n!(capabilities)).color(theme::TEXT)]
+        let mut capabilities = column![controls::label(i18n!(capabilities)).color(theme::text())]
             .spacing(10)
             .width(Fill);
         if let Some(manifest) = manifest {
@@ -849,26 +850,49 @@ impl Page {
                     ));
                 }
             }
+            for item in &manifest.themes {
+                capabilities = capabilities.push(detail_row(
+                    i18n!(color_theme),
+                    format!(
+                        "{} · {}",
+                        localized_text(&item.name, manifest.default_language.as_deref()),
+                        item.id
+                    ),
+                ));
+            }
             if manifest.buttons.is_empty()
                 && manifest.sticks.is_empty()
                 && manifest.triggers.is_empty()
+                && manifest.themes.is_empty()
             {
                 capabilities = capabilities.push(controls::caption(i18n!(no_extra_controls)));
             }
         } else {
             capabilities = capabilities.push(controls::caption(i18n!(unreadable_capabilities)));
         }
-        let mut state = column![controls::label(i18n!(integration_status)).color(theme::TEXT)]
+        let mut state = column![controls::label(i18n!(integration_status)).color(theme::text())]
             .spacing(10)
             .width(Fill);
         if entry.is_registered() {
-            for text in [i18n!(available_in_mapping), i18n!(plugin_identity_hint)] {
+            let manifest = manifest.expect("有效声明");
+            let has_controls = !manifest.buttons.is_empty()
+                || !manifest.sticks.is_empty()
+                || !manifest.triggers.is_empty();
+            let mut hints = Vec::new();
+            if has_controls {
+                hints.push(i18n!(available_in_mapping));
+            }
+            if !manifest.themes.is_empty() {
+                hints.push(i18n!(available_in_themes));
+            }
+            hints.push(i18n!(plugin_identity_hint));
+            for text in hints {
                 state = state.push(
                     row![
                         operation_icon(
                             include_bytes!("../../assets/circle-check.svg"),
                             13,
-                            theme::SUCCESS_OUTLINE
+                            theme::success_outline()
                         ),
                         controls::caption(text)
                     ]
@@ -876,15 +900,17 @@ impl Page {
                     .align_y(iced::Center),
                 );
             }
-            let status = if !self.enabled(entry) {
-                Some((i18n!(disabled), theme::TEXT))
+            let status = if !has_controls && !manifest.themes.is_empty() {
+                None
+            } else if !self.enabled(entry) {
+                Some((i18n!(disabled), theme::text()))
             } else {
-                match self.phases.get(&manifest.expect("有效声明").guid) {
-                    Some(PluginPhase::Running) => Some((i18n!(running), theme::SUCCESS_OUTLINE)),
-                    Some(PluginPhase::Starting) => Some((i18n!(plugin_starting), theme::TEXT)),
+                match self.phases.get(&manifest.guid) {
+                    Some(PluginPhase::Running) => Some((i18n!(running), theme::success_outline())),
+                    Some(PluginPhase::Starting) => Some((i18n!(plugin_starting), theme::text())),
                     // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                     Some(PluginPhase::Failed(_)) => None,
-                    None => Some((i18n!(waiting_gamepad), theme::TEXT)),
+                    None => Some((i18n!(waiting_gamepad), theme::text())),
                 }
             };
             if let Some((text, color)) = status {
@@ -905,16 +931,16 @@ impl Page {
         for diagnostic in diagnostics {
             let message: Element<'_, Message> = match diagnostic.level {
                 DiagnosticLevel::Warning => controls::caption(&diagnostic.message)
-                    .color(theme::WARNING)
+                    .color(theme::warning())
                     .into(),
                 DiagnosticLevel::Error => row![
                     operation_icon(
                         include_bytes!("../../assets/circle-x.svg"),
                         13,
-                        iced::color!(0xff5a3d)
+                        theme::danger()
                     ),
                     controls::caption(&diagnostic.message)
-                        .color(iced::color!(0xff8670))
+                        .color(theme::danger())
                         .width(Fill),
                 ]
                 .spacing(7)
@@ -953,7 +979,7 @@ impl Page {
             (
                 i18n!(save_configuration),
                 include_bytes!("../../assets/check.svg").as_slice(),
-                theme::SUCCESS_OUTLINE,
+                theme::success_outline(),
                 Message::SaveConfiguration(
                     entry.directory.clone(),
                     self.registry
@@ -965,7 +991,7 @@ impl Page {
             (
                 i18n!(uninstall_plugin),
                 include_bytes!("../../assets/trash.svg").as_slice(),
-                theme::WARNING,
+                theme::warning(),
                 Message::Uninstall(entry.directory.clone()),
             )
         };
@@ -988,9 +1014,9 @@ impl Page {
         .style(move |_, status| button::Style {
             background: Some(
                 if status == button::Status::Hovered {
-                    theme::CONTROL_HOVER
+                    theme::control_hover()
                 } else {
-                    theme::CONTROL
+                    theme::control()
                 }
                 .into(),
             ),
@@ -1036,7 +1062,7 @@ fn detail_row<'a>(name: &'a str, value: String) -> Element<'a, Message> {
     row![
         controls::caption(name),
         controls::caption(value)
-            .color(theme::TEXT_PRIMARY)
+            .color(theme::text_primary())
             .width(Fill)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
             .align_x(iced::alignment::Horizontal::Right)

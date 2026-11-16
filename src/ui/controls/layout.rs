@@ -14,7 +14,7 @@ pub(in crate::ui) fn label<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
         .font(theme::FONT)
         .size(theme::TEXT_SIZE)
         .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
-        .color(theme::TEXT_PRIMARY)
+        .color(theme::text_primary())
 }
 
 pub(in crate::ui) fn caption<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
@@ -22,7 +22,7 @@ pub(in crate::ui) fn caption<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
         .font(theme::FONT)
         .size(theme::CAPTION_SIZE)
         .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-        .color(theme::TEXT)
+        .color(theme::text())
 }
 
 /// 三个区域共用的面板，页面继续设置自身的内边距和内容。
@@ -36,7 +36,7 @@ pub(in crate::ui) fn panel<'a, Message: 'a>(
         .style(move |_| container::Style {
             background: Some(background.into()),
             border: Border {
-                color: theme::OUTLINE,
+                color: theme::outline(),
                 width: 1.0,
                 radius: theme::PANEL_RADIUS.into(),
             },
@@ -52,9 +52,9 @@ pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
     icon_radius: f32,
 ) -> Element<'a, Message> {
     let icon = container(icon).center(42).style(move |_| container::Style {
-        background: Some(theme::ACCENT_BACKGROUND.into()),
+        background: Some(theme::accent_background().into()),
         border: Border {
-            color: theme::BLUE,
+            color: theme::blue(),
             width: 1.0,
             radius: icon_radius.into(),
         },
@@ -69,7 +69,7 @@ pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
                         weight: font::Weight::Medium,
                         ..theme::FONT
                     })
-                    .color(theme::BLUE_TEXT),
+                    .color(theme::blue_text()),
                 caption(detail),
             ]
             .spacing(4)
@@ -81,7 +81,7 @@ pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
     .width(Fill)
     .padding(8)
     .style(|_| container::Style {
-        background: Some(theme::ACCENT_BACKGROUND.into()),
+        background: Some(theme::accent_background().into()),
         border: Border {
             radius: 6.0.into(),
             ..Border::default()
@@ -99,8 +99,8 @@ pub(in crate::ui) fn scrollable_style(
     let mut style = scrollable::default(iced_theme, status);
     style.vertical_rail.background = None;
     style.horizontal_rail.background = None;
-    style.vertical_rail.scroller.background = theme::DRAG_HANDLE.into();
-    style.horizontal_rail.scroller.background = theme::DRAG_HANDLE.into();
+    style.vertical_rail.scroller.background = theme::drag_handle().into();
+    style.horizontal_rail.scroller.background = theme::drag_handle().into();
     style
 }
 
@@ -149,7 +149,7 @@ pub(in crate::ui) fn field<'a, Message: 'a>(
     title: &'a str,
     content: impl Into<Element<'a, Message>>,
 ) -> Column<'a, Message> {
-    column![label(title).color(theme::TEXT), content.into(),]
+    column![label(title).color(theme::text()), content.into(),]
         .spacing(10)
         .width(Fill)
 }
@@ -166,7 +166,7 @@ pub(in crate::ui) fn labeled_row<'a, Message: 'a>(
 
 pub(in crate::ui) fn divider<'a>() -> Rule<'a> {
     rule::horizontal(1).style(|_| rule::Style {
-        color: theme::CONTROL_HOVER,
+        color: theme::control_hover(),
         radius: 0.0.into(),
         fill_mode: rule::FillMode::Full,
         snap: true,
@@ -179,7 +179,7 @@ pub(in crate::ui) fn notice<'a, Message: 'a>(
     detail: &'a str,
 ) -> Column<'a, Message> {
     let dot = container(Space::new().width(5).height(5)).style(|_| container::Style {
-        background: Some(theme::WARNING.into()),
+        background: Some(theme::warning().into()),
         border: Border {
             radius: 2.5.into(),
             ..Border::default()
@@ -187,7 +187,7 @@ pub(in crate::ui) fn notice<'a, Message: 'a>(
         ..container::Style::default()
     });
     column![
-        row![dot, caption(message).color(theme::WARNING),]
+        row![dot, caption(message).color(theme::warning()),]
             .spacing(6)
             .align_y(alignment::Vertical::Center),
         caption(detail),

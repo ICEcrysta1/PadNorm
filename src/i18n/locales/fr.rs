@@ -227,6 +227,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "Déclaration des fonctions illisible" };
     (integration_status) => { "État de l'intégration" };
     (available_in_mapping) => { "Disponible dans l'affectation des boutons" };
+    (available_in_themes) => { "Les thèmes de couleurs sont disponibles dans les paramètres" };
     (plugin_identity_hint) => { "Paramètres gérés par GUID et ID de commande" };
     (disabled) => { "Désactivé" };
     (running) => { "En cours d'exécution" };
@@ -266,6 +267,10 @@ macro_rules! message {
     (settings_other) => { "Autres" };
     (interface_language) => { "Langue de l'interface" };
     (interface_language_hint) => { "Langue de l'interface et des messages" };
+    (color_theme) => { "Thème de couleurs" };
+    (default_theme) => { "Thème par défaut" };
+    (color_theme_hint) => { "Choisir les couleurs de cette interface" };
+    (theme_unavailable) => { "Indisponible · {}" };
     (status_saving) => { "•  Enregistrement…" };
     (status_reloading) => { "•  Rechargement…" };
     (status_dirty) => { "•  Modifications en attente" };
@@ -426,6 +431,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "Le dossier du processus de travail du plugin est manquant" };
     (err_plugin_worker_pipe) => { "Le canal du processus de travail du plugin est manquant" };
     (err_plugin_missing_start) => { "Message de démarrage du plugin manquant" };
+    (err_theme_unavailable) => { "Le thème de couleurs {} est indisponible" };
+    (err_theme_duplicate) => { "ID de thème en double dans le plugin {} : {}" };
+    (err_plugin_unexpected_theme) => { "Une session de traitement des entrées a renvoyé des couleurs de thème" };
     (err_plugin_duplicate_start) => { "Demande de démarrage du plugin en double" };
     (err_plugin_execution_failed) => { "Échec de l'exécution du plugin : {error}" };
 
@@ -533,6 +541,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Impossible d'enregistrer la disposition de la fenêtre : {error}" };
     (err_ui_svg_buffer) => { "Impossible de créer le tampon de mesure SVG" };
+    (err_theme_access) => { "Accès aux couleurs du thème impossible" };
+    (err_theme_color) => { "La couleur {} doit être un entier RVB de 0x000000 à 0xFFFFFF" };
     (err_ui_svg_empty) => { "Le SVG ne contient aucun élément visible" };
     (err_ui_svg_outline) => { "Contour de bouton introuvable dans le SVG : {id}" };
     (err_ui_outline_path) => { "Le contour du bouton ne contient aucun tracé" };

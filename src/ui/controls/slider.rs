@@ -19,8 +19,8 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
             progress_bar(range, value)
                 .girth(4)
                 .style(|_| progress_bar::Style {
-                    background: theme::CONTROL_OUTLINE.scale_alpha(0.5).into(),
-                    bar: theme::BLUE.scale_alpha(0.5).into(),
+                    background: theme::control_outline().scale_alpha(0.5).into(),
+                    bar: theme::blue().scale_alpha(0.5).into(),
                     border: Border {
                         radius: 2.0.into(),
                         ..Border::default()
@@ -37,7 +37,7 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
         .height(14)
         .style(|_, _| native_slider::Style {
             rail: native_slider::Rail {
-                backgrounds: (theme::BLUE.into(), theme::CONTROL_OUTLINE.into()),
+                backgrounds: (theme::blue().into(), theme::control_outline().into()),
                 width: 4.0,
                 border: Border {
                     radius: 2.0.into(),

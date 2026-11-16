@@ -146,6 +146,13 @@ pub struct Settings {
     /// 界面语言；缺失时按系统显示语言选择。
     #[serde(default)]
     pub language: Language,
+    /// default 使用内置默认配色，插件主题保存 GUID 与主题 ID。
+    #[serde(
+        default,
+        serialize_with = "serialize_theme",
+        deserialize_with = "deserialize_theme"
+    )]
+    pub theme: Option<padnorm_plugin_api::ControlId>,
     /// 启动时启用未连接设备的映射预览。
     pub debug: bool,
     /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
@@ -156,6 +163,32 @@ pub struct Settings {
     pub repositories: crate::plugins::repository::Sources,
     /// 按设备目录名登记配置文件；配置数量由列表长度确定。
     pub devices: BTreeMap<String, DeviceProfiles>,
+}
+
+fn serialize_theme<S: serde::Serializer>(
+    theme: &Option<padnorm_plugin_api::ControlId>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match theme {
+        None => serializer.serialize_str("default"),
+        Some(theme) => theme.serialize(serializer),
+    }
+}
+
+fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<padnorm_plugin_api::ControlId>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Selection {
+        BuiltIn(String),
+        Plugin(padnorm_plugin_api::ControlId),
+    }
+    match Selection::deserialize(deserializer)? {
+        Selection::BuiltIn(name) if name == "default" => Ok(None),
+        Selection::BuiltIn(name) => Err(serde::de::Error::unknown_variant(&name, &["default"])),
+        Selection::Plugin(theme) => Ok(Some(theme)),
+    }
 }
 
 /// 分区宽度与客户区高度使用逻辑像素，加载时修正过小的分区宽度。
@@ -298,6 +331,7 @@ impl Settings {
             };
         }
         field!(value, settings, language);
+        field!(value, settings, theme);
         field!(value, settings, debug);
         field!(value, settings, restore_mapping);
         if let Some(window) = value.get("window").and_then(Value::as_object) {
@@ -481,12 +515,14 @@ impl Settings {
         path: &Path,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
+        theme: Option<padnorm_plugin_api::ControlId>,
         restore_mapping: bool,
         removed_mappings: &BTreeSet<String>,
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
             settings.repositories = repositories.clone();
             settings.language = language;
+            settings.theme = theme;
             settings.restore_mapping = restore_mapping;
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
@@ -702,10 +738,15 @@ mod tests {
             activated: true,
         };
         Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
+        let selected_theme = padnorm_plugin_api::ControlId {
+            plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+            id: "violet".into(),
+        };
         Settings::save_preferences_at(
             &path,
             &settings.repositories,
             Language::En,
+            Some(selected_theme.clone()),
             false,
             &BTreeSet::new(),
         )
@@ -715,6 +756,7 @@ mod tests {
         assert!(!saved.restore_mapping);
         assert_eq!(saved.controller_state, state);
         assert_eq!(saved.language, Language::En);
+        assert_eq!(saved.theme, Some(selected_theme.clone()));
         assert_eq!(
             saved.controller_state.remembered_devices()["controller-path"],
             "DualSense Edge"
@@ -734,10 +776,12 @@ mod tests {
             &path,
             &saved.repositories,
             saved.language,
+            saved.theme.clone(),
             true,
             &removed,
         )
         .unwrap();
+        assert_eq!(saved.theme, Some(selected_theme));
         assert_eq!(
             saved.controller_state.remembered_devices(),
             BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
@@ -822,6 +866,7 @@ mod tests {
             &path,
             &saved.repositories,
             Language::De,
+            None,
             saved.restore_mapping,
             &BTreeSet::new(),
         )
@@ -990,6 +1035,8 @@ mod tests {
                 .count(),
             1
         );
+        assert!(original.lines().any(|line| line == "theme: default"));
+        assert!(Settings::parse(&original.replace("theme: default", "theme: Default")).is_err());
         assert_eq!(
             Settings::load_at(&path).unwrap().language,
             defaults.language

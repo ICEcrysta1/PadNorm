@@ -36,8 +36,20 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result = async {
-            let Some(Ok(Request::Start(manifest, configuration, language))) = commands.recv().await else {
-                return Err(mlua::Error::external(i18n!(err_plugin_missing_start)));
+            let (manifest, configuration, language) = match commands.recv().await {
+                Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
+                    crate::i18n::set_language(language);
+                    if !manifest.themes.iter().any(|theme| theme.id == id) {
+                        return Err(mlua::Error::external(i18n!(err_theme_unavailable, id)));
+                    }
+                    let (updates, _) = mpsc::channel(1);
+                    let session = Session::load(directory, updates)?;
+                    let colors = session.theme(&id, &configuration, language).await?;
+                    send_message(&mut writer, &Response::Theme(colors)).await.map_err(mlua::Error::external)?;
+                    return Ok(());
+                }
+                Some(Ok(Request::Start(manifest, configuration, language))) => (manifest, configuration, language),
+                _ => return Err(mlua::Error::external(i18n!(err_plugin_missing_start))),
             };
             crate::i18n::set_language(language);
             let (updates, mut requested) = mpsc::channel(1);
@@ -77,7 +89,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     Some(Ok(Request::Stop)) | None => { session.shutdown().await?; break; }
                     Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Start(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
+                    Some(Ok(Request::Start(..) | Request::Theme(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
                 }
             }
             Ok(())

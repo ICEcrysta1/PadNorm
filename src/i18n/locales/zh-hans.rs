@@ -227,6 +227,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "无法读取能力声明" };
     (integration_status) => { "接入状态" };
     (available_in_mapping) => { "按钮映射中可选择" };
+    (available_in_themes) => { "设置中可选择主题配色" };
     (plugin_identity_hint) => { "配置按 GUID 和控件 ID 读写" };
     (disabled) => { "已停用" };
     (running) => { "正在运行" };
@@ -266,6 +267,10 @@ macro_rules! message {
     (settings_other) => { "其他" };
     (interface_language) => { "界面语言" };
     (interface_language_hint) => { "应用界面与提示文字的语言" };
+    (color_theme) => { "主题配色" };
+    (default_theme) => { "默认配色" };
+    (color_theme_hint) => { "选择应用界面的配色方案" };
+    (theme_unavailable) => { "不可用 · {}" };
     (status_saving) => { "•  正在保存…" };
     (status_reloading) => { "•  正在重新加载…" };
     (status_dirty) => { "•  有待应用更改" };
@@ -426,6 +431,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "插件工作进程缺少目录" };
     (err_plugin_worker_pipe) => { "插件工作进程缺少管道" };
     (err_plugin_missing_start) => { "缺少插件启动消息" };
+    (err_theme_unavailable) => { "主题配色 {} 不可用" };
+    (err_theme_duplicate) => { "插件 {} 的主题 ID 重复：{}" };
+    (err_plugin_unexpected_theme) => { "输入处理会话返回了主题配色" };
     (err_plugin_duplicate_start) => { "重复启动插件" };
     (err_plugin_execution_failed) => { "插件执行失败：{error}" };
 
@@ -533,6 +541,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "保存窗口布局失败：{error}" };
     (err_ui_svg_buffer) => { "无法创建 SVG 测量缓冲" };
+    (err_theme_access) => { "无法访问主题配色" };
+    (err_theme_color) => { "主题颜色 {} 必须是 0x000000 到 0xFFFFFF 的 RGB 整数" };
     (err_ui_svg_empty) => { "SVG 没有可见内容" };
     (err_ui_svg_outline) => { "SVG 找不到按钮轮廓：{id}" };
     (err_ui_outline_path) => { "按钮轮廓不包含路径" };

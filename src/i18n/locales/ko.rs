@@ -227,6 +227,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "지원 기능을 읽을 수 없습니다" };
     (integration_status) => { "연동 상태" };
     (available_in_mapping) => { "버튼 매핑에서 선택 가능" };
+    (available_in_themes) => { "설정에서 색상 테마를 선택할 수 있습니다" };
     (plugin_identity_hint) => { "GUID와 컨트롤 ID로 설정 관리" };
     (disabled) => { "비활성" };
     (running) => { "실행 중" };
@@ -266,6 +267,10 @@ macro_rules! message {
     (settings_other) => { "기타" };
     (interface_language) => { "인터페이스 언어" };
     (interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
+    (color_theme) => { "색상 테마" };
+    (default_theme) => { "기본 테마" };
+    (color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
+    (theme_unavailable) => { "사용 불가 · {}" };
     (status_saving) => { "•  저장 중…" };
     (status_reloading) => { "•  다시 불러오는 중…" };
     (status_dirty) => { "•  적용할 변경 사항 있음" };
@@ -426,6 +431,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "플러그인 작업 프로세스의 디렉터리가 없습니다" };
     (err_plugin_worker_pipe) => { "플러그인 작업 프로세스의 파이프가 없습니다" };
     (err_plugin_missing_start) => { "플러그인 시작 메시지가 없습니다" };
+    (err_theme_unavailable) => { "색상 테마 {}을 사용할 수 없습니다" };
+    (err_theme_duplicate) => { "플러그인 {}의 테마 ID 중복: {}" };
+    (err_plugin_unexpected_theme) => { "입력 처리 세션이 테마 색상을 반환했습니다" };
     (err_plugin_duplicate_start) => { "플러그인 시작 요청이 중복되었습니다" };
     (err_plugin_execution_failed) => { "플러그인 실행 실패: {error}" };
 
@@ -533,6 +541,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "창 레이아웃 저장 실패: {error}" };
     (err_ui_svg_buffer) => { "SVG 측정 버퍼를 만들 수 없습니다" };
+    (err_theme_access) => { "테마 색상에 접근할 수 없습니다" };
+    (err_theme_color) => { "테마 색상 {}은 0x000000부터 0xFFFFFF까지의 RGB 정수여야 합니다" };
     (err_ui_svg_empty) => { "SVG에 표시할 내용이 없습니다" };
     (err_ui_svg_outline) => { "SVG에서 버튼 윤곽을 찾을 수 없습니다: {id}" };
     (err_ui_outline_path) => { "버튼 윤곽에 경로가 없습니다" };

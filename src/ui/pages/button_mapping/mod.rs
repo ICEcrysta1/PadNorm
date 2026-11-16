@@ -417,7 +417,7 @@ impl Page {
             svg(PLUS.get_or_init(|| svg::Handle::from_memory(
                 br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"##,
             )).clone()).width(15).height(15)
-                .style(|_, _| svg::Style { color: Some(theme::TEXT) }),
+                .style(|_, _| svg::Style { color: Some(theme::text()) }),
             controls::ButtonTone::Text,
         )
         .padding(3)
@@ -434,9 +434,9 @@ impl Page {
                     profile_icon(active),
                     label(profile_name(name))
                         .color(if active {
-                            theme::TEXT_PRIMARY
+                            theme::text_primary()
                         } else {
-                            theme::TEXT
+                            theme::text()
                         })
                         .width(Fill),
                 ]
@@ -462,9 +462,9 @@ impl Page {
                                 && catalog.profiles.len() > 1
                                 && status == svg::Status::Hovered
                             {
-                                theme::DANGER
+                                theme::danger()
                             } else {
-                                theme::AXIS
+                                theme::axis()
                             },
                         ),
                     })
@@ -495,7 +495,7 @@ impl Page {
                     .width(16)
                     .height(16)
                     .style(|_, _| svg::Style {
-                        color: Some(theme::SUCCESS_TEXT),
+                        color: Some(theme::success_text()),
                     })
                     .opacity(if can_create { 1.0_f32 } else { 0.4_f32 }),
                 controls::ButtonTone::Text,
@@ -507,7 +507,7 @@ impl Page {
                     .width(16)
                     .height(16)
                     .style(|_, _| svg::Style {
-                        color: Some(theme::DANGER),
+                        color: Some(theme::danger()),
                     })
                     .opacity(if self.busy { 0.4_f32 } else { 1.0_f32 }),
                 controls::ButtonTone::Text,
@@ -537,7 +537,7 @@ impl Page {
                     })
                     .size(24)
                     .line_height(Pixels(35.0))
-                    .color(theme::TEXT_BRIGHT),
+                    .color(theme::text_bright()),
                 caption(i18n!(mapping_hint)),
             ]
             .spacing(5);
@@ -550,7 +550,7 @@ impl Page {
                         .width(14)
                         .height(14)
                         .style(|_, _| svg::Style {
-                            color: Some(theme::TEXT_PRIMARY),
+                            color: Some(theme::text_primary()),
                         })
                         .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
                     label(i18n!(reload)).color_maybe(None::<iced::Color>),
@@ -606,16 +606,16 @@ impl Page {
             let current = row![
                 profile_icon(true),
                 label(profile_name(&catalog.active))
-                    .color(theme::TEXT_BRIGHT)
+                    .color(theme::text_bright())
                     .width(Fill),
             ]
             .spacing(9)
             .align_y(iced::Center)
             .width(Fill);
             let status = caption(status).color(if self.dirty() {
-                theme::WARNING
+                theme::warning()
             } else {
-                theme::TEXT
+                theme::text()
             });
             let reset = controls::button(
                 label(i18n!(defaults))
@@ -657,7 +657,7 @@ impl Page {
             .padding(12)
             .width(Fill)
             .style(|_| container::Style {
-                background: Some(theme::CONTROL.into()),
+                background: Some(theme::control().into()),
                 border: Border {
                     radius: 6.0.into(),
                     ..Border::default()
@@ -666,7 +666,7 @@ impl Page {
             });
         let mut body = column![header, bar].spacing(16).width(Fill).height(Fill);
         if let Some(error) = self.error.as_ref().or(self.read_error.as_ref()) {
-            body = body.push(caption(error).color(theme::WARNING));
+            body = body.push(caption(error).color(theme::warning()));
         }
         let visual = column![
             self.diagram.view(
@@ -679,7 +679,9 @@ impl Page {
         .spacing(10)
         .height(Fill);
         body = body.push(visual);
-        controls::panel(body, theme::BACKGROUND).padding(20).into()
+        controls::panel(body, theme::background())
+            .padding(20)
+            .into()
     }
 
     pub(in crate::ui) fn properties(&self) -> Element<'_, Message> {
@@ -726,7 +728,11 @@ fn profile_icon(active: bool) -> svg::Svg<'static> {
         .width(14)
         .height(14)
         .style(move |_, _| svg::Style {
-            color: Some(if active { theme::CURVE } else { theme::AXIS }),
+            color: Some(if active {
+                theme::curve()
+            } else {
+                theme::axis()
+            }),
         })
 }
 

@@ -196,6 +196,7 @@ pub(crate) fn run(
         wake,
         settings.repositories.clone(),
         settings.restore_mapping,
+        settings.theme.clone(),
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
@@ -205,6 +206,7 @@ pub(crate) fn run(
             let load = main_page
                 .select(left_sidebar.selected_model())
                 .map(Message::MainPage);
+            let load_theme = main_page.load_theme().map(Message::MainPage);
             (
                 Window {
                     should_stop,
@@ -217,7 +219,7 @@ pub(crate) fn run(
                     settings_path: settings_path.clone(),
                     errors: errors.clone(),
                 },
-                load,
+                Task::batch([load, load_theme]),
             )
         },
         Window::update,
@@ -237,7 +239,7 @@ pub(crate) fn run(
     .theme(Theme::Dark)
     .style(|_, _| iced::theme::Style {
         background_color: Color::TRANSPARENT,
-        text_color: theme::TEXT,
+        text_color: theme::text(),
     })
     .subscription(Window::subscription)
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
@@ -266,7 +268,15 @@ impl Window {
                 }
                 iced::exit()
             }
-            Message::MainPage(message) => self.main_page.update(message).map(Message::MainPage),
+            Message::MainPage(message) => {
+                let revision = theme::revision();
+                let task = self.main_page.update(message).map(Message::MainPage);
+                if revision != theme::revision() {
+                    Task::batch([task, self.titlebar.refresh_theme().map(Message::Titlebar)])
+                } else {
+                    task
+                }
+            }
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
                 Task::none()
@@ -347,8 +357,8 @@ impl Window {
             .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
             .style(|iced_theme| {
                 let mut style = pane_grid::default(iced_theme);
-                style.hovered_split.color = theme::DRAG_HANDLE;
-                style.picked_split.color = theme::DRAG_HANDLE;
+                style.hovered_split.color = theme::drag_handle();
+                style.picked_split.color = theme::drag_handle();
                 style
             })
             .on_resize(4, move |mut event| {
@@ -363,7 +373,7 @@ impl Window {
             .width(Fill)
             .height(Fill)
             .padding(BODY_PADDING)
-            .style(|_| container::background(theme::BACKGROUND));
+            .style(|_| container::background(theme::background()));
         sensor(column![self.titlebar.view().map(Message::Titlebar), body])
             .on_resize(Message::WindowSizeChanged)
             .into()
@@ -429,6 +439,9 @@ mod tests {
                 i18n!(default_profile),
                 i18n!(persistent_mapping),
                 i18n!(restore_mapping),
+                i18n!(interface_language),
+                i18n!(color_theme),
+                i18n!(default_theme),
                 "DualSense Edge",
                 "Xbox 360",
             ];
@@ -450,6 +463,61 @@ mod tests {
                     .unwrap()
                     .1;
                 assert!(repositories.y < mapping.y && mapping.y < other.y);
+                let language_label = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(interface_language))
+                    .unwrap()
+                    .1;
+                let theme_label = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(color_theme))
+                    .unwrap()
+                    .1;
+                let language_value = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == &crate::i18n::language().to_string())
+                    .unwrap()
+                    .1;
+                let theme_value = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(default_theme))
+                    .unwrap()
+                    .1;
+                assert_eq!(language_label.x, theme_label.x);
+                assert_eq!(language_value.x, theme_value.x);
+                assert_eq!(language_value.width, theme_value.width);
+                assert_eq!(language_value.height, theme_value.height);
+                for value in [language_value, theme_value] {
+                    assert!(text.1.iter().any(|bounds| {
+                        bounds.width == 100.0
+                            && bounds.height == 30.0
+                            && bounds.contains(value.center())
+                    }));
+                }
+                let language_hint = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(interface_language_hint))
+                    .unwrap()
+                    .1;
+                let theme_hint = text
+                    .0
+                    .iter()
+                    .find(|(label, _)| label == i18n!(color_theme_hint))
+                    .unwrap()
+                    .1;
+                assert_eq!(
+                    language_label.union(&language_hint).center_y(),
+                    language_value.center_y()
+                );
+                assert_eq!(
+                    theme_label.union(&theme_hint).center_y(),
+                    theme_value.center_y()
+                );
                 assert!(
                     !text
                         .0
@@ -496,14 +564,15 @@ mod tests {
                 renderer,
                 &Theme::Dark,
                 &renderer::Style {
-                    text_color: theme::TEXT,
+                    text_color: theme::text(),
                 },
                 Layout::new(&node),
                 mouse::Cursor::Unavailable,
                 &viewport,
             );
             let physical = Size::new((size.width * 1.5) as u32, (size.height * 1.5) as u32);
-            let pixels = renderer::Headless::screenshot(renderer, physical, 1.5, theme::BACKGROUND);
+            let pixels =
+                renderer::Headless::screenshot(renderer, physical, 1.5, theme::background());
             assert_eq!(
                 pixels.len(),
                 physical.width as usize * physical.height as usize * 4
@@ -554,6 +623,7 @@ mod tests {
                 directory.join("settings.yaml"),
                 Default::default(),
                 true,
+                None,
             );
             drop(settings.update(pages::setting::Message::MappingsLoaded(
                 Default::default(),

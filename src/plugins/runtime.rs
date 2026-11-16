@@ -81,7 +81,12 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(registry: &Registry, index: usize, wake: Wake) -> Self {
+    fn start(
+        registry: &Registry,
+        index: usize,
+        wake: Wake,
+        theme: Option<(&str, crate::settings::Language)>,
+    ) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
         let configuration = registry.configuration(&manifest.guid);
@@ -93,6 +98,7 @@ impl Worker {
         let (warnings, notices) = mpsc::sync_channel(64);
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
+        let theme = theme.map(|(id, language)| (id.to_owned(), language));
         let thread = thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -100,7 +106,7 @@ impl Worker {
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
                         directory,
-                        (manifest, configuration),
+                        (manifest, configuration, theme),
                         receiver,
                         &sender,
                         &warnings,
@@ -162,10 +168,49 @@ impl Worker {
     }
 }
 
+/// 主题回调复用插件工作进程和超时回收，不占用窗口线程或依赖手柄连接。
+pub(crate) fn load_theme(
+    registry: &Registry,
+    selection: &padnorm_plugin_api::ControlId,
+    language: crate::settings::Language,
+) -> io::Result<padnorm_plugin_api::ThemeColors> {
+    let index = registry
+        .manifests
+        .iter()
+        .position(|manifest| {
+            manifest.guid == selection.plugin
+                && manifest.themes.iter().any(|theme| theme.id == selection.id)
+        })
+        .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
+    let worker = Worker::start(
+        registry,
+        index,
+        Wake::new()?,
+        Some((&selection.id, language)),
+    );
+    let result = match worker.responses.recv_timeout(INITIALIZATION_TIMEOUT) {
+        Ok(Response::Theme(colors)) => Ok(colors),
+        Ok(Response::Error(error)) => Err(io::Error::other(error)),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            Err(io::Error::other(i18n!(err_plugin_initialization_timeout)))
+        }
+        _ => Err(io::Error::other(i18n!(err_plugin_worker_exited))),
+    };
+    worker
+        .stop()
+        .join()
+        .map_err(|_| io::Error::other(i18n!(err_plugin_worker_exited)))?;
+    result
+}
+
 // Job 的关闭仅回收本会话；宿主异常退出时 Windows 同样关闭句柄并终止工作进程。
 async fn supervise(
     directory: std::path::PathBuf,
-    start: (super::Manifest, padnorm_plugin_api::Configuration),
+    start: (
+        super::Manifest,
+        padnorm_plugin_api::Configuration,
+        Option<(String, crate::settings::Language)>,
+    ),
     mut requests: async_mpsc::Receiver<Request>,
     sender: &SyncSender<Response>,
     warnings: &SyncSender<String>,
@@ -238,7 +283,11 @@ async fn supervise(
         // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
         let mut language = crate::i18n::subscribe();
         let current_language = *language.borrow_and_update();
-        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &Request::Start(start.0, start.1, current_language)))
+        let start = match start.2 {
+            Some((id, language)) => Request::Theme(start.0, start.1, language, id),
+            None => Request::Start(start.0, start.1, current_language),
+        };
+        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
             .await.map_err(io::Error::other)??;
         let (incoming, mut messages) = async_mpsc::channel(256);
         let reading = tokio::spawn(async move {
@@ -350,7 +399,11 @@ impl Runtime {
                 (
                     item.clone(),
                     registry.directories[index].clone(),
-                    registry.enabled(&item.guid),
+                    registry.enabled(&item.guid)
+                        && (!item.buttons.is_empty()
+                            || !item.sticks.is_empty()
+                            || !item.triggers.is_empty()
+                            || item.themes.is_empty()),
                     registry.configuration(&item.guid),
                 )
             })
@@ -395,7 +448,7 @@ impl Runtime {
                 self.failures.remove(&config.0.guid);
                 config
                     .2
-                    .then(|| Worker::start(registry, index, self.wake.clone()))
+                    .then(|| Worker::start(registry, index, self.wake.clone(), None))
             })
             .collect();
         for worker in previous.into_iter().flatten() {
@@ -567,6 +620,10 @@ impl Runtime {
                     }
                 };
                 match response {
+                    Response::Theme(_) => {
+                        failure = Some(i18n!(err_plugin_unexpected_theme).into());
+                        break;
+                    }
                     Response::Ready => {
                         worker.ready = true;
                         self.started.push(worker.guid.clone());
@@ -690,6 +747,64 @@ mod tests {
     use padnorm_plugin_api::{
         ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
     };
+
+    #[test]
+    fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
+        let (mut registry, directory) = fixture(
+            "theme-only",
+            r#"
+            return { theme = function(id, host)
+                assert(id == 'violet')
+                assert(host.language == 'ja')
+                assert(host.config.dark == true)
+                return { background = 0x14151b, blue = 0x919bcc }
+            end }
+        "#,
+        );
+        let manifest = &mut registry.manifests[0];
+        manifest.buttons.clear();
+        manifest.sticks.clear();
+        manifest.triggers.clear();
+        manifest.themes.push(padnorm_plugin_api::ThemeDeclaration {
+            id: "violet".into(),
+            name: padnorm_plugin_api::LocalizedText([("en".into(), "Violet".into())].into()),
+        });
+        let selection = padnorm_plugin_api::ControlId {
+            plugin: manifest.guid.clone(),
+            id: "violet".into(),
+        };
+        registry.configurations.insert(
+            selection.plugin.clone(),
+            padnorm_plugin_api::Configuration {
+                fields: vec![padnorm_plugin_api::ConfigField {
+                    id: "dark".into(),
+                    name: Default::default(),
+                    description: Default::default(),
+                    control: padnorm_plugin_api::ConfigControl::Toggle { value: true },
+                }],
+            },
+        );
+        assert_eq!(registry.themes().count(), 1);
+        let runtime = Runtime::new(&registry, Wake::new().unwrap());
+        assert!(runtime.workers.iter().all(Option::is_none));
+        let colors = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
+        assert_eq!(colors.background, Some(0x14151b));
+        assert_eq!(colors.blue, Some(0x919bcc));
+        assert_eq!(colors.danger, None);
+        let missing = padnorm_plugin_api::ControlId {
+            id: "missing".into(),
+            ..selection.clone()
+        };
+        assert!(load_theme(&registry, &missing, crate::settings::Language::Ja).is_err());
+        std::fs::write(
+            directory.join("main.lua"),
+            "return {theme=function() return {unknown=1} end}",
+        )
+        .unwrap();
+        assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+        drop(runtime);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn language_changes_reach_idle_plugin_without_restarting() {
@@ -1413,6 +1528,7 @@ mod tests {
                     icon: None,
                 }],
                 triggers: vec![],
+                themes: vec![],
             })
             .unwrap();
         registry.directories[0] = directory.clone();

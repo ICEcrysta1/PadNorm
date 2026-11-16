@@ -103,8 +103,8 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
                 status,
             );
             if matches!(status, button::Status::Disabled) {
-                style.background = Some(theme::PANEL.scale_alpha(opacity).into());
-                style.border.color = theme::CONTROL_OUTLINE.scale_alpha(opacity);
+                style.background = Some(theme::panel().scale_alpha(opacity).into());
+                style.border.color = theme::control_outline().scale_alpha(opacity);
             }
             style
         });
@@ -113,7 +113,7 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     }
 
     let marker = container(Space::new().width(6).height(6)).style(move |_| container::Style {
-        background: Some(theme::WARNING.scale_alpha(opacity).into()),
+        background: Some(theme::warning().scale_alpha(opacity).into()),
         border: Border {
             radius: 3.0.into(),
             ..Border::default()
@@ -134,37 +134,37 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
 pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
     let (background, hover, outline, text) = match tone {
         Tone::Standard => (
-            Some(theme::CONTROL),
-            theme::CONTROL_HOVER,
-            theme::CONTROL_OUTLINE,
-            theme::TEXT_PRIMARY,
+            Some(theme::control()),
+            theme::control_hover(),
+            theme::control_outline(),
+            theme::text_primary(),
         ),
         Tone::Success => (
-            Some(theme::SUCCESS),
-            theme::SUCCESS_OUTLINE,
-            theme::SUCCESS_OUTLINE,
+            Some(theme::success()),
+            theme::success_outline(),
+            theme::success_outline(),
             Color::WHITE,
         ),
         Tone::Outline => (
             None,
-            theme::CONTROL,
-            theme::CONTROL_OUTLINE,
-            theme::TEXT_PRIMARY,
+            theme::control(),
+            theme::control_outline(),
+            theme::text_primary(),
         ),
         Tone::Accent => (
-            Some(theme::ACCENT_BACKGROUND),
-            theme::ACCENT_BACKGROUND,
-            theme::BLUE,
-            theme::BLUE_TEXT,
+            Some(theme::accent_background()),
+            theme::accent_background(),
+            theme::blue(),
+            theme::blue_text(),
         ),
         Tone::Navigation => (
-            Some(theme::NAVIGATION_BACKGROUND),
-            theme::NAVIGATION_BACKGROUND,
-            theme::NAVIGATION_BACKGROUND,
-            theme::BLUE_TEXT,
+            Some(theme::navigation_background()),
+            theme::navigation_background(),
+            theme::navigation_background(),
+            theme::blue_text(),
         ),
         Tone::Text | Tone::DangerText => {
-            (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::TEXT)
+            (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text())
         }
     };
 
@@ -188,9 +188,9 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
             if matches!(tone, Tone::Text | Tone::DangerText) =>
         {
             style.text_color = if matches!(tone, Tone::DangerText) {
-                theme::DANGER
+                theme::danger()
             } else {
-                theme::TEXT_BRIGHT
+                theme::text_bright()
             };
         }
         button::Status::Hovered => style.background = Some(hover.into()),

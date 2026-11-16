@@ -20,24 +20,26 @@ pub(in crate::ui) fn input<'a, Message: Clone>(
 
 pub(in crate::ui) fn style(_: &iced::Theme, status: text_input::Status) -> text_input::Style {
     text_input::Style {
-        background: theme::BACKGROUND.into(),
+        background: theme::background().into(),
         border: Border {
             color: match status {
-                text_input::Status::Focused { .. } => theme::BLUE,
-                text_input::Status::Hovered => theme::OUTLINE,
-                text_input::Status::Active | text_input::Status::Disabled => theme::CONTROL_OUTLINE,
+                text_input::Status::Focused { .. } => theme::blue(),
+                text_input::Status::Hovered => theme::outline(),
+                text_input::Status::Active | text_input::Status::Disabled => {
+                    theme::control_outline()
+                }
             },
             width: 1.0,
             radius: 6.0.into(),
         },
-        icon: theme::TEXT,
-        placeholder: theme::TEXT,
+        icon: theme::text(),
+        placeholder: theme::text(),
         value: if matches!(status, text_input::Status::Disabled) {
-            theme::TEXT
+            theme::text()
         } else {
-            theme::TEXT_PRIMARY
+            theme::text_primary()
         },
-        selection: theme::ACCENT_BACKGROUND,
+        selection: theme::accent_background(),
     }
 }
 

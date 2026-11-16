@@ -30,8 +30,8 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
             graph,
             row![caption("0").width(Fill), caption(i18n!(curve_input))],
             row![
-                caption(start_legend).color(theme::WARNING).width(Fill),
-                caption(end_legend).color(theme::BLUE_TEXT),
+                caption(start_legend).color(theme::warning()).width(Fill),
+                caption(end_legend).color(theme::blue_text()),
             ],
         ]
         .spacing(8)
@@ -40,9 +40,9 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     .padding(12)
     .width(Fill)
     .style(|_| container::Style {
-        background: Some(theme::BACKGROUND.into()),
+        background: Some(theme::background().into()),
         border: Border {
-            color: theme::CONTROL_OUTLINE,
+            color: theme::control_outline(),
             width: 1.0,
             radius: 6.0.into(),
         },
@@ -55,12 +55,12 @@ fn plot(points: &[[f64; 2]], boundaries: [f64; 2], size: Size) -> svg::Handle {
     let width = f64::from(size.width);
     let height = f64::from(size.height);
     let [start, end] = boundaries.map(|value| value * width);
-    let warning = color(theme::WARNING);
-    let blue = color(theme::CURVE);
-    let end_color = color(theme::BLUE_TEXT);
-    let grid = color(theme::CONTROL_OUTLINE);
-    let axis = color(theme::AXIS);
-    let background = color(theme::BACKGROUND);
+    let warning = color(theme::warning());
+    let blue = color(theme::curve());
+    let end_color = color(theme::blue_text());
+    let grid = color(theme::control_outline());
+    let axis = color(theme::axis());
+    let background = color(theme::background());
     let view_width = width + 2.0;
     let view_height = height + 2.0;
     let mut image = format!(

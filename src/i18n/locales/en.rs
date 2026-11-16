@@ -227,6 +227,7 @@ macro_rules! message {
     (unreadable_capabilities) => { "Cannot read capabilities" };
     (integration_status) => { "Integration Status" };
     (available_in_mapping) => { "Available in button mappings" };
+    (available_in_themes) => { "Color themes are available in Settings" };
     (plugin_identity_hint) => { "Settings use the GUID and control ID" };
     (disabled) => { "Disabled" };
     (running) => { "Running" };
@@ -266,6 +267,10 @@ macro_rules! message {
     (settings_other) => { "Other" };
     (interface_language) => { "Interface language" };
     (interface_language_hint) => { "Language used for the interface and messages" };
+    (color_theme) => { "Color theme" };
+    (default_theme) => { "Default theme" };
+    (color_theme_hint) => { "Choose the interface color scheme" };
+    (theme_unavailable) => { "Unavailable · {}" };
     (status_saving) => { "•  Saving…" };
     (status_reloading) => { "•  Reloading…" };
     (status_dirty) => { "•  Changes pending" };
@@ -426,6 +431,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "Plugin worker is missing its directory" };
     (err_plugin_worker_pipe) => { "Plugin worker is missing its pipe" };
     (err_plugin_missing_start) => { "Missing plugin startup message" };
+    (err_theme_unavailable) => { "Color theme {} is unavailable" };
+    (err_theme_duplicate) => { "Duplicate theme ID in plugin {}: {}" };
+    (err_plugin_unexpected_theme) => { "An input session returned theme colors" };
     (err_plugin_duplicate_start) => { "Duplicate plugin startup request" };
     (err_plugin_execution_failed) => { "Plugin execution failed: {error}" };
 
@@ -533,6 +541,8 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Failed to save window layout: {error}" };
     (err_ui_svg_buffer) => { "Cannot create SVG measurement buffer" };
+    (err_theme_access) => { "Unable to access theme colors" };
+    (err_theme_color) => { "Theme color {} must be an RGB integer from 0x000000 to 0xFFFFFF" };
     (err_ui_svg_empty) => { "SVG has no visible content" };
     (err_ui_svg_outline) => { "Button outline not found in SVG: {id}" };
     (err_ui_outline_path) => { "Button outline contains no path" };

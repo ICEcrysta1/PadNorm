@@ -57,19 +57,7 @@ pub(super) fn install(window: &dyn Window) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     extend(hwnd)?;
-    let color = theme::BACKGROUND;
-    let color = (color.r * 255.0).round() as u32
-        | ((color.g * 255.0).round() as u32) << 8
-        | ((color.b * 255.0).round() as u32) << 16;
-    // 仅影响外观；不支持颜色属性的系统仍使用原生默认颜色。
-    unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_CAPTION_COLOR as u32,
-            (&color as *const u32).cast(),
-            4,
-        );
-    }
+    apply_theme(hwnd);
     if unsafe {
         SetWindowPos(
             hwnd,
@@ -86,6 +74,22 @@ pub(super) fn install(window: &dyn Window) -> io::Result<()> {
     }
     // 仅移除原生标题区，不改变应用最初请求的客户区高度。
     set_client_height(hwnd, client.bottom)
+}
+
+fn apply_theme(hwnd: HWND) {
+    let color = theme::background();
+    let color = (color.r * 255.0).round() as u32
+        | ((color.g * 255.0).round() as u32) << 8
+        | ((color.b * 255.0).round() as u32) << 16;
+    // 仅影响外观；不支持颜色属性的系统仍使用原生默认颜色。
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR as u32,
+            (&color as *const u32).cast(),
+            4,
+        );
+    }
 }
 
 fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
@@ -116,6 +120,7 @@ fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
 
 pub(super) fn measure(window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
     let hwnd = hwnd(window)?;
+    apply_theme(hwnd);
     // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
     if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
         return Ok(None);

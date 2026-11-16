@@ -1393,6 +1393,7 @@ mod tests {
             &path,
             &settings.repositories,
             crate::settings::Language::Ja,
+            None,
             true,
             &Default::default(),
         )
@@ -1461,6 +1462,7 @@ mod tests {
                         &self.0,
                         &settings.repositories,
                         settings.language,
+                        None,
                         false,
                         &Default::default(),
                     );
@@ -1499,6 +1501,7 @@ mod tests {
             &path,
             &settings.repositories,
             settings.language,
+            None,
             false,
             &Default::default(),
         )
@@ -1523,6 +1526,7 @@ mod tests {
             &path,
             &settings.repositories,
             settings.language,
+            None,
             true,
             &Default::default(),
         )

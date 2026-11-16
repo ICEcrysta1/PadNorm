@@ -183,7 +183,7 @@ struct Layout {
     image: Rectangle,
     targets: Vec<Target>,
     routes: Vec<Vec<Point>>,
-    links: Option<(Selection, mesh::Cache)>,
+    links: Option<(Selection, u64, mesh::Cache)>,
 }
 
 impl Diagram {
@@ -211,9 +211,11 @@ impl Diagram {
             if layout
                 .links
                 .as_ref()
-                .is_none_or(|(selection, _)| *selection != selected)
+                .is_none_or(|(selection, revision, _)| {
+                    *selection != selected || *revision != theme::revision()
+                })
             {
-                layout.links = Some((selected, link_mesh(layout, selected)));
+                layout.links = Some((selected, theme::revision(), link_mesh(layout, selected)));
             }
             let Layout {
                 image,
@@ -224,7 +226,7 @@ impl Diagram {
             let mut content: Vec<Element<'a, Message>> = Vec::new();
             content.push(Element::new(Links {
                 size,
-                mesh: links.as_ref().unwrap().1.clone(),
+                mesh: links.as_ref().unwrap().2.clone(),
             }));
             let selected_shape = targets
                 .iter()
@@ -370,9 +372,9 @@ fn link_mesh(layout: &Layout, selected: Selection) -> mesh::Cache {
         }
         let active = target.selection == selected;
         let tint = if active {
-            theme::BLUE
+            theme::blue()
         } else {
-            theme::CONTROL_OUTLINE
+            theme::control_outline()
         };
         let half_width = if active { 1.0 } else { 0.5 };
         let base = vertices.len() as u32;
@@ -717,7 +719,7 @@ mod tests {
                         &mut renderer,
                         &Theme::Dark,
                         &renderer::Style {
-                            text_color: theme::TEXT,
+                            text_color: theme::text(),
                         },
                         WidgetLayout::new(&node),
                         mouse::Cursor::Unavailable,
@@ -730,7 +732,7 @@ mod tests {
                             (bounds.height * dpi).ceil() as u32,
                         ),
                         dpi,
-                        theme::BACKGROUND,
+                        theme::background(),
                     );
                     let visible = pixels
                         .as_chunks::<4>()
