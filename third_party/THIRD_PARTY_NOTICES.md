@@ -136,7 +136,6 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [kurbo](https://github.com/linebender/kurbo) | 0.11.3 | Apache-2.0 OR MIT | [声明 080](#notice-080) |
 | [libc](https://github.com/rust-lang/libc) | 0.2.191 | MIT OR Apache-2.0 | [声明 081](#notice-081) |
 | [libloading](https://github.com/nagisa/rust_libloading/) | 0.8.9 | ISC | [声明 082](#notice-082) |
-| [libloading](https://github.com/nagisa/rust_libloading/) | 0.9.0 | ISC | [声明 082](#notice-082) |
 | [libm](https://github.com/rust-lang/compiler-builtins) | 0.2.16 | MIT | [声明 083](#notice-083) |
 | [lilt](https://github.com/cyypherus/lilt) | 0.8.2 | MIT | [声明 084](#notice-084) |
 | [linebender_resource_handle](https://github.com/linebender/raw_resource_handle) | 0.1.1 | Apache-2.0 OR MIT | [声明 064](#notice-064) |
@@ -4650,7 +4649,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-082"></a>
 
 <details>
-<summary>声明 082：libloading-0.8.9 / LICENSE；libloading-0.9.0 / LICENSE</summary>
+<summary>声明 082：libloading-0.8.9 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/libloading/libloading-0.8.9.crate#libloading-0.8.9/LICENSE)
 

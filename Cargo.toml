@@ -28,7 +28,7 @@ resvg = { version = "0.45.1", default-features = false }
 # 读取实体 HID 的完整报告和描述符，采用纯 Rust Windows 后端。
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 # 复用现有依赖树中的 DLL 加载器与 Windows API 版本。
-libloading = "0.9"
+libloading = "0.8.9"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",
