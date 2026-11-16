@@ -452,8 +452,12 @@ impl Page {
             .on_press_maybe(editable.then_some(Message::Reload)),
             controls::button(
                 row![
-                    operation_icon(include_bytes!("../../assets/check.svg"), 14, Color::WHITE),
-                    controls::label(i18n!(save_apply)).color(Color::WHITE)
+                    operation_icon(
+                        include_bytes!("../../assets/check.svg"),
+                        14,
+                        theme::success_foreground()
+                    ),
+                    controls::label(i18n!(save_apply)).color_maybe(None::<Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -550,11 +554,11 @@ impl Page {
                                 container(operation_icon(
                                     include_bytes!("../../assets/plus.svg"),
                                     13,
-                                    Color::WHITE
+                                    theme::success_foreground()
                                 ))
                                 .width(14)
                                 .height(14),
-                                controls::caption(i18n!(add)).color(Color::WHITE)
+                                controls::caption(i18n!(add)).color_maybe(None::<Color>)
                             ]
                             .spacing(6)
                             .align_y(iced::Center)

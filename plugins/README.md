@@ -172,6 +172,7 @@ return {
             blue = 0x919bcc,
             blue_text = 0xb4bde5,
             curve = 0xa5abdb,
+            success_foreground = 0xffffff,
         }
     end,
 }
@@ -207,6 +208,7 @@ return {
 | `axis` | 未激活的轴与曲线图标。 |
 | `success` | 安装、确认与保存按钮背景。 |
 | `success_outline` | 成功图标、描边与成功按钮悬停背景。 |
+| `success_foreground` | 安装、确认与保存等实心按钮的文字和图标；省略时默认白色。 |
 | `success_text` | 成功提示文字与确认图标。 |
 | `warning` | 警告、未保存状态与进行中的操作。 |
 | `danger` | 错误、删除操作与危险状态图标。 |

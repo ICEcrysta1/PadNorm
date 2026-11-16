@@ -143,7 +143,7 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
             Some(theme::success()),
             theme::success_outline(),
             theme::success_outline(),
-            Color::WHITE,
+            theme::success_foreground(),
         ),
         Tone::Outline => (
             None,

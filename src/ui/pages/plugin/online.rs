@@ -523,9 +523,9 @@ impl Page {
                     operation_icon(
                         include_bytes!("../../assets/download.svg"),
                         14,
-                        iced::Color::WHITE
+                        theme::success_foreground()
                     ),
-                    controls::label(i18n!(install_plugin)).color(iced::Color::WHITE)
+                    controls::label(i18n!(install_plugin)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),

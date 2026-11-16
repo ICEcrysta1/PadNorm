@@ -359,9 +359,9 @@ impl Page {
                     operation_icon(
                         include_bytes!("../../assets/plus.svg"),
                         14,
-                        iced::Color::WHITE
+                        theme::success_foreground()
                     ),
-                    controls::label(i18n!(install_file)).color(iced::Color::WHITE)
+                    controls::label(i18n!(install_file)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),

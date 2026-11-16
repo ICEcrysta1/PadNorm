@@ -94,6 +94,8 @@ palette! {
     success = 0x287f53;
     /// 成功状态图标与描边，以及成功色按钮悬停时的背景。
     success_outline = 0x4bb77d;
+    /// 安装、确认与保存等实心按钮的文字和图标。
+    success_foreground = 0xffffff;
     /// 保存完成等成功提示文字与确认图标。
     success_text = 0x9adeb8;
     /// 警告、未保存状态、进行中的操作及曲线死区提示。
@@ -176,7 +178,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
         std::fs::write(
             directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, blue=0x123456} end}",
+            "return {theme=function() return {text_bright=0xabcdef, blue=0x123456, success_foreground=0x0a0c10} end}",
         )
         .unwrap();
         let registry = crate::plugins::Registry::load(&root).unwrap();
@@ -193,6 +195,7 @@ themes: [{id: sample, name: {en: Sample}}]
         assert!(revision() > previous_revision);
         assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
         assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
+        assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
         let changed = geometry.image(100.0, None);
         assert_ne!(original.id(), changed.id());
         assert_ne!(original_highlight.id(), shape.handle(1.0).id());
@@ -216,6 +219,7 @@ themes: [{id: sample, name: {en: Sample}}]
         assert!(!available(Some(&selection)));
         drop(page.load_theme());
         assert_eq!(text_bright(), DEFAULT.text_bright);
+        assert_eq!(success_foreground(), Color::WHITE);
         // 旧请求及停用前已算完的配色都不能再次覆盖默认主题。
         for request in [1, 2] {
             drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(

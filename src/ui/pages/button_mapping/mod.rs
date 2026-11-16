@@ -566,7 +566,7 @@ impl Page {
                         .width(14)
                         .height(14)
                         .style(|_, _| svg::Style {
-                            color: Some(iced::Color::WHITE),
+                            color: Some(theme::success_foreground()),
                         })
                         .opacity(if can_save { 1.0_f32 } else { 0.5_f32 }),
                     label(i18n!(save_apply)).color_maybe(None::<iced::Color>),

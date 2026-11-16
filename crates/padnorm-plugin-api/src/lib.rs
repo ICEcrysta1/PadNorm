@@ -151,6 +151,8 @@ pub struct ThemeColors {
     pub axis: Option<u32>,
     pub success: Option<u32>,
     pub success_outline: Option<u32>,
+    /// 安装、确认与保存等实心按钮的文字和图标颜色。
+    pub success_foreground: Option<u32>,
     pub success_text: Option<u32>,
     pub warning: Option<u32>,
     pub danger: Option<u32>,
