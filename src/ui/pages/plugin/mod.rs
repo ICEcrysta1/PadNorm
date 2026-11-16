@@ -46,6 +46,7 @@ pub(in crate::ui) struct Page {
     wake: Wake,
     selected: Option<PathBuf>,
     filter: Filter,
+    local_search: String,
     phases: BTreeMap<String, PluginPhase>,
     diagnostics: Vec<Diagnostic>,
     busy: bool,
@@ -68,6 +69,7 @@ pub(in crate::ui) enum Message {
     Uninstall(PathBuf),
     CheckUpdates,
     Search(String),
+    LocalSearch(String),
     OnlineFilter(Filter),
     SelectOnline(String, String),
     Download(repository::Plugin),
@@ -86,6 +88,7 @@ impl Page {
             wake,
             selected: None,
             filter: Filter::All,
+            local_search: String::new(),
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
             busy: false,
@@ -240,6 +243,10 @@ impl Page {
                 self.search = value;
                 return Task::none();
             }
+            Message::LocalSearch(value) => {
+                self.local_search = value;
+                return Task::none();
+            }
             Message::OnlineFilter(filter) => {
                 self.online_filter = filter;
                 return Task::none();
@@ -373,44 +380,60 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced::Center);
-        let count = self
+        let mut entries: Vec<_> = self
             .registry
             .entries()
             .iter()
-            .filter(|entry| entry.source == PluginSource::Offline && self.enabled(entry))
-            .count();
-        let status = container(
-            row![
-                svg(svg::Handle::from_memory(include_bytes!(
-                    "../../assets/plugin.svg"
-                )))
-                .width(14)
-                .height(14)
-                .style(|_, _| svg::Style {
-                    color: Some(theme::curve())
-                }),
-                controls::label(i18n!(local_plugins))
-                    .color(theme::text_bright())
-                    .width(Fill),
-                controls::caption(if self.busy {
-                    i18n!(working).to_owned()
-                } else {
-                    i18n!(enabled_count, count = count)
-                })
-                .color(theme::success_outline())
+            .filter(|entry| entry.source == PluginSource::Offline)
+            .collect();
+        let total = entries.len();
+        let count = entries.iter().filter(|entry| self.enabled(entry)).count();
+        let status = iced::widget::responsive(move |size| {
+            let search = search_input(&self.local_search, size.width, Message::LocalSearch);
+            let title = row![
+                operation_icon(
+                    include_bytes!("../../assets/plugin.svg"),
+                    14,
+                    theme::curve()
+                ),
+                controls::label(i18n!(local_plugins)).color(theme::text_bright()),
             ]
             .spacing(9)
-            .align_y(iced::Center),
-        )
-        .padding(12)
-        .style(|_| container::Style {
-            background: Some(theme::control().into()),
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+            .align_y(iced::Center);
+            let state = controls::caption(if self.busy {
+                i18n!(working).to_owned()
+            } else {
+                i18n!(enabled_count, count = count)
+            })
+            .color(theme::success_outline());
+            let inner: Element<'_, Message> = if size.width < 850.0 {
+                column![
+                    row![title, Space::new().width(Fill), state]
+                        .spacing(10)
+                        .align_y(iced::Center),
+                    search,
+                ]
+                .spacing(10)
+                .into()
+            } else {
+                row![title, search, Space::new().width(Fill), state]
+                    .spacing(10)
+                    .align_y(iced::Center)
+                    .into()
+            };
+            container(inner)
+                .padding(12)
+                .style(|_| container::Style {
+                    background: Some(theme::control().into()),
+                    border: Border {
+                        radius: 6.0.into(),
+                        ..Border::default()
+                    },
+                    ..container::Style::default()
+                })
+                .into()
+        })
+        .height(iced::Shrink);
         let filters = row![
             controls::segmented(
                 &[Filter::All, Filter::Enabled, Filter::Disabled],
@@ -426,26 +449,25 @@ impl Page {
                     13,
                     theme::text()
                 ),
-                controls::caption(i18n!(
-                    plugin_count_recent,
-                    self.registry
-                        .entries()
-                        .iter()
-                        .filter(|entry| entry.source == PluginSource::Offline)
-                        .count()
-                ))
+                controls::caption(i18n!(plugin_count_recent, total))
             ]
             .spacing(6)
             .align_y(iced::Center)
         ]
         .spacing(12)
         .align_y(iced::Center);
-        let mut entries: Vec<_> = self
-            .registry
-            .entries()
-            .iter()
-            .filter(|entry| entry.source == PluginSource::Offline)
-            .collect();
+        let query = self.local_search.trim().to_lowercase();
+        entries.retain(|entry| {
+            matches_search(
+                &entry.name(),
+                entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
+                &query,
+            ) && match self.filter {
+                Filter::Enabled => self.enabled(entry),
+                Filter::Disabled => !self.enabled(entry),
+                _ => true,
+            }
+        });
         entries.sort_by(|a, b| {
             let used = |entry: &PluginEntry| {
                 entry
@@ -459,12 +481,6 @@ impl Page {
         });
         let mut list = Column::new().spacing(20).width(Fill);
         for enabled in [true, false] {
-            if matches!(
-                (self.filter, enabled),
-                (Filter::Enabled, false) | (Filter::Disabled, true)
-            ) {
-                continue;
-            }
             let group: Vec<_> = entries
                 .iter()
                 .copied()
@@ -498,11 +514,15 @@ impl Page {
             list = list.push(rows);
         }
         if entries.is_empty() {
-            list = list.push(controls::caption(i18n!(no_local_plugins)));
-        } else if self.filter == Filter::Enabled && count == 0 {
-            list = list.push(controls::caption(i18n!(no_enabled_plugins)));
-        } else if self.filter == Filter::Disabled && count == entries.len() {
-            list = list.push(controls::caption(i18n!(no_disabled_plugins)));
+            list = list.push(controls::caption(if !query.is_empty() {
+                i18n!(no_matching_plugins)
+            } else if total == 0 {
+                i18n!(no_local_plugins)
+            } else if self.filter == Filter::Enabled {
+                i18n!(no_enabled_plugins)
+            } else {
+                i18n!(no_disabled_plugins)
+            }));
         }
         let mut content = column![header, status, filters].spacing(16);
         if let Some(error) = &self.error {
@@ -1042,6 +1062,31 @@ impl Page {
         }
         controls::property_panel(content, footer)
     }
+}
+
+fn search_input(
+    value: &str,
+    width: f32,
+    on_input: fn(String) -> Message,
+) -> iced::widget::TextInput<'_, Message> {
+    controls::input(i18n!(search_plugins), value)
+        .width((width - 24.0).min(384.0))
+        .size(12)
+        .line_height(Pixels(17.0))
+        .padding([6.5, 12.0])
+        .on_input(on_input)
+        .style(|theme, status| {
+            let mut style = controls::input_style(theme, status);
+            style.background = crate::ui::theme::panel().into();
+            style.placeholder = crate::ui::theme::text_tertiary();
+            style
+        })
+}
+
+fn matches_search(name: &str, id: Option<&str>, query: &str) -> bool {
+    query.is_empty()
+        || name.to_lowercase().contains(query)
+        || id.is_some_and(|id| id.to_lowercase().contains(query))
 }
 
 fn guid_row(guid: &str) -> Element<'static, Message> {

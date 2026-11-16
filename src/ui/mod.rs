@@ -391,7 +391,7 @@ mod tests {
         use iced::{Rectangle, Renderer};
 
         #[derive(Default)]
-        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>);
+        struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>, Vec<Rectangle>);
 
         impl widget::Operation for TextBounds {
             fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
@@ -405,6 +405,17 @@ mod tests {
             fn container(&mut self, _: Option<&widget::Id>, bounds: Rectangle) {
                 self.1.push(bounds);
             }
+
+            fn scrollable(
+                &mut self,
+                _: Option<&widget::Id>,
+                bounds: Rectangle,
+                _: Rectangle,
+                _: iced::Vector,
+                _: &mut dyn widget::operation::Scrollable,
+            ) {
+                self.2.push(bounds);
+            }
         }
 
         fn check<Message>(mut view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
@@ -415,6 +426,48 @@ mod tests {
             let mut text = TextBounds::default();
             view.as_widget_mut()
                 .operate(&mut tree, Layout::new(&node), renderer, &mut text);
+            let plugin_headers: Vec<_> = [i18n!(local_plugins), i18n!(online_plugins)]
+                .into_iter()
+                .filter_map(|name| text.0.iter().find(|(label, _)| label == name))
+                .map(|(_, title)| {
+                    *text
+                        .1
+                        .iter()
+                        .filter(|bounds| {
+                            bounds.width >= size.width - 40.1 && bounds.contains(title.center())
+                        })
+                        .min_by(|a, b| a.height.total_cmp(&b.height))
+                        .unwrap()
+                })
+                .collect();
+            if plugin_headers.len() == 2 {
+                let filters: Vec<_> = text
+                    .0
+                    .iter()
+                    .filter(|(label, _)| label == i18n!(filter_all))
+                    .map(|(_, label)| {
+                        *text
+                            .1
+                            .iter()
+                            .find(|bounds| bounds.height == 36.0 && bounds.contains(label.center()))
+                            .unwrap()
+                    })
+                    .collect();
+                assert_eq!(filters.len(), 2);
+                assert_eq!(plugin_headers[0].height, plugin_headers[1].height);
+                for (header, filter) in plugin_headers.iter().zip(&filters) {
+                    assert!(
+                        (filter.y - header.y - header.height - 16.0).abs() < 0.1,
+                        "插件库标题与筛选栏间距异常：{header:?} {filter:?}"
+                    );
+                }
+                let viewport = text.2.first().unwrap();
+                assert!((viewport.y - filters[0].y - filters[0].height - 16.0).abs() < 0.1);
+                assert!(plugin_headers[1].y >= viewport.y);
+                assert!(
+                    plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height
+                );
+            }
             let labels = [
                 i18n!(reload),
                 i18n!(save_apply),
@@ -577,6 +630,20 @@ mod tests {
                 pixels.len(),
                 physical.width as usize * physical.height as usize * 4
             );
+            if plugin_headers.len() == 2
+                && crate::i18n::language() == crate::settings::Language::ZhHans
+            {
+                let path = std::env::temp_dir()
+                    .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
+                resvg::tiny_skia::Pixmap::from_vec(
+                    pixels,
+                    resvg::tiny_skia::IntSize::from_wh(physical.width, physical.height).unwrap(),
+                )
+                .unwrap()
+                .save_png(&path)
+                .unwrap();
+                println!("插件页绘制截图：{}", path.display());
+            }
         }
 
         let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -604,6 +671,27 @@ mod tests {
         drop(dirty.update(pages::button_mapping::Message::Binding(
             pages::button_mapping::BindingEdit::Turbo(true),
         )));
+        let previous_registry = crate::plugins::registry().unwrap();
+        let plugins_directory = directory.join("plugins");
+        for (name, guid) in [
+            ("GitHub Theme", "21bb14f0-e1fd-4ad6-b150-142cc0591ed0"),
+            ("RC Filter", "00000000-0000-4000-8000-000000000001"),
+        ] {
+            let plugin = plugins_directory.join("online").join(name);
+            std::fs::create_dir_all(&plugin).unwrap();
+            std::fs::write(
+                plugin.join("manifest.yaml"),
+                format!("id: example\nguid: {guid}\nname: {{en: {name}}}\nversion: '0.1.0'\n"),
+            )
+            .unwrap();
+        }
+        let mut registry = crate::plugins::Registry::load(&plugins_directory).unwrap();
+        registry
+            .preferences
+            .entry("00000000-0000-4000-8000-000000000001".into())
+            .or_default()
+            .enabled = false;
+        crate::plugins::publish(registry).unwrap();
         let (commands, _) = mpsc::channel();
         let plugins =
             pages::plugin::Page::new(commands, crate::plugins::runtime::Wake::new().unwrap());
@@ -647,7 +735,14 @@ mod tests {
             );
             let merged = Size::new(MIN_MAIN_WIDTH + PANE_SPACING + MIN_RIGHT_WIDTH, 720.0);
             check(settings.view(), &mut renderer, merged);
-            check(plugins.view(&catalog, false), &mut renderer, merged);
+            for size in [
+                merged,
+                Size::new(800.0, 800.0),
+                Size::new(900.0, 800.0),
+                Size::new(1280.0, 800.0),
+            ] {
+                check(plugins.view(&catalog, false), &mut renderer, size);
+            }
             check(
                 mapping.properties(),
                 &mut renderer,
@@ -669,6 +764,7 @@ mod tests {
             }
         }
         crate::i18n::set_language(original_language);
+        crate::plugins::publish((*previous_registry).clone()).unwrap();
         std::fs::remove_dir_all(directory).unwrap();
     }
 

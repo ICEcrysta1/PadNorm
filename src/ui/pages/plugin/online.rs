@@ -37,9 +37,7 @@ impl<'a> Entry<'a> {
             Self::Available(_, plugin) => Some(plugin.id.as_str()),
             Self::Installed(entry) => entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
         };
-        query.is_empty()
-            || self.name().to_lowercase().contains(query)
-            || id.is_some_and(|id| id.to_lowercase().contains(query))
+        matches_search(&self.name(), id, query)
     }
 }
 
@@ -139,22 +137,7 @@ impl Page {
             }
         });
         let status = iced::widget::responsive(move |size| {
-            let search = controls::input(i18n!(search_plugins), &self.search)
-                .width(if size.width < 850.0 {
-                    (size.width - 24.0).min(384.0)
-                } else {
-                    384.0
-                })
-                .size(12)
-                .line_height(Pixels(17.0))
-                .padding([6.5, 12.0])
-                .on_input(Message::Search)
-                .style(|theme, status| {
-                    let mut style = controls::input_style(theme, status);
-                    style.background = crate::ui::theme::panel().into();
-                    style.placeholder = crate::ui::theme::text_tertiary();
-                    style
-                });
+            let search = search_input(&self.search, size.width, Message::Search);
             let title = row![
                 operation_icon(
                     include_bytes!("../../assets/plugin.svg"),
@@ -207,7 +190,8 @@ impl Page {
                     ..container::Style::default()
                 })
                 .into()
-        });
+        })
+        .height(iced::Shrink);
         let total = plugins.len();
         let filters = iced::widget::responsive(move |size| {
             let tabs = controls::segmented(
@@ -242,7 +226,8 @@ impl Page {
                     .align_y(iced::Center)
                     .into()
             }
-        });
+        })
+        .height(iced::Shrink);
         let mut content = column![status, filters].spacing(16).width(Fill);
         for index in catalog.indexes.iter().filter(|index| index.source.enabled) {
             if let Some(error) = &index.error {

@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "有効" };
     (filter_disabled) => { "無効" };
     (filter_updates) => { "更新あり" };
+    (search_plugins) => { "IDまたは名前で検索" };
+    (no_matching_plugins) => { "条件に合うプラグインはありません。" };
     (plugins_hint) => { "入力拡張プラグインのインストールと管理" };
     (install_file) => { "ファイルから追加" };
     (local_plugins) => { "ローカルプラグイン" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "更新を確認" };
-    (search_plugins) => { "IDまたは名前で検索" };
     (online_plugins) => { "オンラインプラグイン" };
     (checking) => { "確認しています…" };
     (unchecked) => { "未確認" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
     (loading_online) => { "オンラインプラグインを読み込んでいます…" };
     (no_online_plugins) => { "オンラインプラグインはありません。「更新を確認」で再試行できます。" };
-    (no_matching_plugins) => { "条件に合うオンラインプラグインはありません。" };
     (install_plugin) => { "インストール" };
     (previous_plugin_count) => { "{}件のプラグイン · 前回の結果" };
     (fetch_failed) => { "取得に失敗しました" };

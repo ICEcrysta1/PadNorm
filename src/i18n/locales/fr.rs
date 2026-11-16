@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "Activés" };
     (filter_disabled) => { "Désactivés" };
     (filter_updates) => { "Mises à jour" };
+    (search_plugins) => { "Rechercher par ID ou nom" };
+    (no_matching_plugins) => { "Aucun plugin correspondant." };
     (plugins_hint) => { "Installer et gérer des plugins d'amélioration des entrées" };
     (install_file) => { "Installer depuis un fichier" };
     (local_plugins) => { "Plugins locaux" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "Vérifier les mises à jour" };
-    (search_plugins) => { "Rechercher par ID ou nom" };
     (online_plugins) => { "Plugins en ligne" };
     (checking) => { "Recherche…" };
     (unchecked) => { "Pas encore vérifié" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
     (loading_online) => { "Chargement des plugins en ligne…" };
     (no_online_plugins) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »." };
-    (no_matching_plugins) => { "Aucun plugin en ligne correspondant." };
     (install_plugin) => { "Installer le plugin" };
     (previous_plugin_count) => { "Plugins : {} · Résultats précédents" };
     (fetch_failed) => { "Échec de la récupération" };

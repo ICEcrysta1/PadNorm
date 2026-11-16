@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "已啟用" };
     (filter_disabled) => { "未啟用" };
     (filter_updates) => { "可更新" };
+    (search_plugins) => { "搜尋外掛id或名稱" };
+    (no_matching_plugins) => { "沒有符合條件的外掛。" };
     (plugins_hint) => { "安裝並管理輸入增強外掛" };
     (install_file) => { "從檔案安裝" };
     (local_plugins) => { "本機外掛庫" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "檢查更新" };
-    (search_plugins) => { "搜尋外掛id或名稱" };
     (online_plugins) => { "線上外掛庫" };
     (checking) => { "正在檢查…" };
     (unchecked) => { "尚未檢查" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
     (loading_online) => { "正在讀取線上外掛…" };
     (no_online_plugins) => { "暫無線上外掛，可點選「檢查更新」重試。" };
-    (no_matching_plugins) => { "沒有符合條件的線上外掛。" };
     (install_plugin) => { "安裝外掛" };
     (previous_plugin_count) => { "{} 個外掛 · 上次結果" };
     (fetch_failed) => { "取得失敗" };

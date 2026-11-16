@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "활성" };
     (filter_disabled) => { "비활성" };
     (filter_updates) => { "업데이트" };
+    (search_plugins) => { "플러그인 ID 또는 이름 검색" };
+    (no_matching_plugins) => { "조건에 맞는 플러그인이 없습니다." };
     (plugins_hint) => { "입력 기능을 확장하는 플러그인 설치 및 관리" };
     (install_file) => { "파일에서 설치" };
     (local_plugins) => { "로컬 플러그인" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "업데이트 확인" };
-    (search_plugins) => { "플러그인 ID 또는 이름 검색" };
     (online_plugins) => { "온라인 플러그인" };
     (checking) => { "확인 중…" };
     (unchecked) => { "아직 확인하지 않음" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
     (loading_online) => { "온라인 플러그인을 불러오는 중…" };
     (no_online_plugins) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
-    (no_matching_plugins) => { "조건에 맞는 온라인 플러그인이 없습니다." };
     (install_plugin) => { "플러그인 설치" };
     (previous_plugin_count) => { "플러그인 {}개 · 이전 결과" };
     (fetch_failed) => { "가져오기 실패" };

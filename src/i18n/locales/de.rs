@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "Aktiviert" };
     (filter_disabled) => { "Deaktiviert" };
     (filter_updates) => { "Updates" };
+    (search_plugins) => { "Plugins nach ID oder Name suchen" };
+    (no_matching_plugins) => { "Keine passenden Plugins." };
     (plugins_hint) => { "Plugins zur Eingabeerweiterung installieren und verwalten" };
     (install_file) => { "Aus Datei installieren" };
     (local_plugins) => { "Lokale Plugins" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "Updates suchen" };
-    (search_plugins) => { "Plugins nach ID oder Name suchen" };
     (online_plugins) => { "Online-Plugins" };
     (checking) => { "Wird geprüft…" };
     (unchecked) => { "Noch nicht geprüft" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
     (loading_online) => { "Online-Plugins werden geladen…" };
     (no_online_plugins) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
-    (no_matching_plugins) => { "Keine passenden Online-Plugins." };
     (install_plugin) => { "Plugin installieren" };
     (previous_plugin_count) => { "Plugins: {} · Vorherige Ergebnisse" };
     (fetch_failed) => { "Abruf fehlgeschlagen" };

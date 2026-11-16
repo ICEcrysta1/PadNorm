@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "Enabled" };
     (filter_disabled) => { "Disabled" };
     (filter_updates) => { "Updates" };
+    (search_plugins) => { "Search plugins by ID or name" };
+    (no_matching_plugins) => { "No matching plugins." };
     (plugins_hint) => { "Install and manage input enhancement plugins" };
     (install_file) => { "Install from File" };
     (local_plugins) => { "Local Plugins" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "Check for Updates" };
-    (search_plugins) => { "Search plugins by ID or name" };
     (online_plugins) => { "Online Plugins" };
     (checking) => { "Checking…" };
     (unchecked) => { "Not checked yet" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
     (loading_online) => { "Loading online plugins…" };
     (no_online_plugins) => { "No online plugins. Use Check for Updates to try again." };
-    (no_matching_plugins) => { "No matching online plugins." };
     (install_plugin) => { "Install Plugin" };
     (previous_plugin_count) => { "Plugins: {} · Previous results" };
     (fetch_failed) => { "Fetch failed" };

@@ -205,6 +205,8 @@ macro_rules! message {
     (filter_enabled) => { "已启用" };
     (filter_disabled) => { "未启用" };
     (filter_updates) => { "可更新" };
+    (search_plugins) => { "搜索插件id或名称" };
+    (no_matching_plugins) => { "没有符合条件的插件。" };
     (plugins_hint) => { "安装并管理输入增强插件" };
     (install_file) => { "从文件安装" };
     (local_plugins) => { "本地插件库" };
@@ -240,7 +242,6 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (check_updates) => { "检查更新" };
-    (search_plugins) => { "搜索插件id或名称" };
     (online_plugins) => { "在线插件库" };
     (checking) => { "正在检查…" };
     (unchecked) => { "尚未检查" };
@@ -248,7 +249,6 @@ macro_rules! message {
     (online_plugin_counts) => { "•  {enabled_count} 个已启用 · {updates} 个待更新" };
     (loading_online) => { "正在读取在线插件…" };
     (no_online_plugins) => { "暂无在线插件，可点击“检查更新”重试。" };
-    (no_matching_plugins) => { "没有符合条件的在线插件。" };
     (install_plugin) => { "安装插件" };
     (previous_plugin_count) => { "{} 个插件 · 上次结果" };
     (fetch_failed) => { "获取失败" };
