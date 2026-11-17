@@ -417,14 +417,14 @@ impl Page {
             svg(PLUS
                 .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/plus.svg")))
                 .clone())
-            .width(15)
-            .height(15)
+            .width(16)
+            .height(16)
             .style(|_, _| svg::Style {
                 color: Some(theme::text()),
             }),
             controls::ButtonTone::Text,
         )
-        .padding(3)
+        .padding(6)
         .on_press_maybe((enabled && self.new_profile.is_none()).then_some(Message::NewProfile));
         let mut content = column![
             row![caption(i18n!(my_profiles)), Space::new().width(Fill), add].align_y(iced::Center),
@@ -458,8 +458,8 @@ impl Page {
                             svg::Handle::from_memory(include_bytes!("../../assets/trash.svg"))
                         })
                         .clone())
-                    .width(15)
-                    .height(15)
+                    .width(16)
+                    .height(16)
                     .style(move |_, status| svg::Style {
                         color: Some(
                             if enabled
@@ -479,6 +479,7 @@ impl Page {
                     }),
                     controls::ButtonTone::DangerText,
                 )
+                .padding(6)
                 .on_press_maybe(
                     (enabled && catalog.profiles.len() > 1)
                         .then(|| Message::DeleteProfile(name.clone())),
