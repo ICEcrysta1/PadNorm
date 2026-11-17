@@ -76,9 +76,19 @@ pub(super) fn view<'a>(
     let heading = row![
         body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
         Space::new().width(Fill),
-        svg(SLIDERS.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>"##)).clone())
-            .width(15).height(15).style(|_, _| svg::Style { color: Some(theme::text()) }),
-    ].spacing(8).align_y(alignment::Vertical::Center);
+        svg(SLIDERS
+            .get_or_init(|| svg::Handle::from_memory(include_bytes!(
+                "../../assets/sliders-horizontal.svg"
+            )))
+            .clone())
+        .width(15)
+        .height(15)
+        .style(|_, _| svg::Style {
+            color: Some(theme::text())
+        }),
+    ]
+    .spacing(8)
+    .align_y(alignment::Vertical::Center);
     let mut content = column![heading, selected, controls::divider(),]
         .spacing(14)
         .width(Fill);

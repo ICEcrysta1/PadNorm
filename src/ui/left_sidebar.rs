@@ -513,12 +513,12 @@ fn navigation_icon(page: Page) -> svg::Svg<'static> {
     static SETTING: OnceLock<svg::Handle> = OnceLock::new();
     let handle = match page {
         Page::Mapping => return gamepad(17),
-        Page::Plugin => PLUGIN.get_or_init(|| {
-            svg::Handle::from_memory(include_bytes!("assets/plugin.svg"))
-        }),
-        Page::Setting => SETTING.get_or_init(|| {
-            svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="m9.5 3-.8 2.1-2 .9-2.2-.3-2.5 4.3 1.4 1.7v2.3L2 15.7 4.5 20l2.2-.3 2 .9.8 2.1h5l.8-2.1 2-.9 2.2.3 2.5-4.3-1.4-1.7v-2.3l1.4-1.7-2.5-4.3-2.2.3-2-.9-.8-2.1Z" transform="translate(0 -1)"/><circle cx="12" cy="12" r="3"/></svg>"##)
-        }),
+        Page::Plugin => {
+            PLUGIN.get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/plugin.svg")))
+        }
+        Page::Setting => {
+            SETTING.get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/settings.svg")))
+        }
     };
     svg(handle.clone()).width(17).height(17)
 }

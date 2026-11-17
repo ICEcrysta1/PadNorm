@@ -119,12 +119,16 @@ where
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .width(Fill),
-            svg(ARROW.get_or_init(|| svg::Handle::from_memory(
-                br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 4"><path d="M0 0H8L4 4Z"/></svg>"#
-            )).clone())
-                .width(arrow_width)
-                .height(arrow_width / 2.0)
-                .style(|_, _| svg::Style { color: Some(theme::text()) }),
+            svg(ARROW
+                .get_or_init(|| svg::Handle::from_memory(include_bytes!(
+                    "../assets/triangle-down.svg"
+                )))
+                .clone())
+            .width(arrow_width)
+            .height(arrow_width / 2.0)
+            .style(|_, _| svg::Style {
+                color: Some(theme::text())
+            }),
         ]
         .spacing(8)
         .align_y(iced::Center),

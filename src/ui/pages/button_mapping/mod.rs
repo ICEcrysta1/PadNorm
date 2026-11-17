@@ -414,10 +414,14 @@ impl Page {
         let catalog = &self.saved.settings.devices[self.device.id];
         let enabled = !self.busy && !self.dirty();
         let add = controls::button(
-            svg(PLUS.get_or_init(|| svg::Handle::from_memory(
-                br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"##,
-            )).clone()).width(15).height(15)
-                .style(|_, _| svg::Style { color: Some(theme::text()) }),
+            svg(PLUS
+                .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/plus.svg")))
+                .clone())
+            .width(15)
+            .height(15)
+            .style(|_, _| svg::Style {
+                color: Some(theme::text()),
+            }),
             controls::ButtonTone::Text,
         )
         .padding(3)
@@ -503,13 +507,15 @@ impl Page {
             .padding(6)
             .on_press_maybe(can_create.then_some(Message::CreateProfile));
             let cancel = controls::button(
-                svg(CANCEL.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f85149" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg>"##)).clone())
-                    .width(16)
-                    .height(16)
-                    .style(|_, _| svg::Style {
-                        color: Some(theme::danger()),
-                    })
-                    .opacity(if self.busy { 0.4_f32 } else { 1.0_f32 }),
+                svg(CANCEL
+                    .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/x.svg")))
+                    .clone())
+                .width(16)
+                .height(16)
+                .style(|_, _| svg::Style {
+                    color: Some(theme::danger()),
+                })
+                .opacity(if self.busy { 0.4_f32 } else { 1.0_f32 }),
                 controls::ButtonTone::Text,
             )
             .padding(6)
@@ -702,12 +708,16 @@ impl Page {
 
 fn check_icon() -> svg::Svg<'static> {
     static ICON: OnceLock<svg::Handle> = OnceLock::new();
-    svg(ICON.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="m20 6-11 11-5-5"/></svg>"##)).clone())
+    svg(ICON
+        .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/check.svg")))
+        .clone())
 }
 
 fn undo_icon() -> svg::Svg<'static> {
     static ICON: OnceLock<svg::Handle> = OnceLock::new();
-    svg(ICON.get_or_init(|| svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.5 2.5L3 13"/></svg>"##)).clone())
+    svg(ICON
+        .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/rotate-ccw.svg")))
+        .clone())
 }
 
 fn profile_name(filename: &str) -> &str {
@@ -720,10 +730,12 @@ fn profile_name(filename: &str) -> &str {
 
 fn profile_icon(active: bool) -> svg::Svg<'static> {
     static ICONS: OnceLock<[svg::Handle; 2]> = OnceLock::new();
-    let icons = ICONS.get_or_init(|| [
-        svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>"##),
-        svg::Handle::from_memory(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></svg>"##),
-    ]);
+    let icons = ICONS.get_or_init(|| {
+        [
+            svg::Handle::from_memory(include_bytes!("../../assets/file.svg")),
+            svg::Handle::from_memory(include_bytes!("../../assets/circle-dot.svg")),
+        ]
+    });
     svg(icons[usize::from(active)].clone())
         .width(14)
         .height(14)
