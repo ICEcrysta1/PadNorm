@@ -224,10 +224,6 @@ impl Diagram {
                 ..
             } = layout;
             let mut content: Vec<Element<'a, Message>> = Vec::new();
-            content.push(Element::new(Links {
-                size,
-                mesh: links.as_ref().unwrap().2.clone(),
-            }));
             let selected_shape = targets
                 .iter()
                 .find(|target| target.selection == selected)
@@ -237,6 +233,11 @@ impl Diagram {
                     .position(image.position() - Vector::new(IMAGE_PADDING, IMAGE_PADDING))
                     .into(),
             );
+            // 引线覆盖手柄底图和光晕，避免穿过轮廓时被遮挡。
+            content.push(Element::new(Links {
+                size,
+                mesh: links.as_ref().unwrap().2.clone(),
+            }));
             // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
             let mut hits: Vec<_> = targets
                 .iter()
