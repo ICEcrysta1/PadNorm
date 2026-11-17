@@ -12,6 +12,7 @@ use iced::{
 };
 
 use super::super::theme;
+use super::forward_requests;
 
 pub(in crate::ui) fn select<'a, T, Message>(
     options: &[T],
@@ -660,20 +661,6 @@ impl<T: Clone, Message> overlay::Overlay<Message, Theme, Renderer>
             &layout.bounds(),
             renderer,
         )
-    }
-}
-
-/// 内部按钮的消息只改变展开状态，保留其重绘、布局和事件处理结果。
-fn forward_requests<A, B>(source: &Shell<'_, A>, target: &mut Shell<'_, B>) {
-    if source.is_event_captured() {
-        target.capture_event();
-    }
-    target.request_redraw_at(source.redraw_request());
-    if source.is_layout_invalid() {
-        target.invalidate_layout();
-    }
-    if source.are_widgets_invalid() {
-        target.invalidate_widgets();
     }
 }
 

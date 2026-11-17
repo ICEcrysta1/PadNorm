@@ -1,6 +1,7 @@
 //! 按钮映射工作区：维护草稿，保存后由现有配置监视线程应用。
 
 mod diagram;
+mod profile_menu;
 mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
@@ -64,7 +65,6 @@ pub(in crate::ui) enum Message {
     ProfileName(String),
     CancelProfile,
     CreateProfile,
-    DeleteProfile(String),
     Tick,
     Loaded(u64, Result<Box<Snapshot>, String>),
     Written(Result<Box<Snapshot>, String>),
@@ -235,21 +235,6 @@ impl Page {
                 );
             }
             Message::Activate(_) => {}
-            Message::DeleteProfile(name) if !self.dirty() => {
-                self.busy = true;
-                self.revision += 1;
-                let saved = self.saved.clone();
-                let directory = self.directory.clone();
-                return Task::perform(
-                    async move {
-                        saved
-                            .delete(&directory, &name)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
-                    },
-                    Message::Written,
-                );
-            }
             Message::NewProfile if !self.dirty() => {
                 self.new_profile = Some(String::new());
             }
@@ -410,7 +395,6 @@ impl Page {
 
     pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
         static PLUS: OnceLock<svg::Handle> = OnceLock::new();
-        static TRASH: OnceLock<svg::Handle> = OnceLock::new();
         let catalog = &self.saved.settings.devices[self.device.id];
         let enabled = !self.busy && !self.dirty();
         let add = controls::button(
@@ -452,39 +436,7 @@ impl Page {
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
             let mut item = row![entry].spacing(8).align_y(iced::Center);
             if !name.eq_ignore_ascii_case("default.yaml") {
-                let delete = controls::button(
-                    svg(TRASH
-                        .get_or_init(|| {
-                            svg::Handle::from_memory(include_bytes!("../../assets/trash.svg"))
-                        })
-                        .clone())
-                    .width(16)
-                    .height(16)
-                    .style(move |_, status| svg::Style {
-                        color: Some(
-                            if enabled
-                                && catalog.profiles.len() > 1
-                                && status == svg::Status::Hovered
-                            {
-                                theme::danger()
-                            } else {
-                                theme::axis()
-                            },
-                        ),
-                    })
-                    .opacity(if enabled && catalog.profiles.len() > 1 {
-                        1.0_f32
-                    } else {
-                        0.4_f32
-                    }),
-                    controls::ButtonTone::DangerText,
-                )
-                .padding(6)
-                .on_press_maybe(
-                    (enabled && catalog.profiles.len() > 1)
-                        .then(|| Message::DeleteProfile(name.clone())),
-                );
-                item = item.push(delete);
+                item = item.push(profile_menu::view(enabled));
             }
             item.into()
         });
