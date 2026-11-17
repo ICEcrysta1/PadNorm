@@ -172,6 +172,94 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "需要GPU的光晕主题回归"]
+    fn gpu_glow_refreshes_theme_colors() {
+        use iced::advanced::Layout;
+        use iced::advanced::renderer::Headless;
+        use iced::advanced::{Renderer as _, layout, renderer, widget::Tree};
+        use iced::{Element, Rectangle, Renderer, Size, Theme, mouse};
+        use std::os::windows::process::CommandExt;
+        const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
+        if std::env::var_os(ISOLATED).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "ui::theme::tests::gpu_glow_refreshes_theme_colors",
+                    "--include-ignored",
+                    "--nocapture",
+                ])
+                .env(ISOLATED, "1")
+                .creation_flags(0x08000000)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
+        ).unwrap();
+        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let mut renderer = runtime
+            .block_on(<Renderer as Headless>::new(
+                FONT,
+                TEXT_SIZE.into(),
+                Some("wgpu"),
+            ))
+            .unwrap();
+        let size = Size::new(184.0, 184.0);
+        let bounds = Rectangle::with_size(size);
+        for color in [
+            iced::Color::from_rgb8(0x45, 0x67, 0x89),
+            iced::Color::from_rgb8(0xa0, 0x50, 0x30),
+        ] {
+            apply(Palette {
+                controller_glow: color,
+                controller_flow: color,
+                ..Palette::default()
+            });
+            let mut view: Element<'_, ()> = geometry.view(Size::new(100.0, 100.0), None);
+            let mut tree = Tree::new(&view);
+            let node =
+                view.as_widget_mut()
+                    .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+            renderer.reset(bounds);
+            view.as_widget().draw(
+                &tree,
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style {
+                    text_color: iced::Color::WHITE,
+                },
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &bounds,
+            );
+            let pixels = Headless::screenshot(
+                &mut renderer,
+                Size::new(184, 184),
+                1.0,
+                iced::Color::TRANSPARENT,
+            );
+            let channels = color.into_rgba8();
+            assert!(
+                pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| (20..=100).contains(&pixel[3])
+                        && pixel[..3]
+                            .iter()
+                            .zip(channels)
+                            .all(|(actual, expected)| (*actual as f32
+                                - expected as f32 * pixel[3] as f32 / 255.0)
+                                .abs()
+                                <= 3.0)),
+                "GPU外发光必须随主题刷新颜色"
+            );
+        }
+    }
+
+    #[test]
     fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         use std::os::windows::process::CommandExt;
         const ISOLATED: &str = "PADNORM_TEST_THEME_COLORS";
@@ -237,22 +325,6 @@ themes: [{id: sample, name: {en: Sample}}]
             [0x78, 0x9a, 0xbc, 255]
         );
         assert_eq!(controller_flow().into_rgba8(), [0x98, 0x76, 0xba, 255]);
-        let device = crate::devices::gamepad::sony::dualsense_edge::DEFINITION.svg;
-        let glow = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(device)
-            .unwrap()
-            .image(300.0, None);
-        let iced::advanced::image::Handle::Rgba { pixels, .. } = glow else {
-            panic!("预期 RGBA 纹理");
-        };
-        assert!(
-            pixels.as_chunks::<4>().0.iter().any(|pixel| {
-                (40..=100).contains(&pixel[3])
-                    && (pixel[0] as i16 - 0x45).abs() <= 3
-                    && (pixel[1] as i16 - 0x67).abs() <= 3
-                    && (pixel[2] as i16 - 0x89).abs() <= 3
-            }),
-            "外发光必须使用主题指定的独立颜色"
-        );
         assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
         assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
         let changed = geometry.image(100.0, None);

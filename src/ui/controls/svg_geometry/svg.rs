@@ -7,14 +7,14 @@ use std::{
 };
 
 use iced::advanced::{Clipboard, Layout, Shell, Widget, image, layout, renderer, widget::Tree};
-use iced::widget::{Shader, Stack};
+use iced::widget::Shader;
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 
 use super::{
     flow::FlowProgram,
-    glow::{FlowMap, INNER_BLUR_RADII, render_inner_glow, render_outer_glow},
+    glow::{FlowMap, GlowMask, INNER_BLUR_RADII, render_inner_glow, render_outer_glow, silhouette},
 };
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
@@ -23,6 +23,8 @@ pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
 const OUTLINE_PADDING: f32 = 3.0;
 /// 手柄底图与选中轮廓的描边宽度，单位为界面逻辑像素。
 const OUTLINE_WIDTH: f32 = 2.0;
+/// 相位只依赖手柄形状，使用固定参考尺寸生成一次；实时模糊按当前显示尺寸在GPU计算。
+const FLOW_MAP_WIDTH: f32 = 320.0;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,6 +47,7 @@ pub(in crate::ui) struct SvgGeometry {
     tree: usvg::Tree,
     glow: Mutex<Option<RenderedGlow>>,
     image: Mutex<Option<RenderedImage>>,
+    flow: OnceLock<Arc<FlowMap>>,
 }
 
 struct RenderedGlow {
@@ -52,6 +55,7 @@ struct RenderedGlow {
     revision: u64,
     pixmap: tiny_skia::Pixmap,
     flow: Arc<FlowMap>,
+    mask: Arc<GlowMask>,
 }
 
 struct RenderedImage {
@@ -83,19 +87,13 @@ impl SvgGeometry {
             size.width + 2.0 * IMAGE_PADDING,
             size.height + 2.0 * IMAGE_PADDING,
         );
-        Stack::with_children([
-            Shader::new(FlowProgram(
-                self.glow.lock().unwrap().as_ref().unwrap().flow.clone(),
-            ))
-            .width(size.width)
-            .height(size.height)
-            .into(),
-            Element::new(ControllerImage {
-                handle,
-                size,
-                allocation: OnceLock::new(),
-            }),
-        ])
+        Shader::new({
+            let glow = self.glow.lock().unwrap();
+            let glow = glow.as_ref().unwrap();
+            FlowProgram(glow.flow.clone(), glow.mask.clone(), handle)
+        })
+        .width(size.width)
+        .height(size.height)
         .into()
     }
 
@@ -141,6 +139,7 @@ impl SvgGeometry {
             tree,
             glow: Mutex::new(None),
             image: Mutex::new(None),
+            flow: OnceLock::new(),
         })
     }
 
@@ -177,18 +176,46 @@ impl SvgGeometry {
                 let mut linework =
                     tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
                 render_fixed_strokes(self.tree.root(), transform, &mut linework);
-                let (pixmap, field, alpha) = render_outer_glow(&linework);
-                let flow = Arc::new(FlowMap::new(&field, &alpha, (pixels, height)));
+                let mask = Arc::new(silhouette(&linework));
+                let flow = self
+                    .flow
+                    .get_or_init(|| {
+                        let scale = FLOW_MAP_WIDTH / self.bounds.width;
+                        let mut reference = tiny_skia::Pixmap::new(
+                            ((FLOW_MAP_WIDTH + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32,
+                            ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil()
+                                as u32,
+                        )
+                        .unwrap();
+                        render_fixed_strokes(
+                            self.tree.root(),
+                            tiny_skia::Transform::from_row(
+                                scale * 2.0,
+                                0.0,
+                                0.0,
+                                scale * 2.0,
+                                (IMAGE_PADDING - self.bounds.x * scale) * 2.0,
+                                (IMAGE_PADDING - self.bounds.y * scale) * 2.0,
+                            ),
+                            &mut reference,
+                        );
+                        let (_, field, _) = render_outer_glow(&reference);
+                        Arc::new(FlowMap::new(
+                            &field,
+                            (reference.width(), reference.height()),
+                        ))
+                    })
+                    .clone();
                 *glow = Some(RenderedGlow {
                     width,
                     revision,
-                    pixmap,
+                    pixmap: linework,
                     flow,
+                    mask,
                 });
             }
             let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
             drop(glow);
-            render_fixed_strokes(self.tree.root(), transform, &mut pixmap);
             if let Some(shape) = selected {
                 shape.draw_inner_glow(scale, transform, &mut pixmap);
                 let handle = shape.handle(scale);
@@ -216,7 +243,7 @@ impl SvgGeometry {
                 revision,
                 width,
                 selected: selected.cloned(),
-                handle: image_handle(&pixmap),
+                handle: image_handle(pixmap),
             });
         }
         cached.as_ref().unwrap().handle.clone()
@@ -328,17 +355,21 @@ impl SvgGeometry {
     }
 }
 
-fn image_handle(pixmap: &tiny_skia::Pixmap) -> image::Handle {
+fn image_handle(pixmap: tiny_skia::Pixmap) -> image::Handle {
     // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
-    let rgba = pixmap
-        .pixels()
-        .iter()
-        .flat_map(|pixel| {
-            let color = pixel.demultiply();
-            [color.red(), color.green(), color.blue(), color.alpha()]
-        })
-        .collect::<Vec<_>>();
-    image::Handle::from_rgba(pixmap.width(), pixmap.height(), rgba)
+    let (width, height) = (pixmap.width(), pixmap.height());
+    let mut rgba = pixmap.take();
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        if pixel[3] == 0 || pixel[3] == 255 {
+            continue;
+        }
+        let color =
+            tiny_skia::PremultipliedColorU8::from_rgba(pixel[0], pixel[1], pixel[2], pixel[3])
+                .expect("栅格缓冲区必须是预乘颜色")
+                .demultiply();
+        *pixel = [color.red(), color.green(), color.blue(), color.alpha()];
+    }
+    image::Handle::from_rgba(width, height, rgba)
 }
 
 fn render_fixed_strokes(
@@ -596,45 +627,6 @@ impl SvgShape {
     }
 }
 
-struct ControllerImage {
-    handle: image::Handle,
-    size: Size,
-    allocation: OnceLock<image::Allocation>,
-}
-
-impl<Message> Widget<Message, Theme, Renderer> for ControllerImage {
-    fn size(&self) -> Size<Length> {
-        Size::new(self.size.width.into(), self.size.height.into())
-    }
-
-    fn layout(&mut self, _: &mut Tree, _: &Renderer, _: &layout::Limits) -> layout::Node {
-        layout::Node::new(self.size)
-    }
-
-    fn draw(
-        &self,
-        _: &Tree,
-        renderer: &mut Renderer,
-        _: &Theme,
-        _: &renderer::Style,
-        layout: Layout<'_>,
-        _: mouse::Cursor,
-        _: &Rectangle,
-    ) {
-        // 切换选区会产生新纹理；完成上传并持有分配后才绘制，避免首帧空白。
-        self.allocation.get_or_init(|| {
-            image::Renderer::load_image(renderer, &self.handle).expect("手柄纹理必须可上传")
-        });
-        let bounds = layout.bounds();
-        image::Renderer::draw_image(
-            renderer,
-            image::Image::new(self.handle.clone()).snap(true),
-            bounds,
-            bounds,
-        );
-    }
-}
-
 struct ShapeHit<Message> {
     shape: Arc<SvgShape>,
     viewport: Rectangle,
@@ -796,7 +788,13 @@ mod tests {
             let map = geometry.glow.lock().unwrap().as_ref().unwrap().flow.clone();
             let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
             let bounds = Rectangle::with_size(size);
-            let mut view: Element<'_, ()> = Shader::new(FlowProgram(map))
+            let mask = geometry.glow.lock().unwrap().as_ref().unwrap().mask.clone();
+            let empty = image::Handle::from_rgba(
+                map.width,
+                map.height,
+                vec![0; (map.width * map.height * 4) as usize],
+            );
+            let mut view: Element<'_, ()> = Shader::new(FlowProgram(map, mask, empty))
                 .width(size.width)
                 .height(size.height)
                 .into();
@@ -913,22 +911,12 @@ mod tests {
     fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
         let (width, height) = (220, 180);
         let mut field = vec![0.0; width * height];
-        let mut glow = tiny_skia::Pixmap::new(width as u32, height as u32).unwrap();
         for y in 20..160 {
             for x in 20..200 {
                 if !(80..140).contains(&x) || y < 60 {
                     field[y * width + x] = 255.0;
                 }
             }
-        }
-        for (pixel, value) in glow
-            .data_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(&field)
-        {
-            pixel[3] = if *value == 0.0 { 80 } else { 0 };
         }
         let contour = glow_contour(&field, width, height);
         assert!(
@@ -942,27 +930,15 @@ mod tests {
             .zip(contour.iter().cycle().skip(1))
             .map(|(a, b)| a.distance(*b))
             .sum();
-        let alpha: Vec<_> = glow
-            .pixels()
-            .iter()
-            .map(|pixel| pixel.alpha() as f32 / 255.0)
-            .collect();
-        let map = FlowMap::new(&field, &alpha, (width as u32, height as u32));
+        let map = FlowMap::new(&field, (width as u32, height as u32));
         let mut distance = 0.0;
         for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
             assert!(a.distance(*b) < 1.5, "轮廓不能在角落或凹口跳跃");
-            let pixel = map.pixels[a.y.round() as usize * width + a.x.round() as usize];
+            let pixel = map.sample(a.y.round() as usize * width + a.x.round() as usize);
             let actual = pixel[1].atan2(pixel[0]) / std::f32::consts::TAU;
             let error = (actual - distance / perimeter + 0.5).rem_euclid(1.0) - 0.5;
             assert!(error.abs() < 2.0 / perimeter, "流光进度必须按真实路程分布");
             distance += a.distance(*b);
-        }
-        for (pixel, original) in map.pixels.iter().zip(glow.pixels()) {
-            assert_eq!(
-                pixel[2],
-                original.alpha() as f32 / 255.0,
-                "流光必须保留原光晕的外侧蒙版"
-            );
         }
     }
 
@@ -1365,7 +1341,11 @@ mod tests {
             &pixels[filled..filled + 4],
             &crate::ui::theme::controller_foreground().into_rgba8()
         );
-        assert!(pixels[(((padding + 160) * width + padding + 100) * 4 + 3) as usize] > 0);
+        // 外光晕由GPU独立绘制，底图只保留SVG及选区，避免重复保存整幅光晕。
+        assert_eq!(
+            pixels[(((padding + 160) * width + padding + 100) * 4 + 3) as usize],
+            0
+        );
         assert_ne!(image.id(), geometry.image(200.0, None).id());
         assert_ne!(
             image.id(),
