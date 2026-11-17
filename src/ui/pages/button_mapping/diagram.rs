@@ -374,7 +374,7 @@ fn link_mesh(layout: &Layout, selected: Selection) -> mesh::Cache {
         let tint = if active {
             theme::blue()
         } else {
-            theme::control_outline()
+            theme::mapping_line()
         };
         let half_width = if active { 1.0 } else { 0.5 };
         let base = vertices.len() as u32;

@@ -171,6 +171,7 @@ return {
             panel = 0x1a1b23,
             blue = 0x919bcc,
             blue_text = 0xb4bde5,
+            mapping_line = 0x373b4c,
             mapping_icon_foreground = 0xffffff,
             controller_foreground = 0xffffff,
             controller_glow = 0x626eab,
@@ -201,9 +202,10 @@ return {
 | `text_tertiary` | 辅助文字与占位提示。 |
 | `control` | 按钮与配置控件背景。 |
 | `control_hover` | 控件悬停背景。 |
-| `control_outline` | 控件默认描边、未选中引线与滑条未填充部分。 |
+| `control_outline` | 控件默认描边与滑条未填充部分。 |
 | `text_primary` | 正文、输入内容与按钮文字。 |
 | `text_bright` | 标题与重点文字。 |
+| `mapping_line` | 未选中的映射连接线，独立于控件描边；默认 `0x373b4c`，与默认控件描边同色。选中连接线使用 `blue`。 |
 | `mapping_icon_foreground` | 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，包含下拉选项和选中项摘要；保留彩色部分与插件 PNG 原色。默认白色。 |
 | `controller_foreground` | 主手柄 SVG 底图的轮廓、填充与符号；独立于标题文字。默认白色，选中轮廓仍使用 `blue`。 |
 | `controller_glow` | 主手柄基础外发光颜色，独立于内发光、动态流光和开关；默认 `0x626eab`。 |
@@ -212,7 +214,7 @@ return {
 | `accent_background` | 强调按钮、摘要与文字选择背景。 |
 | `accent_emphasis` | 开关启用背景。 |
 | `navigation_background` | 当前导航项与插件列表选中背景。 |
-| `blue` | 通用强调色、选中轮廓、焦点描边与滑条填充。 |
+| `blue` | 通用强调色、选中轮廓、选中连接线、焦点描边与滑条填充。 |
 | `blue_text` | 强调文字与参数数值。 |
 | `curve` | 响应曲线、活动提示与功能图标。 |
 | `axis` | 未激活的轴与曲线图标。 |
