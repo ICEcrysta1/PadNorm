@@ -14,7 +14,10 @@ pub(in crate::ui) fn operation_icon(
     svg(svg::Handle::from_memory(data))
         .width(size)
         .height(size)
-        .style(move |_, _| svg::Style { color: Some(color) })
+        .opacity(color.a)
+        .style(move |_, _| svg::Style {
+            color: Some(Color { a: 1.0, ..color }),
+        })
 }
 
 /// 控件共用的图标来源；PNG 与 SVG 使用相同的容纳框并保持宽高比。

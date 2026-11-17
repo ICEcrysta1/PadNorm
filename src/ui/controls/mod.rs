@@ -1,5 +1,6 @@
 //! UI 共用控件：调用方维护值和消息，控件只组合原生交互与设计样式。
 
+mod anchored;
 mod button;
 mod curve_preview;
 mod input;
@@ -26,20 +27,3 @@ pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as seg
 pub(in crate::ui) use select::{select, settings_select, with_icon as icon_select};
 pub(in crate::ui) use slider::slider;
 pub(in crate::ui) use toggle::toggle;
-
-/// 内部按钮的消息只改变展开状态，保留其重绘、布局和事件处理结果。
-fn forward_requests<A, B>(
-    source: &iced::advanced::Shell<'_, A>,
-    target: &mut iced::advanced::Shell<'_, B>,
-) {
-    if source.is_event_captured() {
-        target.capture_event();
-    }
-    target.request_redraw_at(source.redraw_request());
-    if source.is_layout_invalid() {
-        target.invalidate_layout();
-    }
-    if source.are_widgets_invalid() {
-        target.invalidate_widgets();
-    }
-}

@@ -1,18 +1,15 @@
 //! 文本下拉选择，选中值和选项由调用方持有。
 
-use std::sync::OnceLock;
+use std::{rc::Rc, sync::OnceLock};
 
-use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer, widget};
+use iced::advanced::{Widget, layout, mouse, widget};
 use iced::widget::{
     Column, Space, button, container, overlay::menu, pick_list, row, scrollable, svg, text,
 };
-use iced::{
-    Border, Element, Event, Fill, Length, Padding, Point, Rectangle, Renderer, Shadow, Size, Theme,
-    Vector, keyboard, touch,
-};
+use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Shadow, Size, Theme, keyboard};
 
 use super::super::theme;
-use super::forward_requests;
+use super::anchored::{Anchor, Anchored};
 
 pub(in crate::ui) fn select<'a, T, Message>(
     options: &[T],
@@ -183,7 +180,7 @@ where
         .into()
     });
     let rows = rows.collect();
-    dropdown(options, selected, on_select, header.into(), rows)
+    dropdown(options, selected, on_select, header, rows)
 }
 
 /// 映射目标与展开列表共用同一 SVG 或 PNG 图标来源；业务只持有选中值。
@@ -278,14 +275,14 @@ where
         .into()
     });
     let rows = rows.collect();
-    dropdown(options, selected, on_select, header.into(), rows)
+    dropdown(options, selected, on_select, header, rows)
 }
 
 fn dropdown<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: impl Fn(T) -> Message + 'a,
-    header: Element<'a, ()>,
+    header: iced::widget::Button<'a, ()>,
     rows: Vec<Element<'a, usize>>,
 ) -> Element<'a, Message>
 where
@@ -315,353 +312,67 @@ where
         ..container::Style::default()
     });
 
-    Element::new(IconSelect {
-        header,
-        menu: menu.into(),
-        options: options.to_vec(),
-        selected,
-        on_select: Box::new(on_select),
-    })
-}
-
-#[derive(Default)]
-struct IconState {
-    open: bool,
-    modifiers: keyboard::Modifiers,
-}
-
-/// Iced 的原生菜单只渲染文本；这里仅负责弹层状态，内容与滚动仍复用原生控件。
-struct IconSelect<'a, T, Message> {
-    header: Element<'a, ()>,
-    menu: Element<'a, usize>,
-    options: Vec<T>,
-    selected: Option<T>,
-    on_select: Box<dyn Fn(T) -> Message + 'a>,
-}
-
-impl<T: Clone + PartialEq, Message> Widget<Message, Theme, Renderer>
-    for IconSelect<'_, T, Message>
-{
-    fn tag(&self) -> widget::tree::Tag {
-        widget::tree::Tag::of::<IconState>()
-    }
-
-    fn state(&self) -> widget::tree::State {
-        widget::tree::State::new(IconState::default())
-    }
-
-    fn children(&self) -> Vec<widget::Tree> {
-        vec![
-            widget::Tree::new(&self.header),
-            widget::Tree::new(&self.menu),
-        ]
-    }
-
-    fn diff(&self, tree: &mut widget::Tree) {
-        tree.children[0].diff(&self.header);
-        tree.children[1].diff(&self.menu);
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.header.as_widget().size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut widget::Tree,
-        renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        self.header
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
-    }
-
-    fn draw(
-        &self,
-        tree: &widget::Tree,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.header.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut widget::Tree,
-        layout: Layout<'_>,
-        renderer: &Renderer,
-        operation: &mut dyn widget::Operation,
-    ) {
-        self.header
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        let state = tree.state.downcast_mut::<IconState>();
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            state.modifiers = *modifiers;
-        }
-        if let Event::Mouse(mouse::Event::WheelScrolled {
-            delta: mouse::ScrollDelta::Lines { y, .. },
-        }) = event
-            && state.modifiers.command()
-            && !state.open
-            && cursor.is_over(layout.bounds())
-        {
-            let selected = self
-                .options
-                .iter()
-                .position(|option| Some(option) == self.selected.as_ref());
-            let next = if *y < 0.0 {
-                selected.map_or(Some(0), |index| index.checked_add(1))
-            } else if *y > 0.0 {
-                selected.map_or(self.options.len().checked_sub(1), |index| {
-                    index.checked_sub(1)
-                })
-            } else {
-                None
-            };
-            if let Some(option) = next.and_then(|index| self.options.get(index)) {
-                shell.publish((self.on_select)(option.clone()));
+    let options_for_menu = options.to_vec();
+    let on_select = Rc::new(on_select);
+    let on_menu_select = Rc::clone(&on_select);
+    let menu: Element<'a, usize> = menu.into();
+    let menu = menu.map(move |index| (on_menu_select)(options_for_menu[index].clone()));
+    let options = options.to_vec();
+    Element::new(Anchored::new(header, menu, position).on_shortcut(
+        move |event, modifiers, bounds, cursor, shell| {
+            if let Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { y, .. },
+            }) = event
+                && modifiers.command()
+                && cursor.is_over(bounds)
+            {
+                let selected = options
+                    .iter()
+                    .position(|option| Some(option) == selected.as_ref());
+                let next = if *y < 0.0 {
+                    selected.map_or(Some(0), |index| index.checked_add(1))
+                } else if *y > 0.0 {
+                    selected.map_or(options.len().checked_sub(1), |index| index.checked_sub(1))
+                } else {
+                    None
+                };
+                if let Some(option) = next.and_then(|index| options.get(index)) {
+                    shell.publish((on_select)(option.clone()));
+                }
+                shell.capture_event();
+                return true;
             }
-            shell.capture_event();
-            return;
-        }
 
-        let mut messages = Vec::new();
-        let mut local = Shell::new(&mut messages);
-        self.header.as_widget_mut().update(
-            &mut tree.children[0],
-            event,
-            layout,
-            cursor,
-            renderer,
-            clipboard,
-            &mut local,
-            viewport,
-        );
-        forward_requests(&local, shell);
-        if !local.is_empty() {
-            state.open = true;
-            shell.request_redraw();
-            shell.invalidate_layout();
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &widget::Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.header.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
-    }
-
-    fn overlay<'a>(
-        &'a mut self,
-        tree: &'a mut widget::Tree,
-        layout: Layout<'a>,
-        _renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-    ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_mut::<IconState>();
-        state.open.then(|| {
-            overlay::Element::new(Box::new(IconMenu {
-                content: &mut self.menu,
-                tree: &mut tree.children[1],
-                open: &mut state.open,
-                options: &self.options,
-                on_select: &self.on_select,
-                anchor: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-                parent_viewport: *viewport,
-            }))
-        })
-    }
+            false
+        },
+    ))
 }
 
-struct IconMenu<'a, 'b, T, Message> {
-    content: &'a mut Element<'b, usize>,
-    tree: &'a mut widget::Tree,
-    open: &'a mut bool,
-    options: &'a [T],
-    on_select: &'a dyn Fn(T) -> Message,
-    anchor: Rectangle,
-    parent_viewport: Rectangle,
-}
-
-impl<T: Clone, Message> overlay::Overlay<Message, Theme, Renderer>
-    for IconMenu<'_, '_, T, Message>
-{
-    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        let above = self.anchor.y.max(0.0);
-        let below = (bounds.height - self.anchor.y - self.anchor.height).max(0.0);
-        let down = below >= above;
-        let width = self.anchor.width.min(bounds.width);
-        let limits = layout::Limits::new(
-            Size::new(width, 0.0),
-            Size::new(width, if down { below } else { above }),
-        );
-        let node = self
-            .content
-            .as_widget_mut()
-            .layout(self.tree, renderer, &limits);
-        let position = Point::new(
-            self.anchor.x.clamp(0.0, (bounds.width - width).max(0.0)),
-            if down {
-                self.anchor.y + self.anchor.height
-            } else {
-                self.anchor.y - node.size().height
-            },
-        );
-        node.move_to(position)
-    }
-
-    fn draw(
-        &self,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-    ) {
-        self.content.as_widget().draw(
-            self.tree,
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            &layout.bounds(),
-        );
-    }
-
-    fn operate(
-        &mut self,
-        layout: Layout<'_>,
-        renderer: &Renderer,
-        operation: &mut dyn widget::Operation,
-    ) {
-        self.content
-            .as_widget_mut()
-            .operate(self.tree, layout, renderer, operation);
-    }
-
-    fn update(
-        &mut self,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-    ) {
-        let outside_press = match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                !cursor.is_over(layout.bounds())
-            }
-            Event::Touch(touch::Event::FingerPressed { position, .. }) => {
-                !layout.bounds().contains(*position)
-            }
-            _ => false,
-        };
-        if outside_press
-            || matches!(
-                event,
-                Event::Keyboard(keyboard::Event::KeyPressed {
-                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
-                    ..
-                })
-            )
-        {
-            *self.open = false;
-            shell.capture_event();
-            shell.request_redraw();
-            shell.invalidate_layout();
-            return;
-        }
-
-        let mut messages = Vec::new();
-        {
-            let mut local = Shell::new(&mut messages);
-            self.content.as_widget_mut().update(
-                self.tree,
-                event,
-                layout,
-                cursor,
-                renderer,
-                clipboard,
-                &mut local,
-                &layout.bounds(),
-            );
-            forward_requests(&local, shell);
-        }
-        if let Some(index) = messages.first() {
-            *self.open = false;
-            shell.publish((self.on_select)(self.options[*index].clone()));
-            shell.request_redraw();
-            shell.invalidate_layout();
-        }
-        if (cursor.is_over(layout.bounds()) && matches!(event, Event::Mouse(_) | Event::Touch(_)))
-            || (cursor.is_over(self.parent_viewport)
-                && matches!(
-                    event,
-                    Event::Mouse(
-                        mouse::Event::WheelScrolled { .. }
-                            | mouse::Event::ButtonPressed(mouse::Button::Middle)
-                    )
-                ))
-        {
-            shell.capture_event();
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.content.as_widget().mouse_interaction(
-            self.tree,
-            layout,
-            cursor,
-            &layout.bounds(),
-            renderer,
-        )
-    }
+fn position<Message>(
+    content: &mut dyn Widget<Message, Theme, Renderer>,
+    tree: &mut widget::Tree,
+    renderer: &Renderer,
+    anchor: Anchor,
+    bounds: Size,
+) -> layout::Node {
+    let above = anchor.bounds.y.max(0.0);
+    let below = (bounds.height - anchor.bounds.y - anchor.bounds.height).max(0.0);
+    let down = below >= above;
+    let width = anchor.bounds.width.min(bounds.width);
+    let limits = layout::Limits::new(
+        Size::new(width, 0.0),
+        Size::new(width, if down { below } else { above }),
+    );
+    let node = content.layout(tree, renderer, &limits);
+    let position = Point::new(
+        anchor.bounds.x.clamp(0.0, (bounds.width - width).max(0.0)),
+        if down {
+            anchor.bounds.y + anchor.bounds.height
+        } else {
+            anchor.bounds.y - node.size().height
+        },
+    );
+    node.move_to(position)
 }
 
 fn style(status: pick_list::Status) -> pick_list::Style {
@@ -685,7 +396,8 @@ fn style(status: pick_list::Status) -> pick_list::Style {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::advanced::{clipboard, overlay::Overlay as _};
+    use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
+    use iced::{Rectangle, Vector};
 
     #[test]
     #[ignore = "需要GPU的无窗口事件回归"]
@@ -850,7 +562,63 @@ mod tests {
             }
         }
         assert_eq!(selected, vec![1]);
-        assert!(!selector_tree.state.downcast_ref::<IconState>().open);
+        assert!(
+            selector
+                .as_widget_mut()
+                .overlay(
+                    &mut selector_tree,
+                    Layout::new(&selector_node),
+                    &renderer,
+                    &selector_viewport,
+                    Vector::ZERO,
+                )
+                .is_none()
+        );
+        for (event, captured, expected) in [
+            (
+                Event::Keyboard(keyboard::Event::ModifiersChanged(
+                    keyboard::Modifiers::COMMAND,
+                )),
+                false,
+                None,
+            ),
+            (
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+                }),
+                true,
+                Some(1),
+            ),
+            (
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
+                }),
+                true,
+                None,
+            ),
+            (
+                Event::Keyboard(keyboard::Event::ModifiersChanged(
+                    keyboard::Modifiers::default(),
+                )),
+                false,
+                None,
+            ),
+        ] {
+            let mut messages = Vec::new();
+            let mut shell = Shell::new(&mut messages);
+            selector.as_widget_mut().update(
+                &mut selector_tree,
+                &event,
+                Layout::new(&selector_node),
+                mouse::Cursor::Available(Point::new(50.0, 15.0)),
+                &renderer,
+                &mut clipboard::Null,
+                &mut shell,
+                &selector_viewport,
+            );
+            assert_eq!(shell.is_event_captured(), captured);
+            assert_eq!(messages, expected.into_iter().collect::<Vec<_>>());
+        }
         let temporary_root = std::env::temp_dir().canonicalize().unwrap();
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -917,40 +685,73 @@ mod tests {
                 assert_eq!(probe.0, before);
             }
         }
-        let mut content: Element<'_, usize> = scrollable(Space::new().width(Fill).height(1000))
+        let content: Element<'_, usize> = scrollable(Space::new().width(Fill).height(1000))
             .width(Fill)
             .height(120)
             .into();
-        let mut tree = widget::Tree::new(&content);
-        let mut open = true;
-        let mut menu = IconMenu {
-            content: &mut content,
-            tree: &mut tree,
-            open: &mut open,
-            options: &[0],
-            on_select: &|value| value,
-            anchor: Rectangle::new(Point::new(20.0, 20.0), Size::new(200.0, 40.0)),
-            parent_viewport: editor_bounds,
+        let trigger = button(Space::new().width(200).height(40))
+            .padding(0)
+            .on_press(());
+        let mut control: Element<'_, usize> =
+            Element::new(Anchored::new(trigger, content, position));
+        let mut control_tree = widget::Tree::new(&control);
+        let trigger_node = control
+            .as_widget_mut()
+            .layout(
+                &mut control_tree,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, Size::new(640.0, 480.0)),
+            )
+            .move_to(Point::new(20.0, 20.0));
+        let open_control = |control: &mut Element<'_, usize>, tree: &mut widget::Tree| {
+            for event in [
+                mouse::Event::ButtonPressed(mouse::Button::Left),
+                mouse::Event::ButtonReleased(mouse::Button::Left),
+            ] {
+                control.as_widget_mut().update(
+                    tree,
+                    &Event::Mouse(event),
+                    Layout::new(&trigger_node),
+                    mouse::Cursor::Available(trigger_node.bounds().center()),
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut Vec::new()),
+                    &editor_bounds,
+                );
+            }
         };
+        open_control(&mut control, &mut control_tree);
+        let mut menu_overlay = control
+            .as_widget_mut()
+            .overlay(
+                &mut control_tree,
+                Layout::new(&trigger_node),
+                &renderer,
+                &editor_bounds,
+                Vector::ZERO,
+            )
+            .unwrap();
+        let menu = menu_overlay.as_overlay_mut();
         let node = menu.layout(&renderer, Size::new(640.0, 480.0));
         let inside = Point::new(100.0, 100.0);
         let parent = Point::new(250.0, editor_bounds.center_y());
         let outside = Point::new(500.0, 300.0);
-        let dispatch = |menu: &mut IconMenu<'_, '_, usize, usize>, event: &Event, cursor| {
-            let mut messages = Vec::new();
-            let mut shell = Shell::new(&mut messages);
-            menu.update(
-                event,
-                Layout::new(&node),
-                mouse::Cursor::Available(cursor),
-                &renderer,
-                &mut clipboard::Null,
-                &mut shell,
-            );
-            assert!(shell.is_empty());
-            (shell.is_event_captured(), shell.is_layout_invalid())
-        };
-        let offset = |menu: &mut IconMenu<'_, '_, usize, usize>| {
+        let dispatch =
+            |menu: &mut dyn overlay::Overlay<usize, Theme, Renderer>, event: &Event, cursor| {
+                let mut messages = Vec::new();
+                let mut shell = Shell::new(&mut messages);
+                menu.update(
+                    event,
+                    Layout::new(&node),
+                    mouse::Cursor::Available(cursor),
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut shell,
+                );
+                assert!(shell.is_empty());
+                (shell.is_event_captured(), shell.is_layout_invalid())
+            };
+        let offset = |menu: &mut dyn overlay::Overlay<usize, Theme, Renderer>| {
             let mut offset = Offset::default();
             menu.operate(Layout::new(&node), &renderer, &mut offset);
             offset.0
@@ -959,40 +760,39 @@ mod tests {
 
         assert!(
             dispatch(
-                &mut menu,
+                menu,
                 &wheel(mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 }),
                 inside,
             )
             .0
         );
-        let scrolled = offset(&mut menu);
+        let scrolled = offset(menu);
         assert!(scrolled > 0.0);
-        assert!(*menu.open);
 
         for delta in [
             mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
             mouse::ScrollDelta::Pixels { x: 0.0, y: -40.0 },
         ] {
             for cursor in [parent, gutters[0], gutters[1]] {
-                assert!(dispatch(&mut menu, &wheel(delta), cursor).0);
+                assert!(dispatch(menu, &wheel(delta), cursor).0);
             }
-            assert!(!dispatch(&mut menu, &wheel(delta), outside).0);
-            assert_eq!(offset(&mut menu), scrolled);
-            assert!(*menu.open);
+            assert!(!dispatch(menu, &wheel(delta), outside).0);
+            assert_eq!(offset(menu), scrolled);
         }
         let middle = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle));
-        assert!(dispatch(&mut menu, &middle, parent).0);
-        assert!(!dispatch(&mut menu, &middle, outside).0);
-        assert_eq!(offset(&mut menu), scrolled);
+        assert!(dispatch(menu, &middle, parent).0);
+        assert!(!dispatch(menu, &middle, outside).0);
+        assert_eq!(offset(menu), scrolled);
 
         for y in [-10000.0, 10000.0] {
             let event = wheel(mouse::ScrollDelta::Pixels { x: 0.0, y });
-            assert!(dispatch(&mut menu, &event, inside).0);
-            let edge = offset(&mut menu);
-            assert!(dispatch(&mut menu, &event, inside).0);
-            assert_eq!(offset(&mut menu), edge);
-            assert!(*menu.open);
+            assert!(dispatch(menu, &event, inside).0);
+            let edge = offset(menu);
+            assert!(dispatch(menu, &event, inside).0);
+            assert_eq!(offset(menu), edge);
         }
+
+        drop(menu_overlay);
         for event in [
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(keyboard::key::Named::Escape),
@@ -1005,9 +805,35 @@ mod tests {
             }),
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
         ] {
-            *menu.open = true;
-            assert_eq!(dispatch(&mut menu, &event, parent), (true, true));
-            assert!(!*menu.open);
+            open_control(&mut control, &mut control_tree);
+            {
+                let mut menu_overlay = control
+                    .as_widget_mut()
+                    .overlay(
+                        &mut control_tree,
+                        Layout::new(&trigger_node),
+                        &renderer,
+                        &editor_bounds,
+                        Vector::ZERO,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    dispatch(menu_overlay.as_overlay_mut(), &event, parent),
+                    (true, true)
+                );
+            }
+            assert!(
+                control
+                    .as_widget_mut()
+                    .overlay(
+                        &mut control_tree,
+                        Layout::new(&trigger_node),
+                        &renderer,
+                        &editor_bounds,
+                        Vector::ZERO
+                    )
+                    .is_none()
+            );
         }
         let cleanup = directory.canonicalize().unwrap();
         assert!(cleanup.starts_with(&temporary_root) && cleanup != temporary_root);

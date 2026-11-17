@@ -212,6 +212,53 @@ mod tests {
                 let panel = overlay.as_overlay_mut();
                 let panel_node = panel.layout(&renderer, viewport.size());
                 let content = Layout::new(&panel_node).children().next().unwrap();
+                let bounds = panel_node.bounds();
+                let empty_areas = [
+                    Point::new(bounds.center_x(), bounds.y + 5.0),
+                    Point::new(bounds.center_x(), bounds.y + bounds.height - 5.0),
+                    Point::new(bounds.x + 5.0, bounds.center_y()),
+                    Point::new(bounds.x + bounds.width - 5.0, bounds.center_y()),
+                    content.children().nth(2).unwrap().bounds().center(),
+                ];
+                for cursor in empty_areas {
+                    assert_eq!(
+                        panel.mouse_interaction(
+                            Layout::new(&panel_node),
+                            mouse::Cursor::Available(cursor),
+                            &renderer
+                        ),
+                        mouse::Interaction::Idle,
+                        "弹层留白不能把光标交还给后方分栏",
+                    );
+                    for event in [
+                        mouse::Event::CursorMoved { position: cursor },
+                        mouse::Event::ButtonPressed(mouse::Button::Left),
+                        mouse::Event::ButtonReleased(mouse::Button::Left),
+                    ] {
+                        let mut shell = Shell::new(&mut messages);
+                        panel.update(
+                            &Event::Mouse(event),
+                            Layout::new(&panel_node),
+                            mouse::Cursor::Available(cursor),
+                            &renderer,
+                            &mut clipboard::Null,
+                            &mut shell,
+                        );
+                        assert!(shell.is_event_captured());
+                        assert!(shell.is_empty());
+                    }
+                }
+                assert_eq!(
+                    panel.mouse_interaction(
+                        Layout::new(&panel_node),
+                        mouse::Cursor::Available(Point::new(
+                            bounds.x + bounds.width + 10.0,
+                            bounds.y
+                        )),
+                        &renderer
+                    ),
+                    mouse::Interaction::None,
+                );
                 assert_eq!(
                     content
                         .children()
