@@ -7,9 +7,23 @@ use std::{
 };
 
 use iced::advanced::{Clipboard, Layout, Shell, Widget, image, layout, renderer, widget::Tree};
+use iced::widget::{Shader, Stack};
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
+
+use super::{
+    flow::FlowProgram,
+    glow::{FlowMap, render_outer_glow},
+};
+
+#[cfg(test)]
+use super::{
+    flow::FlowAnimation,
+    glow::{glow_contour, glow_falloff, smooth_flow_phases},
+};
+#[cfg(test)]
+use std::time::Instant;
 
 pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
 const OUTLINE_PADDING: f32 = 3.0;
@@ -34,8 +48,15 @@ pub(in crate::ui) enum DpadSector {
 pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
-    glow: Mutex<Option<(f32, u64, tiny_skia::Pixmap)>>,
+    glow: Mutex<Option<RenderedGlow>>,
     image: Mutex<Option<RenderedImage>>,
+}
+
+struct RenderedGlow {
+    width: f32,
+    revision: u64,
+    pixmap: tiny_skia::Pixmap,
+    flow: Arc<FlowMap>,
 }
 
 struct RenderedImage {
@@ -61,14 +82,25 @@ impl SvgGeometry {
         size: Size,
         selected: Option<&Arc<SvgShape>>,
     ) -> Element<'a, Message> {
-        Element::new(ControllerImage {
-            handle: self.image(size.width, selected),
-            size: Size::new(
-                size.width + 2.0 * IMAGE_PADDING,
-                size.height + 2.0 * IMAGE_PADDING,
-            ),
-            allocation: OnceLock::new(),
-        })
+        let handle = self.image(size.width, selected);
+        let size = Size::new(
+            size.width + 2.0 * IMAGE_PADDING,
+            size.height + 2.0 * IMAGE_PADDING,
+        );
+        Stack::with_children([
+            Shader::new(FlowProgram(
+                self.glow.lock().unwrap().as_ref().unwrap().flow.clone(),
+            ))
+            .width(size.width)
+            .height(size.height)
+            .into(),
+            Element::new(ControllerImage {
+                handle,
+                size,
+                allocation: OnceLock::new(),
+            }),
+        ])
+        .into()
     }
 
     /// 只在加载素材时执行；页面缓存结果，缩放时只变换坐标。
@@ -144,16 +176,21 @@ impl SvgGeometry {
             let mut glow = self.glow.lock().unwrap();
             if glow
                 .as_ref()
-                .is_none_or(|(previous, previous_revision, _)| {
-                    *previous != width || *previous_revision != revision
-                })
+                .is_none_or(|previous| previous.width != width || previous.revision != revision)
             {
                 let mut linework =
                     tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
                 render_fixed_strokes(self.tree.root(), transform, &mut linework);
-                *glow = Some((width, revision, render_outer_glow(&linework)));
+                let (pixmap, field, alpha) = render_outer_glow(&linework);
+                let flow = Arc::new(FlowMap::new(&field, &alpha, (pixels, height)));
+                *glow = Some(RenderedGlow {
+                    width,
+                    revision,
+                    pixmap,
+                    flow,
+                });
             }
-            let mut pixmap = glow.as_ref().unwrap().2.clone();
+            let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
             drop(glow);
             render_fixed_strokes(self.tree.root(), transform, &mut pixmap);
             if let Some(shape) = selected {
@@ -178,20 +215,11 @@ impl SvgGeometry {
                     &mut pixmap.as_mut(),
                 );
             }
-            // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
-            let rgba = pixmap
-                .pixels()
-                .iter()
-                .flat_map(|pixel| {
-                    let color = pixel.demultiply();
-                    [color.red(), color.green(), color.blue(), color.alpha()]
-                })
-                .collect::<Vec<_>>();
             *cached = Some(RenderedImage {
                 revision,
                 width,
                 selected: selected.cloned(),
-                handle: iced::advanced::image::Handle::from_rgba(pixels, height, rgba),
+                handle: image_handle(&pixmap),
             });
         }
         cached.as_ref().unwrap().handle.clone()
@@ -300,119 +328,17 @@ impl SvgGeometry {
     }
 }
 
-fn render_outer_glow(linework: &tiny_skia::Pixmap) -> tiny_skia::Pixmap {
-    let width = linework.width() as usize;
-    let height = linework.height() as usize;
-    let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height())
-        .expect("手柄显示纹理尺寸必须有效");
-    let mut mask: Vec<u8> = linework
+fn image_handle(pixmap: &tiny_skia::Pixmap) -> image::Handle {
+    // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
+    let rgba = pixmap
         .pixels()
         .iter()
-        .map(|pixel| u8::from(pixel.alpha() > 0))
-        .collect();
-    let mut scratch_mask = vec![0; width * height];
-
-    // 闭运算弥合线稿中抗锯齿或端点造成的微小断口，再从外部泛洪，得到实体剪影。
-    for dilate in [true, false] {
-        for y in 0..height {
-            for x in 0..width {
-                let range = x.saturating_sub(2)..=(x + 2).min(width - 1);
-                scratch_mask[y * width + x] = u8::from(if dilate {
-                    range.into_iter().any(|xx| mask[y * width + xx] != 0)
-                } else {
-                    range.into_iter().all(|xx| mask[y * width + xx] != 0)
-                });
-            }
-        }
-        for y in 0..height {
-            for x in 0..width {
-                let range = y.saturating_sub(2)..=(y + 2).min(height - 1);
-                mask[y * width + x] = u8::from(if dilate {
-                    range
-                        .into_iter()
-                        .any(|yy| scratch_mask[yy * width + x] != 0)
-                } else {
-                    range
-                        .into_iter()
-                        .all(|yy| scratch_mask[yy * width + x] != 0)
-                });
-            }
-        }
-    }
-    let mut outside = vec![false; width * height];
-    let mut queue = std::collections::VecDeque::new();
-    outside[0] = true;
-    queue.push_back(0);
-    while let Some(index) = queue.pop_front() {
-        let x = index % width;
-        let y = index / width;
-        for next in [
-            (x > 0).then(|| index - 1),
-            (x + 1 < width).then(|| index + 1),
-            (y > 0).then(|| index - width),
-            (y + 1 < height).then(|| index + width),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if !outside[next] && mask[next] == 0 {
-                outside[next] = true;
-                queue.push_back(next);
-            }
-        }
-    }
-
-    // 三次盒式模糊近似高斯衰减，滑动窗口避免缩放时按半径逐像素采样。
-    let mut blurred: Vec<f32> = outside
-        .iter()
-        .map(|&outside| if outside { 0.0 } else { 255.0 })
-        .collect();
-    let mut scratch = vec![0.0; width * height];
-    for radius in [26, 27, 27] {
-        for y in 0..height {
-            let row = y * width;
-            let mut sum: f32 = blurred[row..row + (radius + 1).min(width)].iter().sum();
-            for x in 0..width {
-                scratch[row + x] = sum / (2 * radius + 1) as f32;
-                if x >= radius {
-                    sum -= blurred[row + x - radius];
-                }
-                if x + radius + 1 < width {
-                    sum += blurred[row + x + radius + 1];
-                }
-            }
-        }
-        for x in 0..width {
-            let mut sum: f32 = (0..(radius + 1).min(height))
-                .map(|y| scratch[y * width + x])
-                .sum();
-            for y in 0..height {
-                blurred[y * width + x] = sum / (2 * radius + 1) as f32;
-                if y >= radius {
-                    sum -= scratch[(y - radius) * width + x];
-                }
-                if y + radius + 1 < height {
-                    sum += scratch[(y + radius + 1) * width + x];
-                }
-            }
-        }
-    }
-    let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
-    for (index, value) in blurred.into_iter().enumerate() {
-        let alpha = if outside[index] {
-            (value.max(0.0) * 0.65).round() as u8
-        } else {
-            0
-        };
-        let pixel = &mut pixmap.data_mut()[index * 4..index * 4 + 4];
-        pixel.copy_from_slice(&[
-            ((red as u16 * alpha as u16 + 127) / 255) as u8,
-            ((green as u16 * alpha as u16 + 127) / 255) as u8,
-            ((blue as u16 * alpha as u16 + 127) / 255) as u8,
-            alpha,
-        ]);
-    }
-    pixmap
+        .flat_map(|pixel| {
+            let color = pixel.demultiply();
+            [color.red(), color.green(), color.blue(), color.alpha()]
+        })
+        .collect::<Vec<_>>();
+    image::Handle::from_rgba(pixmap.width(), pixmap.height(), rgba)
 }
 
 fn render_fixed_strokes(
@@ -713,6 +639,213 @@ mod tests {
     use super::*;
 
     #[test]
+    fn flow_falloff_remains_visible_when_base_glow_matches_background() {
+        let background = iced::Color::from_rgb8(20, 21, 27);
+        let hidden = glow_falloff(background, background);
+        let bright = glow_falloff(background, iced::Color::WHITE);
+        assert!(
+            hidden
+                .iter()
+                .all(|sample| (sample[0] * 255.0).round() == 0.0)
+        );
+        assert!(hidden.iter().any(|sample| sample[1] > 0.3));
+        for (hidden, bright) in hidden.iter().zip(&bright) {
+            assert_eq!(hidden[1], bright[1], "基础光晕配色不能改变流光强度");
+        }
+    }
+
+    #[test]
+    #[ignore = "需要GPU的轮廓流光与循环回归"]
+    fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
+        use iced::advanced::{Renderer as _, renderer::Headless};
+
+        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let mut renderer = runtime
+            .block_on(<Renderer as Headless>::new(
+                crate::ui::theme::FONT,
+                crate::ui::theme::TEXT_SIZE.into(),
+                Some("wgpu"),
+            ))
+            .unwrap();
+        for device in crate::devices::gamepad::DEVICES {
+            let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+            let generation_started = Instant::now();
+            geometry.image(320.0, None);
+            let generation_time = generation_started.elapsed();
+            let map = geometry.glow.lock().unwrap().as_ref().unwrap().flow.clone();
+            let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
+            let bounds = Rectangle::with_size(size);
+            let mut view: Element<'_, ()> = Shader::new(FlowProgram(map))
+                .width(size.width)
+                .height(size.height)
+                .into();
+            let mut tree = Tree::new(&view);
+            let node =
+                view.as_widget_mut()
+                    .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+            let mut first = Vec::new();
+            let mut previous: Option<Point> = None;
+            let mut frame_times = Vec::new();
+            for frame in 0..=61 {
+                let elapsed = if frame == 61 {
+                    60.0
+                } else {
+                    frame as f32 * 15.0 / 60.0
+                };
+                tree.state.downcast_mut::<FlowAnimation>().elapsed = elapsed;
+                let frame_started = Instant::now();
+                renderer.reset(bounds);
+                view.as_widget().draw(
+                    &tree,
+                    &mut renderer,
+                    &Theme::Dark,
+                    &renderer::Style {
+                        text_color: iced::Color::WHITE,
+                    },
+                    Layout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    &bounds,
+                );
+                let pixels = Headless::screenshot(
+                    &mut renderer,
+                    Size::new(size.width as u32, size.height as u32),
+                    1.0,
+                    iced::Color::BLACK,
+                );
+                if frame > 1 {
+                    frame_times.push(frame_started.elapsed().as_secs_f64() * 1000.0);
+                }
+                let mut weight = 0.0;
+                let mut center = Point::ORIGIN;
+                for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                    let intensity = pixel[0] as f32 + pixel[1] as f32 + pixel[2] as f32;
+                    weight += intensity;
+                    center.x += intensity * (index % size.width as usize) as f32;
+                    center.y += intensity * (index / size.width as usize) as f32;
+                }
+                assert!(weight > 100.0, "{} 的流光不能消失", device.id);
+                center.x /= weight;
+                center.y /= weight;
+                if frame <= 60 {
+                    if let Some(last) = previous {
+                        let movement = center.distance(last);
+                        assert!(
+                            movement > 0.05 && movement < 40.0,
+                            "{} 帧{frame}的亮区移动{movement}px，不能停顿或跳角",
+                            device.id
+                        );
+                    }
+                    previous = Some(center);
+                }
+                if frame == 0 {
+                    first = pixels.clone();
+                }
+                if frame == 61 {
+                    assert!(
+                        first.iter().zip(&pixels).all(|(a, b)| a.abs_diff(*b) <= 1),
+                        "流光与呼吸的完整周期必须无缝衔接"
+                    );
+                }
+            }
+            frame_times.sort_by(f64::total_cmp);
+            eprintln!(
+                "{} 路程图生成={:.2}ms，GPU绘制含回读中位={:.3}ms，P95={:.3}ms",
+                device.id,
+                generation_time.as_secs_f64() * 1000.0,
+                frame_times[frame_times.len() / 2],
+                frame_times[frame_times.len() * 95 / 100]
+            );
+        }
+    }
+
+    #[test]
+    fn opposite_flow_phases_blend_softly_without_moving_boundary_progress() {
+        let (columns, rows) = (33, 5);
+        let mut phases = vec![[0.0; 2]; columns * rows];
+        let mut fixed = vec![false; phases.len()];
+        for (index, phase) in phases.iter_mut().enumerate() {
+            let x = index % columns;
+            *phase = if x < columns / 2 {
+                [1.0, 0.0]
+            } else {
+                [-1.0, 0.0]
+            };
+            fixed[index] = x == 0 || x == columns - 1;
+        }
+        smooth_flow_phases(&mut phases, &fixed, columns);
+        for row in phases.chunks_exact(columns) {
+            assert_eq!(row[0], [1.0, 0.0]);
+            assert_eq!(row[columns - 1], [-1.0, 0.0]);
+            assert!(
+                row[columns / 2][0].abs() < 0.2,
+                "相反方向相遇时必须平滑减弱，不能强制单位化后突然翻转"
+            );
+            assert!(
+                row.windows(2)
+                    .all(|pair| (pair[0][0] - pair[1][0]).abs() < 0.35),
+                "离散区域的硬相位分界必须变成连续过渡"
+            );
+        }
+    }
+
+    #[test]
+    fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
+        let (width, height) = (220, 180);
+        let mut field = vec![0.0; width * height];
+        let mut glow = tiny_skia::Pixmap::new(width as u32, height as u32).unwrap();
+        for y in 20..160 {
+            for x in 20..200 {
+                if !(80..140).contains(&x) || y < 60 {
+                    field[y * width + x] = 255.0;
+                }
+            }
+        }
+        for (pixel, value) in glow
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&field)
+        {
+            pixel[3] = if *value == 0.0 { 80 } else { 0 };
+        }
+        let contour = glow_contour(&field, width, height);
+        assert!(
+            contour
+                .iter()
+                .any(|point| point.y > 100.0 && (point.x - 80.0).abs() < 2.0),
+            "必须沿着凹边走，不能绕中心扫过凹口"
+        );
+        let perimeter: f32 = contour
+            .iter()
+            .zip(contour.iter().cycle().skip(1))
+            .map(|(a, b)| a.distance(*b))
+            .sum();
+        let alpha: Vec<_> = glow
+            .pixels()
+            .iter()
+            .map(|pixel| pixel.alpha() as f32 / 255.0)
+            .collect();
+        let map = FlowMap::new(&field, &alpha, (width as u32, height as u32));
+        let mut distance = 0.0;
+        for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
+            assert!(a.distance(*b) < 1.5, "轮廓不能在角落或凹口跳跃");
+            let pixel = map.pixels[a.y.round() as usize * width + a.x.round() as usize];
+            let actual = pixel[1].atan2(pixel[0]) / std::f32::consts::TAU;
+            let error = (actual - distance / perimeter + 0.5).rem_euclid(1.0) - 0.5;
+            assert!(error.abs() < 2.0 / perimeter, "流光进度必须按真实路程分布");
+            distance += a.distance(*b);
+        }
+        for (pixel, original) in map.pixels.iter().zip(glow.pixels()) {
+            assert_eq!(
+                pixel[2],
+                original.alpha() as f32 / 255.0,
+                "流光必须保留原光晕的外侧蒙版"
+            );
+        }
+    }
+
+    #[test]
     fn controller_glow_stays_outside_each_model_silhouette() {
         for device in crate::devices::gamepad::DEVICES {
             let geometry = SvgGeometry::from_svg(device.svg).unwrap();
@@ -731,7 +864,7 @@ mod tests {
                 );
                 let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
                 render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
-                let glow = render_outer_glow(&linework);
+                let (glow, _, _) = render_outer_glow(&linework);
                 assert!(
                     glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
                     "{} 应有外发光",

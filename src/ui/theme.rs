@@ -80,8 +80,10 @@ palette! {
     mapping_icon_foreground = 0xffffff;
     /// 主手柄 SVG 底图的轮廓、填充与符号，独立于标题文字。
     controller_foreground = 0xffffff;
-    /// 主手柄外发光，独立于开关和选中高亮。
+    /// 主手柄基础外发光，独立于动态流光、开关和选中高亮。
     controller_glow = 0x626eab;
+    /// 主手柄动态流光，独立于基础外发光。
+    controller_flow = 0xb8a6f0;
     /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
     accent_background = 0x292e48;
     /// 开关启用状态的背景。
@@ -190,7 +192,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
         std::fs::write(
             directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, blue=0x123456, success_foreground=0x0a0c10} end}",
+            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, controller_flow=0x9876ba, blue=0x123456, success_foreground=0x0a0c10} end}",
         )
         .unwrap();
         let registry = crate::plugins::Registry::load(&root).unwrap();
@@ -207,6 +209,7 @@ themes: [{id: sample, name: {en: Sample}}]
         assert!(revision() > previous_revision);
         assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
         assert_eq!(controller_glow().into_rgba8(), [0x45, 0x67, 0x89, 255]);
+        assert_eq!(controller_flow().into_rgba8(), [0x98, 0x76, 0xba, 255]);
         let device = crate::devices::gamepad::sony::dualsense_edge::DEFINITION.svg;
         let glow = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(device)
             .unwrap()
@@ -266,6 +269,7 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_eq!(success_foreground(), Color::WHITE);
         assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
         assert_eq!(controller_glow(), DEFAULT.controller_glow);
+        assert_eq!(controller_flow(), DEFAULT.controller_flow);
         assert_eq!(mapping_icon_foreground(), Color::WHITE);
         let restored_icon = dpad_icon();
         assert_ne!(restored_icon.id(), changed_icon.id());
