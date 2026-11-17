@@ -1,13 +1,16 @@
 //! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
 
 use std::{
+    collections::{HashMap, VecDeque},
     fmt::Write,
     io,
     sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 
 use iced::advanced::{Clipboard, Layout, Shell, Widget, image, layout, renderer, widget::Tree};
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
+use iced::widget::{Shader, Stack, shader};
+use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse, wgpu, window};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 
@@ -34,8 +37,15 @@ pub(in crate::ui) enum DpadSector {
 pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
-    glow: Mutex<Option<(f32, u64, tiny_skia::Pixmap)>>,
+    glow: Mutex<Option<RenderedGlow>>,
     image: Mutex<Option<RenderedImage>>,
+}
+
+struct RenderedGlow {
+    width: f32,
+    revision: u64,
+    pixmap: tiny_skia::Pixmap,
+    flow: Arc<FlowMap>,
 }
 
 struct RenderedImage {
@@ -61,14 +71,25 @@ impl SvgGeometry {
         size: Size,
         selected: Option<&Arc<SvgShape>>,
     ) -> Element<'a, Message> {
-        Element::new(ControllerImage {
-            handle: self.image(size.width, selected),
-            size: Size::new(
-                size.width + 2.0 * IMAGE_PADDING,
-                size.height + 2.0 * IMAGE_PADDING,
-            ),
-            allocation: OnceLock::new(),
-        })
+        let handle = self.image(size.width, selected);
+        let size = Size::new(
+            size.width + 2.0 * IMAGE_PADDING,
+            size.height + 2.0 * IMAGE_PADDING,
+        );
+        Stack::with_children([
+            Shader::new(FlowProgram(
+                self.glow.lock().unwrap().as_ref().unwrap().flow.clone(),
+            ))
+            .width(size.width)
+            .height(size.height)
+            .into(),
+            Element::new(ControllerImage {
+                handle,
+                size,
+                allocation: OnceLock::new(),
+            }),
+        ])
+        .into()
     }
 
     /// 只在加载素材时执行；页面缓存结果，缩放时只变换坐标。
@@ -144,16 +165,21 @@ impl SvgGeometry {
             let mut glow = self.glow.lock().unwrap();
             if glow
                 .as_ref()
-                .is_none_or(|(previous, previous_revision, _)| {
-                    *previous != width || *previous_revision != revision
-                })
+                .is_none_or(|previous| previous.width != width || previous.revision != revision)
             {
                 let mut linework =
                     tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
                 render_fixed_strokes(self.tree.root(), transform, &mut linework);
-                *glow = Some((width, revision, render_outer_glow(&linework)));
+                let (pixmap, field) = render_outer_glow(&linework);
+                let flow = Arc::new(FlowMap::new(&field, &pixmap));
+                *glow = Some(RenderedGlow {
+                    width,
+                    revision,
+                    pixmap,
+                    flow,
+                });
             }
-            let mut pixmap = glow.as_ref().unwrap().2.clone();
+            let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
             drop(glow);
             render_fixed_strokes(self.tree.root(), transform, &mut pixmap);
             if let Some(shape) = selected {
@@ -178,20 +204,11 @@ impl SvgGeometry {
                     &mut pixmap.as_mut(),
                 );
             }
-            // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
-            let rgba = pixmap
-                .pixels()
-                .iter()
-                .flat_map(|pixel| {
-                    let color = pixel.demultiply();
-                    [color.red(), color.green(), color.blue(), color.alpha()]
-                })
-                .collect::<Vec<_>>();
             *cached = Some(RenderedImage {
                 revision,
                 width,
                 selected: selected.cloned(),
-                handle: iced::advanced::image::Handle::from_rgba(pixels, height, rgba),
+                handle: image_handle(&pixmap),
             });
         }
         cached.as_ref().unwrap().handle.clone()
@@ -300,7 +317,440 @@ impl SvgGeometry {
     }
 }
 
-fn render_outer_glow(linework: &tiny_skia::Pixmap) -> tiny_skia::Pixmap {
+fn image_handle(pixmap: &tiny_skia::Pixmap) -> image::Handle {
+    // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
+    let rgba = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|pixel| {
+            let color = pixel.demultiply();
+            [color.red(), color.green(), color.blue(), color.alpha()]
+        })
+        .collect::<Vec<_>>();
+    image::Handle::from_rgba(pixmap.width(), pixmap.height(), rgba)
+}
+
+/// 复用光晕的等高线，将闭合轮廓的累计弧长传递到邻近像素。
+#[derive(Debug)]
+struct FlowMap {
+    width: u32,
+    height: u32,
+    pixels: Vec<[f32; 4]>,
+}
+
+impl FlowMap {
+    fn new(field: &[f32], glow: &tiny_skia::Pixmap) -> Self {
+        let width = glow.width() as usize;
+        let height = glow.height() as usize;
+        let contour = glow_contour(field, width, height);
+        let mut pixels = vec![[0.0; 4]; width * height];
+        if !contour.is_empty() {
+            let perimeter: f32 = contour
+                .iter()
+                .zip(contour.iter().cycle().skip(1))
+                .map(|(a, b)| a.distance(*b))
+                .sum();
+            let mut phases = vec![f32::NAN; width * height];
+            let mut queue = VecDeque::new();
+            let mut distance = 0.0;
+            for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
+                let x = a.x.round() as usize;
+                let y = a.y.round() as usize;
+                let index = y * width + x;
+                if phases[index].is_nan() {
+                    phases[index] = distance / perimeter;
+                    queue.push_back(index);
+                }
+                distance += a.distance(*b);
+            }
+            while let Some(index) = queue.pop_front() {
+                let x = index % width;
+                let y = index / width;
+                for next in [
+                    (x > 0).then(|| index - 1),
+                    (x + 1 < width).then(|| index + 1),
+                    (y > 0).then(|| index - width),
+                    (y + 1 < height).then(|| index + width),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if phases[next].is_nan() {
+                        phases[next] = phases[index];
+                        queue.push_back(next);
+                    }
+                }
+            }
+            for ((pixel, phase), alpha) in pixels.iter_mut().zip(phases).zip(glow.pixels()) {
+                let angle = phase * std::f32::consts::TAU;
+                // 用方向向量存储环形弧长，GPU插值跨过首尾接缝时仍然连续。
+                *pixel = [angle.cos(), angle.sin(), alpha.alpha() as f32 / 255.0, 0.0];
+            }
+        }
+        Self {
+            width: width as u32,
+            height: height as u32,
+            pixels,
+        }
+    }
+}
+
+fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Point> {
+    // 在模糊后的实体场上取同一等高线，连接线稿间的小断口并保留握把与凹边。
+    const LEVEL: f32 = 96.0;
+    let mut nodes: HashMap<usize, (Point, Vec<usize>)> = HashMap::new();
+    for y in 0..height - 1 {
+        for x in 0..width - 1 {
+            let corners = [
+                y * width + x,
+                y * width + x + 1,
+                (y + 1) * width + x + 1,
+                (y + 1) * width + x,
+            ];
+            let inside = corners.map(|index| field[index] >= LEVEL);
+            if inside.iter().all(|&value| value == inside[0]) {
+                continue;
+            }
+            let mut crossings = Vec::with_capacity(4);
+            for (edge, (a, b)) in [(0, 1), (1, 2), (3, 2), (0, 3)].into_iter().enumerate() {
+                if inside[a] == inside[b] {
+                    continue;
+                }
+                let a = corners[a];
+                let b = corners[b];
+                let t = (LEVEL - field[a]) / (field[b] - field[a]);
+                let ax = (a % width) as f32;
+                let ay = (a / width) as f32;
+                let point = Point::new(
+                    ax + ((b % width) as f32 - ax) * t,
+                    ay + ((b / width) as f32 - ay) * t,
+                );
+                let id = match edge {
+                    0 => 2 * corners[0],
+                    1 => 2 * corners[1] + 1,
+                    2 => 2 * corners[3],
+                    _ => 2 * corners[0] + 1,
+                };
+                crossings.push((id, point));
+            }
+            let pairs: &[(usize, usize)] = match crossings.len() {
+                2 => &[(0, 1)],
+                4 if inside[0]
+                    == (corners.iter().map(|&i| field[i]).sum::<f32>() / 4.0 >= LEVEL) =>
+                {
+                    &[(0, 1), (2, 3)]
+                }
+                4 => &[(0, 3), (1, 2)],
+                _ => &[],
+            };
+            for &(a, b) in pairs {
+                let (a, ap) = crossings[a];
+                let (b, bp) = crossings[b];
+                nodes.entry(a).or_insert_with(|| (ap, Vec::new())).1.push(b);
+                nodes.entry(b).or_insert_with(|| (bp, Vec::new())).1.push(a);
+            }
+        }
+    }
+    let mut contour = Vec::new();
+    let mut largest_area = 0.0;
+    while let Some(&start) = nodes.keys().next() {
+        let mut current = start;
+        let mut previous = start;
+        let mut route = Vec::new();
+        loop {
+            let (point, neighbors) = nodes.remove(&current).expect("等高线必须闭合");
+            route.push(point);
+            let next = *neighbors
+                .iter()
+                .find(|&&next| next != previous)
+                .expect("等高线顶点必须有两个邻点");
+            if next == start {
+                break;
+            }
+            previous = current;
+            current = next;
+        }
+        let area: f32 = route
+            .iter()
+            .zip(route.iter().cycle().skip(1))
+            .map(|(a, b)| a.x * b.y - b.x * a.y)
+            .sum();
+        if area.abs() > largest_area {
+            largest_area = area.abs();
+            if area < 0.0 {
+                route.reverse();
+            }
+            let first = (0..route.len())
+                .min_by(|&a, &b| {
+                    route[a]
+                        .y
+                        .total_cmp(&route[b].y)
+                        .then(route[a].x.total_cmp(&route[b].x))
+                })
+                .unwrap();
+            route.rotate_left(first);
+            contour = route;
+        }
+    }
+    contour
+}
+
+struct FlowProgram(Arc<FlowMap>);
+
+struct FlowAnimation {
+    start: Instant,
+    elapsed: f32,
+}
+
+impl Default for FlowAnimation {
+    fn default() -> Self {
+        Self {
+            start: Instant::now(),
+            elapsed: 0.0,
+        }
+    }
+}
+
+impl<Message> shader::Program<Message> for FlowProgram {
+    type State = FlowAnimation;
+    type Primitive = FlowPrimitive;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        event: &Event,
+        _: Rectangle,
+        _: mouse::Cursor,
+    ) -> Option<shader::Action<Message>> {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            state.elapsed = now.saturating_duration_since(state.start).as_secs_f32();
+            Some(shader::Action::request_redraw_at(
+                *now + Duration::from_millis(16),
+            ))
+        } else {
+            None
+        }
+    }
+
+    fn draw(&self, state: &Self::State, _: mouse::Cursor, _: Rectangle) -> FlowPrimitive {
+        FlowPrimitive {
+            map: self.0.clone(),
+            color: crate::ui::theme::controller_flow().into_linear(),
+            phase: (state.elapsed / 9.0).fract(),
+            breath: 0.78 + 0.22 * (state.elapsed * std::f32::consts::TAU / 4.0).sin(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct FlowPrimitive {
+    map: Arc<FlowMap>,
+    color: [f32; 4],
+    phase: f32,
+    breath: f32,
+}
+
+struct FlowPipeline {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    uniform: wgpu::Buffer,
+    loaded: Option<(Arc<FlowMap>, wgpu::BindGroup)>,
+}
+
+impl shader::Pipeline for FlowPipeline {
+    fn new(device: &wgpu::Device, _: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("手柄流光"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[&layout],
+            push_constant_ranges: &[],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("轮廓弧长流光"),
+            source: wgpu::ShaderSource::Wgsl(r#"
+struct Parameters { color: vec4<f32>, animation: vec4<f32> }
+@group(0) @binding(0) var field: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> parameters: Parameters;
+struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> }
+@vertex fn vs(@builtin(vertex_index) index: u32) -> Vertex {
+    let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
+}
+@fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(field));
+    let position = vertex.uv * vec2<f32>(size) - 0.5;
+    let base = vec2<i32>(floor(position));
+    let fraction = fract(position);
+    let a = textureLoad(field, clamp(base, vec2<i32>(0), size - 1), 0);
+    let b = textureLoad(field, clamp(base + vec2<i32>(1, 0), vec2<i32>(0), size - 1), 0);
+    let c = textureLoad(field, clamp(base + vec2<i32>(0, 1), vec2<i32>(0), size - 1), 0);
+    let d = textureLoad(field, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), size - 1), 0);
+    let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
+    let progress = atan2(sample.y, sample.x) / 6.28318530718;
+    let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
+    let beam = max(0.0, 1.0 - distance / 0.1);
+    let alpha = min(sample.z * 2.4, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y;
+    return vec4<f32>(parameters.color.rgb * alpha, alpha);
+}
+"#.into()),
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("手柄流光"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 32,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Self {
+            pipeline,
+            layout,
+            uniform,
+            loaded: None,
+        }
+    }
+}
+
+impl shader::Primitive for FlowPrimitive {
+    type Pipeline = FlowPipeline;
+
+    fn prepare(
+        &self,
+        pipeline: &mut FlowPipeline,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        _: &Rectangle,
+        _: &shader::Viewport,
+    ) {
+        if pipeline
+            .loaded
+            .as_ref()
+            .is_none_or(|(map, _)| !Arc::ptr_eq(map, &self.map))
+        {
+            let size = wgpu::Extent3d {
+                width: self.map.width,
+                height: self.map.height,
+                depth_or_array_layers: 1,
+            };
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("轮廓路程与光晕强度"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let bytes: Vec<u8> = self
+                .map
+                .pixels
+                .iter()
+                .flatten()
+                .flat_map(|value| value.to_ne_bytes())
+                .collect();
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.map.width * 16),
+                    rows_per_image: Some(self.map.height),
+                },
+                size,
+            );
+            let view = texture.create_view(&Default::default());
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: pipeline.uniform.as_entire_binding(),
+                    },
+                ],
+            });
+            pipeline.loaded = Some((self.map.clone(), bind));
+        }
+        let values = [
+            self.color[0],
+            self.color[1],
+            self.color[2],
+            self.color[3],
+            self.phase,
+            self.breath,
+            0.0,
+            0.0,
+        ];
+        let bytes: Vec<u8> = values.into_iter().flat_map(f32::to_ne_bytes).collect();
+        queue.write_buffer(&pipeline.uniform, 0, &bytes);
+    }
+
+    fn draw(&self, pipeline: &FlowPipeline, pass: &mut wgpu::RenderPass<'_>) -> bool {
+        pass.set_pipeline(&pipeline.pipeline);
+        pass.set_bind_group(0, &pipeline.loaded.as_ref().unwrap().1, &[]);
+        pass.draw(0..3, 0..1);
+        true
+    }
+}
+
+fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pixmap, Vec<f32>) {
     let width = linework.width() as usize;
     let height = linework.height() as usize;
     let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height())
@@ -398,7 +848,7 @@ fn render_outer_glow(linework: &tiny_skia::Pixmap) -> tiny_skia::Pixmap {
         }
     }
     let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
-    for (index, value) in blurred.into_iter().enumerate() {
+    for (index, value) in blurred.iter().copied().enumerate() {
         let alpha = if outside[index] {
             (value.max(0.0) * 0.65).round() as u8
         } else {
@@ -412,7 +862,7 @@ fn render_outer_glow(linework: &tiny_skia::Pixmap) -> tiny_skia::Pixmap {
             alpha,
         ]);
     }
-    pixmap
+    (pixmap, blurred)
 }
 
 fn render_fixed_strokes(
@@ -713,6 +1163,147 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "需要GPU的轮廓流光与循环回归"]
+    fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
+        use iced::advanced::{Renderer as _, renderer::Headless};
+
+        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let mut renderer = runtime
+            .block_on(<Renderer as Headless>::new(
+                crate::ui::theme::FONT,
+                crate::ui::theme::TEXT_SIZE.into(),
+                Some("wgpu"),
+            ))
+            .unwrap();
+        for device in crate::devices::gamepad::DEVICES {
+            let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+            geometry.image(320.0, None);
+            let map = geometry.glow.lock().unwrap().as_ref().unwrap().flow.clone();
+            let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
+            let bounds = Rectangle::with_size(size);
+            let mut view: Element<'_, ()> = Shader::new(FlowProgram(map))
+                .width(size.width)
+                .height(size.height)
+                .into();
+            let mut tree = Tree::new(&view);
+            let node =
+                view.as_widget_mut()
+                    .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+            let mut first = Vec::new();
+            let mut previous: Option<Point> = None;
+            for frame in 0..=61 {
+                let elapsed = if frame == 61 {
+                    36.0
+                } else {
+                    frame as f32 * 9.0 / 60.0
+                };
+                tree.state.downcast_mut::<FlowAnimation>().elapsed = elapsed;
+                renderer.reset(bounds);
+                view.as_widget().draw(
+                    &tree,
+                    &mut renderer,
+                    &Theme::Dark,
+                    &renderer::Style {
+                        text_color: iced::Color::WHITE,
+                    },
+                    Layout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    &bounds,
+                );
+                let pixels = Headless::screenshot(
+                    &mut renderer,
+                    Size::new(size.width as u32, size.height as u32),
+                    1.0,
+                    iced::Color::BLACK,
+                );
+                let mut weight = 0.0;
+                let mut center = Point::ORIGIN;
+                for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                    let intensity = pixel[0] as f32 + pixel[1] as f32 + pixel[2] as f32;
+                    weight += intensity;
+                    center.x += intensity * (index % size.width as usize) as f32;
+                    center.y += intensity * (index / size.width as usize) as f32;
+                }
+                assert!(weight > 100.0, "{} 的流光不能消失", device.id);
+                center.x /= weight;
+                center.y /= weight;
+                if frame <= 60 {
+                    if let Some(last) = previous {
+                        let movement = center.distance(last);
+                        assert!(
+                            movement > 0.05 && movement < 40.0,
+                            "{} 帧{frame}的亮区移动{movement}px，不能停顿或跳角",
+                            device.id
+                        );
+                    }
+                    previous = Some(center);
+                }
+                if frame == 0 {
+                    first = pixels.clone();
+                }
+                if frame == 61 {
+                    assert!(
+                        first.iter().zip(&pixels).all(|(a, b)| a.abs_diff(*b) <= 1),
+                        "流光与呼吸的完整周期必须无缝衔接"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
+        let (width, height) = (220, 180);
+        let mut field = vec![0.0; width * height];
+        let mut glow = tiny_skia::Pixmap::new(width as u32, height as u32).unwrap();
+        for y in 20..160 {
+            for x in 20..200 {
+                if !(80..140).contains(&x) || y < 60 {
+                    field[y * width + x] = 255.0;
+                }
+            }
+        }
+        for (pixel, value) in glow
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&field)
+        {
+            pixel[3] = if *value == 0.0 { 80 } else { 0 };
+        }
+        let contour = glow_contour(&field, width, height);
+        assert!(
+            contour
+                .iter()
+                .any(|point| point.y > 100.0 && (point.x - 80.0).abs() < 2.0),
+            "必须沿着凹边走，不能绕中心扫过凹口"
+        );
+        let perimeter: f32 = contour
+            .iter()
+            .zip(contour.iter().cycle().skip(1))
+            .map(|(a, b)| a.distance(*b))
+            .sum();
+        let map = FlowMap::new(&field, &glow);
+        let mut distance = 0.0;
+        for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
+            assert!(a.distance(*b) < 1.5, "轮廓不能在角落或凹口跳跃");
+            let pixel = map.pixels[a.y.round() as usize * width + a.x.round() as usize];
+            let actual = pixel[1].atan2(pixel[0]) / std::f32::consts::TAU;
+            let error = (actual - distance / perimeter + 0.5).rem_euclid(1.0) - 0.5;
+            assert!(error.abs() < 2.0 / perimeter, "流光进度必须按真实路程分布");
+            distance += a.distance(*b);
+        }
+        for (pixel, original) in map.pixels.iter().zip(glow.pixels()) {
+            assert_eq!(
+                pixel[2],
+                original.alpha() as f32 / 255.0,
+                "流光必须保留原光晕的外侧蒙版"
+            );
+        }
+    }
+
+    #[test]
     fn controller_glow_stays_outside_each_model_silhouette() {
         for device in crate::devices::gamepad::DEVICES {
             let geometry = SvgGeometry::from_svg(device.svg).unwrap();
@@ -731,7 +1322,7 @@ mod tests {
                 );
                 let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
                 render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
-                let glow = render_outer_glow(&linework);
+                let (glow, _) = render_outer_glow(&linework);
                 assert!(
                     glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
                     "{} 应有外发光",
