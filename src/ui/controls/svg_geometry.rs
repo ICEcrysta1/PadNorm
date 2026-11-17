@@ -350,41 +350,65 @@ impl FlowMap {
                 .zip(contour.iter().cycle().skip(1))
                 .map(|(a, b)| a.distance(*b))
                 .sum();
-            let mut phases = vec![f32::NAN; width * height];
+            // 在低分辨率网格上扩散相位，避免逐个显示像素求解；只在生成纹理时运行。
+            const STEP: usize = 16;
+            let columns = width.div_ceil(STEP) + 1;
+            let rows = height.div_ceil(STEP) + 1;
+            let mut phases = vec![[f32::NAN; 2]; columns * rows];
+            let mut fixed = vec![false; phases.len()];
+            let mut seeds = Vec::with_capacity(contour.len());
             let mut queue = VecDeque::new();
             let mut distance = 0.0;
             for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
                 let x = a.x.round() as usize;
                 let y = a.y.round() as usize;
-                let index = y * width + x;
-                if phases[index].is_nan() {
-                    phases[index] = distance / perimeter;
+                let angle = distance / perimeter * std::f32::consts::TAU;
+                let phase = [angle.cos(), angle.sin()];
+                seeds.push((y * width + x, phase));
+                let index = ((y + STEP / 2) / STEP) * columns + (x + STEP / 2) / STEP;
+                if !fixed[index] {
+                    fixed[index] = true;
+                    phases[index] = phase;
                     queue.push_back(index);
                 }
                 distance += a.distance(*b);
             }
             while let Some(index) = queue.pop_front() {
-                let x = index % width;
-                let y = index / width;
+                let x = index % columns;
+                let y = index / columns;
                 for next in [
                     (x > 0).then(|| index - 1),
-                    (x + 1 < width).then(|| index + 1),
-                    (y > 0).then(|| index - width),
-                    (y + 1 < height).then(|| index + width),
+                    (x + 1 < columns).then(|| index + 1),
+                    (y > 0).then(|| index - columns),
+                    (y + 1 < rows).then(|| index + columns),
                 ]
                 .into_iter()
                 .flatten()
                 {
-                    if phases[next].is_nan() {
+                    if phases[next][0].is_nan() {
                         phases[next] = phases[index];
                         queue.push_back(next);
                     }
                 }
             }
-            for ((pixel, phase), alpha) in pixels.iter_mut().zip(phases).zip(glow.pixels()) {
-                let angle = phase * std::f32::consts::TAU;
-                // 用方向向量存储环形弧长，GPU插值跨过首尾接缝时仍然连续。
-                *pixel = [angle.cos(), angle.sin(), alpha.alpha() as f32 / 255.0, 0.0];
+            smooth_flow_phases(&mut phases, &fixed, columns);
+            for (index, (pixel, alpha)) in pixels.iter_mut().zip(glow.pixels()).enumerate() {
+                let x = index % width;
+                let y = index / width;
+                let base = (y / STEP) * columns + x / STEP;
+                let fx = (x % STEP) as f32 / STEP as f32;
+                let fy = (y % STEP) as f32 / STEP as f32;
+                for channel in 0..2 {
+                    let top = phases[base][channel] * (1.0 - fx) + phases[base + 1][channel] * fx;
+                    let bottom = phases[base + columns][channel] * (1.0 - fx)
+                        + phases[base + columns + 1][channel] * fx;
+                    pixel[channel] = top * (1.0 - fy) + bottom * fy;
+                }
+                pixel[2] = alpha.alpha() as f32 / 255.0;
+            }
+            // 恢复原始像素上的弧长约束，保持主轮廓的速度和首尾连续性。
+            for (index, phase) in seeds {
+                pixels[index][..2].copy_from_slice(&phase);
             }
         }
         Self {
@@ -392,6 +416,38 @@ impl FlowMap {
             height: height as u32,
             pixels,
         }
+    }
+}
+
+fn smooth_flow_phases(phases: &mut Vec<[f32; 2]>, fixed: &[bool], columns: usize) {
+    // 固定主轮廓边界，对cos/sin做局部调和松弛，软化最近源分区的硬接缝。
+    let rows = phases.len() / columns;
+    let mut scratch = phases.clone();
+    for _ in 0..32 {
+        for (index, value) in scratch.iter_mut().enumerate() {
+            if fixed[index] {
+                continue;
+            }
+            let x = index % columns;
+            let y = index / columns;
+            let mut sum = [0.0; 2];
+            let mut count = 0.0;
+            for next in [
+                (x > 0).then(|| index - 1),
+                (x + 1 < columns).then(|| index + 1),
+                (y > 0).then(|| index - columns),
+                (y + 1 < rows).then(|| index + columns),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                sum[0] += phases[next][0];
+                sum[1] += phases[next][1];
+                count += 1.0;
+            }
+            *value = [sum[0] / count, sum[1] / count];
+        }
+        std::mem::swap(phases, &mut scratch);
     }
 }
 
@@ -610,10 +666,14 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let c = textureLoad(field, clamp(base + vec2<i32>(0, 1), vec2<i32>(0), size - 1), 0);
     let d = textureLoad(field, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), size - 1), 0);
     let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
+    let coherence = min(dot(sample.xy, sample.xy), 1.0);
+    if sample.z == 0.0 || coherence < 0.000001 {
+        return vec4<f32>(0.0);
+    }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
     let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
     let beam = max(0.0, 1.0 - distance / 0.1);
-    let alpha = min(sample.z * 2.4, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y;
+    let alpha = min(sample.z * 2.4, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
     return vec4<f32>(parameters.color.rgb * alpha, alpha);
 }
 "#.into()),
@@ -1177,7 +1237,9 @@ mod tests {
             .unwrap();
         for device in crate::devices::gamepad::DEVICES {
             let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+            let generation_started = Instant::now();
             geometry.image(320.0, None);
+            let generation_time = generation_started.elapsed();
             let map = geometry.glow.lock().unwrap().as_ref().unwrap().flow.clone();
             let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
             let bounds = Rectangle::with_size(size);
@@ -1191,6 +1253,7 @@ mod tests {
                     .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
             let mut first = Vec::new();
             let mut previous: Option<Point> = None;
+            let mut frame_times = Vec::new();
             for frame in 0..=61 {
                 let elapsed = if frame == 61 {
                     36.0
@@ -1198,6 +1261,7 @@ mod tests {
                     frame as f32 * 9.0 / 60.0
                 };
                 tree.state.downcast_mut::<FlowAnimation>().elapsed = elapsed;
+                let frame_started = Instant::now();
                 renderer.reset(bounds);
                 view.as_widget().draw(
                     &tree,
@@ -1216,6 +1280,9 @@ mod tests {
                     1.0,
                     iced::Color::BLACK,
                 );
+                if frame > 1 {
+                    frame_times.push(frame_started.elapsed().as_secs_f64() * 1000.0);
+                }
                 let mut weight = 0.0;
                 let mut center = Point::ORIGIN;
                 for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
@@ -1248,6 +1315,44 @@ mod tests {
                     );
                 }
             }
+            frame_times.sort_by(f64::total_cmp);
+            eprintln!(
+                "{} 路程图生成={:.2}ms，GPU绘制含回读中位={:.3}ms，P95={:.3}ms",
+                device.id,
+                generation_time.as_secs_f64() * 1000.0,
+                frame_times[frame_times.len() / 2],
+                frame_times[frame_times.len() * 95 / 100]
+            );
+        }
+    }
+
+    #[test]
+    fn opposite_flow_phases_blend_softly_without_moving_boundary_progress() {
+        let (columns, rows) = (33, 5);
+        let mut phases = vec![[0.0; 2]; columns * rows];
+        let mut fixed = vec![false; phases.len()];
+        for (index, phase) in phases.iter_mut().enumerate() {
+            let x = index % columns;
+            *phase = if x < columns / 2 {
+                [1.0, 0.0]
+            } else {
+                [-1.0, 0.0]
+            };
+            fixed[index] = x == 0 || x == columns - 1;
+        }
+        smooth_flow_phases(&mut phases, &fixed, columns);
+        for row in phases.chunks_exact(columns) {
+            assert_eq!(row[0], [1.0, 0.0]);
+            assert_eq!(row[columns - 1], [-1.0, 0.0]);
+            assert!(
+                row[columns / 2][0].abs() < 0.2,
+                "相反方向相遇时必须平滑减弱，不能强制单位化后突然翻转"
+            );
+            assert!(
+                row.windows(2)
+                    .all(|pair| (pair[0][0] - pair[1][0]).abs() < 0.35),
+                "离散区域的硬相位分界必须变成连续过渡"
+            );
         }
     }
 
