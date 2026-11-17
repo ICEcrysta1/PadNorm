@@ -101,7 +101,7 @@ Vision_output/
 │   │   │   ├── leader.rs               矩形与圆形避障、优先最大倒角并允许必要纵向绕行的0/45/90度引线路由
 │   │   │   └── svg_geometry/           SVG几何显示、CPU光晕与GPU流光
 │   │   │       ├── mod.rs              SVG几何类型、分区枚举与图片留白常量的统一导出入口
-│   │   │       ├── svg.rs              SVG有效范围、底图与2px选中轮廓及局部内发光共用坐标合成纹理、分区显式裁剪、尺寸选区与主题版本缓存、固定参考尺寸相位缓存、原位RGBA转换、真实形状命中缓存及文件尾部测试块
+│   │   │       ├── svg.rs              SVG有效范围、底图与2px选中轮廓及局部内发光共用坐标合成纹理、分区显式裁剪、尺寸选区与主题版本缓存、固定参考尺寸相位缓存、原位RGBA转换及真实形状命中缓存
 │   │   │       ├── glow.rs             内光晕及相位参考场的三次盒式模糊与指数衰减、滑动窗口闭合与行段泛洪、闭合等高线与累计弧长场及低分辨率相位扩散、16位归一化相位编码
 │   │   │       └── flow.rs             流光与呼吸计时、按当前尺寸执行GPU共享邻域卷积的外光晕、主题衰减查表、独立底图纹理与同尺寸复用、底图光晕流光单通道合成、紧凑纹理缓存及卷积数值回归
 │   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
@@ -134,11 +134,10 @@ Vision_output/
 │   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及替换坐标独立量化，保留最终协议精度
 │   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问
 │   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
-│   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知与跨协议切层集成测试
+│   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知
 │   │   ├── dualsense/
 │   │   │   ├── mod.rs                  DS映射入口，统一导出按键、配置、Mapper与触摸板类型
 │   │   │   ├── mapper.rs               DS Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及摇杆贡献
-│   │   │   ├── mapper_tests.rs         DS映射行为、原始报告保真、触摸板及跨设备输出回归
 │   │   │   ├── profile.rs              DS源配置、必需触摸板分区与型号能力校验
 │   │   │   ├── buttons.rs              DS源状态、DS与Edge抽象输入适配、本型号目标合并及hat/扳机编码
 │   │   │   └── touchpad.rs             DS左右分区轻触与按压配置、互斥输入识别及按压定位状态
@@ -147,12 +146,67 @@ Vision_output/
 │   │   │   ├── buttons.rs              Xbox 17项按键身份、协议位掩码、原始状态与抽象输入适配
 │   │   │   ├── profile.rs              无触摸板的Xbox配置、默认值及型号能力校验
 │   │   │   ├── mapper.rs               Xbox Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及16位摇杆贡献
-│   │   │   └── mapper_tests.rs         Xbox完整精度、独立扳机与热加载输入基线回归
 │   │   ├── keyboard/
 │   │   │   └── mod.rs                  完整键盘目标集合、显示名称与多源合并后的期望位集
 │   │   └── mouse/
 │   │       └── mod.rs                  五个鼠标按钮与四向滚轮目标、显示名称及多源OR合并后的期望状态
 │   └── settings.rs                     EXE同级config定位、启动加载及按字段修复YAML、运行期间以内存为权威且锁内合并后覆盖settings.yaml、同型号配置索引及回滚的锁内基线比较、所有应用配置文件共用save_file写盘且串行完成排他新建或覆盖或校验原文后替换、映射记忆与设备名称及隐藏所有权、default或插件主题引用持久化及不可用主题清理、布局最小宽度和型号索引补齐
+├── tests/                                     仅测试构建编译的单元测试，目录同src一一对应且文件名加_test后缀，经#[path]声明挂回所属模块
+│   ├── devices/
+│   │   ├── gamepad/
+│   │   │   ├── mod_test.rs                    接口实例标识解析与USBIP端口分配
+│   │   │   ├── sony/
+│   │   │   │   └── dualsense/
+│   │   │   │       └── connect/
+│   │   │   │           ├── bluetooth_test.rs  蓝牙输入保真、反馈封装、配对地址及特性尺寸
+│   │   │   │           └── physical_test.rs   唤醒保留待读与取消收尾
+│   │   │   ├── xbox/
+│   │   │   │   └── xbox/
+│   │   │   │       └── connect/
+│   │   │   │           └── physical_test.rs   XUSB精度、独立扳机、Guide及GameBar抑制
+│   │   │   └── hiding_test.rs                 隔离租约恢复与离线设备保留
+│   │   ├── keyboard_mouse/
+│   │   │   └── mod_test.rs                    Win32键盘物理键与键起标志、鼠标按钮及有符号滚轮
+│   │   └── runtime_test.rs                    插件告警上限、实例清单与接管重枚举
+│   ├── mapping/
+│   │   ├── mod_test.rs                        插件绑定失效、贡献合并、多源目标及turbo抖动
+│   │   ├── dualsense/
+│   │   │   └── mapper_test.rs                 按键与触摸板映射、turbo与toggle、键鼠目标、报告保真及热加载
+│   │   ├── keyboard/
+│   │   │   └── mod_test.rs                    跨位集字的独立按键状态
+│   │   ├── xbox/
+│   │   │   ├── mapper_test.rs                 全精度默认值、独立扳机与热加载基线
+│   │   │   └── profile_test.rs                拒绝DS目标与命名空间往返
+│   │   ├── axes_test.rs                       死区边界、数值精度、曲线与环形死区及扳机阈值
+│   │   ├── config_test.rs                     配置编辑与回滚、YAML往返、Shift嵌套切层及插件混流
+│   │   └── profile_test.rs                    四层与turbo抖动往返、拒绝自身切层
+│   ├── plugins/
+│   │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
+│   │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+│   │   ├── repository_test.rs                 清单刷新与预览、任意服务器下载及路径拒绝、第三方源保存
+│   │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限
+│   ├── ui/
+│   │   ├── mod_test.rs                        最小宽度单行控件、侧栏与窗口尺寸恢复
+│   │   ├── controls/
+│   │   │   ├── svg_geometry/
+│   │   │   │   ├── flow_test.rs               GPU模糊与CPU参考
+│   │   │   │   └── svg_test.rs                有效范围、选中轮廓、内发光、流光相位、命中与分区裁剪
+│   │   │   ├── leader_test.rs                 折角路径、共享行及出发方向
+│   │   │   └── select_test.rs                 图标菜单滚动穿透
+│   │   ├── pages/
+│   │   │   ├── button_mapping/
+│   │   │   │   ├── diagram_test.rs            布局覆盖、外部路由与重排
+│   │   │   │   ├── profile_menu_test.rs       菜单目标与关闭时机
+│   │   │   │   └── workspace_test.rs          异步首载结果归属
+│   │   │   ├── plugin/
+│   │   │   │   ├── mod_test.rs                配置基线变化丢弃草稿
+│   │   │   │   └── online_test.rs             数字版本比较不下调
+│   │   │   └── setting/
+│   │   │       └── mod_test.rs                过期主题结果、映射删除及晚到索引
+│   │   ├── left_sidebar_test.rs               清单选择设备与调试预览
+│   │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
+│   ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID、PNG图标、不可用控件往返及三型号共用位置
+│   └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
 ├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
 │   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
 │   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
