@@ -620,7 +620,7 @@ impl Page {
                 left: 12.0,
             }),
         );
-        let languages = [
+        let mut languages = [
             Language::ZhHans,
             Language::ZhHant,
             Language::En,
@@ -629,6 +629,10 @@ impl Page {
             Language::Fr,
             Language::De,
         ];
+        // 直接使用配置中的语言代码作为排序键，保持本地语言名称的显示方式。
+        languages.sort_by_cached_key(|language| {
+            serde_json::to_string(language).expect("语言代码必须可序列化")
+        });
         let mut mapping = column![
             container(controls::caption(i18n!(persistent_mapping))).padding(Padding {
                 bottom: 10.0,
@@ -707,6 +711,8 @@ impl Page {
                 }
             }));
         }
+        // 默认配色固定在首位，其余配色按当前显示名称排序，忽略大小写。
+        themes[1..].sort_by_cached_key(|theme| theme.name.to_lowercase());
         let selected_theme = themes
             .iter()
             .find(|theme| theme.selection == self.draft_theme)
