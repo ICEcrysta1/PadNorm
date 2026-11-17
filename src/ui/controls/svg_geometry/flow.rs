@@ -5,8 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use iced::widget::shader;
 use iced::{Event, Rectangle, mouse, wgpu, window};
+use iced::{advanced::graphics::color, widget::shader};
 
 use super::glow::FlowMap;
 
@@ -50,7 +50,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
     fn draw(&self, state: &Self::State, _: mouse::Cursor, _: Rectangle) -> FlowPrimitive {
         FlowPrimitive {
             map: self.0.clone(),
-            color: crate::ui::theme::controller_flow().into_linear(),
+            color: color::pack(crate::ui::theme::controller_flow()).components(),
             phase: (state.elapsed / 15.0).fract(),
             breath: 0.78 + 0.22 * (state.elapsed * std::f32::consts::TAU / 4.0).sin(),
         }
