@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "未偵測到支援的控制器，請連接裝置。" };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "重新命名" };
+    (profile_copy) => { "複製" };
+    (profile_reset) => { "重設" };
+    (profile_delete) => { "刪除" };
+    (profile_copy_name) => { "{name} - 複本" };
+    (err_mapping_registered) => { "只能操作已登記的設定檔" };
+    (err_mapping_rename_default) => { "無法重新命名預設設定檔" };
+    (err_mapping_rename_rollback) => { "重新命名失敗：{error}；還原原設定檔失敗：{rollback}" };
     (profile_load_failed) => { "{name} 設定檔載入失敗：{error}" };
     (external_profile_change) => { "設定檔已被外部修改，目前草稿已保留。請復原修改並重新載入後再編輯。" };
     (my_profiles) => { "我的設定檔" };

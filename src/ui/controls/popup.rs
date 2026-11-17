@@ -8,7 +8,7 @@ use iced::{
 
 use super::super::theme;
 
-const CONTENT_PADDING: f32 = 20.0;
+pub(in crate::ui) const CONTENT_PADDING: f32 = 10.0;
 
 pub(in crate::ui) fn popup_panel<'a, Message: 'a>(
     trigger: Button<'a, ()>,
@@ -189,7 +189,8 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             &layout::Limits::new(Size::ZERO, Size::new(bounds.width, above.max(below))),
         );
         let position = Point::new(
-            (self.anchor.x - CONTENT_PADDING)
+            // 面板和菜单按钮各有一层留白，图标内容仍与触发图标对齐。
+            (self.anchor.x - CONTENT_PADDING * 2.0)
                 .clamp(0.0, (bounds.width - node.size().width).max(0.0)),
             if node.size().height <= below {
                 self.anchor.y + self.anchor.height + gap
@@ -263,6 +264,8 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             shell.invalidate_layout();
             return;
         }
+        let mut messages = Vec::new();
+        let mut local = Shell::new(&mut messages);
         self.content.as_widget_mut().update(
             self.tree,
             event,
@@ -270,9 +273,18 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             cursor,
             renderer,
             clipboard,
-            shell,
+            &mut local,
             &layout.bounds(),
         );
+        super::forward_requests(&local, shell);
+        if !local.is_empty() {
+            *self.open = false;
+            shell.request_redraw();
+            shell.invalidate_layout();
+        }
+        for message in messages {
+            shell.publish(message);
+        }
         if (cursor.is_over(layout.bounds()) && matches!(event, Event::Mouse(_) | Event::Touch(_)))
             || (cursor.is_over(self.parent_viewport)
                 && matches!(

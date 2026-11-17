@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "対応コントローラーが見つかりません。接続してください。" };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "名前を変更" };
+    (profile_copy) => { "コピー" };
+    (profile_reset) => { "リセット" };
+    (profile_delete) => { "削除" };
+    (profile_copy_name) => { "{name} - コピー" };
+    (err_mapping_registered) => { "登録済みのプロファイルのみ操作できます" };
+    (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
+    (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
     (profile_load_failed) => { "{name} のプロファイルを読み込めませんでした：{error}" };
     (external_profile_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください。" };
     (my_profiles) => { "マイプロファイル" };

@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "Umbenennen" };
+    (profile_copy) => { "Kopieren" };
+    (profile_reset) => { "Zurücksetzen" };
+    (profile_delete) => { "Löschen" };
+    (profile_copy_name) => { "{name} - Kopie" };
+    (err_mapping_registered) => { "Nur registrierte Profile können bearbeitet werden" };
+    (err_mapping_rename_default) => { "Das Standardprofil kann nicht umbenannt werden" };
+    (err_mapping_rename_rollback) => { "Umbenennen fehlgeschlagen: {error}; Wiederherstellen des ursprünglichen Profils fehlgeschlagen: {rollback}" };
     (profile_load_failed) => { "Profil für {name} konnte nicht geladen werden: {error}" };
     (external_profile_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden." };
     (my_profiles) => { "Meine Profile" };
