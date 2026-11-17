@@ -67,6 +67,7 @@ pub(in crate::ui) struct SvgShape {
     paths: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
+    fill_mask: tiny_skia::Mask,
     half: Option<HorizontalHalf>,
     sector: Option<[Point; 3]>,
 }
@@ -289,6 +290,10 @@ impl SvgGeometry {
             tiny_skia::Transform::from_row(2.0, 0.0, 0.0, 2.0, -bounds.x * 2.0, -bounds.y * 2.0);
         for path in &paths {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, transform);
+        }
+        // 保留未扩张的形状供引线贴合描边；点击区域继续向外扩张。
+        let mut fill_mask = mask.clone();
+        for path in &paths {
             if let Some(outline) = path.stroke(
                 &tiny_skia::Stroke {
                     width: 3.0,
@@ -306,18 +311,17 @@ impl SvgGeometry {
             clip.line_to(c.x, c.y);
             clip.close();
             // 圆盘十字键按对角线分为四区，高亮与点击采用同一裁剪轮廓。
-            mask.intersect_path(
-                &clip.finish().unwrap(),
-                tiny_skia::FillRule::Winding,
-                true,
-                transform,
-            );
+            let clip = clip.finish().unwrap();
+            for mask in [&mut mask, &mut fill_mask] {
+                mask.intersect_path(&clip, tiny_skia::FillRule::Winding, true, transform);
+            }
         }
         Ok(Some(Arc::new(SvgShape {
             handle: Mutex::new(None),
             paths,
             bounds,
             mask,
+            fill_mask,
             half,
             sector,
         })))
@@ -557,17 +561,24 @@ impl SvgShape {
     }
 
     pub fn contains(&self, point: Point) -> bool {
+        self.mask_coverage(point, &self.mask) > 0
+    }
+
+    /// 按填充覆盖率定位真实形状边缘，排除命中留白和抗锯齿外侧的低覆盖像素。
+    pub fn contains_fill(&self, point: Point) -> bool {
+        self.mask_coverage(point, &self.fill_mask) >= 128
+    }
+
+    fn mask_coverage(&self, point: Point, mask: &tiny_skia::Mask) -> u8 {
         if !self.bounds.contains(point)
             || point.x >= self.bounds.x + self.bounds.width
             || point.y >= self.bounds.y + self.bounds.height
         {
-            return false;
+            return 0;
         }
         let x = ((point.x - self.bounds.x) * 2.0) as u32;
         let y = ((point.y - self.bounds.y) * 2.0) as u32;
-        x < self.mask.width()
-            && y < self.mask.height()
-            && self.mask.data()[(y * self.mask.width() + x) as usize] > 0
+        mask.data()[(y * mask.width() + x) as usize]
     }
 
     pub fn hit_area<'a, Message: Clone + 'a>(

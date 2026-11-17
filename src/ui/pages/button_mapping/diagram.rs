@@ -354,6 +354,12 @@ fn route_layout(size: Size, builtin: &Builtin) -> Layout {
             &occupied,
         ));
     }
+    // 路由全部完成后统一裁剪，保留避障计算所需的原始共享起点；尺寸不变时直接复用。
+    for (target, route) in targets.iter().zip(&mut routes) {
+        if let Some(shape) = target.shape.as_deref() {
+            clip_source(route, shape, image, builtin.geometry.bounds);
+        }
+    }
     Layout {
         size,
         image,
@@ -416,6 +422,40 @@ fn link_mesh(layout: &Layout, selected: Selection) -> mesh::Cache {
         transformation: Transformation::IDENTITY,
         clip_bounds: Rectangle::with_size(layout.size),
     }]))
+}
+
+/// 从外部沿引线回溯，裁到对应按钮的真实边缘；复用填充蒙版，无须重新解析SVG。
+fn clip_source(route: &mut Vec<Point>, shape: &SvgShape, image: Rectangle, viewport: Rectangle) {
+    let scale = image.width / viewport.width;
+    let to_svg = |point: Point| viewport.position() + (point - image.position()) / scale;
+    for (index, pair) in route.windows(2).enumerate().rev() {
+        let start = to_svg(pair[0]);
+        let end = to_svg(pair[1]);
+        if !Obstacle::Rectangle(shape.bounds()).hits(start, end) {
+            continue;
+        }
+        // 步长为填充蒙版半个像素，覆盖凹边、孔洞和分区；仅在画布尺寸变化时执行。
+        let steps = (start.distance(end) * 4.0).ceil() as usize;
+        let mut outside = pair[1];
+        for step in 1..=steps {
+            let point = pair[1] + (pair[0] - pair[1]) * (step as f32 / steps as f32);
+            if shape.contains_fill(to_svg(point)) {
+                let mut inside = point;
+                for _ in 0..8 {
+                    let middle = outside + (inside - outside) * 0.5;
+                    if shape.contains_fill(to_svg(middle)) {
+                        inside = middle;
+                    } else {
+                        outside = middle;
+                    }
+                }
+                route.drain(..index);
+                route[0] = outside;
+                return;
+            }
+            outside = point;
+        }
+    }
 }
 
 struct Links {
