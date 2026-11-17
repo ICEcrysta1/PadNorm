@@ -17,7 +17,7 @@ const INNER_GLOW_OPACITY: f32 = 0.6;
 /// 指数曲线末端的剩余亮度比例，须大于 0 且小于 1；越小，亮度越集中于轮廓。
 const FALLOFF_TAIL: f32 = 0.01;
 /// 衰减查表的采样数量，须至少为 2；调大可减少插值误差，但增加缓存生成耗时。
-const FALLOFF_LUT_SIZE: usize = 256;
+pub(super) const FALLOFF_LUT_SIZE: usize = 256;
 /// 从目标线性亮度反算透明度的二分次数；调大提高精度，只影响缓存生成耗时。
 const FALLOFF_SOLVE_STEPS: usize = 12;
 /// 线稿闭运算半径，单位为纹理像素；调大会弥合更大的断口，也可能合并邻近细节。
@@ -36,15 +36,28 @@ const FLOW_CONTOUR_LEVEL: f32 = 96.0;
 pub(super) struct FlowMap {
     pub(super) width: u32,
     pub(super) height: u32,
-    pub(super) pixels: Vec<[f32; 4]>,
+    pub(super) pixels: Vec<[u8; 4]>,
+}
+
+/// 相位使用有符号16位归一化数；透明度由GPU实时模糊场提供，上传直接复用原始字节。
+fn flow_pixel(phase: [f32; 2]) -> [u8; 4] {
+    let phase = phase.map(|value| ((value * 32767.0).round() as i16).to_le_bytes());
+    [phase[0][0], phase[0][1], phase[1][0], phase[1][1]]
+}
+
+#[derive(Debug)]
+pub(super) struct GlowMask {
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) pixels: Vec<u8>,
 }
 
 impl FlowMap {
-    pub(super) fn new(field: &[f32], alpha: &[f32], size: (u32, u32)) -> Self {
+    pub(super) fn new(field: &[f32], size: (u32, u32)) -> Self {
         let width = size.0 as usize;
         let height = size.1 as usize;
         let contour = glow_contour(field, width, height);
-        let mut pixels = vec![[0.0; 4]; width * height];
+        let mut pixels = vec![[0; 4]; width * height];
         if !contour.is_empty() {
             let perimeter: f32 = contour
                 .iter()
@@ -93,23 +106,23 @@ impl FlowMap {
                 }
             }
             smooth_flow_phases(&mut phases, &fixed, columns);
-            for (index, (pixel, alpha)) in pixels.iter_mut().zip(alpha).enumerate() {
+            for (index, pixel) in pixels.iter_mut().enumerate() {
                 let x = index % width;
                 let y = index / width;
                 let base = (y / FLOW_PHASE_GRID_STEP) * columns + x / FLOW_PHASE_GRID_STEP;
                 let fx = (x % FLOW_PHASE_GRID_STEP) as f32 / FLOW_PHASE_GRID_STEP as f32;
                 let fy = (y % FLOW_PHASE_GRID_STEP) as f32 / FLOW_PHASE_GRID_STEP as f32;
-                for channel in 0..2 {
+                let phase = std::array::from_fn(|channel| {
                     let top = phases[base][channel] * (1.0 - fx) + phases[base + 1][channel] * fx;
                     let bottom = phases[base + columns][channel] * (1.0 - fx)
                         + phases[base + columns + 1][channel] * fx;
-                    pixel[channel] = top * (1.0 - fy) + bottom * fy;
-                }
-                pixel[2] = *alpha;
+                    top * (1.0 - fy) + bottom * fy
+                });
+                *pixel = flow_pixel(phase);
             }
             // 恢复原始像素上的弧长约束，保持主轮廓的速度和首尾连续性。
             for (index, phase) in seeds {
-                pixels[index][..2].copy_from_slice(&phase);
+                pixels[index] = flow_pixel(phase);
             }
         }
         Self {
@@ -117,6 +130,15 @@ impl FlowMap {
             height: height as u32,
             pixels,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn sample(&self, index: usize) -> [f32; 2] {
+        let bytes = self.pixels[index];
+        [
+            i16::from_le_bytes([bytes[0], bytes[1]]) as f32 / 32767.0,
+            i16::from_le_bytes([bytes[2], bytes[3]]) as f32 / 32767.0,
+        ]
     }
 }
 
@@ -319,77 +341,116 @@ pub(super) fn glow_falloff(
     })
 }
 
-pub(super) fn render_outer_glow(
-    linework: &tiny_skia::Pixmap,
-) -> (tiny_skia::Pixmap, Vec<f32>, Vec<f32>) {
+pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
     let width = linework.width() as usize;
     let height = linework.height() as usize;
-    let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height())
-        .expect("手柄显示纹理尺寸必须有效");
     let mut mask: Vec<u8> = linework
         .pixels()
         .iter()
         .map(|pixel| u8::from(pixel.alpha() > 0))
         .collect();
     let mut scratch_mask = vec![0; width * height];
+    let mut columns = vec![0_usize; width];
 
     // 闭运算弥合线稿中抗锯齿或端点造成的微小断口，再从外部泛洪，得到实体剪影。
     for dilate in [true, false] {
         for y in 0..height {
+            let row = y * width;
+            let mut count: usize = mask[row..row + (SILHOUETTE_CLOSE_RADIUS + 1).min(width)]
+                .iter()
+                .map(|&value| value as usize)
+                .sum();
             for x in 0..width {
-                let range = x.saturating_sub(SILHOUETTE_CLOSE_RADIUS)
-                    ..=(x + SILHOUETTE_CLOSE_RADIUS).min(width - 1);
-                scratch_mask[y * width + x] = u8::from(if dilate {
-                    range.into_iter().any(|xx| mask[y * width + xx] != 0)
-                } else {
-                    range.into_iter().all(|xx| mask[y * width + xx] != 0)
-                });
+                let samples = (x + SILHOUETTE_CLOSE_RADIUS + 1).min(width)
+                    - x.saturating_sub(SILHOUETTE_CLOSE_RADIUS);
+                scratch_mask[y * width + x] =
+                    u8::from(if dilate { count > 0 } else { count == samples });
+                if x >= SILHOUETTE_CLOSE_RADIUS {
+                    count -= mask[row + x - SILHOUETTE_CLOSE_RADIUS] as usize;
+                }
+                if x + SILHOUETTE_CLOSE_RADIUS + 1 < width {
+                    count += mask[row + x + SILHOUETTE_CLOSE_RADIUS + 1] as usize;
+                }
+            }
+        }
+        columns.fill(0);
+        for row in scratch_mask
+            .chunks_exact(width)
+            .take((SILHOUETTE_CLOSE_RADIUS + 1).min(height))
+        {
+            for (count, &value) in columns.iter_mut().zip(row) {
+                *count += value as usize;
             }
         }
         for y in 0..height {
+            let samples = (y + SILHOUETTE_CLOSE_RADIUS + 1).min(height)
+                - y.saturating_sub(SILHOUETTE_CLOSE_RADIUS);
             for x in 0..width {
-                let range = y.saturating_sub(SILHOUETTE_CLOSE_RADIUS)
-                    ..=(y + SILHOUETTE_CLOSE_RADIUS).min(height - 1);
                 mask[y * width + x] = u8::from(if dilate {
-                    range
-                        .into_iter()
-                        .any(|yy| scratch_mask[yy * width + x] != 0)
+                    columns[x] > 0
                 } else {
-                    range
-                        .into_iter()
-                        .all(|yy| scratch_mask[yy * width + x] != 0)
+                    columns[x] == samples
                 });
+                if y >= SILHOUETTE_CLOSE_RADIUS {
+                    columns[x] -= scratch_mask[(y - SILHOUETTE_CLOSE_RADIUS) * width + x] as usize;
+                }
+                if y + SILHOUETTE_CLOSE_RADIUS + 1 < height {
+                    columns[x] +=
+                        scratch_mask[(y + SILHOUETTE_CLOSE_RADIUS + 1) * width + x] as usize;
+                }
             }
         }
     }
-    let mut outside = vec![false; width * height];
-    let mut queue = std::collections::VecDeque::new();
-    outside[0] = true;
+    // 按连续行段泛洪，复用二值蒙版的第三个值标记外部，避免为每个像素维护四邻域队列。
+    let mut queue = VecDeque::new();
     queue.push_back(0);
     while let Some(index) = queue.pop_front() {
+        if mask[index] != 0 {
+            continue;
+        }
         let x = index % width;
         let y = index / width;
-        for next in [
-            (x > 0).then(|| index - 1),
-            (x + 1 < width).then(|| index + 1),
-            (y > 0).then(|| index - width),
-            (y + 1 < height).then(|| index + width),
-        ]
-        .into_iter()
-        .flatten()
+        let mut left = x;
+        let mut right = x + 1;
+        while left > 0 && mask[y * width + left - 1] == 0 {
+            left -= 1;
+        }
+        while right < width && mask[y * width + right] == 0 {
+            right += 1;
+        }
+        mask[y * width + left..y * width + right].fill(2);
+        for row in [y.checked_sub(1), (y + 1 < height).then_some(y + 1)]
+            .into_iter()
+            .flatten()
         {
-            if !outside[next] && mask[next] == 0 {
-                outside[next] = true;
-                queue.push_back(next);
+            let mut previous_empty = false;
+            for x in left..right {
+                let empty = mask[row * width + x] == 0;
+                if empty && !previous_empty {
+                    queue.push_back(row * width + x);
+                }
+                previous_empty = empty;
             }
         }
     }
+    for pixel in &mut mask {
+        *pixel = if *pixel == 2 { 0 } else { 255 };
+    }
+    GlowMask {
+        width: linework.width(),
+        height: linework.height(),
+        pixels: mask,
+    }
+}
 
-    // 三次盒式模糊保留连续的空间场，滑动窗口避免缩放时按半径逐像素采样。
-    let mut blurred: Vec<f32> = outside
-        .iter()
-        .map(|&outside| if outside { 0.0 } else { 255.0 })
-        .collect();
+pub(super) fn render_outer_glow(
+    linework: &tiny_skia::Pixmap,
+) -> (tiny_skia::Pixmap, Vec<f32>, Vec<f32>) {
+    let width = linework.width() as usize;
+    let height = linework.height() as usize;
+    let mask = silhouette(linework);
+    let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height()).unwrap();
+    let mut blurred: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();
     let mut scratch = vec![0.0; width * height];
     blur_field(&mut blurred, &mut scratch, width, height, OUTER_BLUR_RADII);
     let falloff = glow_falloff(
@@ -401,7 +462,7 @@ pub(super) fn render_outer_glow(
     let mut flow_alpha = scratch;
     let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
     for (index, (pixel, value)) in pixmap.pixels_mut().iter_mut().zip(&blurred).enumerate() {
-        let alpha = if outside[index] {
+        let alpha = if mask.pixels[index] == 0 {
             let [alpha, flow] = sample_falloff(&falloff, *value);
             flow_alpha[index] = flow;
             (alpha * 255.0).round() as u8
