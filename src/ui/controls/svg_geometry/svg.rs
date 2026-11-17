@@ -20,7 +20,7 @@ use super::{
 #[cfg(test)]
 use super::{
     flow::FlowAnimation,
-    glow::{glow_contour, smooth_flow_phases},
+    glow::{glow_contour, glow_falloff, smooth_flow_phases},
 };
 #[cfg(test)]
 use std::time::Instant;
@@ -181,8 +181,8 @@ impl SvgGeometry {
                 let mut linework =
                     tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
                 render_fixed_strokes(self.tree.root(), transform, &mut linework);
-                let (pixmap, field) = render_outer_glow(&linework);
-                let flow = Arc::new(FlowMap::new(&field, &pixmap));
+                let (pixmap, field, alpha) = render_outer_glow(&linework);
+                let flow = Arc::new(FlowMap::new(&field, &alpha, (pixels, height)));
                 *glow = Some(RenderedGlow {
                     width,
                     revision,
@@ -639,6 +639,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn flow_falloff_remains_visible_when_base_glow_matches_background() {
+        let background = iced::Color::from_rgb8(20, 21, 27);
+        let hidden = glow_falloff(background, background);
+        let bright = glow_falloff(background, iced::Color::WHITE);
+        assert!(
+            hidden
+                .iter()
+                .all(|sample| (sample[0] * 255.0).round() == 0.0)
+        );
+        assert!(hidden.iter().any(|sample| sample[1] > 0.3));
+        for (hidden, bright) in hidden.iter().zip(&bright) {
+            assert_eq!(hidden[1], bright[1], "基础光晕配色不能改变流光强度");
+        }
+    }
+
+    #[test]
     #[ignore = "需要GPU的轮廓流光与循环回归"]
     fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         use iced::advanced::{Renderer as _, renderer::Headless};
@@ -805,7 +821,12 @@ mod tests {
             .zip(contour.iter().cycle().skip(1))
             .map(|(a, b)| a.distance(*b))
             .sum();
-        let map = FlowMap::new(&field, &glow);
+        let alpha: Vec<_> = glow
+            .pixels()
+            .iter()
+            .map(|pixel| pixel.alpha() as f32 / 255.0)
+            .collect();
+        let map = FlowMap::new(&field, &alpha, (width as u32, height as u32));
         let mut distance = 0.0;
         for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
             assert!(a.distance(*b) < 1.5, "轮廓不能在角落或凹口跳跃");
@@ -843,7 +864,7 @@ mod tests {
                 );
                 let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
                 render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
-                let (glow, _) = render_outer_glow(&linework);
+                let (glow, _, _) = render_outer_glow(&linework);
                 assert!(
                     glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
                     "{} 应有外发光",

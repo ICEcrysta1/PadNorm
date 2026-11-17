@@ -16,9 +16,9 @@ pub(super) struct FlowMap {
 }
 
 impl FlowMap {
-    pub(super) fn new(field: &[f32], glow: &tiny_skia::Pixmap) -> Self {
-        let width = glow.width() as usize;
-        let height = glow.height() as usize;
+    pub(super) fn new(field: &[f32], alpha: &[f32], size: (u32, u32)) -> Self {
+        let width = size.0 as usize;
+        let height = size.1 as usize;
         let contour = glow_contour(field, width, height);
         let mut pixels = vec![[0.0; 4]; width * height];
         if !contour.is_empty() {
@@ -69,7 +69,7 @@ impl FlowMap {
                 }
             }
             smooth_flow_phases(&mut phases, &fixed, columns);
-            for (index, (pixel, alpha)) in pixels.iter_mut().zip(glow.pixels()).enumerate() {
+            for (index, (pixel, alpha)) in pixels.iter_mut().zip(alpha).enumerate() {
                 let x = index % width;
                 let y = index / width;
                 let base = (y / STEP) * columns + x / STEP;
@@ -81,7 +81,7 @@ impl FlowMap {
                         + phases[base + columns + 1][channel] * fx;
                     pixel[channel] = top * (1.0 - fy) + bottom * fy;
                 }
-                pixel[2] = alpha.alpha() as f32 / 255.0;
+                pixel[2] = *alpha;
             }
             // 恢复原始像素上的弧长约束，保持主轮廓的速度和首尾连续性。
             for (index, phase) in seeds {
@@ -229,7 +229,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
 }
 
 /// 以直线边缘的模糊响应估计距离，让高于背景的线性亮度按距离指数衰减。
-fn glow_falloff() -> [f32; 256] {
+pub(super) fn glow_falloff(background: iced::Color, color: iced::Color) -> [[f32; 2]; 256] {
     // 一维卷积与下方二维模糊共用半径，避免用高斯密度误解实体剪影的累积分布。
     let mut kernel = vec![1.0];
     for radius in GLOW_BLUR_RADII {
@@ -246,8 +246,6 @@ fn glow_falloff() -> [f32; 256] {
     for distance in (0..=radius).rev() {
         edge[distance] = edge[distance + 1] + kernel[radius + distance] * 255.0;
     }
-    let background = crate::ui::theme::background();
-    let color = crate::ui::theme::controller_glow();
     let luminance = |alpha: f32| {
         // web-colors 在编码后的 sRGB 中混合；求亮度前再解码，不能直接对 alpha 做 gamma。
         let [r, g, b, _] = iced::Color::from_rgb(
@@ -286,11 +284,18 @@ fn glow_falloff() -> [f32; 256] {
                 high = middle;
             }
         }
-        if index == 0 { 0.0 } else { (low + high) * 0.5 }
+        if index == 0 {
+            [0.0; 2]
+        } else {
+            // 流光只使用空间衰减，不受基础光晕颜色的亮度反解和量化影响。
+            [(low + high) * 0.5, peak * strength]
+        }
     })
 }
 
-pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pixmap, Vec<f32>) {
+pub(super) fn render_outer_glow(
+    linework: &tiny_skia::Pixmap,
+) -> (tiny_skia::Pixmap, Vec<f32>, Vec<f32>) {
     let width = linework.width() as usize;
     let height = linework.height() as usize;
     let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height())
@@ -387,7 +392,11 @@ pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pix
             }
         }
     }
-    let falloff = glow_falloff();
+    let falloff = glow_falloff(
+        crate::ui::theme::background(),
+        crate::ui::theme::controller_glow(),
+    );
+    let mut flow_alpha = scratch;
     let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
     for (index, value) in blurred.iter().copied().enumerate() {
         let alpha = if outside[index] {
@@ -395,8 +404,10 @@ pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pix
             let lower = value as usize;
             let a = falloff[lower];
             let b = falloff[(lower + 1).min(255)];
-            ((a + (b - a) * value.fract()) * 255.0).round() as u8
+            flow_alpha[index] = a[1] + (b[1] - a[1]) * value.fract();
+            ((a[0] + (b[0] - a[0]) * value.fract()) * 255.0).round() as u8
         } else {
+            flow_alpha[index] = 0.0;
             0
         };
         let pixel = &mut pixmap.data_mut()[index * 4..index * 4 + 4];
@@ -407,5 +418,5 @@ pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pix
             alpha,
         ]);
     }
-    (pixmap, blurred)
+    (pixmap, blurred, flow_alpha)
 }
