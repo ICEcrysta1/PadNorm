@@ -14,7 +14,10 @@ pub(in crate::ui) fn operation_icon(
     svg(svg::Handle::from_memory(data))
         .width(size)
         .height(size)
-        .style(move |_, _| svg::Style { color: Some(color) })
+        .opacity(color.a)
+        .style(move |_, _| svg::Style {
+            color: Some(Color { a: 1.0, ..color }),
+        })
 }
 
 /// 控件共用的图标来源；PNG 与 SVG 使用相同的容纳框并保持宽高比。
@@ -62,6 +65,7 @@ pub(in crate::ui) enum Tone {
     Navigation,
     Text,
     DangerText,
+    Menu,
 }
 
 /// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
@@ -163,6 +167,12 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
             theme::navigation_background(),
             theme::blue_text(),
         ),
+        Tone::Menu => (
+            None,
+            theme::control_hover(),
+            Color::TRANSPARENT,
+            theme::text_primary(),
+        ),
         Tone::Text | Tone::DangerText => {
             (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text())
         }
@@ -173,7 +183,7 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
         text_color: text,
         border: Border {
             color: outline,
-            width: if matches!(tone, Tone::Text | Tone::DangerText) {
+            width: if matches!(tone, Tone::Text | Tone::DangerText | Tone::Menu) {
                 0.0
             } else {
                 1.0

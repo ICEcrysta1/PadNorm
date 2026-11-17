@@ -1,6 +1,7 @@
 //! 按钮映射工作区：维护草稿，保存后由现有配置监视线程应用。
 
 mod diagram;
+mod profile_menu;
 mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
@@ -35,7 +36,13 @@ pub(in crate::ui) struct Page {
     error: Option<String>,
     read_error: Option<String>,
     saved_notice: bool,
-    new_profile: Option<String>,
+    profile_edit: Option<ProfileNameEdit>,
+}
+
+#[derive(Clone)]
+struct ProfileNameEdit {
+    original: Option<String>,
+    name: String,
 }
 
 #[derive(Debug, Clone)]
@@ -56,15 +63,14 @@ pub(in crate::ui) enum Message {
     DefaultActuation(bool),
     QuickTrigger(bool),
     ResetSelected,
-    ResetAll,
     Discard,
     Save,
     Activate(String),
     NewProfile,
     ProfileName(String),
     CancelProfile,
-    CreateProfile,
-    DeleteProfile(String),
+    SubmitProfileName,
+    ProfileAction(String, profile_menu::Action),
     Tick,
     Loaded(u64, Result<Box<Snapshot>, String>),
     Written(Result<Box<Snapshot>, String>),
@@ -126,7 +132,7 @@ impl Page {
             error: None,
             read_error: None,
             saved_notice: false,
-            new_profile: None,
+            profile_edit: None,
         }
     }
 
@@ -162,6 +168,18 @@ impl Page {
                 }
                 match result {
                     Ok(snapshot) if !self.dirty() => {
+                        if self
+                            .profile_edit
+                            .as_ref()
+                            .and_then(|edit| edit.original.as_ref())
+                            .is_some_and(|name| {
+                                !snapshot.settings.devices[self.device.id]
+                                    .profiles
+                                    .contains(name)
+                            })
+                        {
+                            self.profile_edit = None;
+                        }
                         self.read_error = None;
                         self.draft = snapshot.profile.clone();
                         self.saved = *snapshot;
@@ -186,7 +204,7 @@ impl Page {
                         self.error = None;
                         self.read_error = None;
                         self.saved_notice = true;
-                        self.new_profile = None;
+                        self.profile_edit = None;
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -235,33 +253,58 @@ impl Page {
                 );
             }
             Message::Activate(_) => {}
-            Message::DeleteProfile(name) if !self.dirty() => {
+            Message::ProfileAction(name, action)
+                if !self.dirty()
+                    && self.profile_edit.is_none()
+                    && self.saved.settings.devices[self.device.id]
+                        .profiles
+                        .contains(&name) =>
+            {
+                if matches!(action, profile_menu::Action::Rename) {
+                    if !name.eq_ignore_ascii_case("default.yaml") {
+                        self.profile_edit = Some(ProfileNameEdit {
+                            name: profile_name(&name).to_owned(),
+                            original: Some(name),
+                        });
+                        return iced::widget::operation::focus("profile-name-editor")
+                            .chain(iced::widget::operation::select_all("profile-name-editor"));
+                    }
+                    return Task::none();
+                }
                 self.busy = true;
                 self.revision += 1;
                 let saved = self.saved.clone();
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
-                        saved
-                            .delete(&directory, &name)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
+                        match action {
+                            profile_menu::Action::Copy => saved.copy(&directory, &name),
+                            profile_menu::Action::Reset => saved.reset(&directory, &name),
+                            profile_menu::Action::Delete => saved.delete(&directory, &name),
+                            profile_menu::Action::Rename => unreachable!(),
+                        }
+                        .map(Box::new)
+                        .map_err(|error| error.to_string())
                     },
                     Message::Written,
                 );
             }
             Message::NewProfile if !self.dirty() => {
-                self.new_profile = Some(String::new());
+                self.profile_edit = Some(ProfileNameEdit {
+                    original: None,
+                    name: String::new(),
+                });
+                return iced::widget::operation::focus("profile-name-editor");
             }
-            Message::ProfileName(name) if self.new_profile.is_some() => {
-                self.new_profile = Some(name);
+            Message::ProfileName(name) if self.profile_edit.is_some() => {
+                self.profile_edit.as_mut().unwrap().name = name;
             }
-            Message::CancelProfile => self.new_profile = None,
-            Message::CreateProfile if !self.dirty() => {
-                let Some(name) = self
-                    .new_profile
+            Message::CancelProfile => self.profile_edit = None,
+            Message::SubmitProfileName if !self.dirty() => {
+                let Some(edit) = self
+                    .profile_edit
                     .clone()
-                    .filter(|name| !name.trim().is_empty())
+                    .filter(|edit| !edit.name.trim().is_empty())
                 else {
                     return Task::none();
                 };
@@ -271,10 +314,12 @@ impl Page {
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
-                        saved
-                            .create(&directory, &name)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
+                        match edit.original {
+                            Some(original) => saved.rename(&directory, &original, &edit.name),
+                            None => saved.create(&directory, &edit.name),
+                        }
+                        .map(Box::new)
+                        .map_err(|error| error.to_string())
                     },
                     Message::Written,
                 );
@@ -293,7 +338,6 @@ impl Page {
                     Message::Written,
                 );
             }
-            Message::ResetAll => self.draft = Profile::for_device(self.device),
             Message::ResetSelected => match self.selected {
                 Selection::Button(button) => {
                     *self.draft.layers[self.layer].binding_mut(button).unwrap() =
@@ -410,9 +454,9 @@ impl Page {
 
     pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
         static PLUS: OnceLock<svg::Handle> = OnceLock::new();
-        static TRASH: OnceLock<svg::Handle> = OnceLock::new();
         let catalog = &self.saved.settings.devices[self.device.id];
-        let enabled = !self.busy && !self.dirty();
+        let editable = !self.busy && !self.dirty();
+        let enabled = editable && self.profile_edit.is_none();
         let add = controls::button(
             svg(PLUS
                 .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/plus.svg")))
@@ -425,13 +469,18 @@ impl Page {
             controls::ButtonTone::Text,
         )
         .padding(6)
-        .on_press_maybe((enabled && self.new_profile.is_none()).then_some(Message::NewProfile));
+        .on_press_maybe(enabled.then_some(Message::NewProfile));
         let mut content = column![
             row![caption(i18n!(my_profiles)), Space::new().width(Fill), add].align_y(iced::Center),
         ]
         .spacing(14)
         .width(Fill);
         let entries = catalog.profiles.iter().map(|name| {
+            if let Some(edit) = &self.profile_edit
+                && edit.original.as_ref() == Some(name)
+            {
+                return profile_menu::editor(&edit.name, editable, self.busy);
+            }
             let active = name == &catalog.active;
             let entry = controls::button(
                 row![
@@ -450,82 +499,19 @@ impl Page {
             )
             .width(Fill)
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
-            let mut item = row![entry].spacing(8).align_y(iced::Center);
-            if !name.eq_ignore_ascii_case("default.yaml") {
-                let delete = controls::button(
-                    svg(TRASH
-                        .get_or_init(|| {
-                            svg::Handle::from_memory(include_bytes!("../../assets/trash.svg"))
-                        })
-                        .clone())
-                    .width(16)
-                    .height(16)
-                    .style(move |_, status| svg::Style {
-                        color: Some(
-                            if enabled
-                                && catalog.profiles.len() > 1
-                                && status == svg::Status::Hovered
-                            {
-                                theme::danger()
-                            } else {
-                                theme::axis()
-                            },
-                        ),
-                    })
-                    .opacity(if enabled && catalog.profiles.len() > 1 {
-                        1.0_f32
-                    } else {
-                        0.4_f32
-                    }),
-                    controls::ButtonTone::DangerText,
-                )
-                .padding(6)
-                .on_press_maybe(
-                    (enabled && catalog.profiles.len() > 1)
-                        .then(|| Message::DeleteProfile(name.clone())),
-                );
-                item = item.push(delete);
-            }
-            item.into()
+            row![
+                entry,
+                profile_menu::view(name, enabled, catalog.profiles.len() > 1)
+            ]
+            .spacing(8)
+            .align_y(iced::Center)
+            .into()
         });
         content = content.push(column(entries).spacing(14));
-        if let Some(name) = &self.new_profile {
-            static CANCEL: OnceLock<svg::Handle> = OnceLock::new();
-            let can_create = enabled && !name.trim().is_empty();
-            let input = controls::input(i18n!(profile_name), name)
-                .on_input_maybe((!self.busy).then_some(Message::ProfileName))
-                .on_submit_maybe(can_create.then_some(Message::CreateProfile));
-            let create = controls::button(
-                check_icon()
-                    .width(16)
-                    .height(16)
-                    .style(|_, _| svg::Style {
-                        color: Some(theme::success_text()),
-                    })
-                    .opacity(if can_create { 1.0_f32 } else { 0.4_f32 }),
-                controls::ButtonTone::Text,
-            )
-            .padding(6)
-            .on_press_maybe(can_create.then_some(Message::CreateProfile));
-            let cancel = controls::button(
-                svg(CANCEL
-                    .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/x.svg")))
-                    .clone())
-                .width(16)
-                .height(16)
-                .style(|_, _| svg::Style {
-                    color: Some(theme::danger()),
-                })
-                .opacity(if self.busy { 0.4_f32 } else { 1.0_f32 }),
-                controls::ButtonTone::Text,
-            )
-            .padding(6)
-            .on_press_maybe((!self.busy).then_some(Message::CancelProfile));
-            content = content.push(
-                row![input, create, cancel,]
-                    .spacing(6)
-                    .align_y(iced::Center),
-            );
+        if let Some(edit) = &self.profile_edit
+            && edit.original.is_none()
+        {
+            content = content.push(profile_menu::editor(&edit.name, editable, self.busy));
         }
         if self.dirty() {
             content = content.push(caption(i18n!(profile_actions_hint)));
@@ -624,25 +610,17 @@ impl Page {
             } else {
                 theme::text()
             });
-            let reset = controls::button(
-                label(i18n!(defaults))
-                    .color_maybe(None::<iced::Color>)
-                    .size(theme::CAPTION_SIZE)
-                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT)),
-                controls::ButtonTone::DangerText,
-            )
-            .on_press_maybe((!self.busy).then_some(Message::ResetAll));
             if size.width < 480.0 {
                 column![
                     current,
-                    row![Space::new().width(Fill), status, reset]
+                    row![Space::new().width(Fill), status]
                         .spacing(10)
                         .align_y(iced::alignment::Vertical::Center)
                 ]
                 .spacing(8)
                 .into()
             } else {
-                row![current, status, reset,]
+                row![current, status,]
                     .spacing(10)
                     .align_y(iced::alignment::Vertical::Center)
                     .into()

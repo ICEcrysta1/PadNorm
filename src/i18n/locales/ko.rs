@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "이름 변경" };
+    (profile_copy) => { "복사" };
+    (profile_reset) => { "초기화" };
+    (profile_delete) => { "삭제" };
+    (profile_copy_name) => { "{name} - 복사본" };
+    (err_mapping_registered) => { "등록된 프로필만 변경할 수 있습니다" };
+    (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
+    (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
     (profile_load_failed) => { "{name} 프로필을 불러오지 못했습니다: {error}" };
     (external_profile_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요." };
     (my_profiles) => { "내 프로필" };
@@ -62,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
     (mapping_hint) => { "컨트롤러 입력 선택 → 오른쪽 편집 → 저장 후 적용하면 활성화." };
     (mapping_dirty) => { "• 적용할 변경 사항 있음" };
-    (mapping_saved) => { "저장됨 · 자동 적용" };
+    (mapping_saved) => { "저장됨" };
     (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
     (default_profile) => { "기본 프로필" };
     (processing_profile) => { "프로필 처리 중…" };

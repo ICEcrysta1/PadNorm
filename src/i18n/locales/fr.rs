@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "Aucune manette compatible détectée. Connectez un périphérique." };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "Renommer" };
+    (profile_copy) => { "Copier" };
+    (profile_reset) => { "Réinitialiser" };
+    (profile_delete) => { "Supprimer" };
+    (profile_copy_name) => { "{name} - Copie" };
+    (err_mapping_registered) => { "Seuls les profils enregistrés peuvent être modifiés" };
+    (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
+    (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
     (profile_load_failed) => { "Impossible de charger le profil de {name} : {error}" };
     (external_profile_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition." };
     (my_profiles) => { "Mes profils" };
@@ -62,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
     (mapping_hint) => { "Choisir une entrée de manette, éditer à droite. Enregistrer et appliquer pour activer." };
     (mapping_dirty) => { "• Modifications en attente" };
-    (mapping_saved) => { "Enregistré · Application automatique" };
+    (mapping_saved) => { "Enregistré" };
     (mapping_loaded) => { "Profil actuel chargé" };
     (default_profile) => { "Profil par défaut" };
     (processing_profile) => { "Traitement du profil…" };

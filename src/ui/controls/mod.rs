@@ -1,10 +1,12 @@
 //! UI 共用控件：调用方维护值和消息，控件只组合原生交互与设计样式。
 
+mod anchored;
 mod button;
 mod curve_preview;
 mod input;
 mod layout;
 pub(in crate::ui) mod leader;
+mod popup;
 mod segmented;
 mod select;
 mod slider;
@@ -20,6 +22,7 @@ pub(in crate::ui) use layout::{
     caption, divider, field, label, labeled_row, notice, panel, property_panel, scrollable_style,
     selection_summary,
 };
+pub(in crate::ui) use popup::{CONTENT_PADDING as POPUP_PADDING, popup_panel};
 pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as segmented};
 pub(in crate::ui) use select::{select, settings_select, with_icon as icon_select};
 pub(in crate::ui) use slider::slider;

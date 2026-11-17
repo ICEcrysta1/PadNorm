@@ -74,7 +74,7 @@ Vision_output/
     │   ├── icon.png                   从现有plugin.svg导出的独立PNG示例，供logo及按钮共用
     │   ├── main.lua                   抽象输入直通，process_button/stick/trigger为源码修改入口
     │   └── README.md                  安装、绑定和扩展示例说明
-    └── <插件目录>/                    外置插件子模块；目录名不参与身份
+    └── <插件目录>/                     外置插件子模块；目录名不参与身份
         ├── manifest.yaml              必填插件GUID、插件及控件ID和名称、可选展示版本作者及简介、PNG logo及控件图标路径
         ├── README.md                  插件声明项、输入输出、参数与使用说明
         └── main.lua                   外置入口；按需随附Lua模块、原生库与资源
@@ -82,9 +82,9 @@ Vision_output/
 EXE同级/
 └── plugins/                           运行时插件库，仅扫描两个分类，不读取或迁移旧平铺路径
     ├── offline/                       本地文件安装及手动放入的插件，由本地插件库管理
-    │   └── <插件目录>/                manifest.yaml、main.lua及随附配置和图片
+    │   └── <插件目录>/                 manifest.yaml、main.lua及随附配置和图片
     └── online/                        在线下载安装及更新的插件，由在线插件库管理
-        └── <插件目录>/                完整下载目录；移除来源或断网后仍可启停和卸载
+        └── <插件目录>/                 完整下载目录；移除来源或断网后仍可启停和卸载
 ```
 
 只允许修改目录树

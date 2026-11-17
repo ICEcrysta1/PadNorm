@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "No supported controller detected. Connect a device." };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "Rename" };
+    (profile_copy) => { "Copy" };
+    (profile_reset) => { "Reset" };
+    (profile_delete) => { "Delete" };
+    (profile_copy_name) => { "{name} - Copy" };
+    (err_mapping_registered) => { "Only registered profiles can be modified" };
+    (err_mapping_rename_default) => { "The default profile cannot be renamed" };
+    (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
     (profile_load_failed) => { "Failed to load the profile for {name}: {error}" };
     (external_profile_change) => { "Profile changed externally; draft kept. Revert & reload before editing." };
     (my_profiles) => { "My Profiles" };
@@ -62,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
     (mapping_hint) => { "Select controller input, edit on the right, then save & apply to activate." };
     (mapping_dirty) => { "• Changes pending" };
-    (mapping_saved) => { "Saved · Applied automatically" };
+    (mapping_saved) => { "Saved" };
     (mapping_loaded) => { "Current profile loaded" };
     (default_profile) => { "Default Profile" };
     (processing_profile) => { "Processing profile…" };

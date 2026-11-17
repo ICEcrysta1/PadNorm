@@ -62,19 +62,43 @@ impl Snapshot {
     }
 
     pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        let mut current = self.check_current(directory)?;
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_profile_name),
-            ));
+        self.create_profile(
+            directory,
+            name,
+            &Profile::for_device(self.device).to_yaml()?,
+            true,
+        )
+    }
+
+    pub(crate) fn copy(&self, directory: &Path, source: &str) -> io::Result<Self> {
+        let current = self.check_current(directory)?;
+        let path = current.profile_path(directory, source)?;
+        let (content, _) = Profile::read_at(&path, self.device)?;
+        let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
+        let catalog = &current.settings.devices[self.device.id];
+        let mut name = format!("{base}.yaml");
+        let mut number = 2;
+        while catalog
+            .profiles
+            .iter()
+            .any(|item| item.eq_ignore_ascii_case(&name))
+            || directory.join(self.device.id).join(&name).exists()
+        {
+            name = format!("{base} ({number}).yaml");
+            number += 1;
         }
-        let name = if name.to_ascii_lowercase().ends_with(".yaml") {
-            name.to_owned()
-        } else {
-            format!("{name}.yaml")
-        };
+        current.create_profile(directory, &name, &content, false)
+    }
+
+    fn create_profile(
+        &self,
+        directory: &Path,
+        name: &str,
+        content: &str,
+        activate: bool,
+    ) -> io::Result<Self> {
+        let mut current = self.check_current(directory)?;
+        let name = profile_filename(name)?;
         current
             .settings
             .devices
@@ -85,14 +109,127 @@ impl Snapshot {
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
         Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
         let path = directory.join(self.device.id).join(&name);
-        let content = Profile::for_device(self.device).to_yaml()?;
-        settings::save_file(&path, &content, WriteMode::CreateNew)?;
-        let result = current.set_active(directory, &name, &self.settings.devices[self.device.id]);
+        settings::save_file(&path, content, WriteMode::CreateNew)?;
+        let active = if activate {
+            name
+        } else {
+            current.settings.devices[self.device.id].active.clone()
+        };
+        let result = current.set_active(directory, &active, &self.settings.devices[self.device.id]);
         if result.is_err() {
             // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
             let _ = fs::remove_file(&path);
         }
         result
+    }
+
+    pub(crate) fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
+        let mut current = self.check_current(directory)?;
+        let source_path = current.profile_path(directory, source)?;
+        if source.eq_ignore_ascii_case("default.yaml") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                i18n!(err_mapping_rename_default),
+            ));
+        }
+        let name = profile_filename(name)?;
+        if source == name {
+            return Ok(current);
+        }
+        let previous = current.settings.devices[self.device.id].clone();
+        let catalog = current.settings.devices.get_mut(self.device.id).unwrap();
+        *catalog
+            .profiles
+            .iter_mut()
+            .find(|item| item.as_str() == source)
+            .unwrap() = name.clone();
+        if catalog.active == source {
+            catalog.active = name.clone();
+        }
+        let active = catalog.active.clone();
+        Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
+        let (content, _) = Profile::read_at(&source_path, self.device)?;
+        let path = directory.join(self.device.id).join(&name);
+        // Windows 的仅大小写改名仍指向同一文件，不经过排他新建。
+        let case_only = cfg!(windows) && source.eq_ignore_ascii_case(&name);
+        if case_only {
+            fs::rename(&source_path, &path)?;
+        } else {
+            settings::save_file(&path, &content, WriteMode::CreateNew)?;
+        }
+        let result = current.set_active(directory, &active, &previous);
+        let updated = match result {
+            Ok(updated) => updated,
+            Err(error) => {
+                let rollback = if case_only {
+                    fs::rename(&path, &source_path)
+                } else {
+                    fs::remove_file(&path)
+                };
+                rollback.map_err(|rollback| {
+                    io::Error::other(i18n!(
+                        err_mapping_rename_rollback,
+                        error = error,
+                        rollback = rollback
+                    ))
+                })?;
+                return Err(error);
+            }
+        };
+        let removal = if case_only {
+            Ok(())
+        } else {
+            fs::read_to_string(&source_path).and_then(|latest| {
+                if latest != content {
+                    return Err(io::Error::other(i18n!(err_mapping_external_change)));
+                }
+                fs::remove_file(&source_path)
+            })
+        };
+        if let Err(error) = removal {
+            Settings::save_device_profiles_at(
+                &directory.join("settings.yaml"),
+                self.device.id,
+                &updated.settings.devices[self.device.id],
+                previous,
+            )
+            .and_then(|_| fs::remove_file(&path))
+            .map_err(|rollback| {
+                io::Error::other(i18n!(
+                    err_mapping_rename_rollback,
+                    error = error,
+                    rollback = rollback
+                ))
+            })?;
+            return Err(error);
+        }
+        Ok(updated)
+    }
+
+    pub(crate) fn reset(&self, directory: &Path, name: &str) -> io::Result<Self> {
+        let current = self.check_current(directory)?;
+        let path = current.profile_path(directory, name)?;
+        let (content, _) = Profile::read_at(&path, self.device)?;
+        settings::save_file(
+            &path,
+            &Profile::for_device(self.device).to_yaml()?,
+            WriteMode::IfUnchanged(&content),
+        )?;
+        Self::read(directory, self.device)
+    }
+
+    fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
+        if !self.settings.devices[self.device.id]
+            .profiles
+            .iter()
+            .any(|item| item == name)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                i18n!(err_mapping_registered),
+            ));
+        }
+        Ok(directory.join(self.device.id).join(name))
     }
 
     pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
@@ -190,6 +327,21 @@ impl Snapshot {
         }
         Ok(current)
     }
+}
+
+fn profile_filename(name: &str) -> io::Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            i18n!(err_mapping_profile_name),
+        ));
+    }
+    Ok(if name.to_ascii_lowercase().ends_with(".yaml") {
+        name.to_owned()
+    } else {
+        format!("{name}.yaml")
+    })
 }
 
 /// 配置始终携带所属型号，避免切换界面或热加载时应用到另一种设备。
@@ -511,6 +663,141 @@ mod tests {
             assert_eq!(restored.settings.devices[model.id].profiles.len(), 2);
         }
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn profile_menu_operations_preserve_content_active_selection_and_existing_files() {
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-profile-menu-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let settings_path = root.join("settings.yaml");
+        let settings = Settings::load_at(&settings_path).unwrap();
+        for model in crate::devices::gamepad::DEVICES {
+            Profile::load_active(&root, &settings, model).unwrap();
+            let original = Snapshot::read(&root, model).unwrap();
+            let created = original.create(&root, "原件").unwrap();
+            let mut edited = created.profile.clone();
+            edited.layers[0]
+                .binding_mut(model.buttons[0])
+                .unwrap()
+                .turbo = true;
+            let saved = created.save(&root, &edited).unwrap();
+            let content = format!(
+                "# 保留注释和映射\n{}",
+                fs::read_to_string(&saved.path).unwrap()
+            );
+            fs::write(&saved.path, &content).unwrap();
+            let saved = Snapshot::read(&root, model).unwrap();
+            let copied = saved.copy(&root, "原件.yaml").unwrap();
+            assert_eq!(copied.path, saved.path);
+            let copy_name = copied.settings.devices[model.id]
+                .profiles
+                .last()
+                .unwrap()
+                .clone();
+            let copy_path = root.join(model.id).join(&copy_name);
+            assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
+            let copied_twice = copied.copy(&root, "原件.yaml").unwrap();
+            assert_ne!(
+                copied_twice.settings.devices[model.id]
+                    .profiles
+                    .last()
+                    .unwrap(),
+                &copy_name
+            );
+            assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
+            let renamed = copied_twice.rename(&root, &copy_name, "副本改名").unwrap();
+            assert_eq!(renamed.path, saved.path);
+            assert!(!copy_path.exists());
+            let renamed_path = root.join(model.id).join("副本改名.yaml");
+            assert_eq!(fs::read_to_string(&renamed_path).unwrap(), content);
+            let renamed = renamed.rename(&root, "原件.yaml", "Active").unwrap();
+            assert_eq!(renamed.path, root.join(model.id).join("Active.yaml"));
+            assert!(!saved.path.exists());
+            let renamed = renamed.rename(&root, "Active.yaml", "ACTIVE").unwrap();
+            assert_eq!(renamed.settings.devices[model.id].active, "ACTIVE.yaml");
+            assert_eq!(fs::read_to_string(&renamed.path).unwrap(), content);
+            let existing = root.join(model.id).join("未登记.yaml");
+            fs::write(&existing, "不能覆盖").unwrap();
+            let settings_text = fs::read_to_string(&settings_path).unwrap();
+            for name in ["", "../越界", "CON", "default", "副本改名", "未登记"] {
+                assert!(
+                    renamed.rename(&root, "ACTIVE.yaml", name).is_err(),
+                    "{name}"
+                );
+                assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+                assert_eq!(fs::read_to_string(&renamed.path).unwrap(), content);
+            }
+            assert!(renamed.rename(&root, "default.yaml", "新默认").is_err());
+            assert_eq!(fs::read_to_string(&existing).unwrap(), "不能覆盖");
+            for name in ["../越界.yaml", "未登记.yaml"] {
+                assert!(renamed.copy(&root, name).is_err());
+                assert!(renamed.reset(&root, name).is_err());
+            }
+            let reset = renamed.reset(&root, "副本改名.yaml").unwrap();
+            assert_eq!(reset.profile, edited);
+            assert_eq!(
+                Profile::read_at(&renamed_path, model).unwrap().1,
+                Profile::for_device(model)
+            );
+            let reset = reset.reset(&root, "ACTIVE.yaml").unwrap();
+            assert_eq!(reset.profile, Profile::for_device(model));
+            assert!(renamed.rename(&root, "ACTIVE.yaml", "过期操作").is_err());
+            assert!(renamed.copy(&root, "ACTIVE.yaml").is_err());
+            assert!(!root.join(model.id).join("过期操作.yaml").exists());
+            let copied_default = reset.copy(&root, "default.yaml").unwrap();
+            assert_eq!(copied_default.path, reset.path);
+            for (id, catalog) in &reset.settings.devices {
+                if id != model.id {
+                    assert_eq!(&copied_default.settings.devices[id], catalog);
+                }
+            }
+        }
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rename_rolls_back_when_settings_cannot_be_published_or_source_cannot_be_removed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = std::env::temp_dir().join(format!(
+            "padnorm-rename-rollback-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let settings_path = root.join("settings.yaml");
+        let settings = Settings::load_at(&settings_path).unwrap();
+        Profile::load_active(&root, &settings, device()).unwrap();
+        let saved = Snapshot::read(&root, device())
+            .unwrap()
+            .create(&root, "原件")
+            .unwrap();
+        let baseline = fs::read_to_string(&settings_path).unwrap();
+        let content = fs::read_to_string(&saved.path).unwrap();
+        for locked_path in [&settings_path, &saved.path] {
+            let lock = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(locked_path)
+                .unwrap();
+            assert!(saved.rename(&root, "原件.yaml", "改名").is_err());
+            assert_eq!(fs::read_to_string(&settings_path).unwrap(), baseline);
+            assert_eq!(Snapshot::read(&root, device()).unwrap().path, saved.path);
+            assert_eq!(fs::read_to_string(&saved.path).unwrap(), content);
+            assert!(!root.join(device().id).join("改名.yaml").exists());
+            drop(lock);
+        }
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

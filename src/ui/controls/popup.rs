@@ -1,0 +1,52 @@
+//! 三点菜单的面板样式与定位；交互生命周期由公共锚定弹层负责。
+
+use iced::advanced::{Widget, layout, widget};
+use iced::widget::Button;
+use iced::{Element, Length, Point, Renderer, Size, Theme};
+
+use super::super::theme;
+use super::anchored::{Anchor, Anchored};
+
+pub(in crate::ui) const CONTENT_PADDING: f32 = 10.0;
+
+pub(in crate::ui) fn popup_panel<'a, Message: 'a>(
+    trigger: Button<'a, ()>,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    Element::new(Anchored::new(
+        trigger,
+        super::panel(content, theme::panel())
+            .width(Length::Shrink)
+            .height(Length::Shrink)
+            .padding(CONTENT_PADDING),
+        position,
+    ))
+}
+
+fn position<Message>(
+    content: &mut dyn Widget<Message, Theme, Renderer>,
+    tree: &mut widget::Tree,
+    renderer: &Renderer,
+    anchor: Anchor,
+    bounds: Size,
+) -> layout::Node {
+    let gap = 6.0;
+    let above = (anchor.bounds.y - gap).max(0.0);
+    let below = (bounds.height - anchor.bounds.y - anchor.bounds.height - gap).max(0.0);
+    let node = content.layout(
+        tree,
+        renderer,
+        &layout::Limits::new(Size::ZERO, Size::new(bounds.width, above.max(below))),
+    );
+    let position = Point::new(
+        // 面板和菜单按钮各有一层留白，图标内容仍与触发图标对齐。
+        (anchor.content.x - CONTENT_PADDING * 2.0)
+            .clamp(0.0, (bounds.width - node.size().width).max(0.0)),
+        if node.size().height <= below {
+            anchor.bounds.y + anchor.bounds.height + gap
+        } else {
+            anchor.bounds.y - gap - node.size().height
+        },
+    );
+    node.move_to(position)
+}

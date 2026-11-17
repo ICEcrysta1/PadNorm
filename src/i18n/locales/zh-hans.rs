@@ -55,6 +55,14 @@ macro_rules! message {
     (connect_gamepad) => { "未检测到支持的手柄，请连接设备。" };
 
     // 映射配置档案与保存。
+    (profile_rename) => { "重命名" };
+    (profile_copy) => { "复制" };
+    (profile_reset) => { "重置" };
+    (profile_delete) => { "删除" };
+    (profile_copy_name) => { "{name} - 副本" };
+    (err_mapping_registered) => { "只能操作已登记的配置" };
+    (err_mapping_rename_default) => { "不能重命名默认配置" };
+    (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
     (profile_load_failed) => { "{name} 配置加载失败：{error}" };
     (external_profile_change) => { "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。" };
     (my_profiles) => { "我的配置" };
@@ -62,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
     (mapping_hint) => { "选择手柄输入，右侧编辑；保存并应用后生效。" };
     (mapping_dirty) => { "• 有修改待应用" };
-    (mapping_saved) => { "已保存 · 自动生效" };
+    (mapping_saved) => { "已保存" };
     (mapping_loaded) => { "已加载当前配置" };
     (default_profile) => { "默认配置" };
     (processing_profile) => { "正在处理配置…" };
