@@ -14,19 +14,14 @@ use serde::Deserialize;
 
 use super::{
     flow::FlowProgram,
-    glow::{FlowMap, render_outer_glow},
+    glow::{FlowMap, INNER_BLUR_RADII, render_inner_glow, render_outer_glow},
 };
 
-#[cfg(test)]
-use super::{
-    flow::FlowAnimation,
-    glow::{glow_contour, glow_falloff, smooth_flow_phases},
-};
-#[cfg(test)]
-use std::time::Instant;
-
+/// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
 pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
+/// 选中轮廓的局部视口留白，单位为界面逻辑像素，需覆盖描边和抗锯齿边缘。
 const OUTLINE_PADDING: f32 = 3.0;
+/// 手柄底图与选中轮廓的描边宽度，单位为界面逻辑像素。
 const OUTLINE_WIDTH: f32 = 2.0;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -194,6 +189,7 @@ impl SvgGeometry {
             drop(glow);
             render_fixed_strokes(self.tree.root(), transform, &mut pixmap);
             if let Some(shape) = selected {
+                shape.draw_inner_glow(scale, transform, &mut pixmap);
                 let handle = shape.handle(scale);
                 let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
                     unreachable!("高亮始终来自内存")
@@ -410,6 +406,71 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> io::Res
 }
 
 impl SvgShape {
+    /// 只在生成选中纹理时绘制；局部缓冲区按全图像素对齐，避免高亮边缘发生位移。
+    fn draw_inner_glow(
+        &self,
+        scale: f32,
+        transform: tiny_skia::Transform,
+        target: &mut tiny_skia::Pixmap,
+    ) {
+        let bounds = self.display_bounds(scale);
+        // 跨过裁剪中线保留完整卷积邻域，不能先裁掉相邻轮廓再模糊。
+        let padding = (INNER_BLUR_RADII.into_iter().sum::<usize>() + 1) as f32;
+        let x = (bounds.x * transform.sx + transform.tx - padding)
+            .floor()
+            .max(0.0) as u32;
+        let y = (bounds.y * transform.sy + transform.ty - padding)
+            .floor()
+            .max(0.0) as u32;
+        let right = ((bounds.x + bounds.width) * transform.sx + transform.tx + padding)
+            .ceil()
+            .min(target.width() as f32) as u32;
+        let bottom = ((bounds.y + bounds.height) * transform.sy + transform.ty + padding)
+            .ceil()
+            .min(target.height() as f32) as u32;
+        let mut local = transform;
+        local.tx -= x as f32;
+        local.ty -= y as f32;
+        let mut mask = tiny_skia::Mask::new(right - x, bottom - y).unwrap();
+        for path in &self.paths {
+            mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
+        }
+        let mut glow = render_inner_glow(&mask);
+        if self.half.is_some() || self.sector.is_some() {
+            let mut clip = tiny_skia::Mask::new(mask.width(), mask.height()).unwrap();
+            let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
+                .unwrap();
+            clip.fill_path(
+                &tiny_skia::PathBuilder::from_rect(rect),
+                tiny_skia::FillRule::Winding,
+                true,
+                local,
+            );
+            if let Some([a, b, c]) = self.sector {
+                let mut sector = tiny_skia::PathBuilder::new();
+                sector.move_to(a.x, a.y);
+                sector.line_to(b.x, b.y);
+                sector.line_to(c.x, c.y);
+                sector.close();
+                clip.intersect_path(
+                    &sector.finish().unwrap(),
+                    tiny_skia::FillRule::Winding,
+                    true,
+                    local,
+                );
+            }
+            glow.apply_mask(&clip);
+        }
+        target.draw_pixmap(
+            x as i32,
+            y as i32,
+            glow.as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            tiny_skia::Transform::identity(),
+            None,
+        );
+    }
+
     pub fn bounds(&self) -> Rectangle {
         self.bounds
     }
@@ -458,7 +519,12 @@ impl SvgShape {
                 write!(svg, r#"<defs><clipPath id="sector"><path d="M{} {}L{} {}L{} {}Z"/></clipPath></defs><g clip-path="url(#sector)">"#, a.x, a.y, b.x, b.y, c.x, c.y).unwrap();
             }
             for path in &self.paths {
-                write!(svg, r#"<path fill="{color}" fill-opacity="0.13" fill-rule="evenodd" stroke="{color}" stroke-width="{}" d=""#, OUTLINE_WIDTH / scale).unwrap();
+                write!(
+                    svg,
+                    r#"<path fill="none" stroke="{color}" stroke-width="{}" d=""#,
+                    OUTLINE_WIDTH / scale
+                )
+                .unwrap();
                 for segment in path.segments() {
                     use tiny_skia::PathSegment::*;
                     match segment {
@@ -636,13 +702,57 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for ShapeHit<Message> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{
+        flow::FlowAnimation,
+        glow::{
+            OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_contour, glow_falloff, smooth_flow_phases,
+        },
+    };
     use super::*;
+    use std::time::Instant;
+
+    fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectangle) {
+        let bounds = shape.display_bounds(scale);
+        let mut pixmap = tiny_skia::Pixmap::new(
+            (bounds.width * scale * 2.0).ceil() as u32,
+            (bounds.height * scale * 2.0).ceil() as u32,
+        )
+        .unwrap();
+        shape.draw_inner_glow(
+            scale,
+            tiny_skia::Transform::from_row(
+                scale * 2.0,
+                0.0,
+                0.0,
+                scale * 2.0,
+                -bounds.x * scale * 2.0,
+                -bounds.y * scale * 2.0,
+            ),
+            &mut pixmap,
+        );
+        let handle = shape.handle(scale);
+        let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
+            panic!("预期 SVG");
+        };
+        let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale * 2.0, scale * 2.0),
+            &mut pixmap.as_mut(),
+        );
+        (pixmap, bounds)
+    }
 
     #[test]
     fn flow_falloff_remains_visible_when_base_glow_matches_background() {
         let background = iced::Color::from_rgb8(20, 21, 27);
-        let hidden = glow_falloff(background, background);
-        let bright = glow_falloff(background, iced::Color::WHITE);
+        let hidden = glow_falloff(background, background, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
+        let bright = glow_falloff(
+            background,
+            iced::Color::WHITE,
+            OUTER_BLUR_RADII,
+            OUTER_GLOW_OPACITY,
+        );
         assert!(
             hidden
                 .iter()
@@ -961,6 +1071,37 @@ mod tests {
     }
 
     #[test]
+    fn selected_inner_glow_fades_inside_the_shape_without_spilling() {
+        let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><path id="button" d="M10 10H210V210H10Z M40 40H60V60H40Z" fill-rule="evenodd"/></svg>"#;
+        let geometry = SvgGeometry::from_svg(source).unwrap();
+        let shape = geometry
+            .shape(&["button".into()], None, None)
+            .unwrap()
+            .unwrap();
+        for scale in [0.5, 1.0, 2.0] {
+            let (pixmap, bounds) = highlight_pixmap(&shape, scale);
+            let alpha = |x: f32, y: f32| {
+                pixmap
+                    .pixel(
+                        ((x - bounds.x) * scale * 2.0) as u32,
+                        ((y - bounds.y) * scale * 2.0) as u32,
+                    )
+                    .unwrap()
+                    .alpha()
+            };
+            let near = alpha(10.0 + 3.0 / scale, 150.0);
+            let far = alpha(10.0 + 9.0 / scale, 150.0);
+            assert!(
+                near > far && far > 0,
+                "内光晕应由边缘向内部衰减: {near}, {far}"
+            );
+            assert!(alpha(120.0, 120.0) <= 2, "远离轮廓的内部不应有均匀填充");
+            assert_eq!(alpha(5.0, 150.0), 0, "光晕不能溢出轮廓");
+            assert_eq!(alpha(50.0, 50.0), 0, "孔洞内不能出现光晕");
+        }
+    }
+
+    #[test]
     fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
         let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g transform="translate(10 10)"><path id="outline" d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="3"/><path d="M20 50H80" fill="none" stroke="black" stroke-width="1.25"/></g></svg>"#;
         let geometry = SvgGeometry::from_svg(source).unwrap();
@@ -1009,9 +1150,9 @@ mod tests {
                 panic!("高亮必须来自内存")
             };
             let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-            let mut node = &tree.root().children()[0];
+            let mut node = tree.root().children().last().unwrap();
             while let usvg::Node::Group(group) = node {
-                node = &group.children()[0];
+                node = group.children().last().unwrap();
             }
             let usvg::Node::Path(path) = node else {
                 panic!("预期高亮路径")
@@ -1141,14 +1282,14 @@ mod tests {
                     for (source_x, highlighted) in [(x, true), (other_x, false)] {
                         let px =
                             ((IMAGE_PADDING + (source_x - geometry.bounds.x) * scale) * 2.0) as u32;
-                        let py =
-                            ((IMAGE_PADDING + (200.0 - geometry.bounds.y) * scale) * 2.0) as u32;
+                        let py = ((IMAGE_PADDING + (top_inside_y - geometry.bounds.y) * scale)
+                            * 2.0) as u32;
                         let index = ((py * pixels_width + px) * 4) as usize;
                         let color = &pixels[index..index + 4];
                         if highlighted {
                             assert!(
                                 color[3] > 0 && color != &original[index..index + 4],
-                                "所选半区必须有高亮填充"
+                                "所选半区的上缘必须有高亮"
                             );
                         } else {
                             assert_eq!(
@@ -1160,30 +1301,21 @@ mod tests {
                     }
                 }
                 for scale in [0.25, 0.5, 1.0, 2.0] {
-                    let handle = shape.handle(scale);
-                    let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-                        panic!("预期SVG")
-                    };
-                    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-                    let bounds = shape.display_bounds(scale);
-                    let mut pixmap = tiny_skia::Pixmap::new(
-                        tree.size().width().ceil() as u32,
-                        tree.size().height().ceil() as u32,
-                    )
-                    .unwrap();
-                    resvg::render(
-                        &tree,
-                        tiny_skia::Transform::identity(),
-                        &mut pixmap.as_mut(),
-                    );
+                    let (pixmap, bounds) = highlight_pixmap(&shape, scale);
                     let inside = pixmap
-                        .pixel((x - bounds.x) as u32, (200.0 - bounds.y) as u32)
+                        .pixel(
+                            ((x - bounds.x) * scale * 2.0) as u32,
+                            ((top_inside_y - bounds.y) * scale * 2.0) as u32,
+                        )
                         .unwrap();
                     assert!(inside.alpha() > 0);
                     if bounds.contains(Point::new(x, outside_y)) {
                         assert_eq!(
                             pixmap
-                                .pixel((x - bounds.x) as u32, (outside_y - bounds.y) as u32)
+                                .pixel(
+                                    ((x - bounds.x) * scale * 2.0) as u32,
+                                    ((outside_y - bounds.y) * scale * 2.0) as u32
+                                )
                                 .unwrap()
                                 .alpha(),
                             0,
@@ -1271,14 +1403,9 @@ mod tests {
         let highlight = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
         assert_eq!(highlight.size().width(), shape.display_bounds(1.0).width);
         assert_eq!(highlight.size().height(), shape.display_bounds(1.0).height);
-        let mut pixmap = tiny_skia::Pixmap::new(112, 112).unwrap();
-        resvg::render(
-            &highlight,
-            tiny_skia::Transform::identity(),
-            &mut pixmap.as_mut(),
-        );
-        assert!(pixmap.pixel(11, 11).unwrap().alpha() > 0);
-        assert_eq!(pixmap.pixel(21, 21).unwrap().alpha(), 0);
+        let (pixmap, _) = highlight_pixmap(&shape, 1.0);
+        assert!(pixmap.pixel(22, 22).unwrap().alpha() > 0);
+        assert_eq!(pixmap.pixel(42, 42).unwrap().alpha(), 0);
         assert!(geometry.shape(&["missing".into()], None, None).is_err());
         assert!(geometry.shape(&[], None, None).unwrap().is_none());
     }
@@ -1320,18 +1447,9 @@ mod tests {
             };
             let highlight = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
             assert_eq!(highlight.size().width(), shape.display_bounds(1.0).width);
-            let mut pixmap = tiny_skia::Pixmap::new(
-                highlight.size().width().ceil() as u32,
-                highlight.size().height().ceil() as u32,
-            )
-            .unwrap();
-            resvg::render(
-                &highlight,
-                tiny_skia::Transform::identity(),
-                &mut pixmap.as_mut(),
-            );
-            let x = (inside.x - shape.display_bounds(1.0).x) as u32;
-            let y = (inside.y - shape.display_bounds(1.0).y) as u32;
+            let (pixmap, bounds) = highlight_pixmap(shape, 1.0);
+            let x = ((inside.x - bounds.x) * 2.0) as u32;
+            let y = ((inside.y - bounds.y) * 2.0) as u32;
             assert!(pixmap.pixel(x, y).unwrap().alpha() > 0);
         }
         assert!(!left.contains(Point::new(35.0, 45.0)), "半区命中仍排除孔洞");
@@ -1342,33 +1460,23 @@ mod tests {
         let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle id="dpad" cx="60" cy="60" r="50"/></svg>"#;
         let geometry = SvgGeometry::from_svg(source).unwrap();
         let directions = [
-            (DpadSector::Up, Point::new(60.0, 25.0)),
-            (DpadSector::Right, Point::new(95.0, 60.0)),
-            (DpadSector::Down, Point::new(60.0, 95.0)),
-            (DpadSector::Left, Point::new(25.0, 60.0)),
+            (DpadSector::Up, Point::new(60.0, 15.0)),
+            (DpadSector::Right, Point::new(105.0, 60.0)),
+            (DpadSector::Down, Point::new(60.0, 105.0)),
+            (DpadSector::Left, Point::new(15.0, 60.0)),
         ];
         for (index, (sector, inside)) in directions.iter().enumerate() {
             let shape = geometry
                 .shape(&["dpad".into()], None, Some(*sector))
                 .unwrap()
                 .unwrap();
-            let handle = shape.handle(1.0);
-            let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-                panic!("内置高亮必须来自内存");
-            };
-            let highlight = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-            let mut pixmap = tiny_skia::Pixmap::new(112, 112).unwrap();
-            resvg::render(
-                &highlight,
-                tiny_skia::Transform::identity(),
-                &mut pixmap.as_mut(),
-            );
+            let (pixmap, bounds) = highlight_pixmap(&shape, 1.0);
             assert!(shape.contains(*inside));
             for (other, (_, point)) in directions.iter().enumerate() {
                 let pixel = pixmap
                     .pixel(
-                        (point.x - shape.display_bounds(1.0).x) as u32,
-                        (point.y - shape.display_bounds(1.0).y) as u32,
+                        ((point.x - bounds.x) * 2.0) as u32,
+                        ((point.y - bounds.y) * 2.0) as u32,
                     )
                     .unwrap();
                 assert_eq!(shape.contains(*point), index == other);

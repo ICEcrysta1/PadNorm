@@ -142,12 +142,16 @@ pub struct ThemeColors {
     pub control_outline: Option<u32>,
     pub text_primary: Option<u32>,
     pub text_bright: Option<u32>,
+    /// 未选中的映射连接线颜色，独立于控件描边；选中连接线使用 blue。
+    pub mapping_line: Option<u32>,
     /// 手柄、键盘、鼠标及系统按钮提示 SVG 的中性前景色，保留彩色部分。
     pub mapping_icon_foreground: Option<u32>,
     /// 主手柄 SVG 底图的轮廓、填充与符号颜色。
     pub controller_foreground: Option<u32>,
     /// 主手柄基础外发光颜色。
     pub controller_glow: Option<u32>,
+    /// 主手柄内发光颜色，独立于基础外发光。
+    pub controller_inner_glow: Option<u32>,
     /// 主手柄动态流光颜色，独立于基础外发光。
     pub controller_flow: Option<u32>,
     pub accent_background: Option<u32>,
