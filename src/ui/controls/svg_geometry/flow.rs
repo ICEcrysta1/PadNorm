@@ -51,7 +51,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
         FlowPrimitive {
             map: self.0.clone(),
             color: crate::ui::theme::controller_flow().into_linear(),
-            phase: (state.elapsed / 9.0).fract(),
+            phase: (state.elapsed / 15.0).fract(),
             breath: 0.78 + 0.22 * (state.elapsed * std::f32::consts::TAU / 4.0).sin(),
         }
     }
@@ -131,7 +131,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
     let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
-    let beam = max(0.0, 1.0 - distance / 0.1);
+    let beam = max(0.0, 1.0 - distance / 0.3);
     let alpha = min(sample.z * 2.4, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
     return vec4<f32>(parameters.color.rgb * alpha, alpha);
 }

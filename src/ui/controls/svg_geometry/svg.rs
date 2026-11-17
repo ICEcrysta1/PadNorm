@@ -672,9 +672,9 @@ mod tests {
             let mut frame_times = Vec::new();
             for frame in 0..=61 {
                 let elapsed = if frame == 61 {
-                    36.0
+                    60.0
                 } else {
-                    frame as f32 * 9.0 / 60.0
+                    frame as f32 * 15.0 / 60.0
                 };
                 tree.state.downcast_mut::<FlowAnimation>().elapsed = elapsed;
                 let frame_started = Instant::now();
