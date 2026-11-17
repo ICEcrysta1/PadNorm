@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
     (mapping_hint) => { "Choisir une entrée de manette, éditer à droite. Enregistrer et appliquer pour activer." };
     (mapping_dirty) => { "• Modifications en attente" };
-    (mapping_saved) => { "Enregistré · Application automatique" };
+    (mapping_saved) => { "Enregistré" };
     (mapping_loaded) => { "Profil actuel chargé" };
     (default_profile) => { "Profil par défaut" };
     (processing_profile) => { "Traitement du profil…" };

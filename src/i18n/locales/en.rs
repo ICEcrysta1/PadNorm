@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
     (mapping_hint) => { "Select controller input, edit on the right, then save & apply to activate." };
     (mapping_dirty) => { "• Changes pending" };
-    (mapping_saved) => { "Saved · Applied automatically" };
+    (mapping_saved) => { "Saved" };
     (mapping_loaded) => { "Current profile loaded" };
     (default_profile) => { "Default Profile" };
     (processing_profile) => { "Processing profile…" };

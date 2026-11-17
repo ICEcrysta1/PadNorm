@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
     (mapping_hint) => { "컨트롤러 입력 선택 → 오른쪽 편집 → 저장 후 적용하면 활성화." };
     (mapping_dirty) => { "• 적용할 변경 사항 있음" };
-    (mapping_saved) => { "저장됨 · 자동 적용" };
+    (mapping_saved) => { "저장됨" };
     (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
     (default_profile) => { "기본 프로필" };
     (processing_profile) => { "프로필 처리 중…" };

@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
     (mapping_hint) => { "選擇控制器輸入，右側編輯；儲存並套用後生效。" };
     (mapping_dirty) => { "• 有修改待套用" };
-    (mapping_saved) => { "已儲存 · 自動生效" };
+    (mapping_saved) => { "已儲存" };
     (mapping_loaded) => { "已載入目前設定檔" };
     (default_profile) => { "預設設定檔" };
     (processing_profile) => { "正在處理設定檔…" };

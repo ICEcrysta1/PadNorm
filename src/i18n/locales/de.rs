@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
     (mapping_hint) => { "Controller-Eingabe wählen, rechts bearbeiten. Zum Aktivieren speichern & anwenden." };
     (mapping_dirty) => { "• Änderungen ausstehend" };
-    (mapping_saved) => { "Gespeichert · Automatisch angewendet" };
+    (mapping_saved) => { "Gespeichert" };
     (mapping_loaded) => { "Aktuelles Profil geladen" };
     (default_profile) => { "Standardprofil" };
     (processing_profile) => { "Profil wird verarbeitet…" };

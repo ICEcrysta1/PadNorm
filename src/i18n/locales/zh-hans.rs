@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
     (mapping_hint) => { "选择手柄输入，右侧编辑；保存并应用后生效。" };
     (mapping_dirty) => { "• 有修改待应用" };
-    (mapping_saved) => { "已保存 · 自动生效" };
+    (mapping_saved) => { "已保存" };
     (mapping_loaded) => { "已加载当前配置" };
     (default_profile) => { "默认配置" };
     (processing_profile) => { "正在处理配置…" };

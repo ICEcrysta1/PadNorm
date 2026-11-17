@@ -70,7 +70,7 @@ macro_rules! message {
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
     (mapping_hint) => { "コントローラー入力を選び右側で編集。保存して適用すると有効。" };
     (mapping_dirty) => { "• 未適用の変更あり" };
-    (mapping_saved) => { "保存済み · 自動適用" };
+    (mapping_saved) => { "保存済み" };
     (mapping_loaded) => { "現在のプロファイルを読み込み済み" };
     (default_profile) => { "既定のプロファイル" };
     (processing_profile) => { "プロファイルを処理しています…" };
