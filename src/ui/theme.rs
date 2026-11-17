@@ -82,6 +82,8 @@ palette! {
     controller_foreground = 0xffffff;
     /// 主手柄基础外发光，独立于动态流光、开关和选中高亮。
     controller_glow = 0x626eab;
+    /// 主手柄内发光，独立于基础外发光。
+    controller_inner_glow = 0x626eab;
     /// 主手柄动态流光，独立于基础外发光。
     controller_flow = 0xb8a6f0;
     /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
@@ -192,7 +194,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
         std::fs::write(
             directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, controller_flow=0x9876ba, blue=0x123456, success_foreground=0x0a0c10} end}",
+            "return {theme=function() return {text_bright=0xabcdef, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, controller_inner_glow=0x789abc, controller_flow=0x9876ba, blue=0x123456, success_foreground=0x0a0c10} end}",
         )
         .unwrap();
         let registry = crate::plugins::Registry::load(&root).unwrap();
@@ -209,6 +211,10 @@ themes: [{id: sample, name: {en: Sample}}]
         assert!(revision() > previous_revision);
         assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
         assert_eq!(controller_glow().into_rgba8(), [0x45, 0x67, 0x89, 255]);
+        assert_eq!(
+            controller_inner_glow().into_rgba8(),
+            [0x78, 0x9a, 0xbc, 255]
+        );
         assert_eq!(controller_flow().into_rgba8(), [0x98, 0x76, 0xba, 255]);
         let device = crate::devices::gamepad::sony::dualsense_edge::DEFINITION.svg;
         let glow = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(device)
@@ -230,7 +236,28 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
         let changed = geometry.image(100.0, None);
         assert_ne!(original.id(), changed.id());
-        assert_ne!(original_highlight.id(), shape.handle(1.0).id());
+        let changed_highlight = shape.handle(1.0);
+        assert_ne!(original_highlight.id(), changed_highlight.id());
+        let inner_geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
+        ).unwrap();
+        let inner_shape = inner_geometry
+            .shape(&["button".into()], None, None)
+            .unwrap()
+            .unwrap();
+        let inner = inner_geometry.image(100.0, Some(&inner_shape));
+        let iced::advanced::image::Handle::Rgba { width, pixels, .. } = &inner else {
+            panic!("预期 RGBA 纹理");
+        };
+        let scale = 100.0 / inner_geometry.bounds.width;
+        let padding = crate::ui::controls::svg_geometry::IMAGE_PADDING;
+        let x = ((padding + (14.0 - inner_geometry.bounds.x) * scale) * 2.0) as usize;
+        let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
+        let pixel = &pixels[(y * *width as usize + x) * 4..][..4];
+        assert!(pixel[3] > 0, "内发光必须可见");
+        assert!((pixel[0] as i16 - 0x78).abs() <= 3);
+        assert!((pixel[1] as i16 - 0x9a).abs() <= 3);
+        assert!((pixel[2] as i16 - 0xbc).abs() <= 3);
         assert_eq!(changed.id(), geometry.image(100.0, None).id());
         let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
             panic!("预期 RGBA 纹理");
@@ -269,6 +296,10 @@ themes: [{id: sample, name: {en: Sample}}]
         assert_eq!(success_foreground(), Color::WHITE);
         assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
         assert_eq!(controller_glow(), DEFAULT.controller_glow);
+        assert_eq!(
+            controller_inner_glow().into_rgba8(),
+            [0x62, 0x6e, 0xab, 255]
+        );
         assert_eq!(controller_flow(), DEFAULT.controller_flow);
         assert_eq!(mapping_icon_foreground(), Color::WHITE);
         let restored_icon = dpad_icon();
@@ -285,6 +316,36 @@ themes: [{id: sample, name: {en: Sample}}]
             )));
             assert_eq!(blue(), DEFAULT.blue);
         }
+        let outer_only = Palette::from_plugin(ThemeColors {
+            controller_glow: Some(0x123456),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            outer_only.controller_glow.into_rgba8(),
+            [0x12, 0x34, 0x56, 255]
+        );
+        assert_eq!(
+            outer_only.controller_inner_glow,
+            DEFAULT.controller_inner_glow
+        );
+        let inner_only = Palette::from_plugin(ThemeColors {
+            controller_inner_glow: Some(0xabcdef),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            inner_only.controller_inner_glow.into_rgba8(),
+            [0xab, 0xcd, 0xef, 255]
+        );
+        assert_eq!(inner_only.controller_glow, DEFAULT.controller_glow);
+        assert!(
+            Palette::from_plugin(ThemeColors {
+                controller_inner_glow: Some(0x1000000),
+                ..Default::default()
+            })
+            .is_err()
+        );
         assert!(
             Palette::from_plugin(ThemeColors {
                 danger: Some(0x1000000),

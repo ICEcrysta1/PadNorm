@@ -148,6 +148,8 @@ pub struct ThemeColors {
     pub controller_foreground: Option<u32>,
     /// 主手柄基础外发光颜色。
     pub controller_glow: Option<u32>,
+    /// 主手柄内发光颜色，独立于基础外发光。
+    pub controller_inner_glow: Option<u32>,
     /// 主手柄动态流光颜色，独立于基础外发光。
     pub controller_flow: Option<u32>,
     pub accent_background: Option<u32>,

@@ -10,6 +10,24 @@ use iced::{advanced::graphics::color, widget::shader};
 
 use super::glow::FlowMap;
 
+// 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。
+/// 流光绕闭合轮廓一圈的秒数；调大会减慢移动速度。
+const FLOW_PERIOD_SECONDS: f32 = 15.0;
+/// 呼吸亮度完成一个周期的秒数；调大会减慢明暗变化。
+const BREATH_PERIOD_SECONDS: f32 = 4.0;
+/// 呼吸亮度的中心倍率，与振幅相加或相减得到峰谷亮度。
+const BREATH_BASE: f32 = 0.78;
+/// 呼吸亮度的正弦振幅；调大会加大明暗差异，需不大于中心倍率。
+const BREATH_AMPLITUDE: f32 = 0.22;
+/// 动画请求下一帧的间隔，单位为毫秒；调大可降低刷新频率和持续绘制开销。
+const REDRAW_INTERVAL_MS: u64 = 16;
+/// 流光的半长度，占整圈周长的比例；总长度为两倍该值，最大半长度为 0.5。
+const FLOW_BEAM_HALF_WIDTH: f32 = 0.3;
+/// 流光径向遮罩的亮度倍率；调大可增强流光，透明度最终限制在 0～1。
+const FLOW_ALPHA_GAIN: f32 = 2.4;
+/// 相位一致性低于此阈值时不绘制流光；用于屏蔽方向相消处的数值噪声。
+const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
+
 pub(super) struct FlowProgram(pub(super) Arc<FlowMap>);
 
 pub(super) struct FlowAnimation {
@@ -40,7 +58,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.elapsed = now.saturating_duration_since(state.start).as_secs_f32();
             Some(shader::Action::request_redraw_at(
-                *now + Duration::from_millis(16),
+                *now + Duration::from_millis(REDRAW_INTERVAL_MS),
             ))
         } else {
             None
@@ -51,8 +69,10 @@ impl<Message> shader::Program<Message> for FlowProgram {
         FlowPrimitive {
             map: self.0.clone(),
             color: color::pack(crate::ui::theme::controller_flow()).components(),
-            phase: (state.elapsed / 15.0).fract(),
-            breath: 0.78 + 0.22 * (state.elapsed * std::f32::consts::TAU / 4.0).sin(),
+            phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
+            breath: BREATH_BASE
+                + BREATH_AMPLITUDE
+                    * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin(),
         }
     }
 }
@@ -106,7 +126,9 @@ impl shader::Pipeline for FlowPipeline {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("轮廓弧长流光"),
-            source: wgpu::ShaderSource::Wgsl(r#"
+            source: wgpu::ShaderSource::Wgsl((format!(
+                "const FLOW_BEAM_HALF_WIDTH: f32 = {FLOW_BEAM_HALF_WIDTH};\nconst FLOW_ALPHA_GAIN: f32 = {FLOW_ALPHA_GAIN};\nconst FLOW_COHERENCE_EPSILON: f32 = {FLOW_COHERENCE_EPSILON};\n"
+            ) + r#"
 struct Parameters { color: vec4<f32>, animation: vec4<f32> }
 @group(0) @binding(0) var field: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> parameters: Parameters;
@@ -126,16 +148,16 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let d = textureLoad(field, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), size - 1), 0);
     let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
     let coherence = min(dot(sample.xy, sample.xy), 1.0);
-    if sample.z == 0.0 || coherence < 0.000001 {
+    if sample.z == 0.0 || coherence < FLOW_COHERENCE_EPSILON {
         return vec4<f32>(0.0);
     }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
     let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
-    let beam = max(0.0, 1.0 - distance / 0.3);
-    let alpha = min(sample.z * 2.4, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
+    let beam = max(0.0, 1.0 - distance / FLOW_BEAM_HALF_WIDTH);
+    let alpha = min(sample.z * FLOW_ALPHA_GAIN, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
     return vec4<f32>(parameters.color.rgb * alpha, alpha);
 }
-"#.into()),
+"#).into()),
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("手柄流光"),

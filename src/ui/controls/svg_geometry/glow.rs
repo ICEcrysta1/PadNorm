@@ -1,11 +1,35 @@
-//! 手柄基础外发光、闭合等高线与流光相位场计算。
+//! 手柄内外发光的共享模糊与衰减、闭合等高线及流光相位场计算。
 
 use std::collections::{HashMap, VecDeque};
 
 use iced::Point;
 use resvg::tiny_skia;
 
-const GLOW_BLUR_RADII: [usize; 3] = [26, 27, 27];
+// 模糊半径使用双倍分辨率纹理的像素；内外发光共用三次盒式模糊和指数映射。
+/// 外发光三次盒式模糊的半径；调大会扩大轮廓向外的扩散范围。
+pub(super) const OUTER_BLUR_RADII: [usize; 3] = [26, 27, 27];
+/// 外发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
+pub(super) const OUTER_GLOW_OPACITY: f32 = 0.4;
+/// 内发光三次盒式模糊的半径；调大会增加向选区内部扩散的宽度。
+pub(super) const INNER_BLUR_RADII: [usize; 3] = [11, 11, 12];
+/// 内发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
+const INNER_GLOW_OPACITY: f32 = 0.6;
+/// 指数曲线末端的剩余亮度比例，须大于 0 且小于 1；越小，亮度越集中于轮廓。
+const FALLOFF_TAIL: f32 = 0.01;
+/// 衰减查表的采样数量，须至少为 2；调大可减少插值误差，但增加缓存生成耗时。
+const FALLOFF_LUT_SIZE: usize = 256;
+/// 从目标线性亮度反算透明度的二分次数；调大提高精度，只影响缓存生成耗时。
+const FALLOFF_SOLVE_STEPS: usize = 12;
+/// 线稿闭运算半径，单位为纹理像素；调大会弥合更大的断口，也可能合并邻近细节。
+const SILHOUETTE_CLOSE_RADIUS: usize = 2;
+
+// 流光空间场精度及跨离散轮廓的平滑参数。
+/// 相位网格采样步长，单位为纹理像素；调大可降低生成耗时，但会减少轮廓细节。
+const FLOW_PHASE_GRID_STEP: usize = 16;
+/// 相位扩散迭代次数；调大可软化离散轮廓间的接缝，同时增加缓存生成耗时。
+const FLOW_PHASE_SMOOTHING_STEPS: usize = 32;
+/// 在 0～255 模糊场上提取流光路线的等高值；调大会让路线更靠近实体内部。
+const FLOW_CONTOUR_LEVEL: f32 = 96.0;
 
 /// 复用光晕的等高线，将闭合轮廓的累计弧长传递到邻近像素。
 #[derive(Debug)]
@@ -28,9 +52,8 @@ impl FlowMap {
                 .map(|(a, b)| a.distance(*b))
                 .sum();
             // 在低分辨率网格上扩散相位，避免逐个显示像素求解；只在生成纹理时运行。
-            const STEP: usize = 16;
-            let columns = width.div_ceil(STEP) + 1;
-            let rows = height.div_ceil(STEP) + 1;
+            let columns = width.div_ceil(FLOW_PHASE_GRID_STEP) + 1;
+            let rows = height.div_ceil(FLOW_PHASE_GRID_STEP) + 1;
             let mut phases = vec![[f32::NAN; 2]; columns * rows];
             let mut fixed = vec![false; phases.len()];
             let mut seeds = Vec::with_capacity(contour.len());
@@ -42,7 +65,8 @@ impl FlowMap {
                 let angle = distance / perimeter * std::f32::consts::TAU;
                 let phase = [angle.cos(), angle.sin()];
                 seeds.push((y * width + x, phase));
-                let index = ((y + STEP / 2) / STEP) * columns + (x + STEP / 2) / STEP;
+                let index = ((y + FLOW_PHASE_GRID_STEP / 2) / FLOW_PHASE_GRID_STEP) * columns
+                    + (x + FLOW_PHASE_GRID_STEP / 2) / FLOW_PHASE_GRID_STEP;
                 if !fixed[index] {
                     fixed[index] = true;
                     phases[index] = phase;
@@ -72,9 +96,9 @@ impl FlowMap {
             for (index, (pixel, alpha)) in pixels.iter_mut().zip(alpha).enumerate() {
                 let x = index % width;
                 let y = index / width;
-                let base = (y / STEP) * columns + x / STEP;
-                let fx = (x % STEP) as f32 / STEP as f32;
-                let fy = (y % STEP) as f32 / STEP as f32;
+                let base = (y / FLOW_PHASE_GRID_STEP) * columns + x / FLOW_PHASE_GRID_STEP;
+                let fx = (x % FLOW_PHASE_GRID_STEP) as f32 / FLOW_PHASE_GRID_STEP as f32;
+                let fy = (y % FLOW_PHASE_GRID_STEP) as f32 / FLOW_PHASE_GRID_STEP as f32;
                 for channel in 0..2 {
                     let top = phases[base][channel] * (1.0 - fx) + phases[base + 1][channel] * fx;
                     let bottom = phases[base + columns][channel] * (1.0 - fx)
@@ -100,7 +124,7 @@ pub(super) fn smooth_flow_phases(phases: &mut Vec<[f32; 2]>, fixed: &[bool], col
     // 固定主轮廓边界，对cos/sin做局部调和松弛，软化最近源分区的硬接缝。
     let rows = phases.len() / columns;
     let mut scratch = phases.clone();
-    for _ in 0..32 {
+    for _ in 0..FLOW_PHASE_SMOOTHING_STEPS {
         for (index, value) in scratch.iter_mut().enumerate() {
             if fixed[index] {
                 continue;
@@ -130,7 +154,6 @@ pub(super) fn smooth_flow_phases(phases: &mut Vec<[f32; 2]>, fixed: &[bool], col
 
 pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Point> {
     // 在模糊后的实体场上取同一等高线，连接线稿间的小断口并保留握把与凹边。
-    const LEVEL: f32 = 96.0;
     let mut nodes: HashMap<usize, (Point, Vec<usize>)> = HashMap::new();
     for y in 0..height - 1 {
         for x in 0..width - 1 {
@@ -140,7 +163,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
                 (y + 1) * width + x + 1,
                 (y + 1) * width + x,
             ];
-            let inside = corners.map(|index| field[index] >= LEVEL);
+            let inside = corners.map(|index| field[index] >= FLOW_CONTOUR_LEVEL);
             if inside.iter().all(|&value| value == inside[0]) {
                 continue;
             }
@@ -151,7 +174,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
                 }
                 let a = corners[a];
                 let b = corners[b];
-                let t = (LEVEL - field[a]) / (field[b] - field[a]);
+                let t = (FLOW_CONTOUR_LEVEL - field[a]) / (field[b] - field[a]);
                 let ax = (a % width) as f32;
                 let ay = (a / width) as f32;
                 let point = Point::new(
@@ -169,7 +192,8 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
             let pairs: &[(usize, usize)] = match crossings.len() {
                 2 => &[(0, 1)],
                 4 if inside[0]
-                    == (corners.iter().map(|&i| field[i]).sum::<f32>() / 4.0 >= LEVEL) =>
+                    == (corners.iter().map(|&i| field[i]).sum::<f32>() / 4.0
+                        >= FLOW_CONTOUR_LEVEL) =>
                 {
                     &[(0, 1), (2, 3)]
                 }
@@ -229,10 +253,15 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
 }
 
 /// 以直线边缘的模糊响应估计距离，让高于背景的线性亮度按距离指数衰减。
-pub(super) fn glow_falloff(background: iced::Color, color: iced::Color) -> [[f32; 2]; 256] {
+pub(super) fn glow_falloff(
+    background: iced::Color,
+    color: iced::Color,
+    radii: [usize; 3],
+    peak: f32,
+) -> [[f32; 2]; FALLOFF_LUT_SIZE] {
     // 一维卷积与下方二维模糊共用半径，避免用高斯密度误解实体剪影的累积分布。
     let mut kernel = vec![1.0];
-    for radius in GLOW_BLUR_RADII {
+    for radius in radii {
         let mut next = vec![0.0; kernel.len() + 2 * radius];
         for (index, value) in kernel.iter().enumerate() {
             for offset in 0..=2 * radius {
@@ -256,13 +285,11 @@ pub(super) fn glow_falloff(background: iced::Color, color: iced::Color) -> [[f32
         .into_linear();
         0.2126 * r + 0.7152 * g + 0.0722 * b
     };
-    // 保留原先直线边缘约 0.5 * 0.65 的峰值透明度。
-    let peak = 0.325;
     let start = luminance(0.0);
     let end = luminance(peak);
     std::array::from_fn(|index| {
         // 二次分布给暗尾更多采样点，避免线性查表把远端提前截断。
-        let value = (index as f32).powi(2) / 255.0;
+        let value = (index as f32 / (FALLOFF_LUT_SIZE - 1) as f32).powi(2) * 255.0;
         let distance = edge.partition_point(|&sample| sample > value);
         let position = if distance == 0 {
             0.0
@@ -271,12 +298,11 @@ pub(super) fn glow_falloff(background: iced::Color, color: iced::Color) -> [[f32
             (distance - 1) as f32 + (previous - value) / (previous - edge[distance])
         };
         // 指数尾端剩余 1% 时收至背景，避免有限纹理边界出现截断亮边。
-        const TAIL: f32 = 0.01;
         let distance = (position / (radius + 1) as f32).clamp(0.0, 1.0);
-        let strength = (TAIL.powf(distance) - TAIL) / (1.0 - TAIL);
+        let strength = (FALLOFF_TAIL.powf(distance) - FALLOFF_TAIL) / (1.0 - FALLOFF_TAIL);
         let target = start + (end - start) * strength;
         let (mut low, mut high) = (0.0, peak);
-        for _ in 0..12 {
+        for _ in 0..FALLOFF_SOLVE_STEPS {
             let middle = (low + high) * 0.5;
             if (luminance(middle) < target) == (end >= start) {
                 low = middle;
@@ -311,7 +337,8 @@ pub(super) fn render_outer_glow(
     for dilate in [true, false] {
         for y in 0..height {
             for x in 0..width {
-                let range = x.saturating_sub(2)..=(x + 2).min(width - 1);
+                let range = x.saturating_sub(SILHOUETTE_CLOSE_RADIUS)
+                    ..=(x + SILHOUETTE_CLOSE_RADIUS).min(width - 1);
                 scratch_mask[y * width + x] = u8::from(if dilate {
                     range.into_iter().any(|xx| mask[y * width + xx] != 0)
                 } else {
@@ -321,7 +348,8 @@ pub(super) fn render_outer_glow(
         }
         for y in 0..height {
             for x in 0..width {
-                let range = y.saturating_sub(2)..=(y + 2).min(height - 1);
+                let range = y.saturating_sub(SILHOUETTE_CLOSE_RADIUS)
+                    ..=(y + SILHOUETTE_CLOSE_RADIUS).min(height - 1);
                 mask[y * width + x] = u8::from(if dilate {
                     range
                         .into_iter()
@@ -363,17 +391,83 @@ pub(super) fn render_outer_glow(
         .map(|&outside| if outside { 0.0 } else { 255.0 })
         .collect();
     let mut scratch = vec![0.0; width * height];
-    for radius in GLOW_BLUR_RADII {
+    blur_field(&mut blurred, &mut scratch, width, height, OUTER_BLUR_RADII);
+    let falloff = glow_falloff(
+        crate::ui::theme::background(),
+        crate::ui::theme::controller_glow(),
+        OUTER_BLUR_RADII,
+        OUTER_GLOW_OPACITY,
+    );
+    let mut flow_alpha = scratch;
+    let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
+    for (index, (pixel, value)) in pixmap.pixels_mut().iter_mut().zip(&blurred).enumerate() {
+        let alpha = if outside[index] {
+            let [alpha, flow] = sample_falloff(&falloff, *value);
+            flow_alpha[index] = flow;
+            (alpha * 255.0).round() as u8
+        } else {
+            flow_alpha[index] = 0.0;
+            0
+        };
+        *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
+    }
+    (pixmap, blurred, flow_alpha)
+}
+
+/// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
+pub(super) fn render_inner_glow(mask: &tiny_skia::Mask) -> tiny_skia::Pixmap {
+    let mut field: Vec<f32> = mask.data().iter().map(|&alpha| alpha as f32).collect();
+    let mut scratch = vec![0.0; field.len()];
+    blur_field(
+        &mut field,
+        &mut scratch,
+        mask.width() as usize,
+        mask.height() as usize,
+        INNER_BLUR_RADII,
+    );
+    let color = crate::ui::theme::controller_inner_glow();
+    let falloff = glow_falloff(
+        crate::ui::theme::background(),
+        color,
+        INNER_BLUR_RADII,
+        INNER_GLOW_OPACITY,
+    );
+    let [red, green, blue, _] = color.into_rgba8();
+    let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height()).unwrap();
+    for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {
+        let alpha = (sample_falloff(&falloff, 255.0 - value)[0] * coverage as f32).round() as u8;
+        *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
+    }
+    pixmap
+}
+
+fn sample_falloff(falloff: &[[f32; 2]; FALLOFF_LUT_SIZE], value: f32) -> [f32; 2] {
+    let value = (value.clamp(0.0, 255.0) / 255.0).sqrt() * (FALLOFF_LUT_SIZE - 1) as f32;
+    let lower = value as usize;
+    let a = falloff[lower];
+    let b = falloff[(lower + 1).min(FALLOFF_LUT_SIZE - 1)];
+    std::array::from_fn(|channel| a[channel] + (b[channel] - a[channel]) * value.fract())
+}
+
+/// 三次可分离盒式模糊，内外发光共用滑动窗口计算。
+fn blur_field(
+    field: &mut [f32],
+    scratch: &mut [f32],
+    width: usize,
+    height: usize,
+    radii: [usize; 3],
+) {
+    for radius in radii {
         for y in 0..height {
             let row = y * width;
-            let mut sum: f32 = blurred[row..row + (radius + 1).min(width)].iter().sum();
+            let mut sum: f32 = field[row..row + (radius + 1).min(width)].iter().sum();
             for x in 0..width {
                 scratch[row + x] = sum / (2 * radius + 1) as f32;
                 if x >= radius {
-                    sum -= blurred[row + x - radius];
+                    sum -= field[row + x - radius];
                 }
                 if x + radius + 1 < width {
-                    sum += blurred[row + x + radius + 1];
+                    sum += field[row + x + radius + 1];
                 }
             }
         }
@@ -382,7 +476,7 @@ pub(super) fn render_outer_glow(
                 .map(|y| scratch[y * width + x])
                 .sum();
             for y in 0..height {
-                blurred[y * width + x] = sum / (2 * radius + 1) as f32;
+                field[y * width + x] = sum / (2 * radius + 1) as f32;
                 if y >= radius {
                     sum -= scratch[(y - radius) * width + x];
                 }
@@ -392,31 +486,4 @@ pub(super) fn render_outer_glow(
             }
         }
     }
-    let falloff = glow_falloff(
-        crate::ui::theme::background(),
-        crate::ui::theme::controller_glow(),
-    );
-    let mut flow_alpha = scratch;
-    let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
-    for (index, value) in blurred.iter().copied().enumerate() {
-        let alpha = if outside[index] {
-            let value = (value.clamp(0.0, 255.0) * 255.0).sqrt();
-            let lower = value as usize;
-            let a = falloff[lower];
-            let b = falloff[(lower + 1).min(255)];
-            flow_alpha[index] = a[1] + (b[1] - a[1]) * value.fract();
-            ((a[0] + (b[0] - a[0]) * value.fract()) * 255.0).round() as u8
-        } else {
-            flow_alpha[index] = 0.0;
-            0
-        };
-        let pixel = &mut pixmap.data_mut()[index * 4..index * 4 + 4];
-        pixel.copy_from_slice(&[
-            ((red as u16 * alpha as u16 + 127) / 255) as u8,
-            ((green as u16 * alpha as u16 + 127) / 255) as u8,
-            ((blue as u16 * alpha as u16 + 127) / 255) as u8,
-            alpha,
-        ]);
-    }
-    (pixmap, blurred, flow_alpha)
 }
