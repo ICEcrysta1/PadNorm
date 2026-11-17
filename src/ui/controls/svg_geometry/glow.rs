@@ -5,6 +5,8 @@ use std::collections::{HashMap, VecDeque};
 use iced::Point;
 use resvg::tiny_skia;
 
+const GLOW_BLUR_RADII: [usize; 3] = [26, 27, 27];
+
 /// 复用光晕的等高线，将闭合轮廓的累计弧长传递到邻近像素。
 #[derive(Debug)]
 pub(super) struct FlowMap {
@@ -226,6 +228,68 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
     contour
 }
 
+/// 以直线边缘的模糊响应估计距离，让高于背景的线性亮度按距离指数衰减。
+fn glow_falloff() -> [f32; 256] {
+    // 一维卷积与下方二维模糊共用半径，避免用高斯密度误解实体剪影的累积分布。
+    let mut kernel = vec![1.0];
+    for radius in GLOW_BLUR_RADII {
+        let mut next = vec![0.0; kernel.len() + 2 * radius];
+        for (index, value) in kernel.iter().enumerate() {
+            for offset in 0..=2 * radius {
+                next[index + offset] += value / (2 * radius + 1) as f32;
+            }
+        }
+        kernel = next;
+    }
+    let radius = kernel.len() / 2;
+    let mut edge = vec![0.0; radius + 2];
+    for distance in (0..=radius).rev() {
+        edge[distance] = edge[distance + 1] + kernel[radius + distance] * 255.0;
+    }
+    let background = crate::ui::theme::background();
+    let color = crate::ui::theme::controller_glow();
+    let luminance = |alpha: f32| {
+        // web-colors 在编码后的 sRGB 中混合；求亮度前再解码，不能直接对 alpha 做 gamma。
+        let [r, g, b, _] = iced::Color::from_rgb(
+            background.r + (color.r - background.r) * alpha,
+            background.g + (color.g - background.g) * alpha,
+            background.b + (color.b - background.b) * alpha,
+        )
+        .into_linear();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    // 保留原先直线边缘约 0.5 * 0.65 的峰值透明度。
+    let peak = 0.325;
+    let start = luminance(0.0);
+    let end = luminance(peak);
+    std::array::from_fn(|index| {
+        // 二次分布给暗尾更多采样点，避免线性查表把远端提前截断。
+        let value = (index as f32).powi(2) / 255.0;
+        let distance = edge.partition_point(|&sample| sample > value);
+        let position = if distance == 0 {
+            0.0
+        } else {
+            let previous = edge[distance - 1];
+            (distance - 1) as f32 + (previous - value) / (previous - edge[distance])
+        };
+        // 指数尾端剩余 1% 时收至背景，避免有限纹理边界出现截断亮边。
+        const TAIL: f32 = 0.01;
+        let distance = (position / (radius + 1) as f32).clamp(0.0, 1.0);
+        let strength = (TAIL.powf(distance) - TAIL) / (1.0 - TAIL);
+        let target = start + (end - start) * strength;
+        let (mut low, mut high) = (0.0, peak);
+        for _ in 0..12 {
+            let middle = (low + high) * 0.5;
+            if (luminance(middle) < target) == (end >= start) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        if index == 0 { 0.0 } else { (low + high) * 0.5 }
+    })
+}
+
 pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pixmap, Vec<f32>) {
     let width = linework.width() as usize;
     let height = linework.height() as usize;
@@ -288,13 +352,13 @@ pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pix
         }
     }
 
-    // 三次盒式模糊近似高斯衰减，滑动窗口避免缩放时按半径逐像素采样。
+    // 三次盒式模糊保留连续的空间场，滑动窗口避免缩放时按半径逐像素采样。
     let mut blurred: Vec<f32> = outside
         .iter()
         .map(|&outside| if outside { 0.0 } else { 255.0 })
         .collect();
     let mut scratch = vec![0.0; width * height];
-    for radius in [26, 27, 27] {
+    for radius in GLOW_BLUR_RADII {
         for y in 0..height {
             let row = y * width;
             let mut sum: f32 = blurred[row..row + (radius + 1).min(width)].iter().sum();
@@ -323,10 +387,15 @@ pub(super) fn render_outer_glow(linework: &tiny_skia::Pixmap) -> (tiny_skia::Pix
             }
         }
     }
+    let falloff = glow_falloff();
     let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
     for (index, value) in blurred.iter().copied().enumerate() {
         let alpha = if outside[index] {
-            (value.max(0.0) * 0.65).round() as u8
+            let value = (value.clamp(0.0, 255.0) * 255.0).sqrt();
+            let lower = value as usize;
+            let a = falloff[lower];
+            let b = falloff[(lower + 1).min(255)];
+            ((a + (b - a) * value.fract()) * 255.0).round() as u8
         } else {
             0
         };

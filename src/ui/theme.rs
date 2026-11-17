@@ -83,7 +83,7 @@ palette! {
     /// 主手柄基础外发光，独立于动态流光、开关和选中高亮。
     controller_glow = 0x626eab;
     /// 主手柄动态流光，独立于基础外发光。
-    controller_flow = 0xffffff;
+    controller_flow = 0xaab9ff;
     /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
     accent_background = 0x292e48;
     /// 开关启用状态的背景。
