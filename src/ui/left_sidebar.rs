@@ -200,12 +200,10 @@ impl Sidebar {
             .map(|(page, title)| {
                 controls::button(
                     row![
-                        navigation_icon(page).style(move |_, _| svg::Style {
-                            color: Some(if active == page {
-                                theme::curve()
-                            } else {
-                                theme::text()
-                            }),
+                        navigation_icon(page).color(if active == page {
+                            theme::curve()
+                        } else {
+                            theme::text()
                         }),
                         text(title).size(14).font(FONT).line_height(Pixels(20.0)),
                     ]
@@ -292,9 +290,7 @@ impl Sidebar {
         let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         let settings = controls::button(
             row![
-                navigation_icon(Page::Setting).style(|_, _| svg::Style {
-                    color: Some(theme::text()),
-                }),
+                navigation_icon(Page::Setting).color(theme::text()),
                 text(i18n!(settings))
                     .size(14)
                     .font(FONT)
@@ -496,19 +492,11 @@ impl Sidebar {
     }
 }
 
-fn gamepad(size: u32) -> svg::Svg<'static> {
-    static ICON: OnceLock<svg::Handle> = OnceLock::new();
-    svg(ICON
-        .get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/gamepad.svg")))
-        .clone())
-    .width(size)
-    .height(size)
-    .style(|_, _| svg::Style {
-        color: Some(theme::curve()),
-    })
+fn gamepad(size: u32) -> controls::Graphic {
+    controls::operation_icon(include_bytes!("assets/gamepad.svg"), size, theme::curve())
 }
 
-fn navigation_icon(page: Page) -> svg::Svg<'static> {
+fn navigation_icon(page: Page) -> controls::Graphic {
     static PLUGIN: OnceLock<svg::Handle> = OnceLock::new();
     static SETTING: OnceLock<svg::Handle> = OnceLock::new();
     let handle = match page {
@@ -520,7 +508,7 @@ fn navigation_icon(page: Page) -> svg::Svg<'static> {
             SETTING.get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/settings.svg")))
         }
     };
-    svg(handle.clone()).width(17).height(17)
+    controls::Graphic::square(handle.clone(), 17)
 }
 
 fn metric(value: String, description: &'static str, color: Color) -> Element<'static, Message> {

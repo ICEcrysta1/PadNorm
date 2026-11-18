@@ -12,6 +12,7 @@ use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mous
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 
+use super::super::graphic::{TEXTURE_SCALE, raster_handle};
 use super::{
     flow::FlowProgram,
     glow::{FlowMap, GlowMask, INNER_BLUR_RADII, render_inner_glow, render_outer_glow, silhouette},
@@ -158,15 +159,16 @@ impl SvgGeometry {
         }) {
             // 双倍尺寸栅格化保留抗锯齿，留白容纳手柄外侧的光晕。
             let scale = width / self.bounds.width;
-            let pixels = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
-            let height = ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
+            let pixels = ((width + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
+            let height =
+                ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
             let transform = tiny_skia::Transform::from_row(
-                scale * 2.0,
+                scale * TEXTURE_SCALE,
                 0.0,
                 0.0,
-                scale * 2.0,
-                (IMAGE_PADDING - self.bounds.x * scale) * 2.0,
-                (IMAGE_PADDING - self.bounds.y * scale) * 2.0,
+                scale * TEXTURE_SCALE,
+                (IMAGE_PADDING - self.bounds.x * scale) * TEXTURE_SCALE,
+                (IMAGE_PADDING - self.bounds.y * scale) * TEXTURE_SCALE,
             );
             let mut glow = self.glow.lock().unwrap();
             if glow
@@ -229,12 +231,12 @@ impl SvgGeometry {
                 resvg::render(
                     &tree,
                     tiny_skia::Transform::from_row(
-                        scale * 2.0,
+                        scale * TEXTURE_SCALE,
                         0.0,
                         0.0,
-                        scale * 2.0,
-                        (IMAGE_PADDING + (bounds.x - self.bounds.x) * scale) * 2.0,
-                        (IMAGE_PADDING + (bounds.y - self.bounds.y) * scale) * 2.0,
+                        scale * TEXTURE_SCALE,
+                        (IMAGE_PADDING + (bounds.x - self.bounds.x) * scale) * TEXTURE_SCALE,
+                        (IMAGE_PADDING + (bounds.y - self.bounds.y) * scale) * TEXTURE_SCALE,
                     ),
                     &mut pixmap.as_mut(),
                 );
@@ -243,7 +245,7 @@ impl SvgGeometry {
                 revision,
                 width,
                 selected: selected.cloned(),
-                handle: image_handle(pixmap),
+                handle: raster_handle(pixmap, None),
             });
         }
         cached.as_ref().unwrap().handle.clone()
@@ -353,23 +355,6 @@ impl SvgGeometry {
             sector,
         })))
     }
-}
-
-fn image_handle(pixmap: tiny_skia::Pixmap) -> image::Handle {
-    // 合成使用预乘颜色，交给 Iced 前统一还原，保留底图与高亮边缘的抗锯齿。
-    let (width, height) = (pixmap.width(), pixmap.height());
-    let mut rgba = pixmap.take();
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        if pixel[3] == 0 || pixel[3] == 255 {
-            continue;
-        }
-        let color =
-            tiny_skia::PremultipliedColorU8::from_rgba(pixel[0], pixel[1], pixel[2], pixel[3])
-                .expect("栅格缓冲区必须是预乘颜色")
-                .demultiply();
-        *pixel = [color.red(), color.green(), color.blue(), color.alpha()];
-    }
-    image::Handle::from_rgba(width, height, rgba)
 }
 
 fn render_fixed_strokes(

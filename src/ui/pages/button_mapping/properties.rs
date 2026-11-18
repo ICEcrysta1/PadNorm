@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use iced::widget::{Column, Space, column, container, row, svg};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Border, Element, Fill, alignment};
 
 use crate::mapping::{
@@ -63,29 +63,19 @@ pub(super) fn view<'a>(
         _ => kind,
     };
     let selected = controls::selection_summary(
-        svg(selection.icon(device))
-            .width(42)
-            .height(42)
-            .content_fit(iced::ContentFit::Contain)
-            .into(),
+        controls::Graphic::square(selection.icon(device), 42).into(),
         selection.label(),
         selection.detail(),
     );
 
-    static SLIDERS: OnceLock<svg::Handle> = OnceLock::new();
     let heading = row![
         body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
         Space::new().width(Fill),
-        svg(SLIDERS
-            .get_or_init(|| svg::Handle::from_memory(include_bytes!(
-                "../../assets/sliders-horizontal.svg"
-            )))
-            .clone())
-        .width(15)
-        .height(15)
-        .style(|_, _| svg::Style {
-            color: Some(theme::text())
-        }),
+        controls::operation_icon(
+            include_bytes!("../../assets/sliders-horizontal.svg"),
+            15,
+            theme::text(),
+        ),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);
@@ -223,13 +213,7 @@ pub(super) fn view<'a>(
         controls::button(
             container(
                 row![
-                    super::undo_icon()
-                        .width(14)
-                        .height(14)
-                        .style(|_, _| svg::Style {
-                            color: Some(theme::text())
-                        })
-                        .opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
+                    super::undo_icon(theme::text()).opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
                     body(reset),
                 ]
                 .spacing(8)

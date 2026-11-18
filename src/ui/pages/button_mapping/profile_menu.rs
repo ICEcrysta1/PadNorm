@@ -1,8 +1,6 @@
 //! 左侧配置的三点展开菜单；面板四周与按钮左右共用10px内边距。
 
-use std::sync::OnceLock;
-
-use iced::widget::{column, row, svg};
+use iced::widget::{column, row};
 use iced::{Element, Fill};
 
 use crate::ui::{controls, theme};
@@ -18,16 +16,12 @@ pub(in crate::ui) enum Action {
 }
 
 pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'static, Message> {
-    static MORE: OnceLock<svg::Handle> = OnceLock::new();
     let trigger = controls::button(
-        svg(MORE
-            .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/ellipsis.svg")))
-            .clone())
-        .width(16)
-        .height(16)
-        .style(|_, _| svg::Style {
-            color: Some(theme::axis()),
-        })
+        controls::operation_icon(
+            include_bytes!("../../assets/ellipsis.svg"),
+            16,
+            theme::axis(),
+        )
         .opacity(if enabled { 1.0_f32 } else { 0.4_f32 }),
         controls::ButtonTone::Text,
     )
@@ -93,34 +87,24 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
 }
 
 pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a, Message> {
-    static CANCEL: OnceLock<svg::Handle> = OnceLock::new();
     let can_submit = enabled && !name.trim().is_empty();
     let input = controls::input(i18n!(profile_name), name)
         .id("profile-name-editor")
         .on_input_maybe((!busy).then_some(Message::ProfileName))
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
     let confirm = controls::button(
-        super::check_icon()
-            .width(16)
-            .height(16)
-            .style(|_, _| svg::Style {
-                color: Some(theme::success_text()),
-            })
-            .opacity(if can_submit { 1.0_f32 } else { 0.4_f32 }),
+        super::check_icon(16, theme::success_text()).opacity(if can_submit {
+            1.0_f32
+        } else {
+            0.4_f32
+        }),
         controls::ButtonTone::Text,
     )
     .padding(6)
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = controls::button(
-        svg(CANCEL
-            .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/x.svg")))
-            .clone())
-        .width(16)
-        .height(16)
-        .style(|_, _| svg::Style {
-            color: Some(theme::danger()),
-        })
-        .opacity(if busy { 0.4_f32 } else { 1.0_f32 }),
+        controls::operation_icon(include_bytes!("../../assets/x.svg"), 16, theme::danger())
+            .opacity(if busy { 0.4_f32 } else { 1.0_f32 }),
         controls::ButtonTone::Text,
     )
     .padding(6)

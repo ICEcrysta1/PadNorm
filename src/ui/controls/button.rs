@@ -1,60 +1,10 @@
 //! 操作按钮统一使用同一模板，由色调区分用途。
 
-use iced::widget::{Button, Space, button, container, image, stack, svg};
+use iced::widget::{Button, Space, button, container, stack};
 use iced::{Border, Color, Element, Length, alignment};
 
 use super::super::theme;
-
-/// 小型操作图标共用等比缩放与着色，SVG 轮廓由渲染器抗锯齿。
-pub(in crate::ui) fn operation_icon(
-    data: &'static [u8],
-    size: u32,
-    color: Color,
-) -> svg::Svg<'static> {
-    svg(svg::Handle::from_memory(data))
-        .width(size)
-        .height(size)
-        .opacity(color.a)
-        .style(move |_, _| svg::Style {
-            color: Some(Color { a: 1.0, ..color }),
-        })
-}
-
-/// 控件共用的图标来源；PNG 与 SVG 使用相同的容纳框并保持宽高比。
-#[derive(Clone)]
-pub(in crate::ui) enum Icon {
-    Svg(svg::Handle),
-    Png(image::Handle),
-}
-
-impl From<svg::Handle> for Icon {
-    fn from(handle: svg::Handle) -> Self {
-        Self::Svg(handle)
-    }
-}
-
-impl Icon {
-    pub(in crate::ui) fn view<'a, Message: 'a>(
-        self,
-        size: u32,
-        opacity: f32,
-    ) -> Element<'a, Message> {
-        match self {
-            Self::Svg(handle) => svg(handle)
-                .width(size)
-                .height(size)
-                .content_fit(iced::ContentFit::Contain)
-                .opacity(opacity)
-                .into(),
-            Self::Png(handle) => image(handle)
-                .width(size)
-                .height(size)
-                .content_fit(iced::ContentFit::Contain)
-                .opacity(opacity)
-                .into(),
-        }
-    }
-}
+use super::Icon;
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::ui) enum Tone {

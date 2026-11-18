@@ -3,10 +3,10 @@
 use std::fmt::Write as _;
 
 use iced::widget::{column, container, responsive, row, svg};
-use iced::{Border, Color, ContentFit, Element, Fill, Shrink, Size};
+use iced::{Border, Color, Element, Fill, Shrink, Size};
 
 use super::super::theme;
-use super::caption;
+use super::{Graphic, caption};
 
 pub(in crate::ui) fn curve_preview<Message: 'static>(
     points: &[[f64; 2]],
@@ -16,11 +16,8 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     let [start_legend, end_legend] = legends;
     let points = points.to_vec();
     let graph = responsive(move |size| {
-        svg(plot(&points, boundaries, Size::new(size.width, size.width)))
-            .width(Fill)
-            .height(size.width)
-            .content_fit(ContentFit::Fill)
-            .into()
+        let size = Size::new(size.width, size.width);
+        Graphic::new(plot(&points, boundaries, size), size).into()
     })
     .width(Fill)
     .height(Shrink);

@@ -12,7 +12,7 @@ use crate::{
     ui::{controls, theme},
 };
 use controls::operation_icon;
-use iced::widget::{Column, Space, button, column, container, image, row, scrollable, svg};
+use iced::widget::{Column, Space, button, column, container, image, row, scrollable};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
 use std::{
@@ -943,20 +943,9 @@ fn plugin_logo(
     color: iced::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
-        image(handle.clone())
-            .width(size)
-            .height(size)
-            .content_fit(iced::ContentFit::Contain)
-            .into()
+        controls::Graphic::square(controls::Icon::Png(handle.clone()), size).into()
     } else {
-        svg(svg::Handle::from_memory(include_bytes!(
-            "../../assets/plugin.svg"
-        )))
-        .width(size)
-        .height(size)
-        .content_fit(iced::ContentFit::Contain)
-        .style(move |_, _| svg::Style { color: Some(color) })
-        .into()
+        operation_icon(include_bytes!("../../assets/plugin.svg"), size, color).into()
     }
 }
 

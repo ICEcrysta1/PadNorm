@@ -6,9 +6,9 @@ mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
-use std::{path::PathBuf, sync::OnceLock, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
-use iced::widget::{Space, column, container, responsive, row, svg, text};
+use iced::widget::{Space, column, container, responsive, row, text};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 
 use crate::devices::gamepad::DeviceDefinition;
@@ -499,19 +499,11 @@ impl Page {
     }
 
     pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
-        static PLUS: OnceLock<svg::Handle> = OnceLock::new();
         let catalog = &self.saved.settings.devices[self.device.id];
         let editable = !self.busy && !self.dirty();
         let enabled = editable && self.profile_edit.is_none();
         let add = controls::button(
-            svg(PLUS
-                .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/plus.svg")))
-                .clone())
-            .width(16)
-            .height(16)
-            .style(|_, _| svg::Style {
-                color: Some(theme::text()),
-            }),
+            controls::operation_icon(include_bytes!("../../assets/plus.svg"), 16, theme::text()),
             controls::ButtonTone::Text,
         )
         .padding(6)
@@ -585,13 +577,11 @@ impl Page {
             let can_save = !self.busy && self.dirty();
             let discard = controls::button(
                 row![
-                    undo_icon()
-                        .width(14)
-                        .height(14)
-                        .style(|_, _| svg::Style {
-                            color: Some(theme::text_primary()),
-                        })
-                        .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
+                    undo_icon(theme::text_primary()).opacity(if can_discard {
+                        1.0_f32
+                    } else {
+                        0.5_f32
+                    }),
                     label(i18n!(reload)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
@@ -601,13 +591,11 @@ impl Page {
             .on_press_maybe(can_discard.then_some(Message::Discard));
             let save = controls::button(
                 row![
-                    check_icon()
-                        .width(14)
-                        .height(14)
-                        .style(|_, _| svg::Style {
-                            color: Some(theme::success_foreground()),
-                        })
-                        .opacity(if can_save { 1.0_f32 } else { 0.5_f32 }),
+                    check_icon(14, theme::success_foreground()).opacity(if can_save {
+                        1.0_f32
+                    } else {
+                        0.5_f32
+                    }),
                     label(i18n!(save_apply)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
@@ -731,18 +719,12 @@ impl Page {
     }
 }
 
-fn check_icon() -> svg::Svg<'static> {
-    static ICON: OnceLock<svg::Handle> = OnceLock::new();
-    svg(ICON
-        .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/check.svg")))
-        .clone())
+fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
+    controls::operation_icon(include_bytes!("../../assets/check.svg"), size, color)
 }
 
-fn undo_icon() -> svg::Svg<'static> {
-    static ICON: OnceLock<svg::Handle> = OnceLock::new();
-    svg(ICON
-        .get_or_init(|| svg::Handle::from_memory(include_bytes!("../../assets/rotate-ccw.svg")))
-        .clone())
+fn undo_icon(color: iced::Color) -> controls::Graphic {
+    controls::operation_icon(include_bytes!("../../assets/rotate-ccw.svg"), 14, color)
 }
 
 fn profile_name(filename: &str) -> &str {
@@ -753,24 +735,16 @@ fn profile_name(filename: &str) -> &str {
     }
 }
 
-fn profile_icon(active: bool) -> svg::Svg<'static> {
-    static ICONS: OnceLock<[svg::Handle; 2]> = OnceLock::new();
-    let icons = ICONS.get_or_init(|| {
-        [
-            svg::Handle::from_memory(include_bytes!("../../assets/file.svg")),
-            svg::Handle::from_memory(include_bytes!("../../assets/circle-dot.svg")),
-        ]
-    });
-    svg(icons[usize::from(active)].clone())
-        .width(14)
-        .height(14)
-        .style(move |_, _| svg::Style {
-            color: Some(if active {
-                theme::curve()
-            } else {
-                theme::axis()
-            }),
-        })
+fn profile_icon(active: bool) -> controls::Graphic {
+    let (icon, color): (&[u8], _) = if active {
+        (
+            include_bytes!("../../assets/circle-dot.svg"),
+            theme::curve(),
+        )
+    } else {
+        (include_bytes!("../../assets/file.svg"), theme::axis())
+    };
+    controls::operation_icon(icon, 14, color)
 }
 
 fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
