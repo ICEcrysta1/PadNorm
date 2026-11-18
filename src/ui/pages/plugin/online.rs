@@ -287,12 +287,14 @@ impl Page {
             ]
             .width(Fill);
             for item in group {
-                rows = rows.push(controls::divider()).push(match item {
-                    Entry::Available(source, plugin) => self.online_entry(source, plugin),
-                    Entry::Installed(entry) => self.entry(entry),
-                });
+                rows = rows
+                    .push(match item {
+                        Entry::Available(source, plugin) => self.online_entry(source, plugin),
+                        Entry::Installed(entry) => self.entry(entry),
+                    })
+                    .push(controls::divider());
             }
-            groups = groups.push(rows.push(controls::divider()));
+            groups = groups.push(rows);
         }
         if empty {
             groups = groups.push(controls::caption(if refreshing {

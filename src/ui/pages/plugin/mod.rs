@@ -513,12 +513,11 @@ impl Page {
                     bottom: 12.0,
                     left: 12.0
                 })
-            ];
-            let mut items = Column::new().width(Fill);
+            ]
+            .width(Fill);
             for entry in group {
-                items = items.push(controls::divider()).push(self.entry(entry));
+                rows = rows.push(self.entry(entry)).push(controls::divider());
             }
-            rows = rows.push(items.push(controls::divider()));
             list = list.push(rows);
         }
         if entries.is_empty() {

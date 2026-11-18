@@ -600,26 +600,29 @@ impl Page {
         ]
         .spacing(12)
         .align_y(iced::Center);
-        list = list.push(container(add).padding(12)).push(
-            container(
-                row![
-                    operation_icon(
-                        include_bytes!("../../assets/shield-alert.svg"),
-                        13,
-                        theme::warning()
-                    ),
-                    controls::caption(i18n!(repository_warning)).width(Fill),
-                ]
-                .spacing(8)
-                .align_y(iced::Center),
-            )
-            .padding(Padding {
-                top: 10.0,
-                right: 12.0,
-                bottom: 4.0,
-                left: 12.0,
-            }),
-        );
+        list = list
+            .push(container(add).padding(12))
+            .push(controls::divider())
+            .push(
+                container(
+                    row![
+                        operation_icon(
+                            include_bytes!("../../assets/shield-alert.svg"),
+                            13,
+                            theme::warning()
+                        ),
+                        controls::caption(i18n!(repository_warning)).width(Fill),
+                    ]
+                    .spacing(8)
+                    .align_y(iced::Center),
+                )
+                .padding(Padding {
+                    top: 10.0,
+                    right: 12.0,
+                    bottom: 4.0,
+                    left: 12.0,
+                }),
+            );
         let mut languages = [
             Language::ZhHans,
             Language::ZhHant,
@@ -765,6 +768,7 @@ impl Page {
                 .align_y(iced::Center),
             )
             .padding(12),
+            controls::divider(),
         ];
         let list = column![list, mapping, other].spacing(20);
         let mut content = column![header, status].spacing(16);
