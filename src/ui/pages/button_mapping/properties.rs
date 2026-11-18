@@ -7,13 +7,8 @@ use iced::{Border, Element, Fill, alignment};
 
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, StickConfig, Target,
-    TriggerConfig, TriggerOutput,
-    axes::percent,
-    dualsense::{Button as DualSenseButton, TouchpadAction, TouchpadSide},
-    keyboard::Key as KeyboardKey,
-    mouse::Action as MouseAction,
-    system::Button as SystemButton,
-    xbox::Button as XboxButton,
+    TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, axes::percent,
+    keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
 };
 use crate::ui::{controls, theme};
 use controls::{caption, label as body};
@@ -64,8 +59,8 @@ pub(super) fn view<'a>(
     };
     let selected = controls::selection_summary(
         controls::Graphic::square(selection.icon(device), 42).into(),
-        selection.label(),
-        selection.detail(),
+        selection.label(device),
+        selection.detail(device),
     );
 
     let heading = row![
@@ -265,7 +260,7 @@ fn touchpad_fields(
                 binding_fields(
                     device,
                     binding,
-                    DualSenseButton::TouchpadClick.into(),
+                    GamepadButton::TouchpadClick,
                     layer,
                     busy,
                     false,
@@ -295,7 +290,7 @@ fn output_type(
     controls::segmented(
         &options,
         move |kind| match target {
-            Target::DualSense { .. } | Target::Xbox { .. } => kind == gamepad,
+            Target::Gamepad { .. } => kind == gamepad,
             Target::Keyboard { .. } => kind == keyboard,
             Target::Mouse { .. } => kind == mouse,
             Target::System { .. } => kind == system,
@@ -307,7 +302,7 @@ fn output_type(
             }
             match kind {
                 kind if kind == gamepad => Some(BindingEdit::Target(match target {
-                    Target::DualSense { .. } | Target::Xbox { .. } => target,
+                    Target::Gamepad { .. } => target,
                     _ => default_button.into(),
                 })),
                 kind if kind == keyboard => Some(BindingEdit::Target(match target {
@@ -396,35 +391,29 @@ fn binding_fields(
         ));
     }
     let target = match binding.target {
-        Target::DualSense { dualsense } => controls::icon_select(
+        Target::Gamepad { gamepad } => controls::icon_select(
             if busy { &[] } else { device.buttons },
-            Some(dualsense.into()),
+            Some(gamepad),
             |button: GamepadButton| BindingEdit::Target(button.into()),
-            |button| button_icon(button).into(),
-        ),
-        Target::Xbox { xbox } => controls::icon_select(
-            if busy { &[] } else { device.buttons },
-            Some(xbox.into()),
-            |button: GamepadButton| BindingEdit::Target(button.into()),
-            |button| button_icon(button).into(),
+            move |button| button_icon(button, device).into(),
         ),
         Target::Keyboard { keyboard } => controls::icon_select(
             if busy { &[] } else { KeyboardKey::ALL },
             Some(keyboard),
             |keyboard| BindingEdit::Target(Target::Keyboard { keyboard }),
-            |keyboard| target_icon(Target::Keyboard { keyboard }),
+            move |keyboard| target_icon(Target::Keyboard { keyboard }, device),
         ),
         Target::Mouse { mouse } => controls::icon_select(
             if busy { &[] } else { MouseAction::ALL },
             Some(mouse),
             |mouse| BindingEdit::Target(Target::Mouse { mouse }),
-            |mouse| target_icon(Target::Mouse { mouse }),
+            move |mouse| target_icon(Target::Mouse { mouse }, device),
         ),
         Target::System { system } => controls::icon_select(
             if busy { &[] } else { system_targets(layer) },
             Some(system),
             |system| BindingEdit::Target(Target::System { system }),
-            |system| target_icon(Target::System { system }),
+            move |system| target_icon(Target::System { system }, device),
         ),
         Target::Plugin { plugin } => controls::icon_select(
             if busy {
@@ -438,7 +427,7 @@ fn binding_fields(
             .as_slice(),
             Some(plugin),
             |plugin| BindingEdit::Target(Target::Plugin { plugin }),
-            |plugin| target_icon(Target::Plugin { plugin }),
+            move |plugin| target_icon(Target::Plugin { plugin }, device),
         ),
     };
     let output_type = output_type(binding.target, default_button, layer, busy);
@@ -588,7 +577,8 @@ fn trigger_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config.response_curve(xbox.then_some(XboxButton::TRIGGER_THRESHOLD));
+    let points =
+        config.response_curve(xbox.then_some(crate::devices::gamepad::xbox::TRIGGER_THRESHOLD));
     let mut content = column![
         controls::field(
             i18n!(additional_plugins),

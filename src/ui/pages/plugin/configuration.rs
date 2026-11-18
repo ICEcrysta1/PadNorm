@@ -15,7 +15,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     title: Option<&str>,
     fields: &[ConfigField],
     default_language: Option<&str>,
-    device: Option<&DeviceDefinition>,
+    device: Option<&'a DeviceDefinition>,
     busy: bool,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -102,7 +102,9 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         },
-                        |button| controls::Icon::Svg(button_icon(button)),
+                        move |button| {
+                            controls::Icon::Svg(button_icon(button, device.expect("已有实体控件")))
+                        },
                     ));
                 } else {
                     editor = editor.push(controls::caption(if device.is_none() {

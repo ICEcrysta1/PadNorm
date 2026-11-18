@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "删除配置失败：{error}；恢复配置列表失败：{rollback}" };
     (err_mapping_switch_registered) => { "只能切换到 settings.yaml 中已登记的配置" };
     (err_mapping_external_change) => { "配置已被外部修改，请重新加载后再保存或切换" };
-    (err_mapping_target_syntax) => { "{dualsense: 按键名}、{xbox: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
     (err_mapping_empty_target) => { "映射目标不能为空" };
-    (err_mapping_single_target) => { "映射目标只能包含一个dualsense、xbox、keyboard、mouse、system或plugin字段" };
+    (err_mapping_single_target) => { "映射目标只能包含一个gamepad、keyboard、mouse、system或plugin字段" };
     (err_mapping_unsupported_target) => { "{} 不支持{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内" };
     (err_mapping_shift_turbo) => { "Shift 层切换不支持连发" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}层的左右{axis}不能绑定到同一个插件控件" };
-    (err_mapping_protocol) => { "映射配置不属于当前手柄协议" };
+    (err_mapping_touchpad_capability) => { "映射配置的触摸板分区与当前手柄能力不匹配" };
     (err_mapping_self_shift) => { "第{index}层不能映射到自身的{system}" };
-    (err_mapping_dualsense_protocol) => { "DualSense 报告与所选手柄协议不匹配" };
     (err_mapping_missing_button) => { "缺少按键配置：{button:?}" };
     (err_mapping_target_button) => { "目标按键" };
     (err_mapping_source_button) => { "{} 不支持源按键：{button:?}" };
     (err_mapping_touchpad_target) => { "触摸板目标按键" };
-    (err_mapping_xbox_protocol) => { "Xbox 报告与所选手柄协议不匹配" };
-    (err_mapping_xbox_model) => { "Xbox配置不属于当前型号" };
-    (err_mapping_missing_xbox_button) => { "缺少Xbox按键配置：{button:?}" };
-    (err_mapping_xbox_source) => { "{} 不支持Xbox源按键：{button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未加载：{} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "未知手柄型号：{id}" };
     (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
-    (err_device_output_protocol) => { "输出报告与手柄协议不匹配" };
     (err_device_release_keyboard) => { "释放映射键盘" };
     (err_device_release_mouse) => { "释放映射鼠标" };
     (err_device_restore) => { "恢复实体手柄" };

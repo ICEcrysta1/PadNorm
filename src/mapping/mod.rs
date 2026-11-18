@@ -2,85 +2,196 @@
 
 pub(crate) mod axes;
 mod config;
-pub(crate) mod dualsense;
 pub(crate) mod keyboard;
 pub(crate) mod mouse;
 mod profile;
 pub(crate) mod system;
-pub(crate) mod xbox;
+pub(crate) mod touchpad;
 
 use std::{
     collections::BTreeMap,
     hash::{BuildHasher, RandomState},
     io,
     ops::RangeInclusive,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use padnorm_plugin_api::{ButtonState, Processor};
+use padnorm_plugin_api::{
+    Button, ButtonState, Control, InputState, Processor, Stick, StickOutput, Trigger,
+};
 use serde::{Deserialize, Serialize};
 
-use crate::devices::gamepad::{DeviceDefinition, InputReport};
+use crate::devices::gamepad::DeviceDefinition;
 pub(crate) use axes::{Curve, StickConfig, TriggerConfig, TriggerOutput};
-use dualsense::{Button as DualSenseButton, Mapper as DualSenseMapper};
 use keyboard::{Key as KeyboardKey, State as KeyboardState};
 use mouse::{Action as MouseAction, State as MouseState};
-pub(crate) use profile::{Layer, PluginOverrides, PluginSlot, Profile};
+pub(crate) use profile::{Layer, PluginSlot, Profile};
 use system::Button as SystemButton;
-use xbox::{Button as XboxButton, Mapper as XboxMapper};
+pub(crate) use touchpad::{TouchpadAction, TouchpadSide};
 
 pub(crate) use config::{DeviceProfile, Snapshot, Update, watch};
 
-/// 编辑界面的按键身份；两个协议的编码和按键集合仍由各自模块维护。
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+/// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum GamepadButton {
-    DualSense(DualSenseButton),
-    Xbox(XboxButton),
+    South,
+    East,
+    West,
+    North,
+    DpadUp,
+    DpadRight,
+    DpadDown,
+    DpadLeft,
+    LeftShoulder,
+    RightShoulder,
+    LeftTrigger,
+    RightTrigger,
+    LeftStick,
+    RightStick,
+    Select,
+    Start,
+    Home,
+    Microphone,
+    TouchpadClick,
+    LeftFunction,
+    RightFunction,
+    LeftPaddle,
+    RightPaddle,
 }
 
 impl GamepadButton {
-    pub(crate) fn plugin_slot(self) -> PluginSlot {
-        PluginSlot::Button(match self {
-            Self::DualSense(button) => button.index(),
-            Self::Xbox(button) => button.index(),
-        })
+    pub(crate) const COUNT: usize = Self::RightPaddle as usize + 1;
+    pub(crate) const ALL: [Self; Self::COUNT] = [
+        Self::South,
+        Self::East,
+        Self::West,
+        Self::North,
+        Self::DpadUp,
+        Self::DpadRight,
+        Self::DpadDown,
+        Self::DpadLeft,
+        Self::LeftShoulder,
+        Self::RightShoulder,
+        Self::LeftTrigger,
+        Self::RightTrigger,
+        Self::LeftStick,
+        Self::RightStick,
+        Self::Select,
+        Self::Start,
+        Self::Home,
+        Self::Microphone,
+        Self::TouchpadClick,
+        Self::LeftFunction,
+        Self::RightFunction,
+        Self::LeftPaddle,
+        Self::RightPaddle,
+    ];
+
+    pub(crate) const fn index(self) -> usize {
+        self as usize
     }
 
-    /// 在协议所属处解释物理身份，注册层不维护任何品牌分支。
-    pub(crate) fn control(self) -> padnorm_plugin_api::Control {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::DualSense(button) => button.control(),
-            Self::Xbox(button) => button.control(),
+            Self::South => "south",
+            Self::East => "east",
+            Self::West => "west",
+            Self::North => "north",
+            Self::DpadUp => "dpad_up",
+            Self::DpadRight => "dpad_right",
+            Self::DpadDown => "dpad_down",
+            Self::DpadLeft => "dpad_left",
+            Self::LeftShoulder => "left_shoulder",
+            Self::RightShoulder => "right_shoulder",
+            Self::LeftTrigger => "left_trigger",
+            Self::RightTrigger => "right_trigger",
+            Self::LeftStick => "left_stick",
+            Self::RightStick => "right_stick",
+            Self::Select => "select",
+            Self::Start => "start",
+            Self::Home => "home",
+            Self::Microphone => "microphone",
+            Self::TouchpadClick => "touchpad_click",
+            Self::LeftFunction => "left_function",
+            Self::RightFunction => "right_function",
+            Self::LeftPaddle => "left_paddle",
+            Self::RightPaddle => "right_paddle",
         }
+    }
+
+    pub(crate) fn plugin_slot(self) -> PluginSlot {
+        PluginSlot::Button(self.index())
+    }
+
+    pub(crate) fn control(self) -> Control {
+        Control::Button(match self {
+            Self::South => Button::South,
+            Self::East => Button::East,
+            Self::West => Button::West,
+            Self::North => Button::North,
+            Self::DpadUp => Button::DpadUp,
+            Self::DpadRight => Button::DpadRight,
+            Self::DpadDown => Button::DpadDown,
+            Self::DpadLeft => Button::DpadLeft,
+            Self::LeftShoulder => Button::LeftShoulder,
+            Self::RightShoulder => Button::RightShoulder,
+            Self::LeftTrigger => return Control::Trigger(Trigger::Left),
+            Self::RightTrigger => return Control::Trigger(Trigger::Right),
+            Self::LeftStick => Button::LeftStick,
+            Self::RightStick => Button::RightStick,
+            Self::Select => Button::Select,
+            Self::Start => Button::Start,
+            Self::Home => Button::Home,
+            Self::Microphone => Button::Microphone,
+            Self::TouchpadClick => Button::TouchpadClick,
+            Self::LeftFunction => Button::LeftFunction,
+            Self::RightFunction => Button::RightFunction,
+            Self::LeftPaddle => Button::LeftPaddle,
+            Self::RightPaddle => Button::RightPaddle,
+        })
     }
 
     pub(crate) fn trigger_index(self) -> Option<usize> {
         match self {
-            Self::DualSense(DualSenseButton::L2) | Self::Xbox(XboxButton::Lt) => Some(0),
-            Self::DualSense(DualSenseButton::R2) | Self::Xbox(XboxButton::Rt) => Some(1),
+            Self::LeftTrigger => Some(0),
+            Self::RightTrigger => Some(1),
             _ => None,
+        }
+    }
+
+    fn state(self, input: &InputState) -> ButtonState {
+        match self.control() {
+            Control::Button(button) => input.buttons.get(&button),
+            Control::Trigger(trigger) => input.triggers.get(&trigger),
+            Control::Stick(_) => unreachable!("绑定来源只能是按键或扳机"),
+        }
+        .copied()
+        .unwrap_or_default()
+    }
+
+    pub(crate) fn insert(self, input: &mut InputState, state: ButtonState) {
+        match self.control() {
+            Control::Button(button) => {
+                input.buttons.insert(button, state);
+            }
+            Control::Trigger(trigger) => {
+                input.triggers.insert(trigger, state);
+            }
+            Control::Stick(_) => unreachable!("绑定来源只能是按键或扳机"),
         }
     }
 }
 
-impl From<DualSenseButton> for GamepadButton {
-    fn from(button: DualSenseButton) -> Self {
-        Self::DualSense(button)
-    }
-}
-
-impl From<XboxButton> for GamepadButton {
-    fn from(button: XboxButton) -> Self {
-        Self::Xbox(button)
+impl std::fmt::Display for GamepadButton {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
     }
 }
 
 impl From<GamepadButton> for Target {
-    fn from(button: GamepadButton) -> Self {
-        match button {
-            GamepadButton::DualSense(dualsense) => Self::DualSense { dualsense },
-            GamepadButton::Xbox(xbox) => Self::Xbox { xbox },
-        }
+    fn from(gamepad: GamepadButton) -> Self {
+        Self::Gamepad { gamepad }
     }
 }
 
@@ -88,11 +199,8 @@ impl From<GamepadButton> for Target {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
 pub(crate) enum Target {
-    DualSense {
-        dualsense: DualSenseButton,
-    },
-    Xbox {
-        xbox: XboxButton,
+    Gamepad {
+        gamepad: GamepadButton,
     },
     Keyboard {
         keyboard: KeyboardKey,
@@ -106,18 +214,6 @@ pub(crate) enum Target {
     Plugin {
         plugin: crate::plugins::ButtonTarget,
     },
-}
-
-impl From<DualSenseButton> for Target {
-    fn from(dualsense: DualSenseButton) -> Self {
-        Self::DualSense { dualsense }
-    }
-}
-
-impl From<XboxButton> for Target {
-    fn from(xbox: XboxButton) -> Self {
-        Self::Xbox { xbox }
-    }
 }
 
 impl<'de> Deserialize<'de> for Target {
@@ -140,11 +236,8 @@ impl<'de> Deserialize<'de> for Target {
                 };
                 // 直接读取具体枚举，保留键名n等值的类型提示，避免untagged缓存转换。
                 let target = match field.as_str() {
-                    "dualsense" => Target::DualSense {
-                        dualsense: map.next_value()?,
-                    },
-                    "xbox" => Target::Xbox {
-                        xbox: map.next_value()?,
+                    "gamepad" => Target::Gamepad {
+                        gamepad: map.next_value()?,
                     },
                     "keyboard" => Target::Keyboard {
                         keyboard: map.next_value()?,
@@ -161,7 +254,7 @@ impl<'de> Deserialize<'de> for Target {
                     _ => {
                         return Err(serde::de::Error::unknown_field(
                             &field,
-                            &["dualsense", "xbox", "keyboard", "mouse", "system", "plugin"],
+                            &["gamepad", "keyboard", "mouse", "system", "plugin"],
                         ));
                     }
                 };
@@ -183,12 +276,7 @@ impl Target {
         device: &DeviceDefinition,
         role: &str,
     ) -> io::Result<()> {
-        let button = match self {
-            Self::DualSense { dualsense } => Some(GamepadButton::DualSense(dualsense)),
-            Self::Xbox { xbox } => Some(GamepadButton::Xbox(xbox)),
-            _ => None,
-        };
-        if let Some(button) = button
+        if let Self::Gamepad { gamepad: button } = self
             && !device.buttons.contains(&button)
         {
             return Err(io::Error::new(
@@ -314,7 +402,8 @@ impl ButtonBehavior {
 }
 
 // 共享源容量覆盖当前最多的23个实体按键与4个触摸板分区动作。
-const SOURCE_COUNT: usize = 27;
+const SOURCE_COUNT: usize = GamepadButton::COUNT + 4;
+const TRIGGERS: [GamepadButton; 2] = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger];
 
 /// 跨设备目标的期望输出只由共享映射层归并和持有。
 pub(in crate::mapping) struct Output {
@@ -326,6 +415,7 @@ pub(in crate::mapping) struct Output {
     button_owners: BTreeMap<crate::plugins::ButtonTarget, usize>,
     contributions: Vec<padnorm_plugin_api::OutputFrame>,
     triggers: [(u8, bool); 2],
+    buttons: [ButtonState; GamepadButton::COUNT],
 }
 
 impl Default for Output {
@@ -339,6 +429,7 @@ impl Default for Output {
             button_owners: BTreeMap::new(),
             contributions: Vec::new(),
             triggers: [(0, false); 2],
+            buttons: [ButtonState::default(); GamepadButton::COUNT],
         }
     }
 }
@@ -350,6 +441,7 @@ impl Output {
         self.plugins.clear();
         self.plugin_sources = [None; SOURCE_COUNT];
         self.triggers = [(0, false); 2];
+        self.buttons.fill(ButtonState::default());
     }
 
     fn local_config(&self, plugin: usize) -> bool {
@@ -436,8 +528,10 @@ impl Output {
                 target.value = target.value.max(state.value);
             }
             Target::Keyboard { .. } | Target::Mouse { .. } | Target::System { .. } => {}
-            Target::DualSense { .. } | Target::Xbox { .. } => {
-                unreachable!("手柄目标必须由所属协议处理")
+            Target::Gamepad { gamepad } => {
+                let target = &mut self.buttons[gamepad.index()];
+                target.pressed |= state.pressed;
+                target.value = target.value.max(state.value);
             }
         }
     }
@@ -449,81 +543,74 @@ pub(in crate::mapping) struct Sources {
     down: [bool; SOURCE_COUNT],
 }
 
-enum LayerMapper {
-    DualSense(Box<DualSenseMapper>),
-    Xbox(Box<XboxMapper>),
+/// 实体输入与触摸分区只在读入时生成一次，插件共享同一份原始控件快照。
+pub(crate) struct Input {
+    pub(crate) raw: InputState,
+    pub(crate) touched: [bool; 2],
 }
 
-impl LayerMapper {
-    fn new(profile: Layer) -> Self {
-        match profile {
-            Layer::DualSense(profile) => Self::DualSense(Box::new(DualSenseMapper::new(profile))),
-            Layer::Xbox(profile) => Self::Xbox(Box::new(XboxMapper::new(profile))),
-        }
-    }
+pub(crate) struct GamepadOutput {
+    pub(crate) buttons: [ButtonState; GamepadButton::COUNT],
+    pub(crate) sticks: [StickOutput; 2],
+    pub(crate) suppress_touch: [bool; 2],
+}
 
-    fn replace(&mut self, profile: Layer) {
-        match (self, profile) {
-            (Self::DualSense(mapper), Layer::DualSense(profile)) => mapper.replace(profile),
-            (Self::Xbox(mapper), Layer::Xbox(profile)) => mapper.replace(profile),
-            (mapper, profile) => *mapper = Self::new(profile),
-        }
+impl GamepadOutput {
+    pub(crate) fn button(&self, button: GamepadButton) -> ButtonState {
+        self.buttons[button.index()]
     }
+}
 
-    fn prepare(&mut self, input: &InputReport) -> Sources {
-        match (self, input) {
-            (Self::DualSense(mapper), InputReport::DualSense(input)) => mapper.prepare(input),
-            (Self::Xbox(mapper), InputReport::Xbox(input)) => mapper.prepare(input),
-            _ => unreachable!("输入报告与映射配置的协议必须一致"),
+#[derive(Default)]
+struct LayerState {
+    buttons: [ButtonBehavior; SOURCE_COUNT],
+    triggers: [axes::TriggerState; 2],
+    prepared: [ButtonState; SOURCE_COUNT],
+    states: [ButtonState; SOURCE_COUNT],
+}
+
+impl LayerState {
+    fn prepare(&mut self, profile: &Layer, physical: &[ButtonState; SOURCE_COUNT]) -> Sources {
+        self.prepared = *physical;
+        for (index, config) in [&profile.left_trigger, &profile.right_trigger]
+            .into_iter()
+            .enumerate()
+        {
+            let state = &mut self.prepared[TRIGGERS[index].index()];
+            (state.value, state.pressed) =
+                self.triggers[index].process(config, state.value, state.pressed);
+        }
+        Sources {
+            bindings: std::array::from_fn(|index| profile.source_binding(index)),
+            down: self.prepared.map(|state| state.pressed),
         }
     }
 
     fn reset(&mut self, previous: &[bool; SOURCE_COUNT]) {
-        match self {
-            Self::DualSense(mapper) => mapper.reset(previous),
-            Self::Xbox(mapper) => mapper.reset(previous),
+        for (behavior, &pressed) in self.buttons.iter_mut().zip(previous) {
+            behavior.reset(ButtonState { pressed, value: 0 });
         }
     }
 
-    fn apply(
-        &mut self,
-        input: &InputReport,
-        consumed: &[bool; SOURCE_COUNT],
-        output: &mut Output,
-    ) -> InputReport {
-        match (self, input) {
-            (Self::DualSense(mapper), InputReport::DualSense(input)) => {
-                InputReport::DualSense(mapper.apply_prepared(input, consumed, output))
-            }
-            (Self::Xbox(mapper), InputReport::Xbox(input)) => {
-                InputReport::Xbox(mapper.apply_prepared(input, consumed, output))
-            }
-            _ => unreachable!("输入报告与映射配置的协议必须一致"),
-        }
-    }
-
-    fn merge_prepared(
-        &self,
-        input: &InputReport,
-        consumed: &[bool; SOURCE_COUNT],
-        output: &mut Output,
-    ) -> InputReport {
-        match (self, input) {
-            (Self::DualSense(mapper), InputReport::DualSense(input)) => {
-                InputReport::DualSense(mapper.merge_prepared(input, consumed, output))
-            }
-            (Self::Xbox(mapper), InputReport::Xbox(input)) => {
-                InputReport::Xbox(mapper.merge_prepared(input, consumed, output))
-            }
-            _ => unreachable!("输入报告与映射配置的协议必须一致"),
+    fn process(&mut self, sources: &Sources, consumed: &[bool; SOURCE_COUNT], now: Duration) {
+        for (index, binding) in sources.bindings.iter().enumerate() {
+            let state = self.prepared[index];
+            self.states[index] = if let Some(binding) = binding.filter(|_| !consumed[index]) {
+                self.buttons[index].process(state, &binding, now)
+            } else {
+                self.buttons[index].reset(state);
+                ButtonState::default()
+            };
         }
     }
 }
 
 pub(crate) struct Mapper {
-    layers: [LayerMapper; 4],
+    layers: [LayerState; 4],
     shifts: system::State,
-    last_input: Option<InputReport>,
+    last_input: Option<Input>,
+    touchpad: touchpad::TouchpadState,
+    started: Instant,
     consumed: [bool; SOURCE_COUNT],
     output: Output,
     profiles: [Layer; 4],
@@ -560,10 +647,12 @@ impl PluginOwners {
 impl Mapper {
     pub(crate) fn new(profile: Profile) -> Self {
         Self {
-            profiles: profile.layers.clone(),
-            layers: profile.layers.map(LayerMapper::new),
+            profiles: profile.layers,
+            layers: std::array::from_fn(|_| LayerState::default()),
             shifts: system::State::default(),
             last_input: None,
+            touchpad: touchpad::TouchpadState::default(),
+            started: Instant::now(),
             consumed: [false; SOURCE_COUNT],
             output: Output::default(),
             plugin_reset: true,
@@ -572,44 +661,162 @@ impl Mapper {
     }
 
     pub(crate) fn replace(&mut self, profile: Profile) {
-        self.profiles = profile.layers.clone();
-        self.plugin_reset = true;
-        self.output = Output::default();
-        self.plugin_owners = PluginOwners::default();
-        for (mapper, layer) in self.layers.iter_mut().zip(profile.layers) {
-            mapper.replace(layer);
-        }
-        self.shifts = system::State::default();
-        if let Some(input) = self.last_input {
-            let sources = self.layers.each_mut().map(|mapper| mapper.prepare(&input));
+        let input = self.last_input.take();
+        let touchpad = std::mem::take(&mut self.touchpad);
+        *self = Self::new(profile);
+        self.touchpad = touchpad;
+        self.last_input = input;
+        if let Some(sources) = self.prepare() {
             self.shifts.previous = sources.map(|source| source.down);
             self.layers[0].reset(&self.shifts.previous[0]);
         }
     }
 
-    pub(crate) fn apply(&mut self, input: &InputReport) -> InputReport {
-        let sources = self.layers.each_mut().map(|mapper| mapper.prepare(input));
+    fn prepare(&mut self) -> Option<[Sources; 4]> {
+        let input = self.last_input.as_ref()?;
+        let (regions, fallback) = self.touchpad.process(
+            input.touched,
+            GamepadButton::TouchpadClick.state(&input.raw).pressed,
+        );
+        let physical = std::array::from_fn(|index| {
+            let pressed = match GamepadButton::ALL.get(index) {
+                Some(GamepadButton::TouchpadClick) => fallback,
+                Some(button) => return button.state(&input.raw),
+                None => regions[index - GamepadButton::COUNT],
+            };
+            ButtonState {
+                pressed,
+                value: if pressed { 255 } else { 0 },
+            }
+        });
+        Some(std::array::from_fn(|index| {
+            self.layers[index].prepare(&self.profiles[index], &physical)
+        }))
+    }
+
+    pub(crate) fn apply(&mut self, input: Input) -> GamepadOutput {
+        self.last_input = Some(input);
+        self.reapply().expect("映射前已收到输入")
+    }
+
+    pub(crate) fn reapply(&mut self) -> Option<GamepadOutput> {
+        self.apply_at(self.started.elapsed())
+    }
+
+    fn apply_at(&mut self, now: Duration) -> Option<GamepadOutput> {
+        let sources = self.prepare()?;
         let previous = self.shifts.layer;
         let baseline = self.shifts.previous;
-        let consumed = self.shifts.update(&sources);
-        self.consumed = consumed;
-        if previous != self.shifts.layer {
+        self.consumed = self.shifts.update(&sources);
+        let layer = self.shifts.layer;
+        if previous != layer {
             self.plugin_reset = true;
             self.output.contributions.clear();
             self.output.button_owners.clear();
             self.plugin_owners = PluginOwners::default();
-            self.layers[self.shifts.layer].reset(&baseline[self.shifts.layer]);
+            self.layers[layer].reset(&baseline[layer]);
         }
-        self.last_input = Some(*input);
-        self.output.prepare();
-        self.layers[self.shifts.layer].apply(input, &consumed, &mut self.output)
+        self.layers[layer].process(&sources[layer], &self.consumed, now);
+        Some(self.remix())
     }
 
-    /// 复用本报告的源状态、行为结果和消费标记，仅重新合并插件贡献。
-    pub(crate) fn remix(&mut self) -> InputReport {
-        let input = self.last_input.expect("合并插件贡献前已有有效报告");
-        self.output.prepare();
-        self.layers[self.shifts.layer].merge_prepared(&input, &self.consumed, &mut self.output)
+    /// 异步插件结果只重做归并，不重复执行切换或连发。
+    pub(crate) fn remix(&mut self) -> GamepadOutput {
+        let input = self.last_input.as_ref().expect("映射前已收到输入");
+        let profile = &self.profiles[self.shifts.layer];
+        let layer = &self.layers[self.shifts.layer];
+        let output = &mut self.output;
+        output.prepare();
+        for (index, state) in layer.states.iter().copied().enumerate() {
+            let Some(binding) = profile
+                .source_binding(index)
+                .filter(|_| !self.consumed[index])
+            else {
+                continue;
+            };
+            if let Target::Plugin { plugin } = binding.target {
+                output.record_plugin_button(
+                    index,
+                    plugin,
+                    state,
+                    layer.buttons[index].held(&binding),
+                );
+                let result = output.plugin_button(plugin, index);
+                let source = GamepadButton::ALL
+                    .get(index)
+                    .copied()
+                    .unwrap_or(GamepadButton::TouchpadClick);
+                output.merge(
+                    source.into(),
+                    ButtonState {
+                        pressed: state.pressed || result.pressed,
+                        value: state.value.max(result.value),
+                    },
+                );
+            } else {
+                output.merge(binding.target, state);
+            }
+        }
+
+        for (index, (button, config)) in TRIGGERS
+            .into_iter()
+            .zip([&profile.left_trigger, &profile.right_trigger])
+            .enumerate()
+        {
+            let slot = button.index();
+            if !self.consumed[slot] {
+                let source = layer.prepared[slot];
+                output.triggers[index] = (source.value, source.pressed);
+                let target = output.buttons[slot];
+                let (value, pressed) =
+                    output.trigger(index, config, (target.value, target.pressed));
+                output.buttons[slot] = ButtonState { pressed, value };
+            }
+        }
+
+        // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。
+        let identity = !self.consumed.iter().any(|blocked| *blocked)
+            && profile.buttons.iter().all(|(&button, binding)| {
+                binding.target == button.into() && !binding.toggle && !binding.turbo
+            })
+            && profile.touchpad.as_ref().is_none_or(|touchpad| {
+                touchpad
+                    .bindings()
+                    .into_iter()
+                    .all(|binding| binding.is_none())
+            });
+        if !identity {
+            for [a, b] in [
+                [GamepadButton::DpadUp, GamepadButton::DpadDown],
+                [GamepadButton::DpadLeft, GamepadButton::DpadRight],
+            ] {
+                if output.buttons[a.index()].pressed && output.buttons[b.index()].pressed {
+                    output.buttons[a.index()] = ButtonState::default();
+                    output.buttons[b.index()] = ButtonState::default();
+                }
+            }
+        }
+
+        GamepadOutput {
+            buttons: output.buttons,
+            sticks: [
+                (Stick::Left, &profile.left_stick),
+                (Stick::Right, &profile.right_stick),
+            ]
+            .map(|(stick, config)| {
+                config.with_plugin(
+                    input.raw.sticks.get(&stick).copied().unwrap_or_default(),
+                    output.stick_contribution(config),
+                )
+            }),
+            suppress_touch: [0, 2].map(|offset| {
+                !GamepadButton::TouchpadClick.state(&input.raw).pressed
+                    && (self.consumed[GamepadButton::COUNT + offset]
+                        || profile
+                            .source_binding(GamepadButton::COUNT + offset)
+                            .is_some())
+            }),
+        }
     }
 
     pub(crate) fn keyboard_state(&self) -> KeyboardState {
@@ -645,10 +852,14 @@ impl Mapper {
 
     pub(crate) fn plugin_inputs(
         &mut self,
-        raw: padnorm_plugin_api::InputState,
         registry: &crate::plugins::Registry,
     ) -> Vec<padnorm_plugin_api::InputFrame> {
-        use padnorm_plugin_api::{InputFrame, Stick};
+        use padnorm_plugin_api::InputFrame;
+        let raw = &self
+            .last_input
+            .as_ref()
+            .expect("插件输入前已收到实体状态")
+            .raw;
         let local: Vec<_> = registry
             .manifests()
             .iter()
@@ -856,4 +1067,4 @@ impl ButtonBinding {
 
 #[cfg(test)]
 #[path = "../../tests/src/mapping/mod_test.rs"]
-mod tests;
+pub(crate) mod tests;

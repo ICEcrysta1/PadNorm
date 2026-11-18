@@ -447,7 +447,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
             local action = input.controls.buttons.action
             local aim = input.controls.sticks.aim
             local trigger = input.controls.triggers.trigger
-            assert(action.config.enabled == true and action.binding_source == 'button_0')
+            assert(action.config.enabled == true and action.binding_source == 'button_south')
             assert(aim.binding_source == 'right_stick')
             if trigger.pressed then
                 assert(trigger.config.strength == 50 and trigger.binding_source == 'left_trigger')
@@ -506,7 +506,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
         (
             "action".into(),
             BindingConfig {
-                source: "button_0".into(),
+                source: "button_south".into(),
                 values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
             },
         ),

@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "プロファイルの削除に失敗しました：{error}；一覧の復元にも失敗しました：{rollback}" };
     (err_mapping_switch_registered) => { "settings.yaml に登録済みのプロファイルのみ選択できます" };
     (err_mapping_external_change) => { "プロファイルが外部で変更されました。再読み込みしてから保存または切り替えてください" };
-    (err_mapping_target_syntax) => { "{dualsense: ボタン名}、{xbox: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
-    (err_mapping_single_target) => { "マッピング先には dualsense、xbox、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
+    (err_mapping_single_target) => { "マッピング先には gamepad、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
     (err_mapping_unsupported_target) => { "{} は{role}に対応していません：{button:?}" };
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
     (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
-    (err_mapping_protocol) => { "マッピングプロファイルとコントローラーのプロトコルが一致しません" };
+    (err_mapping_touchpad_capability) => { "マッピングプロファイルのタッチパッド領域がコントローラーの機能と一致しません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
-    (err_mapping_dualsense_protocol) => { "DualSense レポートと選択したコントローラーのプロトコルが一致しません" };
     (err_mapping_missing_button) => { "ボタンの設定がありません：{button:?}" };
     (err_mapping_target_button) => { "割り当て先のボタン" };
     (err_mapping_source_button) => { "{} は入力元のボタンに対応していません：{button:?}" };
     (err_mapping_touchpad_target) => { "タッチパッドの割り当て先ボタン" };
-    (err_mapping_xbox_protocol) => { "Xbox レポートと選択したコントローラーのプロトコルが一致しません" };
-    (err_mapping_xbox_model) => { "Xbox 設定はこのモデルに対応していません" };
-    (err_mapping_missing_xbox_button) => { "Xbox ボタンの設定がありません：{button:?}" };
-    (err_mapping_xbox_source) => { "{} は Xbox 入力元ボタンに対応していません：{button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未読み込み：{} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "不明なコントローラーモデル：{id}" };
     (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
-    (err_device_output_protocol) => { "出力レポートとコントローラーのプロトコルが一致しません" };
     (err_device_release_keyboard) => { "マッピングしたキーボード入力の解除" };
     (err_device_release_mouse) => { "マッピングしたマウス入力の解除" };
     (err_device_restore) => { "実機コントローラーの復元" };

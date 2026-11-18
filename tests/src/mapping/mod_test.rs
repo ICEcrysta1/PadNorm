@@ -1,10 +1,86 @@
 use super::*;
+use crate::devices::gamepad::{
+    DeviceDefinition, sony::dualsense::InputReport as DsReport, xbox::InputReport as XboxReport,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TestReport {
+    DualSense(DsReport),
+    Xbox(XboxReport),
+}
+
+impl TestReport {
+    pub(crate) fn decode(self, controls: &[GamepadButton]) -> Input {
+        match self {
+            Self::DualSense(report) => report.decode(controls),
+            Self::Xbox(report) => report.decode(),
+        }
+    }
+
+    fn encode(self, controls: &[GamepadButton], output: &GamepadOutput) -> Self {
+        match self {
+            Self::DualSense(report) => Self::DualSense(report.encode(controls, output)),
+            Self::Xbox(report) => Self::Xbox(report.encode(output)),
+        }
+    }
+}
+
+pub(crate) struct ReportMapper {
+    mapper: Mapper,
+    controls: &'static [GamepadButton],
+    last: Option<TestReport>,
+}
+
+impl ReportMapper {
+    pub(crate) fn new(profile: Profile, device: &DeviceDefinition) -> Self {
+        Self {
+            mapper: Mapper::new(profile),
+            controls: device.buttons,
+            last: None,
+        }
+    }
+
+    pub(crate) fn apply(&mut self, report: &TestReport) -> TestReport {
+        self.apply_input(*report, report.decode(self.controls))
+    }
+
+    fn apply_input(&mut self, report: TestReport, input: Input) -> TestReport {
+        self.last = Some(report);
+        report.encode(self.controls, &self.mapper.apply(input))
+    }
+
+    pub(crate) fn remix(&mut self) -> TestReport {
+        self.last
+            .unwrap()
+            .encode(self.controls, &self.mapper.remix())
+    }
+}
+
+impl std::ops::Deref for ReportMapper {
+    type Target = Mapper;
+    fn deref(&self) -> &Self::Target {
+        &self.mapper
+    }
+}
+
+impl std::ops::DerefMut for ReportMapper {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.mapper
+    }
+}
+
+impl Mapper {
+    pub(crate) fn apply_test_at(&mut self, input: Input, now: Duration) -> GamepadOutput {
+        self.last_input = Some(input);
+        self.apply_at(now).unwrap()
+    }
+}
 
 #[test]
 fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
-    use crate::plugins::{InputAdapter, Registry};
+    use crate::plugins::Registry;
     use padnorm_plugin_api::{
-        Button, InputState, OutputFrame, Stick, StickContribution, Trigger, TriggerContribution,
+        Button, OutputFrame, Stick, StickContribution, Trigger, TriggerContribution,
     };
     let mut registry = Registry::default();
     registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
@@ -16,17 +92,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         serde_saphyr::from_str("{plugin: __failed_plugin__, id: trigger}").unwrap();
     for device in crate::devices::gamepad::DEVICES {
         let mut profile = Profile::for_device(device);
-        let (south, east) = if device.is_xbox() {
-            (
-                GamepadButton::Xbox(XboxButton::A),
-                GamepadButton::Xbox(XboxButton::B),
-            )
-        } else {
-            (
-                GamepadButton::DualSense(DualSenseButton::Cross),
-                GamepadButton::DualSense(DualSenseButton::Circle),
-            )
-        };
+        let (south, east) = (GamepadButton::South, GamepadButton::East);
         let layer = &mut profile.layers[0];
         layer.binding_mut(south).unwrap().target = missing;
         layer.binding_mut(east).unwrap().target = Target::Plugin {
@@ -37,7 +103,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         layer.right_stick_mut().plugin = Some(registry.sticks()[0]);
         layer.right_trigger_mut().plugin = Some(registry.triggers()[0]);
         let input = if device.is_xbox() {
-            InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+            TestReport::Xbox(crate::devices::gamepad::xbox::InputReport {
                 buttons: 0x5000,
                 left_stick: [1000, -2000],
                 left_trigger: 50,
@@ -49,21 +115,16 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             bytes[1..5].copy_from_slice(&[160, 96, 128, 128]);
             bytes[5] = 50;
             bytes[8] = 0x38;
-            InputReport::DualSense(
+            TestReport::DualSense(
                 crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes).unwrap(),
             )
         };
-        let read = |report: &InputReport| -> InputState {
-            match report {
-                InputReport::Xbox(report) => report.plugin_input(device.id).unwrap(),
-                InputReport::DualSense(report) => report.plugin_input(device.id).unwrap(),
-            }
-        };
+        let read = |report: &TestReport| report.decode(device.buttons).raw;
         let raw = read(&input);
-        let mut mapper = Mapper::new(profile);
+        let mut mapper = ReportMapper::new(profile, device);
         mapper.output.registry = std::sync::Arc::new(registry.clone());
         mapper.apply(&input);
-        let frames = mapper.plugin_inputs(raw.clone(), registry);
+        let frames = mapper.plugin_inputs(registry);
         assert_eq!(frames.len(), 1);
         assert!(!frames[0].controls.buttons["action"].pressed);
         assert_eq!(frames[0].controls.sticks.len(), 1);
@@ -105,10 +166,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
 #[test]
 #[cfg(windows)]
 fn registered_contributions_merge_before_native_encoding_for_all_models() {
-    use crate::{
-        devices::gamepad::DEVICES,
-        plugins::{InputAdapter, Registry},
-    };
+    use crate::{devices::gamepad::DEVICES, plugins::Registry};
     let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
     let directory = root.join("offline/directory-is-not-id");
     std::fs::create_dir_all(&directory).unwrap();
@@ -146,7 +204,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             };
         }
         let input = if device.is_xbox() {
-            InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+            TestReport::Xbox(crate::devices::gamepad::xbox::InputReport {
                 left_stick: [1, -2],
                 left_trigger: 50,
                 ..Default::default()
@@ -157,24 +215,21 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             bytes[1..5].copy_from_slice(&[128, 128, 128, 128]);
             bytes[5] = 50;
             bytes[8] = 8;
-            InputReport::DualSense(
+            TestReport::DualSense(
                 crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes).unwrap(),
             )
         };
-        let mut mapper = Mapper::new(profile.clone());
+        let mut mapper = ReportMapper::new(profile.clone(), device);
         mapper.output.registry = std::sync::Arc::new(registry.clone());
         mapper.apply(&input);
         mapper.take_plugin_reset();
-        let raw = match &input {
-            InputReport::Xbox(report) => report.plugin_input(device.id).unwrap(),
-            InputReport::DualSense(report) => report.plugin_input(device.id).unwrap(),
-        };
+        let raw = input.decode(device.buttons).raw;
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
             registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.input(mapper.plugin_inputs(raw.clone(), registry));
+        runtime.input(mapper.plugin_inputs(registry));
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll();
@@ -193,12 +248,12 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let output = mapper.remix();
         let cold = cold.elapsed();
         match output {
-            InputReport::Xbox(report) => {
+            TestReport::Xbox(report) => {
                 assert_eq!(report.left_stick, [2, -2]);
                 assert_eq!(report.left_trigger, 120);
                 assert_ne!(report.buttons & 0x1000, 0);
             }
-            InputReport::DualSense(report) => {
+            TestReport::DualSense(report) => {
                 assert_eq!(report.as_bytes()[1], 128);
                 assert_eq!(report.as_bytes()[5], 120);
                 assert!(
@@ -221,7 +276,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 device.id
             );
         }
-        let frames = mapper.plugin_inputs(raw.clone(), registry);
+        let frames = mapper.plugin_inputs(registry);
         assert_eq!(frames[0].raw, raw);
         assert_eq!(frames[0].controls.triggers["fire"].value, 50);
         assert!(
@@ -234,16 +289,12 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             let value = if sample % 2 == 0 { 51 } else { 50 };
             let mut report = input;
             match &mut report {
-                InputReport::Xbox(report) => report.left_trigger = value,
-                InputReport::DualSense(report) => report.as_bytes_mut()[5] = value,
+                TestReport::Xbox(report) => report.left_trigger = value,
+                TestReport::DualSense(report) => report.as_bytes_mut()[5] = value,
             }
             let started = std::time::Instant::now();
             mapper.apply(&report);
-            let raw = match &report {
-                InputReport::Xbox(report) => report.plugin_input(device.id).unwrap(),
-                InputReport::DualSense(report) => report.plugin_input(device.id).unwrap(),
-            };
-            runtime.input(mapper.plugin_inputs(raw, registry));
+            runtime.input(mapper.plugin_inputs(registry));
             loop {
                 runtime.wake.clear();
                 runtime.poll();
@@ -282,20 +333,16 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let held = mapper.remix();
         let mut moved = input;
         match &mut moved {
-            InputReport::Xbox(report) => report.left_stick = [i16::MAX, i16::MIN],
-            InputReport::DualSense(report) => {
+            TestReport::Xbox(report) => report.left_stick = [i16::MAX, i16::MIN],
+            TestReport::DualSense(report) => {
                 report.as_bytes_mut()[1..3].copy_from_slice(&[255, 255])
             }
         }
         let pending = mapper.apply(&moved);
-        let position = |report: InputReport| match report {
-            InputReport::Xbox(report) => {
-                report.plugin_input(device.id).unwrap().sticks[&padnorm_plugin_api::Stick::Left]
-                    .position
-            }
-            InputReport::DualSense(report) => {
-                report.plugin_input(device.id).unwrap().sticks[&padnorm_plugin_api::Stick::Left]
-                    .position
+        let position = |report: TestReport| match report {
+            TestReport::Xbox(report) => report.decode().raw.sticks[&Stick::Left].position,
+            TestReport::DualSense(report) => {
+                report.decode(device.buttons).raw.sticks[&Stick::Left].position
             }
         };
         assert_eq!(
@@ -323,20 +370,20 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         circular: true,
         ..Default::default()
     };
-    let encoded = config.apply_i16_with_plugin(
-        [0, 0],
+    let encoded = crate::devices::gamepad::xbox::encode_position(config.with_plugin(
+        padnorm_plugin_api::StickInput::default(),
         padnorm_plugin_api::StickContribution {
             position: [2.0, 1.0],
             ..Default::default()
         },
-    );
+    ));
     assert!((f64::from(encoded[0]) / f64::from(encoded[1]) - 2.0).abs() < 0.001);
 }
 
 #[test]
 fn plugin_local_values_follow_input_arbitration() {
     use crate::{devices::gamepad::DEVICES, plugins::Registry};
-    use padnorm_plugin_api::{ConfigValue, InputFrame, InputState, Stick, StickInput};
+    use padnorm_plugin_api::{ConfigValue, InputFrame, Stick, StickInput};
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
     let root = std::env::temp_dir().join(format!("padnorm-local-bindings-{}", std::process::id()));
@@ -403,11 +450,11 @@ fn plugin_local_values_follow_input_arbitration() {
         let yaml = profile.to_yaml().unwrap();
         let profile = Profile::parse_for_device(&yaml, device).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
-        let mut mapper = Mapper::new(profile);
+        let mut mapper = ReportMapper::new(profile, device);
         mapper.set_plugin_registry(registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
             if device.is_xbox() {
-                InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+                TestReport::Xbox(crate::devices::gamepad::xbox::InputReport {
                     buttons: u16::from(pressed) << 12,
                     left_trigger,
                     right_trigger,
@@ -420,7 +467,7 @@ fn plugin_local_values_follow_input_arbitration() {
                 bytes[5] = left_trigger;
                 bytes[6] = right_trigger;
                 bytes[8] = (pressed << 5) | 8;
-                InputReport::DualSense(
+                TestReport::DualSense(
                     crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes)
                         .unwrap(),
                 )
@@ -432,26 +479,25 @@ fn plugin_local_values_follow_input_arbitration() {
             (1, 0.500, 0.560, Some(21.0)),
             (0, 0.501, 0.500, None),
         ] {
-            mapper.apply(&report(pressed, 0, 0));
-            let raw = InputState {
-                sticks: [
-                    (
-                        Stick::Left,
-                        StickInput {
-                            position: [left, 0.0],
-                        },
-                    ),
-                    (
-                        Stick::Right,
-                        StickInput {
-                            position: [-right, 0.0],
-                        },
-                    ),
-                ]
-                .into(),
-                ..Default::default()
-            };
-            let frames = mapper.plugin_inputs(raw, &registry);
+            let report = report(pressed, 0, 0);
+            let mut input = report.decode(device.buttons);
+            input.raw.sticks = [
+                (
+                    Stick::Left,
+                    StickInput {
+                        position: [left, 0.0],
+                    },
+                ),
+                (
+                    Stick::Right,
+                    StickInput {
+                        position: [-right, 0.0],
+                    },
+                ),
+            ]
+            .into();
+            mapper.apply_input(report, input);
+            let frames = mapper.plugin_inputs(&registry);
             let frame = &frames[0];
             assert_eq!(frame.controls.sticks["axis"].position, [left, 0.0]);
             assert_eq!(frames[1].controls.sticks["axis"].position, [-right, 0.0]);
@@ -476,7 +522,7 @@ fn plugin_local_values_follow_input_arbitration() {
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
             mapper.apply(&report(0, 0, value));
-            let frame = &mapper.plugin_inputs(InputState::default(), &registry)[0];
+            let frame = &mapper.plugin_inputs(&registry)[0];
             assert_eq!(
                 frame.controls.triggers["pedal"],
                 ButtonState { pressed, value }
@@ -520,10 +566,10 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         for source in &device.buttons[..2] {
             profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin { plugin };
         }
-        let mut mapper = Mapper::new(profile);
+        let mut mapper = ReportMapper::new(profile, device);
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
             let input = if device.is_xbox() {
-                InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+                TestReport::Xbox(crate::devices::gamepad::xbox::InputReport {
                     buttons: u16::from(pressed) << 12,
                     ..Default::default()
                 })
@@ -532,7 +578,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
                 bytes[0] = 1;
                 bytes[1..5].fill(128);
                 bytes[8] = (pressed << 5) | 8;
-                InputReport::DualSense(
+                TestReport::DualSense(
                     crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes)
                         .unwrap(),
                 )

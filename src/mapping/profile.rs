@@ -1,12 +1,8 @@
-//! 按设备协议分发配置；磁盘编辑与热加载使用同一入口。
+//! 统一手柄配置；磁盘编辑与热加载使用同一入口。
 
 use super::{
-    ButtonBinding, GamepadButton, StickConfig, Target, TriggerConfig,
-    dualsense::{
-        Button as DualSenseButton, Profile as DualSenseProfile, TouchpadAction,
-        TouchpadConfig as DualSenseTouchpadConfig, TouchpadSide,
-    },
-    xbox::{Button as XboxButton, Profile as XboxProfile},
+    ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
+    touchpad::TouchpadConfig,
 };
 use crate::{devices::gamepad::DeviceDefinition, plugins::Registry, settings::Settings};
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
@@ -27,7 +23,7 @@ pub(crate) enum PluginSlot {
 impl PluginSlot {
     pub(crate) fn touchpad(side: TouchpadSide, action: TouchpadAction) -> Self {
         Self::Button(
-            DualSenseButton::COUNT
+            GamepadButton::COUNT
                 + usize::from(side == TouchpadSide::Right) * 2
                 + usize::from(action == TouchpadAction::Press),
         )
@@ -35,7 +31,18 @@ impl PluginSlot {
 
     pub(crate) fn key(self) -> String {
         match self {
-            Self::Button(index) => format!("button_{index}"),
+            Self::Button(index) => GamepadButton::ALL.get(index).map_or_else(
+                || {
+                    [
+                        "touchpad_left_touch",
+                        "touchpad_left_press",
+                        "touchpad_right_touch",
+                        "touchpad_right_press",
+                    ][index - GamepadButton::COUNT]
+                        .into()
+                },
+                |button| format!("button_{}", button.name()),
+            ),
             Self::Stick(0) => "left_stick".into(),
             Self::Stick(_) => "right_stick".into(),
             Self::Trigger(0) => "left_trigger".into(),
@@ -53,26 +60,27 @@ pub(crate) struct PluginOverride {
 
 pub(crate) type PluginOverrides = BTreeMap<String, PluginOverride>;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(untagged)]
-pub(crate) enum Layer {
-    DualSense(DualSenseProfile),
-    Xbox(XboxProfile),
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Layer {
+    pub(crate) buttons: BTreeMap<GamepadButton, ButtonBinding>,
+    pub(crate) left_stick: StickConfig,
+    pub(crate) right_stick: StickConfig,
+    pub(crate) left_trigger: TriggerConfig,
+    pub(crate) right_trigger: TriggerConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) touchpad: Option<TouchpadConfig>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    plugin_config: PluginOverrides,
 }
 
 impl Layer {
     pub(crate) fn plugin_config(&self) -> &PluginOverrides {
-        match self {
-            Self::DualSense(profile) => &profile.plugin_config,
-            Self::Xbox(profile) => &profile.plugin_config,
-        }
+        &self.plugin_config
     }
 
     pub(crate) fn plugin_config_mut(&mut self) -> &mut PluginOverrides {
-        match self {
-            Self::DualSense(profile) => &mut profile.plugin_config,
-            Self::Xbox(profile) => &mut profile.plugin_config,
-        }
+        &mut self.plugin_config
     }
 
     pub(crate) fn plugin_target(&self, slot: PluginSlot, registry: &Registry) -> Option<ControlId> {
@@ -82,22 +90,7 @@ impl Layer {
             PluginSlot::Trigger(0) => self.left_trigger().plugin?.key(registry),
             PluginSlot::Trigger(_) => self.right_trigger().plugin?.key(registry),
             PluginSlot::Button(index) => {
-                let target = match self {
-                    Self::DualSense(profile) if index >= DualSenseButton::COUNT => profile
-                        .touchpad
-                        .bindings()
-                        .get(index - DualSenseButton::COUNT)
-                        .copied()
-                        .flatten(),
-                    Self::DualSense(profile) => profile
-                        .buttons
-                        .get(DualSenseButton::ALL.get(index)?)
-                        .copied(),
-                    Self::Xbox(profile) => {
-                        profile.buttons.get(XboxButton::ALL.get(index)?).copied()
-                    }
-                }?
-                .target;
+                let target = self.explicit_binding(index)?.target;
                 let Target::Plugin { plugin } = target else {
                     return None;
                 };
@@ -191,118 +184,148 @@ impl Layer {
     }
 
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        if device.is_xbox() {
-            Self::Xbox(XboxProfile::for_device(device))
-        } else {
-            Self::DualSense(DualSenseProfile::for_device(device))
+        Self {
+            buttons: device
+                .buttons
+                .iter()
+                .copied()
+                .filter(|button| *button != GamepadButton::TouchpadClick)
+                .map(|button| (button, ButtonBinding::identity(button)))
+                .collect(),
+            left_stick: StickConfig::default(),
+            right_stick: StickConfig::default(),
+            left_trigger: TriggerConfig::default(),
+            right_trigger: TriggerConfig::default(),
+            touchpad: device
+                .buttons
+                .contains(&GamepadButton::TouchpadClick)
+                .then(TouchpadConfig::default),
+            plugin_config: BTreeMap::new(),
         }
     }
 
-    pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
-        match self {
-            Self::DualSense(profile) if !device.is_xbox() => profile.validate_for_device(device),
-            Self::Xbox(profile) if device.is_xbox() => profile.validate_for_device(device),
-            _ => Err(io::Error::new(
+    fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
+        let has_touchpad = device.buttons.contains(&GamepadButton::TouchpadClick);
+        if self.touchpad.is_some() != has_touchpad {
+            return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                i18n!(err_mapping_protocol),
-            )),
+                i18n!(err_mapping_touchpad_capability),
+            ));
         }
+        for button in device
+            .buttons
+            .iter()
+            .filter(|&&button| button != GamepadButton::TouchpadClick)
+        {
+            let binding = self.buttons.get(button).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    i18n!(err_mapping_missing_button, button = button),
+                )
+            })?;
+            binding.validate()?;
+            binding
+                .target
+                .validate_for_device(device, i18n!(err_mapping_target_button))?;
+        }
+        for button in self.buttons.keys() {
+            if *button == GamepadButton::TouchpadClick || !device.buttons.contains(button) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    i18n!(err_mapping_source_button, device.name, button = button),
+                ));
+            }
+        }
+        for binding in self
+            .touchpad
+            .iter()
+            .flat_map(TouchpadConfig::bindings)
+            .flatten()
+        {
+            binding.validate()?;
+            binding
+                .target
+                .validate_for_device(device, i18n!(err_mapping_touchpad_target))?;
+        }
+        self.left_stick.validate()?;
+        self.right_stick.validate()?;
+        self.left_trigger.validate()?;
+        self.right_trigger.validate()?;
+        Ok(())
+    }
+
+    fn explicit_binding(&self, index: usize) -> Option<ButtonBinding> {
+        if let Some(button) = GamepadButton::ALL.get(index) {
+            self.buttons.get(button).copied()
+        } else {
+            self.touchpad.as_ref()?.bindings()[index - GamepadButton::COUNT]
+        }
+    }
+
+    pub(super) fn source_binding(&self, index: usize) -> Option<ButtonBinding> {
+        self.explicit_binding(index).or_else(|| {
+            let click = GamepadButton::TouchpadClick;
+            (self.touchpad.is_some()
+                && [
+                    click.index(),
+                    GamepadButton::COUNT + 1,
+                    GamepadButton::COUNT + 3,
+                ]
+                .contains(&index))
+            .then(|| ButtonBinding::identity(click))
+        })
     }
 
     pub(crate) fn binding(&self, button: GamepadButton) -> Option<&ButtonBinding> {
-        match (self, button) {
-            (Self::DualSense(profile), GamepadButton::DualSense(button)) => {
-                profile.buttons.get(&button)
-            }
-            (Self::Xbox(profile), GamepadButton::Xbox(button)) => profile.buttons.get(&button),
-            _ => None,
-        }
+        self.buttons.get(&button)
     }
 
     pub(crate) fn binding_mut(&mut self, button: GamepadButton) -> Option<&mut ButtonBinding> {
-        match (self, button) {
-            (Self::DualSense(profile), GamepadButton::DualSense(button)) => {
-                profile.buttons.get_mut(&button)
-            }
-            (Self::Xbox(profile), GamepadButton::Xbox(button)) => profile.buttons.get_mut(&button),
-            _ => None,
-        }
+        self.buttons.get_mut(&button)
     }
 
-    pub(crate) fn touchpad(&self) -> Option<&DualSenseTouchpadConfig> {
-        match self {
-            Self::DualSense(profile) => Some(&profile.touchpad),
-            Self::Xbox(_) => None,
-        }
+    pub(crate) fn touchpad(&self) -> Option<&TouchpadConfig> {
+        self.touchpad.as_ref()
     }
 
-    pub(crate) fn touchpad_mut(&mut self) -> Option<&mut DualSenseTouchpadConfig> {
-        match self {
-            Self::DualSense(profile) => Some(&mut profile.touchpad),
-            Self::Xbox(_) => None,
-        }
+    pub(crate) fn touchpad_mut(&mut self) -> Option<&mut TouchpadConfig> {
+        self.touchpad.as_mut()
     }
 
     pub(crate) fn left_stick(&self) -> &StickConfig {
-        match self {
-            Self::DualSense(profile) => &profile.left_stick,
-            Self::Xbox(profile) => &profile.left_stick,
-        }
+        &self.left_stick
     }
     pub(crate) fn left_stick_mut(&mut self) -> &mut StickConfig {
-        match self {
-            Self::DualSense(profile) => &mut profile.left_stick,
-            Self::Xbox(profile) => &mut profile.left_stick,
-        }
+        &mut self.left_stick
     }
+
     pub(crate) fn right_stick(&self) -> &StickConfig {
-        match self {
-            Self::DualSense(profile) => &profile.right_stick,
-            Self::Xbox(profile) => &profile.right_stick,
-        }
+        &self.right_stick
     }
     pub(crate) fn right_stick_mut(&mut self) -> &mut StickConfig {
-        match self {
-            Self::DualSense(profile) => &mut profile.right_stick,
-            Self::Xbox(profile) => &mut profile.right_stick,
-        }
+        &mut self.right_stick
     }
+
     pub(crate) fn left_trigger(&self) -> &TriggerConfig {
-        match self {
-            Self::DualSense(profile) => &profile.left_trigger,
-            Self::Xbox(profile) => &profile.left_trigger,
-        }
+        &self.left_trigger
     }
     pub(crate) fn left_trigger_mut(&mut self) -> &mut TriggerConfig {
-        match self {
-            Self::DualSense(profile) => &mut profile.left_trigger,
-            Self::Xbox(profile) => &mut profile.left_trigger,
-        }
+        &mut self.left_trigger
     }
+
     pub(crate) fn right_trigger(&self) -> &TriggerConfig {
-        match self {
-            Self::DualSense(profile) => &profile.right_trigger,
-            Self::Xbox(profile) => &profile.right_trigger,
-        }
+        &self.right_trigger
     }
     pub(crate) fn right_trigger_mut(&mut self) -> &mut TriggerConfig {
-        match self {
-            Self::DualSense(profile) => &mut profile.right_trigger,
-            Self::Xbox(profile) => &mut profile.right_trigger,
-        }
+        &mut self.right_trigger
     }
 }
 
 /// 四层使用相同的设备配置结构，序号固定为0、1、2、3。
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Profile {
     pub(crate) layers: [Layer; 4],
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ProfileFile<T> {
-    layers: [T; 4],
 }
 
 impl Profile {
@@ -313,16 +336,7 @@ impl Profile {
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
-        let layers = if device.is_xbox() {
-            let file: ProfileFile<XboxProfile> =
-                serde_saphyr::from_str(content).map_err(io::Error::other)?;
-            file.layers.map(Layer::Xbox)
-        } else {
-            let file: ProfileFile<DualSenseProfile> =
-                serde_saphyr::from_str(content).map_err(io::Error::other)?;
-            file.layers.map(Layer::DualSense)
-        };
-        let profile = Self { layers };
+        let profile: Self = serde_saphyr::from_str(content).map_err(io::Error::other)?;
         profile.validate_for_device(device)?;
         Ok(profile)
     }
@@ -390,7 +404,7 @@ impl Profile {
         let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
         Ok(format!(
             "# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
-# target 使用 {{dualsense: cross}}、{{xbox: a}}、{{keyboard: w}}、{{mouse: left}} 或 {{system: shift1}}。\n\
+# target 使用 {{gamepad: south}}、{{keyboard: w}}、{{mouse: left}} 或 {{system: shift1}}。\n\
 # 插件按钮使用 {{plugin: {{plugin: 插件GUID, id: 按钮ID}}}}，只能引用能力声明中已注册的buttons项。\n\
 # 手柄目标必须属于当前型号；各层禁止映射到自身的Shift。\n\
 # Shift复用toggle：false按住生效，true再次按下解除；后激活的Shift优先，解除后返回仍生效的上一层。\n\
@@ -398,7 +412,7 @@ impl Profile {
 # pass_through_shift: true 时，Shift生效期间也将触发Shift的输入交给目标层映射。\n\
 # buttons 管理触摸板以外的普通源键；多个源键可指向同一目标。\n\
 # 同层左右摇杆或左右扳机轴不能引用同一个插件控件。\n\
-# DS touchpad.left / right 分别设置touch（轻触）与press（按压），null保留原始输入。\n\
+# touchpad.left / right 分别设置touch（轻触）与press（按压），null保留原始输入。\n\
 # 轻触映射保持到手指离开，按压期间仅执行press。\n\
 # turbo_interval_ms 是连发完整周期（毫秒），按下/释放各占一半。\n\
 # turbo_jitter_ms 默认为0；每周期在基础周期±偏移内独立采样，例如100±10为90–110ms。\n\

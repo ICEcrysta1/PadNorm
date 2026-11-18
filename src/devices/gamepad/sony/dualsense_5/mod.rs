@@ -1,26 +1,13 @@
 //! 标准 DualSense 的型号身份、19键能力与USB映射入口。
 
-use crate::{
-    devices::gamepad::{BackendDefinition, DeviceDefinition, DualSenseUsb},
-    mapping::{GamepadButton, dualsense::Button as DualSenseButton},
-};
-
-const BUTTONS: [GamepadButton; buttons::ALL.len()] = {
-    let mut buttons = [GamepadButton::DualSense(DualSenseButton::Cross); buttons::ALL.len()];
-    let mut index = 0;
-    while index < buttons::ALL.len() {
-        buttons[index] = GamepadButton::DualSense(buttons::ALL[index]);
-        index += 1;
-    }
-    buttons
-};
+use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, DualSenseUsb};
 
 pub(crate) static DEFINITION: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
     vendor_id: 0x054c,
     product_id: 0x0ce6,
-    buttons: &BUTTONS,
+    buttons: buttons::ALL,
     svg: include_bytes!("../../../assets/PlayStation Series/dualsense_5.svg"),
     layout_yaml: include_str!("../../../assets/PlayStation Series/dualsense_5.yaml"),
     backend: BackendDefinition::DualSense(DualSenseUsb {

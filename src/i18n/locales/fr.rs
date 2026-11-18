@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "Suppression du profil impossible : {error} ; restauration de la liste impossible : {rollback}" };
     (err_mapping_switch_registered) => { "Seuls les profils déclarés dans settings.yaml peuvent être sélectionnés" };
     (err_mapping_external_change) => { "Le profil a été modifié en externe. Rechargez-le avant d'enregistrer ou de changer de profil" };
-    (err_mapping_target_syntax) => { "{dualsense: bouton}, {xbox: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
+    (err_mapping_target_syntax) => { "{gamepad: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
-    (err_mapping_single_target) => { "La cible doit contenir un seul champ dualsense, xbox, keyboard, mouse, system ou plugin" };
+    (err_mapping_single_target) => { "La cible doit contenir un seul champ gamepad, keyboard, mouse, system ou plugin" };
     (err_mapping_unsupported_target) => { "{} ne prend pas en charge {role} : {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
     (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
-    (err_mapping_protocol) => { "Le profil d'affectation ne correspond pas au protocole de la manette" };
+    (err_mapping_touchpad_capability) => { "Les zones tactiles du profil ne correspondent pas aux capacités de la manette" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
-    (err_mapping_dualsense_protocol) => { "Le rapport DualSense ne correspond pas au protocole de la manette sélectionnée" };
     (err_mapping_missing_button) => { "Configuration de bouton manquante : {button:?}" };
     (err_mapping_target_button) => { "le bouton cible" };
     (err_mapping_source_button) => { "{} ne prend pas en charge le bouton source : {button:?}" };
     (err_mapping_touchpad_target) => { "le bouton cible du pavé tactile" };
-    (err_mapping_xbox_protocol) => { "Le rapport Xbox ne correspond pas au protocole de la manette sélectionnée" };
-    (err_mapping_xbox_model) => { "La configuration Xbox ne correspond pas à ce modèle" };
-    (err_mapping_missing_xbox_button) => { "Configuration de bouton Xbox manquante : {button:?}" };
-    (err_mapping_xbox_source) => { "{} ne prend pas en charge le bouton source Xbox : {button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Non chargé : {} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Modèle de manette inconnu : {id}" };
     (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
-    (err_device_output_protocol) => { "Le rapport de sortie ne correspond pas au protocole de la manette" };
     (err_device_release_keyboard) => { "Libération des touches du clavier affectées" };
     (err_device_release_mouse) => { "Libération des boutons de souris affectés" };
     (err_device_restore) => { "Restauration de la manette physique" };

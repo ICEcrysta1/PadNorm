@@ -112,52 +112,14 @@ impl StickConfig {
             .collect()
     }
 
-    pub(crate) fn apply_u8_with_plugin(
+    pub(super) fn with_plugin(
         &self,
-        position: [u8; 2],
+        input: StickInput,
         contribution: StickContribution,
-    ) -> [u8; 2] {
-        self.apply(
-            position,
-            contribution,
-            |position| {
-                let [x, y] = position.map(decode_stick);
-                [x, -y]
-            },
-            |[x, y], inward| [x, -y].map(|value| encode_stick(value, inward)),
-        )
-    }
-
-    /// Xbox 坐标直接按有符号16位编解码，不经过DS的8位量化。
-    pub(crate) fn apply_i16_with_plugin(
-        &self,
-        position: [i16; 2],
-        contribution: StickContribution,
-    ) -> [i16; 2] {
-        self.apply(
-            position,
-            contribution,
-            |position| position.map(decode_i16),
-            |position, inward| position.map(|value| encode_i16(value, inward)),
-        )
-    }
-
-    fn apply<T: Copy>(
-        &self,
-        position: [T; 2],
-        contribution: StickContribution,
-        decode: fn([T; 2]) -> [f64; 2],
-        encode: fn([f64; 2], bool) -> [T; 2],
-    ) -> [T; 2] {
+    ) -> StickOutput {
         let mut output = match contribution.mix {
             StickMix::Add => {
-                let mut output = BuiltinStick.process(
-                    StickInput {
-                        position: decode(position),
-                    },
-                    self,
-                    Duration::ZERO,
-                );
+                let mut output = BuiltinStick.process(input, self, Duration::ZERO);
                 output.position = std::array::from_fn(|index| {
                     output.position[index] + contribution.position[index]
                 });
@@ -191,19 +153,11 @@ impl StickConfig {
                 output.quantization = Quantization::TowardCenter;
             }
         }
-        let inward = output.quantization == Quantization::TowardCenter;
-        let encoded = encode(output.position, inward);
-        if output.boundary == StickBoundary::Circle {
-            let [x, y] = decode(encoded);
-            if x.hypot(y) > 1.0 {
-                return encode(output.position, true);
-            }
-        }
-        encoded
+        output
     }
 }
 
-/// 内置摇杆与第三方处理器使用相同契约，协议坐标量化仍由核心负责。
+/// 内置摇杆与第三方处理器使用相同的归一化坐标。
 #[derive(Default)]
 pub(crate) struct BuiltinStick;
 
@@ -431,35 +385,6 @@ impl TriggerState {
 
 fn response(value: f64, inner: f64, outer: f64, curve: Curve) -> f64 {
     curve.apply(((value * 100.0 - inner) / (outer - inner)).clamp(0.0, 1.0))
-}
-
-pub(super) fn decode_stick(value: u8) -> f64 {
-    let signed = f64::from(value) - 128.0;
-    signed / if value < 128 { 128.0 } else { 127.0 }
-}
-
-fn encode_stick(value: f64, inward: bool) -> u8 {
-    let offset = value * if value < 0.0 { 128.0 } else { 127.0 };
-    // 需要收回圆内的坐标向中心量化，其余坐标保持最近整数舍入。
-    let offset = if inward {
-        offset.trunc()
-    } else {
-        offset.round()
-    };
-    (128.0 + offset) as u8
-}
-
-pub(super) fn decode_i16(value: i16) -> f64 {
-    f64::from(value) / if value < 0 { 32768.0 } else { 32767.0 }
-}
-
-fn encode_i16(value: f64, inward: bool) -> i16 {
-    let value = value * if value < 0.0 { 32768.0 } else { 32767.0 };
-    if inward {
-        value.trunc() as i16
-    } else {
-        value.round() as i16
-    }
 }
 
 pub(crate) fn percent(value: f64) -> String {

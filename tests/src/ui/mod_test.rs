@@ -363,8 +363,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let mut properties = mapping.clone();
         for selection in [
             Selection::LeftStick,
-            Selection::Button(crate::mapping::dualsense::Button::L2.into()),
-            Selection::Touchpad(crate::mapping::dualsense::TouchpadSide::Left),
+            Selection::Button(crate::mapping::GamepadButton::LeftTrigger),
+            Selection::Touchpad(crate::mapping::TouchpadSide::Left),
         ] {
             drop(properties.update(pages::button_mapping::Message::Select(selection)));
             check(

@@ -14,9 +14,8 @@ use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use crate::devices::gamepad::DeviceDefinition;
 use crate::mapping::PluginSlot;
 use crate::mapping::{
-    ButtonBinding, Curve, Layer, NumberParameter, Profile, Snapshot, StickConfig, Target,
-    TriggerConfig, TriggerOutput,
-    dualsense::{Button as DualSenseButton, TouchpadAction, TouchpadSide},
+    ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, Profile, Snapshot, StickConfig,
+    Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,
 };
 use crate::{
     plugins,
@@ -428,7 +427,7 @@ impl Page {
                 };
                 if enabled {
                     binding.get_or_insert_with(|| {
-                        ButtonBinding::identity(DualSenseButton::TouchpadClick)
+                        ButtonBinding::identity(GamepadButton::TouchpadClick)
                     });
                 } else {
                     *binding = None;

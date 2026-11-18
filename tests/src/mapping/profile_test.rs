@@ -75,3 +75,28 @@ fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
     binding.turbo = true;
     assert!(binding.validate().is_err());
 }
+
+#[test]
+fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
+    let xbox = crate::devices::gamepad::find("xbox_360").unwrap();
+    let mut profile = Profile::for_device(xbox);
+    let target = &mut profile.layers[0]
+        .buttons
+        .get_mut(&GamepadButton::South)
+        .unwrap()
+        .target;
+    *target = GamepadButton::DpadUp.into();
+    let yaml = profile.to_yaml().unwrap();
+    assert!(yaml.contains("gamepad: dpad_up"));
+    assert_eq!(Profile::parse_for_device(&yaml, xbox).unwrap(), profile);
+    assert!(
+        Profile::parse_for_device(&yaml.replace("gamepad: dpad_up", "xbox: dpad_up"), xbox)
+            .is_err()
+    );
+    profile.layers[0]
+        .buttons
+        .get_mut(&GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::LeftFunction.into();
+    assert!(profile.validate_for_device(xbox).is_err());
+}

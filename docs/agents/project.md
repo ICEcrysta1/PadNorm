@@ -115,26 +115,26 @@ Vision_output/
 │   │   ├── runtime.rs                  实例启停、以接管尝试结束时间排除内部重枚举及旧发现快照并在后续物理重连时允许自动恢复、发现及配置错误、插件运行诊断去重和报告推进及异步贡献归并回收
 │   │   ├── assets/                     按设备系列分类的界面图标，详见devices.md
 │   │   ├── gamepad/
-│   │   │   ├── mod.rs                  型号注册表、HID/XUSB接口路径到实例ID的公共转换、家族统一发现与设备接口、协议报告枚举、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
+│   │   │   ├── mod.rs                  型号注册表、HID/XUSB接口路径到实例ID的公共转换、家族统一发现与设备接口、抽象输入与输出边界、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
 │   │   │   ├── hiding.rs               DS与Xbox共用HidHide租约、USB实例组与蓝牙HID隔离及刷新、正常释放的持久设置仅由主进程写入且监护只读、租约归还后主进程同步清理持久隐藏、主进程退出后监护接管持久恢复、配置错误不阻断快照归还、USB端口重连或实体暂停及设备任务
 │   │   │   ├── sony/
-│   │   │   │   ├── dualsense/          共用输入状态、标准19键、轴、触摸及连接入口
+│   │   │   │   ├── dualsense/          共用原始报告编解码、标准19键、轴、触摸及连接入口
 │   │   │   │   │   └── connect/        USB与蓝牙模块、连接总控、共用实体HID机制及虚拟USB输出，含原生扩展源码资源
 │   │   │   │   ├── dualsense_5/        标准DualSense的型号身份、能力、布局及共用字段导出
 │   │   │   │   └── dualsense_edge/     Edge型号定义、共用接口导出及四个特有按键
 │   │   │   └── xbox/
 │   │   │       ├── mod.rs              Xbox厂商入口与公共类型导出
-│   │   │       ├── xbox/               共用16位状态及连接入口
+│   │   │       ├── xbox/               共用16位状态、抽象控件编解码及连接入口
 │   │   │       │   └── connect/        USB/XUSB接管、实体输入与Guide读取、虚拟输出就绪确认及反馈绑定
 │   │   │       ├── xbox_360/           360型号身份、17项按键能力与Xbox素材、内嵌布局
 │   │   │       ├── xbox_one/.gitkeep   空目录占位，未实现或注册
 │   │   │       └── xbox_series/.gitkeep空目录占位，未实现或注册
 │   │   └── keyboard_mouse/
 │   │       └── mod.rs                  集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
-│   ├── mapping/                        DS与Xbox分层映射、系统Shift切层及同型号手柄和键鼠目标
-│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权、独立插件轴输入及贡献重新合并
-│   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及替换坐标独立量化，保留最终协议精度
-│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问与绑定局部插件值
+│   ├── mapping/                        同一套抽象控件映射、系统Shift切层及手柄和键鼠目标
+│   │   ├── mod.rs                      抽象输入输出、五类目标、输入快照供插件复用、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权、独立插件轴输入及贡献重新合并
+│   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及归一化摇杆输出及其几何和量化约束
+│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，单一Layer和抽象按键目标、绑定局部插件值与能力校验
 │   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
 │   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知
 │   │   ├── dualsense/
@@ -161,11 +161,13 @@ Vision_output/
 │       │   │   ├── mod_test.rs                    接口实例标识解析与USBIP端口分配
 │       │   │   ├── sony/
 │       │   │   │   └── dualsense/
+│       │   │   │       ├── report_test.rs     抽象映射到原生报告、型号保真、触摸分区和键鼠边沿
 │       │   │   │       └── connect/
 │       │   │   │           ├── bluetooth_test.rs  蓝牙输入保真、反馈封装、配对地址及特性尺寸
 │       │   │   │           └── physical_test.rs   唤醒保留待读与取消收尾
 │       │   │   ├── xbox/
 │       │   │   │   └── xbox/
+│       │   │   │       ├── mod_test.rs        全精度原生输出、独立扳机与热加载基线
 │       │   │   │       └── connect/
 │       │   │   │           └── physical_test.rs   XUSB精度、独立扳机、Guide及GameBar抑制
 │       │   │   └── hiding_test.rs                 隔离租约恢复与离线设备保留
@@ -174,14 +176,8 @@ Vision_output/
 │       │   └── runtime_test.rs                    插件告警上限、实例清单与接管重枚举
 │       ├── mapping/
 │       │   ├── mod_test.rs                        插件绑定失效、贡献合并、多源目标及turbo抖动
-│       │   ├── dualsense/
-│       │   │   ├── mapper_test.rs                 按键与触摸板映射、turbo与toggle、键鼠目标、报告保真及热加载与测试映射辅助
-│       │   │   └── profile_test.rs                DS配置解析校验与YAML序列化的测试辅助
 │       │   ├── keyboard/
 │       │   │   └── mod_test.rs                    跨位集字的独立按键状态
-│       │   ├── xbox/
-│       │   │   ├── mapper_test.rs                 全精度默认值、独立扳机与热加载基线及测试映射辅助
-│       │   │   └── profile_test.rs                拒绝DS目标与命名空间往返及配置解析和序列化辅助
 │       │   ├── axes_test.rs                       死区边界、数值精度、曲线与环形死区及扳机阈值与无插件摇杆计算辅助
 │       │   ├── config_test.rs                     配置编辑与回滚、YAML往返、Shift嵌套切层及插件混流
 │       │   └── profile_test.rs                    四层与turbo抖动往返、拒绝自身切层

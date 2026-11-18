@@ -16,11 +16,7 @@ use iced::{
 use serde::Deserialize;
 
 use crate::devices::gamepad::DeviceDefinition;
-use crate::mapping::{
-    GamepadButton, Layer,
-    dualsense::{Button as DualSenseButton, TouchpadSide},
-    xbox::Button as XboxButton,
-};
+use crate::mapping::{GamepadButton, Layer, TouchpadSide};
 use crate::ui::{controls, theme};
 use controls::leader::{self, Obstacle, Side};
 use controls::svg_geometry::{DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape};
@@ -110,11 +106,13 @@ impl Builtin {
             .buttons
             .iter()
             .copied()
-            .filter(|button| *button != GamepadButton::DualSense(DualSenseButton::TouchpadClick))
+            .filter(|button| *button != GamepadButton::TouchpadClick)
             .map(Selection::Button)
             .chain([Selection::LeftStick, Selection::RightStick])
             .chain(
-                (!device.is_xbox())
+                device
+                    .buttons
+                    .contains(&GamepadButton::TouchpadClick)
                     .then_some([
                         Selection::Touchpad(TouchpadSide::Left),
                         Selection::Touchpad(TouchpadSide::Right),
@@ -125,7 +123,7 @@ impl Builtin {
             .collect();
         let mut controls = Vec::new();
         for control in &definition.controls {
-            let selection = Selection::parse(&control.control, device)?;
+            let selection = Selection::parse(&control.control)?;
             if controls.contains(&selection) {
                 return Err(io::Error::other(i18n!(err_ui_layout_duplicate)));
             }
@@ -259,7 +257,9 @@ impl Diagram {
             }
             for target in targets {
                 let icon = match target.selection {
-                    Selection::Button(source) => target_icon(draft.binding(source).unwrap().target),
+                    Selection::Button(source) => {
+                        target_icon(draft.binding(source).unwrap().target, self.builtin.device)
+                    }
                     _ => target.selection.icon(self.builtin.device).into(),
                 };
                 let control = controls::mapping_button(
@@ -541,12 +541,7 @@ fn layout(size: Size, builtin: &Builtin) -> (Rectangle, Vec<Target>) {
                     selection,
                     Selection::LeftStick
                         | Selection::RightStick
-                        | Selection::Button(GamepadButton::DualSense(
-                            DualSenseButton::L3 | DualSenseButton::R3
-                        ))
-                        | Selection::Button(GamepadButton::Xbox(
-                            XboxButton::LeftStick | XboxButton::RightStick
-                        ))
+                        | Selection::Button(GamepadButton::LeftStick | GamepadButton::RightStick)
                 ) {
                 Obstacle::Circle {
                     center: anchor,

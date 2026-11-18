@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "刪除設定檔失敗：{error}；恢復設定檔清單失敗：{rollback}" };
     (err_mapping_switch_registered) => { "只能切換到 settings.yaml 中已登記的設定檔" };
     (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
-    (err_mapping_target_syntax) => { "{dualsense: 按鍵名}、{xbox: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
     (err_mapping_empty_target) => { "映射目標不能為空" };
-    (err_mapping_single_target) => { "映射目標只能包含一個dualsense、xbox、keyboard、mouse、system或plugin欄位" };
+    (err_mapping_single_target) => { "映射目標只能包含一個gamepad、keyboard、mouse、system或plugin欄位" };
     (err_mapping_unsupported_target) => { "{} 不支援{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必須保證完整週期在 2ms..=u32::MAX ms 內" };
     (err_mapping_shift_turbo) => { "Shift 層切換不支援連發" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}層的左右{axis}不能繫結到同一個外掛控制項" };
-    (err_mapping_protocol) => { "映射設定檔不屬於目前控制器通訊協定" };
+    (err_mapping_touchpad_capability) => { "映射設定的觸控板分區與目前控制器能力不符" };
     (err_mapping_self_shift) => { "第{index}層不能映射到自身的{system}" };
-    (err_mapping_dualsense_protocol) => { "DualSense 報告與所選控制器通訊協定不匹配" };
     (err_mapping_missing_button) => { "缺少按鍵設定：{button:?}" };
     (err_mapping_target_button) => { "目標按鍵" };
     (err_mapping_source_button) => { "{} 不支援源按鍵：{button:?}" };
     (err_mapping_touchpad_target) => { "觸控板目標按鍵" };
-    (err_mapping_xbox_protocol) => { "Xbox 報告與所選控制器通訊協定不匹配" };
-    (err_mapping_xbox_model) => { "Xbox設定不屬於目前型號" };
-    (err_mapping_missing_xbox_button) => { "缺少Xbox按鍵設定：{button:?}" };
-    (err_mapping_xbox_source) => { "{} 不支援Xbox源按鍵：{button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未載入：{} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "未知控制器型號：{id}" };
     (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
-    (err_device_output_protocol) => { "輸出報告與控制器通訊協定不匹配" };
     (err_device_release_keyboard) => { "釋放映射鍵盤" };
     (err_device_release_mouse) => { "釋放映射滑鼠" };
     (err_device_restore) => { "恢復實體控制器" };

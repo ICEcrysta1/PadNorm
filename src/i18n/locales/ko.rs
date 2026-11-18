@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "프로필 삭제 실패: {error}; 프로필 목록 복원 실패: {rollback}" };
     (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
-    (err_mapping_target_syntax) => { "{dualsense: 버튼명}, {xbox: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
     (err_mapping_empty_target) => { "매핑 대상은 비워 둘 수 없습니다" };
-    (err_mapping_single_target) => { "매핑 대상에는 dualsense, xbox, keyboard, mouse, system, plugin 중 하나만 있어야 합니다" };
+    (err_mapping_single_target) => { "매핑 대상에는 gamepad, keyboard, mouse, system, plugin 중 하나만 있어야 합니다" };
     (err_mapping_unsupported_target) => { "{}에서 {role}을 지원하지 않습니다: {button:?}" };
     (err_mapping_turbo_interval) => { "누름과 해제 시간을 확보하려면 turbo_interval_ms는 2ms 이상이어야 합니다" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms는 전체 주기를 2ms..=u32::MAX ms 범위로 유지해야 합니다" };
     (err_mapping_shift_turbo) => { "Shift 레이어 전환에는 연사를 사용할 수 없습니다" };
     (err_mapping_duplicate_axis_plugin) => { "레이어 {index}의 왼쪽과 오른쪽 {axis}에 같은 플러그인 컨트롤을 지정할 수 없습니다" };
-    (err_mapping_protocol) => { "매핑 프로필이 이 컨트롤러 프로토콜과 일치하지 않습니다" };
+    (err_mapping_touchpad_capability) => { "매핑 프로필의 터치패드 구역이 컨트롤러 기능과 일치하지 않습니다" };
     (err_mapping_self_shift) => { "레이어 {index}은 자신의 {system}에 매핑할 수 없습니다" };
-    (err_mapping_dualsense_protocol) => { "DualSense 보고서가 선택한 컨트롤러 프로토콜과 일치하지 않습니다" };
     (err_mapping_missing_button) => { "버튼 설정이 없습니다: {button:?}" };
     (err_mapping_target_button) => { "대상 버튼" };
     (err_mapping_source_button) => { "{}에서 입력 버튼을 지원하지 않습니다: {button:?}" };
     (err_mapping_touchpad_target) => { "터치패드 대상 버튼" };
-    (err_mapping_xbox_protocol) => { "Xbox 보고서가 선택한 컨트롤러 프로토콜과 일치하지 않습니다" };
-    (err_mapping_xbox_model) => { "Xbox 설정이 이 모델에 속하지 않습니다" };
-    (err_mapping_missing_xbox_button) => { "Xbox 버튼 설정이 없습니다: {button:?}" };
-    (err_mapping_xbox_source) => { "{}에서 Xbox 입력 버튼을 지원하지 않습니다: {button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "불러오지 않음: {} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "알 수 없는 컨트롤러 모델: {id}" };
     (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
-    (err_device_output_protocol) => { "출력 보고서가 컨트롤러 프로토콜과 일치하지 않습니다" };
     (err_device_release_keyboard) => { "매핑된 키보드 키 해제" };
     (err_device_release_mouse) => { "매핑된 마우스 버튼 해제" };
     (err_device_restore) => { "실제 컨트롤러 복원" };

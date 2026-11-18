@@ -40,7 +40,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 (Selection::LeftStick, "left_stick_press"),
                 (Selection::RightStick, "right_stick_press"),
             ] {
-                let pressed = Selection::parse(press, device).unwrap();
+                let pressed = Selection::parse(press).unwrap();
                 let inner = targets
                     .iter()
                     .find(|target| target.selection == axis)
@@ -221,17 +221,21 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                 .reduce(|bounds, other| bounds.union(&other))
                 .unwrap();
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
-                assert!(route.len() >= 2, "{} at {size:?}", target.selection.label());
+                assert!(
+                    route.len() >= 2,
+                    "{} at {size:?}",
+                    target.selection.label(device)
+                );
                 if !target.selection.is_face_button() {
                     assert!(
                         route
                             .windows(2)
                             .all(|pair| !Obstacle::Rectangle(face_bounds).hits(pair[0], pair[1])),
                         "{} at {size:?}: 外部引线穿过四主键区域 {route:?}",
-                        target.selection.label()
+                        target.selection.label(device)
                     );
                 }
-                if target.selection == Selection::Button(XboxButton::X.into()) {
+                if device.is_xbox() && target.selection == Selection::Button(GamepadButton::West) {
                     assert_eq!(route[0].x, route[1].x, "{size:?}: X键应先竖直出线");
                 }
             }
@@ -284,7 +288,7 @@ fn all_controls_keep_a_route_when_resized() {
                         && p.y >= 0.0
                         && p.y <= size.height),
                     "{} at {size:?}: {route:?}",
-                    target.selection.label()
+                    target.selection.label(device)
                 );
                 if let Some(tail) = route.as_slice().last_chunk::<2>() {
                     let delta = tail[1] - tail[0];
@@ -295,7 +299,7 @@ fn all_controls_keep_a_route_when_resized() {
                     assert!(
                         straight,
                         "{} at {size:?}: 斜线直接抵达按钮 {route:?}",
-                        target.selection.label()
+                        target.selection.label(device)
                     );
                 }
                 for edge in route.windows(2) {
@@ -305,7 +309,7 @@ fn all_controls_keep_a_route_when_resized() {
                             || delta.y.abs() < 0.001
                             || (delta.x.abs() - delta.y.abs()).abs() < 0.001,
                         "{} at {size:?}: {route:?}",
-                        target.selection.label()
+                        target.selection.label(device)
                     );
                 }
             }

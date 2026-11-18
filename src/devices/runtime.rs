@@ -12,11 +12,11 @@ use std::{
 };
 
 use super::{
-    gamepad::{self, DeviceBackend, DeviceDefinition, InputReport, Transport},
+    gamepad::{self, DeviceBackend, DeviceDefinition, Transport},
     keyboard_mouse::{KeyboardOutput, MouseOutput},
 };
 use crate::mapping::{DeviceProfile, Mapper, Update};
-use crate::plugins::{InputAdapter, runtime::Runtime as PluginRuntime};
+use crate::plugins::runtime::Runtime as PluginRuntime;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
@@ -204,32 +204,32 @@ struct Active {
     device: DeviceBackend,
     mapping: Mapper,
     plugins: PluginRuntime,
-    last_report: Option<InputReport>,
     last_submission_time: Duration,
 }
 
 impl Active {
-    fn forward(&mut self) -> io::Result<Option<InputReport>> {
+    fn forward(&mut self) -> io::Result<bool> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
         let changed = self.plugins.poll();
         // 结果更新也先取已就绪的实体输入，避免频繁插件更新饿死真实按下/释放。
         let next = self.device.read(self.plugins.wake.handle())?;
-        if let Some(report) = next {
-            self.last_report = Some(report);
+        let received = next.is_some();
+        let reset_pending = self.mapping.needs_plugin_reset();
+        if !received && !changed && !reset_pending {
+            return Ok(false);
         }
-        if next.is_none() && !changed && !self.mapping.needs_plugin_reset() {
-            return Ok(None);
-        }
-        let Some(report) = self.last_report else {
-            return Ok(None);
-        };
         // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
         self.mapping.set_plugin_outputs(self.plugins.outputs());
-        let mut mapped = if next.is_some() || self.mapping.needs_plugin_reset() {
-            self.mapping.apply(&report)
+        let mut mapped = if let Some(input) = next {
+            self.mapping.apply(input)
+        } else if reset_pending {
+            let Some(mapped) = self.mapping.reapply() else {
+                return Ok(false);
+            };
+            mapped
         } else {
             self.mapping.remix()
         };
@@ -237,13 +237,9 @@ impl Active {
         if reset {
             self.plugins.reset();
         }
-        if next.is_some() || reset || self.plugins.needs_input() {
-            let raw = match &report {
-                InputReport::DualSense(report) => report.plugin_input(self.model.id)?,
-                InputReport::Xbox(report) => report.plugin_input(self.model.id)?,
-            };
+        if received || reset || self.plugins.needs_input() {
             let registry = self.mapping.plugin_registry().clone();
-            let frames = self.mapping.plugin_inputs(raw, &registry);
+            let frames = self.mapping.plugin_inputs(&registry);
             if self.plugins.input(frames) || reset {
                 self.mapping.set_plugin_outputs(self.plugins.outputs());
                 mapped = self.mapping.remix();
@@ -253,7 +249,7 @@ impl Active {
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
         self.last_submission_time = started.elapsed();
-        Ok(next)
+        Ok(received)
     }
 
     fn close(self) -> io::Result<()> {
@@ -585,7 +581,6 @@ fn run_input(
                             device,
                             mapping: Mapper::new(profiles[model.id].clone()),
                             plugins,
-                            last_report: None,
                             last_submission_time: Duration::ZERO,
                         });
                         metrics_started = Instant::now();
@@ -680,7 +675,7 @@ fn run_input(
         }
         if let Some(current) = active.as_mut() {
             match current.forward() {
-                Ok(report) => {
+                Ok(received) => {
                     let phases = current.plugins.phases();
                     let phases_changed = status.plugin_phases != phases;
                     status.plugin_phases = phases;
@@ -696,7 +691,7 @@ fn run_input(
                     {
                         let _ = updates.send(status.clone());
                     }
-                    if report.is_some() {
+                    if received {
                         report_count += 1;
                         submission_time += current.last_submission_time;
                     }

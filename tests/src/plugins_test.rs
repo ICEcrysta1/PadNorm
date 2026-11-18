@@ -369,11 +369,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
             .filter(|line| !line.starts_with('#'))
             .collect::<Vec<_>>()
             .join("\n");
-        let target = if device.is_xbox() {
-            "xbox: a"
-        } else {
-            "dualsense: cross"
-        };
+        let target = "gamepad: south";
         let unknown = yaml.replacen(
             target,
             "plugin: {plugin: __missing_plugin__, id: button}",
@@ -569,9 +565,9 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
         left_stick: [i16::MAX, i16::MAX],
         right_stick: [i16::MIN, i16::MIN],
     };
-    let common = xbox.plugin_input("xbox_360").unwrap();
+    let common = xbox.decode().raw;
     for model in ["dualsense_5", "dualsense_edge"] {
-        let input = ds.plugin_input(model).unwrap();
+        let input = ds.decode(device(model).unwrap().buttons).raw;
         for (button, state) in &common.buttons {
             assert_eq!(
                 input.buttons.get(button),
@@ -603,9 +599,6 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
     assert!(!common.buttons.contains_key(&Button::LeftPaddle));
     assert!(!common.buttons.contains_key(&Button::TouchpadClick));
     assert_eq!(ds.as_bytes(), &bytes);
-    assert!(ds.plugin_input("xbox_360").is_err());
-    assert!(xbox.plugin_input("dualsense_5").is_err());
-    assert!(ds.plugin_input("missing").is_err());
 
     // 单独按下各主键，防止多个键同时按下掩盖位置交换。
     for (button, ds_mask, xbox_mask) in [
@@ -621,9 +614,9 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
             ..XboxReport::default()
         };
         for input in [
-            ds.plugin_input("dualsense_5").unwrap(),
-            ds.plugin_input("dualsense_edge").unwrap(),
-            xbox.plugin_input("xbox_360").unwrap(),
+            ds.decode(device("dualsense_5").unwrap().buttons).raw,
+            ds.decode(device("dualsense_edge").unwrap().buttons).raw,
+            xbox.decode().raw,
         ] {
             let pressed: Vec<_> = input
                 .buttons
@@ -649,8 +642,8 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
     assert_eq!(
         DsReport::from_bytes(bytes)
             .unwrap()
-            .plugin_input("dualsense_5")
-            .unwrap()
+            .decode(device("dualsense_5").unwrap().buttons)
+            .raw
             .triggers[&Trigger::Left],
         padnorm_plugin_api::ButtonState {
             pressed: false,
@@ -666,7 +659,7 @@ fn xbox_adapter_retains_single_native_steps_and_does_not_clip_square_corners() {
         right_stick: [32766, 32767],
         ..XboxReport::default()
     };
-    let input = report.plugin_input("xbox_360").unwrap();
+    let input = report.decode().raw;
     assert_eq!(
         input.sticks[&Stick::Left].position,
         [1.0 / 32767.0, -1.0 / 32768.0]

@@ -1,12 +1,8 @@
-//! DualSense 触摸板左右分区配置与轻触、按压的原始状态识别。
+//! 触摸板左右分区配置与轻触、按压状态。
 
 use serde::{Deserialize, Serialize};
 
-use crate::devices::gamepad::sony::dualsense::{
-    InputReport, buttons::system::touchpad_click, touchpad,
-};
-
-use super::super::ButtonBinding;
+use super::ButtonBinding;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TouchpadSide {
@@ -66,25 +62,7 @@ pub(super) struct TouchpadState {
 
 impl TouchpadState {
     /// 返回左轻触、左按压、右轻触、右按压，以及完全没有定位信息的原始按压。
-    pub(super) fn process(
-        &mut self,
-        input: &InputReport,
-        output: &mut InputReport,
-        touch_mapped: [bool; 2],
-    ) -> ([bool; 4], bool) {
-        let mut regions = [false; 2];
-        let pressed = touchpad_click::pressed(input);
-        for (index, contact) in touchpad::contacts(input).into_iter().enumerate() {
-            if contact.active {
-                // DualSense触摸坐标宽度为1920；中心归右分区。
-                let side = usize::from(contact.x >= 960);
-                regions[side] = true;
-                if !pressed && touch_mapped[side] {
-                    // 映射轻触消费该原始触点，仅置活动标志，保留ID、坐标及其余字段。
-                    output.as_bytes_mut()[33 + index * 4] |= 0x80;
-                }
-            }
-        }
+    pub(super) fn process(&mut self, regions: [bool; 2], pressed: bool) -> ([bool; 4], bool) {
         if regions.iter().any(|active| *active) {
             self.recent = regions;
         }

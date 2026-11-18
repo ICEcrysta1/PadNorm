@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "Failed to delete profile: {error}; failed to restore profile list: {rollback}" };
     (err_mapping_switch_registered) => { "Only profiles registered in settings.yaml can be selected" };
     (err_mapping_external_change) => { "Profile changed externally. Reload before saving or switching" };
-    (err_mapping_target_syntax) => { "{dualsense: button}, {xbox: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
     (err_mapping_empty_target) => { "Mapping target must not be empty" };
-    (err_mapping_single_target) => { "Mapping target must contain exactly one dualsense, xbox, keyboard, mouse, system, or plugin field" };
+    (err_mapping_single_target) => { "Mapping target must contain exactly one gamepad, keyboard, mouse, system, or plugin field" };
     (err_mapping_unsupported_target) => { "{} does not support {role}: {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms must be at least 2ms to allow both press and release phases" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms must keep the full cycle within 2ms..=u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Shift layer switching does not support turbo" };
     (err_mapping_duplicate_axis_plugin) => { "The left and right {axis} in layer {index} cannot use the same plugin control" };
-    (err_mapping_protocol) => { "Mapping profile does not match this controller protocol" };
+    (err_mapping_touchpad_capability) => { "Mapping profile touchpad regions do not match the controller capabilities" };
     (err_mapping_self_shift) => { "Layer {index} cannot map to its own {system}" };
-    (err_mapping_dualsense_protocol) => { "DualSense report does not match the selected controller protocol" };
     (err_mapping_missing_button) => { "Missing button configuration: {button:?}" };
     (err_mapping_target_button) => { "target button" };
     (err_mapping_source_button) => { "{} does not support source button: {button:?}" };
     (err_mapping_touchpad_target) => { "touchpad target button" };
-    (err_mapping_xbox_protocol) => { "Xbox report does not match the selected controller protocol" };
-    (err_mapping_xbox_model) => { "Xbox configuration does not belong to this model" };
-    (err_mapping_missing_xbox_button) => { "Missing Xbox button configuration: {button:?}" };
-    (err_mapping_xbox_source) => { "{} does not support Xbox source button: {button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Not loaded: {} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Unknown controller model: {id}" };
     (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
-    (err_device_output_protocol) => { "Output report does not match the controller protocol" };
     (err_device_release_keyboard) => { "Release mapped keyboard keys" };
     (err_device_release_mouse) => { "Release mapped mouse buttons" };
     (err_device_restore) => { "Restore the physical controller" };

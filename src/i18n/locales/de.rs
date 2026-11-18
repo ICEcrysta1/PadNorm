@@ -368,25 +368,20 @@ macro_rules! message {
     (err_mapping_delete_rollback) => { "Profil konnte nicht gelöscht werden: {error}; Profilliste konnte nicht wiederhergestellt werden: {rollback}" };
     (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
-    (err_mapping_target_syntax) => { "{dualsense: Taste}, {xbox: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
+    (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
-    (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld dualsense, xbox, keyboard, mouse, system oder plugin enthalten" };
+    (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld gamepad, keyboard, mouse, system oder plugin enthalten" };
     (err_mapping_unsupported_target) => { "{} unterstützt {role} nicht: {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms muss für Drücken und Loslassen mindestens 2 ms betragen" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms muss den vollständigen Zyklus in 2ms..=u32::MAX ms halten" };
     (err_mapping_shift_turbo) => { "Shift-Ebenenwechsel unterstützt kein Turbo" };
     (err_mapping_duplicate_axis_plugin) => { "In Ebene {index} dürfen linker und rechter {axis} nicht dasselbe Plugin-Steuerelement verwenden" };
-    (err_mapping_protocol) => { "Das Belegungsprofil passt nicht zu diesem Controller-Protokoll" };
+    (err_mapping_touchpad_capability) => { "Die Touchpad-Bereiche des Belegungsprofils passen nicht zu den Controller-Funktionen" };
     (err_mapping_self_shift) => { "Ebene {index} kann nicht ihrem eigenen {system} zugeordnet werden" };
-    (err_mapping_dualsense_protocol) => { "Der DualSense-Bericht passt nicht zum Protokoll des ausgewählten Controllers" };
     (err_mapping_missing_button) => { "Tastenkonfiguration fehlt: {button:?}" };
     (err_mapping_target_button) => { "die Zieltaste" };
     (err_mapping_source_button) => { "{} unterstützt die Quelltaste nicht: {button:?}" };
     (err_mapping_touchpad_target) => { "die Touchpad-Zieltaste" };
-    (err_mapping_xbox_protocol) => { "Der Xbox-Bericht passt nicht zum Protokoll des ausgewählten Controllers" };
-    (err_mapping_xbox_model) => { "Die Xbox-Konfiguration gehört nicht zu diesem Modell" };
-    (err_mapping_missing_xbox_button) => { "Xbox-Tastenkonfiguration fehlt: {button:?}" };
-    (err_mapping_xbox_source) => { "{} unterstützt die Xbox-Quelltaste nicht: {button:?}" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Nicht geladen: {} / {}" };
@@ -462,7 +457,6 @@ macro_rules! message {
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Unbekanntes Controller-Modell: {id}" };
     (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
-    (err_device_output_protocol) => { "Der Ausgabebericht passt nicht zum Controller-Protokoll" };
     (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
     (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
     (err_device_restore) => { "Physischen Controller wiederherstellen" };

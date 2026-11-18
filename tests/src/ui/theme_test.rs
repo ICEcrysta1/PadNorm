@@ -110,7 +110,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let original_highlight = shape.handle(1.0);
     let dpad_icon = || {
         crate::ui::pages::button_mapping::selection::button_icon(
-            crate::mapping::dualsense::Button::DpadUp.into(),
+            crate::mapping::GamepadButton::DpadUp,
+            crate::devices::gamepad::find("dualsense_edge").unwrap(),
         )
     };
     let original_icon = dpad_icon();
