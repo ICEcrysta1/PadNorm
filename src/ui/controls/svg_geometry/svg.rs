@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use iced::advanced::{Clipboard, Layout, Shell, Widget, image, layout, renderer, widget::Tree};
+use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer, widget::Tree};
 use iced::widget::Shader;
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use resvg::{tiny_skia, usvg};

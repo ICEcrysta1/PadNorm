@@ -16,6 +16,8 @@ use crate::devices::{
     gamepad::{DEVICES, DeviceDefinition, Transport},
 };
 
+use crate::assets::navigation;
+
 use super::{controls, main_page::Page, theme};
 
 use super::theme::FONT;
@@ -495,7 +497,7 @@ impl Sidebar {
 }
 
 fn gamepad(size: u32) -> controls::Graphic {
-    controls::operation_icon(include_bytes!("assets/gamepad.svg"), size, theme::curve())
+    controls::operation_icon(navigation::GAMEPAD, size, theme::curve())
 }
 
 fn navigation_icon(page: Page) -> controls::Graphic {
@@ -504,11 +506,9 @@ fn navigation_icon(page: Page) -> controls::Graphic {
     let handle = match page {
         Page::Mapping => return gamepad(17),
         Page::Plugin => {
-            PLUGIN.get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/plugin.svg")))
+            PLUGIN.get_or_init(|| svg::Handle::from_memory(navigation::PLUGIN.as_bytes()))
         }
-        Page::Setting => {
-            SETTING.get_or_init(|| svg::Handle::from_memory(include_bytes!("assets/settings.svg")))
-        }
+        Page::Setting => SETTING.get_or_init(|| svg::Handle::from_memory(navigation::SETTINGS)),
     };
     controls::Graphic::square(handle.clone(), 17)
 }

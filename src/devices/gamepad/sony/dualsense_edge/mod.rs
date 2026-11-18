@@ -1,5 +1,6 @@
 //! 有线 DualSense Edge；按键与坐标读取均保留原始报告。
 
+use crate::assets::gamepad;
 use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, DualSenseUsb};
 
 pub(crate) static DEFINITION: DeviceDefinition = DeviceDefinition {
@@ -8,8 +9,8 @@ pub(crate) static DEFINITION: DeviceDefinition = DeviceDefinition {
     vendor_id: 0x054c,
     product_id: 0x0df2,
     buttons: buttons::ALL,
-    svg: include_bytes!("../../../assets/PlayStation Series/dualsense_edge.svg"),
-    layout_yaml: include_str!("../../../assets/PlayStation Series/dualsense_edge.yaml"),
+    svg: gamepad::DUALSENSE_EDGE_SVG,
+    layout_yaml: gamepad::DUALSENSE_EDGE_LAYOUT,
     backend: BackendDefinition::DualSense(DualSenseUsb {
         interface: "&mi_03",
         raw_create_symbol: b"CreateDualSenseEdgeRawDevice\0",

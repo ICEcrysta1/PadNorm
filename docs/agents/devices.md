@@ -8,11 +8,6 @@
 src/devices/
 ├── mod.rs                            应用内部设备运行与状态导出，导出各设备分类
 ├── runtime.rs                        携带实体连接方式的实例状态、已记忆设备名称快照及启动和重连恢复、以尝试结束的FILETIME区分内部重枚举和后续物理重连并保留失败状态、映射意图取消后的停止与离线或失败设备独立取消、启停和发现及配置错误、插件快照切换及独立停止确认、运行诊断和报告贡献归并、公共输出及回收
-├── assets/                           设备界面图标
-│   ├── Keyboard & Mouse/             键盘与鼠标图标
-│   ├── System/Vector/                软件系统Shift0–Shift3独立图标
-│   ├── PlayStation Series/           PlayStation手柄图标及编译内嵌的SVG按钮布局YAML
-│   └── Xbox Series/                  Xbox大图、Vector按键图标与内嵌xbox_360.yaml布局
 ├── keyboard_mouse/mod.rs             集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
 └── gamepad/
     ├── mod.rs                        型号注册表及插件输入能力来源、HID/XUSB接口路径到大写实例ID的统一转换并保留蓝牙内嵌GUID、实体连接类型、家族统一发现与打开/读取/提交/关闭接口、读取抽象输入与提交抽象输出、原始报告仅留在设备会话、统一DLL加载和USB/IP生命周期、系统分配端口及重连清理
@@ -43,10 +38,10 @@ src/devices/
     │   │       ├── stick/            l3.rs、r3.rs
     │   │       └── system/           create.rs、options.rs、ps.rs、microphone.rs、touchpad_click.rs
     │   ├── dualsense_5/
-    │   │   ├── mod.rs                标准型号定义、内嵌素材与共用报告字段导出
+    │   │   ├── mod.rs                标准型号定义、引用 src/ui/assets/gamepad 的轮廓和布局及共用报告字段导出
     │   │   └── buttons/mod.rs        本型号19键能力声明与共用标准按键导出
     │   └── dualsense_edge/
-    │       ├── mod.rs                Edge型号定义及原有报告、Passthrough接口导出
+    │       ├── mod.rs                Edge型号定义、引用 src/ui/assets/gamepad 的轮廓和布局及报告、Passthrough接口导出
     │       └── buttons/
     │           ├── mod.rs            本型号23键能力声明、共用标准按键导出与Edge特有按键入口
     │           └── edge/             left_back.rs、right_back.rs、left_fn.rs、right_fn.rs
@@ -59,7 +54,7 @@ src/devices/
         │       ├── usb.rs            USB/XUSB实体发现、轮询读取、实体暂停期间先创建虚拟输出的接管顺序及清理
         │       ├── physical.rs       XUSB发现、真实USB祖先校验、状态及输入暂停期间Guide读取和双电机控制
         │       └── native.rs         复用公共USB/IP资源、VIIPER虚拟Xbox 360独立创建及XInput就绪确认、输入提交、实体反馈后绑定及释放
-        ├── xbox_360/mod.rs           360型号身份、17项按键能力与Xbox独立素材及布局
+        ├── xbox_360/mod.rs           360型号身份、17项按键能力及引用 src/ui/assets/gamepad 的轮廓和布局
         ├── xbox_one/.gitkeep         空目录占位，不注册设备或后端
         └── xbox_series/.gitkeep      空目录占位，不注册设备或后端
 ```

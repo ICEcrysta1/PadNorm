@@ -24,7 +24,7 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
-│   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明i18n与Windows ui
+│   ├── lib.rs                          导出app、devices、mapping、plugins与settings，内部声明i18n、共享素材入口与Windows ui
 │   ├── i18n/
 │   │   ├── i18n.rs                     编译期文案引用与格式化，原子读取统一配置路径应用的语言并通知插件，不读写配置
 │   │   └── locales/
@@ -63,30 +63,51 @@ Vision_output/
 │   │   │       ├── diagram.rs          内嵌型号布局、40px映射按钮的矮画布留白收缩、嵌套SVG轮廓命中、自适应避障及独立连接线配色与随主题刷新GPU引线缓存
 │   │   │       ├── properties.rs       型号属性、五类按钮目标、Shift切层后继续输入开关、摇杆和扳机附加插件选择、局部插件配置分组、只读及滚动布局
 │   │   │       └── selection.rs        协议输入项及插件按钮名称、说明、DS/Xbox及键盘鼠标与系统SVG中性前景随主题刷新且保留彩色、插件PNG句柄缓存与图标回退
-│   │   ├── assets/                     导航、通用操作与映射配置的独立白色SVG图标
-│   │   │   ├── plus.svg                从Pen导出的安装与新建映射配置共用图标
-│   │   │   ├── check.svg               从Pen导出的保存确认图标
-│   │   │   ├── rotate-ccw.svg          从Pen导出的撤销重载图标
-│   │   │   ├── layers.svg              从Pen导出的全局配置图标
-│   │   │   ├── shield-check.svg        从Pen导出的官方来源标记图标
-│   │   │   ├── shield-alert.svg        从Pen导出的第三方仓库提示图标
-│   │   │   ├── download.svg            在线插件下载图标，与Pen使用同一Lucide轮廓
-│   │   │   ├── refresh-cw.svg          从Pen导出的仓库检查更新图标
-│   │   │   ├── circle-x.svg            从Pen导出的插件单条错误诊断图标
-│   │   │   ├── circle-check.svg        从Pen导出的插件接入状态图标
-│   │   │   ├── info.svg                从Pen导出的详情提示图标
-│   │   │   ├── trash.svg               配置删除、插件卸载与仓库移除共用的垃圾桶图标
-│   │   │   ├── ellipsis.svg            更多操作菜单的横向三点图标
-│   │   │   ├── pencil.svg              配置重命名的白色编辑图标
-│   │   │   ├── copy.svg                配置复制的白色叠页图标
-│   │   │   ├── arrow-down-wide-narrow.svg  从Pen导出的最近使用排序图标
-│   │   │   ├── settings.svg            侧栏设置入口的齿轮图标
-│   │   │   ├── triangle-down.svg       设置页选择器的紧贴视口下拉箭头
-│   │   │   ├── sliders-horizontal.svg  映射属性栏的参数图标
-│   │   │   ├── x.svg                   新建映射配置的取消图标
-│   │   │   ├── file.svg                未激活映射配置的文件图标
-│   │   │   ├── circle-dot.svg          当前映射配置的激活标记图标
-│   │   │   └── plugin.svg              插件映射目标图标，使用抗锯齿矢量轮廓
+│   │   ├── assets/                     界面图标、输入图标及手柄轮廓和布局
+│   │   │   ├── mod.rs                  声明素材分类模块，由库入口供设备与界面共用
+│   │   │   ├── navigation/             页面入口、菜单与选择图标
+│   │   │   │   ├── mod.rs               嵌入导航图标
+│   │   │   │   └── Vector/              导航 SVG 素材
+│   │   │   │       ├── arrow-down-wide-narrow.svg 从Pen导出的最近使用排序图标
+│   │   │   │       ├── ellipsis.svg         更多操作菜单的横向三点图标
+│   │   │   │       ├── file.svg             未激活映射配置的文件图标
+│   │   │   │       ├── gamepad.svg          侧栏设备和映射页入口
+│   │   │   │       ├── layers.svg           从Pen导出的全局配置图标
+│   │   │   │       ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
+│   │   │   │       ├── settings.svg         侧栏设置入口的齿轮图标
+│   │   │   │       ├── sliders-horizontal.svg 映射属性栏的参数图标
+│   │   │   │       └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
+│   │   │   ├── action/                 操作图标
+│   │   │   │   ├── mod.rs               嵌入操作图标
+│   │   │   │   └── Vector/              操作 SVG 素材
+│   │   │   │       ├── check.svg        从Pen导出的保存确认图标
+│   │   │   │       ├── copy.svg         配置复制的白色叠页图标
+│   │   │   │       ├── download.svg     在线插件下载图标，与Pen使用同一Lucide轮廓
+│   │   │   │       ├── pencil.svg       配置重命名的白色编辑图标
+│   │   │   │       ├── plus.svg         从Pen导出的安装与新建映射配置共用图标
+│   │   │   │       ├── refresh-cw.svg   从Pen导出的仓库检查更新图标
+│   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
+│   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
+│   │   │   │       └── x.svg            取消映射配置的创建或重命名
+│   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
+│   │   │   │   ├── mod.rs               嵌入型号使用的 SVG 轮廓与布局 YAML
+│   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
+│   │   │   ├── keys/                    映射项使用的按键图标
+│   │   │   │   ├── mod.rs               声明四个按键图标子模块
+│   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   └── status/                 状态与提示图标
+│   │   │       ├── mod.rs               嵌入状态图标
+│   │   │       └── Vector/              状态 SVG 素材
+│   │   │           ├── circle-check.svg     从Pen导出的插件接入状态图标
+│   │   │           ├── circle-dot.svg       当前映射配置的激活标记图标
+│   │   │           ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
+│   │   │           ├── info.svg             从Pen导出的详情提示图标
+│   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
+│   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
 │   │   ├── controls/                   按交互模式复用的公共控件模板，不持有业务状态
 │   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
 │   │   │   ├── anchored.rs             菜单与选择器共用的展开状态、事件及绘制委托、外部点击和Esc关闭、操作后关闭及父滚动隔离，留白返回普通光标避免分栏穿透；调用方提供定位与快捷操作
@@ -97,7 +118,7 @@ Vision_output/
 │   │   │   ├── slider.rs               可编辑及只读数值滑块，范围与步长由调用方设置
 │   │   │   ├── curve_preview.rs        归一化响应曲线、死区色带与边界图例，采样和参数语义由页面提供
 │   │   │   ├── toggle.rs               30×18受控开关，复用原生按钮事件
-│   │   │   ├── input.rs                原生文本输入及可复用基准样式、色块与取色入口组合，不解析业务值
+│   │   │   ├── input.rs                原生文本输入及可复用基准样式，不解析业务值
 │   │   │   ├── layout.rs               统一文字与字段、图标无底框的选中项卡片、右栏滚动区及固定页脚、分隔线与未保存提示
 │   │   │   ├── popup.rs                三点菜单的10px内边距面板样式及内容对齐与优先向下且不足向上的定位，交互生命周期复用公共锚定弹层
 │   │   │   ├── leader.rs               矩形与圆形避障、优先最大倒角并允许必要纵向绕行的0/45/90度引线路由
@@ -113,7 +134,6 @@ Vision_output/
 │   ├── devices/                        设备模块，详见devices.md
 │   │   ├── mod.rs                      设备运行与状态导出，导出各设备分类
 │   │   ├── runtime.rs                  实例启停、以接管尝试结束时间排除内部重枚举及旧发现快照并在后续物理重连时允许自动恢复、发现及配置错误、插件运行诊断去重和报告推进及异步贡献归并回收
-│   │   ├── assets/                     按设备系列分类的界面图标，详见devices.md
 │   │   ├── gamepad/
 │   │   │   ├── mod.rs                  型号注册表、HID/XUSB接口路径到实例ID的公共转换、家族统一发现与设备接口、抽象输入与输出边界、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
 │   │   │   ├── hiding.rs               DS与Xbox共用HidHide租约、USB实例组与蓝牙HID隔离及刷新、正常释放的持久设置仅由主进程写入且监护只读、租约归还后主进程同步清理持久隐藏、主进程退出后监护接管持久恢复、配置错误不阻断快照归还、USB端口重连或实体暂停及设备任务

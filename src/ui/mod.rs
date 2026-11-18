@@ -1,10 +1,5 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "公共控件模板供后续页面组合，暂未全部接入"
-)]
 mod controls;
 mod left_sidebar;
 mod main_page;

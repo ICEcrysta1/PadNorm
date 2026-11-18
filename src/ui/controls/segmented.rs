@@ -11,7 +11,6 @@ use super::button::{self as action_button, Tone};
 #[derive(Debug, Clone, Copy)]
 pub(in crate::ui) enum Appearance {
     Inset,
-    Outlined,
     Tabs,
 }
 
@@ -28,7 +27,6 @@ where
 {
     let (padding, spacing, height) = match appearance {
         Appearance::Inset => (3, 3, theme::CONTROL_HEIGHT - 6.0),
-        Appearance::Outlined => (0, 4, theme::CONTROL_HEIGHT),
         Appearance::Tabs => (3, 3, 30.0),
     };
     let (text_size, line_height) = if matches!(appearance, Appearance::Tabs) {
@@ -68,7 +66,6 @@ where
             background: match appearance {
                 Appearance::Inset => Some(theme::background().into()),
                 Appearance::Tabs => Some(theme::panel().into()),
-                Appearance::Outlined => None,
             },
             border: Border {
                 radius: 6.0.into(),
@@ -88,38 +85,23 @@ fn style(appearance: Appearance, selected: bool, status: button::Status) -> butt
         status,
     );
 
-    match appearance {
-        Appearance::Inset | Appearance::Tabs => {
-            let background = if selected {
-                theme::control_hover()
-            } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                theme::control()
-            } else if matches!(appearance, Appearance::Tabs) {
-                theme::panel()
-            } else {
-                theme::background()
-            };
-            style.background = Some(background.into());
-            style.text_color = if selected {
-                theme::text_bright()
-            } else {
-                theme::text()
-            };
-            style.border.width = 0.0;
-            style.border.radius = 4.0.into();
-        }
-        Appearance::Outlined => {
-            if selected {
-                style.border.color = theme::blue();
-            } else {
-                style.text_color = theme::text();
-                if matches!(status, button::Status::Active) {
-                    style.background = Some(theme::background().into());
-                }
-            }
-            style.border.radius = 5.0.into();
-        }
-    }
+    let background = if selected {
+        theme::control_hover()
+    } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+        theme::control()
+    } else if matches!(appearance, Appearance::Tabs) {
+        theme::panel()
+    } else {
+        theme::background()
+    };
+    style.background = Some(background.into());
+    style.text_color = if selected {
+        theme::text_bright()
+    } else {
+        theme::text()
+    };
+    style.border.width = 0.0;
+    style.border.radius = 4.0.into();
 
     if matches!(status, button::Status::Disabled) {
         style.text_color = theme::text().scale_alpha(0.45);

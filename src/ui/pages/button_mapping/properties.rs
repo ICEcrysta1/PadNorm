@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use iced::widget::{Column, Space, column, container, row};
 use iced::{Border, Element, Fill, alignment};
 
+use crate::assets::navigation;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, StickConfig, Target,
     TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, axes::percent,
@@ -68,11 +69,7 @@ pub(super) fn view<'a>(
     let heading = row![
         body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
         Space::new().width(Fill),
-        controls::operation_icon(
-            include_bytes!("../../assets/sliders-horizontal.svg"),
-            15,
-            theme::text(),
-        ),
+        controls::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, theme::text()),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);

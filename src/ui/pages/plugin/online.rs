@@ -139,11 +139,7 @@ impl Page {
         let status = iced::widget::responsive(move |size| {
             let search = search_input(&self.search, size.width, Message::Search);
             let title = row![
-                operation_icon(
-                    include_bytes!("../../assets/plugin.svg"),
-                    14,
-                    theme::curve()
-                ),
+                operation_icon(navigation::PLUGIN.as_bytes(), 14, theme::curve()),
                 controls::label(i18n!(plugin_online_library)).color(theme::text_bright())
             ]
             .spacing(9)
@@ -207,11 +203,7 @@ impl Page {
             )
             .width(315);
             let sort = row![
-                operation_icon(
-                    include_bytes!("../../assets/arrow-down-wide-narrow.svg"),
-                    13,
-                    theme::text()
-                ),
+                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
                 controls::caption(i18n!(plugin_count_recent, total))
             ]
             .spacing(6)
@@ -233,11 +225,7 @@ impl Page {
             if let Some(error) = &index.error {
                 content = content.push(
                     row![
-                        operation_icon(
-                            include_bytes!("../../assets/circle-x.svg"),
-                            13,
-                            theme::danger()
-                        ),
+                        operation_icon(status::CIRCLE_X, 13, theme::danger()),
                         controls::caption(format!("{}：{error}", index.source.url))
                             .color(theme::danger())
                             .width(Fill)
@@ -397,12 +385,7 @@ impl Page {
             )
         } else {
             controls::button(
-                container(operation_icon(
-                    include_bytes!("../../assets/download.svg"),
-                    14,
-                    theme::curve(),
-                ))
-                .center(30),
+                container(operation_icon(action::DOWNLOAD, 14, theme::curve())).center(30),
                 controls::ButtonTone::Standard,
             )
             .width(30)
@@ -450,7 +433,7 @@ impl Page {
                 controls::label(i18n!(plugin_details))
                     .color(theme::text_bright())
                     .width(Fill),
-                operation_icon(include_bytes!("../../assets/info.svg"), 15, theme::text())
+                operation_icon(status::INFO, 15, theme::text())
             ]
             .spacing(8)
             .align_y(iced::Center),
@@ -509,11 +492,7 @@ impl Page {
         let footer = controls::button(
             container(
                 row![
-                    operation_icon(
-                        include_bytes!("../../assets/download.svg"),
-                        14,
-                        theme::success_foreground()
-                    ),
+                    operation_icon(action::DOWNLOAD, 14, theme::success_foreground()),
                     controls::label(i18n!(plugin_install)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
