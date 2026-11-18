@@ -112,12 +112,6 @@ impl StickConfig {
             .collect()
     }
 
-    /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
-    #[cfg(test)]
-    pub(crate) fn apply_u8(&self, position: [u8; 2]) -> [u8; 2] {
-        self.apply_u8_with_plugin(position, StickContribution::default())
-    }
-
     pub(crate) fn apply_u8_with_plugin(
         &self,
         position: [u8; 2],

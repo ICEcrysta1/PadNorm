@@ -264,7 +264,7 @@ pub(crate) fn publish(registry: Registry) -> io::Result<()> {
 
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
 macro_rules! control_target {
-    ($name:ident, $field:ident, $list:ident, $resolve:ident, $kind:expr) => {
+    ($name:ident, $field:ident, $list:ident, $kind:expr) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
         pub(crate) struct $name(usize);
 
@@ -324,19 +324,12 @@ macro_rules! control_target {
             pub(crate) fn $list(&self) -> &[$name] {
                 &self.$field
             }
-            #[cfg(test)]
-            fn $resolve(&self, key: &ControlId) -> Option<$name> {
-                self.$field
-                    .iter()
-                    .copied()
-                    .find(|target| target.key(self) == *key)
-            }
         }
     };
 }
-control_target!(ButtonTarget, buttons, button_targets, resolve_button, 0);
-control_target!(StickTarget, sticks, sticks, resolve_stick, 1);
-control_target!(TriggerTarget, triggers, triggers, resolve_trigger, 2);
+control_target!(ButtonTarget, buttons, button_targets, 0);
+control_target!(StickTarget, sticks, sticks, 1);
+control_target!(TriggerTarget, triggers, triggers, 2);
 
 impl Registry {
     /// 仅扫描 offline 和 online 下的直属插件目录，不兼容旧的平铺目录。

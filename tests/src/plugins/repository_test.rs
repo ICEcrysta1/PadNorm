@@ -1,6 +1,15 @@
 use super::*;
 
 #[cfg(windows)]
+impl Plugin {
+    fn load_preview(&mut self, agent: &ureq::Agent) -> io::Result<()> {
+        self.load_manifest(agent)?;
+        self.load_logo(agent)?;
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
 #[test]
 fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     use std::{

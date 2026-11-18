@@ -13,6 +13,22 @@ use crate::mapping::{
 use std::time::Duration;
 
 impl DualSenseButtonEngine {
+    /// 新规则释放旧锁存；扳机边沿按新轴配置在最近原始输入上的计算结果建立基线。
+    fn replace(
+        &mut self,
+        bindings: [ButtonBinding; DualSenseButton::COUNT],
+        touchpad: &TouchpadConfig,
+        trigger_pressed: [bool; 2],
+    ) {
+        let bindings = Self::source_bindings(bindings, touchpad);
+        self.bindings = bindings;
+        self.identity = Self::is_identity(&bindings);
+        let mut previous = self.pressed;
+        previous[DualSenseButton::L2.index()] = trigger_pressed[0];
+        previous[DualSenseButton::R2.index()] = trigger_pressed[1];
+        self.reset(&previous);
+    }
+
     fn process(
         &mut self,
         input: &DualSenseInputReport,
@@ -45,6 +61,13 @@ fn apply_layered(
         panic!("预期DS报告")
     };
     output
+}
+
+impl DualSenseMapper {
+    fn apply(&mut self, input: &DualSenseInputReport) -> DualSenseInputReport {
+        self.prepare(input);
+        self.apply_prepared(input, &[false; SOURCE_COUNT], &mut Output::default())
+    }
 }
 
 fn identity() -> [ButtonBinding; DualSenseButton::COUNT] {

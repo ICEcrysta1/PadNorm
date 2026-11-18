@@ -3,6 +3,22 @@ use crate::devices::gamepad::{
     sony::dualsense::InputReport as DsReport, xbox::InputReport as XboxReport,
 };
 
+macro_rules! resolve_target {
+    ($name:ident, $field:ident, $resolve:ident) => {
+        impl Registry {
+            pub(super) fn $resolve(&self, key: &ControlId) -> Option<$name> {
+                self.$field
+                    .iter()
+                    .copied()
+                    .find(|target| target.key(self) == *key)
+            }
+        }
+    };
+}
+resolve_target!(ButtonTarget, buttons, resolve_button);
+resolve_target!(StickTarget, sticks, resolve_stick);
+resolve_target!(TriggerTarget, triggers, resolve_trigger);
+
 fn manifest() -> Manifest {
     serde_saphyr::from_str(
             "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nsticks: [{id: a, name: {en: 摇杆A}}]\nbuttons: [{id: d, name: {en: 按键D}}]\ntriggers: [{id: g, name: {en: 扳机G}}]\n",

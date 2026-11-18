@@ -3,6 +3,13 @@
 use super::*;
 use crate::{devices::gamepad::DeviceDefinition, mapping::keyboard::Key as KeyboardKey};
 
+impl Mapper {
+    fn apply(&mut self, input: &InputReport) -> InputReport {
+        self.prepare(input);
+        self.apply_prepared(input, &[false; SOURCE_COUNT], &mut Output::default())
+    }
+}
+
 fn device() -> &'static DeviceDefinition {
     crate::devices::gamepad::find("xbox_360").unwrap()
 }

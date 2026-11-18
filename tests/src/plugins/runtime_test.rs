@@ -3,6 +3,18 @@ use padnorm_plugin_api::{
     ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
 };
 
+// 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
+pub(super) fn configure_worker(command: &mut Command, directory: &std::path::Path, pipe: &str) {
+    command
+        .args([
+            "--exact",
+            "plugins::runtime::tests::worker_entry",
+            "--nocapture",
+        ])
+        .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
+        .env("PADNORM_TEST_PLUGIN_PIPE", pipe);
+}
+
 #[test]
 fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let (mut registry, directory) = fixture(

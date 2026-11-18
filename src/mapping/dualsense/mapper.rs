@@ -81,23 +81,6 @@ impl ButtonEngine {
             })
     }
 
-    /// 新规则释放旧锁存；扳机边沿按新轴配置在最近原始输入上的计算结果建立基线。
-    #[cfg(test)]
-    fn replace(
-        &mut self,
-        bindings: [ButtonBinding; Button::COUNT],
-        touchpad: &TouchpadConfig,
-        trigger_pressed: [bool; 2],
-    ) {
-        let bindings = Self::source_bindings(bindings, touchpad);
-        self.bindings = bindings;
-        self.identity = Self::is_identity(&bindings);
-        let mut previous = self.pressed;
-        previous[Button::L2.index()] = trigger_pressed[0];
-        previous[Button::R2.index()] = trigger_pressed[1];
-        self.reset(&previous);
-    }
-
     fn prepare(&mut self, input: &InputReport, trigger_pressed: [bool; 2]) -> Sources {
         let mut output = *input;
         self.pressed = self.sources.extract(
@@ -289,12 +272,6 @@ impl Mapper {
 
     pub(in crate::mapping) fn reset(&mut self, previous: &[bool; SOURCE_COUNT]) {
         self.buttons.reset(previous);
-    }
-
-    #[cfg(test)]
-    fn apply(&mut self, input: &InputReport) -> InputReport {
-        self.prepare(input);
-        self.apply_prepared(input, &[false; SOURCE_COUNT], &mut Output::default())
     }
 
     pub(in crate::mapping) fn apply_prepared(

@@ -242,20 +242,10 @@ async fn supervise(
         return Err(io::Error::last_os_error());
     }
     let mut command = Command::new(std::env::current_exe()?);
+    #[cfg(not(test))]
     command.arg("--plugin-worker").arg(&directory).arg(&pipe);
     #[cfg(test)]
-    {
-        // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
-        command = Command::new(std::env::current_exe()?);
-        command
-            .args([
-                "--exact",
-                "plugins::runtime::tests::worker_entry",
-                "--nocapture",
-            ])
-            .env("PADNORM_TEST_PLUGIN_DIRECTORY", &directory)
-            .env("PADNORM_TEST_PLUGIN_PIPE", &pipe);
-    }
+    tests::configure_worker(&mut command, &directory, &pipe);
     let mut child = command
         .creation_flags(0x08000000)
         .stdin(Stdio::null())

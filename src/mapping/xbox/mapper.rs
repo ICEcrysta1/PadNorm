@@ -230,12 +230,6 @@ impl Mapper {
         self.buttons.reset(previous);
     }
 
-    #[cfg(test)]
-    fn apply(&mut self, input: &InputReport) -> InputReport {
-        self.prepare(input);
-        self.apply_prepared(input, &[false; SOURCE_COUNT], &mut Output::default())
-    }
-
     pub(in crate::mapping) fn apply_prepared(
         &mut self,
         input: &InputReport,

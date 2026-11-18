@@ -131,15 +131,6 @@ impl FlowMap {
             pixels,
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn sample(&self, index: usize) -> [f32; 2] {
-        let bytes = self.pixels[index];
-        [
-            i16::from_le_bytes([bytes[0], bytes[1]]) as f32 / 32767.0,
-            i16::from_le_bytes([bytes[2], bytes[3]]) as f32 / 32767.0,
-        ]
-    }
 }
 
 pub(super) fn smooth_flow_phases(phases: &mut Vec<[f32; 2]>, fixed: &[bool], columns: usize) {
@@ -548,3 +539,7 @@ fn blur_field(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/src/ui/controls/svg_geometry/glow_test.rs"]
+mod tests;

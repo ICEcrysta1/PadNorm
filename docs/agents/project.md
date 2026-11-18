@@ -151,62 +151,66 @@ Vision_output/
 │   │   └── mouse/
 │   │       └── mod.rs                  五个鼠标按钮与四向滚轮目标、显示名称及多源OR合并后的期望状态
 │   └── settings.rs                     EXE同级config定位、启动加载及按字段修复YAML、运行期间以内存为权威且锁内合并后覆盖settings.yaml、同型号配置索引及回滚的锁内基线比较、所有应用配置文件共用save_file写盘且串行完成排他新建或覆盖或校验原文后替换、映射记忆与设备名称及隐藏所有权、default或插件主题引用持久化及不可用主题清理、布局最小宽度和型号索引补齐
-├── tests/                                     仅测试构建编译的单元测试，目录同src一一对应且文件名加_test后缀，经#[path]声明挂回所属模块
-│   ├── devices/
-│   │   ├── gamepad/
-│   │   │   ├── mod_test.rs                    接口实例标识解析与USBIP端口分配
-│   │   │   ├── sony/
-│   │   │   │   └── dualsense/
-│   │   │   │       └── connect/
-│   │   │   │           ├── bluetooth_test.rs  蓝牙输入保真、反馈封装、配对地址及特性尺寸
-│   │   │   │           └── physical_test.rs   唤醒保留待读与取消收尾
-│   │   │   ├── xbox/
-│   │   │   │   └── xbox/
-│   │   │   │       └── connect/
-│   │   │   │           └── physical_test.rs   XUSB精度、独立扳机、Guide及GameBar抑制
-│   │   │   └── hiding_test.rs                 隔离租约恢复与离线设备保留
-│   │   ├── keyboard_mouse/
-│   │   │   └── mod_test.rs                    Win32键盘物理键与键起标志、鼠标按钮及有符号滚轮
-│   │   └── runtime_test.rs                    插件告警上限、实例清单与接管重枚举
-│   ├── mapping/
-│   │   ├── mod_test.rs                        插件绑定失效、贡献合并、多源目标及turbo抖动
-│   │   ├── dualsense/
-│   │   │   └── mapper_test.rs                 按键与触摸板映射、turbo与toggle、键鼠目标、报告保真及热加载
-│   │   ├── keyboard/
-│   │   │   └── mod_test.rs                    跨位集字的独立按键状态
-│   │   ├── xbox/
-│   │   │   ├── mapper_test.rs                 全精度默认值、独立扳机与热加载基线
-│   │   │   └── profile_test.rs                拒绝DS目标与命名空间往返
-│   │   ├── axes_test.rs                       死区边界、数值精度、曲线与环形死区及扳机阈值
-│   │   ├── config_test.rs                     配置编辑与回滚、YAML往返、Shift嵌套切层及插件混流
-│   │   └── profile_test.rs                    四层与turbo抖动往返、拒绝自身切层
-│   ├── plugins/
-│   │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
-│   │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
-│   │   ├── repository_test.rs                 清单刷新与预览、任意服务器下载及路径拒绝、第三方源保存
-│   │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限
-│   ├── ui/
-│   │   ├── mod_test.rs                        最小宽度单行控件、侧栏与窗口尺寸恢复
-│   │   ├── controls/
-│   │   │   ├── svg_geometry/
-│   │   │   │   ├── flow_test.rs               GPU模糊与CPU参考
-│   │   │   │   └── svg_test.rs                有效范围、选中轮廓、内发光、流光相位、命中与分区裁剪
-│   │   │   ├── leader_test.rs                 折角路径、共享行及出发方向
-│   │   │   └── select_test.rs                 图标菜单滚动穿透
-│   │   ├── pages/
-│   │   │   ├── button_mapping/
-│   │   │   │   ├── diagram_test.rs            布局覆盖、外部路由与重排
-│   │   │   │   ├── profile_menu_test.rs       菜单目标与关闭时机
-│   │   │   │   └── workspace_test.rs          异步首载结果归属
-│   │   │   ├── plugin/
-│   │   │   │   ├── mod_test.rs                配置基线变化丢弃草稿
-│   │   │   │   └── online_test.rs             数字版本比较不下调
-│   │   │   └── setting/
-│   │   │       └── mod_test.rs                过期主题结果、映射删除及晚到索引
-│   │   ├── left_sidebar_test.rs               清单选择设备与调试预览
-│   │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
-│   ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID、PNG图标、不可用控件往返及三型号共用位置
-│   └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
+├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
+│   ├── build_test.rs                          直接包含build.rs，验证资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
+│   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
+│       ├── devices/
+│       │   ├── gamepad/
+│       │   │   ├── mod_test.rs                    接口实例标识解析与USBIP端口分配
+│       │   │   ├── sony/
+│       │   │   │   └── dualsense/
+│       │   │   │       └── connect/
+│       │   │   │           ├── bluetooth_test.rs  蓝牙输入保真、反馈封装、配对地址及特性尺寸
+│       │   │   │           └── physical_test.rs   唤醒保留待读与取消收尾
+│       │   │   ├── xbox/
+│       │   │   │   └── xbox/
+│       │   │   │       └── connect/
+│       │   │   │           └── physical_test.rs   XUSB精度、独立扳机、Guide及GameBar抑制
+│       │   │   └── hiding_test.rs                 隔离租约恢复与离线设备保留
+│       │   ├── keyboard_mouse/
+│       │   │   └── mod_test.rs                    Win32键盘物理键与键起标志、鼠标按钮及有符号滚轮
+│       │   └── runtime_test.rs                    插件告警上限、实例清单与接管重枚举
+│       ├── mapping/
+│       │   ├── mod_test.rs                        插件绑定失效、贡献合并、多源目标及turbo抖动
+│       │   ├── dualsense/
+│       │   │   ├── mapper_test.rs                 按键与触摸板映射、turbo与toggle、键鼠目标、报告保真及热加载与测试映射辅助
+│       │   │   └── profile_test.rs                DS配置解析校验与YAML序列化的测试辅助
+│       │   ├── keyboard/
+│       │   │   └── mod_test.rs                    跨位集字的独立按键状态
+│       │   ├── xbox/
+│       │   │   ├── mapper_test.rs                 全精度默认值、独立扳机与热加载基线及测试映射辅助
+│       │   │   └── profile_test.rs                拒绝DS目标与命名空间往返及配置解析和序列化辅助
+│       │   ├── axes_test.rs                       死区边界、数值精度、曲线与环形死区及扳机阈值与无插件摇杆计算辅助
+│       │   ├── config_test.rs                     配置编辑与回滚、YAML往返、Shift嵌套切层及插件混流
+│       │   └── profile_test.rs                    四层与turbo抖动往返、拒绝自身切层
+│       ├── plugins/
+│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
+│       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+│       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
+│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限与测试子进程启动配置
+│       ├── ui/
+│       │   ├── mod_test.rs                        最小宽度单行控件、侧栏与窗口尺寸恢复
+│       │   ├── controls/
+│       │   │   ├── svg_geometry/
+│       │   │   │   ├── flow_test.rs               GPU模糊与CPU参考
+│       │   │   │   ├── glow_test.rs               流光相位场像素采样的测试辅助
+│       │   │   │   └── svg_test.rs                有效范围、选中轮廓、内发光、流光相位、命中与分区裁剪
+│       │   │   ├── leader_test.rs                 折角路径、共享行及出发方向
+│       │   │   └── select_test.rs                 图标菜单滚动穿透
+│       │   ├── pages/
+│       │   │   ├── button_mapping/
+│       │   │   │   ├── diagram_test.rs            布局覆盖、外部路由与重排
+│       │   │   │   ├── profile_menu_test.rs       菜单目标与关闭时机
+│       │   │   │   └── workspace_test.rs          异步首载结果归属
+│       │   │   ├── plugin/
+│       │   │   │   ├── mod_test.rs                配置基线变化丢弃草稿
+│       │   │   │   └── online_test.rs             数字版本比较不下调
+│       │   │   └── setting/
+│       │   │       └── mod_test.rs                过期主题结果、映射删除及晚到索引
+│       │   ├── left_sidebar_test.rs               清单选择设备与调试预览
+│       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
+│       ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID及引用查找辅助、PNG图标、不可用控件往返及三型号共用位置
+│       └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
 ├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
 │   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
 │   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主

@@ -1,5 +1,12 @@
 use super::*;
 
+impl StickConfig {
+    /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
+    pub(crate) fn apply_u8(&self, position: [u8; 2]) -> [u8; 2] {
+        self.apply_u8_with_plugin(position, StickContribution::default())
+    }
+}
+
 #[test]
 fn deadzone_edits_stop_at_boundaries_without_rewriting_valid_fractions() {
     for (inner, outer, index, value, expected) in [

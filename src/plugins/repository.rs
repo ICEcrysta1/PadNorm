@@ -400,13 +400,6 @@ impl Plugin {
         }
         Ok(false)
     }
-
-    #[cfg(all(test, windows))]
-    fn load_preview(&mut self, agent: &ureq::Agent) -> io::Result<()> {
-        self.load_manifest(agent)?;
-        self.load_logo(agent)?;
-        Ok(())
-    }
 }
 
 /// 按 manifest.yaml 中的相对文件列表下载，不依赖任何代码托管平台的 API。
