@@ -39,7 +39,7 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs               固定官方源与第三方源配置、多语言YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、宿主显示语言订阅与推送、独立主题求值、分级诊断、有界通信及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示及诊断语言更新与回调分派、独立主题求值与异步重算
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、配置语言应用后校验插件声明、窗口及设备线程、退出唤醒与回收
@@ -212,9 +212,8 @@ Vision_output/
 │       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID及引用查找辅助、PNG图标、不可用控件往返及三型号共用位置
 │       └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
-├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
-│   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
-│   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
+├── plugins/                            第三方插件子模块；不自动复制到构建产物
+│   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
 │   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
 ├── examples/

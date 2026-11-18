@@ -336,7 +336,6 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 #[test]
 fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
     use crate::{devices::gamepad::DEVICES, plugins::Registry};
-    use mlua::LuaSerdeExt;
     use padnorm_plugin_api::{ConfigValue, InputFrame, InputState, Stick, StickInput};
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
@@ -354,11 +353,6 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
     let registry = std::sync::Arc::new(Registry::load(&root).unwrap());
     let action = registry.button_targets()[0];
     let axis = registry.sticks()[0];
-    let lua = mlua::Lua::new();
-    let read_speed = lua
-        .load("return function(input) return input.binding_config.axis.values.speed end")
-        .eval::<mlua::Function>()
-        .unwrap();
 
     for device in DEVICES {
         let mut profile = Profile::for_device(device);
@@ -452,12 +446,6 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
             let transported: InputFrame =
                 serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
             assert_eq!(transported.binding_config, frame.binding_config);
-            assert_eq!(
-                read_speed
-                    .call::<f32>(lua.to_value(&transported).unwrap())
-                    .unwrap(),
-                stick_speed,
-            );
         }
     }
     std::fs::remove_file(directory.join("manifest.yaml")).unwrap();

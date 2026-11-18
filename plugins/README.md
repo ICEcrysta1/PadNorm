@@ -37,7 +37,7 @@ triggers:
       zh-hans: 直通扳机
 ```
 
-完整示例：[声明](./passthrough_example/manifest.yaml)、[配置](./passthrough_example/config.yaml)、[脚本](./passthrough_example/main.lua)。
+完整示例见[官方直通插件](https://github.com/ICEcrysta1/padnorm_plugins/tree/main/plugins/ICE_crystal/passthrough_example)。
 
 [声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
 
@@ -143,7 +143,7 @@ fields:
 
 保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
 
-局部覆盖值保存在映射档对应层的 `plugin_config` 中，记录映射位置、插件 GUID 和能力 ID。切层、停用或卸载时保留，改绑目标或重置该映射时清理。
+局部覆盖值保存在映射档对应层的 `plugin_config` 中。Lua 在 `process` 中读取当前控件的 `config`，例如 `input.controls.sticks.right_stick.config`。`right_stick` 对应 manifest 里的控件 ID；在右栏绑定该控件并保存后，宿主会把局部值与默认值一起传入。切层、停用或卸载时保留覆盖值，改绑目标或重置该映射时清理。
 
 ## 主题配色
 
@@ -296,7 +296,8 @@ return {
 | `input.controls.buttons` | 插件注册的按钮 ID | 当前映射层送给插件的逻辑按钮状态。多个绑定源先按 OR / 最大行程合并。 |
 | `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层的摇杆位置。含局部字段时使用原始向量，否则使用校准后的位置。 |
 | `input.controls.triggers` | 插件注册的扳机 ID | 当前映射层校准后的扳机状态。 |
-| `input.binding_config` | 插件注册的控件 ID | 所选绑定的 `{source, values}`。`values` 按字段 ID 索引，含生效的局部覆盖值和默认值。 |
+
+`input.controls.buttons[id]`、`input.controls.sticks[id]` 和 `input.controls.triggers[id]` 可附带 `config` 与 `binding_source`。`config[字段 ID]` 是当前绑定的生效局部值，`binding_source` 标识当前绑定。当前没有选中绑定时，这两个字段缺失。此结构同样用于 `reset` 的 `baseline`。
 
 | 状态 | Lua 格式 | 取值规则 |
 | --- | --- | --- |

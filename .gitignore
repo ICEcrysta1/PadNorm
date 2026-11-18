@@ -261,4 +261,3 @@ Thumbs.db
 # 本地插件；仅保留官方示例与插件目录说明。
 /plugins/*
 !/plugins/README.md
-!/plugins/passthrough_example/

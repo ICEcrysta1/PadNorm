@@ -302,6 +302,7 @@ pub struct Controls {
 pub struct InputFrame {
     pub raw: InputState,
     pub controls: Controls,
+    /// 管道携带选中绑定；Lua 将其挂到对应控件的 `config` 与 `binding_source`。
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub binding_config: std::collections::BTreeMap<String, BindingConfig>,
 }

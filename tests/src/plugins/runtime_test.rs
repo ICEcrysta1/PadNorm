@@ -436,183 +436,129 @@ fn worker_entry() {
 }
 
 #[test]
-fn external_passthrough_example_registers_and_preserves_input_states() {
-    use padnorm_plugin_api::{Button, ControlId, TriggerContribution};
-    let source =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("plugins/passthrough_example");
-    let root = std::env::temp_dir().join(format!("padnorm-example-{}", std::process::id()));
-    let directory = root.join("offline/installed-example");
-    std::fs::create_dir_all(&directory).unwrap();
-    for file in ["manifest.yaml", "config.yaml", "main.lua", "icon.png"] {
-        std::fs::copy(source.join(file), directory.join(file)).unwrap();
-    }
-    let mut registry = Registry::load(&root).unwrap();
-    assert_eq!(registry.manifests().len(), 1);
-    assert_eq!(
-        registry.manifests()[0].name.get("zh-hans", "en"),
-        "直通示例"
+fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
+    use padnorm_plugin_api::{BindingConfig, Button, ConfigValue};
+    let (mut registry, directory) = fixture(
+        "binding-config-shape",
+        r#"
+        local function verify(input)
+            assert(input.binding_config == nil)
+            assert(input.raw.buttons.south.config == nil)
+            local action = input.controls.buttons.action
+            local aim = input.controls.sticks.aim
+            local trigger = input.controls.triggers.trigger
+            assert(action.config.enabled == true and action.binding_source == 'button_0')
+            assert(aim.binding_source == 'right_stick')
+            if trigger.pressed then
+                assert(trigger.config.strength == 50 and trigger.binding_source == 'left_trigger')
+            else
+                assert(trigger.config == nil and trigger.binding_source == nil)
+            end
+        end
+        return {
+            init = function(_, host)
+                assert(host.config.enabled == true and host.config.gain == nil)
+            end,
+            reset = verify,
+            process = function(input)
+                verify(input)
+                local aim = input.controls.sticks.aim
+                local trigger = input.controls.triggers.trigger
+                return {
+                    buttons = { action = input.controls.buttons.action },
+                    sticks = { aim = { position = { aim.config.gain / 100, aim.position[2] } } },
+                    triggers = trigger.config and {
+                        trigger = { pressed = true, value = trigger.value,
+                            delta = trigger.value * (trigger.config.strength / 100 - 1) },
+                    } or {},
+                }
+            end,
+            shutdown = function() end,
+        }
+    "#,
     );
-    assert_eq!(
-        registry.entries()[0].manifest.as_ref().unwrap().version,
-        "0.1.0"
-    );
-    assert!(
-        !registry.entries()[0]
-            .manifest
-            .as_ref()
-            .unwrap()
-            .description
-            .is_empty()
-    );
-    let key = ControlId {
-        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-        id: "passthrough".into(),
-    };
-    let button = registry.resolve_button(&key).unwrap();
-    assert_eq!(button.key(&registry), key);
-    assert_eq!(
-        registry.manifests()[0].buttons[0].name.get("zh-hans", "en"),
-        "直通按钮"
-    );
-    assert!(
-        registry
-            .resolve_stick(&ControlId {
-                plugin: key.plugin.clone(),
-                id: "stick".into()
-            })
-            .is_some()
-    );
-    assert!(
-        registry
-            .resolve_trigger(&ControlId {
-                plugin: key.plugin.clone(),
-                id: "trigger".into()
-            })
-            .is_some()
-    );
-
-    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    for (pressed, value) in [(false, 0), (true, 255), (true, 73), (false, 73), (false, 0)] {
-        let expected = ButtonState { pressed, value };
-        let mut input = InputFrame::default();
-        input
-            .controls
-            .buttons
-            .insert("passthrough".into(), expected);
-        input.controls.sticks.insert(
-            "stick".into(),
-            StickInput {
-                position: [0.123456789012345, -1.0],
-            },
-        );
-        input.controls.triggers.insert("trigger".into(), expected);
-        // 原始快照故意使用不同的状态，确认示例直通的是实际绑定输入。
-        input.raw.buttons.insert(
-            Button::North,
-            ButtonState {
-                pressed: !pressed,
-                value: 201,
-            },
-        );
-        runtime.input(vec![input]);
-        wait(&mut runtime, |runtime| {
-            runtime.outputs()[0].buttons.get("passthrough") == Some(&expected)
-        });
-        assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
-        assert_eq!(runtime.outputs()[0].buttons.len(), 1);
-        assert_eq!(runtime.outputs()[0].sticks["stick"].position, [0.0, 0.0]);
-        assert_eq!(
-            runtime.outputs()[0].triggers["trigger"],
-            TriggerContribution {
-                pressed,
-                value,
-                delta: 0.0
-            }
-        );
-    }
-    // 实际示例覆盖配置传入 Lua、按钮门控以及数值配置生效。
-    let guid = registry.manifests[0].guid.clone();
-    let mut configuration = registry.configuration(&guid);
-    assert_eq!(configuration.fields.len(), 4);
-    assert_eq!(
-        serde_saphyr::from_str::<padnorm_plugin_api::Configuration>(
-            &serde_saphyr::to_string(&configuration).unwrap()
+    registry.configurations.insert(
+        registry.manifests[0].guid.clone(),
+        serde_saphyr::from_str(
+            "fields: [{id: enabled, name: {en: Enabled}, type: toggle, value: true}]",
         )
         .unwrap(),
-        configuration
     );
-    configuration.fields[1].control = padnorm_plugin_api::ConfigControl::Toggle { value: true };
-    if let padnorm_plugin_api::ConfigControl::Slider { value, .. } =
-        &mut configuration.fields[2].control
-    {
-        *value = 50.0;
-    }
-    registry
-        .configurations
-        .insert(guid.clone(), configuration.clone());
-    runtime.configure(&registry);
+
     let mut input = InputFrame::default();
-    input.controls.triggers.insert(
-        "trigger".into(),
-        ButtonState {
-            pressed: true,
-            value: 200,
+    let pressed = ButtonState {
+        pressed: true,
+        value: 200,
+    };
+    input
+        .raw
+        .buttons
+        .insert(Button::South, ButtonState::default());
+    input.controls.buttons.insert("action".into(), pressed);
+    input.controls.sticks.insert(
+        "aim".into(),
+        StickInput {
+            position: [0.3, 0.2],
         },
     );
-    input.raw.buttons.insert(
-        Button::South,
-        ButtonState {
-            pressed: false,
-            value: 0,
-        },
-    );
+    input.controls.triggers.insert("trigger".into(), pressed);
+    input.binding_config.extend([
+        (
+            "action".into(),
+            BindingConfig {
+                source: "button_0".into(),
+                values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+            },
+        ),
+        (
+            "aim".into(),
+            BindingConfig {
+                source: "right_stick".into(),
+                values: [("gain".into(), ConfigValue::Slider(50.0))].into(),
+            },
+        ),
+        (
+            "trigger".into(),
+            BindingConfig {
+                source: "left_trigger".into(),
+                values: [("strength".into(), ConfigValue::Slider(50.0))].into(),
+            },
+        ),
+    ]);
+
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![input.clone()]);
-    wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready && worker.pending.is_empty())
-    });
-    assert_eq!(runtime.outputs()[0], OutputFrame::default());
-    input.raw.buttons.insert(
-        Button::South,
-        ButtonState {
-            pressed: true,
-            value: 255,
-        },
-    );
-    runtime.input(vec![input]);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].triggers.contains_key("trigger")
     });
-    assert_eq!(runtime.outputs()[0].triggers["trigger"].delta, -100.0);
-    // 可选按钮未设置时仍保持会话运行，并拒绝产生门控贡献。
-    configuration.fields[3].control = padnorm_plugin_api::ConfigControl::Button { value: None };
-    registry
-        .configurations
-        .insert(guid.clone(), configuration.clone());
-    runtime.configure(&registry);
-    runtime.input(vec![InputFrame::default()]);
+    let output = &runtime.outputs()[0];
+    assert_eq!(output.buttons["action"], pressed);
+    assert_eq!(output.sticks["aim"].position, [0.5, 0.2]);
+    assert_eq!(output.triggers["trigger"].delta, -100.0);
+
+    input
+        .controls
+        .triggers
+        .insert("trigger".into(), ButtonState::default());
+    input.binding_config.remove("trigger");
+    input
+        .binding_config
+        .get_mut("aim")
+        .unwrap()
+        .values
+        .insert("gain".into(), ConfigValue::Slider(75.0));
+    runtime.input(vec![input]);
     wait(&mut runtime, |runtime| {
-        runtime.workers[0].is_none()
-            || runtime.workers[0]
-                .as_ref()
-                .is_some_and(|worker| worker.ready && worker.pending.is_empty())
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.75)
     });
-    assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
+    assert!(runtime.outputs()[0].triggers.is_empty());
     assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
-    assert_eq!(runtime.outputs()[0], OutputFrame::default());
-    configuration.fields[0].control = padnorm_plugin_api::ConfigControl::Toggle { value: false };
-    registry.configurations.insert(guid, configuration);
-    runtime.configure(&registry);
-    runtime.input(vec![InputFrame::default()]);
-    wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready && worker.pending.is_empty())
-    });
-    assert_eq!(runtime.outputs()[0], OutputFrame::default());
     drop(runtime);
-    std::fs::remove_dir_all(root).unwrap();
+    std::fs::remove_file(directory.join("main.lua")).unwrap();
+    std::fs::remove_dir(directory).unwrap();
 }
 
 #[test]

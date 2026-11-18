@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, fs, path::Path, rc::Rc, time::Duration};
 
-use mlua::{Function, Lua, LuaSerdeExt, Table};
+use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table};
 use padnorm_plugin_api::{InputFrame, Manifest, OutputFrame, ResetReason};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -174,7 +174,7 @@ impl Session {
         self.entry
             .get::<Function>("reset")?
             .call_async((
-                self.lua.to_value(baseline)?,
+                self.input_table(baseline)?,
                 self.host.clone(),
                 self.lua.to_value(&reason)?,
             ))
@@ -185,7 +185,7 @@ impl Session {
         let value = self
             .entry
             .get::<Function>("process")?
-            .call((self.lua.to_value(input)?, now_ms))?;
+            .call((self.input_table(input)?, now_ms))?;
         let mut output: OutputFrame = self.lua.from_value(value)?;
         // JSON 不表示 NaN/无穷值；在唯一的 Lua 返回值转换处归零，范围仍由轴编码处理。
         for stick in output.sticks.values_mut() {
@@ -201,6 +201,32 @@ impl Session {
             }
         }
         Ok(output)
+    }
+
+    fn input_table(&self, input: &InputFrame) -> mlua::Result<Table> {
+        let frame: Table = self.lua.unpack(self.lua.to_value(input)?)?;
+        let Some(bindings) = frame.raw_get::<Option<Table>>("binding_config")? else {
+            return Ok(frame);
+        };
+        frame.raw_remove("binding_config")?;
+        let controls: Table = frame.raw_get("controls")?;
+        let groups = [
+            controls.raw_get::<Table>("buttons")?,
+            controls.raw_get::<Table>("sticks")?,
+            controls.raw_get::<Table>("triggers")?,
+        ];
+        // 管道保留绑定来源供宿主仲裁，Lua 按现有控件路径读取生效配置。
+        for entry in bindings.pairs::<LuaString, Table>() {
+            let (id, binding) = entry?;
+            for group in &groups {
+                if let Some(control) = group.raw_get::<Option<Table>>(id.clone())? {
+                    control.raw_set("config", binding.raw_get::<Table>("values")?)?;
+                    control.raw_set("binding_source", binding.raw_get::<LuaString>("source")?)?;
+                    break;
+                }
+            }
+        }
+        Ok(frame)
     }
 
     pub(super) async fn diagnostic(&mut self) -> mlua::Result<String> {
