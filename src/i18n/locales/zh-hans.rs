@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内" };
     (err_mapping_shift_turbo) => { "Shift 层切换不支持连发" };
+    (err_mapping_duplicate_axis_plugin) => { "第{index}层的左右{axis}不能绑定到同一个插件控件" };
     (err_mapping_protocol) => { "映射配置不属于当前手柄协议" };
     (err_mapping_self_shift) => { "第{index}层不能映射到自身的{system}" };
     (err_mapping_dualsense_protocol) => { "DualSense 报告与所选手柄协议不匹配" };

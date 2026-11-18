@@ -37,7 +37,7 @@ triggers:
       zh-hans: 直通扳机
 ```
 
-完整示例：[声明](./passthrough_example/manifest.yaml)、[配置](./passthrough_example/config.yaml)、[脚本](./passthrough_example/main.lua)。
+完整示例见[官方直通插件](https://github.com/ICEcrysta1/padnorm_plugins/tree/main/plugins/ICE_crystal/passthrough_example)。
 
 [声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
 
@@ -89,12 +89,13 @@ triggers:
 
 ## 配置项
 
-用 `manifest.yaml` 的 `config` 指定文件。文件中的 `fields` 按顺序显示在插件配置区：
+用 `manifest.yaml` 的 `config` 指定只读声明文件。全局字段按 `fields` 的顺序显示在插件配置区：
 
 ```yaml
 fields:
   - id: enabled
     type: toggle
+    scope: global
     value: true
     name:
       en: Enable processing
@@ -123,11 +124,12 @@ fields:
 
 | 字段 | 类型 | 必填 / 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取当前值。 |
+| `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取全局字段的当前值。 |
 | `type` | 字符串 | 必填 | `toggle`、`slider` 或 `button`，见下表。 |
+| `scope` | `global` / `binding` | `global` | `global` 为插件全局值，在插件管理页编辑。`binding` 为每条映射独立的局部值，在映射右栏的「插件配置」分组编辑。 |
 | `name` | 语言表 | 必填 | 配置项名称，须有默认语言译文；默认语言沿用插件声明。 |
 | `description` | 语言表 | 空 | 配置项说明。当前语言和默认语言均无译文时不显示。 |
-| `value` | 由控件决定 | 见下表 | 当前值。字段的具体作用由插件脚本实现。 |
+| `value` | 由控件决定 | 见下表 | 默认值。字段的具体作用由插件脚本实现。 |
 | `min` / `max` | 数字 | 滑块必填 | 滑块范围，要求 `min < max`，且 `value` 在范围内。 |
 | `step` | 数字 | 滑块必填 | 大于零，且不超过 `max - min`。 |
 | `unit` | 字符串 | 空 | 滑块显示单位，例如 `%` 或 `ms`。 |
@@ -140,7 +142,9 @@ fields:
 
 按钮候选来自当前连接手柄，保存的是 `south` 等通用身份。Lua 收到的值例如 `{button = "south"}`，可用来读取 `input.raw.buttons.south`。
 
-保存配置会保留全部译文并重建对应插件会话。YAML 会重新生成，原注释和排版不会保留；文件被外部修改时，保存会提示冲突。
+保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
+
+`scope: binding` 的覆盖值保存在映射档对应层的 `plugin_config` 中。Lua 在 `process` 中读取当前控件的 `config`，例如 `input.controls.sticks.right_stick.config`。`right_stick` 对应 manifest 里的控件 ID；在右栏绑定该控件并保存后，宿主会把局部值与默认值一起传入。切层、停用或卸载时保留覆盖值，改绑目标或重置该映射时清理。
 
 ## 主题配色
 
@@ -262,7 +266,7 @@ return {
 | `reset` 的 `reason` | 触发条件 | 状态与输出处理 |
 | --- | --- | --- |
 | `"session"` | 首次输入、切层或配置基线变化。 | 宿主清空旧输出；插件按 `baseline` 重建状态。 |
-| `"input_changed"` | 按钮或扳机的 `pressed` 变化。仅摇杆位置或模拟行程变化不会触发。 | 宿主清除旧按钮和扳机输出，暂时保留摇杆输出；连续滤波等历史可保留。 |
+| `"input_changed"` | 按钮或扳机的 `pressed` 变化，或控件的局部配置来源变化。来源相同的连续模拟采样沿用原代次。 | 宿主撤销旧按钮和扳机输出，连续摇杆贡献保留到新结果到达。 |
 
 每次 `reset` 前都会取消旧后台任务，并丢弃旧输入对应的迟到结果。需要持续运行的任务，应在 `reset` 中重新通过 `host.spawn` 启动。
 
@@ -270,7 +274,7 @@ return {
 
 | 字段 / 方法 | 说明 |
 | --- | --- |
-| `host.config` | 配置项当前值，按字段 ID 访问，例如 `host.config.trigger_strength`。 |
+| `host.config` | 全局字段的生效值，按字段 ID 访问，例如 `host.config.trigger_strength`。 |
 | `host.language` | 当前显示语言代码，`init` 前已提供；切换语言时在同一张 `host` 表中更新。 |
 | `host.directory` | 插件实际目录，可用于读取资源或加载本地库。 |
 | `host.spawn(function)` | 启动本会话的异步任务；`reset`、停用和关闭时取消。 |
@@ -291,8 +295,10 @@ return {
 | `input.raw.sticks` | `left` / `right` | 原始左右摇杆位置。 |
 | `input.raw.triggers` | `left` / `right` | 原始左右扳机状态。 |
 | `input.controls.buttons` | 插件注册的按钮 ID | 当前映射层送给插件的逻辑按钮状态。多个绑定源先按 OR / 最大行程合并。 |
-| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层校准后的摇杆位置。 |
+| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层的摇杆位置。含局部字段时使用原始向量，否则使用校准后的位置。 |
 | `input.controls.triggers` | 插件注册的扳机 ID | 当前映射层校准后的扳机状态。 |
+
+`input.controls.buttons[id]`、`input.controls.sticks[id]` 和 `input.controls.triggers[id]` 可附带 `config` 与 `binding_source`。`config[字段 ID]` 是当前绑定的生效局部值，`binding_source` 标识当前绑定。当前没有选中绑定时，这两个字段缺失。此结构同样用于 `reset` 的 `baseline`。
 
 | 状态 | Lua 格式 | 取值规则 |
 | --- | --- | --- |
@@ -303,13 +309,15 @@ return {
 
 被 Shift 消费的扳机在 `input.controls` 中为释放状态和零行程，`input.raw` 仍保留原始状态。映射开启“切层后继续输入”且目标层生效时，触发输入继续传给插件。
 
+同一层内，每个插件摇杆或扳机轴控件只允许绑定一个实体轴，目标以插件 GUID 和控件 ID 标识。含局部字段的插件按钮由最早触发且仍有效的绑定控制，同一帧按物理输入顺序决胜，释放后交给下一条仍有效的绑定。扳机的非零模拟行程视为有效输入，即使 `pressed` 为 `false`，同样适用于扳机映射到插件按钮的情况。
+
 ### 输出
 
 `process` 返回本次完整输出，以插件注册的 ID 为键：
 
 | 类别 | Lua 格式 | 合并规则 |
 | --- | --- | --- |
-| 按钮 | `buttons = {passthrough = {pressed = true, value = 255}}` | 与正常映射输出按 OR / 最大行程合并；一个插件按钮绑定多个源时，输出作用于这些绑定位置。 |
+| 按钮 | `buttons = {passthrough = {pressed = true, value = 255}}` | 与正常映射输出按 OR / 最大行程合并；含局部字段的插件仅将贡献回填到当前控制绑定。 |
 | 摇杆叠加 | `sticks = {stick = {position = {dx, dy}, mix = "add"}}` | `position` 是增量；省略 `mix` 也表示叠加。返回零增量可保持直通。 |
 | 摇杆替换 | `sticks = {stick = {position = {x, y}, mix = "replace"}}` | 直接使用插件计算后的坐标，适合滤波。新结果到达前保留上次坐标；返回 `{0, 0}` 表示回中。 |
 | 扳机 | `triggers = {trigger = {pressed = true, value = 128, delta = 0}}` | `pressed` 按 OR 合并；`value` 与主体取最大值后加 `delta`，最后限制到 `0..255`。`delta` 使用同一行程单位。 |

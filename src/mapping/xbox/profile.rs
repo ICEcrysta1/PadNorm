@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     devices::gamepad::DeviceDefinition,
-    mapping::{ButtonBinding, GamepadButton, StickConfig, TriggerConfig},
+    mapping::{ButtonBinding, GamepadButton, PluginOverrides, StickConfig, TriggerConfig},
 };
 
 use super::Button;
@@ -19,6 +19,8 @@ pub(crate) struct Profile {
     pub(crate) right_stick: StickConfig,
     pub(crate) left_trigger: TriggerConfig,
     pub(crate) right_trigger: TriggerConfig,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) plugin_config: PluginOverrides,
 }
 
 impl Profile {
@@ -38,6 +40,7 @@ impl Profile {
             right_stick: StickConfig::default(),
             left_trigger: TriggerConfig::default(),
             right_trigger: TriggerConfig::default(),
+            plugin_config: BTreeMap::new(),
         }
     }
 

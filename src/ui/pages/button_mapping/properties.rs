@@ -93,19 +93,34 @@ pub(super) fn view<'a>(
         .spacing(14)
         .width(Fill);
     content = match selection {
-        Selection::LeftStick => content.push(stick_fields(profile.left_stick(), true, busy)),
-        Selection::RightStick => content.push(stick_fields(profile.right_stick(), false, busy)),
+        Selection::LeftStick => content.push(stick_fields(
+            profile.left_stick(),
+            profile.right_stick().plugin,
+            true,
+            busy,
+        )),
+        Selection::RightStick => content.push(stick_fields(
+            profile.right_stick(),
+            profile.left_stick().plugin,
+            false,
+            busy,
+        )),
         Selection::Touchpad(side) => {
             content.push(touchpad_fields(device, side, profile, layer, busy))
         }
         Selection::Button(button) if button.trigger_index().is_some() => {
-            let trigger = if button.trigger_index() == Some(0) {
-                profile.left_trigger()
+            let (trigger, other) = if button.trigger_index() == Some(0) {
+                (profile.left_trigger(), profile.right_trigger())
             } else {
-                profile.right_trigger()
+                (profile.right_trigger(), profile.left_trigger())
             };
             content
-                .push(trigger_fields(trigger, busy, device.is_xbox()))
+                .push(trigger_fields(
+                    trigger,
+                    other.plugin,
+                    busy,
+                    device.is_xbox(),
+                ))
                 .push(controls::divider())
                 .push(body(i18n!(press_mapping)).color(theme::text()))
                 .push(
@@ -132,6 +147,49 @@ pub(super) fn view<'a>(
             .map(Message::Binding),
         ),
     };
+
+    if let Ok(registry) = crate::plugins::registry() {
+        let mut forms = Vec::new();
+        for (slot, label) in super::plugin_slots(selection).into_iter().flatten() {
+            let Some(target) = profile.plugin_target(slot, &registry) else {
+                continue;
+            };
+            let fields: Vec<_> = profile.plugin_fields(slot, &target, &registry).collect();
+            if !fields.is_empty() {
+                forms.push((slot, label, target, fields));
+            }
+        }
+        if !forms.is_empty() {
+            let titles = forms.len() > 1;
+            content = content
+                .push(controls::divider())
+                .push(body(i18n!(plugin_configuration)).color(theme::text()));
+            for (slot, label, target, fields) in forms {
+                let default_language = registry
+                    .manifests()
+                    .iter()
+                    .find(|manifest| manifest.guid == target.plugin)
+                    .and_then(|manifest| manifest.default_language.as_deref());
+                let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
+                content = content.push(super::super::plugin::configuration::view(
+                    titles.then_some(label),
+                    &fields,
+                    default_language,
+                    Some(device),
+                    busy,
+                    move |index, control| {
+                        Message::PluginConfig(
+                            layer,
+                            slot,
+                            target.clone(),
+                            ids[index].clone(),
+                            (&control).into(),
+                        )
+                    },
+                ));
+            }
+        }
+    }
 
     let status: Element<'_, Message> = if dirty {
         controls::notice(
@@ -433,13 +491,19 @@ fn system_targets(layer: usize) -> &'static [SystemButton] {
     })[layer]
 }
 
-fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static, Message> {
+fn stick_fields(
+    config: &StickConfig,
+    other: Option<crate::plugins::StickTarget>,
+    left: bool,
+    busy: bool,
+) -> Column<'static, Message> {
     let plugins: Vec<_> = std::iter::once(PluginChoice(None))
         .chain(
             crate::plugins::registry()
                 .expect("已加载注册表")
                 .sticks()
                 .iter()
+                .filter(|&&target| Some(target) != other)
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
@@ -524,13 +588,19 @@ fn stick_fields(config: &StickConfig, left: bool, busy: bool) -> Column<'static,
     .width(Fill)
 }
 
-fn trigger_fields(config: &TriggerConfig, busy: bool, xbox: bool) -> Column<'static, Message> {
+fn trigger_fields(
+    config: &TriggerConfig,
+    other: Option<crate::plugins::TriggerTarget>,
+    busy: bool,
+    xbox: bool,
+) -> Column<'static, Message> {
     let plugins: Vec<_> = std::iter::once(PluginChoice(None))
         .chain(
             crate::plugins::registry()
                 .expect("已加载注册表")
                 .triggers()
                 .iter()
+                .filter(|&&target| Some(target) != other)
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();

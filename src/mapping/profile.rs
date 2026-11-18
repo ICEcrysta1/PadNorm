@@ -1,16 +1,57 @@
 //! 按设备协议分发配置；磁盘编辑与热加载使用同一入口。
 
 use super::{
-    ButtonBinding, GamepadButton, StickConfig, TriggerConfig,
-    dualsense::{Profile as DualSenseProfile, TouchpadConfig as DualSenseTouchpadConfig},
-    xbox::Profile as XboxProfile,
+    ButtonBinding, GamepadButton, StickConfig, Target, TriggerConfig,
+    dualsense::{
+        Button as DualSenseButton, Profile as DualSenseProfile, TouchpadAction,
+        TouchpadConfig as DualSenseTouchpadConfig, TouchpadSide,
+    },
+    xbox::{Button as XboxButton, Profile as XboxProfile},
 };
-use crate::{devices::gamepad::DeviceDefinition, settings::Settings};
+use crate::{devices::gamepad::DeviceDefinition, plugins::Registry, settings::Settings};
+use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PluginSlot {
+    Button(usize),
+    Stick(usize),
+    Trigger(usize),
+}
+
+impl PluginSlot {
+    pub(crate) fn touchpad(side: TouchpadSide, action: TouchpadAction) -> Self {
+        Self::Button(
+            DualSenseButton::COUNT
+                + usize::from(side == TouchpadSide::Right) * 2
+                + usize::from(action == TouchpadAction::Press),
+        )
+    }
+
+    pub(crate) fn key(self) -> String {
+        match self {
+            Self::Button(index) => format!("button_{index}"),
+            Self::Stick(0) => "left_stick".into(),
+            Self::Stick(_) => "right_stick".into(),
+            Self::Trigger(0) => "left_trigger".into(),
+            Self::Trigger(_) => "right_trigger".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PluginOverride {
+    pub(crate) target: ControlId,
+    pub(crate) values: BTreeMap<String, ConfigValue>,
+}
+
+pub(crate) type PluginOverrides = BTreeMap<String, PluginOverride>;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -20,6 +61,135 @@ pub(crate) enum Layer {
 }
 
 impl Layer {
+    pub(crate) fn plugin_config(&self) -> &PluginOverrides {
+        match self {
+            Self::DualSense(profile) => &profile.plugin_config,
+            Self::Xbox(profile) => &profile.plugin_config,
+        }
+    }
+
+    pub(crate) fn plugin_config_mut(&mut self) -> &mut PluginOverrides {
+        match self {
+            Self::DualSense(profile) => &mut profile.plugin_config,
+            Self::Xbox(profile) => &mut profile.plugin_config,
+        }
+    }
+
+    pub(crate) fn plugin_target(&self, slot: PluginSlot, registry: &Registry) -> Option<ControlId> {
+        Some(match slot {
+            PluginSlot::Stick(0) => self.left_stick().plugin?.key(registry),
+            PluginSlot::Stick(_) => self.right_stick().plugin?.key(registry),
+            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key(registry),
+            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key(registry),
+            PluginSlot::Button(index) => {
+                let target = match self {
+                    Self::DualSense(profile) if index >= DualSenseButton::COUNT => profile
+                        .touchpad
+                        .bindings()
+                        .get(index - DualSenseButton::COUNT)
+                        .copied()
+                        .flatten(),
+                    Self::DualSense(profile) => profile
+                        .buttons
+                        .get(DualSenseButton::ALL.get(index)?)
+                        .copied(),
+                    Self::Xbox(profile) => {
+                        profile.buttons.get(XboxButton::ALL.get(index)?).copied()
+                    }
+                }?
+                .target;
+                let Target::Plugin { plugin } = target else {
+                    return None;
+                };
+                plugin.key(registry)
+            }
+        })
+    }
+
+    pub(crate) fn plugin_fields<'a>(
+        &'a self,
+        slot: PluginSlot,
+        target: &ControlId,
+        registry: &'a Registry,
+    ) -> impl Iterator<Item = ConfigField> + use<'a> {
+        self.plugin_controls(slot, target, registry)
+            .map(|(field, control)| ConfigField {
+                control,
+                ..field.clone()
+            })
+    }
+
+    fn plugin_controls<'a>(
+        &'a self,
+        slot: PluginSlot,
+        target: &ControlId,
+        registry: &'a Registry,
+    ) -> impl Iterator<Item = (&'a ConfigField, ConfigControl)> + use<'a> {
+        let overrides = self
+            .plugin_config()
+            .get(&slot.key())
+            .filter(|entry| &entry.target == target);
+        registry.local_fields(&target.plugin).map(move |field| {
+            let mut control = field.control.clone();
+            if let Some(value) = overrides.and_then(|entry| entry.values.get(&field.id)) {
+                crate::plugins::apply_config_value(&mut control, value);
+            }
+            (field, control)
+        })
+    }
+
+    pub(super) fn binding_config(
+        &self,
+        slot: PluginSlot,
+        target: &ControlId,
+        registry: &Registry,
+    ) -> BindingConfig {
+        BindingConfig {
+            source: slot.key(),
+            values: self
+                .plugin_controls(slot, target, registry)
+                .map(|(field, control)| (field.id.clone(), ConfigValue::from(&control)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn set_plugin_value(
+        &mut self,
+        slot: PluginSlot,
+        target: ControlId,
+        id: String,
+        value: ConfigValue,
+        registry: &Registry,
+    ) {
+        if self.plugin_target(slot, registry).as_ref() != Some(&target) {
+            return;
+        }
+        let Some(field) = registry
+            .local_fields(&target.plugin)
+            .find(|field| field.id == id)
+        else {
+            return;
+        };
+        let mut control = field.control.clone();
+        if !crate::plugins::apply_config_value(&mut control, &value) {
+            return;
+        }
+        let key = slot.key();
+        let config = self.plugin_config_mut();
+        let previous = config.get(&key).filter(|entry| entry.target == target);
+        let mut values = previous.map_or_else(BTreeMap::new, |entry| entry.values.clone());
+        if control == field.control {
+            values.remove(&id);
+        } else {
+            values.insert(id, value);
+        }
+        if values.is_empty() {
+            config.remove(&key);
+        } else {
+            config.insert(key, PluginOverride { target, values });
+        }
+    }
+
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         if device.is_xbox() {
             Self::Xbox(XboxProfile::for_device(device))
@@ -160,6 +330,25 @@ impl Profile {
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
         for (index, layer) in self.layers.iter().enumerate() {
             layer.validate_for_device(device)?;
+            let left_stick = layer.left_stick().plugin;
+            let left_trigger = layer.left_trigger().plugin;
+            let duplicate = if left_stick.is_some() && left_stick == layer.right_stick().plugin {
+                Some(i18n!(stick))
+            } else if left_trigger.is_some() && left_trigger == layer.right_trigger().plugin {
+                Some(i18n!(trigger))
+            } else {
+                None
+            };
+            if let Some(axis) = duplicate {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    i18n!(
+                        err_mapping_duplicate_axis_plugin,
+                        index = index,
+                        axis = axis
+                    ),
+                ));
+            }
             let bindings = device
                 .buttons
                 .iter()
@@ -208,6 +397,7 @@ impl Profile {
 # Shift不支持连发；保存后自动加载，无效修改不会替换当前配置。\n\
 # pass_through_shift: true 时，Shift生效期间也将触发Shift的输入交给目标层映射。\n\
 # buttons 管理触摸板以外的普通源键；多个源键可指向同一目标。\n\
+# 同层左右摇杆或左右扳机轴不能引用同一个插件控件。\n\
 # DS touchpad.left / right 分别设置touch（轻触）与press（按压），null保留原始输入。\n\
 # 轻触映射保持到手指离开，按压期间仅执行press。\n\
 # turbo_interval_ms 是连发完整周期（毫秒），按下/释放各占一半。\n\

@@ -204,13 +204,11 @@ themes: [{id: sample, name: {en: Sample}}]
     );
     drop(page.load_theme());
     let mut disabled = (*crate::plugins::registry().unwrap()).clone();
-    disabled.preferences.insert(
-        selection.plugin.clone(),
-        crate::plugins::manager::Preference {
-            enabled: false,
-            last_used: 0,
-        },
-    );
+    disabled
+        .preferences
+        .entry(selection.plugin.clone())
+        .or_default()
+        .enabled = false;
     crate::plugins::publish(disabled).unwrap();
     assert!(!available(Some(&selection)));
     drop(page.load_theme());

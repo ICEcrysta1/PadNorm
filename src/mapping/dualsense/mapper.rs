@@ -180,8 +180,13 @@ impl ButtonEngine {
                     targets.merge(dualsense, state.pressed, state.value)
                 }
                 Target::Plugin { plugin } => {
-                    external.merge(binding.target, state);
-                    let result = external.plugin_button(plugin);
+                    external.record_plugin_button(
+                        index,
+                        plugin,
+                        state,
+                        self.behaviors[index].held(&binding),
+                    );
+                    let result = external.plugin_button(plugin, index);
                     let source = Button::ALL
                         .get(index)
                         .copied()
@@ -310,6 +315,7 @@ impl Mapper {
                 (l2::value(&output), l2::pressed(&output))
             } else {
                 external.trigger(
+                    0,
                     &self.profile.left_trigger,
                     (l2::value(&output), l2::pressed(&output)),
                 )
@@ -318,6 +324,7 @@ impl Mapper {
                 (r2::value(&output), r2::pressed(&output))
             } else {
                 external.trigger(
+                    1,
                     &self.profile.right_trigger,
                     (r2::value(&output), r2::pressed(&output)),
                 )

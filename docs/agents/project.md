@@ -37,9 +37,9 @@ Vision_output/
 │   │       └── de.rs                   德文界面及宿主诊断，与其他语言使用相同分组与格式参数
 │   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、已启用主题枚举及解析、PNG与控件引用、输入适配及管道消息
 │   ├── plugins/
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs               固定官方源与第三方源配置、多语言YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config当前值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、宿主显示语言订阅与推送、独立主题求值、分级诊断、有界通信及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示及诊断语言更新与回调分派、独立主题求值与异步重算
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、配置语言应用后校验插件声明、窗口及设备线程、退出唤醒与回收
@@ -51,7 +51,8 @@ Vision_output/
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面入口
 │   │   │   ├── plugin/
-│   │   │   │   ├── mod.rs              仅offline插件分组及按ID和本地化名称搜索、最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、按声明生成多语言配置控件与保存草稿和当前连接型号按钮选择
+│   │   │   │   ├── mod.rs              仅offline插件分组及按ID和本地化名称搜索、最近使用排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、维护配置草稿和当前连接型号
+│   │   │   │   ├── configuration.rs    共用声明式配置表单，生成多语言开关、滑块及指定型号的手柄按钮选择
 │   │   │   │   └── online.rs           在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、版本与检查时间及下载状态和详情
 │   │   │   ├── setting/
 │   │   │   │   └── mod.rs              在线仓库草稿增删启停、位于仓库和其他之间的持久映射分区及总开关、按名称显示自动记忆设备且仅允许移除、从已应用内存设置重载及合并保存、其他分组对齐的语言与主题选择、配色校验后保存应用与不可用主题回退默认及过期结果校验、统一保存重载及恢复默认、后台列表刷新和旧结果归属
@@ -60,7 +61,7 @@ Vision_output/
 │   │   │       ├── workspace.rs        按型号异步首载与重试、保留各型号草稿及任务结果归属、分发当前型号配置导航
 │   │   │       ├── profile_menu.rs     左侧配置的重命名复制与分隔线及重置删除菜单、默认配置保护及新建重命名共用输入勾叉行，复用面板四周及按钮左右10px内边距与公共按钮圆角
 │   │   │       ├── diagram.rs          内嵌型号布局、40px映射按钮的矮画布留白收缩、嵌套SVG轮廓命中、自适应避障及独立连接线配色与随主题刷新GPU引线缓存
-│   │   │       ├── properties.rs       型号属性、五类按钮目标、Shift切层后继续输入开关、摇杆和扳机附加插件选择、只读及滚动布局
+│   │   │       ├── properties.rs       型号属性、五类按钮目标、Shift切层后继续输入开关、摇杆和扳机附加插件选择、局部插件配置分组、只读及滚动布局
 │   │   │       └── selection.rs        协议输入项及插件按钮名称、说明、DS/Xbox及键盘鼠标与系统SVG中性前景随主题刷新且保留彩色、插件PNG句柄缓存与图标回退
 │   │   ├── assets/                     导航、通用操作与映射配置的独立白色SVG图标
 │   │   │   ├── plus.svg                从Pen导出的安装与新建映射配置共用图标
@@ -130,9 +131,9 @@ Vision_output/
 │   │   └── keyboard_mouse/
 │   │       └── mod.rs                  集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
 │   ├── mapping/                        DS与Xbox分层映射、系统Shift切层及同型号手柄和键鼠目标
-│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、报告消费结果缓存及贡献重新合并
+│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权、独立插件轴输入及贡献重新合并
 │   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及替换坐标独立量化，保留最终协议精度
-│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问
+│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问与绑定局部插件值
 │   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
 │   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知
 │   │   ├── dualsense/
@@ -211,9 +212,8 @@ Vision_output/
 │       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID及引用查找辅助、PNG图标、不可用控件往返及三型号共用位置
 │       └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
-├── plugins/                            第三方插件子模块及普通目录示例；不自动复制到构建产物
-│   ├── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复
-│   └── passthrough_example/            独立Lua直通与配置示例：manifest.yaml、config.yaml、main.lua、PNG logo及按钮图标与README，不编入宿主
+├── plugins/                            第三方插件子模块；不自动复制到构建产物
+│   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
 │   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
 ├── examples/

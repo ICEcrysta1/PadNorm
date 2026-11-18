@@ -82,8 +82,8 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
 }
 
 use padnorm_plugin_api::{
-    Button, Control, ControlDeclaration, ControlId, Diagnostic, DiagnosticLevel, InputState,
-    Manifest, Stick, Trigger,
+    Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
+    ControlId, Diagnostic, DiagnosticLevel, InputState, Manifest, Stick, Trigger,
 };
 
 /// 宿主将物理报告适配为统一输入；插件处理器只接收适配后的状态。
@@ -519,7 +519,30 @@ impl Registry {
     }
 
     pub(crate) fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
-        self.configurations.get(guid).cloned().unwrap_or_default()
+        let mut configuration = self.configurations.get(guid).cloned().unwrap_or_default();
+        configuration
+            .fields
+            .retain(|field| field.scope == ConfigScope::Global);
+        #[cfg(windows)]
+        if let Some(preference) = self.preferences.get(guid) {
+            for field in &mut configuration.fields {
+                if let Some(value) = preference.config.get(&field.id) {
+                    apply_config_value(&mut field.control, value);
+                }
+            }
+        }
+        configuration
+    }
+
+    pub(crate) fn local_fields<'a>(
+        &'a self,
+        guid: &str,
+    ) -> impl Iterator<Item = &'a ConfigField> + use<'a> {
+        self.configurations
+            .get(guid)
+            .into_iter()
+            .flat_map(|configuration| &configuration.fields)
+            .filter(|field| field.scope == ConfigScope::Binding)
     }
 
     pub fn diagnostics(&self) -> &[Diagnostic] {
@@ -618,7 +641,7 @@ pub(crate) fn device(id: &str) -> io::Result<&'static crate::devices::gamepad::D
     crate::devices::gamepad::find(id).ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
 }
 
-pub(crate) fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
+fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
     if path.contains(['\\', ':'])
         || path.split('/').any(|part| {
             part.is_empty() || part == "." || part == ".." || part.ends_with(['.', ' '])
@@ -655,6 +678,33 @@ fn read_configuration(
         manifest.default_language.as_deref().unwrap_or("en"),
     )?;
     Ok(configuration)
+}
+
+fn is_physical_config_control(control: &Control) -> bool {
+    matches!(control, Control::Button(button) if !matches!(button, Button::Plugin(_)))
+        || matches!(control, Control::Trigger(Trigger::Left | Trigger::Right))
+}
+
+pub(crate) fn apply_config_value(control: &mut ConfigControl, value: &ConfigValue) -> bool {
+    match (control, value) {
+        (ConfigControl::Toggle { value: current }, ConfigValue::Toggle(value)) => *current = *value,
+        (
+            ConfigControl::Slider {
+                min,
+                max,
+                value: current,
+                ..
+            },
+            ConfigValue::Slider(value),
+        ) if (*min..=*max).contains(value) => *current = *value,
+        (ConfigControl::Button { value: current }, ConfigValue::Button(value))
+            if value.as_ref().is_none_or(is_physical_config_control) =>
+        {
+            current.clone_from(value);
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn validate_configuration(
@@ -694,10 +744,7 @@ fn validate_configuration(
             }
             ConfigControl::Button {
                 value: Some(control),
-            } if !matches!(control,
-                Control::Button(button) if !matches!(button, Button::Plugin(_)))
-                && !matches!(control, Control::Trigger(Trigger::Left | Trigger::Right)) =>
-            {
+            } if !is_physical_config_control(control) => {
                 return Err(invalid(i18n!(err_plugin_physical_control, field.id)));
             }
             _ => {}

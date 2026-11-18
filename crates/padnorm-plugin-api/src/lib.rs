@@ -207,7 +207,7 @@ pub struct Manifest {
     pub themes: Vec<ThemeDeclaration>,
 }
 
-/// 配置声明与当前值由插件随附，宿主只编辑已声明的字段。
+/// 插件随附配置声明和默认值，宿主保存用户覆盖值。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
@@ -220,8 +220,19 @@ pub struct ConfigField {
     pub name: LocalizedText,
     #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
     pub description: LocalizedText,
+    #[serde(default)]
+    pub scope: ConfigScope,
     #[serde(flatten)]
     pub control: ConfigControl,
+}
+
+/// 全局字段由插件管理页编辑，绑定字段由映射右栏编辑。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfigScope {
+    #[default]
+    Global,
+    Binding,
 }
 
 /// 按钮选择保存统一输入身份；不接收键鼠、系统按键或插件注册控件。
@@ -242,6 +253,32 @@ pub enum ConfigControl {
     Button {
         value: Option<Control>,
     },
+}
+
+/// 用户值保持与字段声明独立，Lua 收到布尔值、数字或实体控件表。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ConfigValue {
+    Toggle(bool),
+    Slider(f32),
+    Button(Option<Control>),
+}
+
+impl From<&ConfigControl> for ConfigValue {
+    fn from(control: &ConfigControl) -> Self {
+        match control {
+            ConfigControl::Toggle { value } => Self::Toggle(*value),
+            ConfigControl::Slider { value, .. } => Self::Slider(*value),
+            ConfigControl::Button { value } => Self::Button(value.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct BindingConfig {
+    /// 当前采用的映射源，在同一配置与活动层中稳定。
+    pub source: String,
+    pub values: std::collections::BTreeMap<String, ConfigValue>,
 }
 
 /// 单次原始输入的抽象快照，不携带设备型号、协议报告或输出句柄。
@@ -269,6 +306,9 @@ pub struct Controls {
 pub struct InputFrame {
     pub raw: InputState,
     pub controls: Controls,
+    /// 管道携带选中绑定；Lua 将其挂到对应控件的 `config` 与 `binding_source`。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub binding_config: std::collections::BTreeMap<String, BindingConfig>,
 }
 
 /// 会话基线重建与普通输入边沿分开传递；两者都会取消旧异步任务。

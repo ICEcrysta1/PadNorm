@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms muss für Drücken und Loslassen mindestens 2 ms betragen" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms muss den vollständigen Zyklus in 2ms..=u32::MAX ms halten" };
     (err_mapping_shift_turbo) => { "Shift-Ebenenwechsel unterstützt kein Turbo" };
+    (err_mapping_duplicate_axis_plugin) => { "In Ebene {index} dürfen linker und rechter {axis} nicht dasselbe Plugin-Steuerelement verwenden" };
     (err_mapping_protocol) => { "Das Belegungsprofil passt nicht zu diesem Controller-Protokoll" };
     (err_mapping_self_shift) => { "Ebene {index} kann nicht ihrem eigenen {system} zugeordnet werden" };
     (err_mapping_dualsense_protocol) => { "Der DualSense-Bericht passt nicht zum Protokoll des ausgewählten Controllers" };

@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "누름과 해제 시간을 확보하려면 turbo_interval_ms는 2ms 이상이어야 합니다" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms는 전체 주기를 2ms..=u32::MAX ms 범위로 유지해야 합니다" };
     (err_mapping_shift_turbo) => { "Shift 레이어 전환에는 연사를 사용할 수 없습니다" };
+    (err_mapping_duplicate_axis_plugin) => { "레이어 {index}의 왼쪽과 오른쪽 {axis}에 같은 플러그인 컨트롤을 지정할 수 없습니다" };
     (err_mapping_protocol) => { "매핑 프로필이 이 컨트롤러 프로토콜과 일치하지 않습니다" };
     (err_mapping_self_shift) => { "레이어 {index}은 자신의 {system}에 매핑할 수 없습니다" };
     (err_mapping_dualsense_protocol) => { "DualSense 보고서가 선택한 컨트롤러 프로토콜과 일치하지 않습니다" };

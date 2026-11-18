@@ -519,7 +519,7 @@ impl Runtime {
 
     pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
         self.needs_input = false;
-        // 一个代次使按键边沿前的迟到结果失效，模拟摇杆采样不逐帧作废结果。
+        // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
         let changed = self.previous.iter().zip(&frames).any(|(a, b)| {
             a.raw.buttons.iter().any(|(key, a)| {
                 b.raw
@@ -541,7 +541,14 @@ impl Runtime {
                     .triggers
                     .get(key)
                     .is_some_and(|b| a.pressed != b.pressed)
-            })
+            }) || !a
+                .binding_config
+                .iter()
+                .map(|(id, config)| (id, &config.source))
+                .eq(b
+                    .binding_config
+                    .iter()
+                    .map(|(id, config)| (id, &config.source)))
         });
         if changed {
             self.generation += 1;
@@ -564,7 +571,7 @@ impl Runtime {
                 continue;
             }
             if changed {
-                // 按键边沿只撤销离散贡献，连续摇杆输出保持到新的有效结果到达。
+                // 输入边沿撤销离散贡献，连续摇杆输出等到新结果后替换。
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
             }

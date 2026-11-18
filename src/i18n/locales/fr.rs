@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
+    (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
     (err_mapping_protocol) => { "Le profil d'affectation ne correspond pas au protocole de la manette" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
     (err_mapping_dualsense_protocol) => { "Le rapport DualSense ne correspond pas au protocole de la manette sélectionnée" };

@@ -1,5 +1,6 @@
 //! 本地与在线插件管理；复用仓库清单，文件操作由后台任务完成。
 
+pub(in crate::ui) mod configuration;
 mod online;
 
 use crate::{
@@ -648,128 +649,24 @@ impl Page {
         .into()
     }
 
-    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
+    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Option<Element<'a, Message>> {
         let manifest = entry.manifest.as_ref().expect("有效插件声明");
         let saved = self.registry.configuration(&manifest.guid);
+        if saved.fields.is_empty() {
+            return None;
+        }
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        let mut content =
-            column![controls::label(i18n!(plugin_configuration)).color(theme::text())]
-                .spacing(12)
-                .width(Fill);
         let device = self
             .device
             .filter(|device| self.connected.contains(&device.id));
-        let buttons = device.map_or_else(Vec::new, |device| device.buttons.to_vec());
-        for (index, field) in configuration.fields.iter().enumerate() {
-            let path = entry.directory.clone();
-            let heading = column![controls::label(
-                localized_text(&field.name, manifest.default_language.as_deref()).to_owned()
-            )]
-            .spacing(4)
-            .width(Fill);
-            let description =
-                localized_text(&field.description, manifest.default_language.as_deref());
-            let heading = if description.is_empty() {
-                heading
-            } else {
-                heading.push(controls::caption(description.to_owned()))
-            };
-            let editor: Element<'a, Message> = match &field.control {
-                ConfigControl::Toggle { value } => row![
-                    heading,
-                    controls::toggle(
-                        *value,
-                        (!self.busy).then_some(Message::Configure(
-                            path,
-                            index,
-                            ConfigControl::Toggle { value: !value }
-                        ))
-                    )
-                ]
-                .spacing(8)
-                .align_y(iced::Center)
-                .into(),
-                ConfigControl::Slider {
-                    min,
-                    max,
-                    step,
-                    value,
-                    unit,
-                } => {
-                    let (min, max, step, value, unit) = (*min, *max, *step, *value, unit.clone());
-                    column![
-                        row![
-                            heading,
-                            controls::label(format!("{value}{}", unit)).color(theme::blue_text())
-                        ]
-                        .spacing(8)
-                        .align_y(iced::Center),
-                        controls::slider(
-                            min..=max,
-                            value,
-                            step,
-                            (!self.busy).then_some(move |value| Message::Configure(
-                                path.clone(),
-                                index,
-                                ConfigControl::Slider {
-                                    min,
-                                    max,
-                                    step,
-                                    value,
-                                    unit: unit.clone()
-                                }
-                            ))
-                        )
-                    ]
-                    .spacing(10)
-                    .into()
-                }
-                ConfigControl::Button { value } => {
-                    let selected = value.as_ref().and_then(|value| {
-                        buttons
-                            .iter()
-                            .find(|button| button.control() == *value)
-                            .copied()
-                    });
-                    let mut field = column![heading].spacing(10);
-                    if !self.busy && !buttons.is_empty() {
-                        field = field.push(controls::icon_select(
-                            &buttons,
-                            selected,
-                            move |button| {
-                                Message::Configure(
-                                    path.clone(),
-                                    index,
-                                    ConfigControl::Button {
-                                        value: Some(button.control()),
-                                    },
-                                )
-                            },
-                            |button| {
-                                controls::Icon::Svg(super::button_mapping::selection::button_icon(
-                                    button,
-                                ))
-                            },
-                        ));
-                    } else {
-                        field = field.push(controls::caption(if device.is_none() {
-                            i18n!(connect_to_configure)
-                        } else {
-                            i18n!(saving)
-                        }));
-                    }
-                    if device.is_some() && value.is_some() && selected.is_none() {
-                        field = field.push(
-                            controls::caption(i18n!(unsupported_configured_button))
-                                .color(theme::warning()),
-                        );
-                    }
-                    field.into()
-                }
-            };
-            content = content.push(editor);
-        }
-        content.into()
+        Some(configuration::view(
+            Some(i18n!(plugin_configuration)),
+            &configuration.fields,
+            manifest.default_language.as_deref(),
+            device,
+            self.busy,
+            |index, control| Message::Configure(entry.directory.clone(), index, control),
+        ))
     }
 
     pub(in crate::ui) fn properties<'a>(
@@ -952,10 +849,10 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
-        if entry.is_registered() && manifest.is_some_and(|manifest| manifest.config.is_some()) {
-            content = content
-                .push(controls::divider())
-                .push(self.configuration_view(entry));
+        if entry.is_registered()
+            && let Some(configuration) = self.configuration_view(entry)
+        {
+            content = content.push(controls::divider()).push(configuration);
         }
         let pending = self
             .configurations
