@@ -649,20 +649,23 @@ impl Page {
         .into()
     }
 
-    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
+    fn configuration_view<'a>(&'a self, entry: &'a PluginEntry) -> Option<Element<'a, Message>> {
         let manifest = entry.manifest.as_ref().expect("有效插件声明");
         let saved = self.registry.configuration(&manifest.guid);
+        if saved.fields.is_empty() {
+            return None;
+        }
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
         let device = self
             .device
             .filter(|device| self.connected.contains(&device.id));
-        configuration::view(
+        Some(configuration::view(
             &configuration.fields,
             manifest.default_language.as_deref(),
             device,
             self.busy,
             |index, control| Message::Configure(entry.directory.clone(), index, control),
-        )
+        ))
     }
 
     pub(in crate::ui) fn properties<'a>(
@@ -845,10 +848,10 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
-        if entry.is_registered() && manifest.is_some_and(|manifest| manifest.config.is_some()) {
-            content = content
-                .push(controls::divider())
-                .push(self.configuration_view(entry));
+        if entry.is_registered()
+            && let Some(configuration) = self.configuration_view(entry)
+        {
+            content = content.push(controls::divider()).push(configuration);
         }
         let pending = self
             .configurations

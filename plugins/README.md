@@ -89,7 +89,7 @@ triggers:
 
 ## 配置项
 
-用 `manifest.yaml` 的 `config` 指定文件。文件中的 `fields` 按顺序显示在插件配置区：
+用 `manifest.yaml` 的 `config` 指定只读声明文件。全局字段按 `fields` 的顺序显示在插件配置区：
 
 ```yaml
 fields:
@@ -123,11 +123,12 @@ fields:
 
 | 字段 | 类型 | 必填 / 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取当前值。 |
+| `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取全局字段的当前值。 |
 | `type` | 字符串 | 必填 | `toggle`、`slider` 或 `button`，见下表。 |
+| `global` | 布尔值 | `true` | `true` 为全局字段由插件管理页编辑。`false` 为局部字段，目前仅接收该声明及其默认值。 |
 | `name` | 语言表 | 必填 | 配置项名称，须有默认语言译文；默认语言沿用插件声明。 |
 | `description` | 语言表 | 空 | 配置项说明。当前语言和默认语言均无译文时不显示。 |
-| `value` | 由控件决定 | 见下表 | 当前值。字段的具体作用由插件脚本实现。 |
+| `value` | 由控件决定 | 见下表 | 默认值。字段的具体作用由插件脚本实现。 |
 | `min` / `max` | 数字 | 滑块必填 | 滑块范围，要求 `min < max`，且 `value` 在范围内。 |
 | `step` | 数字 | 滑块必填 | 大于零，且不超过 `max - min`。 |
 | `unit` | 字符串 | 空 | 滑块显示单位，例如 `%` 或 `ms`。 |
@@ -140,7 +141,7 @@ fields:
 
 按钮候选来自当前连接手柄，保存的是 `south` 等通用身份。Lua 收到的值例如 `{button = "south"}`，可用来读取 `input.raw.buttons.south`。
 
-保存配置会保留全部译文并重建对应插件会话。YAML 会重新生成，原注释和排版不会保留；文件被外部修改时，保存会提示冲突。
+保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
 
 ## 主题配色
 
@@ -270,7 +271,7 @@ return {
 
 | 字段 / 方法 | 说明 |
 | --- | --- |
-| `host.config` | 配置项当前值，按字段 ID 访问，例如 `host.config.trigger_strength`。 |
+| `host.config` | 全局字段的生效值，按字段 ID 访问，例如 `host.config.trigger_strength`。 |
 | `host.language` | 当前显示语言代码，`init` 前已提供；切换语言时在同一张 `host` 表中更新。 |
 | `host.directory` | 插件实际目录，可用于读取资源或加载本地库。 |
 | `host.spawn(function)` | 启动本会话的异步任务；`reset`、停用和关闭时取消。 |

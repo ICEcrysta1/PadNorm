@@ -24,7 +24,7 @@ Vision_output/
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后加载声明与窗口
 │   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、可发布注册快照与已启用主题枚举及解析、按当前界面语言选择插件及控件文字、按目录读取声明式配置与logo及共用PNG像素转换、GUID与控件ID引用及失效引用及管道消息
 │   ├── plugins/
-│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存全局偏好与插件声明配置读写及发布、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
+│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML清单及保留结果和错误、分阶段限并发补齐声明能力和PNG的只读预览及按版本复用成功结果且不注册或执行插件、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config当前值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、独立启停与等待回收、主题求值复用工作进程与超时回收、分级诊断和运行超时撤销
@@ -71,7 +71,7 @@ Vision_output/
     ├── README.md                      插件约定与接口文档入口
     ├── passthrough_example/           主仓库维护的普通Lua直通示例，不使用子模块
     │   ├── manifest.yaml              在线仓库对应的固定GUID、默认英语及七种语言的名称与简介、直通控件、PNG logo及控件图标的外置声明
-    │   ├── config.yaml                声明式开关、百分比滑块和抽象手柄按钮选择及当前值，名称和说明提供七种语言
+    │   ├── config.yaml                声明式开关、百分比滑块和抽象手柄按钮选择及默认值，名称和说明提供七种语言
     │   ├── icon.png                   从现有plugin.svg导出的独立PNG示例，供logo及按钮共用
     │   ├── main.lua                   抽象输入直通，process_button/stick/trigger为源码修改入口
     │   └── README.md                  安装、绑定和扩展示例说明

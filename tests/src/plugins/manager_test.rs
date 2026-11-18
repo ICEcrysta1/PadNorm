@@ -21,11 +21,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             )
             .unwrap();
         fs::create_dir(source.join("settings")).unwrap();
-        fs::write(
-                source.join("settings/options.yaml"),
-                "fields: [{id: enabled, name: {fr: Activer}, description: {en: Enable processing., fr: Activer le traitement.}, type: toggle, value: true}]\n",
-            )
-            .unwrap();
+        let declaration = "fields:
+  - {id: enabled, name: {fr: Activer}, type: toggle, value: true}
+  - {id: strength, name: {fr: Intensité}, type: slider, min: 0, max: 100, step: 1, value: 5, global: true}
+  - {id: activation, name: {fr: Bouton}, type: button, value: {button: west}}
+  - {id: local, name: {fr: Local}, type: toggle, value: true, global: false}
+";
+        fs::write(source.join("settings/options.yaml"), declaration).unwrap();
         fs::write(
                 source.join("main.lua"),
                 "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
@@ -77,21 +79,51 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert!(!installed.enabled(GUID));
         let expected = installed.configuration(GUID);
+        assert_eq!(expected.fields.len(), 3);
+        assert_eq!(installed.configurations[GUID].fields.len(), 4);
         let mut configuration = expected.clone();
-        configuration.fields[0].control =
-            padnorm_plugin_api::ConfigControl::Toggle { value: false };
+        configuration.fields[0].control = ConfigControl::Toggle { value: false };
+        let ConfigControl::Slider { value, .. } = &mut configuration.fields[1].control else {
+            panic!("应为滑块");
+        };
+        *value = 50.0;
+        configuration.fields[2].control = ConfigControl::Button {
+            value: Some(Control::Button(padnorm_plugin_api::Button::East)),
+        };
         let installed_directory = &installed.entries()[0].directory;
         save_configuration(installed_directory, &expected, configuration.clone(), &wake).unwrap();
         assert_eq!(registry().unwrap().configuration(GUID), configuration);
         assert_eq!(
-            Registry::load(&directory().unwrap())
+            with_preferences(Registry::load(&directory().unwrap()).unwrap())
                 .unwrap()
                 .configuration(GUID),
             configuration
         );
+        assert_eq!(
+            fs::read_to_string(installed_directory.join("settings/options.yaml")).unwrap(),
+            declaration
+        );
+        let (_, preferences) = read_preferences(&preferences_path().unwrap()).unwrap();
+        assert_eq!(
+            preferences[GUID]
+                .config
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["activation", "enabled", "strength"]
+        );
         assert!(
             save_configuration(installed_directory, &expected, expected.clone(), &wake).is_err()
         );
+        let mut reset = configuration.clone();
+        reset.fields[1].control = expected.fields[1].control.clone();
+        save_configuration(installed_directory, &configuration, reset.clone(), &wake).unwrap();
+        assert!(
+            !registry().unwrap().preferences[GUID]
+                .config
+                .contains_key("strength")
+        );
+        assert_eq!(registry().unwrap().configuration(GUID), reset);
         let target = installed.button_targets()[0];
         assert!(install(&source.join("manifest.yaml"), &wake).is_err());
         let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
@@ -277,6 +309,14 @@ fn local_install_preferences_refresh_and_uninstall() {
                 == 2
         );
         assert!(!online.enabled(ONLINE_GUID));
+        let expected_online = online.configuration(ONLINE_GUID);
+        let mut edited_online = expected_online.clone();
+        edited_online.fields[0].control = ConfigControl::Toggle { value: false };
+        let ConfigControl::Slider { value, .. } = &mut edited_online.fields[1].control else {
+            panic!("应为滑块");
+        };
+        *value = 50.0;
+        save_configuration(&online_directory, &expected_online, edited_online, &wake).unwrap();
         set_enabled(ONLINE_GUID, true, &commands, &wake).unwrap();
         record_usage(vec![ONLINE_GUID.into()], wake.clone());
         // 在线更新失败恢复文件、偏好和快照，不改变本地插件。
@@ -284,6 +324,14 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(
             online_source.join("manifest.yaml"),
             online_manifest.replace("0.1.0", "0.2.0"),
+        )
+        .unwrap();
+        let updated_declaration = declaration
+            .replace("max: 100", "max: 10")
+            .replace("value: 5", "value: 8");
+        fs::write(
+            online_source.join("settings/options.yaml"),
+            &updated_declaration,
         )
         .unwrap();
         let preferences = preferences_path().unwrap();
@@ -311,6 +359,16 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert!(updated.enabled(ONLINE_GUID));
         assert_eq!(updated.last_used(ONLINE_GUID), used);
+        let fields = updated.configuration(ONLINE_GUID).fields;
+        assert_eq!(fields[0].control, ConfigControl::Toggle { value: false });
+        assert!(matches!(
+            fields[1].control,
+            ConfigControl::Slider { value: 8.0, .. }
+        ));
+        assert_eq!(
+            updated.preferences[ONLINE_GUID].config["strength"],
+            ConfigValue::Slider(50.0)
+        );
         assert!(target.plugin(&updated).is_some());
         assert!(!updated.enabled(SECOND_GUID));
         assert_eq!(
@@ -344,6 +402,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         install(&source.join("manifest.yaml"), &wake).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
+        assert_eq!(registry().unwrap().configuration(GUID), reset);
         fs::write(
                 source.join("manifest.yaml"),
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",

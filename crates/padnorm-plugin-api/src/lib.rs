@@ -207,7 +207,7 @@ pub struct Manifest {
     pub themes: Vec<ThemeDeclaration>,
 }
 
-/// 配置声明与当前值由插件随附，宿主只编辑已声明的字段。
+/// 插件随附配置声明和默认值，宿主保存用户覆盖值。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
@@ -220,8 +220,15 @@ pub struct ConfigField {
     pub name: LocalizedText,
     #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
     pub description: LocalizedText,
+    /// 全局字段由插件管理页编辑；局部字段由映射绑定使用。
+    #[serde(default = "global_by_default")]
+    pub global: bool,
     #[serde(flatten)]
     pub control: ConfigControl,
+}
+
+fn global_by_default() -> bool {
+    true
 }
 
 /// 按钮选择保存统一输入身份；不接收键鼠、系统按键或插件注册控件。

@@ -47,6 +47,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 id: "dark".into(),
                 name: Default::default(),
                 description: Default::default(),
+                global: true,
                 control: padnorm_plugin_api::ConfigControl::Toggle { value: true },
             }],
         },
@@ -65,7 +66,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         selection.plugin.clone(),
         crate::plugins::manager::Preference {
             enabled: false,
-            last_used: 0,
+            ..Default::default()
         },
     );
     assert_eq!(registry.themes().count(), 0);

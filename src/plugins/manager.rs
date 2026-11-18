@@ -1,6 +1,7 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
+use padnorm_plugin_api::{ConfigControl, Configuration, Control};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -12,11 +13,15 @@ use std::{
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
+type Preferences = BTreeMap<String, Preference>;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Preference {
     pub enabled: bool,
     pub last_used: u64,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) config: BTreeMap<String, ConfigValue>,
 }
 
 impl Default for Preference {
@@ -24,7 +29,51 @@ impl Default for Preference {
         Self {
             enabled: true,
             last_used: 0,
+            config: BTreeMap::new(),
         }
+    }
+}
+
+/// 只保存用户值，字段名、范围等元数据来自插件声明。
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub(super) enum ConfigValue {
+    Toggle(bool),
+    Slider(f32),
+    Button(Option<Control>),
+}
+
+impl From<&ConfigControl> for ConfigValue {
+    fn from(control: &ConfigControl) -> Self {
+        match control {
+            ConfigControl::Toggle { value } => Self::Toggle(*value),
+            ConfigControl::Slider { value, .. } => Self::Slider(*value),
+            ConfigControl::Button { value } => Self::Button(value.clone()),
+        }
+    }
+}
+
+impl ConfigValue {
+    pub(super) fn apply_to(&self, control: &mut ConfigControl) -> bool {
+        match (self, control) {
+            (Self::Toggle(value), ConfigControl::Toggle { value: current }) => *current = *value,
+            (
+                Self::Slider(value),
+                ConfigControl::Slider {
+                    min,
+                    max,
+                    value: current,
+                    ..
+                },
+            ) if (*min..=*max).contains(value) => *current = *value,
+            (Self::Button(value), ConfigControl::Button { value: current })
+                if value.as_ref().is_none_or(super::is_physical_config_control) =>
+            {
+                current.clone_from(value);
+            }
+            _ => return false,
+        }
+        true
     }
 }
 
@@ -32,12 +81,19 @@ fn preferences_path() -> io::Result<PathBuf> {
     Ok(crate::settings::directory()?.join("plugins.yaml"))
 }
 
+fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
+    match fs::read_to_string(path) {
+        Ok(text) => {
+            let preferences = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
+            Ok((Some(text), preferences))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((None, Preferences::new())),
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn with_preferences(mut registry: Registry) -> io::Result<Registry> {
-    registry.preferences = match fs::read_to_string(preferences_path()?) {
-        Ok(text) => serde_saphyr::from_str(&text).map_err(io::Error::other)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
-        Err(error) => return Err(error),
-    };
+    (_, registry.preferences) = read_preferences(&preferences_path()?)?;
     Ok(registry)
 }
 
@@ -50,15 +106,24 @@ impl Registry {
     }
 }
 
-fn save(registry: Registry, wake: &Wake) -> io::Result<()> {
+fn save(
+    mut registry: Registry,
+    wake: &Wake,
+    edit: impl FnOnce(&mut Registry) -> io::Result<()>,
+) -> io::Result<()> {
+    use crate::settings::WriteMode;
+
     let path = preferences_path()?;
+    let (original, preferences) = read_preferences(&path)?;
+    registry.preferences = preferences;
+    edit(&mut registry)?;
     let text = serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other)?;
-    crate::settings::create_if_missing(&path, "{}\n")?;
-    let original = fs::read_to_string(&path)?;
     crate::settings::save_file(
         &path,
         &text,
-        crate::settings::WriteMode::IfUnchanged(&original),
+        original
+            .as_deref()
+            .map_or(WriteMode::CreateNew, WriteMode::IfUnchanged),
     )?;
     super::publish(registry)?;
     wake.signal();
@@ -72,16 +137,14 @@ pub(crate) fn set_enabled(
     wake: &Wake,
 ) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
-    let mut registry = (*registry()?).clone();
+    let registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
         return Err(io::Error::other(i18n!(err_plugin_invalid_manifest)));
     }
-    registry
-        .preferences
-        .entry(guid.to_owned())
-        .or_default()
-        .enabled = enabled;
-    save(registry, wake)?;
+    save(registry, wake, |registry| {
+        registry.preferences.entry(guid.into()).or_default().enabled = enabled;
+        Ok(())
+    })?;
     let (complete, applied) = mpsc::channel();
     let notification = commands
         .send(crate::devices::Command::PluginsChanged { complete })
@@ -99,66 +162,78 @@ pub(crate) fn set_enabled(
     notification.and(settings.map(|_| ()))
 }
 
-/// 保存插件声明的当前值，发布新快照以重建对应会话。
+/// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
 pub(crate) fn save_configuration(
     directory: &Path,
-    expected: &padnorm_plugin_api::Configuration,
-    configuration: padnorm_plugin_api::Configuration,
+    expected: &Configuration,
+    configuration: Configuration,
     wake: &Wake,
 ) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
-    let mut registry = (*registry()?).clone();
+    let registry = (*registry()?).clone();
     let entry = registry
         .entries
         .iter()
         .find(|entry| entry.directory == directory && entry.is_registered())
         .ok_or_else(|| io::Error::other(i18n!(err_plugin_missing_manifest)))?;
     let manifest = entry.manifest.as_ref().expect("有效插件声明");
-    let path = super::configuration_path(
-        directory,
-        manifest
-            .config
-            .as_deref()
-            .ok_or_else(|| io::Error::other(i18n!(err_plugin_no_config)))?,
-    )?;
-    let original = fs::read_to_string(&path)?;
-    let current: padnorm_plugin_api::Configuration =
-        serde_saphyr::from_str(&original).map_err(io::Error::other)?;
-    if &current != expected {
-        return Err(io::Error::other(i18n!(err_plugin_config_changed)));
+    if manifest.config.is_none() {
+        return Err(io::Error::other(i18n!(err_plugin_no_config)));
     }
-    super::validate_configuration(
-        &configuration,
-        manifest.default_language.as_deref().unwrap_or("en"),
-    )?;
     let guid = manifest.guid.clone();
-    let text = serde_saphyr::to_string(&configuration).map_err(io::Error::other)?;
-    crate::settings::save_file(
-        &path,
-        &text,
-        crate::settings::WriteMode::IfUnchanged(&original),
-    )?;
-    registry.configurations.insert(guid, configuration);
-    super::publish(registry)?;
-    wake.signal();
-    Ok(())
+    let defaults = super::read_configuration(directory, manifest)?;
+    let conflict = || io::Error::other(i18n!(err_plugin_config_changed));
+    if registry.configurations.get(&guid) != Some(&defaults) {
+        return Err(conflict());
+    }
+    save(registry, wake, |registry| {
+        let current = registry.configuration(&guid);
+        if &current != expected || current.fields.len() != configuration.fields.len() {
+            return Err(conflict());
+        }
+        let overrides = &mut registry.preferences.entry(guid).or_default().config;
+        for ((default, current), edited) in defaults
+            .fields
+            .into_iter()
+            .filter(|field| field.global)
+            .zip(current.fields)
+            .zip(configuration.fields)
+        {
+            if current == edited {
+                continue;
+            }
+            let value = ConfigValue::from(&edited.control);
+            let mut verified = current;
+            if !value.apply_to(&mut verified.control) || verified != edited {
+                return Err(conflict());
+            }
+            if value == ConfigValue::from(&default.control) {
+                overrides.remove(&default.id);
+            } else {
+                overrides.insert(default.id, value);
+            }
+        }
+        Ok(())
+    })
 }
 
 /// 首次成功进入运行状态才记录使用时间，不将打开详情算作使用。
 pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     let result = (|| {
         let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
-        let mut registry = (*registry()?).clone();
+        let registry = (*registry()?).clone();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_secs();
-        for guid in guids {
-            if registry.manifests.iter().any(|item| item.guid == guid) {
-                registry.preferences.entry(guid).or_default().last_used = now;
+        save(registry, &wake, |registry| {
+            for guid in guids {
+                if registry.manifests.iter().any(|item| item.guid == guid) {
+                    registry.preferences.entry(guid).or_default().last_used = now;
+                }
             }
-        }
-        save(registry, &wake)
+            Ok(())
+        })
     })();
     if let Err(error) = result {
         eprintln!("{}", i18n!(err_plugin_save_usage, error = error));
@@ -373,7 +448,7 @@ fn install_directory(
             fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
             fs::copy(path, target)?;
         }
-        let mut next = current.reload(&directory()?)?;
+        let next = current.reload(&directory()?)?;
         let installed = if let Some(path) = replacement {
             path.to_owned()
         } else {
@@ -388,17 +463,17 @@ fn install_directory(
         {
             return Err(io::Error::other(i18n!(err_plugin_install_registration)));
         }
-        next.preferences = current.preferences.clone();
-        if replacement.is_none() {
-            next.preferences.insert(
-                manifest.guid.to_ascii_lowercase(),
-                Preference {
-                    enabled: false,
-                    last_used: 0,
-                },
-            );
-        }
-        save(next, wake)
+        save(next, wake, |registry| {
+            if replacement.is_none() {
+                let preference = registry
+                    .preferences
+                    .entry(manifest.guid.to_ascii_lowercase())
+                    .or_default();
+                preference.enabled = false;
+                preference.last_used = 0;
+            }
+            Ok(())
+        })
     })();
     if result.is_err() {
         let _ = fs::remove_dir_all(&destination);
