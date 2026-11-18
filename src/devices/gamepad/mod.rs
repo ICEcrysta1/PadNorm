@@ -1,10 +1,13 @@
-//! 按厂商和型号组织的手柄设备模块。
-
-pub mod sony;
-pub mod xbox;
+//! 手柄型号、实例身份及接管会话。
 
 #[cfg(windows)]
 pub(crate) mod hiding;
+#[cfg(windows)]
+mod session;
+#[cfg(windows)]
+pub(crate) use session::DeviceBackend;
+#[cfg(windows)]
+pub use session::DualSensePassthrough;
 
 /// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
 #[cfg(windows)]
@@ -15,32 +18,14 @@ pub(crate) fn interface_instance(path: &str) -> std::io::Result<String> {
         .ok_or_else(|| std::io::Error::other(i18n!(err_device_hid_path)))
 }
 
-#[cfg(windows)]
-use self::{
-    sony::dualsense::InputReport as DualSenseInputReport, xbox::InputReport as XboxInputReport,
-};
 use crate::mapping::GamepadButton;
-#[cfg(windows)]
-use crate::mapping::{GamepadOutput, Input};
-use padnorm_plugin_api::{Quantization, StickBoundary, StickOutput};
 
-/// 在输出边界检查协议量化后的圆形约束。
-fn quantize<T>(
-    output: StickOutput,
-    encode: impl Fn([f64; 2], bool) -> T,
-    decode: impl Fn(&T) -> [f64; 2],
-) -> T {
-    let encoded = encode(
-        output.position,
-        output.quantization == Quantization::TowardCenter,
-    );
-    if output.boundary == StickBoundary::Circle {
-        let [x, y] = decode(&encoded);
-        if x.hypot(y) > 1.0 {
-            return encode(output.position, true);
-        }
-    }
-    encoded
+/// DualSense 原始 USB 后端参数；不要求其他协议提供无意义的 HID 参数。
+#[derive(Debug)]
+pub(crate) struct DualSenseUsb {
+    pub raw_create_symbol: &'static [u8],
+    pub usb_speed: u32,
+    pub usb_interval: u8,
 }
 
 #[derive(Debug)]
@@ -49,7 +34,7 @@ pub(crate) enum BackendDefinition {
     Xbox360,
 }
 
-/// 型号能力与编译内置素材；可编辑的用户映射配置不存放在这里。
+/// 设备型号、控件能力和原生输出所需的身份参数。
 #[derive(Debug)]
 pub(crate) struct DeviceDefinition {
     pub id: &'static str,
@@ -57,8 +42,6 @@ pub(crate) struct DeviceDefinition {
     pub vendor_id: u16,
     pub product_id: u16,
     pub buttons: &'static [GamepadButton],
-    pub svg: &'static [u8],
-    pub layout_yaml: &'static str,
     pub backend: BackendDefinition,
     pub passthrough_supported: bool,
 }
@@ -78,21 +61,50 @@ impl DeviceDefinition {
     }
 }
 
-pub(crate) const DEVICES: &[&DeviceDefinition] = &[
-    &sony::dualsense_edge::DEFINITION,
-    &sony::dualsense_5::DEFINITION,
-    &xbox::xbox_360::DEFINITION,
-];
+pub(crate) const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE_5, &XBOX_360];
 
 pub(crate) fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-#[cfg(windows)]
-use self::{
-    sony::dualsense::Passthrough as DualSensePassthrough, xbox::Passthrough as XboxPassthrough,
+static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+    id: "dualsense_edge",
+    name: "DualSense Edge",
+    vendor_id: 0x054c,
+    product_id: 0x0df2,
+    buttons: &GamepadButton::ALL,
+    backend: BackendDefinition::DualSense(DualSenseUsb {
+        raw_create_symbol: b"CreateDualSenseEdgeRawDevice\0",
+        usb_speed: 2,
+        usb_interval: 1,
+    }),
+    passthrough_supported: true,
 };
-pub(crate) use sony::dualsense::DualSenseUsb;
+static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
+    id: "dualsense_5",
+    name: "DualSense 5",
+    vendor_id: 0x054c,
+    product_id: 0x0ce6,
+    buttons: GamepadButton::ALL
+        .split_at(GamepadButton::LeftFunction.index())
+        .0,
+    backend: BackendDefinition::DualSense(DualSenseUsb {
+        raw_create_symbol: b"CreateDualSenseRawDevice\0",
+        // 实体USB描述符：high-speed，bInterval=6，即4ms（250Hz）。
+        usb_speed: 3,
+        usb_interval: 6,
+    }),
+    passthrough_supported: true,
+};
+static XBOX_360: DeviceDefinition = DeviceDefinition {
+    id: "xbox_360",
+    name: "Xbox 360",
+    vendor_id: 0x045e,
+    product_id: 0x028e,
+    buttons: crate::mapping::gamepad::reports::xbox::BUTTONS,
+    backend: BackendDefinition::Xbox360,
+    passthrough_supported: true,
+};
 
 /// 实体连接方式，与虚拟输出使用的协议分开。
 #[cfg(windows)]
@@ -108,268 +120,6 @@ pub(crate) struct DeviceInstance {
     pub id: String,
     pub model: &'static DeviceDefinition,
     pub transport: Transport,
-}
-
-/// 各设备家族自行发现实体，外围无需了解 HID 或 XUSB。
-#[cfg(windows)]
-pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
-    let mut devices = sony::dualsense::discover()?;
-    devices.extend(xbox::discover()?);
-    Ok(devices)
-}
-
-#[cfg(windows)]
-pub(crate) enum DeviceBackend {
-    DualSense {
-        device: DualSensePassthrough,
-        controls: &'static [GamepadButton],
-        last: Option<DualSenseInputReport>,
-    },
-    Xbox {
-        device: XboxPassthrough,
-        last: Option<XboxInputReport>,
-    },
-}
-
-#[cfg(windows)]
-impl DeviceBackend {
-    pub(crate) fn open(model: &'static DeviceDefinition, path: &str) -> std::io::Result<Self> {
-        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
-        // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
-        let library = library.canonicalize().map_err(|error| {
-            std::io::Error::new(
-                error.kind(),
-                i18n!(err_device_library, library.display(), error = error),
-            )
-        })?;
-        match &model.backend {
-            BackendDefinition::DualSense(_) => {
-                let device = DualSensePassthrough::open_path(&library, 0, model, path)?;
-                Ok(Self::DualSense {
-                    device,
-                    controls: model.buttons,
-                    last: None,
-                })
-            }
-            BackendDefinition::Xbox360 => {
-                let device = XboxPassthrough::open_path(&library, 0, model, path)?;
-                Ok(Self::Xbox { device, last: None })
-            }
-        }
-    }
-
-    pub(crate) fn read(
-        &mut self,
-        wake: windows_sys::Win32::Foundation::HANDLE,
-    ) -> std::io::Result<Option<Input>> {
-        match self {
-            Self::DualSense {
-                device,
-                controls,
-                last,
-            } => Ok(device.read_with_wake(wake)?.map(|report| {
-                *last = Some(report);
-                report.decode(controls)
-            })),
-            Self::Xbox { device, last } => Ok(device.read()?.map(|report| {
-                *last = Some(report);
-                report.decode()
-            })),
-        }
-    }
-
-    pub(crate) fn submit(&mut self, output: &GamepadOutput) -> std::io::Result<()> {
-        match self {
-            Self::DualSense {
-                device,
-                controls,
-                last,
-            } => device.submit(
-                &last
-                    .as_ref()
-                    .expect("提交前已收到实体报告")
-                    .encode(controls, output),
-            ),
-            Self::Xbox { device, last } => {
-                device.submit(&last.as_ref().expect("提交前已收到实体报告").encode(output))
-            }
-        }
-    }
-
-    pub(crate) fn close(self) -> std::io::Result<()> {
-        match self {
-            Self::DualSense { device, .. } => device.close(),
-            Self::Xbox { device, .. } => device.close(),
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(crate) struct UsbIpServer {
-    // Go runtime 会创建线程，不按普通 DLL 卸载；所有协议共用同一资源归属。
-    library: std::mem::ManuallyDrop<libloading::Library>,
-    handle: usize,
-    bus: u32,
-    port: u16,
-    create_bus: unsafe extern "C" fn(usize, *mut u32) -> u8,
-    remove_bus: unsafe extern "C" fn(usize, u32) -> u8,
-    close_server: unsafe extern "C" fn(usize) -> u8,
-}
-
-#[cfg(windows)]
-impl UsbIpServer {
-    fn load(path: &std::path::Path) -> std::io::Result<Self> {
-        use std::{io, mem::ManuallyDrop};
-        let library = ManuallyDrop::new(
-            unsafe { libloading::Library::new(path.canonicalize()?) }.map_err(io::Error::other)?,
-        );
-        Ok(Self {
-            create_bus: unsafe { *library.get(b"CreateUSBBus\0").map_err(io::Error::other)? },
-            remove_bus: unsafe { *library.get(b"RemoveUSBBus\0").map_err(io::Error::other)? },
-            close_server: unsafe { *library.get(b"CloseUSBServer\0").map_err(io::Error::other)? },
-            library,
-            handle: 0,
-            bus: 0,
-            port: 0,
-        })
-    }
-
-    fn validate_port(port: u16) -> std::io::Result<()> {
-        if port != 0 && port < 1024 {
-            return Err(std::io::Error::other(i18n!(err_device_usbip_port)));
-        }
-        Ok(())
-    }
-
-    fn start(&mut self, port: u16) -> std::io::Result<()> {
-        self.bind(port)?;
-        if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
-            return Err(std::io::Error::other(i18n!(err_device_bus_create)));
-        }
-        Ok(())
-    }
-
-    fn bind(&mut self, port: u16) -> std::io::Result<()> {
-        use std::{
-            ffi::{CString, c_char},
-            io,
-        };
-
-        #[repr(C)]
-        struct ServerConfig {
-            address: *mut c_char,
-            connection_timeout_ms: u64,
-            device_handler_connect_timeout_ms: u64,
-            write_batch_flush_interval_ms: u32,
-        }
-        type NewServer = unsafe extern "C" fn(
-            *mut ServerConfig,
-            *mut usize,
-            Option<unsafe extern "C" fn(i32, *const c_char)>,
-        ) -> u8;
-        let new_server: NewServer = unsafe {
-            *self
-                .library
-                .get(b"NewUSBServer\0")
-                .map_err(io::Error::other)?
-        };
-        let get_port: unsafe extern "C" fn(usize) -> u16 = unsafe {
-            *self
-                .library
-                .get(b"GetUSBServerPort\0")
-                .map_err(io::Error::other)?
-        };
-        let address = CString::new(format!("127.0.0.1:{port}")).map_err(io::Error::other)?;
-        let mut config = ServerConfig {
-            address: address.as_ptr().cast_mut(),
-            connection_timeout_ms: 30000,
-            device_handler_connect_timeout_ms: 5000,
-            write_batch_flush_interval_ms: 0,
-        };
-        if unsafe { new_server(&mut config, &mut self.handle, None) } == 0 {
-            return Err(io::Error::other(i18n!(
-                err_device_usbip_start,
-                address.to_string_lossy()
-            )));
-        }
-        // 端口0由原生服务原子绑定；挂接和退出清理使用同一个实际端口。
-        self.port = unsafe { get_port(self.handle) };
-        Ok(())
-    }
-}
-
-#[cfg(windows)]
-impl Drop for UsbIpServer {
-    fn drop(&mut self) {
-        if self.bus != 0 {
-            unsafe {
-                (self.remove_bus)(self.handle, self.bus);
-            }
-        }
-        if self.handle != 0 {
-            unsafe {
-                (self.close_server)(self.handle);
-            }
-        }
-        if self.bus != 0 {
-            stop_usbip_reconnect(self.port, self.bus);
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(crate) fn stop_usbip_reconnect(port: u16, bus: u32) {
-    // USBip 会重连已删除的设备；只取消本服务的单设备位置，避免下次启动重复挂接。
-    use std::{
-        os::windows::process::CommandExt,
-        process::{Command, Stdio},
-        time::{Duration, Instant},
-    };
-    let program_files =
-        std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles"));
-    if let Some(program_files) = program_files {
-        let mut child =
-            Command::new(std::path::PathBuf::from(program_files).join("USBip/usbip.exe"))
-                .args([
-                    "--tcp-port",
-                    &port.to_string(),
-                    "attach",
-                    "--remote",
-                    "localhost",
-                    "--bus-id",
-                    &format!("{}-1", bus),
-                    "--stop",
-                ])
-                .creation_flags(0x08000000)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
-        match &mut child {
-            Ok(child) => {
-                let deadline = Instant::now() + Duration::from_secs(2);
-                loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            if !status.success() {
-                                eprintln!("{}", i18n!(err_device_usbip_cancel, status = status));
-                            }
-                            break;
-                        }
-                        Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(Duration::from_millis(10))
-                        }
-                        _ => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            eprintln!("{}", i18n!(err_device_usbip_cancel_timeout));
-                            break;
-                        }
-                    }
-                }
-            }
-            Err(error) => eprintln!("{}", i18n!(err_device_usbip_cleanup, error = error)),
-        }
-    }
 }
 
 #[cfg(all(test, windows))]

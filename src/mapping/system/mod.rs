@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ButtonBinding, SOURCE_COUNT, Sources, Target};
+use super::gamepad::{ButtonBinding, SOURCE_COUNT, Sources, Target};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

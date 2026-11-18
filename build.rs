@@ -80,7 +80,7 @@ fn main() -> io::Result<()> {
     let script = root.join("scripts/build_viiper_raw.ps1");
     for path in [
         &script,
-        &root.join("src/devices/gamepad/sony/dualsense/connect/native/raw.patch"),
+        &root.join("src/mapping/gamepad/outputs/dualsense/viiper/raw.patch"),
         &root.join("third_party/viiper/LICENSE.txt"),
     ] {
         println!("cargo:rerun-if-changed={}", path.display());

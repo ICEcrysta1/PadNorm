@@ -2,7 +2,6 @@
 
 #[cfg(windows)]
 pub(crate) mod action;
-pub(crate) mod gamepad;
 #[cfg(windows)]
 pub(crate) mod keys;
 #[cfg(windows)]

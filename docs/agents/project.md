@@ -90,7 +90,6 @@ Vision_output/
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
 │   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
-│   │   │   │   ├── mod.rs               嵌入型号使用的 SVG 轮廓与布局 YAML
 │   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
 │   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
 │   │   │   ├── keys/                    映射项使用的按键图标
@@ -112,6 +111,7 @@ Vision_output/
 │   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
 │   │   │   ├── anchored.rs             菜单与选择器共用的展开状态、事件及绘制委托、外部点击和Esc关闭、操作后关闭及父滚动隔离，留白返回普通光标避免分栏穿透；调用方提供定位与快捷操作
 │   │   │   ├── button.rs               原生色调按钮（默认按内容取宽）、共用圆角的菜单按钮、带选中和待应用及禁用状态的映射按钮
+│   │   │   ├── gamepad_art.rs          按型号配对嵌入手柄大图与布局，由映射图加载
 │   │   │   ├── graphic.rs              SVG与PNG共用的等比图像控件、栅格缓存、抗锯齿、操作图标着色及手柄纹理RGBA转换
 │   │   │   ├── segmented.rs            任意数量选项、黑底紧凑筛选页签，单选或多选由调用方决定
 │   │   │   ├── select.rs               可编辑及只读文本下拉、设置页文字左对齐且箭头靠右的选择器、映射下拉共用调用方提供的标签和SVG/PNG图标，保留选项定位与Ctrl滚轮并复用公共锚定弹层
@@ -131,66 +131,60 @@ Vision_output/
 │   │   │   ├── mod.rs                  顶栏视图、显示与激活、拖动、双击与系统按钮占位尺寸
 │   │   │   └── native.rs               原生边框、DWM按钮区域及底图擦除、客户区尺寸与窗口消息处理
 │   │   └── theme.rs                    分组维护窗口与公共控件及映射连接线和按钮提示图标与主手柄独立前景色及内外光晕与动态流光色、插件颜色覆盖校验与运行时取色及缓存版本、字体和基础排版尺寸
-│   ├── devices/                        设备模块，详见devices.md
-│   │   ├── mod.rs                      设备运行与状态导出，导出各设备分类
+│   ├── devices/                        设备身份、接管会话与隔离，详见devices.md
+│   │   ├── mod.rs                      设备状态、运行入口与隔离监护入口
 │   │   ├── runtime.rs                  实例启停、以接管尝试结束时间排除内部重枚举及旧发现快照并在后续物理重连时允许自动恢复、发现及配置错误、插件运行诊断去重和报告推进及异步贡献归并回收
+│   │   └── gamepad/
+│   │       ├── mod.rs                  型号注册表、控件能力、连接方式及 HID/XUSB 实例身份
+│   │       ├── hiding.rs               DS与Xbox共用HidHide租约、USB实例组与蓝牙HID隔离及刷新、正常释放的持久设置仅由主进程写入且监护只读、租约归还后主进程同步清理持久隐藏、主进程退出后监护接管持久恢复、配置错误不阻断快照归还、USB端口重连或实体暂停及设备任务
+│   │       └── session.rs              连接实体输入与虚拟输出，转发设备反馈并维持接管和释放顺序
+│   ├── mapping/                        抽象映射、实体输入与原生输出
+│   │   ├── mod.rs                      映射入口与模块声明
+│   │   ├── send_input.rs               键盘和鼠标共用的 Win32 SendInput 调用与错误处理
 │   │   ├── gamepad/
-│   │   │   ├── mod.rs                  型号注册表、HID/XUSB接口路径到实例ID的公共转换、家族统一发现与设备接口、抽象输入与输出边界、统一DLL加载和USB/IP服务及总线生命周期、系统分配端口及重连清理
-│   │   │   ├── hiding.rs               DS与Xbox共用HidHide租约、USB实例组与蓝牙HID隔离及刷新、正常释放的持久设置仅由主进程写入且监护只读、租约归还后主进程同步清理持久隐藏、主进程退出后监护接管持久恢复、配置错误不阻断快照归还、USB端口重连或实体暂停及设备任务
-│   │   │   ├── sony/
-│   │   │   │   ├── dualsense/          共用原始报告编解码、标准19键、轴、触摸及连接入口
-│   │   │   │   │   └── connect/        USB与蓝牙模块、连接总控、共用实体HID机制及虚拟USB输出，含原生扩展源码资源
-│   │   │   │   ├── dualsense_5/        标准DualSense的型号身份、能力、布局及共用字段导出
-│   │   │   │   └── dualsense_edge/     Edge型号定义、共用接口导出及四个特有按键
-│   │   │   └── xbox/
-│   │   │       ├── mod.rs              Xbox厂商入口与公共类型导出
-│   │   │       ├── xbox/               共用16位状态、抽象控件编解码及连接入口
-│   │   │       │   └── connect/        USB/XUSB接管、实体输入与Guide读取、虚拟输出就绪确认及反馈绑定
-│   │   │       ├── xbox_360/           360型号身份、17项按键能力与Xbox素材、内嵌布局
-│   │   │       ├── xbox_one/.gitkeep   空目录占位，未实现或注册
-│   │   │       └── xbox_series/.gitkeep空目录占位，未实现或注册
-│   │   └── keyboard_mouse/
-│   │       └── mod.rs                  集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
-│   ├── mapping/                        同一套抽象控件映射、系统Shift切层及手柄和键鼠目标
-│   │   ├── mod.rs                      抽象输入输出、五类目标、输入快照供插件复用、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权、独立插件轴输入及贡献重新合并
-│   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及归一化摇杆输出及其几何和量化约束
-│   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，单一Layer和抽象按键目标、绑定局部插件值与能力校验
-│   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
-│   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知
-│   │   ├── touchpad.rs                 共享触摸板左右分区配置、轻触与按压互斥、按压沿用最近触点分区及无定位信息时保留原始按压
+│   │   │   ├── mod.rs                  抽象输入输出、四层行为与五类目标、插件输入及贡献归并
+│   │   │   ├── axes.rs                 摇杆和扳机参数、内置处理与插件贡献
+│   │   │   ├── config.rs               配置快照、写盘冲突检查、管理与热加载
+│   │   │   ├── profile.rs              四层配置解析、默认生成、局部插件值及型号能力校验
+│   │   │   ├── touchpad.rs             触摸板分区轻触与按压的配置、互斥及按压定位
+│   │   │   ├── inputs/                 DualSense USB/蓝牙与 Xbox XUSB 的实体发现、读取和抽象解码
+│   │   │   ├── outputs/                DualSense 原生报告与 Xbox 360 信号编码、VIIPER 提交
+│   │   │   └── reports/                输入和输出共用的原生报告字段与掩码
 │   │   ├── keyboard/
-│   │   │   └── mod.rs                  完整键盘目标集合、显示名称与多源合并后的期望位集
-│   │   └── mouse/
-│   │       └── mod.rs                  五个鼠标按钮与四向滚轮目标、显示名称及多源OR合并后的期望状态
+│   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
+│   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
+│   │   ├── mouse/
+│   │   │   ├── mod.rs                  鼠标按钮、四向滚轮目标与期望状态
+│   │   │   └── outputs/mod.rs          鼠标按键、滚轮上升沿提交与释放
+│   │   └── system/mod.rs               软件 Shift 层级捕获、优先级、放行和解除状态
 │   └── settings.rs                     EXE同级config定位、启动加载及按字段修复YAML、运行期间以内存为权威且锁内合并后覆盖settings.yaml、同型号配置索引及回滚的锁内基线比较、所有应用配置文件共用save_file写盘且串行完成排他新建或覆盖或校验原文后替换、映射记忆与设备名称及隐藏所有权、default或插件主题引用持久化及不可用主题清理、布局最小宽度和型号索引补齐
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          直接包含build.rs，验证资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── devices/
 │       │   ├── gamepad/
-│       │   │   ├── mod_test.rs                    接口实例标识解析与USBIP端口分配
-│       │   │   ├── sony/
-│       │   │   │   └── dualsense/
-│       │   │   │       ├── report_test.rs     抽象映射到原生报告、型号保真、触摸分区和键鼠边沿
-│       │   │   │       └── connect/
-│       │   │   │           ├── bluetooth_test.rs  蓝牙输入保真、反馈封装、配对地址及特性尺寸
-│       │   │   │           └── physical_test.rs   唤醒保留待读与取消收尾
-│       │   │   ├── xbox/
-│       │   │   │   └── xbox/
-│       │   │   │       ├── mod_test.rs        全精度原生输出、独立扳机与热加载基线
-│       │   │   │       └── connect/
-│       │   │   │           └── physical_test.rs   XUSB精度、独立扳机、Guide及GameBar抑制
+│       │   │   ├── mod_test.rs                    HID/XUSB 接口实例标识解析
 │       │   │   └── hiding_test.rs                 隔离租约恢复与离线设备保留
-│       │   ├── keyboard_mouse/
-│       │   │   └── mod_test.rs                    Win32键盘物理键与键起标志、鼠标按钮及有符号滚轮
 │       │   └── runtime_test.rs                    插件告警上限、实例清单与接管重枚举
 │       ├── mapping/
-│       │   ├── mod_test.rs                        插件绑定失效、贡献合并、多源目标及turbo抖动
+│       │   ├── gamepad/
+│       │   │   ├── mod_test.rs                    插件绑定失效、贡献合并、多源目标及连发抖动
+│       │   │   ├── axes_test.rs                   死区边界、数值精度、曲线与扳机阈值
+│       │   │   ├── config_test.rs                 配置编辑与回滚、YAML 往返、Shift 及插件混流
+│       │   │   ├── profile_test.rs                四层配置往返与自身切层校验
+│       │   │   ├── inputs/
+│       │   │   │   ├── dualsense/
+│       │   │   │   │   ├── bluetooth_test.rs      蓝牙输入、反馈封装、配对地址及特性尺寸
+│       │   │   │   │   └── physical_test.rs       唤醒保留待读与异步读取取消
+│       │   │   │   └── xbox/physical_test.rs      XUSB 精度、独立扳机、Guide 及输入抑制
+│       │   │   └── outputs/
+│       │   │       ├── dualsense/mod_test.rs       原生报告字段保真、分区和跨设备输出
+│       │   │       ├── xbox/mod_test.rs            Xbox 输出精度、独立扳机及热加载基线
+│       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
 │       │   ├── keyboard/
-│       │   │   └── mod_test.rs                    跨位集字的独立按键状态
-│       │   ├── axes_test.rs                       死区边界、数值精度、曲线与环形死区及扳机阈值与无插件摇杆计算辅助
-│       │   ├── config_test.rs                     配置编辑与回滚、YAML往返、Shift嵌套切层及插件混流
-│       │   └── profile_test.rs                    四层与turbo抖动往返、拒绝自身切层
+│       │   │   ├── mod_test.rs                    跨位集字的独立按键状态
+│       │   │   └── outputs/mod_test.rs            Win32 扫描码与按键释放标志
+│       │   └── mouse/outputs/mod_test.rs          鼠标按钮与有符号滚轮步长
 │       ├── plugins/
 │       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
 │       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程

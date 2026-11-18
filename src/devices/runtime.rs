@@ -11,11 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{
-    gamepad::{self, DeviceBackend, DeviceDefinition, Transport},
-    keyboard_mouse::{KeyboardOutput, MouseOutput},
+use super::gamepad::{self, DeviceBackend, DeviceDefinition, Transport};
+use crate::mapping::{
+    DeviceProfile, Mapper, Update, keyboard::outputs::KeyboardOutput, mouse::outputs::MouseOutput,
 };
-use crate::mapping::{DeviceProfile, Mapper, Update};
 use crate::plugins::runtime::Runtime as PluginRuntime;
 
 #[derive(Clone, Debug)]
@@ -180,7 +179,7 @@ impl Status {
 
 /// 将设备层发现结果转换为运行状态，不参与具体传输的枚举。
 fn discover() -> io::Result<Vec<DeviceStatus>> {
-    gamepad::discover()?
+    crate::mapping::gamepad::inputs::discover()?
         .into_iter()
         .map(|device| {
             Ok(DeviceStatus {

@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
-    use padnorm::devices::gamepad::sony::dualsense_edge::{Passthrough, run_guardian_if_requested};
+    use padnorm::devices::{gamepad::DualSensePassthrough, run_guardian_if_requested};
     use std::{
         fs::File,
         io::{self, BufWriter, Write},
@@ -48,7 +48,7 @@ fn main() -> std::io::Result<()> {
             "参数：DLL路径 [运行秒数] [原始报告记录路径]",
         ));
     }
-    let mut passthrough = Passthrough::open(library, 0)?;
+    let mut passthrough = DualSensePassthrough::open(library, 0)?;
     if unsafe { SetConsoleCtrlHandler(Some(interrupt), 1) } == 0 {
         return Err(io::Error::last_os_error());
     }

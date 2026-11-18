@@ -1,6 +1,6 @@
 use super::*;
-use crate::devices::gamepad::{
-    sony::dualsense::InputReport as DsReport, xbox::InputReport as XboxReport,
+use crate::mapping::gamepad::reports::{
+    dualsense::InputReport as DsReport, xbox::InputReport as XboxReport,
 };
 
 macro_rules! resolve_target {
