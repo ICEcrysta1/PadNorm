@@ -519,7 +519,7 @@ impl Runtime {
 
     pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
         self.needs_input = false;
-        // 一个代次使按键边沿前的迟到结果失效，模拟摇杆采样不逐帧作废结果。
+        // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
         let changed = self.previous.iter().zip(&frames).any(|(a, b)| {
             a.raw.buttons.iter().any(|(key, a)| {
                 b.raw
@@ -536,21 +536,19 @@ impl Runtime {
                     .triggers
                     .get(key)
                     .is_some_and(|b| a.pressed != b.pressed)
-            }) || a
-                .controls
-                .buttons
-                .keys()
-                .chain(a.controls.triggers.keys())
-                .any(|key| {
-                    a.binding_config.get(key).map(|config| &config.source)
-                        != b.binding_config.get(key).map(|config| &config.source)
-                })
-                || a.raw.triggers.iter().any(|(key, a)| {
-                    b.raw
-                        .triggers
-                        .get(key)
-                        .is_some_and(|b| a.pressed != b.pressed)
-                })
+            }) || a.raw.triggers.iter().any(|(key, a)| {
+                b.raw
+                    .triggers
+                    .get(key)
+                    .is_some_and(|b| a.pressed != b.pressed)
+            }) || !a
+                .binding_config
+                .iter()
+                .map(|(id, config)| (id, &config.source))
+                .eq(b
+                    .binding_config
+                    .iter()
+                    .map(|(id, config)| (id, &config.source)))
         });
         if changed {
             self.generation += 1;
@@ -562,7 +560,7 @@ impl Runtime {
         } else {
             None
         };
-        self.previous = frames.clone();
+        let previous = std::mem::replace(&mut self.previous, frames.clone());
         let mut recompute = changed;
         for (index, input) in frames.into_iter().enumerate() {
             let Some(worker) = self.workers[index].as_mut() else {
@@ -573,9 +571,15 @@ impl Runtime {
                 continue;
             }
             if changed {
-                // 按键边沿只撤销离散贡献，连续摇杆输出保持到新的有效结果到达。
+                // 离散贡献立即撤销；摇杆只有在自身来源交接时才撤销旧输出。
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
+                if let Some(previous) = previous.get(index) {
+                    worker.output.sticks.retain(|id, _| {
+                        previous.binding_config.get(id).map(|config| &config.source)
+                            == input.binding_config.get(id).map(|config| &config.source)
+                    });
+                }
             }
             if !worker.input(self.generation, reset, input) {
                 self.fail(index, i18n!(err_plugin_input_overload).into());

@@ -773,7 +773,9 @@ impl Mapper {
             .enumerate()
         {
             let (value, pressed) = self.output.triggers[index];
-            let held = self.plugin_owners.held_since(SOURCE_COUNT + index, pressed);
+            let held = self
+                .plugin_owners
+                .held_since(SOURCE_COUNT + index, pressed || value != 0);
             if let Some(target) = config.plugin
                 && let Some(plugin) = target.plugin(registry)
             {

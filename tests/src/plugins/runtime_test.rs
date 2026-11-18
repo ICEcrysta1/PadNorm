@@ -993,7 +993,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
 
 #[test]
 fn input_edges_preserve_sticks_and_distinguish_session_resets() {
-    use padnorm_plugin_api::{Button, StickMix};
+    use padnorm_plugin_api::{BindingConfig, Button, StickMix};
     let (mut registry, directory) = fixture(
         "reset-reasons",
         r#"
@@ -1007,6 +1007,9 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
                     else
                         assert(reason == 'input_changed')
                         changes = changes + 1
+                        if input.controls.sticks.aim.binding_source == 'right_stick' then
+                            baseline = input.controls.sticks.aim.position[1]
+                        end
                     end
                 end,
                 process = function(input)
@@ -1027,6 +1030,13 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         "aim".into(),
         StickInput {
             position: [0.25, 0.0],
+        },
+    );
+    input.binding_config.insert(
+        "aim".into(),
+        BindingConfig {
+            source: "left_stick".into(),
+            values: Default::default(),
         },
     );
     input
@@ -1055,7 +1065,9 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     assert_eq!(first.position, [0.25, 0.0]);
 
     input.controls.sticks.get_mut("aim").unwrap().position[0] = 0.8;
-    runtime.input(vec![input.clone()]);
+    let generation = runtime.generation;
+    assert!(!runtime.input(vec![input.clone()]));
+    assert_eq!(runtime.generation, generation);
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
@@ -1074,6 +1086,18 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     runtime.input(vec![input.clone()]);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
+    });
+
+    let generation = runtime.generation;
+    input.binding_config.get_mut("aim").unwrap().source = "right_stick".into();
+    assert!(runtime.input(vec![input.clone()]));
+    assert_eq!(runtime.generation, generation + 1);
+    assert!(runtime.outputs()[0].sticks.is_empty());
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position == [0.8, 0.3])
     });
 
     runtime.reset();

@@ -334,7 +334,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 }
 
 #[test]
-fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
+fn plugin_local_values_follow_input_arbitration() {
     use crate::{devices::gamepad::DEVICES, plugins::Registry};
     use padnorm_plugin_api::{ConfigValue, InputFrame, InputState, Stick, StickInput};
 
@@ -344,7 +344,7 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        format!("id: example\nguid: {GUID}\nname: {{en: Example}}\nconfig: config.yaml\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: axis, name: {{en: Axis}}}}]\n"),
+        format!("id: example\nguid: {GUID}\nname: {{en: Example}}\nconfig: config.yaml\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: axis, name: {{en: Axis}}}}]\ntriggers: [{{id: pedal, name: {{en: Pedal}}}}]\n"),
     ).unwrap();
     std::fs::write(
         directory.join("config.yaml"),
@@ -353,6 +353,7 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
     let registry = std::sync::Arc::new(Registry::load(&root).unwrap());
     let action = registry.button_targets()[0];
     let axis = registry.sticks()[0];
+    let pedal = registry.triggers()[0];
 
     for device in DEVICES {
         let mut profile = Profile::for_device(device);
@@ -380,11 +381,42 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
                 &registry,
             );
         }
+        for index in 0..2 {
+            let trigger = if index == 0 {
+                layer.left_trigger_mut()
+            } else {
+                layer.right_trigger_mut()
+            };
+            trigger.plugin = Some(pedal);
+            trigger.actuation = Some(80.0);
+            trigger.quick_trigger = true;
+        }
         let yaml = profile.to_yaml().unwrap();
         let profile = Profile::parse_for_device(&yaml, device).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
         let mut mapper = Mapper::new(profile);
         mapper.set_plugin_registry(registry.clone());
+        let report = |pressed: u8, left_trigger, right_trigger| {
+            if device.is_xbox() {
+                InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+                    buttons: u16::from(pressed) << 12,
+                    left_trigger,
+                    right_trigger,
+                    ..Default::default()
+                })
+            } else {
+                let mut bytes = [0; 64];
+                bytes[0] = 1;
+                bytes[1..5].fill(128);
+                bytes[5] = left_trigger;
+                bytes[6] = right_trigger;
+                bytes[8] = (pressed << 5) | 8;
+                InputReport::DualSense(
+                    crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes)
+                        .unwrap(),
+                )
+            }
+        };
         for (pressed, left, right, button_speed, stick_speed) in [
             (2, 0.501, 0.500, Some(42.0), 110.0),
             (3, 0.500, 0.501, Some(42.0), 110.0),
@@ -392,22 +424,7 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
             (0, 0.501, 0.500, None, 240.0),
             (0, 0.010, 0.000, None, 110.0),
         ] {
-            let report = if device.is_xbox() {
-                InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
-                    buttons: u16::from(pressed) << 12,
-                    ..Default::default()
-                })
-            } else {
-                let mut bytes = [0; 64];
-                bytes[0] = 1;
-                bytes[1..5].fill(128);
-                bytes[8] = (pressed << 5) | 8;
-                InputReport::DualSense(
-                    crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes)
-                        .unwrap(),
-                )
-            };
-            mapper.apply(&report);
+            mapper.apply(&report(pressed, 0, 0));
             let raw = InputState {
                 sticks: [
                     (
@@ -446,6 +463,26 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
             let transported: InputFrame =
                 serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
             assert_eq!(transported.binding_config, frame.binding_config);
+        }
+        for (left, right, source, value, pressed) in [
+            (0, 128, Some("right_trigger"), 128, false),
+            (180, 128, Some("right_trigger"), 128, false),
+            (180, 230, Some("right_trigger"), 230, true),
+            (180, 160, Some("right_trigger"), 160, false),
+            (180, 0, Some("left_trigger"), 180, false),
+            (0, 0, None, 0, false),
+        ] {
+            mapper.apply(&report(0, left, right));
+            let frame = &mapper.plugin_inputs(InputState::default(), &registry)[0];
+            assert_eq!(
+                frame.controls.triggers["pedal"],
+                ButtonState { pressed, value }
+            );
+            let binding = frame.binding_config.get("pedal");
+            assert_eq!(binding.map(|binding| binding.source.as_str()), source);
+            if let Some(binding) = binding {
+                assert_eq!(binding.values["speed"], ConfigValue::Slider(50.0));
+            }
         }
     }
     std::fs::remove_file(directory.join("manifest.yaml")).unwrap();
