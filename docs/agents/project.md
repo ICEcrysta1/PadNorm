@@ -137,17 +137,7 @@ Vision_output/
 │   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，单一Layer和抽象按键目标、绑定局部插件值与能力校验
 │   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入
 │   │   ├── config.rs                   基于内存设置的编辑快照、设备配置索引提交及删除重命名回滚在设置写锁内比较基线、统一写盘入口的新建及保留原文复制和重置校验、重命名保持激活项及默认配置保护、配置切换删除和热加载及错误恢复通知
-│   │   ├── dualsense/
-│   │   │   ├── mod.rs                  DS映射入口，统一导出按键、配置、Mapper与触摸板类型
-│   │   │   ├── mapper.rs               DS Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及摇杆贡献
-│   │   │   ├── profile.rs              DS源配置、必需触摸板分区与型号能力校验
-│   │   │   ├── buttons.rs              DS源状态、DS与Edge抽象输入适配、本型号目标合并及hat/扳机编码
-│   │   │   └── touchpad.rs             DS左右分区轻触与按压配置、互斥输入识别及按压定位状态
-│   │   ├── xbox/
-│   │   │   ├── mod.rs                  Xbox映射入口，统一导出按键、配置与Mapper
-│   │   │   ├── buttons.rs              Xbox 17项按键身份、协议位掩码、原始状态与抽象输入适配
-│   │   │   ├── profile.rs              无触摸板的Xbox配置、默认值及型号能力校验
-│   │   │   ├── mapper.rs               Xbox Mapper、ButtonEngine与State，缓存每报告行为结果并合并按键、扳机及16位摇杆贡献
+│   │   ├── touchpad.rs                 共享触摸板左右分区配置、轻触与按压互斥、按压沿用最近触点分区及无定位信息时保留原始按压
 │   │   ├── keyboard/
 │   │   │   └── mod.rs                  完整键盘目标集合、显示名称与多源合并后的期望位集
 │   │   └── mouse/
