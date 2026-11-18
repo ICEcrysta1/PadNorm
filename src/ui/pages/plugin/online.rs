@@ -130,10 +130,10 @@ impl Page {
                 .as_secs()
                 .saturating_sub(time);
             match age {
-                0..60 => i18n!(just_now).to_owned(),
-                60..3600 => i18n!(minutes_ago, age / 60),
-                3600..86400 => i18n!(hours_ago, age / 3600),
-                _ => i18n!(days_ago, age / 86400),
+                0..60 => i18n!(ui_just_now).to_owned(),
+                60..3600 => i18n!(ui_minutes_ago, age / 60),
+                3600..86400 => i18n!(ui_hours_ago, age / 3600),
+                _ => i18n!(ui_days_ago, age / 86400),
             }
         });
         let status = iced::widget::responsive(move |size| {
@@ -144,20 +144,20 @@ impl Page {
                     14,
                     theme::curve()
                 ),
-                controls::label(i18n!(online_plugins)).color(theme::text_bright())
+                controls::label(i18n!(plugin_online_library)).color(theme::text_bright())
             ]
             .spacing(9)
             .align_y(iced::Center);
             let checked = controls::caption(if refreshing {
-                i18n!(checking).to_owned()
+                i18n!(plugin_checking).to_owned()
             } else {
                 elapsed.as_ref().map_or_else(
-                    || i18n!(unchecked).into(),
-                    |age| i18n!(last_check, age = age),
+                    || i18n!(plugin_unchecked).into(),
+                    |age| i18n!(plugin_last_check, age = age),
                 )
             });
             let state = controls::caption(i18n!(
-                online_plugin_counts,
+                plugin_online_counts,
                 enabled_count = enabled_count,
                 updates = updates
             ))
@@ -272,9 +272,9 @@ impl Page {
                 container(controls::caption(format!(
                     "{} · {}",
                     if is_enabled {
-                        i18n!(filter_enabled)
+                        i18n!(plugin_filter_enabled)
                     } else {
-                        i18n!(filter_disabled)
+                        i18n!(plugin_filter_disabled)
                     },
                     group.len()
                 )))
@@ -298,11 +298,11 @@ impl Page {
         }
         if empty {
             groups = groups.push(controls::caption(if refreshing {
-                i18n!(loading_online)
+                i18n!(plugin_online_loading)
             } else if query.is_empty() && self.online_filter == Filter::All {
-                i18n!(no_online_plugins)
+                i18n!(plugin_online_empty)
             } else {
-                i18n!(no_matching_plugins)
+                i18n!(plugin_no_matches)
             }));
         }
         content.push(groups).into()
@@ -467,20 +467,20 @@ impl Page {
             ),
             controls::divider(),
             column![
-                controls::label(i18n!(integration)).color(theme::text()),
+                controls::label(i18n!(plugin_integration)).color(theme::text()),
                 detail_row(
-                    i18n!(source),
+                    i18n!(ui_source),
                     if source.is_official() {
-                        i18n!(official)
+                        i18n!(ui_official)
                     } else {
-                        i18n!(third_party)
+                        i18n!(ui_third_party)
                     }
                     .to_owned()
                 ),
                 detail_row(
-                    i18n!(author),
+                    i18n!(ui_author),
                     if plugin.author.is_empty() {
-                        i18n!(unspecified)
+                        i18n!(ui_unspecified)
                     } else {
                         &plugin.author
                     }
@@ -492,8 +492,8 @@ impl Page {
             controls::divider(),
             if plugin.manifest.is_none() && plugin.preview_error.is_none() {
                 column![
-                    controls::label(i18n!(capabilities)).color(theme::text()),
-                    controls::caption(i18n!(reading))
+                    controls::label(i18n!(plugin_capabilities)).color(theme::text()),
+                    controls::caption(i18n!(ui_reading))
                 ]
                 .spacing(10)
                 .into()
@@ -514,7 +514,7 @@ impl Page {
                         14,
                         theme::success_foreground()
                     ),
-                    controls::label(i18n!(install_plugin)).color_maybe(None::<iced::Color>)
+                    controls::label(i18n!(plugin_install)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),

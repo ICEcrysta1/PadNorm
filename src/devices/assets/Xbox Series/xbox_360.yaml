@@ -7,17 +7,17 @@ canvas:
   image_side_space: 244
   button_size: [40, 40]
 controls:
-  - control: lt
+  - control: left_trigger
     anchor: [430, 90]
     hit_size: [65, 75]
     shape_ids: [_扳机_左]
     position: {side: left, x: 16, y: 10}
-  - control: lb
+  - control: left_shoulder
     anchor: [420, 165]
     hit_size: [110, 45]
     shape_ids: [_肩键_左]
     position: {side: left, x: 16, y: 59.25}
-  - control: back
+  - control: select
     anchor: [547.5, 271.3]
     hit_size: [32, 32]
     shape_ids: [_选择]
@@ -56,12 +56,12 @@ controls:
     shape_ids: [xbox_dpad]
     sector: right
     position: {side: left, x: 16, y: 404}
-  - control: rt
+  - control: right_trigger
     anchor: [770, 90]
     hit_size: [65, 75]
     shape_ids: [_扳机_右]
     position: {side: right, x: 16, y: 10}
-  - control: rb
+  - control: right_shoulder
     anchor: [780, 165]
     hit_size: [110, 45]
     shape_ids: [_肩键_右]
@@ -71,22 +71,22 @@ controls:
     hit_size: [32, 32]
     shape_ids: [_菜单]
     position: {side: right, x: 16, y: 108.5}
-  - control: y
+  - control: north
     anchor: [784.619, 224.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_y]
     position: {side: right, x: 16, y: 157.75}
-  - control: b
+  - control: east
     anchor: [832.619, 272.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_b]
     position: {side: right, x: 16, y: 207}
-  - control: a
+  - control: south
     anchor: [784.619, 320.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_a]
     position: {side: right, x: 16, y: 256.25}
-  - control: x
+  - control: west
     anchor: [736.619, 272.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_x]
@@ -101,7 +101,7 @@ controls:
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆_底座-2]
     position: {side: right, x: 16, y: 404}
-  - control: guide
+  - control: home
     anchor: [600, 204]
     hit_size: [45, 45]
     shape_ids: [xbox_logo]

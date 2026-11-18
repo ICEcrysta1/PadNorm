@@ -62,7 +62,7 @@ impl ControllerState {
                             ))
                         })
                         .map_or_else(
-                            || i18n!(remembered_controller).to_owned(),
+                            || i18n!(settings_remembered_controller).to_owned(),
                             |model| model.name.to_owned(),
                         )
                 });

@@ -3,6 +3,34 @@ use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
 use iced::{Rectangle, Vector};
 
 #[test]
+fn icon_menu_uses_supplied_labels_for_header_and_rows() {
+    use crate::mapping::GamepadButton;
+    use crate::ui::pages::button_mapping::selection::button_icon;
+
+    let device = crate::devices::gamepad::find("dualsense_edge").unwrap();
+    let labels = std::cell::RefCell::new(Vec::new());
+    let _menu = super::with_icon(
+        &[GamepadButton::South, GamepadButton::North],
+        Some(GamepadButton::North),
+        |button| button,
+        |button| {
+            let label = match button {
+                GamepadButton::South => "叉键 / Cross",
+                GamepadButton::North => "三角形 / Triangle",
+                _ => unreachable!(),
+            };
+            labels.borrow_mut().push(label);
+            label.to_owned()
+        },
+        |button| button_icon(button, device).into(),
+    );
+    assert_eq!(
+        labels.into_inner(),
+        ["三角形 / Triangle", "叉键 / Cross", "三角形 / Triangle"]
+    );
+}
+
+#[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     #[derive(Default)]

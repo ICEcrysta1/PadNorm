@@ -11,12 +11,8 @@ use iced::widget::{image, svg};
 use serde::{Deserialize, de::IntoDeserializer};
 
 use crate::mapping::{
-    Curve, GamepadButton, Target, TriggerOutput,
-    dualsense::{Button as DualSenseButton, TouchpadSide},
-    keyboard::Key as KeyboardKey,
-    mouse::Action as MouseAction,
-    system::Button as SystemButton,
-    xbox::Button as XboxButton,
+    Curve, GamepadButton, Target, TouchpadSide, TriggerOutput, keyboard::Key as KeyboardKey,
+    mouse::Action as MouseAction, system::Button as SystemButton,
 };
 
 macro_rules! icon {
@@ -71,76 +67,55 @@ impl Selection {
     pub(super) fn is_face_button(self) -> bool {
         matches!(
             self,
-            Self::Button(GamepadButton::DualSense(
-                DualSenseButton::Cross
-                    | DualSenseButton::Circle
-                    | DualSenseButton::Square
-                    | DualSenseButton::Triangle
-            )) | Self::Button(GamepadButton::Xbox(
-                XboxButton::A | XboxButton::B | XboxButton::X | XboxButton::Y
-            ))
+            Self::Button(
+                GamepadButton::South
+                    | GamepadButton::East
+                    | GamepadButton::West
+                    | GamepadButton::North
+            )
         )
     }
 
-    pub(super) fn parse(
-        name: &str,
-        device: &crate::devices::gamepad::DeviceDefinition,
-    ) -> io::Result<Self> {
+    pub(super) fn parse(name: &str) -> io::Result<Self> {
         let selection: Result<Self, serde::de::value::Error> = match name {
             "left_stick" => Ok(Self::LeftStick),
             "right_stick" => Ok(Self::RightStick),
             "touchpad_left" => Ok(Self::Touchpad(TouchpadSide::Left)),
             "touchpad_right" => Ok(Self::Touchpad(TouchpadSide::Right)),
-            "left_stick_press" => Ok(Self::Button(if device.is_xbox() {
-                XboxButton::LeftStick.into()
-            } else {
-                DualSenseButton::L3.into()
-            })),
-            "right_stick_press" => Ok(Self::Button(if device.is_xbox() {
-                XboxButton::RightStick.into()
-            } else {
-                DualSenseButton::R3.into()
-            })),
-            _ if device.is_xbox() => XboxButton::deserialize(name.into_deserializer())
-                .map(|button| Self::Button(button.into())),
-            _ => DualSenseButton::deserialize(name.into_deserializer())
-                .map(|button| Self::Button(button.into())),
+            "left_stick_press" => Ok(Self::Button(GamepadButton::LeftStick)),
+            "right_stick_press" => Ok(Self::Button(GamepadButton::RightStick)),
+            _ => GamepadButton::deserialize(name.into_deserializer()).map(Self::Button),
         };
         selection.map_err(io::Error::other)
     }
-    pub(super) fn label(self) -> &'static str {
+    pub(super) fn label(self, device: &crate::devices::gamepad::DeviceDefinition) -> &'static str {
         match self {
-            Self::Button(button) => button_label(button),
-            Self::Touchpad(_) => i18n!(touchpad_label),
-            Self::LeftStick => i18n!(left_stick_label),
-            Self::RightStick => i18n!(right_stick_label),
+            Self::Button(button) => button_label(button, device),
+            Self::Touchpad(_) => i18n!(dualsense_touchpad_label),
+            Self::LeftStick => i18n!(mapping_left_stick_label),
+            Self::RightStick => i18n!(mapping_right_stick_label),
         }
     }
 
-    pub(super) fn detail(self) -> String {
+    pub(super) fn detail(self, device: &crate::devices::gamepad::DeviceDefinition) -> String {
         match self {
-            Self::Touchpad(TouchpadSide::Left) => i18n!(selected_left_region).into(),
-            Self::Touchpad(TouchpadSide::Right) => i18n!(selected_right_region).into(),
-            Self::LeftStick => i18n!(selected_xy).into(),
-            Self::RightStick => i18n!(selected_rxry).into(),
-            Self::Button(button) => match button {
-                GamepadButton::DualSense(DualSenseButton::L2) => i18n!(selected_l2).into(),
-                GamepadButton::DualSense(DualSenseButton::R2) => i18n!(selected_r2).into(),
-                GamepadButton::Xbox(XboxButton::Lt) => i18n!(selected_lt).into(),
-                GamepadButton::Xbox(XboxButton::Rt) => i18n!(selected_rt).into(),
-                GamepadButton::DualSense(button) => {
-                    i18n!(selected_button, button as usize + 1)
-                }
-                GamepadButton::Xbox(button) => {
-                    i18n!(selected_button, button as usize + 1)
-                }
+            Self::Touchpad(TouchpadSide::Left) => i18n!(dualsense_selected_left_region).into(),
+            Self::Touchpad(TouchpadSide::Right) => i18n!(dualsense_selected_right_region).into(),
+            Self::LeftStick => i18n!(mapping_selected_xy).into(),
+            Self::RightStick => i18n!(mapping_selected_rxry).into(),
+            Self::Button(button) => match (button, device.is_xbox()) {
+                (GamepadButton::LeftTrigger, false) => i18n!(dualsense_selected_l2).into(),
+                (GamepadButton::RightTrigger, false) => i18n!(dualsense_selected_r2).into(),
+                (GamepadButton::LeftTrigger, true) => i18n!(xbox_selected_lt).into(),
+                (GamepadButton::RightTrigger, true) => i18n!(xbox_selected_rt).into(),
+                _ => i18n!(mapping_selected_button, button.index() + 1),
             },
         }
     }
 
     pub(super) fn icon(self, device: &crate::devices::gamepad::DeviceDefinition) -> svg::Handle {
         match self {
-            Self::Button(button) => button_icon(button),
+            Self::Button(button) => button_icon(button, device),
             Self::Touchpad(TouchpadSide::Left) => {
                 icon!("PlayStation Series", "playstation5_touchpad_press_left")
             }
@@ -155,79 +130,64 @@ impl Selection {
     }
 }
 
-pub(super) fn button_label(button: GamepadButton) -> &'static str {
-    match button {
-        GamepadButton::DualSense(button) => match button {
-            DualSenseButton::Cross => i18n!(cross),
-            DualSenseButton::Circle => i18n!(circle),
-            DualSenseButton::Square => i18n!(square),
-            DualSenseButton::Triangle => i18n!(triangle),
-            DualSenseButton::DpadUp => i18n!(dpad_up),
-            DualSenseButton::DpadRight => i18n!(dpad_right),
-            DualSenseButton::DpadDown => i18n!(dpad_down),
-            DualSenseButton::DpadLeft => i18n!(dpad_left),
-            DualSenseButton::L1 => i18n!(l1),
-            DualSenseButton::R1 => i18n!(r1),
-            DualSenseButton::L2 => i18n!(l2),
-            DualSenseButton::R2 => i18n!(r2),
-            DualSenseButton::L3 => i18n!(l3),
-            DualSenseButton::R3 => i18n!(r3),
-            DualSenseButton::Create => i18n!(create),
-            DualSenseButton::Options => i18n!(options),
-            DualSenseButton::Ps => i18n!(ps),
-            DualSenseButton::Microphone => i18n!(mute),
-            DualSenseButton::TouchpadClick => i18n!(touchpad_press),
-            DualSenseButton::LeftFn => i18n!(fn_left),
-            DualSenseButton::RightFn => i18n!(fn_right),
-            DualSenseButton::LeftBack => i18n!(rear_left),
-            DualSenseButton::RightBack => i18n!(rear_right),
+pub(in crate::ui) fn button_label(
+    button: GamepadButton,
+    device: &crate::devices::gamepad::DeviceDefinition,
+) -> &'static str {
+    match (device.is_xbox(), button) {
+        (false, button) => match button {
+            GamepadButton::South => i18n!(dualsense_cross),
+            GamepadButton::East => i18n!(dualsense_circle),
+            GamepadButton::West => i18n!(dualsense_square),
+            GamepadButton::North => i18n!(dualsense_triangle),
+            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
+            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
+            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
+            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
+            GamepadButton::LeftShoulder => i18n!(dualsense_l1),
+            GamepadButton::RightShoulder => i18n!(dualsense_r1),
+            GamepadButton::LeftTrigger => i18n!(dualsense_l2),
+            GamepadButton::RightTrigger => i18n!(dualsense_r2),
+            GamepadButton::LeftStick => i18n!(dualsense_l3),
+            GamepadButton::RightStick => i18n!(dualsense_r3),
+            GamepadButton::Select => i18n!(dualsense_create),
+            GamepadButton::Start => i18n!(dualsense_options),
+            GamepadButton::Home => i18n!(dualsense_ps),
+            GamepadButton::Microphone => i18n!(dualsense_mute),
+            GamepadButton::TouchpadClick => i18n!(dualsense_touchpad_press),
+            GamepadButton::LeftFunction => i18n!(dualsense_fn_left),
+            GamepadButton::RightFunction => i18n!(dualsense_fn_right),
+            GamepadButton::LeftPaddle => i18n!(dualsense_rear_left),
+            GamepadButton::RightPaddle => i18n!(dualsense_rear_right),
         },
-        GamepadButton::Xbox(button) => match button {
-            XboxButton::A => i18n!(xbox_a),
-            XboxButton::B => i18n!(xbox_b),
-            XboxButton::X => i18n!(xbox_x),
-            XboxButton::Y => i18n!(xbox_y),
-            XboxButton::DpadUp => i18n!(dpad_up),
-            XboxButton::DpadRight => i18n!(dpad_right),
-            XboxButton::DpadDown => i18n!(dpad_down),
-            XboxButton::DpadLeft => i18n!(dpad_left),
-            XboxButton::Lb => i18n!(lb),
-            XboxButton::Rb => i18n!(rb),
-            XboxButton::Lt => i18n!(lt),
-            XboxButton::Rt => i18n!(rt),
-            XboxButton::LeftStick => i18n!(ls),
-            XboxButton::RightStick => i18n!(rs),
-            XboxButton::Back => i18n!(back),
-            XboxButton::Start => i18n!(start),
-            XboxButton::Guide => i18n!(xbox_guide),
+        (true, button) => match button {
+            GamepadButton::South => i18n!(xbox_a),
+            GamepadButton::East => i18n!(xbox_b),
+            GamepadButton::West => i18n!(xbox_x),
+            GamepadButton::North => i18n!(xbox_y),
+            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
+            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
+            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
+            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
+            GamepadButton::LeftShoulder => i18n!(xbox_lb),
+            GamepadButton::RightShoulder => i18n!(xbox_rb),
+            GamepadButton::LeftTrigger => i18n!(xbox_lt),
+            GamepadButton::RightTrigger => i18n!(xbox_rt),
+            GamepadButton::LeftStick => i18n!(xbox_ls),
+            GamepadButton::RightStick => i18n!(xbox_rs),
+            GamepadButton::Select => i18n!(xbox_back),
+            GamepadButton::Start => i18n!(xbox_start),
+            GamepadButton::Home => i18n!(xbox_guide),
+            _ => unreachable!("Xbox 只展示其声明的控件"),
         },
     }
 }
-impl fmt::Display for GamepadButton {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(button_label(*self))
-    }
-}
-
-impl fmt::Display for Target {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DualSense { dualsense } => GamepadButton::from(*dualsense).fmt(formatter),
-            Self::Xbox { xbox } => GamepadButton::from(*xbox).fmt(formatter),
-            Self::Keyboard { keyboard } => keyboard.fmt(formatter),
-            Self::Mouse { mouse } => mouse.fmt(formatter),
-            Self::System { system } => system.fmt(formatter),
-            Self::Plugin { plugin } => plugin.fmt(formatter),
-        }
-    }
-}
-
 impl fmt::Display for Curve {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Linear => i18n!(curve_linear),
-            Self::EaseIn => i18n!(curve_ease_in),
-            Self::EaseOut => i18n!(curve_ease_out),
+            Self::Linear => i18n!(mapping_curve_linear),
+            Self::EaseIn => i18n!(mapping_curve_ease_in),
+            Self::EaseOut => i18n!(mapping_curve_ease_out),
         })
     }
 }
@@ -235,13 +195,16 @@ impl fmt::Display for Curve {
 impl fmt::Display for TriggerOutput {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Analog => i18n!(analog_trigger),
-            Self::Digital => i18n!(digital_trigger),
+            Self::Analog => i18n!(mapping_analog_trigger),
+            Self::Digital => i18n!(mapping_digital_trigger),
         })
     }
 }
 
-pub(super) fn target_icon(target: Target) -> Icon {
+pub(super) fn target_icon(
+    target: Target,
+    device: &crate::devices::gamepad::DeviceDefinition,
+) -> Icon {
     if let Target::Plugin { plugin } = target
         && let Ok(registry) = crate::plugins::registry()
     {
@@ -275,70 +238,71 @@ pub(super) fn target_icon(target: Target) -> Icon {
             return Icon::Png(icon.clone());
         }
     }
-    builtin_icon(target).into()
+    builtin_icon(target, device).into()
 }
 
-fn builtin_icon(target: Target) -> svg::Handle {
+fn builtin_icon(target: Target, device: &crate::devices::gamepad::DeviceDefinition) -> svg::Handle {
     match target {
-        Target::DualSense { dualsense } => match dualsense {
-            DualSenseButton::Cross => icon!("PlayStation Series", "playstation_button_color_cross"),
-            DualSenseButton::Circle => {
+        Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
+            GamepadButton::South => icon!("PlayStation Series", "playstation_button_color_cross"),
+            GamepadButton::East => {
                 icon!("PlayStation Series", "playstation_button_color_circle")
             }
-            DualSenseButton::Square => {
+            GamepadButton::West => {
                 icon!("PlayStation Series", "playstation_button_color_square")
             }
-            DualSenseButton::Triangle => {
+            GamepadButton::North => {
                 icon!("PlayStation Series", "playstation_button_color_triangle")
             }
-            DualSenseButton::DpadUp => icon!("PlayStation Series", "playstation_dpad_up"),
-            DualSenseButton::DpadRight => icon!("PlayStation Series", "playstation_dpad_right"),
-            DualSenseButton::DpadDown => icon!("PlayStation Series", "playstation_dpad_down"),
-            DualSenseButton::DpadLeft => icon!("PlayStation Series", "playstation_dpad_left"),
-            DualSenseButton::L1 => {
+            GamepadButton::DpadUp => icon!("PlayStation Series", "playstation_dpad_up"),
+            GamepadButton::DpadRight => icon!("PlayStation Series", "playstation_dpad_right"),
+            GamepadButton::DpadDown => icon!("PlayStation Series", "playstation_dpad_down"),
+            GamepadButton::DpadLeft => icon!("PlayStation Series", "playstation_dpad_left"),
+            GamepadButton::LeftShoulder => {
                 icon!("PlayStation Series", "playstation_trigger_l1_alternative")
             }
-            DualSenseButton::R1 => {
+            GamepadButton::RightShoulder => {
                 icon!("PlayStation Series", "playstation_trigger_r1_alternative")
             }
-            DualSenseButton::L2 => {
+            GamepadButton::LeftTrigger => {
                 icon!("PlayStation Series", "playstation_trigger_l2_alternative")
             }
-            DualSenseButton::R2 => {
+            GamepadButton::RightTrigger => {
                 icon!("PlayStation Series", "playstation_trigger_r2_alternative")
             }
-            DualSenseButton::L3 => icon!("PlayStation Series", "playstation_stick_side_l"),
-            DualSenseButton::R3 => icon!("PlayStation Series", "playstation_stick_side_r"),
-            DualSenseButton::Create => icon!("PlayStation Series", "playstation5_button_create"),
-            DualSenseButton::Options => icon!("PlayStation Series", "playstation5_button_options"),
-            DualSenseButton::Ps => icon!("PlayStation Series", "playstation_button_analog"),
-            DualSenseButton::Microphone => icon!("PlayStation Series", "playstation5_button_mute"),
-            DualSenseButton::TouchpadClick => {
+            GamepadButton::LeftStick => icon!("PlayStation Series", "playstation_stick_side_l"),
+            GamepadButton::RightStick => icon!("PlayStation Series", "playstation_stick_side_r"),
+            GamepadButton::Select => icon!("PlayStation Series", "playstation5_button_create"),
+            GamepadButton::Start => icon!("PlayStation Series", "playstation5_button_options"),
+            GamepadButton::Home => icon!("PlayStation Series", "playstation_button_analog"),
+            GamepadButton::Microphone => icon!("PlayStation Series", "playstation5_button_mute"),
+            GamepadButton::TouchpadClick => {
                 icon!("PlayStation Series", "playstation5_touchpad_press")
             }
-            DualSenseButton::LeftFn => icon!("PlayStation Series", "playstation5_elite_fn_l"),
-            DualSenseButton::RightFn => icon!("PlayStation Series", "playstation5_elite_fn_r"),
-            DualSenseButton::LeftBack => icon!("PlayStation Series", "playstation5_elite_lb"),
-            DualSenseButton::RightBack => icon!("PlayStation Series", "playstation5_elite_rb"),
+            GamepadButton::LeftFunction => icon!("PlayStation Series", "playstation5_elite_fn_l"),
+            GamepadButton::RightFunction => icon!("PlayStation Series", "playstation5_elite_fn_r"),
+            GamepadButton::LeftPaddle => icon!("PlayStation Series", "playstation5_elite_lb"),
+            GamepadButton::RightPaddle => icon!("PlayStation Series", "playstation5_elite_rb"),
         },
-        Target::Xbox { xbox } => match xbox {
-            XboxButton::A => icon!("Xbox Series", "xbox_button_color_a"),
-            XboxButton::B => icon!("Xbox Series", "xbox_button_color_b"),
-            XboxButton::X => icon!("Xbox Series", "xbox_button_color_x"),
-            XboxButton::Y => icon!("Xbox Series", "xbox_button_color_y"),
-            XboxButton::DpadUp => icon!("Xbox Series", "xbox_dpad_up"),
-            XboxButton::DpadRight => icon!("Xbox Series", "xbox_dpad_right"),
-            XboxButton::DpadDown => icon!("Xbox Series", "xbox_dpad_down"),
-            XboxButton::DpadLeft => icon!("Xbox Series", "xbox_dpad_left"),
-            XboxButton::Lb => icon!("Xbox Series", "xbox_lb"),
-            XboxButton::Rb => icon!("Xbox Series", "xbox_rb"),
-            XboxButton::Lt => icon!("Xbox Series", "xbox_lt"),
-            XboxButton::Rt => icon!("Xbox Series", "xbox_rt"),
-            XboxButton::LeftStick => icon!("Xbox Series", "xbox_stick_side_l"),
-            XboxButton::RightStick => icon!("Xbox Series", "xbox_stick_side_r"),
-            XboxButton::Back => icon!("Xbox Series", "xbox_button_view"),
-            XboxButton::Start => icon!("Xbox Series", "xbox_button_menu"),
-            XboxButton::Guide => icon!("Xbox Series", "xbox_guide"),
+        Target::Gamepad { gamepad } => match gamepad {
+            GamepadButton::South => icon!("Xbox Series", "xbox_button_color_a"),
+            GamepadButton::East => icon!("Xbox Series", "xbox_button_color_b"),
+            GamepadButton::West => icon!("Xbox Series", "xbox_button_color_x"),
+            GamepadButton::North => icon!("Xbox Series", "xbox_button_color_y"),
+            GamepadButton::DpadUp => icon!("Xbox Series", "xbox_dpad_up"),
+            GamepadButton::DpadRight => icon!("Xbox Series", "xbox_dpad_right"),
+            GamepadButton::DpadDown => icon!("Xbox Series", "xbox_dpad_down"),
+            GamepadButton::DpadLeft => icon!("Xbox Series", "xbox_dpad_left"),
+            GamepadButton::LeftShoulder => icon!("Xbox Series", "xbox_lb"),
+            GamepadButton::RightShoulder => icon!("Xbox Series", "xbox_rb"),
+            GamepadButton::LeftTrigger => icon!("Xbox Series", "xbox_lt"),
+            GamepadButton::RightTrigger => icon!("Xbox Series", "xbox_rt"),
+            GamepadButton::LeftStick => icon!("Xbox Series", "xbox_stick_side_l"),
+            GamepadButton::RightStick => icon!("Xbox Series", "xbox_stick_side_r"),
+            GamepadButton::Select => icon!("Xbox Series", "xbox_button_view"),
+            GamepadButton::Start => icon!("Xbox Series", "xbox_button_menu"),
+            GamepadButton::Home => icon!("Xbox Series", "xbox_guide"),
+            _ => unreachable!("Xbox 只展示其声明的控件"),
         },
         Target::Keyboard { keyboard } => match keyboard {
             KeyboardKey::A => icon!("Keyboard & Mouse", "keyboard_a"),
@@ -467,6 +431,9 @@ fn builtin_icon(target: Target) -> svg::Handle {
     }
 }
 
-pub(in crate::ui) fn button_icon(button: GamepadButton) -> svg::Handle {
-    builtin_icon(button.into())
+pub(in crate::ui) fn button_icon(
+    button: GamepadButton,
+    device: &crate::devices::gamepad::DeviceDefinition,
+) -> svg::Handle {
+    builtin_icon(button.into(), device)
 }

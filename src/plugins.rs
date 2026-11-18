@@ -83,14 +83,8 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
 
 use padnorm_plugin_api::{
     Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
-    ControlId, Diagnostic, DiagnosticLevel, InputState, Manifest, Stick, Trigger,
+    ControlId, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
 };
-
-/// 宿主将物理报告适配为统一输入；插件处理器只接收适配后的状态。
-pub trait InputAdapter {
-    /// 只读取所选型号声明的能力，不修改报告或执行映射。
-    fn plugin_input(&self, device_id: &str) -> io::Result<InputState>;
-}
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]

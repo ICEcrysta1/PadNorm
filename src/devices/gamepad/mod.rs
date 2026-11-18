@@ -15,22 +15,38 @@ pub(crate) fn interface_instance(path: &str) -> std::io::Result<String> {
         .ok_or_else(|| std::io::Error::other(i18n!(err_device_hid_path)))
 }
 
+#[cfg(windows)]
 use self::{
     sony::dualsense::InputReport as DualSenseInputReport, xbox::InputReport as XboxInputReport,
 };
 use crate::mapping::GamepadButton;
+#[cfg(windows)]
+use crate::mapping::{GamepadOutput, Input};
+use padnorm_plugin_api::{Quantization, StickBoundary, StickOutput};
+
+/// 在输出边界检查协议量化后的圆形约束。
+fn quantize<T>(
+    output: StickOutput,
+    encode: impl Fn([f64; 2], bool) -> T,
+    decode: impl Fn(&T) -> [f64; 2],
+) -> T {
+    let encoded = encode(
+        output.position,
+        output.quantization == Quantization::TowardCenter,
+    );
+    if output.boundary == StickBoundary::Circle {
+        let [x, y] = decode(&encoded);
+        if x.hypot(y) > 1.0 {
+            return encode(output.position, true);
+        }
+    }
+    encoded
+}
 
 #[derive(Debug)]
 pub(crate) enum BackendDefinition {
     DualSense(DualSenseUsb),
     Xbox360,
-}
-
-/// 报告保持所属协议的原始精度，公共协调层不转换为另一种手柄报告。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum InputReport {
-    DualSense(DualSenseInputReport),
-    Xbox(XboxInputReport),
 }
 
 /// 型号能力与编译内置素材；可编辑的用户映射配置不存放在这里。
@@ -104,8 +120,15 @@ pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
 
 #[cfg(windows)]
 pub(crate) enum DeviceBackend {
-    DualSense(DualSensePassthrough),
-    Xbox(XboxPassthrough),
+    DualSense {
+        device: DualSensePassthrough,
+        controls: &'static [GamepadButton],
+        last: Option<DualSenseInputReport>,
+    },
+    Xbox {
+        device: XboxPassthrough,
+        last: Option<XboxInputReport>,
+    },
 }
 
 #[cfg(windows)]
@@ -121,10 +144,16 @@ impl DeviceBackend {
         })?;
         match &model.backend {
             BackendDefinition::DualSense(_) => {
-                DualSensePassthrough::open_path(&library, 0, model, path).map(Self::DualSense)
+                let device = DualSensePassthrough::open_path(&library, 0, model, path)?;
+                Ok(Self::DualSense {
+                    device,
+                    controls: model.buttons,
+                    last: None,
+                })
             }
             BackendDefinition::Xbox360 => {
-                XboxPassthrough::open_path(&library, 0, model, path).map(Self::Xbox)
+                let device = XboxPassthrough::open_path(&library, 0, model, path)?;
+                Ok(Self::Xbox { device, last: None })
             }
         }
     }
@@ -132,30 +161,45 @@ impl DeviceBackend {
     pub(crate) fn read(
         &mut self,
         wake: windows_sys::Win32::Foundation::HANDLE,
-    ) -> std::io::Result<Option<InputReport>> {
+    ) -> std::io::Result<Option<Input>> {
         match self {
-            Self::DualSense(device) => device
-                .read_with_wake(wake)
-                .map(|report| report.map(InputReport::DualSense)),
-            Self::Xbox(device) => device.read().map(|report| report.map(InputReport::Xbox)),
+            Self::DualSense {
+                device,
+                controls,
+                last,
+            } => Ok(device.read_with_wake(wake)?.map(|report| {
+                *last = Some(report);
+                report.decode(controls)
+            })),
+            Self::Xbox { device, last } => Ok(device.read()?.map(|report| {
+                *last = Some(report);
+                report.decode()
+            })),
         }
     }
 
-    pub(crate) fn submit(&mut self, report: &InputReport) -> std::io::Result<()> {
-        match (self, report) {
-            (Self::DualSense(device), InputReport::DualSense(report)) => device.submit(report),
-            (Self::Xbox(device), InputReport::Xbox(report)) => device.submit(report),
-            _ => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                i18n!(err_device_output_protocol),
-            )),
+    pub(crate) fn submit(&mut self, output: &GamepadOutput) -> std::io::Result<()> {
+        match self {
+            Self::DualSense {
+                device,
+                controls,
+                last,
+            } => device.submit(
+                &last
+                    .as_ref()
+                    .expect("提交前已收到实体报告")
+                    .encode(controls, output),
+            ),
+            Self::Xbox { device, last } => {
+                device.submit(&last.as_ref().expect("提交前已收到实体报告").encode(output))
+            }
         }
     }
 
     pub(crate) fn close(self) -> std::io::Result<()> {
         match self {
-            Self::DualSense(device) => device.close(),
-            Self::Xbox(device) => device.close(),
+            Self::DualSense { device, .. } => device.close(),
+            Self::Xbox { device, .. } => device.close(),
         }
     }
 }

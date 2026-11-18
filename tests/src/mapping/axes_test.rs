@@ -1,9 +1,10 @@
 use super::*;
+use crate::devices::gamepad::{sony::dualsense::decode_stick, xbox::decode_i16};
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
     pub(crate) fn apply_u8(&self, position: [u8; 2]) -> [u8; 2] {
-        self.apply_u8_with_plugin(position, StickContribution::default())
+        apply_u8(self, position, StickContribution::default())
     }
 }
 
@@ -125,7 +126,7 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
     assert!(native.response_curve(None).is_none());
     assert!(TriggerConfig::default().response_curve(None).is_some());
 
-    let threshold = crate::mapping::xbox::Button::TRIGGER_THRESHOLD;
+    let threshold = crate::devices::gamepad::xbox::TRIGGER_THRESHOLD;
     let points = native.response_curve(Some(threshold)).unwrap();
     assert_eq!(points[usize::from(threshold)][1], 0.0);
     assert_eq!(points[usize::from(threshold) + 1][1], 1.0);
@@ -272,18 +273,18 @@ fn replacement_quantization_is_independent_of_physical_stick_position() {
             position: [0.25, -0.125],
             mix: StickMix::Replace,
         };
-        assert_eq!(config.apply_u8_with_plugin([128, 128], fixed), [160, 144]);
-        assert_eq!(config.apply_i16_with_plugin([0, 0], fixed), [8192, -4096]);
+        assert_eq!(apply_u8(&config, [128, 128], fixed), [160, 144]);
+        assert_eq!(apply_i16(&config, [0, 0], fixed), [8192, -4096]);
         for position in [[0.25, -0.125], [1.0, 0.0], [0.707, 0.707], [2.0, 1.0]] {
             let contribution = StickContribution {
                 position,
                 mix: StickMix::Replace,
             };
-            let ds = config.apply_u8_with_plugin([128, 128], contribution);
-            let xbox = config.apply_i16_with_plugin([0, 0], contribution);
+            let ds = apply_u8(&config, [128, 128], contribution);
+            let xbox = apply_i16(&config, [0, 0], contribution);
             for input in [[0, 0], [0, 255], [255, 0], [255, 255], [160, 144]] {
                 assert_eq!(
-                    config.apply_u8_with_plugin(input, contribution),
+                    apply_u8(&config, input, contribution),
                     ds,
                     "DS替换输出不得继承实体输入的量化方式：{input:?}, {position:?}"
                 );
@@ -295,7 +296,7 @@ fn replacement_quantization_is_independent_of_physical_stick_position() {
                 [i16::MAX, i16::MAX],
             ] {
                 assert_eq!(
-                    config.apply_i16_with_plugin(input, contribution),
+                    apply_i16(&config, input, contribution),
                     xbox,
                     "Xbox替换输出不得继承实体输入的量化方式：{input:?}, {position:?}"
                 );
@@ -433,4 +434,24 @@ fn invalid_deadzone_and_non_finite_parameters_are_rejected() {
     };
     assert!(narrow.validate().is_ok());
     assert_eq!(narrow.apply_u8([128, 128]), [128, 128]);
+}
+
+fn apply_u8(config: &StickConfig, position: [u8; 2], contribution: StickContribution) -> [u8; 2] {
+    let [x, y] = position.map(decode_stick);
+    crate::devices::gamepad::sony::dualsense::encode_position(
+        config.with_plugin(StickInput { position: [x, -y] }, contribution),
+    )
+}
+
+fn apply_i16(
+    config: &StickConfig,
+    position: [i16; 2],
+    contribution: StickContribution,
+) -> [i16; 2] {
+    crate::devices::gamepad::xbox::encode_position(config.with_plugin(
+        StickInput {
+            position: position.map(decode_i16),
+        },
+        contribution,
+    ))
 }

@@ -9,13 +9,13 @@ use iced::widget::{column, row};
 use iced::{Element, Fill};
 use padnorm_plugin_api::{ConfigControl, ConfigField};
 
-use super::super::button_mapping::selection::button_icon;
+use super::super::button_mapping::selection::{button_icon, button_label};
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     title: Option<&str>,
     fields: &[ConfigField],
     default_language: Option<&str>,
-    device: Option<&DeviceDefinition>,
+    device: Option<&'a DeviceDefinition>,
     busy: bool,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -90,7 +90,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                         .copied()
                 });
                 let mut editor = column![heading].spacing(10);
-                if !busy && !buttons.is_empty() {
+                if let Some(device) = device.filter(|_| !busy && !buttons.is_empty()) {
                     editor = editor.push(controls::icon_select(
                         buttons,
                         selected,
@@ -102,18 +102,19 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         },
-                        |button| controls::Icon::Svg(button_icon(button)),
+                        |button| button_label(*button, device).to_owned(),
+                        move |button| controls::Icon::Svg(button_icon(button, device)),
                     ));
                 } else {
                     editor = editor.push(controls::caption(if device.is_none() {
-                        i18n!(connect_to_configure)
+                        i18n!(plugin_config_connect_hint)
                     } else {
-                        i18n!(saving)
+                        i18n!(ui_saving)
                     }));
                 }
                 if device.is_some() && value.is_some() && selected.is_none() {
                     editor = editor.push(
-                        controls::caption(i18n!(unsupported_configured_button))
+                        controls::caption(i18n!(plugin_config_unsupported_button))
                             .color(theme::warning()),
                     );
                 }

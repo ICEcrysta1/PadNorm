@@ -443,7 +443,7 @@ impl Page {
         let editable = self.work.is_none();
         let title = column![
             controls::caption(i18n!(settings_breadcrumb)),
-            controls::label(i18n!(settings))
+            controls::label(i18n!(settings_title))
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -463,7 +463,7 @@ impl Page {
                         14,
                         theme::text_primary()
                     ),
-                    controls::label(i18n!(reload))
+                    controls::label(i18n!(ui_reload))
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -478,7 +478,7 @@ impl Page {
                         14,
                         theme::success_foreground()
                     ),
-                    controls::label(i18n!(save_apply)).color_maybe(None::<Color>)
+                    controls::label(i18n!(ui_save_apply)).color_maybe(None::<Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -490,19 +490,19 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let (status, color) = match self.work {
-            Some(Work::Save) => (i18n!(status_saving), theme::warning()),
-            Some(Work::Reload) => (i18n!(status_reloading), theme::warning()),
+            Some(Work::Save) => (i18n!(settings_status_saving), theme::warning()),
+            Some(Work::Reload) => (i18n!(settings_status_reloading), theme::warning()),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
                 || self.draft_theme != self.saved_theme
                 || self.draft_restore_mapping != self.saved_restore_mapping
                 || self.draft_mappings != self.saved_mappings =>
             {
-                (i18n!(status_dirty), theme::warning())
+                (i18n!(settings_status_dirty), theme::warning())
             }
-            None if self.error.is_some() => (i18n!(status_failed), theme::danger()),
-            None if self.refreshing => (i18n!(status_loading_sources), theme::curve()),
-            None => (i18n!(status_synced), theme::success_outline()),
+            None if self.error.is_some() => (i18n!(settings_status_failed), theme::danger()),
+            None if self.refreshing => (i18n!(settings_status_loading_sources), theme::curve()),
+            None => (i18n!(settings_status_synced), theme::success_outline()),
         };
         let status = container(
             row![
@@ -512,14 +512,15 @@ impl Page {
                         14,
                         theme::curve()
                     ),
-                    controls::label(i18n!(global_configuration)).color(theme::text_bright())
+                    controls::label(i18n!(settings_global_configuration))
+                        .color(theme::text_bright())
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
                 controls::caption(status).color(color),
                 controls::button(
-                    controls::caption(i18n!(defaults)),
+                    controls::caption(i18n!(ui_defaults)),
                     controls::ButtonTone::Text
                 )
                 .on_press_maybe(editable.then_some(Message::Defaults)),
@@ -537,7 +538,7 @@ impl Page {
             ..container::Style::default()
         });
         let mut list = Column::new().width(Fill).push(
-            container(controls::caption(i18n!(online_repositories))).padding(Padding {
+            container(controls::caption(i18n!(settings_online_repositories))).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
@@ -560,8 +561,9 @@ impl Page {
             });
         let add = row![
             column![
-                controls::label(i18n!(add_repository)).line_height(Pixels(19.0)),
-                controls::caption(i18n!(repository_address_hint)).line_height(Pixels(16.0)),
+                controls::label(i18n!(settings_add_repository)).line_height(Pixels(19.0)),
+                controls::caption(i18n!(settings_repository_address_hint))
+                    .line_height(Pixels(16.0)),
             ]
             .spacing(3)
             .width(Fill),
@@ -579,7 +581,7 @@ impl Page {
                                 ))
                                 .width(14)
                                 .height(14),
-                                controls::caption(i18n!(add)).color_maybe(None::<Color>)
+                                controls::caption(i18n!(ui_add)).color_maybe(None::<Color>)
                             ]
                             .spacing(6)
                             .align_y(iced::Center)
@@ -611,7 +613,7 @@ impl Page {
                             13,
                             theme::warning()
                         ),
-                        controls::caption(i18n!(repository_warning)).width(Fill),
+                        controls::caption(i18n!(settings_repository_warning)).width(Fill),
                     ]
                     .spacing(8)
                     .align_y(iced::Center),
@@ -637,15 +639,16 @@ impl Page {
             serde_json::to_string(language).expect("语言代码必须可序列化")
         });
         let mut mapping = column![
-            container(controls::caption(i18n!(persistent_mapping))).padding(Padding {
+            container(controls::caption(i18n!(settings_persistent_mapping))).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
             container(
                 row![
                     column![
-                        controls::label(i18n!(restore_mapping)).line_height(Pixels(19.0)),
-                        controls::caption(i18n!(restore_mapping_hint)).line_height(Pixels(16.0)),
+                        controls::label(i18n!(settings_restore_mapping)).line_height(Pixels(19.0)),
+                        controls::caption(i18n!(settings_restore_mapping_hint))
+                            .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
@@ -690,14 +693,16 @@ impl Page {
                 .push(controls::divider());
         }
         if self.draft_mappings.is_empty() {
-            mapping = mapping
-                .push(container(controls::caption(i18n!(no_remembered_devices))).padding(12));
+            mapping = mapping.push(
+                container(controls::caption(i18n!(settings_no_remembered_devices))).padding(12),
+            );
         }
-        mapping =
-            mapping.push(container(controls::caption(i18n!(remembered_devices_hint))).padding(12));
+        mapping = mapping.push(
+            container(controls::caption(i18n!(settings_remembered_devices_hint))).padding(12),
+        );
         let mut themes = vec![ThemeChoice {
             selection: None,
-            name: i18n!(default_theme).to_owned(),
+            name: i18n!(settings_default_theme).to_owned(),
         }];
         if let Ok(registry) = crate::plugins::registry() {
             themes.extend(registry.themes().map(|(manifest, item)| {
@@ -728,8 +733,10 @@ impl Page {
             container(
                 row![
                     column![
-                        controls::label(i18n!(interface_language)).line_height(Pixels(19.0)),
-                        controls::caption(i18n!(interface_language_hint)).line_height(Pixels(16.0)),
+                        controls::label(i18n!(settings_interface_language))
+                            .line_height(Pixels(19.0)),
+                        controls::caption(i18n!(settings_interface_language_hint))
+                            .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
@@ -750,8 +757,9 @@ impl Page {
             container(
                 row![
                     column![
-                        controls::label(i18n!(color_theme)).line_height(Pixels(19.0)),
-                        controls::caption(i18n!(color_theme_hint)).line_height(Pixels(16.0)),
+                        controls::label(i18n!(settings_color_theme)).line_height(Pixels(19.0)),
+                        controls::caption(i18n!(settings_color_theme_hint))
+                            .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
@@ -812,35 +820,35 @@ impl Page {
             .find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
         let detail = if !applied {
-            i18n!(pending_apply).to_owned()
+            i18n!(settings_pending_apply).to_owned()
         } else if !source.enabled {
-            i18n!(disabled).to_owned()
+            i18n!(plugin_disabled).to_owned()
         } else if let Some(index) = index {
             if index.error.is_some() {
                 if index.fetched_at.is_some() {
-                    i18n!(previous_plugin_count, index.plugins.len())
+                    i18n!(plugin_previous_count, index.plugins.len())
                 } else {
-                    i18n!(fetch_failed).to_owned()
+                    i18n!(plugin_fetch_failed).to_owned()
                 }
             } else if official {
                 i18n!(plugin_count, index.plugins.len())
             } else {
-                i18n!(index_updated, elapsed(index.fetched_at))
+                i18n!(plugin_index_updated, elapsed(index.fetched_at))
             }
         } else if self.refreshing {
-            i18n!(reading).to_owned()
+            i18n!(ui_reading).to_owned()
         } else {
-            i18n!(unread).to_owned()
+            i18n!(ui_unread).to_owned()
         };
         let name = if official {
-            i18n!(official_repository).to_owned()
+            i18n!(plugin_official_repository).to_owned()
         } else {
             source
                 .url
                 .parse::<ureq::http::Uri>()
                 .ok()
                 .and_then(|uri| uri.host().map(str::to_owned))
-                .unwrap_or_else(|| i18n!(third_party_repository).into())
+                .unwrap_or_else(|| i18n!(plugin_third_party_repository).into())
         };
         let mut description = column![
             controls::label(name).line_height(Pixels(19.0)),
@@ -862,7 +870,7 @@ impl Page {
                         12,
                         theme::blue_text()
                     ),
-                    controls::caption(i18n!(official)).color(theme::blue_text()),
+                    controls::caption(i18n!(ui_official)).color(theme::blue_text()),
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
@@ -919,10 +927,10 @@ fn elapsed(fetched_at: Option<u64>) -> String {
         .as_secs()
         .saturating_sub(fetched_at.unwrap_or_default());
     match age {
-        0..60 => i18n!(just_now).to_owned(),
-        60..3600 => i18n!(minutes_ago, age / 60),
-        3600..86400 => i18n!(hours_ago, age / 3600),
-        _ => i18n!(days_ago, age / 86400),
+        0..60 => i18n!(ui_just_now).to_owned(),
+        60..3600 => i18n!(ui_minutes_ago, age / 60),
+        3600..86400 => i18n!(ui_hours_ago, age / 3600),
+        _ => i18n!(ui_days_ago, age / 86400),
     }
 }
 

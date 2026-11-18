@@ -23,9 +23,15 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     .height(Shrink);
     container(
         column![
-            row![caption(i18n!(curve_output)).width(Fill), caption("100%")],
+            row![
+                caption(i18n!(mapping_curve_output)).width(Fill),
+                caption("100%")
+            ],
             graph,
-            row![caption("0").width(Fill), caption(i18n!(curve_input))],
+            row![
+                caption("0").width(Fill),
+                caption(i18n!(mapping_curve_input))
+            ],
             row![
                 caption(start_legend).color(theme::warning()).width(Fill),
                 caption(end_legend).color(theme::blue_text()),

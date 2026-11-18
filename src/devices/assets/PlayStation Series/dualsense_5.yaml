@@ -8,17 +8,17 @@ canvas:
   image_side_space: 244
   button_size: [40, 40]
 controls:
-  - control: l2
+  - control: left_trigger
     anchor: [383.064, 106.650]
     hit_size: [80.669, 82.901]
     shape_ids: [_扳机_左]
     position: {side: left, x: 16, y: 10}
-  - control: l1
+  - control: left_shoulder
     anchor: [381.141, 172.060]
     hit_size: [97.304, 35.409]
     shape_ids: [_肩键_左]
     position: {side: left, x: 16, y: 59.25}
-  - control: create
+  - control: select
     anchor: [437.38, 214.178]
     hit_size: [16, 30]
     shape_ids: [create_outline]
@@ -53,37 +53,37 @@ controls:
     hit_size: [101, 101]
     shape_ids: [_摇杆_底座-2]
     position: {side: left, x: 16, y: 404}
-  - control: r2
+  - control: right_trigger
     anchor: [816.936, 106.650]
     hit_size: [80.669, 82.901]
     shape_ids: [_扳机_右]
     position: {side: right, x: 16, y: 10}
-  - control: r1
+  - control: right_shoulder
     anchor: [818.859, 172.060]
     hit_size: [97.304, 35.409]
     shape_ids: [_肩键_右]
     position: {side: right, x: 16, y: 59.25}
-  - control: options
+  - control: start
     anchor: [762.618, 214.178]
     hit_size: [16, 30]
     shape_ids: [options_outline]
     position: {side: right, x: 16, y: 108.5}
-  - control: triangle
+  - control: north
     anchor: [817.349, 239.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-3]
     position: {side: right, x: 16, y: 157.75}
-  - control: circle
+  - control: east
     anchor: [868.348, 290.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-4]
     position: {side: right, x: 16, y: 207}
-  - control: cross
+  - control: south
     anchor: [817.349, 341.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮]
     position: {side: right, x: 16, y: 256.25}
-  - control: square
+  - control: west
     anchor: [766.349, 290.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-2]
@@ -106,7 +106,7 @@ controls:
     shape_ids: [touchpad_region]
     half: right
     position: {side: top, x: 6, y: 0}
-  - control: ps
+  - control: home
     anchor: [600, 382]
     hit_size: [45, 35]
     shape_ids: [ps标志]

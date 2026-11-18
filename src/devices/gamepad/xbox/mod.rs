@@ -5,5 +5,8 @@ pub mod xbox;
 pub mod xbox_360;
 
 pub use xbox::InputReport;
+pub(crate) use xbox::{BUTTONS, TRIGGER_THRESHOLD};
 #[cfg(windows)]
 pub(crate) use xbox::{Passthrough, discover};
+#[cfg(test)]
+pub(crate) use xbox::{decode_i16, encode_position};

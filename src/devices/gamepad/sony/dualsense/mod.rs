@@ -15,3 +15,5 @@ pub use connect::Passthrough;
 #[cfg(windows)]
 pub(crate) use connect::discover;
 pub use report::InputReport;
+#[cfg(test)]
+pub(crate) use report::{decode_stick, encode_position};

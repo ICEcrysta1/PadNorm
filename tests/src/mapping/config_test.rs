@@ -1,33 +1,20 @@
 use super::*;
-use crate::devices::gamepad::{
-    InputReport as GamepadInputReport, sony::dualsense::InputReport as DualSenseInputReport,
-};
-use crate::mapping::{
-    ButtonBinding, Mapper,
-    dualsense::{Button as DualSenseButton, Profile as DualSenseProfile},
-};
+use crate::devices::gamepad::sony::dualsense::InputReport as DualSenseInputReport;
+use crate::mapping::{ButtonBinding, GamepadButton, Layer, Mapper};
 
-fn ds(profile: &Profile) -> &DualSenseProfile {
-    let crate::mapping::Layer::DualSense(profile) = &profile.layers[0] else {
-        panic!("预期DS配置")
-    };
-    profile
+fn ds(profile: &Profile) -> &Layer {
+    &profile.layers[0]
 }
 
-fn ds_mut(profile: &mut Profile) -> &mut DualSenseProfile {
-    let crate::mapping::Layer::DualSense(profile) = &mut profile.layers[0] else {
-        panic!("预期DS配置")
-    };
-    profile
+fn ds_mut(profile: &mut Profile) -> &mut Layer {
+    &mut profile.layers[0]
 }
 
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
-    let GamepadInputReport::DualSense(output) =
-        mapper.apply(&GamepadInputReport::DualSense(*input))
-    else {
-        panic!("预期DS报告")
-    };
-    output
+    input.encode(
+        device().buttons,
+        &mapper.apply(input.decode(device().buttons)),
+    )
 }
 
 fn device() -> &'static DeviceDefinition {
@@ -321,9 +308,9 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
     let original = Snapshot::read(&directory, device()).unwrap();
     let mut edited = original.profile.clone();
     edited.layers[0]
-        .binding_mut(DualSenseButton::Cross.into())
+        .binding_mut(GamepadButton::South)
         .unwrap()
-        .target = DualSenseButton::Circle.into();
+        .target = GamepadButton::East.into();
     let saved = original.save(&directory, &edited).unwrap();
     assert_eq!(
         Snapshot::read(&directory, device()).unwrap().profile,
@@ -489,9 +476,9 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     let original = Snapshot::read(&directory, edge).unwrap();
     let mut edited = original.profile.clone();
     edited.layers[0]
-        .binding_mut(DualSenseButton::Cross.into())
+        .binding_mut(GamepadButton::South)
         .unwrap()
-        .target = DualSenseButton::Circle.into();
+        .target = GamepadButton::East.into();
     let other = Snapshot::read(&directory, standard)
         .unwrap()
         .activate(&directory, "custom.yaml")
@@ -549,20 +536,14 @@ fn yaml_roundtrip_and_invalid_profiles() {
     assert!(parse("").is_err());
     assert!(parse(&(yaml.clone() + "unknown: true\n")).is_err());
     let mut missing = profile.clone();
-    ds_mut(&mut missing)
-        .buttons
-        .remove(&DualSenseButton::ALL[0]);
+    ds_mut(&mut missing).buttons.remove(&GamepadButton::ALL[0]);
     assert!(parse(&serde_saphyr::to_string(&missing).unwrap()).is_err());
     let mut invalid = profile;
     invalid.layers[0].left_stick_mut().inner_deadzone =
         invalid.layers[0].left_stick().outer_deadzone;
     assert!(parse(&serde_saphyr::to_string(&invalid).unwrap()).is_err());
     assert!(
-        parse(&yaml.replace(
-            "  cross:",
-            "  cross: {target: {dualsense: circle}}\n  cross:"
-        ))
-        .is_err()
+        parse(&yaml.replace("  south:", "  south: {target: {gamepad: east}}\n  south:")).is_err()
     );
 }
 
@@ -572,7 +553,11 @@ fn device_capabilities_reject_unsupported_sources_and_targets() {
     let standard = crate::devices::gamepad::find("dualsense_5").unwrap();
     let profile = Profile::for_device(standard);
     assert_eq!(ds(&profile).buttons.len(), 18);
-    assert!(!ds(&profile).buttons.contains_key(&DualSenseButton::LeftFn));
+    assert!(
+        !ds(&profile)
+            .buttons
+            .contains_key(&GamepadButton::LeftFunction)
+    );
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     assert_eq!(Profile::parse_for_device(&yaml, standard).unwrap(), profile);
     assert!(Profile::parse_for_device(&yaml, edge).is_err());
@@ -580,21 +565,21 @@ fn device_capabilities_reject_unsupported_sources_and_targets() {
     assert!(Profile::parse_for_device(&edge_yaml, standard).is_err());
 
     for button in [
-        DualSenseButton::LeftFn,
-        DualSenseButton::RightFn,
-        DualSenseButton::LeftBack,
-        DualSenseButton::RightBack,
+        GamepadButton::LeftFunction,
+        GamepadButton::RightFunction,
+        GamepadButton::LeftPaddle,
+        GamepadButton::RightPaddle,
     ] {
         let mut invalid = profile.clone();
         invalid.layers[0]
-            .binding_mut(DualSenseButton::Cross.into())
+            .binding_mut(GamepadButton::South)
             .unwrap()
             .target = button.into();
         assert!(invalid.validate_for_device(standard).is_err());
         let mut invalid = profile.clone();
         ds_mut(&mut invalid)
             .buttons
-            .insert(button, ButtonBinding::identity(DualSenseButton::Cross));
+            .insert(button, ButtonBinding::identity(GamepadButton::South));
         assert!(invalid.validate_for_device(standard).is_err());
     }
 }
@@ -604,7 +589,7 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let profile = Profile::for_device(device());
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     let legacy_entry =
-        "buttons:\n  touchpad_click:\n    target:\n      dualsense: cross\n    toggle: true\n";
+        "buttons:\n  touchpad_click:\n    target:\n      gamepad: south\n    toggle: true\n";
     let mixed = yaml.replacen("buttons:\n", legacy_entry, 1);
     assert!(parse(&mixed).is_err());
     let missing = &yaml[..yaml.find("touchpad:\n").unwrap()];
@@ -615,11 +600,11 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let standard = crate::devices::gamepad::find("dualsense_5").unwrap();
     let mut invalid = Profile::for_device(standard);
     invalid.layers[0].touchpad_mut().unwrap().left.touch =
-        Some(ButtonBinding::identity(DualSenseButton::LeftFn));
+        Some(ButtonBinding::identity(GamepadButton::LeftFunction));
     assert!(invalid.validate_for_device(standard).is_err());
     invalid.layers[0].touchpad_mut().unwrap().left.touch = Some(ButtonBinding {
         turbo_interval_ms: 1,
-        ..ButtonBinding::identity(DualSenseButton::Cross)
+        ..ButtonBinding::identity(GamepadButton::South)
     });
     assert!(invalid.validate_for_device(standard).is_err());
 }
@@ -687,9 +672,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         // 一种型号的损坏配置不能阻止另一种型号继续更新。
         let mut changed = Profile::for_device(device());
         changed.layers[0]
-            .binding_mut(DualSenseButton::Cross.into())
+            .binding_mut(GamepadButton::South)
             .unwrap()
-            .target = DualSenseButton::Circle.into();
+            .target = GamepadButton::East.into();
         let yaml = serde_saphyr::to_string(&changed).unwrap();
         fs::write(&path, &yaml).unwrap();
         let applied = receive_profile(Duration::from_secs(3)).unwrap();
@@ -798,9 +783,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
         let mut other_profile = Profile::for_device(other);
         other_profile.layers[0]
-            .binding_mut(DualSenseButton::Square.into())
+            .binding_mut(GamepadButton::West)
             .unwrap()
-            .target = DualSenseButton::Circle.into();
+            .target = GamepadButton::East.into();
         fs::write(
             &other_path,
             serde_saphyr::to_string(&other_profile).unwrap(),
@@ -825,9 +810,9 @@ fn active_profiles_and_device_directories_stay_separate() {
     let mut settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let mut custom = Profile::for_device(device());
     custom.layers[0]
-        .binding_mut(DualSenseButton::Cross.into())
+        .binding_mut(GamepadButton::South)
         .unwrap()
-        .target = DualSenseButton::Circle.into();
+        .target = GamepadButton::East.into();
     let yaml = format!(
         "# 自定义映射\n{}",
         serde_saphyr::to_string(&custom).unwrap()
@@ -881,9 +866,9 @@ fn active_profiles_and_device_directories_stay_separate() {
     let snapshot = Snapshot::read(&directory, standard).unwrap();
     let mut standard_edited = snapshot.profile.clone();
     standard_edited.layers[0]
-        .binding_mut(DualSenseButton::Cross.into())
+        .binding_mut(GamepadButton::South)
         .unwrap()
-        .target = DualSenseButton::Square.into();
+        .target = GamepadButton::West.into();
     snapshot.save(&directory, &standard_edited).unwrap();
     assert_eq!(
         Snapshot::read(&directory, standard).unwrap().profile,
@@ -896,33 +881,24 @@ fn active_profiles_and_device_directories_stay_separate() {
 mod shift_tests {
     use crate::{
         devices::gamepad::{
-            self, DeviceDefinition, InputReport,
+            self, DeviceDefinition,
             sony::dualsense::{InputReport as DualSenseInputReport, buttons},
             xbox::InputReport as XboxInputReport,
         },
         mapping::{
             ButtonBinding, GamepadButton, Mapper, Profile, Target,
-            dualsense::Button as DualSenseButton, keyboard::Key as KeyboardKey,
-            mouse::Action as MouseAction, system::Button as SystemButton,
-            xbox::Button as XboxButton,
+            keyboard::Key as KeyboardKey,
+            mouse::Action as MouseAction,
+            system::Button as SystemButton,
+            tests::{ReportMapper, TestReport as InputReport},
         },
     };
 
-    fn sources(device: &DeviceDefinition) -> [GamepadButton; 3] {
-        if device.is_xbox() {
-            [
-                XboxButton::Lb.into(),
-                XboxButton::Rb.into(),
-                XboxButton::A.into(),
-            ]
-        } else {
-            [
-                DualSenseButton::L1.into(),
-                DualSenseButton::R1.into(),
-                DualSenseButton::Cross.into(),
-            ]
-        }
-    }
+    const SOURCES: [GamepadButton; 3] = [
+        GamepadButton::LeftShoulder,
+        GamepadButton::RightShoulder,
+        GamepadButton::South,
+    ];
 
     fn input(device: &DeviceDefinition, down: [bool; 3]) -> InputReport {
         if device.is_xbox() {
@@ -951,7 +927,7 @@ mod shift_tests {
 
     fn profile(device: &DeviceDefinition, toggle: bool) -> Profile {
         let mut profile = Profile::for_device(device);
-        let [first, second, output] = sources(device);
+        let [first, second, output] = SOURCES;
         *profile.layers[0].binding_mut(first).unwrap() = ButtonBinding {
             toggle,
             ..ButtonBinding::identity(Target::System {
@@ -1003,7 +979,7 @@ mod shift_tests {
     fn nested_shifts_release_in_both_orders_and_release_old_outputs() {
         for device in gamepad::DEVICES {
             for release_parent_first in [false, true] {
-                let mut mapper = Mapper::new(profile(device, false));
+                let mut mapper = ReportMapper::new(profile(device, false), device);
                 mapper.apply(&input(device, [false, false, true]));
                 assert_output(&mapper, 0);
                 mapper.apply(&input(device, [true, false, true]));
@@ -1025,13 +1001,10 @@ mod shift_tests {
     fn toggle_shift_can_be_released_from_another_layer_and_shift0_is_temporary() {
         for device in gamepad::DEVICES {
             let mut profile = profile(device, true);
-            profile.layers[1]
-                .binding_mut(sources(device)[1])
-                .unwrap()
-                .target = Target::System {
+            profile.layers[1].binding_mut(SOURCES[1]).unwrap().target = Target::System {
                 system: SystemButton::Shift0,
             };
-            let mut mapper = Mapper::new(profile);
+            let mut mapper = ReportMapper::new(profile, device);
             mapper.apply(&input(device, [true, false, true]));
             mapper.apply(&input(device, [false, false, true]));
             assert_output(&mapper, 1);
@@ -1050,7 +1023,7 @@ mod shift_tests {
     fn shift_edges_use_one_layer_and_reload_does_not_reactivate_held_shift() {
         for device in gamepad::DEVICES {
             let profile = profile(device, false);
-            let mut mapper = Mapper::new(profile.clone());
+            let mut mapper = ReportMapper::new(profile.clone(), device);
             mapper.apply(&input(device, [true, true, true]));
             assert_output(&mapper, 1);
             mapper.apply(&input(device, [true, true, true]));
@@ -1074,11 +1047,8 @@ mod shift_tests {
         for device in gamepad::DEVICES {
             for held_before_shift in [false, true] {
                 let mut profile = profile(device, false);
-                profile.layers[1]
-                    .binding_mut(sources(device)[2])
-                    .unwrap()
-                    .toggle = true;
-                let mut mapper = Mapper::new(profile);
+                profile.layers[1].binding_mut(SOURCES[2]).unwrap().toggle = true;
+                let mut mapper = ReportMapper::new(profile, device);
                 mapper.apply(&input(device, [false, false, held_before_shift]));
                 mapper.apply(&input(device, [true, false, true]));
                 assert_eq!(
@@ -1099,18 +1069,14 @@ mod shift_tests {
 
     #[test]
     fn captured_trigger_uses_its_origin_threshold_and_never_leaks_analog_output() {
-        use crate::plugins::{InputAdapter, Registry};
+        use crate::plugins::Registry;
         use padnorm_plugin_api::{ButtonState, Trigger};
         let mut registry = Registry::default();
         registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
         for device in gamepad::DEVICES {
             for side in 0..2 {
                 let mut profile = profile(device, false);
-                let trigger = if device.is_xbox() {
-                    [XboxButton::Lt, XboxButton::Rt][side].into()
-                } else {
-                    [DualSenseButton::L2, DualSenseButton::R2][side].into()
-                };
+                let trigger = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger][side];
                 profile.layers[0].binding_mut(trigger).unwrap().target = Target::System {
                     system: SystemButton::Shift1,
                 };
@@ -1123,7 +1089,7 @@ mod shift_tests {
                 }
                 profile.layers[1].left_trigger_mut().plugin = Some(registry.triggers()[side]);
                 profile.layers[1].right_trigger_mut().plugin = Some(registry.triggers()[1 - side]);
-                let mut mapper = Mapper::new(profile);
+                let mut mapper = ReportMapper::new(profile, device);
                 for (travel, layer) in [(255, 1), (128, 1), (100, 1), (0, 0)] {
                     let mut input = input(device, [false, false, true]);
                     let mut values = [17; 2];
@@ -1153,11 +1119,8 @@ mod shift_tests {
                     assert_eq!(values[side], 0);
                     assert_eq!(values[1 - side], 17);
                     if layer == 1 {
-                        let raw = match &input {
-                            InputReport::DualSense(input) => input.plugin_input(device.id).unwrap(),
-                            InputReport::Xbox(input) => input.plugin_input(device.id).unwrap(),
-                        };
-                        let frames = mapper.plugin_inputs(raw.clone(), &registry);
+                        let raw = input.decode(device.buttons).raw;
+                        let frames = mapper.plugin_inputs(&registry);
                         assert_eq!(frames[0].raw, raw);
                         assert_eq!(
                             frames[0].raw.triggers[&[Trigger::Left, Trigger::Right][side]].value,
@@ -1188,17 +1151,10 @@ mod shift_tests {
         for device in gamepad::DEVICES {
             for side in 0..2 {
                 let mut profile = Profile::for_device(device);
-                profile.layers[0]
-                    .binding_mut(sources(device)[2])
-                    .unwrap()
-                    .target = Target::System {
+                profile.layers[0].binding_mut(SOURCES[2]).unwrap().target = Target::System {
                     system: SystemButton::Shift1,
                 };
-                let trigger = if device.is_xbox() {
-                    [XboxButton::Lt, XboxButton::Rt][side].into()
-                } else {
-                    [DualSenseButton::L2, DualSenseButton::R2][side].into()
-                };
+                let trigger = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger][side];
                 profile.layers[1].binding_mut(trigger).unwrap().target = Target::System {
                     system: SystemButton::Shift2,
                 };
@@ -1211,7 +1167,7 @@ mod shift_tests {
                     InputReport::DualSense(report) => report.as_bytes()[5 + side],
                     InputReport::Xbox(report) => [report.left_trigger, report.right_trigger][side],
                 };
-                let mut mapper = Mapper::new(profile);
+                let mut mapper = ReportMapper::new(profile, device);
                 for (parent, travel) in [(true, 0), (true, 255), (false, 255), (false, 40)] {
                     let mut report = input(device, [false, false, parent]);
                     match &mut report {
@@ -1260,7 +1216,7 @@ mod shift_tests {
                 Some(ButtonBinding::identity(Target::System {
                     system: SystemButton::Shift1,
                 }));
-            let mut mapper = Mapper::new(profile);
+            let mut mapper = ReportMapper::new(profile, device);
             let InputReport::DualSense(mut report) = input(device, [false, false, true]) else {
                 unreachable!()
             };
@@ -1288,7 +1244,7 @@ mod shift_tests {
                 Some(ButtonBinding::identity(Target::Keyboard {
                     keyboard: KeyboardKey::W,
                 }));
-            let mut mapper = Mapper::new(profile.clone());
+            let mut mapper = ReportMapper::new(profile.clone(), device);
             let InputReport::DualSense(mut report) = input(device, [false; 3]) else {
                 unreachable!()
             };
