@@ -6,7 +6,11 @@ use std::{
     sync::{Arc, Mutex, OnceLock, Weak},
 };
 
-use crate::ui::{assets, controls::Icon, theme};
+use crate::assets::{
+    keys::{keyboard_mouse, playstation, system, xbox},
+    navigation,
+};
+use crate::ui::{controls::Icon, theme};
 use iced::widget::{image, svg};
 use serde::{Deserialize, de::IntoDeserializer};
 
@@ -16,18 +20,9 @@ use crate::mapping::{
 };
 
 macro_rules! icon {
-    ($series:literal, $name:literal) => {{
+    ($source:path) => {{
         static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
-        themed_icon(
-            include_str!(concat!(
-                "../../../devices/assets/",
-                $series,
-                "/Vector/",
-                $name,
-                ".svg"
-            )),
-            &ICON,
-        )
+        themed_icon($source, &ICON)
     }};
 }
 
@@ -117,15 +112,15 @@ impl Selection {
         match self {
             Self::Button(button) => button_icon(button, device),
             Self::Touchpad(TouchpadSide::Left) => {
-                icon!("PlayStation Series", "playstation5_touchpad_press_left")
+                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
             }
             Self::Touchpad(TouchpadSide::Right) => {
-                icon!("PlayStation Series", "playstation5_touchpad_press_right")
+                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if device.is_xbox() => icon!("Xbox Series", "xbox_stick_top_l"),
-            Self::RightStick if device.is_xbox() => icon!("Xbox Series", "xbox_stick_top_r"),
-            Self::LeftStick => icon!("PlayStation Series", "playstation_stick_top_l"),
-            Self::RightStick => icon!("PlayStation Series", "playstation_stick_top_r"),
+            Self::LeftStick if device.is_xbox() => icon!(xbox::XBOX_STICK_TOP_L),
+            Self::RightStick if device.is_xbox() => icon!(xbox::XBOX_STICK_TOP_R),
+            Self::LeftStick => icon!(playstation::PLAYSTATION_STICK_TOP_L),
+            Self::RightStick => icon!(playstation::PLAYSTATION_STICK_TOP_R),
         }
     }
 }
@@ -244,189 +239,186 @@ pub(super) fn target_icon(
 fn builtin_icon(target: Target, device: &crate::devices::gamepad::DeviceDefinition) -> svg::Handle {
     match target {
         Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
-            GamepadButton::South => icon!("PlayStation Series", "playstation_button_color_cross"),
+            GamepadButton::South => icon!(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
             GamepadButton::East => {
-                icon!("PlayStation Series", "playstation_button_color_circle")
+                icon!(playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE)
             }
             GamepadButton::West => {
-                icon!("PlayStation Series", "playstation_button_color_square")
+                icon!(playstation::PLAYSTATION_BUTTON_COLOR_SQUARE)
             }
             GamepadButton::North => {
-                icon!("PlayStation Series", "playstation_button_color_triangle")
+                icon!(playstation::PLAYSTATION_BUTTON_COLOR_TRIANGLE)
             }
-            GamepadButton::DpadUp => icon!("PlayStation Series", "playstation_dpad_up"),
-            GamepadButton::DpadRight => icon!("PlayStation Series", "playstation_dpad_right"),
-            GamepadButton::DpadDown => icon!("PlayStation Series", "playstation_dpad_down"),
-            GamepadButton::DpadLeft => icon!("PlayStation Series", "playstation_dpad_left"),
+            GamepadButton::DpadUp => icon!(playstation::PLAYSTATION_DPAD_UP),
+            GamepadButton::DpadRight => icon!(playstation::PLAYSTATION_DPAD_RIGHT),
+            GamepadButton::DpadDown => icon!(playstation::PLAYSTATION_DPAD_DOWN),
+            GamepadButton::DpadLeft => icon!(playstation::PLAYSTATION_DPAD_LEFT),
             GamepadButton::LeftShoulder => {
-                icon!("PlayStation Series", "playstation_trigger_l1_alternative")
+                icon!(playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE)
             }
             GamepadButton::RightShoulder => {
-                icon!("PlayStation Series", "playstation_trigger_r1_alternative")
+                icon!(playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE)
             }
             GamepadButton::LeftTrigger => {
-                icon!("PlayStation Series", "playstation_trigger_l2_alternative")
+                icon!(playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE)
             }
             GamepadButton::RightTrigger => {
-                icon!("PlayStation Series", "playstation_trigger_r2_alternative")
+                icon!(playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE)
             }
-            GamepadButton::LeftStick => icon!("PlayStation Series", "playstation_stick_side_l"),
-            GamepadButton::RightStick => icon!("PlayStation Series", "playstation_stick_side_r"),
-            GamepadButton::Select => icon!("PlayStation Series", "playstation5_button_create"),
-            GamepadButton::Start => icon!("PlayStation Series", "playstation5_button_options"),
-            GamepadButton::Home => icon!("PlayStation Series", "playstation_button_analog"),
-            GamepadButton::Microphone => icon!("PlayStation Series", "playstation5_button_mute"),
+            GamepadButton::LeftStick => icon!(playstation::PLAYSTATION_STICK_SIDE_L),
+            GamepadButton::RightStick => icon!(playstation::PLAYSTATION_STICK_SIDE_R),
+            GamepadButton::Select => icon!(playstation::PLAYSTATION5_BUTTON_CREATE),
+            GamepadButton::Start => icon!(playstation::PLAYSTATION5_BUTTON_OPTIONS),
+            GamepadButton::Home => icon!(playstation::PLAYSTATION_BUTTON_ANALOG),
+            GamepadButton::Microphone => icon!(playstation::PLAYSTATION5_BUTTON_MUTE),
             GamepadButton::TouchpadClick => {
-                icon!("PlayStation Series", "playstation5_touchpad_press")
+                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS)
             }
-            GamepadButton::LeftFunction => icon!("PlayStation Series", "playstation5_elite_fn_l"),
-            GamepadButton::RightFunction => icon!("PlayStation Series", "playstation5_elite_fn_r"),
-            GamepadButton::LeftPaddle => icon!("PlayStation Series", "playstation5_elite_lb"),
-            GamepadButton::RightPaddle => icon!("PlayStation Series", "playstation5_elite_rb"),
+            GamepadButton::LeftFunction => icon!(playstation::PLAYSTATION5_ELITE_FN_L),
+            GamepadButton::RightFunction => icon!(playstation::PLAYSTATION5_ELITE_FN_R),
+            GamepadButton::LeftPaddle => icon!(playstation::PLAYSTATION5_ELITE_LB),
+            GamepadButton::RightPaddle => icon!(playstation::PLAYSTATION5_ELITE_RB),
         },
         Target::Gamepad { gamepad } => match gamepad {
-            GamepadButton::South => icon!("Xbox Series", "xbox_button_color_a"),
-            GamepadButton::East => icon!("Xbox Series", "xbox_button_color_b"),
-            GamepadButton::West => icon!("Xbox Series", "xbox_button_color_x"),
-            GamepadButton::North => icon!("Xbox Series", "xbox_button_color_y"),
-            GamepadButton::DpadUp => icon!("Xbox Series", "xbox_dpad_up"),
-            GamepadButton::DpadRight => icon!("Xbox Series", "xbox_dpad_right"),
-            GamepadButton::DpadDown => icon!("Xbox Series", "xbox_dpad_down"),
-            GamepadButton::DpadLeft => icon!("Xbox Series", "xbox_dpad_left"),
-            GamepadButton::LeftShoulder => icon!("Xbox Series", "xbox_lb"),
-            GamepadButton::RightShoulder => icon!("Xbox Series", "xbox_rb"),
-            GamepadButton::LeftTrigger => icon!("Xbox Series", "xbox_lt"),
-            GamepadButton::RightTrigger => icon!("Xbox Series", "xbox_rt"),
-            GamepadButton::LeftStick => icon!("Xbox Series", "xbox_stick_side_l"),
-            GamepadButton::RightStick => icon!("Xbox Series", "xbox_stick_side_r"),
-            GamepadButton::Select => icon!("Xbox Series", "xbox_button_view"),
-            GamepadButton::Start => icon!("Xbox Series", "xbox_button_menu"),
-            GamepadButton::Home => icon!("Xbox Series", "xbox_guide"),
+            GamepadButton::South => icon!(xbox::XBOX_BUTTON_COLOR_A),
+            GamepadButton::East => icon!(xbox::XBOX_BUTTON_COLOR_B),
+            GamepadButton::West => icon!(xbox::XBOX_BUTTON_COLOR_X),
+            GamepadButton::North => icon!(xbox::XBOX_BUTTON_COLOR_Y),
+            GamepadButton::DpadUp => icon!(xbox::XBOX_DPAD_UP),
+            GamepadButton::DpadRight => icon!(xbox::XBOX_DPAD_RIGHT),
+            GamepadButton::DpadDown => icon!(xbox::XBOX_DPAD_DOWN),
+            GamepadButton::DpadLeft => icon!(xbox::XBOX_DPAD_LEFT),
+            GamepadButton::LeftShoulder => icon!(xbox::XBOX_LB),
+            GamepadButton::RightShoulder => icon!(xbox::XBOX_RB),
+            GamepadButton::LeftTrigger => icon!(xbox::XBOX_LT),
+            GamepadButton::RightTrigger => icon!(xbox::XBOX_RT),
+            GamepadButton::LeftStick => icon!(xbox::XBOX_STICK_SIDE_L),
+            GamepadButton::RightStick => icon!(xbox::XBOX_STICK_SIDE_R),
+            GamepadButton::Select => icon!(xbox::XBOX_BUTTON_VIEW),
+            GamepadButton::Start => icon!(xbox::XBOX_BUTTON_MENU),
+            GamepadButton::Home => icon!(xbox::XBOX_GUIDE),
             _ => unreachable!("Xbox 只展示其声明的控件"),
         },
         Target::Keyboard { keyboard } => match keyboard {
-            KeyboardKey::A => icon!("Keyboard & Mouse", "keyboard_a"),
-            KeyboardKey::B => icon!("Keyboard & Mouse", "keyboard_b"),
-            KeyboardKey::C => icon!("Keyboard & Mouse", "keyboard_c"),
-            KeyboardKey::D => icon!("Keyboard & Mouse", "keyboard_d"),
-            KeyboardKey::E => icon!("Keyboard & Mouse", "keyboard_e"),
-            KeyboardKey::F => icon!("Keyboard & Mouse", "keyboard_f"),
-            KeyboardKey::G => icon!("Keyboard & Mouse", "keyboard_g"),
-            KeyboardKey::H => icon!("Keyboard & Mouse", "keyboard_h"),
-            KeyboardKey::I => icon!("Keyboard & Mouse", "keyboard_i"),
-            KeyboardKey::J => icon!("Keyboard & Mouse", "keyboard_j"),
-            KeyboardKey::K => icon!("Keyboard & Mouse", "keyboard_k"),
-            KeyboardKey::L => icon!("Keyboard & Mouse", "keyboard_l"),
-            KeyboardKey::M => icon!("Keyboard & Mouse", "keyboard_m"),
-            KeyboardKey::N => icon!("Keyboard & Mouse", "keyboard_n"),
-            KeyboardKey::O => icon!("Keyboard & Mouse", "keyboard_o"),
-            KeyboardKey::P => icon!("Keyboard & Mouse", "keyboard_p"),
-            KeyboardKey::Q => icon!("Keyboard & Mouse", "keyboard_q"),
-            KeyboardKey::R => icon!("Keyboard & Mouse", "keyboard_r"),
-            KeyboardKey::S => icon!("Keyboard & Mouse", "keyboard_s"),
-            KeyboardKey::T => icon!("Keyboard & Mouse", "keyboard_t"),
-            KeyboardKey::U => icon!("Keyboard & Mouse", "keyboard_u"),
-            KeyboardKey::V => icon!("Keyboard & Mouse", "keyboard_v"),
-            KeyboardKey::W => icon!("Keyboard & Mouse", "keyboard_w"),
-            KeyboardKey::X => icon!("Keyboard & Mouse", "keyboard_x"),
-            KeyboardKey::Y => icon!("Keyboard & Mouse", "keyboard_y"),
-            KeyboardKey::Z => icon!("Keyboard & Mouse", "keyboard_z"),
-            KeyboardKey::Digit0 | KeyboardKey::Numpad0 => icon!("Keyboard & Mouse", "keyboard_0"),
-            KeyboardKey::Digit1 | KeyboardKey::Numpad1 => icon!("Keyboard & Mouse", "keyboard_1"),
-            KeyboardKey::Digit2 | KeyboardKey::Numpad2 => icon!("Keyboard & Mouse", "keyboard_2"),
-            KeyboardKey::Digit3 | KeyboardKey::Numpad3 => icon!("Keyboard & Mouse", "keyboard_3"),
-            KeyboardKey::Digit4 | KeyboardKey::Numpad4 => icon!("Keyboard & Mouse", "keyboard_4"),
-            KeyboardKey::Digit5 | KeyboardKey::Numpad5 => icon!("Keyboard & Mouse", "keyboard_5"),
-            KeyboardKey::Digit6 | KeyboardKey::Numpad6 => icon!("Keyboard & Mouse", "keyboard_6"),
-            KeyboardKey::Digit7 | KeyboardKey::Numpad7 => icon!("Keyboard & Mouse", "keyboard_7"),
-            KeyboardKey::Digit8 | KeyboardKey::Numpad8 => icon!("Keyboard & Mouse", "keyboard_8"),
-            KeyboardKey::Digit9 | KeyboardKey::Numpad9 => icon!("Keyboard & Mouse", "keyboard_9"),
-            KeyboardKey::F1 => icon!("Keyboard & Mouse", "keyboard_f1"),
-            KeyboardKey::F2 => icon!("Keyboard & Mouse", "keyboard_f2"),
-            KeyboardKey::F3 => icon!("Keyboard & Mouse", "keyboard_f3"),
-            KeyboardKey::F4 => icon!("Keyboard & Mouse", "keyboard_f4"),
-            KeyboardKey::F5 => icon!("Keyboard & Mouse", "keyboard_f5"),
-            KeyboardKey::F6 => icon!("Keyboard & Mouse", "keyboard_f6"),
-            KeyboardKey::F7 => icon!("Keyboard & Mouse", "keyboard_f7"),
-            KeyboardKey::F8 => icon!("Keyboard & Mouse", "keyboard_f8"),
-            KeyboardKey::F9 => icon!("Keyboard & Mouse", "keyboard_f9"),
-            KeyboardKey::F10 => icon!("Keyboard & Mouse", "keyboard_f10"),
-            KeyboardKey::F11 => icon!("Keyboard & Mouse", "keyboard_f11"),
-            KeyboardKey::F12 => icon!("Keyboard & Mouse", "keyboard_f12"),
-            KeyboardKey::Escape => icon!("Keyboard & Mouse", "keyboard_escape"),
-            KeyboardKey::PrintScreen => icon!("Keyboard & Mouse", "keyboard_printscreen"),
-            KeyboardKey::ScrollLock => icon!("Keyboard & Mouse", "keyboard_scroll_lock"),
-            KeyboardKey::Pause => icon!("Keyboard & Mouse", "keyboard_pause_break"),
+            KeyboardKey::A => icon!(keyboard_mouse::KEYBOARD_A),
+            KeyboardKey::B => icon!(keyboard_mouse::KEYBOARD_B),
+            KeyboardKey::C => icon!(keyboard_mouse::KEYBOARD_C),
+            KeyboardKey::D => icon!(keyboard_mouse::KEYBOARD_D),
+            KeyboardKey::E => icon!(keyboard_mouse::KEYBOARD_E),
+            KeyboardKey::F => icon!(keyboard_mouse::KEYBOARD_F),
+            KeyboardKey::G => icon!(keyboard_mouse::KEYBOARD_G),
+            KeyboardKey::H => icon!(keyboard_mouse::KEYBOARD_H),
+            KeyboardKey::I => icon!(keyboard_mouse::KEYBOARD_I),
+            KeyboardKey::J => icon!(keyboard_mouse::KEYBOARD_J),
+            KeyboardKey::K => icon!(keyboard_mouse::KEYBOARD_K),
+            KeyboardKey::L => icon!(keyboard_mouse::KEYBOARD_L),
+            KeyboardKey::M => icon!(keyboard_mouse::KEYBOARD_M),
+            KeyboardKey::N => icon!(keyboard_mouse::KEYBOARD_N),
+            KeyboardKey::O => icon!(keyboard_mouse::KEYBOARD_O),
+            KeyboardKey::P => icon!(keyboard_mouse::KEYBOARD_P),
+            KeyboardKey::Q => icon!(keyboard_mouse::KEYBOARD_Q),
+            KeyboardKey::R => icon!(keyboard_mouse::KEYBOARD_R),
+            KeyboardKey::S => icon!(keyboard_mouse::KEYBOARD_S),
+            KeyboardKey::T => icon!(keyboard_mouse::KEYBOARD_T),
+            KeyboardKey::U => icon!(keyboard_mouse::KEYBOARD_U),
+            KeyboardKey::V => icon!(keyboard_mouse::KEYBOARD_V),
+            KeyboardKey::W => icon!(keyboard_mouse::KEYBOARD_W),
+            KeyboardKey::X => icon!(keyboard_mouse::KEYBOARD_X),
+            KeyboardKey::Y => icon!(keyboard_mouse::KEYBOARD_Y),
+            KeyboardKey::Z => icon!(keyboard_mouse::KEYBOARD_Z),
+            KeyboardKey::Digit0 | KeyboardKey::Numpad0 => icon!(keyboard_mouse::KEYBOARD_0),
+            KeyboardKey::Digit1 | KeyboardKey::Numpad1 => icon!(keyboard_mouse::KEYBOARD_1),
+            KeyboardKey::Digit2 | KeyboardKey::Numpad2 => icon!(keyboard_mouse::KEYBOARD_2),
+            KeyboardKey::Digit3 | KeyboardKey::Numpad3 => icon!(keyboard_mouse::KEYBOARD_3),
+            KeyboardKey::Digit4 | KeyboardKey::Numpad4 => icon!(keyboard_mouse::KEYBOARD_4),
+            KeyboardKey::Digit5 | KeyboardKey::Numpad5 => icon!(keyboard_mouse::KEYBOARD_5),
+            KeyboardKey::Digit6 | KeyboardKey::Numpad6 => icon!(keyboard_mouse::KEYBOARD_6),
+            KeyboardKey::Digit7 | KeyboardKey::Numpad7 => icon!(keyboard_mouse::KEYBOARD_7),
+            KeyboardKey::Digit8 | KeyboardKey::Numpad8 => icon!(keyboard_mouse::KEYBOARD_8),
+            KeyboardKey::Digit9 | KeyboardKey::Numpad9 => icon!(keyboard_mouse::KEYBOARD_9),
+            KeyboardKey::F1 => icon!(keyboard_mouse::KEYBOARD_F1),
+            KeyboardKey::F2 => icon!(keyboard_mouse::KEYBOARD_F2),
+            KeyboardKey::F3 => icon!(keyboard_mouse::KEYBOARD_F3),
+            KeyboardKey::F4 => icon!(keyboard_mouse::KEYBOARD_F4),
+            KeyboardKey::F5 => icon!(keyboard_mouse::KEYBOARD_F5),
+            KeyboardKey::F6 => icon!(keyboard_mouse::KEYBOARD_F6),
+            KeyboardKey::F7 => icon!(keyboard_mouse::KEYBOARD_F7),
+            KeyboardKey::F8 => icon!(keyboard_mouse::KEYBOARD_F8),
+            KeyboardKey::F9 => icon!(keyboard_mouse::KEYBOARD_F9),
+            KeyboardKey::F10 => icon!(keyboard_mouse::KEYBOARD_F10),
+            KeyboardKey::F11 => icon!(keyboard_mouse::KEYBOARD_F11),
+            KeyboardKey::F12 => icon!(keyboard_mouse::KEYBOARD_F12),
+            KeyboardKey::Escape => icon!(keyboard_mouse::KEYBOARD_ESCAPE),
+            KeyboardKey::PrintScreen => icon!(keyboard_mouse::KEYBOARD_PRINTSCREEN),
+            KeyboardKey::ScrollLock => icon!(keyboard_mouse::KEYBOARD_SCROLL_LOCK),
+            KeyboardKey::Pause => icon!(keyboard_mouse::KEYBOARD_PAUSE_BREAK),
             KeyboardKey::Minus | KeyboardKey::NumpadSubtract => {
-                icon!("Keyboard & Mouse", "keyboard_minus")
+                icon!(keyboard_mouse::KEYBOARD_MINUS)
             }
-            KeyboardKey::Equal => icon!("Keyboard & Mouse", "keyboard_equals"),
-            KeyboardKey::Backspace => icon!("Keyboard & Mouse", "keyboard_backspace"),
-            KeyboardKey::Tab => icon!("Keyboard & Mouse", "keyboard_tab"),
-            KeyboardKey::BracketLeft => icon!("Keyboard & Mouse", "keyboard_bracket_open"),
-            KeyboardKey::BracketRight => icon!("Keyboard & Mouse", "keyboard_bracket_close"),
-            KeyboardKey::Backslash => icon!("Keyboard & Mouse", "keyboard_slash_back"),
-            KeyboardKey::CapsLock => icon!("Keyboard & Mouse", "keyboard_capslock"),
-            KeyboardKey::Semicolon => icon!("Keyboard & Mouse", "keyboard_semicolon"),
-            KeyboardKey::Quote => icon!("Keyboard & Mouse", "keyboard_apostrophe"),
-            KeyboardKey::Enter => icon!("Keyboard & Mouse", "keyboard_enter"),
+            KeyboardKey::Equal => icon!(keyboard_mouse::KEYBOARD_EQUALS),
+            KeyboardKey::Backspace => icon!(keyboard_mouse::KEYBOARD_BACKSPACE),
+            KeyboardKey::Tab => icon!(keyboard_mouse::KEYBOARD_TAB),
+            KeyboardKey::BracketLeft => icon!(keyboard_mouse::KEYBOARD_BRACKET_OPEN),
+            KeyboardKey::BracketRight => icon!(keyboard_mouse::KEYBOARD_BRACKET_CLOSE),
+            KeyboardKey::Backslash => icon!(keyboard_mouse::KEYBOARD_SLASH_BACK),
+            KeyboardKey::CapsLock => icon!(keyboard_mouse::KEYBOARD_CAPSLOCK),
+            KeyboardKey::Semicolon => icon!(keyboard_mouse::KEYBOARD_SEMICOLON),
+            KeyboardKey::Quote => icon!(keyboard_mouse::KEYBOARD_APOSTROPHE),
+            KeyboardKey::Enter => icon!(keyboard_mouse::KEYBOARD_ENTER),
             KeyboardKey::ShiftLeft | KeyboardKey::ShiftRight => {
-                icon!("Keyboard & Mouse", "keyboard_shift")
+                icon!(keyboard_mouse::KEYBOARD_SHIFT)
             }
-            KeyboardKey::Comma => icon!("Keyboard & Mouse", "keyboard_comma"),
+            KeyboardKey::Comma => icon!(keyboard_mouse::KEYBOARD_COMMA),
             KeyboardKey::Period | KeyboardKey::NumpadDecimal => {
-                icon!("Keyboard & Mouse", "keyboard_period")
+                icon!(keyboard_mouse::KEYBOARD_PERIOD)
             }
             KeyboardKey::Slash | KeyboardKey::NumpadDivide => {
-                icon!("Keyboard & Mouse", "keyboard_slash_forward")
+                icon!(keyboard_mouse::KEYBOARD_SLASH_FORWARD)
             }
             KeyboardKey::ControlLeft | KeyboardKey::ControlRight => {
-                icon!("Keyboard & Mouse", "keyboard_ctrl")
+                icon!(keyboard_mouse::KEYBOARD_CTRL)
             }
             KeyboardKey::MetaLeft | KeyboardKey::MetaRight => {
-                icon!("Keyboard & Mouse", "keyboard_win")
+                icon!(keyboard_mouse::KEYBOARD_WIN)
             }
             KeyboardKey::AltLeft | KeyboardKey::AltRight => {
-                icon!("Keyboard & Mouse", "keyboard_alt")
+                icon!(keyboard_mouse::KEYBOARD_ALT)
             }
-            KeyboardKey::Space => icon!("Keyboard & Mouse", "keyboard_space"),
-            KeyboardKey::Insert => icon!("Keyboard & Mouse", "keyboard_insert"),
-            KeyboardKey::Delete => icon!("Keyboard & Mouse", "keyboard_delete"),
-            KeyboardKey::Home => icon!("Keyboard & Mouse", "keyboard_home"),
-            KeyboardKey::End => icon!("Keyboard & Mouse", "keyboard_end"),
-            KeyboardKey::PageUp => icon!("Keyboard & Mouse", "keyboard_page_up"),
-            KeyboardKey::PageDown => icon!("Keyboard & Mouse", "keyboard_page_down"),
-            KeyboardKey::ArrowUp => icon!("Keyboard & Mouse", "keyboard_arrow_up"),
-            KeyboardKey::ArrowDown => icon!("Keyboard & Mouse", "keyboard_arrow_down"),
-            KeyboardKey::ArrowLeft => icon!("Keyboard & Mouse", "keyboard_arrow_left"),
-            KeyboardKey::ArrowRight => icon!("Keyboard & Mouse", "keyboard_arrow_right"),
-            KeyboardKey::NumLock => icon!("Keyboard & Mouse", "keyboard_numlock"),
-            KeyboardKey::NumpadMultiply => icon!("Keyboard & Mouse", "keyboard_asterisk"),
-            KeyboardKey::NumpadAdd => icon!("Keyboard & Mouse", "keyboard_numpad_plus"),
-            KeyboardKey::NumpadEnter => icon!("Keyboard & Mouse", "keyboard_numpad_enter"),
-            _ => icon!("Keyboard & Mouse", "keyboard"),
+            KeyboardKey::Space => icon!(keyboard_mouse::KEYBOARD_SPACE),
+            KeyboardKey::Insert => icon!(keyboard_mouse::KEYBOARD_INSERT),
+            KeyboardKey::Delete => icon!(keyboard_mouse::KEYBOARD_DELETE),
+            KeyboardKey::Home => icon!(keyboard_mouse::KEYBOARD_HOME),
+            KeyboardKey::End => icon!(keyboard_mouse::KEYBOARD_END),
+            KeyboardKey::PageUp => icon!(keyboard_mouse::KEYBOARD_PAGE_UP),
+            KeyboardKey::PageDown => icon!(keyboard_mouse::KEYBOARD_PAGE_DOWN),
+            KeyboardKey::ArrowUp => icon!(keyboard_mouse::KEYBOARD_ARROW_UP),
+            KeyboardKey::ArrowDown => icon!(keyboard_mouse::KEYBOARD_ARROW_DOWN),
+            KeyboardKey::ArrowLeft => icon!(keyboard_mouse::KEYBOARD_ARROW_LEFT),
+            KeyboardKey::ArrowRight => icon!(keyboard_mouse::KEYBOARD_ARROW_RIGHT),
+            KeyboardKey::NumLock => icon!(keyboard_mouse::KEYBOARD_NUMLOCK),
+            KeyboardKey::NumpadMultiply => icon!(keyboard_mouse::KEYBOARD_ASTERISK),
+            KeyboardKey::NumpadAdd => icon!(keyboard_mouse::KEYBOARD_NUMPAD_PLUS),
+            KeyboardKey::NumpadEnter => icon!(keyboard_mouse::KEYBOARD_NUMPAD_ENTER),
+            _ => icon!(keyboard_mouse::KEYBOARD),
         },
         Target::Mouse { mouse } => match mouse {
-            MouseAction::Left => icon!("Keyboard & Mouse", "mouse_left"),
-            MouseAction::Right => icon!("Keyboard & Mouse", "mouse_right"),
-            MouseAction::Middle => icon!("Keyboard & Mouse", "mouse_scroll"),
-            MouseAction::X1 => icon!("Keyboard & Mouse", "mouse_side_back"),
-            MouseAction::X2 => icon!("Keyboard & Mouse", "mouse_side_forward"),
-            MouseAction::WheelUp => icon!("Keyboard & Mouse", "mouse_scroll_up"),
-            MouseAction::WheelDown => icon!("Keyboard & Mouse", "mouse_scroll_down"),
+            MouseAction::Left => icon!(keyboard_mouse::MOUSE_LEFT),
+            MouseAction::Right => icon!(keyboard_mouse::MOUSE_RIGHT),
+            MouseAction::Middle => icon!(keyboard_mouse::MOUSE_SCROLL),
+            MouseAction::X1 => icon!(keyboard_mouse::MOUSE_SIDE_BACK),
+            MouseAction::X2 => icon!(keyboard_mouse::MOUSE_SIDE_FORWARD),
+            MouseAction::WheelUp => icon!(keyboard_mouse::MOUSE_SCROLL_UP),
+            MouseAction::WheelDown => icon!(keyboard_mouse::MOUSE_SCROLL_DOWN),
             MouseAction::WheelLeft | MouseAction::WheelRight => {
-                icon!("Keyboard & Mouse", "mouse_horizontal")
+                icon!(keyboard_mouse::MOUSE_HORIZONTAL)
             }
         },
-        Target::Plugin { .. } => {
-            static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
-            themed_icon(assets::PLUGIN, &ICON)
-        }
+        Target::Plugin { .. } => icon!(navigation::PLUGIN),
         Target::System { system } => match system {
-            SystemButton::Shift0 => icon!("System", "shift0"),
-            SystemButton::Shift1 => icon!("System", "shift1"),
-            SystemButton::Shift2 => icon!("System", "shift2"),
-            SystemButton::Shift3 => icon!("System", "shift3"),
+            SystemButton::Shift0 => icon!(system::SHIFT0),
+            SystemButton::Shift1 => icon!(system::SHIFT1),
+            SystemButton::Shift2 => icon!(system::SHIFT2),
+            SystemButton::Shift3 => icon!(system::SHIFT3),
         },
     }
 }

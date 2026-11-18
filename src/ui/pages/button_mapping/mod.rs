@@ -18,8 +18,9 @@ use crate::mapping::{
     Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,
 };
 use crate::{
+    assets::{action, navigation, status},
     plugins,
-    ui::{assets, controls, theme},
+    ui::{controls, theme},
 };
 use controls::{caption, label};
 use padnorm_plugin_api::{ConfigValue, ControlId};
@@ -502,7 +503,7 @@ impl Page {
         let editable = !self.busy && !self.dirty();
         let enabled = editable && self.profile_edit.is_none();
         let add = controls::button(
-            controls::operation_icon(assets::PLUS, 16, theme::text()),
+            controls::operation_icon(action::PLUS, 16, theme::text()),
             controls::ButtonTone::Text,
         )
         .padding(6)
@@ -724,11 +725,11 @@ impl Page {
 }
 
 fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
-    controls::operation_icon(assets::CHECK, size, color)
+    controls::operation_icon(action::CHECK, size, color)
 }
 
 fn undo_icon(color: iced::Color) -> controls::Graphic {
-    controls::operation_icon(assets::ROTATE_CCW, 14, color)
+    controls::operation_icon(action::ROTATE_CCW, 14, color)
 }
 
 fn profile_name(filename: &str) -> &str {
@@ -741,9 +742,9 @@ fn profile_name(filename: &str) -> &str {
 
 fn profile_icon(active: bool) -> controls::Graphic {
     let (icon, color) = if active {
-        (assets::CIRCLE_DOT, theme::curve())
+        (status::CIRCLE_DOT, theme::curve())
     } else {
-        (assets::FILE, theme::axis())
+        (navigation::FILE, theme::axis())
     };
     controls::operation_icon(icon, 14, color)
 }

@@ -4,12 +4,13 @@ pub(in crate::ui) mod configuration;
 mod online;
 
 use crate::{
+    assets::{action, navigation, status},
     devices::{Command, Status},
     plugins::{
         PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
     },
-    ui::{assets, controls, theme},
+    ui::{controls, theme},
 };
 use controls::operation_icon;
 use iced::widget::{Column, Space, button, column, container, image, row, scrollable};
@@ -357,7 +358,7 @@ impl Page {
             title.width(Fill),
             controls::button(
                 row![
-                    operation_icon(assets::REFRESH_CW, 14, theme::text_primary()),
+                    operation_icon(action::REFRESH_CW, 14, theme::text_primary()),
                     controls::label(i18n!(plugin_check_updates))
                 ]
                 .spacing(7)
@@ -368,7 +369,7 @@ impl Page {
             .on_press_maybe((!refreshing).then_some(Message::CheckUpdates)),
             controls::button(
                 row![
-                    operation_icon(assets::PLUS, 14, theme::success_foreground()),
+                    operation_icon(action::PLUS, 14, theme::success_foreground()),
                     controls::label(i18n!(plugin_install_file)).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(7)
@@ -391,7 +392,7 @@ impl Page {
         let status = iced::widget::responsive(move |size| {
             let search = search_input(&self.local_search, size.width, Message::LocalSearch);
             let title = row![
-                operation_icon(assets::PLUGIN.as_bytes(), 14, theme::curve()),
+                operation_icon(navigation::PLUGIN.as_bytes(), 14, theme::curve()),
                 controls::label(i18n!(plugin_local_library)).color(theme::text_bright()),
             ]
             .spacing(9)
@@ -440,7 +441,7 @@ impl Page {
             .width(237),
             Space::new().width(Fill),
             row![
-                operation_icon(assets::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
+                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
                 controls::caption(i18n!(plugin_count_recent, total))
             ]
             .spacing(6)
@@ -678,7 +679,7 @@ impl Page {
             controls::label(i18n!(plugin_details))
                 .color(theme::text_bright())
                 .width(Fill),
-            operation_icon(assets::INFO, 15, theme::text()),
+            operation_icon(status::INFO, 15, theme::text()),
         ]
         .spacing(8)
         .align_y(iced::Center);
@@ -761,7 +762,7 @@ impl Page {
             for text in hints {
                 state = state.push(
                     row![
-                        operation_icon(assets::CIRCLE_CHECK, 13, theme::success_outline()),
+                        operation_icon(status::CIRCLE_CHECK, 13, theme::success_outline()),
                         controls::caption(text)
                     ]
                     .spacing(7)
@@ -804,7 +805,7 @@ impl Page {
                     .color(theme::warning())
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(assets::CIRCLE_X, 13, theme::danger()),
+                    operation_icon(status::CIRCLE_X, 13, theme::danger()),
                     controls::caption(&diagnostic.message)
                         .color(theme::danger())
                         .width(Fill),
@@ -844,7 +845,7 @@ impl Page {
         let (label, icon, color, action) = if let Some(configuration) = pending {
             (
                 i18n!(plugin_config_save),
-                assets::CHECK,
+                action::CHECK,
                 theme::success_outline(),
                 Message::SaveConfiguration(
                     entry.directory.clone(),
@@ -856,7 +857,7 @@ impl Page {
         } else {
             (
                 i18n!(plugin_uninstall),
-                assets::TRASH,
+                action::TRASH,
                 theme::warning(),
                 Message::Uninstall(entry.directory.clone()),
             )
@@ -929,7 +930,7 @@ fn plugin_logo(
     if let Some(handle) = handle {
         controls::Graphic::square(controls::Icon::Png(handle.clone()), size).into()
     } else {
-        operation_icon(assets::PLUGIN.as_bytes(), size, color).into()
+        operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
     }
 }
 

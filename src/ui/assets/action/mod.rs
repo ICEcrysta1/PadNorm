@@ -1,0 +1,9 @@
+pub(crate) const CHECK: &[u8] = include_bytes!("check.svg");
+pub(crate) const COPY: &[u8] = include_bytes!("copy.svg");
+pub(crate) const DOWNLOAD: &[u8] = include_bytes!("download.svg");
+pub(crate) const PENCIL: &[u8] = include_bytes!("pencil.svg");
+pub(crate) const PLUS: &[u8] = include_bytes!("plus.svg");
+pub(crate) const REFRESH_CW: &[u8] = include_bytes!("refresh-cw.svg");
+pub(crate) const ROTATE_CCW: &[u8] = include_bytes!("rotate-ccw.svg");
+pub(crate) const TRASH: &[u8] = include_bytes!("trash.svg");
+pub(crate) const X: &[u8] = include_bytes!("x.svg");

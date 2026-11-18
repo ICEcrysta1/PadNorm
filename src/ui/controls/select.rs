@@ -8,7 +8,9 @@ use iced::widget::{
 };
 use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Shadow, Size, Theme};
 
-use super::super::{assets, theme};
+use crate::assets::navigation;
+
+use super::super::theme;
 use super::anchored::{Anchor, Anchored};
 
 pub(in crate::ui) fn select<'a, T, Message>(
@@ -119,7 +121,7 @@ where
                 .width(Fill),
             super::Graphic::new(
                 ARROW
-                    .get_or_init(|| svg::Handle::from_memory(assets::TRIANGLE_DOWN))
+                    .get_or_init(|| svg::Handle::from_memory(navigation::TRIANGLE_DOWN))
                     .clone(),
                 iced::Size::new(arrow_width, arrow_width / 2.0),
             )

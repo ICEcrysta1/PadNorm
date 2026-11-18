@@ -1,5 +1,6 @@
 //! 标准 DualSense 的型号身份、19键能力与USB映射入口。
 
+use crate::assets::gamepad;
 use crate::devices::gamepad::{BackendDefinition, DeviceDefinition, DualSenseUsb};
 
 pub(crate) static DEFINITION: DeviceDefinition = DeviceDefinition {
@@ -8,8 +9,8 @@ pub(crate) static DEFINITION: DeviceDefinition = DeviceDefinition {
     vendor_id: 0x054c,
     product_id: 0x0ce6,
     buttons: buttons::ALL,
-    svg: include_bytes!("../../../assets/PlayStation Series/dualsense_5.svg"),
-    layout_yaml: include_str!("../../../assets/PlayStation Series/dualsense_5.yaml"),
+    svg: gamepad::DUALSENSE_5_SVG,
+    layout_yaml: gamepad::DUALSENSE_5_LAYOUT,
     backend: BackendDefinition::DualSense(DualSenseUsb {
         interface: "&mi_03",
         raw_create_symbol: b"CreateDualSenseRawDevice\0",

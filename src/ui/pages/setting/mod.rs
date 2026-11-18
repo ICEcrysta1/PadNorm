@@ -1,9 +1,10 @@
 //! 在线仓库、持久映射与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
 use crate::{
+    assets::{action, navigation, status},
     plugins::repository::{Catalog, Source, Sources, Update},
     settings::{Language, Settings},
-    ui::{assets, controls, theme},
+    ui::{controls, theme},
 };
 use controls::operation_icon;
 use iced::futures::SinkExt;
@@ -458,7 +459,7 @@ impl Page {
             title.width(Fill),
             controls::button(
                 row![
-                    operation_icon(assets::ROTATE_CCW, 14, theme::text_primary()),
+                    operation_icon(action::ROTATE_CCW, 14, theme::text_primary()),
                     controls::label(i18n!(ui_reload))
                 ]
                 .spacing(7)
@@ -469,7 +470,7 @@ impl Page {
             .on_press_maybe(editable.then_some(Message::Reload)),
             controls::button(
                 row![
-                    operation_icon(assets::CHECK, 14, theme::success_foreground()),
+                    operation_icon(action::CHECK, 14, theme::success_foreground()),
                     controls::label(i18n!(ui_save_apply)).color_maybe(None::<Color>)
                 ]
                 .spacing(7)
@@ -499,7 +500,7 @@ impl Page {
         let status = container(
             row![
                 row![
-                    operation_icon(assets::LAYERS, 14, theme::curve()),
+                    operation_icon(navigation::LAYERS, 14, theme::curve()),
                     controls::label(i18n!(settings_global_configuration))
                         .color(theme::text_bright())
                 ]
@@ -563,7 +564,7 @@ impl Page {
                             row![
                                 // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
                                 container(operation_icon(
-                                    assets::PLUS,
+                                    action::PLUS,
                                     13,
                                     theme::success_foreground()
                                 ))
@@ -596,7 +597,7 @@ impl Page {
             .push(
                 container(
                     row![
-                        operation_icon(assets::SHIELD_ALERT, 13, theme::warning()),
+                        operation_icon(status::SHIELD_ALERT, 13, theme::warning()),
                         controls::caption(i18n!(settings_repository_warning)).width(Fill),
                     ]
                     .spacing(8)
@@ -656,7 +657,7 @@ impl Page {
                                 .line_height(Pixels(19.0))
                                 .width(Fill),
                             controls::button(
-                                container(operation_icon(assets::TRASH, 13, theme::text()))
+                                container(operation_icon(action::TRASH, 13, theme::text()))
                                     .center(30),
                                 controls::ButtonTone::Outline,
                             )
@@ -845,7 +846,7 @@ impl Page {
         let actions: Element<'_, Message> = if official {
             container(
                 row![
-                    operation_icon(assets::SHIELD_CHECK, 12, theme::blue_text()),
+                    operation_icon(status::SHIELD_CHECK, 12, theme::blue_text()),
                     controls::caption(i18n!(ui_official)).color(theme::blue_text()),
                 ]
                 .spacing(6)
@@ -873,7 +874,7 @@ impl Page {
                 ),
                 Space::new().width(Fill),
                 controls::button(
-                    container(operation_icon(assets::TRASH, 13, theme::text())).center(30),
+                    container(operation_icon(action::TRASH, 13, theme::text())).center(30),
                     controls::ButtonTone::Outline
                 )
                 .width(30)

@@ -4,6 +4,9 @@
 #[path = "i18n/i18n.rs"]
 mod i18n;
 
+#[path = "ui/assets/mod.rs"]
+mod assets;
+
 pub mod app;
 pub mod devices;
 pub mod mapping;
