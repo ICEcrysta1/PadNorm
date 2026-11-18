@@ -67,26 +67,28 @@ Vision_output/
 │   │   │   ├── mod.rs                  声明素材分类模块，由库入口供设备与界面共用
 │   │   │   ├── navigation/             页面入口、菜单与选择图标
 │   │   │   │   ├── mod.rs               嵌入导航图标
-│   │   │   │   ├── arrow-down-wide-narrow.svg 从Pen导出的最近使用排序图标
-│   │   │   │   ├── ellipsis.svg         更多操作菜单的横向三点图标
-│   │   │   │   ├── file.svg             未激活映射配置的文件图标
-│   │   │   │   ├── gamepad.svg          侧栏设备和映射页入口
-│   │   │   │   ├── layers.svg           从Pen导出的全局配置图标
-│   │   │   │   ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
-│   │   │   │   ├── settings.svg         侧栏设置入口的齿轮图标
-│   │   │   │   ├── sliders-horizontal.svg 映射属性栏的参数图标
-│   │   │   │   └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
+│   │   │   │   └── Vector/              导航 SVG 素材
+│   │   │   │       ├── arrow-down-wide-narrow.svg 从Pen导出的最近使用排序图标
+│   │   │   │       ├── ellipsis.svg         更多操作菜单的横向三点图标
+│   │   │   │       ├── file.svg             未激活映射配置的文件图标
+│   │   │   │       ├── gamepad.svg          侧栏设备和映射页入口
+│   │   │   │       ├── layers.svg           从Pen导出的全局配置图标
+│   │   │   │       ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
+│   │   │   │       ├── settings.svg         侧栏设置入口的齿轮图标
+│   │   │   │       ├── sliders-horizontal.svg 映射属性栏的参数图标
+│   │   │   │       └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
 │   │   │   ├── action/                 操作图标
 │   │   │   │   ├── mod.rs               嵌入操作图标
-│   │   │   │   ├── check.svg            从Pen导出的保存确认图标
-│   │   │   │   ├── copy.svg             配置复制的白色叠页图标
-│   │   │   │   ├── download.svg         在线插件下载图标，与Pen使用同一Lucide轮廓
-│   │   │   │   ├── pencil.svg           配置重命名的白色编辑图标
-│   │   │   │   ├── plus.svg             从Pen导出的安装与新建映射配置共用图标
-│   │   │   │   ├── refresh-cw.svg       从Pen导出的仓库检查更新图标
-│   │   │   │   ├── rotate-ccw.svg       从Pen导出的撤销重载图标
-│   │   │   │   ├── trash.svg            配置删除、插件卸载与仓库移除共用的垃圾桶图标
-│   │   │   │   └── x.svg                取消映射配置的创建或重命名
+│   │   │   │   └── Vector/              操作 SVG 素材
+│   │   │   │       ├── check.svg        从Pen导出的保存确认图标
+│   │   │   │       ├── copy.svg         配置复制的白色叠页图标
+│   │   │   │       ├── download.svg     在线插件下载图标，与Pen使用同一Lucide轮廓
+│   │   │   │       ├── pencil.svg       配置重命名的白色编辑图标
+│   │   │   │       ├── plus.svg         从Pen导出的安装与新建映射配置共用图标
+│   │   │   │       ├── refresh-cw.svg   从Pen导出的仓库检查更新图标
+│   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
+│   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
+│   │   │   │       └── x.svg            取消映射配置的创建或重命名
 │   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
 │   │   │   │   ├── mod.rs               嵌入型号使用的 SVG 轮廓与布局 YAML
 │   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
@@ -99,12 +101,13 @@ Vision_output/
 │   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   └── status/                 状态与提示图标
 │   │   │       ├── mod.rs               嵌入状态图标
-│   │   │       ├── circle-check.svg     从Pen导出的插件接入状态图标
-│   │   │       ├── circle-dot.svg       当前映射配置的激活标记图标
-│   │   │       ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
-│   │   │       ├── info.svg             从Pen导出的详情提示图标
-│   │   │       ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
-│   │   │       └── shield-check.svg     从Pen导出的官方来源标记图标
+│   │   │       └── Vector/              状态 SVG 素材
+│   │   │           ├── circle-check.svg     从Pen导出的插件接入状态图标
+│   │   │           ├── circle-dot.svg       当前映射配置的激活标记图标
+│   │   │           ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
+│   │   │           ├── info.svg             从Pen导出的详情提示图标
+│   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
+│   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
 │   │   ├── controls/                   按交互模式复用的公共控件模板，不持有业务状态
 │   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
 │   │   │   ├── anchored.rs             菜单与选择器共用的展开状态、事件及绘制委托、外部点击和Esc关闭、操作后关闭及父滚动隔离，留白返回普通光标避免分栏穿透；调用方提供定位与快捷操作
