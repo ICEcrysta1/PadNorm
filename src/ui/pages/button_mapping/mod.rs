@@ -194,7 +194,7 @@ impl Page {
                         if snapshot.path != self.saved.path
                             || snapshot.profile != self.saved.profile
                         {
-                            self.error = Some(i18n!(external_profile_change).into());
+                            self.error = Some(i18n!(profile_external_change).into());
                         }
                     }
                     Err(error) => self.read_error = Some(error),
@@ -508,7 +508,12 @@ impl Page {
         .padding(6)
         .on_press_maybe(enabled.then_some(Message::NewProfile));
         let mut content = column![
-            row![caption(i18n!(my_profiles)), Space::new().width(Fill), add].align_y(iced::Center),
+            row![
+                caption(i18n!(profile_list_title)),
+                Space::new().width(Fill),
+                add
+            ]
+            .align_y(iced::Center),
         ]
         .spacing(14)
         .width(Fill);
@@ -560,7 +565,7 @@ impl Page {
         let header = responsive(move |size| {
             let heading = column![
                 caption(i18n!(mapping_breadcrumb, self.device.name)),
-                text(i18n!(nav_mapping))
+                text(i18n!(mapping_title))
                     .font(Font {
                         weight: font::Weight::Semibold,
                         ..theme::FONT
@@ -581,7 +586,7 @@ impl Page {
                     } else {
                         0.5_f32
                     }),
-                    label(i18n!(reload)).color_maybe(None::<iced::Color>),
+                    label(i18n!(ui_reload)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -595,7 +600,7 @@ impl Page {
                     } else {
                         0.5_f32
                     }),
-                    label(i18n!(save_apply)).color_maybe(None::<iced::Color>),
+                    label(i18n!(ui_save_apply)).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -619,7 +624,7 @@ impl Page {
         })
         .height(iced::Shrink);
         let status = if self.busy {
-            i18n!(processing)
+            i18n!(ui_processing)
         } else if self.dirty() {
             i18n!(mapping_dirty)
         } else if self.saved_notice {
@@ -661,7 +666,7 @@ impl Page {
         })
         .height(iced::Shrink);
         let layer_selector = row![
-            caption(i18n!(edit_layer)),
+            caption(i18n!(mapping_edit_layer)),
             controls::segmented(
                 &[0, 1, 2, 3],
                 |layer| layer == self.layer,
@@ -728,7 +733,7 @@ fn undo_icon(color: iced::Color) -> controls::Graphic {
 
 fn profile_name(filename: &str) -> &str {
     if filename == "default.yaml" {
-        i18n!(default_profile)
+        i18n!(profile_default)
     } else {
         &filename[..filename.len() - 5]
     }
@@ -779,19 +784,19 @@ fn plugin_slots(selection: Selection) -> [Option<(PluginSlot, &'static str)>; 2]
         Selection::LeftStick => [Some((PluginSlot::Stick(0), "")), None],
         Selection::RightStick => [Some((PluginSlot::Stick(1), "")), None],
         Selection::Button(button) => [
-            Some((button.plugin_slot(), i18n!(press_mapping))),
+            Some((button.plugin_slot(), i18n!(mapping_press_mapping))),
             button
                 .trigger_index()
-                .map(|index| (PluginSlot::Trigger(index), i18n!(trigger))),
+                .map(|index| (PluginSlot::Trigger(index), i18n!(ui_trigger))),
         ],
         Selection::Touchpad(side) => [
             Some((
                 PluginSlot::touchpad(side, TouchpadAction::Touch),
-                i18n!(touch),
+                i18n!(mapping_touch),
             )),
             Some((
                 PluginSlot::touchpad(side, TouchpadAction::Press),
-                i18n!(press),
+                i18n!(mapping_press),
             )),
         ],
     }

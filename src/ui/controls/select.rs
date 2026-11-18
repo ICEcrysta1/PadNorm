@@ -182,15 +182,16 @@ where
     dropdown(options, selected, on_select, header, rows)
 }
 
-/// 映射目标与展开列表共用同一 SVG 或 PNG 图标来源；业务只持有选中值。
+/// 当前选中项与展开列表共用调用方提供的标签和图标。
 pub(in crate::ui) fn with_icon<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: impl Fn(T) -> Message + 'a,
+    label: impl Fn(&T) -> String,
     icon: impl Fn(T) -> super::Icon + 'a,
 ) -> Element<'a, Message>
 where
-    T: Clone + PartialEq + ToString + 'a,
+    T: Clone + PartialEq + 'a,
     Message: Clone + 'a,
 {
     let selected_icon: Element<'_, ()> = selected
@@ -200,16 +201,11 @@ where
     let header = button(
         row![
             selected_icon,
-            text(
-                selected
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default()
-            )
-            .font(theme::FONT)
-            .size(theme::TEXT_SIZE)
-            .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
-            .width(Fill),
+            text(selected.as_ref().map(&label).unwrap_or_default())
+                .font(theme::FONT)
+                .size(theme::TEXT_SIZE)
+                .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
+                .width(Fill),
             text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
                 .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
                 .size(12)
@@ -240,7 +236,7 @@ where
         button(
             row![
                 icon(option.clone()).view(32, 1.0),
-                text(option.to_string())
+                text(label(option))
                     .font(theme::FONT)
                     .size(theme::TEXT_SIZE)
                     .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))

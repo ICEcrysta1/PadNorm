@@ -127,9 +127,9 @@ impl Workspace {
         controls::panel(
             container(
                 controls::label(self.error.as_deref().unwrap_or(if self.selected.is_some() {
-                    i18n!(loading_mapping)
+                    i18n!(mapping_loading)
                 } else {
-                    i18n!(connect_gamepad)
+                    i18n!(device_connect_hint)
                 }))
                 .color(theme::text()),
             )

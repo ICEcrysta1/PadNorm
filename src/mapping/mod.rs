@@ -252,10 +252,11 @@ impl<'de> Deserialize<'de> for Target {
                         plugin: map.next_value()?,
                     },
                     _ => {
-                        return Err(serde::de::Error::unknown_field(
-                            &field,
-                            &["gamepad", "keyboard", "mouse", "system", "plugin"],
-                        ));
+                        return Err(serde::de::Error::custom(i18n!(
+                            err_mapping_unknown_target,
+                            field = field,
+                            expected = i18n!(err_mapping_target_syntax)
+                        )));
                     }
                 };
                 if map.next_key::<serde::de::IgnoredAny>()?.is_some() {
@@ -1017,7 +1018,7 @@ const fn default_turbo_interval_ms() -> u32 {
 impl ButtonBinding {
     pub(crate) const TURBO_PARAMETERS: [NumberParameter<Self>; 2] = [
         NumberParameter {
-            label: || i18n!(turbo_period),
+            label: || i18n!(mapping_turbo_period),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_interval_ms)),
@@ -1028,7 +1029,7 @@ impl ButtonBinding {
             },
         },
         NumberParameter {
-            label: || i18n!(turbo_jitter),
+            label: || i18n!(mapping_turbo_jitter),
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_jitter_ms)),

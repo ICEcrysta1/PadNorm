@@ -91,24 +91,24 @@ impl Selection {
     pub(super) fn label(self, device: &crate::devices::gamepad::DeviceDefinition) -> &'static str {
         match self {
             Self::Button(button) => button_label(button, device),
-            Self::Touchpad(_) => i18n!(touchpad_label),
-            Self::LeftStick => i18n!(left_stick_label),
-            Self::RightStick => i18n!(right_stick_label),
+            Self::Touchpad(_) => i18n!(dualsense_touchpad_label),
+            Self::LeftStick => i18n!(mapping_left_stick_label),
+            Self::RightStick => i18n!(mapping_right_stick_label),
         }
     }
 
     pub(super) fn detail(self, device: &crate::devices::gamepad::DeviceDefinition) -> String {
         match self {
-            Self::Touchpad(TouchpadSide::Left) => i18n!(selected_left_region).into(),
-            Self::Touchpad(TouchpadSide::Right) => i18n!(selected_right_region).into(),
-            Self::LeftStick => i18n!(selected_xy).into(),
-            Self::RightStick => i18n!(selected_rxry).into(),
+            Self::Touchpad(TouchpadSide::Left) => i18n!(dualsense_selected_left_region).into(),
+            Self::Touchpad(TouchpadSide::Right) => i18n!(dualsense_selected_right_region).into(),
+            Self::LeftStick => i18n!(mapping_selected_xy).into(),
+            Self::RightStick => i18n!(mapping_selected_rxry).into(),
             Self::Button(button) => match (button, device.is_xbox()) {
-                (GamepadButton::LeftTrigger, false) => i18n!(selected_l2).into(),
-                (GamepadButton::RightTrigger, false) => i18n!(selected_r2).into(),
-                (GamepadButton::LeftTrigger, true) => i18n!(selected_lt).into(),
-                (GamepadButton::RightTrigger, true) => i18n!(selected_rt).into(),
-                _ => i18n!(selected_button, button.index() + 1),
+                (GamepadButton::LeftTrigger, false) => i18n!(dualsense_selected_l2).into(),
+                (GamepadButton::RightTrigger, false) => i18n!(dualsense_selected_r2).into(),
+                (GamepadButton::LeftTrigger, true) => i18n!(xbox_selected_lt).into(),
+                (GamepadButton::RightTrigger, true) => i18n!(xbox_selected_rt).into(),
+                _ => i18n!(mapping_selected_button, button.index() + 1),
             },
         }
     }
@@ -130,76 +130,64 @@ impl Selection {
     }
 }
 
-pub(super) fn button_label(
+pub(in crate::ui) fn button_label(
     button: GamepadButton,
     device: &crate::devices::gamepad::DeviceDefinition,
 ) -> &'static str {
     match (device.is_xbox(), button) {
         (false, button) => match button {
-            GamepadButton::South => i18n!(cross),
-            GamepadButton::East => i18n!(circle),
-            GamepadButton::West => i18n!(square),
-            GamepadButton::North => i18n!(triangle),
-            GamepadButton::DpadUp => i18n!(dpad_up),
-            GamepadButton::DpadRight => i18n!(dpad_right),
-            GamepadButton::DpadDown => i18n!(dpad_down),
-            GamepadButton::DpadLeft => i18n!(dpad_left),
-            GamepadButton::LeftShoulder => i18n!(l1),
-            GamepadButton::RightShoulder => i18n!(r1),
-            GamepadButton::LeftTrigger => i18n!(l2),
-            GamepadButton::RightTrigger => i18n!(r2),
-            GamepadButton::LeftStick => i18n!(l3),
-            GamepadButton::RightStick => i18n!(r3),
-            GamepadButton::Select => i18n!(create),
-            GamepadButton::Start => i18n!(options),
-            GamepadButton::Home => i18n!(ps),
-            GamepadButton::Microphone => i18n!(mute),
-            GamepadButton::TouchpadClick => i18n!(touchpad_press),
-            GamepadButton::LeftFunction => i18n!(fn_left),
-            GamepadButton::RightFunction => i18n!(fn_right),
-            GamepadButton::LeftPaddle => i18n!(rear_left),
-            GamepadButton::RightPaddle => i18n!(rear_right),
+            GamepadButton::South => i18n!(dualsense_cross),
+            GamepadButton::East => i18n!(dualsense_circle),
+            GamepadButton::West => i18n!(dualsense_square),
+            GamepadButton::North => i18n!(dualsense_triangle),
+            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
+            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
+            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
+            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
+            GamepadButton::LeftShoulder => i18n!(dualsense_l1),
+            GamepadButton::RightShoulder => i18n!(dualsense_r1),
+            GamepadButton::LeftTrigger => i18n!(dualsense_l2),
+            GamepadButton::RightTrigger => i18n!(dualsense_r2),
+            GamepadButton::LeftStick => i18n!(dualsense_l3),
+            GamepadButton::RightStick => i18n!(dualsense_r3),
+            GamepadButton::Select => i18n!(dualsense_create),
+            GamepadButton::Start => i18n!(dualsense_options),
+            GamepadButton::Home => i18n!(dualsense_ps),
+            GamepadButton::Microphone => i18n!(dualsense_mute),
+            GamepadButton::TouchpadClick => i18n!(dualsense_touchpad_press),
+            GamepadButton::LeftFunction => i18n!(dualsense_fn_left),
+            GamepadButton::RightFunction => i18n!(dualsense_fn_right),
+            GamepadButton::LeftPaddle => i18n!(dualsense_rear_left),
+            GamepadButton::RightPaddle => i18n!(dualsense_rear_right),
         },
         (true, button) => match button {
             GamepadButton::South => i18n!(xbox_a),
             GamepadButton::East => i18n!(xbox_b),
             GamepadButton::West => i18n!(xbox_x),
             GamepadButton::North => i18n!(xbox_y),
-            GamepadButton::DpadUp => i18n!(dpad_up),
-            GamepadButton::DpadRight => i18n!(dpad_right),
-            GamepadButton::DpadDown => i18n!(dpad_down),
-            GamepadButton::DpadLeft => i18n!(dpad_left),
-            GamepadButton::LeftShoulder => i18n!(lb),
-            GamepadButton::RightShoulder => i18n!(rb),
-            GamepadButton::LeftTrigger => i18n!(lt),
-            GamepadButton::RightTrigger => i18n!(rt),
-            GamepadButton::LeftStick => i18n!(ls),
-            GamepadButton::RightStick => i18n!(rs),
-            GamepadButton::Select => i18n!(back),
-            GamepadButton::Start => i18n!(start),
+            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
+            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
+            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
+            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
+            GamepadButton::LeftShoulder => i18n!(xbox_lb),
+            GamepadButton::RightShoulder => i18n!(xbox_rb),
+            GamepadButton::LeftTrigger => i18n!(xbox_lt),
+            GamepadButton::RightTrigger => i18n!(xbox_rt),
+            GamepadButton::LeftStick => i18n!(xbox_ls),
+            GamepadButton::RightStick => i18n!(xbox_rs),
+            GamepadButton::Select => i18n!(xbox_back),
+            GamepadButton::Start => i18n!(xbox_start),
             GamepadButton::Home => i18n!(xbox_guide),
             _ => unreachable!("Xbox 只展示其声明的控件"),
         },
     }
 }
-impl fmt::Display for Target {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Gamepad { gamepad } => gamepad.fmt(formatter),
-            Self::Keyboard { keyboard } => keyboard.fmt(formatter),
-            Self::Mouse { mouse } => mouse.fmt(formatter),
-            Self::System { system } => system.fmt(formatter),
-            Self::Plugin { plugin } => plugin.fmt(formatter),
-        }
-    }
-}
-
 impl fmt::Display for Curve {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Linear => i18n!(curve_linear),
-            Self::EaseIn => i18n!(curve_ease_in),
-            Self::EaseOut => i18n!(curve_ease_out),
+            Self::Linear => i18n!(mapping_curve_linear),
+            Self::EaseIn => i18n!(mapping_curve_ease_in),
+            Self::EaseOut => i18n!(mapping_curve_ease_out),
         })
     }
 }
@@ -207,8 +195,8 @@ impl fmt::Display for Curve {
 impl fmt::Display for TriggerOutput {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Analog => i18n!(analog_trigger),
-            Self::Digital => i18n!(digital_trigger),
+            Self::Analog => i18n!(mapping_analog_trigger),
+            Self::Digital => i18n!(mapping_digital_trigger),
         })
     }
 }

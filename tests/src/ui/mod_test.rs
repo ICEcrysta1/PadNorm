@@ -42,7 +42,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let mut text = TextBounds::default();
         view.as_widget_mut()
             .operate(&mut tree, Layout::new(&node), renderer, &mut text);
-        let plugin_headers: Vec<_> = [i18n!(local_plugins), i18n!(online_plugins)]
+        let plugin_headers: Vec<_> = [i18n!(plugin_local_library), i18n!(plugin_online_library)]
             .into_iter()
             .filter_map(|name| text.0.iter().find(|(label, _)| label == name))
             .map(|(_, title)| {
@@ -60,7 +60,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let filters: Vec<_> = text
                 .0
                 .iter()
-                .filter(|(label, _)| label == i18n!(filter_all))
+                .filter(|(label, _)| label == i18n!(plugin_filter_all))
                 .map(|(_, label)| {
                     *text
                         .1
@@ -83,44 +83,44 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert!(plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height);
         }
         let labels = [
-            i18n!(reload),
-            i18n!(save_apply),
-            i18n!(defaults),
-            i18n!(add),
-            i18n!(check_updates),
-            i18n!(install_file),
-            i18n!(reset_button),
-            i18n!(reset_stick),
-            i18n!(reset_trigger),
-            i18n!(reset_region),
-            i18n!(gamepad),
-            i18n!(keyboard),
-            i18n!(mouse),
-            i18n!(system),
-            i18n!(filter_all),
-            i18n!(filter_enabled),
-            i18n!(filter_disabled),
+            i18n!(ui_reload),
+            i18n!(ui_save_apply),
+            i18n!(ui_defaults),
+            i18n!(ui_add),
+            i18n!(plugin_check_updates),
+            i18n!(plugin_install_file),
+            i18n!(mapping_reset_button),
+            i18n!(mapping_reset_stick),
+            i18n!(mapping_reset_trigger),
+            i18n!(mapping_reset_region),
+            i18n!(ui_gamepad),
+            i18n!(ui_keyboard),
+            i18n!(ui_mouse),
+            i18n!(ui_system),
+            i18n!(plugin_filter_all),
+            i18n!(plugin_filter_enabled),
+            i18n!(plugin_filter_disabled),
             i18n!(mapping_loaded),
             i18n!(mapping_saved),
             i18n!(mapping_dirty),
-            i18n!(default_profile),
-            i18n!(persistent_mapping),
-            i18n!(restore_mapping),
-            i18n!(interface_language),
-            i18n!(color_theme),
-            i18n!(default_theme),
+            i18n!(profile_default),
+            i18n!(settings_persistent_mapping),
+            i18n!(settings_restore_mapping),
+            i18n!(settings_interface_language),
+            i18n!(settings_color_theme),
+            i18n!(settings_default_theme),
             "DualSense Edge",
             "Xbox 360",
         ];
         if let Some((_, mapping)) = text
             .0
             .iter()
-            .find(|(label, _)| label == i18n!(persistent_mapping))
+            .find(|(label, _)| label == i18n!(settings_persistent_mapping))
         {
             let repositories = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(online_repositories))
+                .find(|(label, _)| label == i18n!(settings_online_repositories))
                 .unwrap()
                 .1;
             let other = text
@@ -133,13 +133,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let language_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(interface_language))
+                .find(|(label, _)| label == i18n!(settings_interface_language))
                 .unwrap()
                 .1;
             let theme_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(color_theme))
+                .find(|(label, _)| label == i18n!(settings_color_theme))
                 .unwrap()
                 .1;
             let language_value = text
@@ -151,7 +151,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_value = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(default_theme))
+                .find(|(label, _)| label == i18n!(settings_default_theme))
                 .unwrap()
                 .1;
             assert_eq!(language_label.x, theme_label.x);
@@ -168,13 +168,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let language_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(interface_language_hint))
+                .find(|(label, _)| label == i18n!(settings_interface_language_hint))
                 .unwrap()
                 .1;
             let theme_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(color_theme_hint))
+                .find(|(label, _)| label == i18n!(settings_color_theme_hint))
                 .unwrap()
                 .1;
             assert_eq!(
@@ -194,7 +194,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
         let mut checked = 0;
         for (label, bounds) in text.0 {
-            if label == i18n!(add) {
+            if label == i18n!(ui_add) {
                 let width = text
                     .1
                     .iter()

@@ -347,9 +347,9 @@ impl Profile {
             let left_stick = layer.left_stick().plugin;
             let left_trigger = layer.left_trigger().plugin;
             let duplicate = if left_stick.is_some() && left_stick == layer.right_stick().plugin {
-                Some(i18n!(stick))
+                Some(i18n!(ui_stick))
             } else if left_trigger.is_some() && left_trigger == layer.right_trigger().plugin {
-                Some(i18n!(trigger))
+                Some(i18n!(ui_trigger))
             } else {
                 None
             };

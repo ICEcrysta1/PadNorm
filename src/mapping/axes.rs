@@ -60,7 +60,7 @@ impl Default for StickConfig {
 impl StickConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: || i18n!(inner_deadzone),
+            label: || i18n!(mapping_inner_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -70,7 +70,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: || i18n!(outer_deadzone),
+            label: || i18n!(mapping_outer_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -80,7 +80,7 @@ impl StickConfig {
             },
         },
         NumberParameter {
-            label: || i18n!(sensitivity),
+            label: || i18n!(mapping_sensitivity),
             step: 0.01,
             display: |value| format!("{value:.2}×"),
             value: |config| Some(config.sensitivity),
@@ -270,7 +270,7 @@ impl Default for TriggerConfig {
 impl TriggerConfig {
     pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
         NumberParameter {
-            label: || i18n!(start_deadzone),
+            label: || i18n!(mapping_start_deadzone),
             step: 1.0,
             display: percent,
             value: |config| Some(config.inner_deadzone),
@@ -280,7 +280,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: || i18n!(end_range),
+            label: || i18n!(mapping_end_range),
             step: 1.0,
             display: percent,
             value: |config| Some(config.outer_deadzone),
@@ -290,7 +290,7 @@ impl TriggerConfig {
             },
         },
         NumberParameter {
-            label: || i18n!(actuation),
+            label: || i18n!(mapping_actuation),
             step: 1.0,
             display: percent,
             value: |config| config.actuation,

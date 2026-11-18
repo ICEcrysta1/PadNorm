@@ -193,8 +193,8 @@ impl Sidebar {
 
         let navigation = column(
             [
-                (Page::Mapping, i18n!(nav_mapping)),
-                (Page::Plugin, i18n!(nav_plugins)),
+                (Page::Mapping, i18n!(mapping_title)),
+                (Page::Plugin, i18n!(plugin_title)),
             ]
             .into_iter()
             .map(|(page, title)| {
@@ -225,7 +225,7 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.status.devices.is_empty() && !self.debug {
-            controls::caption(i18n!(no_gamepad)).into()
+            controls::caption(i18n!(device_not_found)).into()
         } else {
             column(
                 self.status
@@ -249,14 +249,14 @@ impl Sidebar {
                 .discovery_error
                 .iter()
                 .map(|error| {
-                    controls::caption(i18n!(discover_failed, error = error))
+                    controls::caption(i18n!(err_device_discover, error = error))
                         .color(theme::warning())
                         .into()
                 })
                 .chain(self.status.mapping_errors.iter().map(|(device, error)| {
                     let name = device
                         .and_then(crate::devices::gamepad::find)
-                        .map_or(i18n!(global_settings), |device| device.name);
+                        .map_or(i18n!(settings_global), |device| device.name);
                     controls::caption(i18n!(profile_load_failed, name = name, error = error))
                         .color(theme::warning())
                         .into()
@@ -282,7 +282,7 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                controls::caption(i18n!(workspace)).into(),
+                controls::caption(i18n!(ui_workspace)).into(),
                 navigation.into(),
             ])
             .into();
@@ -291,7 +291,7 @@ impl Sidebar {
         let settings = controls::button(
             row![
                 navigation_icon(Page::Setting).color(theme::text()),
-                text(i18n!(settings))
+                text(i18n!(settings_title))
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
@@ -384,8 +384,8 @@ impl Sidebar {
             let connection = row![
                 online,
                 controls::caption(match device.transport {
-                    Transport::Usb => i18n!(usb_connected),
-                    Transport::Bluetooth => i18n!(bluetooth_connected),
+                    Transport::Usb => i18n!(device_usb_connected),
+                    Transport::Bluetooth => i18n!(device_bluetooth_connected),
                 }),
             ]
             .spacing(5)
@@ -393,23 +393,23 @@ impl Sidebar {
             let metrics = row![
                 metric(
                     if device.model.is_xbox() {
-                        i18n!(update_frequency, frequency = frequency)
+                        i18n!(device_update_frequency, frequency = frequency)
                     } else {
                         frequency.clone()
                     },
                     if device.model.is_xbox() {
-                        i18n!(polling_frequency_hint)
+                        i18n!(device_polling_frequency_hint)
                     } else {
-                        i18n!(report_frequency_hint)
+                        i18n!(device_report_frequency_hint)
                     },
                     theme::text()
                 ),
                 metric(
                     conversion_time.clone(),
                     if device.model.is_xbox() {
-                        i18n!(xbox_latency_hint)
+                        i18n!(device_xbox_latency_hint)
                     } else {
-                        i18n!(hid_latency_hint)
+                        i18n!(device_hid_latency_hint)
                     },
                     theme::success_text(),
                 ),
@@ -427,10 +427,12 @@ impl Sidebar {
         .height(iced::Shrink);
         let mut content = column![heading, info].spacing(6);
         let detail = match &device.phase {
-            Phase::Starting => Some(i18n!(starting_gamepad)),
-            Phase::Stopping => Some(i18n!(stopping_gamepad)),
+            Phase::Starting => Some(i18n!(device_starting)),
+            Phase::Stopping => Some(i18n!(device_stopping)),
             Phase::Failed(error) => Some(error.as_str()),
-            Phase::Released if !device.model.passthrough_supported => Some(i18n!(editing_only)),
+            Phase::Released if !device.model.passthrough_supported => {
+                Some(i18n!(device_editing_only))
+            }
             Phase::Released | Phase::Active => None,
         };
         if let Some(detail) = detail {
@@ -455,7 +457,7 @@ impl Sidebar {
                         ..FONT
                     })
                     .color(theme::text_bright()),
-                controls::caption(i18n!(debug_preview)),
+                controls::caption(i18n!(device_debug_preview)),
             ]
             .spacing(6)
             .into(),
