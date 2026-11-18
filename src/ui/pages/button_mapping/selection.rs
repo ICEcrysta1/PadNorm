@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, Weak},
 };
 
-use crate::ui::{controls::Icon, theme};
+use crate::ui::{assets, controls::Icon, theme};
 use iced::widget::{image, svg};
 use serde::{Deserialize, de::IntoDeserializer};
 
@@ -420,7 +420,7 @@ fn builtin_icon(target: Target, device: &crate::devices::gamepad::DeviceDefiniti
         },
         Target::Plugin { .. } => {
             static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
-            themed_icon(include_str!("../../assets/plugin.svg"), &ICON)
+            themed_icon(assets::PLUGIN, &ICON)
         }
         Target::System { system } => match system {
             SystemButton::Shift0 => icon!("System", "shift0"),

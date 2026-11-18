@@ -17,7 +17,7 @@ mod toggle;
 pub(in crate::ui) use button::{Tone as ButtonTone, mapping as mapping_button, view as button};
 pub(in crate::ui) use curve_preview::curve_preview;
 pub(in crate::ui) use graphic::{Graphic, Icon, operation_icon};
-pub(in crate::ui) use input::{color_input, input, style as input_style};
+pub(in crate::ui) use input::{input, style as input_style};
 pub(in crate::ui) use layout::{
     caption, divider, field, label, labeled_row, notice, panel, property_panel, scrollable_style,
     selection_summary,

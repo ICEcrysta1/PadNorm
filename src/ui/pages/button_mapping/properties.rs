@@ -10,7 +10,7 @@ use crate::mapping::{
     TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, axes::percent,
     keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
 };
-use crate::ui::{controls, theme};
+use crate::ui::{assets, controls, theme};
 use controls::{caption, label as body};
 
 use super::selection::{Selection, button_icon, button_label, target_icon};
@@ -68,11 +68,7 @@ pub(super) fn view<'a>(
     let heading = row![
         body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
         Space::new().width(Fill),
-        controls::operation_icon(
-            include_bytes!("../../assets/sliders-horizontal.svg"),
-            15,
-            theme::text(),
-        ),
+        controls::operation_icon(assets::SLIDERS_HORIZONTAL, 15, theme::text()),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);

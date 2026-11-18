@@ -6,9 +6,9 @@ use iced::advanced::{Widget, layout, mouse, widget};
 use iced::widget::{
     Column, Space, button, container, overlay::menu, pick_list, row, scrollable, svg, text,
 };
-use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Shadow, Size, Theme, keyboard};
+use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Shadow, Size, Theme};
 
-use super::super::theme;
+use super::super::{assets, theme};
 use super::anchored::{Anchor, Anchored};
 
 pub(in crate::ui) fn select<'a, T, Message>(
@@ -119,9 +119,7 @@ where
                 .width(Fill),
             super::Graphic::new(
                 ARROW
-                    .get_or_init(|| svg::Handle::from_memory(include_bytes!(
-                        "../assets/triangle-down.svg"
-                    )))
+                    .get_or_init(|| svg::Handle::from_memory(assets::TRIANGLE_DOWN))
                     .clone(),
                 iced::Size::new(arrow_width, arrow_width / 2.0),
             )

@@ -63,30 +63,35 @@ Vision_output/
 │   │   │       ├── diagram.rs          内嵌型号布局、40px映射按钮的矮画布留白收缩、嵌套SVG轮廓命中、自适应避障及独立连接线配色与随主题刷新GPU引线缓存
 │   │   │       ├── properties.rs       型号属性、五类按钮目标、Shift切层后继续输入开关、摇杆和扳机附加插件选择、局部插件配置分组、只读及滚动布局
 │   │   │       └── selection.rs        协议输入项及插件按钮名称、说明、DS/Xbox及键盘鼠标与系统SVG中性前景随主题刷新且保留彩色、插件PNG句柄缓存与图标回退
-│   │   ├── assets/                     导航、通用操作与映射配置的独立白色SVG图标
-│   │   │   ├── plus.svg                从Pen导出的安装与新建映射配置共用图标
-│   │   │   ├── check.svg               从Pen导出的保存确认图标
-│   │   │   ├── rotate-ccw.svg          从Pen导出的撤销重载图标
-│   │   │   ├── layers.svg              从Pen导出的全局配置图标
-│   │   │   ├── shield-check.svg        从Pen导出的官方来源标记图标
-│   │   │   ├── shield-alert.svg        从Pen导出的第三方仓库提示图标
-│   │   │   ├── download.svg            在线插件下载图标，与Pen使用同一Lucide轮廓
-│   │   │   ├── refresh-cw.svg          从Pen导出的仓库检查更新图标
-│   │   │   ├── circle-x.svg            从Pen导出的插件单条错误诊断图标
-│   │   │   ├── circle-check.svg        从Pen导出的插件接入状态图标
-│   │   │   ├── info.svg                从Pen导出的详情提示图标
-│   │   │   ├── trash.svg               配置删除、插件卸载与仓库移除共用的垃圾桶图标
-│   │   │   ├── ellipsis.svg            更多操作菜单的横向三点图标
-│   │   │   ├── pencil.svg              配置重命名的白色编辑图标
-│   │   │   ├── copy.svg                配置复制的白色叠页图标
-│   │   │   ├── arrow-down-wide-narrow.svg  从Pen导出的最近使用排序图标
-│   │   │   ├── settings.svg            侧栏设置入口的齿轮图标
-│   │   │   ├── triangle-down.svg       设置页选择器的紧贴视口下拉箭头
-│   │   │   ├── sliders-horizontal.svg  映射属性栏的参数图标
-│   │   │   ├── x.svg                   新建映射配置的取消图标
-│   │   │   ├── file.svg                未激活映射配置的文件图标
-│   │   │   ├── circle-dot.svg          当前映射配置的激活标记图标
-│   │   │   └── plugin.svg              插件映射目标图标，使用抗锯齿矢量轮廓
+│   │   ├── assets/                     按用途分组的界面 SVG 图标
+│   │   │   ├── mod.rs                  集中声明图标路径并嵌入 SVG
+│   │   │   ├── navigation/             页面入口、菜单与选择图标
+│   │   │   │   ├── arrow-down-wide-narrow.svg 从Pen导出的最近使用排序图标
+│   │   │   │   ├── ellipsis.svg         更多操作菜单的横向三点图标
+│   │   │   │   ├── file.svg             未激活映射配置的文件图标
+│   │   │   │   ├── gamepad.svg          侧栏设备和映射页入口
+│   │   │   │   ├── layers.svg           从Pen导出的全局配置图标
+│   │   │   │   ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
+│   │   │   │   ├── settings.svg         侧栏设置入口的齿轮图标
+│   │   │   │   ├── sliders-horizontal.svg 映射属性栏的参数图标
+│   │   │   │   └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
+│   │   │   ├── action/                 操作图标
+│   │   │   │   ├── check.svg            从Pen导出的保存确认图标
+│   │   │   │   ├── copy.svg             配置复制的白色叠页图标
+│   │   │   │   ├── download.svg         在线插件下载图标，与Pen使用同一Lucide轮廓
+│   │   │   │   ├── pencil.svg           配置重命名的白色编辑图标
+│   │   │   │   ├── plus.svg             从Pen导出的安装与新建映射配置共用图标
+│   │   │   │   ├── refresh-cw.svg       从Pen导出的仓库检查更新图标
+│   │   │   │   ├── rotate-ccw.svg       从Pen导出的撤销重载图标
+│   │   │   │   ├── trash.svg            配置删除、插件卸载与仓库移除共用的垃圾桶图标
+│   │   │   │   └── x.svg                取消映射配置的创建或重命名
+│   │   │   └── status/                 状态与提示图标
+│   │   │       ├── circle-check.svg     从Pen导出的插件接入状态图标
+│   │   │       ├── circle-dot.svg       当前映射配置的激活标记图标
+│   │   │       ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
+│   │   │       ├── info.svg             从Pen导出的详情提示图标
+│   │   │       ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
+│   │   │       └── shield-check.svg     从Pen导出的官方来源标记图标
 │   │   ├── controls/                   按交互模式复用的公共控件模板，不持有业务状态
 │   │   │   ├── mod.rs                  UI内部的控件入口与类型导出
 │   │   │   ├── anchored.rs             菜单与选择器共用的展开状态、事件及绘制委托、外部点击和Esc关闭、操作后关闭及父滚动隔离，留白返回普通光标避免分栏穿透；调用方提供定位与快捷操作
@@ -97,7 +102,7 @@ Vision_output/
 │   │   │   ├── slider.rs               可编辑及只读数值滑块，范围与步长由调用方设置
 │   │   │   ├── curve_preview.rs        归一化响应曲线、死区色带与边界图例，采样和参数语义由页面提供
 │   │   │   ├── toggle.rs               30×18受控开关，复用原生按钮事件
-│   │   │   ├── input.rs                原生文本输入及可复用基准样式、色块与取色入口组合，不解析业务值
+│   │   │   ├── input.rs                原生文本输入及可复用基准样式，不解析业务值
 │   │   │   ├── layout.rs               统一文字与字段、图标无底框的选中项卡片、右栏滚动区及固定页脚、分隔线与未保存提示
 │   │   │   ├── popup.rs                三点菜单的10px内边距面板样式及内容对齐与优先向下且不足向上的定位，交互生命周期复用公共锚定弹层
 │   │   │   ├── leader.rs               矩形与圆形避障、优先最大倒角并允许必要纵向绕行的0/45/90度引线路由

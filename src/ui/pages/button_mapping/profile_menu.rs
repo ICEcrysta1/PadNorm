@@ -3,7 +3,7 @@
 use iced::widget::{column, row};
 use iced::{Element, Fill};
 
-use crate::ui::{controls, theme};
+use crate::ui::{assets, controls, theme};
 
 use super::Message;
 
@@ -17,12 +17,11 @@ pub(in crate::ui) enum Action {
 
 pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'static, Message> {
     let trigger = controls::button(
-        controls::operation_icon(
-            include_bytes!("../../assets/ellipsis.svg"),
-            16,
-            theme::axis(),
-        )
-        .opacity(if enabled { 1.0_f32 } else { 0.4_f32 }),
+        controls::operation_icon(assets::ELLIPSIS, 16, theme::axis()).opacity(if enabled {
+            1.0_f32
+        } else {
+            0.4_f32
+        }),
         controls::ButtonTone::Text,
     )
     .padding(6)
@@ -53,14 +52,14 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
         column![
             item(
                 i18n!(profile_rename),
-                include_bytes!("../../assets/pencil.svg"),
+                assets::PENCIL,
                 Action::Rename,
                 enabled && !protected,
                 false
             ),
             item(
                 i18n!(profile_copy),
-                include_bytes!("../../assets/copy.svg"),
+                assets::COPY,
                 Action::Copy,
                 enabled,
                 false
@@ -68,14 +67,14 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
             controls::divider(),
             item(
                 i18n!(profile_reset),
-                include_bytes!("../../assets/rotate-ccw.svg"),
+                assets::ROTATE_CCW,
                 Action::Reset,
                 enabled,
                 false
             ),
             item(
                 i18n!(profile_delete),
-                include_bytes!("../../assets/trash.svg"),
+                assets::TRASH,
                 Action::Delete,
                 enabled && !protected && can_delete,
                 true
@@ -103,8 +102,11 @@ pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a
     .padding(6)
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = controls::button(
-        controls::operation_icon(include_bytes!("../../assets/x.svg"), 16, theme::danger())
-            .opacity(if busy { 0.4_f32 } else { 1.0_f32 }),
+        controls::operation_icon(assets::X, 16, theme::danger()).opacity(if busy {
+            0.4_f32
+        } else {
+            1.0_f32
+        }),
         controls::ButtonTone::Text,
     )
     .padding(6)

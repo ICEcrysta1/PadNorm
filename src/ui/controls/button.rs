@@ -14,7 +14,6 @@ pub(in crate::ui) enum Tone {
     Accent,
     Navigation,
     Text,
-    DangerText,
     Menu,
 }
 
@@ -25,7 +24,7 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
 ) -> Button<'a, Message> {
     button(content)
         .width(Length::Shrink)
-        .padding(if matches!(tone, Tone::Text | Tone::DangerText) {
+        .padding(if matches!(tone, Tone::Text) {
             [0, 0]
         } else {
             [9, 13]
@@ -123,9 +122,7 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
             Color::TRANSPARENT,
             theme::text_primary(),
         ),
-        Tone::Text | Tone::DangerText => {
-            (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text())
-        }
+        Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text()),
     };
 
     let mut style = button::Style {
@@ -133,7 +130,7 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
         text_color: text,
         border: Border {
             color: outline,
-            width: if matches!(tone, Tone::Text | Tone::DangerText | Tone::Menu) {
+            width: if matches!(tone, Tone::Text | Tone::Menu) {
                 0.0
             } else {
                 1.0
@@ -144,14 +141,8 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
     };
 
     match status {
-        button::Status::Hovered | button::Status::Pressed
-            if matches!(tone, Tone::Text | Tone::DangerText) =>
-        {
-            style.text_color = if matches!(tone, Tone::DangerText) {
-                theme::danger()
-            } else {
-                theme::text_bright()
-            };
+        button::Status::Hovered | button::Status::Pressed if matches!(tone, Tone::Text) => {
+            style.text_color = theme::text_bright();
         }
         button::Status::Hovered => style.background = Some(hover.into()),
         button::Status::Disabled => {

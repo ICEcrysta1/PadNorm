@@ -19,7 +19,7 @@ use crate::mapping::{
 };
 use crate::{
     plugins,
-    ui::{controls, theme},
+    ui::{assets, controls, theme},
 };
 use controls::{caption, label};
 use padnorm_plugin_api::{ConfigValue, ControlId};
@@ -502,7 +502,7 @@ impl Page {
         let editable = !self.busy && !self.dirty();
         let enabled = editable && self.profile_edit.is_none();
         let add = controls::button(
-            controls::operation_icon(include_bytes!("../../assets/plus.svg"), 16, theme::text()),
+            controls::operation_icon(assets::PLUS, 16, theme::text()),
             controls::ButtonTone::Text,
         )
         .padding(6)
@@ -724,11 +724,11 @@ impl Page {
 }
 
 fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
-    controls::operation_icon(include_bytes!("../../assets/check.svg"), size, color)
+    controls::operation_icon(assets::CHECK, size, color)
 }
 
 fn undo_icon(color: iced::Color) -> controls::Graphic {
-    controls::operation_icon(include_bytes!("../../assets/rotate-ccw.svg"), 14, color)
+    controls::operation_icon(assets::ROTATE_CCW, 14, color)
 }
 
 fn profile_name(filename: &str) -> &str {
@@ -740,13 +740,10 @@ fn profile_name(filename: &str) -> &str {
 }
 
 fn profile_icon(active: bool) -> controls::Graphic {
-    let (icon, color): (&[u8], _) = if active {
-        (
-            include_bytes!("../../assets/circle-dot.svg"),
-            theme::curve(),
-        )
+    let (icon, color) = if active {
+        (assets::CIRCLE_DOT, theme::curve())
     } else {
-        (include_bytes!("../../assets/file.svg"), theme::axis())
+        (assets::FILE, theme::axis())
     };
     controls::operation_icon(icon, 14, color)
 }

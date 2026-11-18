@@ -3,6 +3,7 @@ use super::super::{
     glow::{OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_contour, glow_falloff, smooth_flow_phases},
 };
 use super::*;
+use iced::advanced::image;
 use std::time::Instant;
 
 fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectangle) {

@@ -1,6 +1,6 @@
 use super::*;
 use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
-use iced::{Rectangle, Vector};
+use iced::{Rectangle, Vector, keyboard};
 
 #[test]
 fn icon_menu_uses_supplied_labels_for_header_and_rows() {
