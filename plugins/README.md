@@ -95,6 +95,7 @@ triggers:
 fields:
   - id: enabled
     type: toggle
+    scope: global
     value: true
     name:
       en: Enable processing
@@ -125,7 +126,7 @@ fields:
 | --- | --- | --- | --- |
 | `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取全局字段的当前值。 |
 | `type` | 字符串 | 必填 | `toggle`、`slider` 或 `button`，见下表。 |
-| `global` | 布尔值 | `true` | 全局字段由插件管理页编辑。`false` 为局部字段，在映射右栏的「插件配置」分组编辑。 |
+| `scope` | `global` / `binding` | `global` | `global` 为插件全局值，在插件管理页编辑。`binding` 为每条映射独立的局部值，在映射右栏的「插件配置」分组编辑。 |
 | `name` | 语言表 | 必填 | 配置项名称，须有默认语言译文；默认语言沿用插件声明。 |
 | `description` | 语言表 | 空 | 配置项说明。当前语言和默认语言均无译文时不显示。 |
 | `value` | 由控件决定 | 见下表 | 默认值。字段的具体作用由插件脚本实现。 |
@@ -143,7 +144,7 @@ fields:
 
 保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
 
-局部覆盖值保存在映射档对应层的 `plugin_config` 中。Lua 在 `process` 中读取当前控件的 `config`，例如 `input.controls.sticks.right_stick.config`。`right_stick` 对应 manifest 里的控件 ID；在右栏绑定该控件并保存后，宿主会把局部值与默认值一起传入。切层、停用或卸载时保留覆盖值，改绑目标或重置该映射时清理。
+`scope: binding` 的覆盖值保存在映射档对应层的 `plugin_config` 中。Lua 在 `process` 中读取当前控件的 `config`，例如 `input.controls.sticks.right_stick.config`。`right_stick` 对应 manifest 里的控件 ID；在右栏绑定该控件并保存后，宿主会把局部值与默认值一起传入。切层、停用或卸载时保留覆盖值，改绑目标或重置该映射时清理。
 
 ## 主题配色
 

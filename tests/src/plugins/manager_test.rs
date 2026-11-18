@@ -24,9 +24,9 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::create_dir(source.join("settings")).unwrap();
         let declaration = "fields:
   - {id: enabled, name: {fr: Activer}, type: toggle, value: true}
-  - {id: strength, name: {fr: Intensité}, type: slider, min: 0, max: 100, step: 1, value: 5, global: true}
+  - {id: strength, name: {fr: Intensité}, type: slider, min: 0, max: 100, step: 1, value: 5, scope: global}
   - {id: activation, name: {fr: Bouton}, type: button, value: {button: west}}
-  - {id: local, name: {fr: Local}, type: toggle, value: true, global: false}
+  - {id: local, name: {fr: Local}, type: toggle, value: true, scope: binding}
 ";
         fs::write(source.join("settings/options.yaml"), declaration).unwrap();
         fs::write(

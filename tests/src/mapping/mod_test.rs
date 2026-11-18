@@ -348,7 +348,7 @@ fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
     ).unwrap();
     std::fs::write(
         directory.join("config.yaml"),
-        "fields: [{id: speed, name: {en: Speed}, global: false, type: slider, min: 1, max: 300, value: 50, step: 1}]",
+        "fields: [{id: speed, name: {en: Speed}, scope: binding, type: slider, min: 1, max: 300, value: 50, step: 1}]",
     ).unwrap();
     let registry = std::sync::Arc::new(Registry::load(&root).unwrap());
     let action = registry.button_targets()[0];

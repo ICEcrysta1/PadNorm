@@ -1,7 +1,7 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
-use padnorm_plugin_api::{ConfigValue, Configuration};
+use padnorm_plugin_api::{ConfigScope, ConfigValue, Configuration};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -152,7 +152,7 @@ pub(crate) fn save_configuration(
         for ((default, current), edited) in defaults
             .fields
             .into_iter()
-            .filter(|field| field.global)
+            .filter(|field| field.scope == ConfigScope::Global)
             .zip(current.fields)
             .zip(configuration.fields)
         {

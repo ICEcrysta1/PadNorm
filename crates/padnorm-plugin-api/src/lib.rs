@@ -220,15 +220,19 @@ pub struct ConfigField {
     pub name: LocalizedText,
     #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
     pub description: LocalizedText,
-    /// 全局字段由插件管理页编辑；局部字段由映射绑定使用。
-    #[serde(default = "global_by_default")]
-    pub global: bool,
+    #[serde(default)]
+    pub scope: ConfigScope,
     #[serde(flatten)]
     pub control: ConfigControl,
 }
 
-fn global_by_default() -> bool {
-    true
+/// 全局字段由插件管理页编辑，绑定字段由映射右栏编辑。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfigScope {
+    #[default]
+    Global,
+    Binding,
 }
 
 /// 按钮选择保存统一输入身份；不接收键鼠、系统按键或插件注册控件。

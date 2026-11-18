@@ -47,7 +47,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 id: "dark".into(),
                 name: Default::default(),
                 description: Default::default(),
-                global: true,
+                scope: padnorm_plugin_api::ConfigScope::Global,
                 control: padnorm_plugin_api::ConfigControl::Toggle { value: true },
             }],
         },

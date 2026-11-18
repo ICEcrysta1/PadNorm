@@ -82,8 +82,8 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
 }
 
 use padnorm_plugin_api::{
-    Button, ConfigControl, ConfigField, ConfigValue, Control, ControlDeclaration, ControlId,
-    Diagnostic, DiagnosticLevel, InputState, Manifest, Stick, Trigger,
+    Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
+    ControlId, Diagnostic, DiagnosticLevel, InputState, Manifest, Stick, Trigger,
 };
 
 /// 宿主将物理报告适配为统一输入；插件处理器只接收适配后的状态。
@@ -520,7 +520,9 @@ impl Registry {
 
     pub(crate) fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
         let mut configuration = self.configurations.get(guid).cloned().unwrap_or_default();
-        configuration.fields.retain(|field| field.global);
+        configuration
+            .fields
+            .retain(|field| field.scope == ConfigScope::Global);
         #[cfg(windows)]
         if let Some(preference) = self.preferences.get(guid) {
             for field in &mut configuration.fields {
@@ -540,7 +542,7 @@ impl Registry {
             .get(guid)
             .into_iter()
             .flat_map(|configuration| &configuration.fields)
-            .filter(|field| !field.global)
+            .filter(|field| field.scope == ConfigScope::Binding)
     }
 
     pub fn diagnostics(&self) -> &[Diagnostic] {
