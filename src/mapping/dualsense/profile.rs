@@ -10,6 +10,7 @@ use crate::{
 };
 
 use super::{TouchpadConfig, buttons::Button};
+use crate::mapping::PluginOverrides;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,6 +21,8 @@ pub(crate) struct Profile {
     pub(crate) left_trigger: TriggerConfig,
     pub(crate) right_trigger: TriggerConfig,
     pub(crate) touchpad: TouchpadConfig,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) plugin_config: PluginOverrides,
 }
 
 impl Profile {
@@ -40,6 +43,7 @@ impl Profile {
             left_trigger: TriggerConfig::default(),
             right_trigger: TriggerConfig::default(),
             touchpad: TouchpadConfig::default(),
+            plugin_config: BTreeMap::new(),
         }
     }
 

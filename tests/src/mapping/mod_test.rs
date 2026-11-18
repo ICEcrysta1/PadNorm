@@ -334,6 +334,140 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 }
 
 #[test]
+fn plugin_local_values_follow_button_order_and_stick_hysteresis() {
+    use crate::{devices::gamepad::DEVICES, plugins::Registry};
+    use mlua::LuaSerdeExt;
+    use padnorm_plugin_api::{ConfigValue, InputFrame, InputState, Stick, StickInput};
+
+    const GUID: &str = "00000000-0000-4000-8000-00000000000c";
+    let root = std::env::temp_dir().join(format!("padnorm-local-bindings-{}", std::process::id()));
+    let directory = root.join("offline/example");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("manifest.yaml"),
+        format!("id: example\nguid: {GUID}\nname: {{en: Example}}\nconfig: config.yaml\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: axis, name: {{en: Axis}}}}]\n"),
+    ).unwrap();
+    std::fs::write(
+        directory.join("config.yaml"),
+        "fields: [{id: speed, name: {en: Speed}, global: false, type: slider, min: 1, max: 300, value: 50, step: 1}]",
+    ).unwrap();
+    let registry = std::sync::Arc::new(Registry::load(&root).unwrap());
+    let action = registry.button_targets()[0];
+    let axis = registry.sticks()[0];
+    let lua = mlua::Lua::new();
+    let read_speed = lua
+        .load("return function(input) return input.binding_config.axis.values.speed end")
+        .eval::<mlua::Function>()
+        .unwrap();
+
+    for device in DEVICES {
+        let mut profile = Profile::for_device(device);
+        let layer = &mut profile.layers[0];
+        for (button, speed) in device.buttons[..2].iter().zip([21.0, 42.0]) {
+            layer.binding_mut(*button).unwrap().target = Target::Plugin { plugin: action };
+            layer.set_plugin_value(
+                button.plugin_slot(),
+                action.key(&registry),
+                "speed".into(),
+                ConfigValue::Slider(speed),
+                &registry,
+            );
+        }
+        layer.left_stick_mut().plugin = Some(axis);
+        layer.right_stick_mut().plugin = Some(axis);
+        // 局部插件获得原始摇杆向量，主体映射仍各自应用死区。
+        layer.left_stick_mut().inner_deadzone = 60.0;
+        for (index, speed) in [110.0, 240.0].into_iter().enumerate() {
+            layer.set_plugin_value(
+                PluginSlot::Stick(index),
+                axis.key(&registry),
+                "speed".into(),
+                ConfigValue::Slider(speed),
+                &registry,
+            );
+        }
+        let yaml = profile.to_yaml().unwrap();
+        let profile = Profile::parse_for_device(&yaml, device).unwrap();
+        assert!(profile.layers[1].plugin_config().is_empty());
+        let mut mapper = Mapper::new(profile);
+        mapper.set_plugin_registry(registry.clone());
+        for (pressed, left, right, button_speed, stick_speed) in [
+            (2, 0.501, 0.500, Some(42.0), 110.0),
+            (3, 0.500, 0.501, Some(42.0), 110.0),
+            (1, 0.500, 0.560, Some(21.0), 240.0),
+            (0, 0.501, 0.500, None, 240.0),
+            (0, 0.010, 0.000, None, 110.0),
+        ] {
+            let report = if device.is_xbox() {
+                InputReport::Xbox(crate::devices::gamepad::xbox::InputReport {
+                    buttons: u16::from(pressed) << 12,
+                    ..Default::default()
+                })
+            } else {
+                let mut bytes = [0; 64];
+                bytes[0] = 1;
+                bytes[1..5].fill(128);
+                bytes[8] = (pressed << 5) | 8;
+                InputReport::DualSense(
+                    crate::devices::gamepad::sony::dualsense::InputReport::from_bytes(bytes)
+                        .unwrap(),
+                )
+            };
+            mapper.apply(&report);
+            let raw = InputState {
+                sticks: [
+                    (
+                        Stick::Left,
+                        StickInput {
+                            position: [left, 0.0],
+                        },
+                    ),
+                    (
+                        Stick::Right,
+                        StickInput {
+                            position: [-right, 0.0],
+                        },
+                    ),
+                ]
+                .into(),
+                ..Default::default()
+            };
+            let frame = &mapper.plugin_inputs(raw, &registry)[0];
+            assert_eq!(frame.controls.sticks["axis"].position, [left - right, 0.0]);
+            assert_eq!(
+                frame.binding_config["axis"].values["speed"],
+                ConfigValue::Slider(stick_speed)
+            );
+            assert_eq!(
+                frame.controls.buttons["action"].pressed,
+                button_speed.is_some()
+            );
+            assert_eq!(
+                frame
+                    .binding_config
+                    .get("action")
+                    .map(|config| config.values["speed"].clone()),
+                button_speed.map(ConfigValue::Slider),
+            );
+            let transported: InputFrame =
+                serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
+            assert_eq!(transported.binding_config, frame.binding_config);
+            assert_eq!(
+                read_speed
+                    .call::<f32>(lua.to_value(&transported).unwrap())
+                    .unwrap(),
+                stick_speed,
+            );
+        }
+    }
+    std::fs::remove_file(directory.join("manifest.yaml")).unwrap();
+    std::fs::remove_file(directory.join("config.yaml")).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+    std::fs::remove_dir(root.join("offline")).unwrap();
+    std::fs::remove_dir(root).unwrap();
+}
+
+#[test]
 fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models() {
     let mut registry = crate::plugins::Registry::default();
     registry

@@ -536,12 +536,21 @@ impl Runtime {
                     .triggers
                     .get(key)
                     .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.raw.triggers.iter().any(|(key, a)| {
-                b.raw
-                    .triggers
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            })
+            }) || a
+                .controls
+                .buttons
+                .keys()
+                .chain(a.controls.triggers.keys())
+                .any(|key| {
+                    a.binding_config.get(key).map(|config| &config.source)
+                        != b.binding_config.get(key).map(|config| &config.source)
+                })
+                || a.raw.triggers.iter().any(|(key, a)| {
+                    b.raw
+                        .triggers
+                        .get(key)
+                        .is_some_and(|b| a.pressed != b.pressed)
+                })
         });
         if changed {
             self.generation += 1;

@@ -133,6 +133,49 @@ pub(super) fn view<'a>(
         ),
     };
 
+    if let Ok(registry) = crate::plugins::registry() {
+        let mut forms = Vec::new();
+        for (slot, label) in super::plugin_slots(selection).into_iter().flatten() {
+            let Some(target) = profile.plugin_target(slot, &registry) else {
+                continue;
+            };
+            let fields: Vec<_> = profile.plugin_fields(slot, &target, &registry).collect();
+            if !fields.is_empty() {
+                forms.push((slot, label, target, fields));
+            }
+        }
+        if !forms.is_empty() {
+            let titles = forms.len() > 1;
+            content = content
+                .push(controls::divider())
+                .push(body(i18n!(plugin_configuration)).color(theme::text()));
+            for (slot, label, target, fields) in forms {
+                let default_language = registry
+                    .manifests()
+                    .iter()
+                    .find(|manifest| manifest.guid == target.plugin)
+                    .and_then(|manifest| manifest.default_language.as_deref());
+                let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
+                content = content.push(super::super::plugin::configuration::view(
+                    titles.then_some(label),
+                    &fields,
+                    default_language,
+                    Some(device),
+                    busy,
+                    move |index, control| {
+                        Message::PluginConfig(
+                            layer,
+                            slot,
+                            target.clone(),
+                            ids[index].clone(),
+                            (&control).into(),
+                        )
+                    },
+                ));
+            }
+        }
+    }
+
     let status: Element<'_, Message> = if dirty {
         controls::notice(
             if matches!(selection, Selection::Touchpad(_)) {

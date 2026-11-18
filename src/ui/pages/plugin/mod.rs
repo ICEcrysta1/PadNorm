@@ -660,6 +660,7 @@ impl Page {
             .device
             .filter(|device| self.connected.contains(&device.id));
         Some(configuration::view(
+            Some(i18n!(plugin_configuration)),
             &configuration.fields,
             manifest.default_language.as_deref(),
             device,

@@ -12,13 +12,18 @@ use iced::widget::{Space, column, container, responsive, row, svg, text};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 
 use crate::devices::gamepad::DeviceDefinition;
+use crate::mapping::PluginSlot;
 use crate::mapping::{
     ButtonBinding, Curve, Layer, NumberParameter, Profile, Snapshot, StickConfig, Target,
     TriggerConfig, TriggerOutput,
     dualsense::{Button as DualSenseButton, TouchpadAction, TouchpadSide},
 };
-use crate::ui::{controls, theme};
+use crate::{
+    plugins,
+    ui::{controls, theme},
+};
 use controls::{caption, label};
+use padnorm_plugin_api::{ConfigValue, ControlId};
 use selection::Selection;
 
 #[derive(Clone)]
@@ -59,6 +64,7 @@ pub(in crate::ui) enum Message {
     Circular(bool),
     StickPlugin(Option<crate::plugins::StickTarget>),
     TriggerPlugin(Option<crate::plugins::TriggerTarget>),
+    PluginConfig(usize, PluginSlot, ControlId, String, ConfigValue),
     TriggerOutput(TriggerOutput),
     DefaultActuation(bool),
     QuickTrigger(bool),
@@ -338,33 +344,42 @@ impl Page {
                     Message::Written,
                 );
             }
-            Message::ResetSelected => match self.selected {
-                Selection::Button(button) => {
-                    *self.draft.layers[self.layer].binding_mut(button).unwrap() =
-                        ButtonBinding::identity(button);
-                    match button.trigger_index() {
-                        Some(0) => {
-                            *self.draft.layers[self.layer].left_trigger_mut() = Default::default()
+            Message::ResetSelected => {
+                for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
+                    self.draft.layers[self.layer]
+                        .plugin_config_mut()
+                        .remove(&slot.key());
+                }
+                match self.selected {
+                    Selection::Button(button) => {
+                        *self.draft.layers[self.layer].binding_mut(button).unwrap() =
+                            ButtonBinding::identity(button);
+                        match button.trigger_index() {
+                            Some(0) => {
+                                *self.draft.layers[self.layer].left_trigger_mut() =
+                                    Default::default()
+                            }
+                            Some(1) => {
+                                *self.draft.layers[self.layer].right_trigger_mut() =
+                                    Default::default()
+                            }
+                            _ => {}
                         }
-                        Some(1) => {
-                            *self.draft.layers[self.layer].right_trigger_mut() = Default::default()
-                        }
-                        _ => {}
+                    }
+                    Selection::LeftStick => {
+                        *self.draft.layers[self.layer].left_stick_mut() = Default::default()
+                    }
+                    Selection::RightStick => {
+                        *self.draft.layers[self.layer].right_stick_mut() = Default::default()
+                    }
+                    Selection::Touchpad(side) => {
+                        *self.draft.layers[self.layer]
+                            .touchpad_mut()
+                            .unwrap()
+                            .region_mut(side) = Default::default()
                     }
                 }
-                Selection::LeftStick => {
-                    *self.draft.layers[self.layer].left_stick_mut() = Default::default()
-                }
-                Selection::RightStick => {
-                    *self.draft.layers[self.layer].right_stick_mut() = Default::default()
-                }
-                Selection::Touchpad(side) => {
-                    *self.draft.layers[self.layer]
-                        .touchpad_mut()
-                        .unwrap()
-                        .region_mut(side) = Default::default()
-                }
-            },
+            }
             edit => self.edit(edit),
         }
         Task::none()
@@ -372,7 +387,27 @@ impl Page {
 
     fn edit(&mut self, message: Message) {
         self.saved_notice = false;
+        let target_changed = matches!(
+            &message,
+            Message::Binding(BindingEdit::Target(_))
+                | Message::TouchpadBinding(_, _, BindingEdit::Target(_))
+                | Message::TouchpadEnabled(..)
+                | Message::StickPlugin(_)
+                | Message::TriggerPlugin(_)
+        );
         match message {
+            Message::PluginConfig(layer, slot, target, id, value) => {
+                if layer == self.layer
+                    && plugin_slots(self.selected)
+                        .into_iter()
+                        .flatten()
+                        .any(|(selected, _)| selected == slot)
+                    && let Ok(registry) = plugins::registry()
+                {
+                    self.draft.layers[layer].set_plugin_value(slot, target, id, value, &registry);
+                }
+                return;
+            }
             Message::Binding(edit) => {
                 if let Selection::Button(source) = self.selected {
                     edit.apply(
@@ -449,6 +484,17 @@ impl Page {
                 }
             }
             _ => {}
+        }
+        if target_changed && let Ok(registry) = plugins::registry() {
+            let layer = &mut self.draft.layers[self.layer];
+            for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
+                let key = slot.key();
+                if let Some(entry) = layer.plugin_config().get(&key)
+                    && layer.plugin_target(slot, &registry).as_ref() != Some(&entry.target)
+                {
+                    layer.plugin_config_mut().remove(&key);
+                }
+            }
         }
     }
 
@@ -728,6 +774,16 @@ fn profile_icon(active: bool) -> svg::Svg<'static> {
 }
 
 fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
+    if plugin_slots(selection)
+        .into_iter()
+        .flatten()
+        .any(|(slot, _)| {
+            let key = slot.key();
+            profile.plugin_config().get(&key) != saved.plugin_config().get(&key)
+        })
+    {
+        return true;
+    }
     match selection {
         Selection::LeftStick => profile.left_stick() != saved.left_stick(),
         Selection::RightStick => profile.right_stick() != saved.right_stick(),
@@ -742,5 +798,28 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
                     _ => false,
                 }
         }
+    }
+}
+
+fn plugin_slots(selection: Selection) -> [Option<(PluginSlot, &'static str)>; 2] {
+    match selection {
+        Selection::LeftStick => [Some((PluginSlot::Stick(0), "")), None],
+        Selection::RightStick => [Some((PluginSlot::Stick(1), "")), None],
+        Selection::Button(button) => [
+            Some((button.plugin_slot(), i18n!(press_mapping))),
+            button
+                .trigger_index()
+                .map(|index| (PluginSlot::Trigger(index), i18n!(trigger))),
+        ],
+        Selection::Touchpad(side) => [
+            Some((
+                PluginSlot::touchpad(side, TouchpadAction::Touch),
+                i18n!(touch),
+            )),
+            Some((
+                PluginSlot::touchpad(side, TouchpadAction::Press),
+                i18n!(press),
+            )),
+        ],
     }
 }

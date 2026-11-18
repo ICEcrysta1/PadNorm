@@ -118,8 +118,14 @@ impl ButtonEngine {
             let state = self.states[button.index()];
             match binding.target {
                 Target::Plugin { plugin } => {
-                    external.merge(binding.target, state);
-                    let result = external.plugin_button(plugin);
+                    let index = button.index();
+                    external.record_plugin_button(
+                        index,
+                        plugin,
+                        state,
+                        self.behaviors[index].held(&binding),
+                    );
+                    let result = external.plugin_button(plugin, index);
                     let state = ButtonState {
                         pressed: state.pressed || result.pressed,
                         value: state.value.max(result.value),
@@ -264,6 +270,7 @@ impl Mapper {
         if !consumed[Button::Lt.index()] {
             output.left_trigger = external
                 .trigger(
+                    0,
                     &self.profile.left_trigger,
                     (
                         output.left_trigger,
@@ -275,6 +282,7 @@ impl Mapper {
         if !consumed[Button::Rt.index()] {
             output.right_trigger = external
                 .trigger(
+                    1,
                     &self.profile.right_trigger,
                     (
                         output.right_trigger,

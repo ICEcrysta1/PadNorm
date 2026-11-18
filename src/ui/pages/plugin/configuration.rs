@@ -12,15 +12,17 @@ use padnorm_plugin_api::{ConfigControl, ConfigField};
 use super::super::button_mapping::selection::button_icon;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
+    title: Option<&str>,
     fields: &[ConfigField],
     default_language: Option<&str>,
     device: Option<&DeviceDefinition>,
     busy: bool,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let mut content = column![controls::label(i18n!(plugin_configuration)).color(theme::text())]
-        .spacing(12)
-        .width(Fill);
+    let mut content = iced::widget::Column::new().spacing(12).width(Fill);
+    if let Some(title) = title {
+        content = content.push(controls::label(title.to_owned()).color(theme::text()));
+    }
     let buttons = device.map_or(&[][..], |device| device.buttons);
     for (index, field) in fields.iter().enumerate() {
         let on_change = on_change.clone();

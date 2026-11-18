@@ -242,9 +242,8 @@ impl Active {
                 InputReport::DualSense(report) => report.plugin_input(self.model.id)?,
                 InputReport::Xbox(report) => report.plugin_input(self.model.id)?,
             };
-            let frames = self
-                .mapping
-                .plugin_inputs(raw, self.mapping.plugin_registry());
+            let registry = self.mapping.plugin_registry().clone();
+            let frames = self.mapping.plugin_inputs(raw, &registry);
             if self.plugins.input(frames) || reset {
                 self.mapping.set_plugin_outputs(self.plugins.outputs());
                 mapped = self.mapping.remix();

@@ -125,7 +125,7 @@ fields:
 | --- | --- | --- | --- |
 | `id` | 字符串 | 必填 | 配置内唯一。Lua 通过 `host.config.<id>` 读取全局字段的当前值。 |
 | `type` | 字符串 | 必填 | `toggle`、`slider` 或 `button`，见下表。 |
-| `global` | 布尔值 | `true` | `true` 为全局字段由插件管理页编辑。`false` 为局部字段，目前仅接收该声明及其默认值。 |
+| `global` | 布尔值 | `true` | 全局字段由插件管理页编辑。`false` 为局部字段，在映射右栏的「插件配置」分组编辑。 |
 | `name` | 语言表 | 必填 | 配置项名称，须有默认语言译文；默认语言沿用插件声明。 |
 | `description` | 语言表 | 空 | 配置项说明。当前语言和默认语言均无译文时不显示。 |
 | `value` | 由控件决定 | 见下表 | 默认值。字段的具体作用由插件脚本实现。 |
@@ -142,6 +142,8 @@ fields:
 按钮候选来自当前连接手柄，保存的是 `south` 等通用身份。Lua 收到的值例如 `{button = "south"}`，可用来读取 `input.raw.buttons.south`。
 
 保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
+
+局部覆盖值保存在映射档对应层的 `plugin_config` 中，记录映射位置、插件 GUID 和能力 ID。切层、停用或卸载时保留，改绑目标或重置该映射时清理。
 
 ## 主题配色
 
@@ -292,8 +294,9 @@ return {
 | `input.raw.sticks` | `left` / `right` | 原始左右摇杆位置。 |
 | `input.raw.triggers` | `left` / `right` | 原始左右扳机状态。 |
 | `input.controls.buttons` | 插件注册的按钮 ID | 当前映射层送给插件的逻辑按钮状态。多个绑定源先按 OR / 最大行程合并。 |
-| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层校准后的摇杆位置。 |
+| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层的摇杆位置。含局部字段时使用原始向量，否则使用校准后的位置。 |
 | `input.controls.triggers` | 插件注册的扳机 ID | 当前映射层校准后的扳机状态。 |
+| `input.binding_config` | 插件注册的控件 ID | 所选绑定的 `{source, values}`。`values` 按字段 ID 索引，含生效的局部覆盖值和默认值。 |
 
 | 状态 | Lua 格式 | 取值规则 |
 | --- | --- | --- |
@@ -304,13 +307,15 @@ return {
 
 被 Shift 消费的扳机在 `input.controls` 中为释放状态和零行程，`input.raw` 仍保留原始状态。映射开启“切层后继续输入”且目标层生效时，触发输入继续传给插件。
 
+含局部字段的插件使用绑定级仲裁。按钮和扳机由最早触发且仍有效的绑定控制，同一帧按物理输入顺序决胜。松开时交给下一条仍有效的绑定，无主导绑定时使用释放状态。对同一摇杆控件，宿主逐帧相加两路原始向量。首次采用幅度较大的绑定参数，另一侧幅度至少大 `0.05` 才接管参数；当前侧归零时直接交接。迟滞只影响参数选择。
+
 ### 输出
 
 `process` 返回本次完整输出，以插件注册的 ID 为键：
 
 | 类别 | Lua 格式 | 合并规则 |
 | --- | --- | --- |
-| 按钮 | `buttons = {passthrough = {pressed = true, value = 255}}` | 与正常映射输出按 OR / 最大行程合并；一个插件按钮绑定多个源时，输出作用于这些绑定位置。 |
+| 按钮 | `buttons = {passthrough = {pressed = true, value = 255}}` | 与正常映射输出按 OR / 最大行程合并；含局部字段的插件仅将贡献回填到当前控制绑定。 |
 | 摇杆叠加 | `sticks = {stick = {position = {dx, dy}, mix = "add"}}` | `position` 是增量；省略 `mix` 也表示叠加。返回零增量可保持直通。 |
 | 摇杆替换 | `sticks = {stick = {position = {x, y}, mix = "replace"}}` | 直接使用插件计算后的坐标，适合滤波。新结果到达前保留上次坐标；返回 `{0, 0}` 表示回中。 |
 | 扳机 | `triggers = {trigger = {pressed = true, value = 128, delta = 0}}` | `pressed` 按 OR 合并；`value` 与主体取最大值后加 `delta`，最后限制到 `0..255`。`delta` 使用同一行程单位。 |

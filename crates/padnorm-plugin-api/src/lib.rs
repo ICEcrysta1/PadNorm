@@ -251,6 +251,32 @@ pub enum ConfigControl {
     },
 }
 
+/// 用户值保持与字段声明独立，Lua 收到布尔值、数字或实体控件表。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ConfigValue {
+    Toggle(bool),
+    Slider(f32),
+    Button(Option<Control>),
+}
+
+impl From<&ConfigControl> for ConfigValue {
+    fn from(control: &ConfigControl) -> Self {
+        match control {
+            ConfigControl::Toggle { value } => Self::Toggle(*value),
+            ConfigControl::Slider { value, .. } => Self::Slider(*value),
+            ConfigControl::Button { value } => Self::Button(value.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct BindingConfig {
+    /// 当前采用的映射源，在同一配置与活动层中稳定。
+    pub source: String,
+    pub values: std::collections::BTreeMap<String, ConfigValue>,
+}
+
 /// 单次原始输入的抽象快照，不携带设备型号、协议报告或输出句柄。
 ///
 /// 不支持的控件不出现在表中，不能用“未按下”代替“不支持”。
@@ -276,6 +302,8 @@ pub struct Controls {
 pub struct InputFrame {
     pub raw: InputState,
     pub controls: Controls,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub binding_config: std::collections::BTreeMap<String, BindingConfig>,
 }
 
 /// 会话基线重建与普通输入边沿分开传递；两者都会取消旧异步任务。

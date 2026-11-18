@@ -1,7 +1,7 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
-use padnorm_plugin_api::{ConfigControl, Configuration, Control};
+use padnorm_plugin_api::{ConfigValue, Configuration};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -31,49 +31,6 @@ impl Default for Preference {
             last_used: 0,
             config: BTreeMap::new(),
         }
-    }
-}
-
-/// 只保存用户值，字段名、范围等元数据来自插件声明。
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(untagged)]
-pub(super) enum ConfigValue {
-    Toggle(bool),
-    Slider(f32),
-    Button(Option<Control>),
-}
-
-impl From<&ConfigControl> for ConfigValue {
-    fn from(control: &ConfigControl) -> Self {
-        match control {
-            ConfigControl::Toggle { value } => Self::Toggle(*value),
-            ConfigControl::Slider { value, .. } => Self::Slider(*value),
-            ConfigControl::Button { value } => Self::Button(value.clone()),
-        }
-    }
-}
-
-impl ConfigValue {
-    pub(super) fn apply_to(&self, control: &mut ConfigControl) -> bool {
-        match (self, control) {
-            (Self::Toggle(value), ConfigControl::Toggle { value: current }) => *current = *value,
-            (
-                Self::Slider(value),
-                ConfigControl::Slider {
-                    min,
-                    max,
-                    value: current,
-                    ..
-                },
-            ) if (*min..=*max).contains(value) => *current = *value,
-            (Self::Button(value), ConfigControl::Button { value: current })
-                if value.as_ref().is_none_or(super::is_physical_config_control) =>
-            {
-                current.clone_from(value);
-            }
-            _ => return false,
-        }
-        true
     }
 }
 
@@ -204,7 +161,7 @@ pub(crate) fn save_configuration(
             }
             let value = ConfigValue::from(&edited.control);
             let mut verified = current;
-            if !value.apply_to(&mut verified.control) || verified != edited {
+            if !super::apply_config_value(&mut verified.control, &value) || verified != edited {
                 return Err(conflict());
             }
             if value == ConfigValue::from(&default.control) {
