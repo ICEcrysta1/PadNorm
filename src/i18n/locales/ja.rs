@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
+    (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
     (err_mapping_protocol) => { "マッピングプロファイルとコントローラーのプロトコルが一致しません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
     (err_mapping_dualsense_protocol) => { "DualSense レポートと選択したコントローラーのプロトコルが一致しません" };

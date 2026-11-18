@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必須保證完整週期在 2ms..=u32::MAX ms 內" };
     (err_mapping_shift_turbo) => { "Shift 層切換不支援連發" };
+    (err_mapping_duplicate_axis_plugin) => { "第{index}層的左右{axis}不能繫結到同一個外掛控制項" };
     (err_mapping_protocol) => { "映射設定檔不屬於目前控制器通訊協定" };
     (err_mapping_self_shift) => { "第{index}層不能映射到自身的{system}" };
     (err_mapping_dualsense_protocol) => { "DualSense 報告與所選控制器通訊協定不匹配" };

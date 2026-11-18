@@ -131,7 +131,7 @@ Vision_output/
 │   │   └── keyboard_mouse/
 │   │       └── mod.rs                  集中编码Win32键盘与鼠标事件、滚轮上升沿输出及按键释放
 │   ├── mapping/                        DS与Xbox分层映射、系统Shift切层及同型号手柄和键鼠目标
-│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权与摇杆输入合并及参数迟滞、贡献重新合并
+│   │   ├── mod.rs                      五类目标、失效插件绑定跳过、逻辑输入、默认关闭的pass_through_shift绑定字段、切层复位、局部插件按键优先权、独立插件轴输入及贡献重新合并
 │   │   ├── axes.rs                     摇杆和扳机参数、插件绑定、内置处理、摇杆叠加或替换及替换坐标独立量化，保留最终协议精度
 │   │   ├── profile.rs                  统一四层Profile解析、默认生成与读写及Shift放行配置说明，按协议分发Layer编辑访问与绑定局部插件值
 │   │   ├── system/mod.rs               软件系统按钮定义与Shift层级捕获、优先级和解除状态，仅当前生效目标层按pass_through_shift放行触发输入

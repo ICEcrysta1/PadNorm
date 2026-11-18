@@ -1007,9 +1007,6 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
                     else
                         assert(reason == 'input_changed')
                         changes = changes + 1
-                        if input.controls.sticks.aim.binding_source == 'right_stick' then
-                            baseline = input.controls.sticks.aim.position[1]
-                        end
                     end
                 end,
                 process = function(input)
@@ -1086,18 +1083,6 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     runtime.input(vec![input.clone()]);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
-    });
-
-    let generation = runtime.generation;
-    input.binding_config.get_mut("aim").unwrap().source = "right_stick".into();
-    assert!(runtime.input(vec![input.clone()]));
-    assert_eq!(runtime.generation, generation + 1);
-    assert!(runtime.outputs()[0].sticks.is_empty());
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position == [0.8, 0.3])
     });
 
     runtime.reset();

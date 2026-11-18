@@ -324,7 +324,6 @@ pub(in crate::mapping) struct Output {
     plugins: BTreeMap<crate::plugins::ButtonTarget, ButtonState>,
     plugin_sources: [Option<(crate::plugins::ButtonTarget, ButtonState, bool)>; SOURCE_COUNT],
     button_owners: BTreeMap<crate::plugins::ButtonTarget, usize>,
-    trigger_owners: BTreeMap<crate::plugins::TriggerTarget, usize>,
     contributions: Vec<padnorm_plugin_api::OutputFrame>,
     triggers: [(u8, bool); 2],
 }
@@ -338,7 +337,6 @@ impl Default for Output {
             plugins: BTreeMap::new(),
             plugin_sources: [None; SOURCE_COUNT],
             button_owners: BTreeMap::new(),
-            trigger_owners: BTreeMap::new(),
             contributions: Vec::new(),
             triggers: [(0, false); 2],
         }
@@ -368,7 +366,7 @@ impl Output {
         state: ButtonState,
         held: bool,
     ) {
-        self.plugin_sources[index] = Some((target, state, held));
+        self.plugin_sources[index] = Some((target, state, held || state.value != 0));
         self.merge(Target::Plugin { plugin: target }, state);
     }
 
@@ -409,8 +407,8 @@ impl Output {
                 target
                     .plugin(&self.registry)
                     .filter(|&plugin| {
-                        !self.local_config(plugin)
-                            || self.trigger_owners.get(&target) == Some(&index)
+                        let (value, pressed) = self.triggers[index];
+                        !self.local_config(plugin) || pressed || value != 0
                     })
                     .and_then(|plugin| self.contributions.get(plugin))
                     .and_then(|output| output.triggers.get(&target.key(&self.registry).id))
@@ -534,17 +532,15 @@ pub(crate) struct Mapper {
 }
 
 struct PluginOwners {
-    held_since: [Option<u64>; SOURCE_COUNT + 2],
+    held_since: [Option<u64>; SOURCE_COUNT],
     report: u64,
-    sticks: BTreeMap<crate::plugins::StickTarget, usize>,
 }
 
 impl Default for PluginOwners {
     fn default() -> Self {
         Self {
-            held_since: [None; SOURCE_COUNT + 2],
+            held_since: [None; SOURCE_COUNT],
             report: 0,
-            sticks: BTreeMap::new(),
         }
     }
 }
@@ -559,16 +555,6 @@ impl PluginOwners {
             None
         }
     }
-}
-
-fn select_stick_config(current: Option<usize>, magnitude: [f64; 2]) -> usize {
-    const HYSTERESIS: f64 = 0.05;
-    let strongest = usize::from(magnitude[1] > magnitude[0]);
-    current
-        .filter(|&index| {
-            magnitude[index] > 0.0 && magnitude[strongest] < magnitude[index] + HYSTERESIS
-        })
-        .unwrap_or(strongest)
 }
 
 impl Mapper {
@@ -611,7 +597,6 @@ impl Mapper {
             self.plugin_reset = true;
             self.output.contributions.clear();
             self.output.button_owners.clear();
-            self.output.trigger_owners.clear();
             self.plugin_owners = PluginOwners::default();
             self.layers[self.shifts.layer].reset(&baseline[self.shifts.layer]);
         }
@@ -739,74 +724,36 @@ impl Mapper {
                         .position
                 };
                 let key = target.key(registry);
-                let position = &mut frames[plugin]
-                    .controls
-                    .sticks
-                    .entry(key.id.clone())
-                    .or_default()
-                    .position;
-                for (position, value) in position.iter_mut().zip(input) {
-                    *position += value;
-                }
-                if local[plugin] && !frames[plugin].binding_config.contains_key(&key.id) {
-                    let owner = if sticks[1 - index].plugin == Some(target) {
-                        let magnitude =
-                            raw_sticks.map(|state| state.position[0].hypot(state.position[1]));
-                        select_stick_config(
-                            self.plugin_owners.sticks.get(&target).copied(),
-                            magnitude,
-                        )
-                    } else {
-                        index
-                    };
-                    self.plugin_owners.sticks.insert(target, owner);
+                if local[plugin] {
                     frames[plugin].binding_config.insert(
                         key.id.clone(),
-                        profile.binding_config(PluginSlot::Stick(owner), &key, registry),
+                        profile.binding_config(PluginSlot::Stick(index), &key, registry),
                     );
                 }
+                frames[plugin]
+                    .controls
+                    .sticks
+                    .insert(key.id, padnorm_plugin_api::StickInput { position: input });
             }
         }
-        let mut trigger_owners = BTreeMap::new();
         for (index, config) in [profile.left_trigger(), profile.right_trigger()]
             .into_iter()
             .enumerate()
         {
-            let (value, pressed) = self.output.triggers[index];
-            let held = self
-                .plugin_owners
-                .held_since(SOURCE_COUNT + index, pressed || value != 0);
             if let Some(target) = config.plugin
                 && let Some(plugin) = target.plugin(registry)
             {
+                let (value, pressed) = self.output.triggers[index];
                 let state = ButtonState { value, pressed };
-                let current = frames[plugin]
-                    .controls
-                    .triggers
-                    .entry(target.key(registry).id)
-                    .or_default();
-                if local[plugin] {
-                    if let Some(since) = held {
-                        let candidate = (since, index, state);
-                        let owner = trigger_owners.entry(target).or_insert(candidate);
-                        if (since, index) < (owner.0, owner.1) {
-                            *owner = candidate;
-                        }
-                    }
-                } else {
-                    current.pressed |= state.pressed;
-                    current.value = current.value.max(state.value);
+                let key = target.key(registry);
+                if local[plugin] && (pressed || value != 0) {
+                    frames[plugin].binding_config.insert(
+                        key.id.clone(),
+                        profile.binding_config(PluginSlot::Trigger(index), &key, registry),
+                    );
                 }
+                frames[plugin].controls.triggers.insert(key.id, state);
             }
-        }
-        self.output.trigger_owners.clear();
-        for (target, (_, index, state)) in trigger_owners {
-            let plugin = target.plugin(registry).expect("已解析插件控件");
-            let key = target.key(registry);
-            let config = profile.binding_config(PluginSlot::Trigger(index), &key, registry);
-            frames[plugin].binding_config.insert(key.id.clone(), config);
-            frames[plugin].controls.triggers.insert(key.id, state);
-            self.output.trigger_owners.insert(target, index);
         }
         frames
     }

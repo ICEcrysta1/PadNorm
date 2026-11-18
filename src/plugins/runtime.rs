@@ -560,7 +560,7 @@ impl Runtime {
         } else {
             None
         };
-        let previous = std::mem::replace(&mut self.previous, frames.clone());
+        self.previous = frames.clone();
         let mut recompute = changed;
         for (index, input) in frames.into_iter().enumerate() {
             let Some(worker) = self.workers[index].as_mut() else {
@@ -571,15 +571,9 @@ impl Runtime {
                 continue;
             }
             if changed {
-                // 离散贡献立即撤销；摇杆只有在自身来源交接时才撤销旧输出。
+                // 输入边沿撤销离散贡献，连续摇杆输出等到新结果后替换。
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
-                if let Some(previous) = previous.get(index) {
-                    worker.output.sticks.retain(|id, _| {
-                        previous.binding_config.get(id).map(|config| &config.source)
-                            == input.binding_config.get(id).map(|config| &config.source)
-                    });
-                }
             }
             if !worker.input(self.generation, reset, input) {
                 self.fail(index, i18n!(err_plugin_input_overload).into());

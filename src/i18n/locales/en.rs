@@ -375,6 +375,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms must be at least 2ms to allow both press and release phases" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms must keep the full cycle within 2ms..=u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Shift layer switching does not support turbo" };
+    (err_mapping_duplicate_axis_plugin) => { "The left and right {axis} in layer {index} cannot use the same plugin control" };
     (err_mapping_protocol) => { "Mapping profile does not match this controller protocol" };
     (err_mapping_self_shift) => { "Layer {index} cannot map to its own {system}" };
     (err_mapping_dualsense_protocol) => { "DualSense report does not match the selected controller protocol" };

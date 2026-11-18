@@ -350,13 +350,27 @@ fn plugin_local_values_follow_input_arbitration() {
         directory.join("config.yaml"),
         "fields: [{id: speed, name: {en: Speed}, scope: binding, type: slider, min: 1, max: 300, value: 50, step: 1}]",
     ).unwrap();
-    let registry = std::sync::Arc::new(Registry::load(&root).unwrap());
+    let mut registry = Registry::load(&root).unwrap();
+    registry.register(serde_saphyr::from_str(
+        "id: other\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Other}\nsticks: [{id: axis, name: {en: Axis}}]\n",
+    ).unwrap()).unwrap();
+    let registry = std::sync::Arc::new(registry);
     let action = registry.button_targets()[0];
     let axis = registry.sticks()[0];
     let pedal = registry.triggers()[0];
 
     for device in DEVICES {
         let mut profile = Profile::for_device(device);
+        profile.layers[0].left_stick_mut().plugin = Some(axis);
+        profile.layers[0].right_stick_mut().plugin = Some(axis);
+        assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
+        profile.layers[0].right_stick_mut().plugin = Some(registry.sticks()[1]);
+        profile.layers[0].left_trigger_mut().plugin = Some(pedal);
+        profile.layers[0].right_trigger_mut().plugin = Some(pedal);
+        assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
+        profile.layers[0].left_trigger_mut().plugin = None;
+        profile.layers[1].right_stick_mut().plugin = Some(axis);
+
         let layer = &mut profile.layers[0];
         for (button, speed) in device.buttons[..2].iter().zip([21.0, 42.0]) {
             layer.binding_mut(*button).unwrap().target = Target::Plugin { plugin: action };
@@ -368,29 +382,24 @@ fn plugin_local_values_follow_input_arbitration() {
                 &registry,
             );
         }
-        layer.left_stick_mut().plugin = Some(axis);
-        layer.right_stick_mut().plugin = Some(axis);
         // 局部插件获得原始摇杆向量，主体映射仍各自应用死区。
         layer.left_stick_mut().inner_deadzone = 60.0;
-        for (index, speed) in [110.0, 240.0].into_iter().enumerate() {
-            layer.set_plugin_value(
-                PluginSlot::Stick(index),
-                axis.key(&registry),
-                "speed".into(),
-                ConfigValue::Slider(speed),
-                &registry,
-            );
-        }
-        for index in 0..2 {
-            let trigger = if index == 0 {
-                layer.left_trigger_mut()
-            } else {
-                layer.right_trigger_mut()
-            };
-            trigger.plugin = Some(pedal);
-            trigger.actuation = Some(80.0);
-            trigger.quick_trigger = true;
-        }
+        layer.set_plugin_value(
+            PluginSlot::Stick(0),
+            axis.key(&registry),
+            "speed".into(),
+            ConfigValue::Slider(110.0),
+            &registry,
+        );
+        let right_trigger = layer.right_trigger_mut();
+        right_trigger.actuation = Some(80.0);
+        right_trigger.quick_trigger = true;
+        let button = *device
+            .buttons
+            .iter()
+            .find(|button| button.trigger_index() == Some(1))
+            .unwrap();
+        layer.binding_mut(button).unwrap().target = Target::Plugin { plugin: action };
         let yaml = profile.to_yaml().unwrap();
         let profile = Profile::parse_for_device(&yaml, device).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
@@ -417,12 +426,11 @@ fn plugin_local_values_follow_input_arbitration() {
                 )
             }
         };
-        for (pressed, left, right, button_speed, stick_speed) in [
-            (2, 0.501, 0.500, Some(42.0), 110.0),
-            (3, 0.500, 0.501, Some(42.0), 110.0),
-            (1, 0.500, 0.560, Some(21.0), 240.0),
-            (0, 0.501, 0.500, None, 240.0),
-            (0, 0.010, 0.000, None, 110.0),
+        for (pressed, left, right, button_speed) in [
+            (2, 0.501, 0.500, Some(42.0)),
+            (3, 0.500, 0.501, Some(42.0)),
+            (1, 0.500, 0.560, Some(21.0)),
+            (0, 0.501, 0.500, None),
         ] {
             mapper.apply(&report(pressed, 0, 0));
             let raw = InputState {
@@ -443,11 +451,13 @@ fn plugin_local_values_follow_input_arbitration() {
                 .into(),
                 ..Default::default()
             };
-            let frame = &mapper.plugin_inputs(raw, &registry)[0];
-            assert_eq!(frame.controls.sticks["axis"].position, [left - right, 0.0]);
+            let frames = mapper.plugin_inputs(raw, &registry);
+            let frame = &frames[0];
+            assert_eq!(frame.controls.sticks["axis"].position, [left, 0.0]);
+            assert_eq!(frames[1].controls.sticks["axis"].position, [-right, 0.0]);
             assert_eq!(
                 frame.binding_config["axis"].values["speed"],
-                ConfigValue::Slider(stick_speed)
+                ConfigValue::Slider(110.0)
             );
             assert_eq!(
                 frame.controls.buttons["action"].pressed,
@@ -464,22 +474,23 @@ fn plugin_local_values_follow_input_arbitration() {
                 serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
             assert_eq!(transported.binding_config, frame.binding_config);
         }
-        for (left, right, source, value, pressed) in [
-            (0, 128, Some("right_trigger"), 128, false),
-            (180, 128, Some("right_trigger"), 128, false),
-            (180, 230, Some("right_trigger"), 230, true),
-            (180, 160, Some("right_trigger"), 160, false),
-            (180, 0, Some("left_trigger"), 180, false),
-            (0, 0, None, 0, false),
-        ] {
-            mapper.apply(&report(0, left, right));
+        for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
+            mapper.apply(&report(0, 0, value));
             let frame = &mapper.plugin_inputs(InputState::default(), &registry)[0];
             assert_eq!(
                 frame.controls.triggers["pedal"],
                 ButtonState { pressed, value }
             );
+            assert_eq!(
+                frame.controls.buttons["action"],
+                ButtonState { pressed, value }
+            );
+            assert_eq!(frame.binding_config.contains_key("action"), value != 0);
             let binding = frame.binding_config.get("pedal");
-            assert_eq!(binding.map(|binding| binding.source.as_str()), source);
+            assert_eq!(
+                binding.map(|binding| binding.source.as_str()),
+                (value != 0).then_some("right_trigger"),
+            );
             if let Some(binding) = binding {
                 assert_eq!(binding.values["speed"], ConfigValue::Slider(50.0));
             }

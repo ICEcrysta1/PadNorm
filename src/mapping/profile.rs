@@ -330,6 +330,25 @@ impl Profile {
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
         for (index, layer) in self.layers.iter().enumerate() {
             layer.validate_for_device(device)?;
+            let left_stick = layer.left_stick().plugin;
+            let left_trigger = layer.left_trigger().plugin;
+            let duplicate = if left_stick.is_some() && left_stick == layer.right_stick().plugin {
+                Some(i18n!(stick))
+            } else if left_trigger.is_some() && left_trigger == layer.right_trigger().plugin {
+                Some(i18n!(trigger))
+            } else {
+                None
+            };
+            if let Some(axis) = duplicate {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    i18n!(
+                        err_mapping_duplicate_axis_plugin,
+                        index = index,
+                        axis = axis
+                    ),
+                ));
+            }
             let bindings = device
                 .buttons
                 .iter()
@@ -378,6 +397,7 @@ impl Profile {
 # Shift不支持连发；保存后自动加载，无效修改不会替换当前配置。\n\
 # pass_through_shift: true 时，Shift生效期间也将触发Shift的输入交给目标层映射。\n\
 # buttons 管理触摸板以外的普通源键；多个源键可指向同一目标。\n\
+# 同层左右摇杆或左右扳机轴不能引用同一个插件控件。\n\
 # DS touchpad.left / right 分别设置touch（轻触）与press（按压），null保留原始输入。\n\
 # 轻触映射保持到手指离开，按压期间仅执行press。\n\
 # turbo_interval_ms 是连发完整周期（毫秒），按下/释放各占一半。\n\
