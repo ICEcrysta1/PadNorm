@@ -358,5 +358,5 @@ impl Mapper {
 }
 
 #[cfg(test)]
-#[path = "mapper_tests.rs"]
+#[path = "../../../tests/src/mapping/dualsense/mapper_test.rs"]
 mod tests;

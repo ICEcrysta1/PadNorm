@@ -296,5 +296,5 @@ impl Mapper {
 }
 
 #[cfg(test)]
-#[path = "mapper_tests.rs"]
+#[path = "../../../tests/src/mapping/xbox/mapper_test.rs"]
 mod tests;
