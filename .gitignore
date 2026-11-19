@@ -244,8 +244,9 @@ __marimo__/
 .agents/
 .codex/
 .claude/
-.zcode/
 .dsh-acl-reports/
+.opencode/
+.zcode/
 .tmp/
 
 # Editor settings
