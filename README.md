@@ -84,13 +84,15 @@ SDL3 运行库随 EXE 部署。首次构建会下载并校验固定版本的 Win
 
 ## 📜 许可
 
-本项目采用 **GNU General Public License v3（GPL v3）**，完整条款见 [LICENSE](./LICENSE)。
-
 第三方组件、Rust 依赖与界面素材的来源、许可证及必要版权声明统一见 [THIRD_PARTY_NOTICES.md](./third_party/THIRD_PARTY_NOTICES.md)。依赖版本由 `Cargo.lock` 锁定；清单以表格链接上游来源，随二进制所需的许可文本集中保存在附录。
 
 随仓库提供的组件另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt) 和 [VIIPER GPL 全文](./third_party/viiper/COPYING.txt)。
 
 构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
+
+本项目采用 **GNU General Public License v3（GPL v3）**，完整条款见 [LICENSE](./LICENSE)。
+
+Copyright (C) 2026 ICE_crystal.
 
 ---
 
