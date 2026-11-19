@@ -7,10 +7,11 @@ use iced::{Border, Element, Fill, alignment};
 
 use crate::assets::navigation;
 use crate::mapping::{
-    ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, StickConfig, Target,
-    TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, axes::percent,
+    ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
+    TouchpadSide, TriggerConfig, TriggerOutput, gamepad::controls::axes::percent,
     keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
 };
+use crate::settings::profile::Layer;
 use crate::ui::{controls, theme};
 use controls::{caption, label as body};
 
@@ -33,7 +34,7 @@ impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
 pub(super) fn view<'a>(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
@@ -228,7 +229,7 @@ pub(super) fn view<'a>(
 }
 
 fn touchpad_fields(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
@@ -340,7 +341,7 @@ fn output_type(
 }
 
 fn binding_fields(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     binding: ButtonBinding,
     default_button: GamepadButton,
     layer: usize,
@@ -391,7 +392,11 @@ fn binding_fields(
     }
     let target = match binding.target {
         Target::Gamepad { gamepad } => controls::icon_select(
-            if busy { &[] } else { device.buttons },
+            if busy {
+                &[]
+            } else {
+                crate::mapping::gamepad::outputs::buttons(device.kind)
+            },
             Some(gamepad),
             |button: GamepadButton| BindingEdit::Target(button.into()),
             |button| button_label(*button, device).to_owned(),
@@ -587,8 +592,8 @@ fn trigger_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points =
-        config.response_curve(xbox.then_some(crate::devices::gamepad::xbox::TRIGGER_THRESHOLD));
+    let points = config
+        .response_curve(xbox.then_some(crate::mapping::gamepad::inputs::xbox::TRIGGER_THRESHOLD));
     let mut content = column![
         controls::field(
             i18n!(mapping_additional_plugins),

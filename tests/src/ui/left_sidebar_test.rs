@@ -12,8 +12,8 @@ fn device_selection_follows_inventory_and_commands_keep_the_instance() {
     );
     assert!(sidebar.selected_model().is_none());
     assert_eq!(sidebar.previews().count(), 0);
-    let edge = crate::devices::gamepad::find("dualsense_edge").unwrap();
-    let ds5 = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let edge = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
+    let ds5 = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let device = |id: &str, model| DeviceStatus {
         id: id.into(),
         arrival: 0,
@@ -75,7 +75,7 @@ fn debug_previews_follow_connections_without_sending_device_commands() {
     assert_eq!(sidebar.selected_model().unwrap().id, DEVICES[0].id);
     assert_eq!(sidebar.previews().count(), DEVICES.len());
 
-    let ds5 = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let ds5 = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     sidebar.update(Message::Select(Selection::Preview(ds5.id)));
     sidebar.update(Message::SetEnabled(ds5.id.into(), true));
     assert!(received.try_recv().is_err());

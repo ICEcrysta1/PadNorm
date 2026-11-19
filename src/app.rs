@@ -8,7 +8,8 @@ pub fn run() -> std::io::Result<()> {
     };
 
     crate::i18n::set_language(crate::settings::Language::default());
-    if crate::plugins::run_if_requested()? || crate::devices::run_guardian_if_requested()? {
+    if crate::plugins::run_if_requested()? || crate::mapping::gamepad::run_guardian_if_requested()?
+    {
         return Ok(());
     }
     let result = run_window();
@@ -38,8 +39,8 @@ fn run_window() -> std::io::Result<()> {
         thread,
     };
 
-    use crate::mapping::Profile;
-    use crate::{devices, mapping, settings, ui};
+    use crate::settings::catalog::{DeviceProfile, Update, load_active, watch};
+    use crate::{mapping, settings, ui};
 
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
@@ -47,14 +48,14 @@ fn run_window() -> std::io::Result<()> {
     crate::plugins::registry()?;
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
-    let profiles: Vec<_> = devices::gamepad::DEVICES
+    let profiles: Vec<_> = mapping::gamepad::device::models::DEVICES
         .iter()
         .filter_map(|device| {
-            match Profile::load_active(&config_directory, &settings, device) {
-                Ok((_, profile)) => Some(mapping::DeviceProfile { device, profile }),
+            match load_active(&config_directory, &settings, device) {
+                Ok((_, profile)) => Some(DeviceProfile { device, profile }),
                 Err(error) => {
                     // 某型号的错误不妨碍其它设备；修复后由配置监视线程恢复。
-                    let _ = mapping_sender.send(mapping::Update::Error {
+                    let _ = mapping_sender.send(Update::Error {
                         device: Some(device.id),
                         error: Some(error.to_string()),
                     });
@@ -77,7 +78,7 @@ fn run_window() -> std::io::Result<()> {
         let (status_sender, statuses) = mpsc::channel();
         let watched_profiles = profiles.clone();
         scope.spawn(move || {
-            mapping::watch(config_directory, watched_profiles, mapping_sender, || {
+            watch(config_directory, watched_profiles, mapping_sender, || {
                 STOP.load(Ordering::Relaxed)
             })
         });
@@ -85,7 +86,7 @@ fn run_window() -> std::io::Result<()> {
         let worker = scope.spawn(move || -> io::Result<()> {
             let _stop_on_exit = StopOnDrop(device_wake.clone());
             // HID 句柄不跨线程移动；创建、逐报告转发与释放均在此线程完成。
-            devices::run(
+            mapping::gamepad::run(
                 command_receiver,
                 status_sender,
                 profiles,

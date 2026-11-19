@@ -1,5 +1,5 @@
 use super::*;
-use crate::devices::gamepad::DEVICES;
+use crate::mapping::gamepad::device::models::DEVICES;
 
 const SIZES: [Size; 6] = [
     Size::new(560.0, 360.0),
@@ -190,7 +190,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
-                device.buttons.len() + if device.is_xbox() { 2 } else { 3 }
+                device.input_buttons.len() + if device.is_xbox() { 2 } else { 3 }
             );
             for (index, target) in targets.iter().enumerate() {
                 assert!(

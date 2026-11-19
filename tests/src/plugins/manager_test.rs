@@ -173,10 +173,10 @@ fn local_install_preferences_refresh_and_uninstall() {
             let mut remaining = 5;
             loop {
                 match received.recv().unwrap() {
-                    crate::devices::Command::PluginsChanged { complete } => {
+                    crate::mapping::gamepad::Command::PluginsChanged { complete } => {
                         complete.send(()).unwrap();
                     }
-                    crate::devices::Command::StopPlugin {
+                    crate::mapping::gamepad::Command::StopPlugin {
                         directory,
                         complete,
                     } => {

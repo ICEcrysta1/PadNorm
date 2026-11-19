@@ -11,11 +11,14 @@ use std::{path::PathBuf, time::Duration};
 use iced::widget::{Space, column, container, responsive, row, text};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 
-use crate::devices::gamepad::DeviceDefinition;
-use crate::mapping::PluginSlot;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::{
-    ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, Profile, Snapshot, StickConfig,
-    Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,
+    ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
+    TouchpadSide, TriggerConfig, TriggerOutput,
+};
+use crate::settings::{
+    catalog::Snapshot,
+    profile::{Layer, PluginSlot, Profile},
 };
 use crate::{
     assets::{action, navigation, status},
@@ -130,7 +133,7 @@ impl Page {
             draft: saved.profile.clone(),
             layer: 0,
             saved,
-            selected: Selection::Button(device.buttons[0]),
+            selected: Selection::Button(device.input_buttons[0]),
             diagram: diagram::Diagram::new(device),
             busy: false,
             reading: false,

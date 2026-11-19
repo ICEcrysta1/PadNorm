@@ -1,0 +1,784 @@
+use super::*;
+use crate::mapping::gamepad::reports::dualsense::InputReport as DualSenseInputReport;
+use crate::mapping::{GamepadButton, Mapper};
+use crate::settings::profile::Layer;
+
+fn ds(profile: &Profile) -> &Layer {
+    &profile.layers[0]
+}
+
+fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
+    input.encode(
+        crate::mapping::gamepad::outputs::buttons(device().kind),
+        &mapper.apply(input.decode(device().input_buttons)),
+    )
+}
+
+fn device() -> &'static DeviceDefinition {
+    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
+}
+
+#[test]
+fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-delete-{}-{unique}", std::process::id()));
+    let settings_path = directory.join("settings.yaml");
+    let settings = Settings::load_at(&settings_path).unwrap();
+    for model in crate::mapping::gamepad::device::models::DEVICES {
+        load_active(&directory, &settings, model).unwrap();
+        let original = Snapshot::read(&directory, model).unwrap();
+        assert!(original.delete(&directory, "default.yaml").is_err());
+        assert!(original.delete(&directory, "../越界.yaml").is_err());
+        let active = original.create(&directory, "待删除").unwrap();
+        let fallback = directory.join(model.id).join("default.yaml");
+        let default_text = fs::read_to_string(&fallback).unwrap();
+        fs::write(&fallback, "layers: [").unwrap();
+        let settings_text = fs::read_to_string(&settings_path).unwrap();
+        assert!(active.delete(&directory, "待删除.yaml").is_err());
+        assert!(active.path.exists());
+        assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+        fs::write(&fallback, &default_text).unwrap();
+        let deleted = active.delete(&directory, "待删除.yaml").unwrap();
+        assert!(!active.path.exists());
+        assert_eq!(deleted.path, fallback);
+        assert_eq!(
+            deleted.settings.devices[model.id].profiles,
+            ["default.yaml"]
+        );
+        for (id, catalog) in &original.settings.devices {
+            if id != model.id {
+                assert_eq!(&deleted.settings.devices[id], catalog);
+            }
+        }
+        assert!(active.delete(&directory, "default.yaml").is_err());
+
+        let inactive = deleted
+            .create(&directory, "非激活")
+            .unwrap()
+            .activate(&directory, "default.yaml")
+            .unwrap();
+        let path = directory.join(model.id).join("非激活.yaml");
+        // 用同名目录模拟文件无法删除；失败时目录索引必须恢复原文。
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        let settings_text = fs::read_to_string(&settings_path).unwrap();
+        assert!(inactive.delete(&directory, "非激活.yaml").is_err());
+        assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, "损坏配置也应能从非激活列表删除").unwrap();
+        let deleted = inactive.delete(&directory, "非激活.yaml").unwrap();
+        assert_eq!(deleted.path, fallback);
+        assert!(!path.exists());
+        assert_eq!(Snapshot::read(&directory, model).unwrap().path, fallback);
+    }
+    let active = Snapshot::read(&directory, device())
+        .unwrap()
+        .create(&directory, "唯一配置")
+        .unwrap();
+    let mut settings = active.settings.clone();
+    settings
+        .devices
+        .get_mut(device().id)
+        .unwrap()
+        .profiles
+        .retain(|name| name != "default.yaml");
+    Settings::update_at(&settings_path, |current| {
+        *current = settings.clone();
+        Ok(())
+    })
+    .unwrap();
+    let only = Snapshot::read(&directory, device()).unwrap();
+    assert!(only.delete(&directory, "唯一配置.yaml").is_err());
+    let second = only.create(&directory, "另一配置").unwrap();
+    let restored = second.delete(&directory, "另一配置.yaml").unwrap();
+    assert_eq!(restored.path, only.path);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-create-{}-{unique}", std::process::id()));
+    let settings_path = directory.join("settings.yaml");
+    let settings = Settings::load_at(&settings_path).unwrap();
+    for model in crate::mapping::gamepad::device::models::DEVICES {
+        load_active(&directory, &settings, model).unwrap();
+        let original = Snapshot::read(&directory, model).unwrap();
+        let settings_text = fs::read_to_string(&settings_path).unwrap();
+        for name in [
+            "",
+            "  ",
+            "../越界",
+            "CON",
+            "default",
+            "DEFAULT.YAML",
+            ".yaml",
+        ] {
+            assert!(original.create(&directory, name).is_err(), "{name}");
+            assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+        }
+        let existing = directory.join(model.id).join("已有.yaml");
+        fs::write(&existing, "保留未登记文件").unwrap();
+        assert!(original.create(&directory, "已有").is_err());
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "保留未登记文件");
+        assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+        let created = original.create(&directory, "  精准瞄准  ").unwrap();
+        assert_eq!(created.settings.devices[model.id].active, "精准瞄准.yaml");
+        assert_eq!(created.profile, Profile::for_device(model));
+        assert_eq!(
+            Snapshot::read(&directory, model).unwrap().path,
+            created.path
+        );
+        for (id, catalog) in &original.settings.devices {
+            if id != model.id {
+                assert_eq!(&created.settings.devices[id], catalog);
+            }
+        }
+        // 旧快照不能新增或覆盖；重新读取后才能继续切换。
+        assert!(original.create(&directory, "过期").is_err());
+        assert!(!directory.join(model.id).join("过期.yaml").exists());
+        let restored = created.activate(&directory, "default.yaml").unwrap();
+        assert!(restored.create(&directory, "精准瞄准.YAML").is_err());
+        assert_eq!(restored.settings.devices[model.id].profiles.len(), 2);
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn profile_menu_operations_preserve_content_active_selection_and_existing_files() {
+    let root = std::env::temp_dir().join(format!(
+        "padnorm-profile-menu-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let settings_path = root.join("settings.yaml");
+    let settings = Settings::load_at(&settings_path).unwrap();
+    for model in crate::mapping::gamepad::device::models::DEVICES {
+        load_active(&root, &settings, model).unwrap();
+        let original = Snapshot::read(&root, model).unwrap();
+        let created = original.create(&root, "原件").unwrap();
+        let mut edited = created.profile.clone();
+        edited.layers[0]
+            .binding_mut(model.input_buttons[0])
+            .unwrap()
+            .turbo = true;
+        let saved = created.save(&root, &edited).unwrap();
+        let content = format!(
+            "# 保留注释和映射\n{}",
+            fs::read_to_string(&saved.path).unwrap()
+        );
+        fs::write(&saved.path, &content).unwrap();
+        let saved = Snapshot::read(&root, model).unwrap();
+        let copied = saved.copy(&root, "原件.yaml").unwrap();
+        assert_eq!(copied.path, saved.path);
+        let copy_name = copied.settings.devices[model.id]
+            .profiles
+            .last()
+            .unwrap()
+            .clone();
+        let copy_path = root.join(model.id).join(&copy_name);
+        assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
+        let copied_twice = copied.copy(&root, "原件.yaml").unwrap();
+        assert_ne!(
+            copied_twice.settings.devices[model.id]
+                .profiles
+                .last()
+                .unwrap(),
+            &copy_name
+        );
+        assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
+        let renamed = copied_twice.rename(&root, &copy_name, "副本改名").unwrap();
+        assert_eq!(renamed.path, saved.path);
+        assert!(!copy_path.exists());
+        let renamed_path = root.join(model.id).join("副本改名.yaml");
+        assert_eq!(fs::read_to_string(&renamed_path).unwrap(), content);
+        let renamed = renamed.rename(&root, "原件.yaml", "Active").unwrap();
+        assert_eq!(renamed.path, root.join(model.id).join("Active.yaml"));
+        assert!(!saved.path.exists());
+        let renamed = renamed.rename(&root, "Active.yaml", "ACTIVE").unwrap();
+        assert_eq!(renamed.settings.devices[model.id].active, "ACTIVE.yaml");
+        assert_eq!(fs::read_to_string(&renamed.path).unwrap(), content);
+        let existing = root.join(model.id).join("未登记.yaml");
+        fs::write(&existing, "不能覆盖").unwrap();
+        let settings_text = fs::read_to_string(&settings_path).unwrap();
+        for name in ["", "../越界", "CON", "default", "副本改名", "未登记"] {
+            assert!(
+                renamed.rename(&root, "ACTIVE.yaml", name).is_err(),
+                "{name}"
+            );
+            assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+            assert_eq!(fs::read_to_string(&renamed.path).unwrap(), content);
+        }
+        assert!(renamed.rename(&root, "default.yaml", "新默认").is_err());
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "不能覆盖");
+        for name in ["../越界.yaml", "未登记.yaml"] {
+            assert!(renamed.copy(&root, name).is_err());
+            assert!(renamed.reset(&root, name).is_err());
+        }
+        let reset = renamed.reset(&root, "副本改名.yaml").unwrap();
+        assert_eq!(reset.profile, edited);
+        assert_eq!(
+            read_at(&renamed_path, model).unwrap().1,
+            Profile::for_device(model)
+        );
+        let reset = reset.reset(&root, "ACTIVE.yaml").unwrap();
+        assert_eq!(reset.profile, Profile::for_device(model));
+        assert!(renamed.rename(&root, "ACTIVE.yaml", "过期操作").is_err());
+        assert!(renamed.copy(&root, "ACTIVE.yaml").is_err());
+        assert!(!root.join(model.id).join("过期操作.yaml").exists());
+        let copied_default = reset.copy(&root, "default.yaml").unwrap();
+        assert_eq!(copied_default.path, reset.path);
+        for (id, catalog) in &reset.settings.devices {
+            if id != model.id {
+                assert_eq!(&copied_default.settings.devices[id], catalog);
+            }
+        }
+    }
+    assert!(root.starts_with(std::env::temp_dir()));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn rename_rolls_back_when_settings_cannot_be_published_or_source_cannot_be_removed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = std::env::temp_dir().join(format!(
+        "padnorm-rename-rollback-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let settings_path = root.join("settings.yaml");
+    let settings = Settings::load_at(&settings_path).unwrap();
+    load_active(&root, &settings, device()).unwrap();
+    let saved = Snapshot::read(&root, device())
+        .unwrap()
+        .create(&root, "原件")
+        .unwrap();
+    let baseline = fs::read_to_string(&settings_path).unwrap();
+    let content = fs::read_to_string(&saved.path).unwrap();
+    for locked_path in [&settings_path, &saved.path] {
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(locked_path)
+            .unwrap();
+        assert!(saved.rename(&root, "原件.yaml", "改名").is_err());
+        assert_eq!(fs::read_to_string(&settings_path).unwrap(), baseline);
+        assert_eq!(Snapshot::read(&root, device()).unwrap().path, saved.path);
+        assert_eq!(fs::read_to_string(&saved.path).unwrap(), content);
+        assert!(!root.join(device().id).join("改名.yaml").exists());
+        drop(lock);
+    }
+    assert!(root.starts_with(std::env::temp_dir()));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-editor-{}-{unique}", std::process::id()));
+    let settings_path = directory.join("settings.yaml");
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let original = Snapshot::read(&directory, device()).unwrap();
+    let mut edited = original.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let saved = original.save(&directory, &edited).unwrap();
+    assert_eq!(
+        Snapshot::read(&directory, device()).unwrap().profile,
+        edited
+    );
+
+    let mut invalid = edited.clone();
+    invalid.layers[0].left_stick_mut().inner_deadzone =
+        invalid.layers[0].left_stick().outer_deadzone;
+    assert!(saved.save(&directory, &invalid).is_err());
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved.profile_text);
+
+    let external = format!("# 外部编辑\n{}", saved.profile_text);
+    fs::write(&saved.path, &external).unwrap();
+    assert!(
+        saved
+            .save(&directory, &Profile::for_device(device()))
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
+    // 原子替换入口自身也必须拒绝过期原文，并清理未使用的临时文件。
+    assert!(save_file(&saved.path, "新内容", WriteMode::IfUnchanged("过期内容")).is_err());
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
+    assert_eq!(
+        fs::read_dir(saved.path.parent().unwrap()).unwrap().count(),
+        1
+    );
+
+    settings.debug = true;
+    settings
+        .devices
+        .get_mut(device().id)
+        .unwrap()
+        .profiles
+        .push("自定义.yaml".into());
+    Settings::update_at(&settings_path, |current| {
+        *current = settings.clone();
+        Ok(())
+    })
+    .unwrap();
+    let current = Snapshot::read(&directory, device()).unwrap();
+    let settings_text = fs::read_to_string(&settings_path).unwrap();
+    assert!(current.activate(&directory, "未登记.yaml").is_err());
+    assert!(current.activate(&directory, "自定义.yaml").is_err());
+    let custom = directory.join(device().id).join("自定义.yaml");
+    fs::write(&custom, "buttons: [").unwrap();
+    assert!(current.activate(&directory, "自定义.yaml").is_err());
+    assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
+
+    fs::write(
+        &custom,
+        serde_saphyr::to_string(&Profile::for_device(device())).unwrap(),
+    )
+    .unwrap();
+    let active = current.activate(&directory, "自定义.yaml").unwrap();
+    assert_eq!(active.path, custom);
+    assert!(active.settings.debug);
+    assert_eq!(active.profile, Profile::for_device(device()));
+    assert_eq!(Snapshot::read(&directory, device()).unwrap().path, custom);
+    // 切换之后旧编辑基线不能再保存旧活动文件。
+    assert!(
+        current
+            .save(&directory, &Profile::for_device(device()))
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), external);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn profile_index_commit_and_rollback_reject_stale_catalogs() {
+    let root = std::env::temp_dir().join(format!(
+        "padnorm-profile-index-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let path = root.join("settings.yaml");
+    let settings = Settings::load_at(&path).unwrap();
+    load_active(&root, &settings, device()).unwrap();
+    let baseline = Snapshot::read(&root, device()).unwrap();
+    let expected = baseline.settings.devices[device().id].clone();
+    let mut first = baseline.clone();
+    let mut second = baseline.clone();
+    for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
+        snapshot
+            .settings
+            .devices
+            .get_mut(device().id)
+            .unwrap()
+            .profiles
+            .push(name.into());
+        save_file(
+            &root.join(device().id).join(name),
+            &baseline.profile.to_yaml().unwrap(),
+            WriteMode::CreateNew,
+        )
+        .unwrap();
+    }
+    // 两份快照均在提交前取得；第二次写入只能在写锁内发现基线已经变化。
+    let applied = first.set_active(&root, "first.yaml", &expected).unwrap();
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(second.set_active(&root, "second.yaml", &expected).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    assert_eq!(
+        Settings::current_at(&path).unwrap().devices[device().id],
+        applied.settings.devices[device().id]
+    );
+    let previous = applied.settings.devices[device().id].clone();
+    let mut latest = previous.clone();
+    latest.profiles.push("later.yaml".into());
+    Settings::save_device_profiles_at(&path, device().id, &previous, latest.clone()).unwrap();
+    // 删除失败后的回滚同样不能覆盖已经成功提交的后续修改。
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(Settings::save_device_profiles_at(&path, device().id, &previous, expected).is_err());
+    assert_eq!(
+        Settings::current_at(&path).unwrap().devices[device().id],
+        latest
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    assert!(root.starts_with(std::env::temp_dir()));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn editor_keeps_other_device_activation_when_saving_and_switching() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-editor-models-{}-{unique}",
+        std::process::id()
+    ));
+    let settings_path = directory.join("settings.yaml");
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let edge = device();
+    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    for model in [edge, standard] {
+        let (_, profile) = load_active(&directory, &settings, model).unwrap();
+        settings
+            .devices
+            .get_mut(model.id)
+            .unwrap()
+            .profiles
+            .push("custom.yaml".into());
+        fs::write(
+            directory.join(model.id).join("custom.yaml"),
+            serde_saphyr::to_string(&profile).unwrap(),
+        )
+        .unwrap();
+    }
+    Settings::update_at(&settings_path, |current| {
+        *current = settings.clone();
+        Ok(())
+    })
+    .unwrap();
+
+    let original = Snapshot::read(&directory, edge).unwrap();
+    let mut edited = original.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let other = Snapshot::read(&directory, standard)
+        .unwrap()
+        .activate(&directory, "custom.yaml")
+        .unwrap();
+    let saved = original.save(&directory, &edited).unwrap();
+    assert_eq!(saved.settings.devices[standard.id].active, "custom.yaml");
+    assert_eq!(Snapshot::read(&directory, edge).unwrap().profile, edited);
+    assert_eq!(
+        Snapshot::read(&directory, standard).unwrap().path,
+        other.path
+    );
+
+    let other = other.activate(&directory, "default.yaml").unwrap();
+    let activated = saved.activate(&directory, "custom.yaml").unwrap();
+    assert_eq!(
+        activated.settings.devices[standard.id].active,
+        "default.yaml"
+    );
+    assert_eq!(activated.settings.devices[edge.id].active, "custom.yaml");
+    assert_eq!(
+        Snapshot::read(&directory, standard).unwrap().path,
+        other.path
+    );
+    // 外部修改 settings.yaml 不改变应用内存；保存时覆盖未应用的索引。
+    let mut settings = activated.settings.clone();
+    settings
+        .devices
+        .get_mut(edge.id)
+        .unwrap()
+        .profiles
+        .push("another.yaml".into());
+    fs::write(
+        &settings_path,
+        format!(
+            "# 外部编辑\n{}",
+            serde_saphyr::to_string(&settings).unwrap()
+        ),
+    )
+    .unwrap();
+    let saved = activated.save(&directory, &edited).unwrap();
+    let saved = saved.activate(&directory, "default.yaml").unwrap();
+    assert!(
+        !saved.settings.devices[edge.id]
+            .profiles
+            .contains(&"another.yaml".to_owned())
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn file_creation_reload_recovery_and_no_overwrite() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    static STOP: AtomicBool = AtomicBool::new(false);
+    struct StopOnDrop;
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            STOP.store(true, Ordering::Relaxed);
+        }
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-mapping-{}-{unique}", std::process::id()));
+    let settings_path = directory.join("settings.yaml");
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let (path, initial) = load_active(&directory, &settings, device()).unwrap();
+    assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
+    assert_eq!(initial, Profile::for_device(device()));
+    let original = fs::read_to_string(&path).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    let other = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let (other_path, _) = load_active(&directory, &settings, other).unwrap();
+    // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
+    fs::write(&other_path, "buttons: [").unwrap();
+    STOP.store(false, Ordering::Relaxed);
+    thread::scope(|scope| {
+        let _stop = StopOnDrop;
+        let (sender, receiver) = mpsc::channel();
+        let errors = std::cell::RefCell::new(Vec::new());
+        let receive_profile = |timeout: Duration| -> Result<DeviceProfile, mpsc::RecvTimeoutError> {
+            let deadline = std::time::Instant::now() + timeout;
+            loop {
+                match receiver
+                    .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))?
+                {
+                    Update::Profile(profile) => return Ok(*profile),
+                    Update::Persistence => continue,
+                    Update::Error { device, error } => errors.borrow_mut().push((device, error)),
+                }
+            }
+        };
+        let watched = directory.clone();
+        scope.spawn(move || {
+            watch(
+                watched,
+                vec![DeviceProfile {
+                    device: device(),
+                    profile: initial,
+                }],
+                sender,
+                || STOP.load(Ordering::Relaxed),
+            )
+        });
+        // 一种型号的损坏配置不能阻止另一种型号继续更新。
+        let mut changed = Profile::for_device(device());
+        changed.layers[0]
+            .binding_mut(GamepadButton::South)
+            .unwrap()
+            .target = GamepadButton::East.into();
+        let yaml = serde_saphyr::to_string(&changed).unwrap();
+        fs::write(&path, &yaml).unwrap();
+        let applied = receive_profile(Duration::from_secs(3)).unwrap();
+        assert_eq!(applied.device.id, device().id);
+        assert_eq!(applied.profile, changed);
+        // 持久列表的新增和移除都必须通知设备线程，不能只观察全局开关。
+        for remembered in [true, false] {
+            Settings::save_controller_state_at(&settings_path, |state| {
+                if remembered {
+                    state
+                        .mapped
+                        .insert("offline-controller".into(), vec!["HID\\offline".into()]);
+                } else {
+                    state.mapped.remove("offline-controller");
+                }
+            })
+            .unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            loop {
+                if matches!(
+                    receiver
+                        .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                        .unwrap(),
+                    Update::Persistence
+                ) {
+                    break;
+                }
+            }
+        }
+        let mut mapper = Mapper::new(applied.profile);
+        let mut bytes = [0; 64];
+        bytes[0] = 1;
+        bytes[8] = 0x28;
+        let input = DualSenseInputReport::from_bytes(bytes).unwrap();
+        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        fs::write(&path, "buttons: [").unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+        assert!(
+            errors
+                .borrow()
+                .iter()
+                .any(|(id, error)| *id == Some(device().id) && error.is_some())
+        );
+        let reported_errors = errors.borrow().len();
+        assert!(receive_profile(Duration::from_millis(300)).is_err());
+        assert_eq!(errors.borrow().len(), reported_errors);
+        assert!(load_active(&directory, &settings, device()).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "buttons: [");
+        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        fs::write(&path, format!("# 只改注释\n{yaml}")).unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+        assert!(
+            errors
+                .borrow()
+                .iter()
+                .any(|(id, error)| *id == Some(device().id) && error.is_none())
+        );
+
+        // 激活同内容的另一文件不重置状态，随后只观察新文件。
+        let alternate = directory.join("dualsense_edge/自定义.yaml");
+        fs::write(&alternate, &yaml).unwrap();
+        let catalog = settings.devices.get_mut(device().id).unwrap();
+        catalog.profiles.push("自定义.yaml".into());
+        catalog.active = "自定义.yaml".into();
+        Settings::update_at(&settings_path, |current| {
+            *current = settings.clone();
+            Ok(())
+        })
+        .unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+        fs::write(&path, &original).unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+
+        // 切换目标缺失、无效或目录索引无效时均保留当前输出，不自动造直通配置。
+        fs::remove_file(&alternate).unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+        assert!(!alternate.exists());
+        assert!(load_active(&directory, &settings, device()).is_err());
+        assert!(!alternate.exists());
+        fs::write(&alternate, "buttons: [").unwrap();
+        assert!(receive_profile(Duration::from_millis(600)).is_err());
+        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        fs::write(&settings_path, "devices: [").unwrap();
+        fs::write(&alternate, &original).unwrap();
+        // 外部损坏的全局设置不能阻断仍有效的映射配置恢复。
+        let restored = receive_profile(Duration::from_secs(3)).unwrap();
+        assert!(
+            !errors
+                .borrow()
+                .iter()
+                .any(|(id, error)| id.is_none() && error.is_some())
+        );
+        assert_eq!(restored.device.id, device().id);
+        mapper.replace(restored.profile);
+        assert_eq!(apply(&mut mapper, &input), input);
+
+        // 改激活项会切换到已有配置；原文件恢复后仍可再次选回。
+        fs::write(&path, &yaml).unwrap();
+        settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
+        Settings::update_at(&settings_path, |current| {
+            *current = settings.clone();
+            Ok(())
+        })
+        .unwrap();
+        mapper.replace(receive_profile(Duration::from_secs(3)).unwrap().profile);
+        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        let mut other_profile = Profile::for_device(other);
+        other_profile.layers[0]
+            .binding_mut(GamepadButton::West)
+            .unwrap()
+            .target = GamepadButton::East.into();
+        fs::write(
+            &other_path,
+            serde_saphyr::to_string(&other_profile).unwrap(),
+        )
+        .unwrap();
+        let other_update = receive_profile(Duration::from_secs(3)).unwrap();
+        assert_eq!(other_update.device.id, other.id);
+        assert_eq!(other_update.profile, other_profile);
+        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+    });
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn active_profiles_and_device_directories_stay_separate() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-catalog-{}-{unique}", std::process::id()));
+    let mut settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let mut custom = Profile::for_device(device());
+    custom.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let yaml = format!(
+        "# 自定义映射\n{}",
+        serde_saphyr::to_string(&custom).unwrap()
+    );
+    let alternate = directory.join("dualsense_edge/custom.yaml");
+    crate::settings::file::create_if_missing(&alternate, &yaml).unwrap();
+    let catalog = settings.devices.get_mut(device().id).unwrap();
+    catalog.profiles.push("custom.yaml".into());
+    catalog.active = "custom.yaml".into();
+    assert_eq!(
+        load_active(&directory, &settings, device()).unwrap().1,
+        custom
+    );
+    assert!(!directory.join("dualsense_edge/default.yaml").exists());
+    // 其他设备的同名配置保持独立，不由 Edge 后端解析或创建。
+    settings
+        .devices
+        .insert("xbox_one".into(), Default::default());
+    let xbox = directory.join("xbox_one/default.yaml");
+    crate::settings::file::create_if_missing(&xbox, "xbox: independent").unwrap();
+    settings
+        .devices
+        .insert("dualsense_5".into(), Default::default());
+    assert_eq!(
+        load_active(&directory, &settings, device()).unwrap().1,
+        custom
+    );
+    assert_eq!(fs::read_to_string(&xbox).unwrap(), "xbox: independent");
+    assert!(!directory.join("dualsense_5").exists());
+
+    settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
+    let (path, default) = load_active(&directory, &settings, device()).unwrap();
+    assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
+    assert_eq!(default, Profile::for_device(device()));
+    assert_eq!(fs::read_to_string(&alternate).unwrap(), yaml);
+    fs::write(
+        directory.join("settings.yaml"),
+        serde_saphyr::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let (standard_path, standard_profile) = load_active(&directory, &settings, standard).unwrap();
+    assert_eq!(standard_path, directory.join("dualsense_5/default.yaml"));
+    assert_eq!(ds(&standard_profile).buttons.len(), 18);
+    let edge_before = fs::read_to_string(&path).unwrap();
+    let snapshot = Snapshot::read(&directory, standard).unwrap();
+    let mut standard_edited = snapshot.profile.clone();
+    standard_edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    snapshot.save(&directory, &standard_edited).unwrap();
+    assert_eq!(
+        Snapshot::read(&directory, standard).unwrap().profile,
+        standard_edited
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), edge_before);
+    fs::remove_dir_all(directory).unwrap();
+}

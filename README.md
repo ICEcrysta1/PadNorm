@@ -67,7 +67,7 @@ cargo build --release --locked
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。插件通过程序界面单独安装，构建时不会自动复制仓库中的插件。
 
-原生后端的构建细节见 [原始 HID 后端说明](./src/devices/gamepad/sony/dualsense/native/BUILD.md)。
+原生后端的构建细节见 [原始 HID 后端说明](./src/mapping/gamepad/outputs/dualsense/viiper/BUILD.md)。
 
 ## 🧩 插件开发
 

@@ -1,0 +1,288 @@
+//! 逐帧处理抽象输入、Shift 层和映射输出。
+
+mod contributions;
+
+use std::time::{Duration, Instant};
+
+use padnorm_plugin_api::{ButtonState, InputState, Processor, Stick, StickOutput};
+
+use super::{
+    super::{keyboard::State as KeyboardState, mouse::State as MouseState, system},
+    ButtonBinding, GamepadButton, Target,
+    controls::{axes, buttons::ButtonBehavior, touchpad},
+};
+use crate::settings::profile::{Layer, Profile};
+use contributions::{Output, PluginOwners};
+
+// 共享源容量覆盖当前最多的23个实体按键与4个触摸板分区动作。
+pub(in crate::mapping) const SOURCE_COUNT: usize = GamepadButton::COUNT + 4;
+const TRIGGERS: [GamepadButton; 2] = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger];
+
+/// 所有协议按固定物理源索引提供快照；只有活动层会生成输出。
+pub(in crate::mapping) struct Sources {
+    pub(in crate::mapping) bindings: [Option<ButtonBinding>; SOURCE_COUNT],
+    pub(in crate::mapping) down: [bool; SOURCE_COUNT],
+}
+
+/// 实体输入与触摸分区只在读入时生成一次，插件共享同一份原始控件快照。
+pub(crate) struct Input {
+    pub(crate) raw: InputState,
+    pub(crate) touched: [bool; 2],
+}
+
+pub(crate) struct GamepadOutput {
+    pub(crate) buttons: [ButtonState; GamepadButton::COUNT],
+    pub(crate) sticks: [StickOutput; 2],
+    pub(crate) suppress_touch: [bool; 2],
+}
+
+impl GamepadOutput {
+    pub(crate) fn button(&self, button: GamepadButton) -> ButtonState {
+        self.buttons[button.index()]
+    }
+}
+
+#[derive(Default)]
+struct LayerState {
+    buttons: [ButtonBehavior; SOURCE_COUNT],
+    triggers: [axes::TriggerState; 2],
+    prepared: [ButtonState; SOURCE_COUNT],
+    states: [ButtonState; SOURCE_COUNT],
+}
+
+impl LayerState {
+    fn prepare(&mut self, profile: &Layer, physical: &[ButtonState; SOURCE_COUNT]) -> Sources {
+        self.prepared = *physical;
+        for (index, config) in [&profile.left_trigger, &profile.right_trigger]
+            .into_iter()
+            .enumerate()
+        {
+            let state = &mut self.prepared[TRIGGERS[index].index()];
+            (state.value, state.pressed) =
+                self.triggers[index].process(config, state.value, state.pressed);
+        }
+        Sources {
+            bindings: std::array::from_fn(|index| profile.source_binding(index)),
+            down: self.prepared.map(|state| state.pressed),
+        }
+    }
+
+    fn reset(&mut self, previous: &[bool; SOURCE_COUNT]) {
+        for (behavior, &pressed) in self.buttons.iter_mut().zip(previous) {
+            behavior.reset(ButtonState { pressed, value: 0 });
+        }
+    }
+
+    fn process(&mut self, sources: &Sources, consumed: &[bool; SOURCE_COUNT], now: Duration) {
+        for (index, binding) in sources.bindings.iter().enumerate() {
+            let state = self.prepared[index];
+            self.states[index] = if let Some(binding) = binding.filter(|_| !consumed[index]) {
+                self.buttons[index].process(state, &binding, now)
+            } else {
+                self.buttons[index].reset(state);
+                ButtonState::default()
+            };
+        }
+    }
+}
+
+pub(crate) struct Mapper {
+    layers: [LayerState; 4],
+    shifts: system::State,
+    last_input: Option<Input>,
+    touchpad: touchpad::TouchpadState,
+    started: Instant,
+    consumed: [bool; SOURCE_COUNT],
+    output: Output,
+    profiles: [Layer; 4],
+    plugin_reset: bool,
+    plugin_owners: PluginOwners,
+}
+
+impl Mapper {
+    pub(crate) fn new(profile: Profile) -> Self {
+        Self {
+            profiles: profile.layers,
+            layers: std::array::from_fn(|_| LayerState::default()),
+            shifts: system::State::default(),
+            last_input: None,
+            touchpad: touchpad::TouchpadState::default(),
+            started: Instant::now(),
+            consumed: [false; SOURCE_COUNT],
+            output: Output::default(),
+            plugin_reset: true,
+            plugin_owners: PluginOwners::default(),
+        }
+    }
+
+    pub(crate) fn replace(&mut self, profile: Profile) {
+        let input = self.last_input.take();
+        let touchpad = std::mem::take(&mut self.touchpad);
+        *self = Self::new(profile);
+        self.touchpad = touchpad;
+        self.last_input = input;
+        if let Some(sources) = self.prepare() {
+            self.shifts.previous = sources.map(|source| source.down);
+            self.layers[0].reset(&self.shifts.previous[0]);
+        }
+    }
+
+    fn prepare(&mut self) -> Option<[Sources; 4]> {
+        let input = self.last_input.as_ref()?;
+        let (regions, fallback) = self.touchpad.process(
+            input.touched,
+            GamepadButton::TouchpadClick.state(&input.raw).pressed,
+        );
+        let physical = std::array::from_fn(|index| {
+            let pressed = match GamepadButton::ALL.get(index) {
+                Some(GamepadButton::TouchpadClick) => fallback,
+                Some(button) => return button.state(&input.raw),
+                None => regions[index - GamepadButton::COUNT],
+            };
+            ButtonState {
+                pressed,
+                value: if pressed { 255 } else { 0 },
+            }
+        });
+        Some(std::array::from_fn(|index| {
+            self.layers[index].prepare(&self.profiles[index], &physical)
+        }))
+    }
+
+    pub(crate) fn apply(&mut self, input: Input) -> GamepadOutput {
+        self.last_input = Some(input);
+        self.reapply().expect("映射前已收到输入")
+    }
+
+    pub(crate) fn reapply(&mut self) -> Option<GamepadOutput> {
+        self.apply_at(self.started.elapsed())
+    }
+
+    fn apply_at(&mut self, now: Duration) -> Option<GamepadOutput> {
+        let sources = self.prepare()?;
+        let previous = self.shifts.layer;
+        let baseline = self.shifts.previous;
+        self.consumed = self.shifts.update(&sources);
+        let layer = self.shifts.layer;
+        if previous != layer {
+            self.plugin_reset = true;
+            self.output.contributions.clear();
+            self.output.button_owners.clear();
+            self.plugin_owners = PluginOwners::default();
+            self.layers[layer].reset(&baseline[layer]);
+        }
+        self.layers[layer].process(&sources[layer], &self.consumed, now);
+        Some(self.remix())
+    }
+
+    /// 异步插件结果只重做归并，不重复执行切换或连发。
+    pub(crate) fn remix(&mut self) -> GamepadOutput {
+        let input = self.last_input.as_ref().expect("映射前已收到输入");
+        let profile = &self.profiles[self.shifts.layer];
+        let layer = &self.layers[self.shifts.layer];
+        let output = &mut self.output;
+        output.prepare();
+        for (index, state) in layer.states.iter().copied().enumerate() {
+            let Some(binding) = profile
+                .source_binding(index)
+                .filter(|_| !self.consumed[index])
+            else {
+                continue;
+            };
+            if let Target::Plugin { plugin } = binding.target {
+                output.record_plugin_button(
+                    index,
+                    plugin,
+                    state,
+                    layer.buttons[index].held(&binding),
+                );
+                let result = output.plugin_button(plugin, index);
+                let source = GamepadButton::ALL
+                    .get(index)
+                    .copied()
+                    .unwrap_or(GamepadButton::TouchpadClick);
+                output.merge(
+                    source.into(),
+                    ButtonState {
+                        pressed: state.pressed || result.pressed,
+                        value: state.value.max(result.value),
+                    },
+                );
+            } else {
+                output.merge(binding.target, state);
+            }
+        }
+
+        for (index, (button, config)) in TRIGGERS
+            .into_iter()
+            .zip([&profile.left_trigger, &profile.right_trigger])
+            .enumerate()
+        {
+            let slot = button.index();
+            if !self.consumed[slot] {
+                let source = layer.prepared[slot];
+                output.triggers[index] = (source.value, source.pressed);
+                let target = output.buttons[slot];
+                let (value, pressed) =
+                    output.trigger(index, config, (target.value, target.pressed));
+                output.buttons[slot] = ButtonState { pressed, value };
+            }
+        }
+
+        // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。
+        let identity = !self.consumed.iter().any(|blocked| *blocked)
+            && profile.buttons.iter().all(|(&button, binding)| {
+                binding.target == button.into() && !binding.toggle && !binding.turbo
+            })
+            && profile.touchpad.as_ref().is_none_or(|touchpad| {
+                touchpad
+                    .bindings()
+                    .into_iter()
+                    .all(|binding| binding.is_none())
+            });
+        if !identity {
+            for [a, b] in [
+                [GamepadButton::DpadUp, GamepadButton::DpadDown],
+                [GamepadButton::DpadLeft, GamepadButton::DpadRight],
+            ] {
+                if output.buttons[a.index()].pressed && output.buttons[b.index()].pressed {
+                    output.buttons[a.index()] = ButtonState::default();
+                    output.buttons[b.index()] = ButtonState::default();
+                }
+            }
+        }
+
+        GamepadOutput {
+            buttons: output.buttons,
+            sticks: [
+                (Stick::Left, &profile.left_stick),
+                (Stick::Right, &profile.right_stick),
+            ]
+            .map(|(stick, config)| {
+                config.with_plugin(
+                    input.raw.sticks.get(&stick).copied().unwrap_or_default(),
+                    output.stick_contribution(config),
+                )
+            }),
+            suppress_touch: [0, 2].map(|offset| {
+                !GamepadButton::TouchpadClick.state(&input.raw).pressed
+                    && (self.consumed[GamepadButton::COUNT + offset]
+                        || profile
+                            .source_binding(GamepadButton::COUNT + offset)
+                            .is_some())
+            }),
+        }
+    }
+
+    pub(crate) fn keyboard_state(&self) -> KeyboardState {
+        self.output.keyboard
+    }
+
+    pub(crate) fn mouse_state(&self) -> MouseState {
+        self.output.mouse
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/src/mapping/gamepad/mapper/mod_test.rs"]
+mod tests;

@@ -3,6 +3,7 @@
 mod anchored;
 mod button;
 mod curve_preview;
+pub(in crate::ui) mod gamepad_art;
 mod graphic;
 mod input;
 mod layout;

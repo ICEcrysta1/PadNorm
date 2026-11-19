@@ -1,5 +1,8 @@
 //! 鼠标目标与各输入源合并后的期望状态。
 
+#[cfg(windows)]
+pub(crate) mod outputs;
+
 use std::fmt;
 
 use serde::{Deserialize, Serialize};

@@ -157,7 +157,7 @@ impl Page {
         Task::batch([catalog, self.load_mappings()])
     }
 
-    pub(in crate::ui) fn status(&self, status: &crate::devices::Status) -> Task<Message> {
+    pub(in crate::ui) fn status(&self, status: &crate::mapping::gamepad::Status) -> Task<Message> {
         if self.work.is_none() && self.saved_mappings != status.remembered_devices {
             self.load_mappings()
         } else {

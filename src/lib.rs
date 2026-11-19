@@ -8,7 +8,6 @@ mod i18n;
 mod assets;
 
 pub mod app;
-pub mod devices;
 pub mod mapping;
 pub mod plugins;
 pub mod settings;

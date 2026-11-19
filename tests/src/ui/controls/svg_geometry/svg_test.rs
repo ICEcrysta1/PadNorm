@@ -3,6 +3,7 @@ use super::super::{
     glow::{OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_contour, glow_falloff, smooth_flow_phases},
 };
 use super::*;
+use crate::ui::controls::gamepad_art::GamepadArt;
 use iced::advanced::image;
 use std::time::Instant;
 
@@ -72,8 +73,9 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             Some("wgpu"),
         ))
         .unwrap();
-    for device in crate::devices::gamepad::DEVICES {
-        let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+    for device in crate::mapping::gamepad::device::models::DEVICES {
+        let geometry =
+            SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         let generation_started = Instant::now();
         geometry.image(320.0, None);
         let generation_time = generation_started.elapsed();
@@ -236,8 +238,9 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 
 #[test]
 fn controller_glow_stays_outside_each_model_silhouette() {
-    for device in crate::devices::gamepad::DEVICES {
-        let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+    for device in crate::mapping::gamepad::device::models::DEVICES {
+        let geometry =
+            SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let scale = width / geometry.bounds.width;
             let pixels = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
@@ -436,11 +439,12 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
 
 #[test]
 fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
-    for device in crate::devices::gamepad::DEVICES
+    for device in crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .filter(|device| !device.is_xbox())
     {
-        let geometry = SvgGeometry::from_svg(device.svg).unwrap();
+        let geometry =
+            SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.image(width, None);
             let iced::advanced::image::Handle::Rgba {
@@ -483,7 +487,7 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
 
 #[test]
 fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
-    for device in crate::devices::gamepad::DEVICES
+    for device in crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .filter(|device| !device.is_xbox())
     {
@@ -492,8 +496,9 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
         } else {
             (155.0, 164.0)
         };
-        let geometry = SvgGeometry::from_svg(device.svg).unwrap();
-        let original: String = std::str::from_utf8(device.svg)
+        let art = GamepadArt::for_model(device.id).unwrap();
+        let geometry = SvgGeometry::from_svg(art.svg).unwrap();
+        let original: String = std::str::from_utf8(art.svg)
             .unwrap()
             .lines()
             .filter(|line| !line.contains("id=\"touchpad_region\""))

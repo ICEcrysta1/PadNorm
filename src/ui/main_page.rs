@@ -6,7 +6,7 @@ use iced::widget::Space;
 use iced::{Element, Subscription, Task};
 
 use super::pages::{button_mapping::workspace, plugin, setting};
-use crate::devices::gamepad::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
@@ -33,7 +33,7 @@ pub(super) enum Message {
 impl MainPage {
     pub(super) fn new(
         directory: PathBuf,
-        commands: std::sync::mpsc::Sender<crate::devices::Command>,
+        commands: std::sync::mpsc::Sender<crate::mapping::gamepad::Command>,
         wake: crate::plugins::runtime::Wake,
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
@@ -65,7 +65,7 @@ impl MainPage {
         }
     }
 
-    pub(super) fn status(&mut self, status: &crate::devices::Status) -> Task<Message> {
+    pub(super) fn status(&mut self, status: &crate::mapping::gamepad::Status) -> Task<Message> {
         self.plugin.status(status);
         self.setting.status(status).map(Message::Setting)
     }
