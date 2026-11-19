@@ -391,22 +391,18 @@ impl Sidebar {
             .spacing(5)
             .align_y(alignment::Vertical::Center);
         if let Some(metrics) = device.metrics {
-            let number_color = |warning| {
-                if warning {
-                    theme::warning()
-                } else {
-                    theme::success_text()
-                }
-            };
             let mut spans = vec![
-                span(metrics.frequency_hz.to_string())
-                    .color(number_color(metrics.frequency_hz < 200)),
+                span(metrics.frequency_hz.to_string()).color(theme::success_text()),
                 span(" Hz"),
             ];
             if let Some(duration) = metrics.conversion_time {
+                let color = if duration > Duration::from_micros(100) {
+                    theme::warning()
+                } else {
+                    theme::success_text()
+                };
                 spans.extend([
-                    span(format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0))
-                        .color(number_color(duration > Duration::from_micros(100))),
+                    span(format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)).color(color),
                     span(" µs"),
                 ]);
             }
