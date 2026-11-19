@@ -393,12 +393,10 @@ impl Sidebar {
                 .conversion_time
                 .map(|duration| format!(" {:.3} ms", duration.as_secs_f64() * 1000.0))
                 .unwrap_or_default();
-            info = info
-                .push(Space::new().width(Fill))
-                .push(controls::caption(format!(
-                    "{} Hz{elapsed}",
-                    metrics.frequency_hz
-                )));
+            info = info.push(Space::new().width(Fill)).push(
+                controls::caption(format!("{} Hz{elapsed}", metrics.frequency_hz))
+                    .color(theme::success_text()),
+            );
         }
         let mut content = column![heading, info].spacing(6);
         let detail = match &device.phase {
