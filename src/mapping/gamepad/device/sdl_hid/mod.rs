@@ -2,6 +2,10 @@
 
 mod bluetooth;
 
+#[cfg(test)]
+#[path = "../../../../../tests/src/mapping/gamepad/device/sdl_hid/mod_test.rs"]
+mod tests;
+
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     io,
@@ -215,7 +219,11 @@ impl Control {
 
     pub(super) fn read(&self) -> io::Result<Option<Report>> {
         match self.0.try_lock() {
-            Ok(control) => control.read(0),
+            Ok(control) => {
+                let mut bytes = [0; 78];
+                let length = control.read_bytes(&mut bytes, 0)?;
+                decode_report(&bytes[..length], control.bluetooth.is_some())
+            }
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Poisoned(_)) => {
                 Err(io::Error::other(i18n!(err_device_dualsense_report)))
@@ -223,18 +231,60 @@ impl Control {
         }
     }
 
-    pub(super) fn wait_for_report(&self, timeout: Duration) -> io::Result<Option<Report>> {
-        let control = self
-            .0
-            .lock()
-            .map_err(|_| io::Error::other(i18n!(err_device_dualsense_report)))?;
-        let deadline = Instant::now() + timeout;
-        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-            if let Some(report) = control.read(remaining.as_millis().clamp(1, 50) as i32)? {
-                return Ok(Some(report));
-            }
+    pub(super) fn start_input(&self, timeout: Duration) -> io::Result<Option<Report>> {
+        let lock = || {
+            self.0
+                .lock()
+                .map_err(|_| io::Error::other(i18n!(err_device_dualsense_report)))
+        };
+        let bluetooth = lock()?.bluetooth.is_some();
+        // 虚拟端已经可以请求反馈，逐次读取只持锁到本次 SDL 调用结束。
+        fresh_report(timeout, bluetooth, |bytes, wait| {
+            lock()?.read_bytes(bytes, wait)
+        })
+    }
+}
+
+fn fresh_report(
+    timeout: Duration,
+    bluetooth: bool,
+    mut read: impl FnMut(&mut [u8], i32) -> io::Result<usize>,
+) -> io::Result<Option<Report>> {
+    let deadline = Instant::now() + timeout;
+    let mut bytes = [0; 78];
+    // 虚拟端就绪后丢弃积压的报告；短包也算已读，只有返回 0 表示暂无报告。
+    loop {
+        if Instant::now() >= deadline {
+            return Ok(None);
         }
-        Ok(None)
+        if read(&mut bytes, 0)? == 0 {
+            break;
+        }
+    }
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        let length = read(&mut bytes, remaining.as_millis().clamp(1, 50) as i32)?;
+        if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
+            return Ok(Some(report));
+        }
+    }
+    Ok(None)
+}
+
+fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
+    match bytes.first() {
+        None => Ok(None),
+        // 蓝牙启用完整报告前，驱动可能已收到一份普通短报告。
+        Some(0x01) if bluetooth => Ok(None),
+        Some(_) if bluetooth => bluetooth::decode_input(bytes).map(Some),
+        Some(_) => {
+            let bytes = bytes.try_into().map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    i18n!(err_device_dualsense_report),
+                )
+            })?;
+            Report::from_bytes(bytes).map(Some)
+        }
     }
 }
 
@@ -244,34 +294,15 @@ struct Endpoint {
 }
 
 impl Endpoint {
-    fn read(&self, timeout_ms: i32) -> io::Result<Option<Report>> {
-        let mut bytes = [0; 78];
-        let length = self.hid.count(unsafe {
+    fn read_bytes(&self, bytes: &mut [u8], timeout_ms: i32) -> io::Result<usize> {
+        self.hid.count(unsafe {
             (self.hid.api.read)(
                 self.hid.handle.as_ptr(),
                 bytes.as_mut_ptr(),
                 bytes.len(),
                 timeout_ms,
             )
-        })?;
-        if length == 0 {
-            return Ok(None);
-        }
-        if self.bluetooth.is_some() {
-            // 蓝牙启用完整报告前，驱动可能已收到一份普通短报告。
-            if bytes[0] == 0x01 {
-                return Ok(None);
-            }
-            bluetooth::decode_input(&bytes[..length]).map(Some)
-        } else {
-            let bytes = bytes[..length].try_into().map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    i18n!(err_device_dualsense_report),
-                )
-            })?;
-            Report::from_bytes(bytes).map(Some)
-        }
+        })
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

@@ -191,6 +191,7 @@ Vision_output/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
 │       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
 │       │   │   │   ├── sdl_hid/bluetooth_test.rs  蓝牙报告转换、校验与描述符长度
+│       │   │   │   ├── sdl_hid/mod_test.rs        DualSense 接管时丢弃积压报告并重新采样
 │       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/

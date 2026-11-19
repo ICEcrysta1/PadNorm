@@ -77,10 +77,6 @@ impl Session {
                 let opened = (|| {
                     lease.refresh()?;
                     let (control, descriptor) = hid.open(&device.id, transport)?;
-                    let last = control
-                        .wait_for_report(Duration::from_secs(2))?
-                        .ok_or_else(|| not_ready(model))?;
-                    let input = dualsense(&last, model.input_buttons);
                     let native = unsafe {
                         DualSenseOutput::open(
                             &library,
@@ -91,6 +87,10 @@ impl Session {
                             control.callbacks(),
                         )
                     }?;
+                    let last = control
+                        .start_input(Duration::from_secs(2))?
+                        .ok_or_else(|| not_ready(model))?;
+                    let input = dualsense(&last, model.input_buttons);
                     Ok((
                         Endpoint::DualSense {
                             native,
