@@ -98,6 +98,8 @@ pub struct Plugin {
     pub version: String,
     #[serde(default)]
     pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub license: String,
     #[serde(default)]
     pub description: padnorm_plugin_api::LocalizedText,
     pub download_url: String,

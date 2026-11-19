@@ -237,6 +237,8 @@ macro_rules! message {
     (plugin_details) => { "插件详情" };
     (plugin_select_hint) => { "选择一个插件查看详情。" };
     (plugin_integration) => { "集成方式" };
+    (plugin_license) => { "许可证" };
+    (plugin_license_reserved) => { "保留所有权利" };
     (plugin_capabilities) => { "能力声明" };
     (plugin_buttons) => { "按钮" };
     (plugin_no_extra_controls) => { "未注册额外控件" };

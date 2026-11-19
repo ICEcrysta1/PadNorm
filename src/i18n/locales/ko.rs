@@ -237,6 +237,8 @@ macro_rules! message {
     (plugin_details) => { "플러그인 상세 정보" };
     (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요." };
     (plugin_integration) => { "연동 정보" };
+    (plugin_license) => { "라이선스" };
+    (plugin_license_reserved) => { "모든 권리 보유" };
     (plugin_capabilities) => { "지원 기능" };
     (plugin_buttons) => { "버튼" };
     (plugin_no_extra_controls) => { "등록된 추가 컨트롤이 없습니다" };

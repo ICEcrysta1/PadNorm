@@ -186,6 +186,9 @@ pub struct Manifest {
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
+    /// 插件作者声明的许可证名称或表达式，供宿主展示。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub license: String,
     #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
     pub description: LocalizedText,
     /// 本地及在线安装需要的相对文件路径，以 manifest.yaml 所在目录为根，不包含服务器信息。

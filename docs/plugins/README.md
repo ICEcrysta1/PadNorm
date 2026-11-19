@@ -6,6 +6,7 @@
 id: passthrough_example
 guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
 version: "0.1.0"
+license: MIT
 files:
   - main.lua
   - config.yaml
@@ -51,6 +52,7 @@ triggers:
 | `default_language` | 字符串 | `en` | 缺少当前语言译文时使用的语言。 |
 | `version` | 字符串 | 空 | 展示版本。在线发布时须与仓库清单一致。 |
 | `author` | 字符串 | 空 | 作者。在线插件未填写时，显示仓库清单中的作者。 |
+| `license` | 字符串 | 空 | 许可证名称或表达式，例如 `MIT` 或 `GPLv3`。已安装插件的详情优先显示此值，在线安装的插件可回退到仓库索引。缺少声明时显示「保留所有权利」。宿主只读取声明字段。 |
 | `description` | 语言表 | 空 | 插件简介，格式与 `name` 相同。 |
 | `files` | 路径列表 | `[]` | 安装时必须列出 `main.lua` 和所有配置、图片、模块及依赖文件。只复制列出的文件；`manifest.yaml` 自动包含。 |
 | `logo` | PNG 路径 | 不设置 | 插件列表图标，文件也须列入 `files`。 |
@@ -336,6 +338,7 @@ return {
   version: "0.1.0"
   author: author
   default_language: en
+  license: MIT
   name:
     en: Passthrough Example
     zh-hans: 直通示例
@@ -348,6 +351,7 @@ return {
 | 字段 / 项目 | 规则 |
 | --- | --- |
 | 必填字段 | `id`、`guid`、`name`、`version`、`download_url`。`default_language` 默认 `en`，`author` 和 `description` 可省略。 |
+| `license` | 可选字符串。未安装插件的详情优先显示此值，缺失时使用已读取的 `manifest.yaml` 声明。 |
 | `guid` / `version` | 必须与下载到的 `manifest.yaml` 一致；GUID 不区分大小写，版本文本须完全一致。 |
 | `download_url` | 指向 `manifest.yaml` 的 HTTP(S) 地址。其他文件按 `files` 列表，从同一 URL 目录下载。 |
 | 在线预览 | 清单返回后立即显示列表和简介，再逐项补齐 `download_url` 指向的声明能力及可选 `logo`。预览最多并发 8 个请求，能力请求优先排队，单个插件的图标在其能力返回后加载；会话内按 GUID、版本和声明地址复用成功预览。PNG 使用声明中的相对路径，从同一 URL 目录读取，最大宽高为 4096 像素；缺失或读取失败时显示通用图标。预览只读取声明和 PNG，不下载配置、脚本或原生库，不注册或运行插件。 |

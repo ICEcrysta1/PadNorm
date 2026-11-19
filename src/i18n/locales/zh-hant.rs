@@ -237,6 +237,8 @@ macro_rules! message {
     (plugin_details) => { "外掛詳情" };
     (plugin_select_hint) => { "選擇一個外掛查看詳情。" };
     (plugin_integration) => { "整合方式" };
+    (plugin_license) => { "授權條款" };
+    (plugin_license_reserved) => { "保留所有權利" };
     (plugin_capabilities) => { "能力聲明" };
     (plugin_buttons) => { "按鈕" };
     (plugin_no_extra_controls) => { "未註冊額外控制項" };

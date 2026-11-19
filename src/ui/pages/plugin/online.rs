@@ -449,29 +449,18 @@ impl Page {
                 format!("ID · {}", plugin.id),
             ),
             controls::divider(),
-            column![
-                controls::label(i18n!(plugin_integration)).color(theme::text()),
-                detail_row(
-                    i18n!(ui_source),
-                    if source.is_official() {
-                        i18n!(ui_official)
-                    } else {
-                        i18n!(ui_third_party)
-                    }
-                    .to_owned()
-                ),
-                detail_row(
-                    i18n!(ui_author),
-                    if plugin.author.is_empty() {
-                        i18n!(ui_unspecified)
-                    } else {
-                        &plugin.author
-                    }
-                    .to_owned()
-                ),
-                guid_row(&plugin.guid)
-            ]
-            .spacing(10),
+            integration(
+                online_source_name(source),
+                &plugin.guid,
+                [&plugin.author, ""],
+                [
+                    &plugin.license,
+                    plugin
+                        .manifest
+                        .as_deref()
+                        .map_or("", |item| item.license.as_str()),
+                ],
+            ),
             controls::divider(),
             if plugin.manifest.is_none() && plugin.preview_error.is_none() {
                 column![

@@ -355,6 +355,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
         version: "0.1.0".into(),
         author: String::new(),
+        license: String::new(),
         description: Default::default(),
         default_language: None,
         download_url: String::new(),
@@ -489,7 +490,7 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
             200,
             yaml.replace(
                 "  name: {en: 示例}",
-                "  default_language: fr\n  name: {zh-hans: 示例, en: Example, fr: Exemple}",
+                "  default_language: fr\n  license: MIT\n  name: {zh-hans: 示例, en: Example, fr: Exemple}",
             )
             .replace(
                 "  description: {en: 简介}",
@@ -524,8 +525,10 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
     assert_eq!(plugins.len(), 1);
     assert_eq!(plugins[0].guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
     assert_eq!(plugins[0].author, "作者");
+    assert!(plugins[0].license.is_empty());
     assert_eq!(plugins[0].description.get("en", "en"), "简介");
     let localized = fetch(&agent, &url).unwrap();
+    assert_eq!(localized[0].license, "MIT");
     assert_eq!(localized[0].default_language.as_deref(), Some("fr"));
     assert_eq!(localized[0].name.get("de", "fr"), "Exemple");
     assert_eq!(

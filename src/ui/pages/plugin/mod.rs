@@ -719,28 +719,22 @@ impl Page {
         });
         let source = match entry.source {
             PluginSource::Offline => i18n!(ui_local),
-            PluginSource::Online => online_metadata.map_or(i18n!(ui_online), |(source, _)| {
-                if source.is_official() {
-                    i18n!(ui_official)
-                } else {
-                    i18n!(ui_third_party)
-                }
-            }),
+            PluginSource::Online => {
+                online_metadata.map_or(i18n!(ui_online), |(source, _)| online_source_name(source))
+            }
         };
-        let author = manifest
-            .map(|item| item.author.as_str())
-            .filter(|author| !author.is_empty())
-            .or_else(|| online_metadata.map(|(_, plugin)| plugin.author.as_str()))
-            .filter(|author| !author.is_empty())
-            .unwrap_or(i18n!(ui_unspecified));
-        let integration = column![
-            controls::label(i18n!(plugin_integration)).color(theme::text()),
-            detail_row(i18n!(ui_source), source.to_owned()),
-            detail_row(i18n!(ui_author), author.to_owned()),
-            guid_row(manifest.map_or(i18n!(ui_unreadable), |item| item.guid.as_str())),
-        ]
-        .spacing(10)
-        .width(Fill);
+        let integration = integration(
+            source,
+            manifest.map_or(i18n!(ui_unreadable), |item| item.guid.as_str()),
+            [
+                manifest.map_or("", |item| item.author.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.author.as_str()),
+            ],
+            [
+                manifest.map_or("", |item| item.license.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.license.as_str()),
+            ],
+        );
         let capabilities = capabilities(manifest);
         let mut state =
             column![controls::label(i18n!(plugin_integration_status)).color(theme::text())]
@@ -969,6 +963,40 @@ fn capabilities(manifest: Option<&padnorm_plugin_api::Manifest>) -> Element<'_, 
         capabilities = capabilities.push(controls::caption(i18n!(plugin_unreadable_capabilities)));
     }
     capabilities.into()
+}
+
+fn online_source_name(source: &repository::Source) -> &'static str {
+    if source.is_official() {
+        i18n!(ui_official)
+    } else {
+        i18n!(ui_third_party)
+    }
+}
+
+fn integration(
+    source: &str,
+    guid: &str,
+    authors: [&str; 2],
+    licenses: [&str; 2],
+) -> Element<'static, Message> {
+    let author = authors
+        .into_iter()
+        .find(|author| !author.is_empty())
+        .unwrap_or(i18n!(ui_unspecified));
+    let license = licenses
+        .into_iter()
+        .find(|license| !license.trim().is_empty())
+        .unwrap_or(i18n!(plugin_license_reserved));
+    column![
+        controls::label(i18n!(plugin_integration)).color(theme::text()),
+        detail_row(i18n!(ui_source), source.to_owned()),
+        detail_row(i18n!(ui_author), author.to_owned()),
+        detail_row(i18n!(plugin_license), license.to_owned()),
+        guid_row(guid),
+    ]
+    .spacing(10)
+    .width(Fill)
+    .into()
 }
 
 fn search_input(

@@ -32,6 +32,7 @@ fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
 id: localized
 guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
 default_language: fr
+license: GPLv3
 name: {zh-hans: 中文名称, en: English name, fr: Nom par défaut, de: ' '}
 description: {zh-hans: 中文简介, fr: Description par défaut}
 buttons: [{id: action, name: {fr: Bouton, en: Button, zh-hans: 按钮}}]
@@ -45,6 +46,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     ))
     .unwrap();
     assert_eq!(manifest, reordered);
+    assert_eq!(manifest.license, "GPLv3");
     assert_eq!(manifest.name.get("zh-hans", "fr"), "中文名称");
     assert_eq!(manifest.name.get("en", "fr"), "English name");
     assert_eq!(manifest.name.get("ko", "fr"), "Nom par défaut");

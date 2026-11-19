@@ -746,6 +746,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
             name: padnorm_plugin_api::LocalizedText([("en".into(), name.into())].into()),
             version: String::new(),
             author: String::new(),
+            license: String::new(),
             description: Default::default(),
             default_language: None,
             files: Vec::new(),

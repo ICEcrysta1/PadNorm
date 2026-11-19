@@ -237,6 +237,8 @@ macro_rules! message {
     (plugin_details) => { "Plugin-Details" };
     (plugin_select_hint) => { "Plugin für Details auswählen." };
     (plugin_integration) => { "Einbindung" };
+    (plugin_license) => { "Lizenz" };
+    (plugin_license_reserved) => { "Alle Rechte vorbehalten" };
     (plugin_capabilities) => { "Deklarierte Funktionen" };
     (plugin_buttons) => { "Tasten" };
     (plugin_no_extra_controls) => { "Keine zusätzlichen Steuerelemente registriert" };
