@@ -70,8 +70,14 @@ impl MainPage {
         self.setting.status(status).map(Message::Setting)
     }
 
-    pub(super) fn select(&mut self, device: Option<&'static DeviceDefinition>) -> Task<Message> {
+    pub(super) fn select(
+        &mut self,
+        device: Option<&'static DeviceDefinition>,
+        connected: bool,
+    ) -> Task<Message> {
         self.plugin.select_device(device);
+        self.mapping
+            .show_unconfigured(connected && device.is_none());
         self.mapping.select(device).map(Message::Mapping)
     }
 

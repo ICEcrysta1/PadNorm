@@ -1,5 +1,7 @@
 use super::*;
-use crate::mapping::gamepad::reports::dualsense::InputReport as DualSenseInputReport;
+use crate::mapping::gamepad::{
+    outputs::dualsense::Report as DualSenseInputReport, outputs::tests::dualsense_input,
+};
 use crate::mapping::{GamepadButton, Mapper};
 use crate::settings::profile::Layer;
 
@@ -10,7 +12,7 @@ fn ds(profile: &Profile) -> &Layer {
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
     input.encode(
         crate::mapping::gamepad::outputs::buttons(device().kind),
-        &mapper.apply(input.decode(device().input_buttons)),
+        &mapper.apply(dualsense_input(input, device().input_buttons)),
     )
 }
 

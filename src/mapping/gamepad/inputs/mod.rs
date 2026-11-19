@@ -1,4 +1,7 @@
-//! 从已整理的原生报告生成映射输入。
+//! SDL 控件与 PadNorm 抽象输入之间的转换。
 
 mod dualsense;
-pub(crate) mod xbox;
+#[cfg(windows)]
+pub(super) mod sdl;
+
+pub(crate) use dualsense::dualsense;

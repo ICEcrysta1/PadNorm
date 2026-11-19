@@ -147,22 +147,25 @@ Vision_output/
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
-│   │   │   │   ├── models.rs           内置实体身份、VID/PID 及抽象输入能力
+│   │   │   │   ├── models.rs           内置型号显示、配置标识、输入能力与输出类型
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
-│   │   │   │   ├── runtime/
-│   │   │   │   │   ├── mod.rs          发现和配置更新、实例启停、自动恢复与转发调度
-│   │   │   │   │   ├── active.rs       活动会话的逐帧映射、原生输出与资源释放
-│   │   │   │   │   └── status.rs       设备清单、重枚举状态、指标与诊断
-│   │   │   │   └── session.rs          连接实体输入与虚拟输出，维持接管和释放顺序
-│   │   │   ├── discovery/              后台扫描、型号识别与接口定位
-│   │   │   │   ├── mod.rs              后台轮询与发现快照
-│   │   │   │   ├── dualsense.rs        DualSense USB/蓝牙接口发现与识别
-│   │   │   │   ├── xbox.rs             XUSB 接口枚举与身份识别
-│   │   │   │   └── windows.rs          Windows 设备树与实例查询
-│   │   │   ├── inputs/                 将连接层整理好的 DualSense 与 Xbox 报告解码为统一映射输入
-│   │   │   ├── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 原生编码与 VIIPER 提交
-│   │   │   ├── reports/                输入和输出共用的原生报告字段与掩码
-│   │   │   └── transport/              已选实体的 USB、蓝牙和 XUSB 连接、原生读写及反馈
+│   │   │   │   ├── sdl.rs              SDL3 运行库、标准手柄事件与震动
+│   │   │   │   ├── sdl_hid/
+│   │   │   │   │   ├── mod.rs          DualSense 的 SDL HID 句柄、原包与设备反馈
+│   │   │   │   │   └── bluetooth.rs    蓝牙原包、Feature 帧与校验
+│   │   │   │   ├── session.rs          实体输入、HidHide 租约和原生虚拟设备的共同生命周期
+│   │   │   │   └── runtime/
+│   │   │   │       ├── mod.rs          SDL 设备线程、配置更新、接管与界面快照发布
+│   │   │   │       ├── active.rs       抽象输入经过映射和插件后提交到手柄或键鼠
+│   │   │   │       └── status.rs       实体设备快照、接管阶段与插件诊断
+│   │   │   ├── discovery/              发现结果与系统实例查询
+│   │   │   │   ├── mod.rs              实体发现结果、连接类型及 SDL 型号关联
+│   │   │   │   └── windows.rs          Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
+│   │   │   ├── inputs/
+│   │   │   │   ├── mod.rs              输入转换入口
+│   │   │   │   ├── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
+│   │   │   │   └── dualsense.rs        将 DualSense 原包转换为统一 Input
+│   │   │   └── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 报告编码与 VIIPER 提交
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
@@ -186,14 +189,13 @@ Vision_output/
 │       │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-│       │   │   │   └── runtime/status_test.rs     插件告警上限、实例清单与接管重枚举
+│       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
+│       │   │   │   ├── sdl_hid/bluetooth_test.rs  蓝牙报告转换、校验与描述符长度
+│       │   │   │   ├── sdl_hid/mod_test.rs        DualSense USB 重连后打开重试与接管首帧重新采样
+│       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
-│       │   │   ├── transport/
-│       │   │   │   ├── dualsense/
-│       │   │   │   │   ├── bluetooth_test.rs      蓝牙输入、反馈封装、配对地址及特性尺寸
-│       │   │   │   │   └── physical_test.rs       唤醒保留待读与异步读取取消
-│       │   │   │   └── xbox/physical_test.rs      XUSB 精度、独立扳机、Guide 及输入抑制
 │       │   │   └── outputs/
+│       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
 │       │   │       ├── dualsense/mod_test.rs       原生报告字段保真、分区和跨设备输出
 │       │   │       ├── xbox/mod_test.rs            Xbox 输出精度、独立扳机及热加载基线
 │       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
@@ -236,9 +238,8 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
-├── examples/
-│   └── edge_passthrough.rs             独立Edge诊断示例，默认EXE同级DLL并保留路径参数、限时采集与报告统计
+│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
+│   └── prepare_sdl.ps1                下载、校验并提取 SDL3 Windows DLL 与许可
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
@@ -247,7 +248,7 @@ Vision_output/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── third_party/                        第三方分发依赖及其原始许可证
-│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序与示例目录
+│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序输出目录
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件

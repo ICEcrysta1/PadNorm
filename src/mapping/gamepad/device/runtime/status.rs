@@ -2,8 +2,7 @@
 
 use std::{collections::BTreeMap, sync::mpsc::Sender, time::Duration};
 
-use super::super::{Transport, models::DeviceDefinition};
-use crate::mapping::gamepad::discovery;
+use crate::mapping::gamepad::discovery::DeviceInfo;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Phase {
@@ -14,42 +13,12 @@ pub(crate) enum Phase {
     Failed(String),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DeviceStatus {
-    /// HID 或 XUSB 接口路径标识实体实例，同型号的多只手柄也分别列出。
-    pub id: String,
-    pub arrival: u64,
-    pub model: &'static DeviceDefinition,
-    pub transport: Transport,
+    pub info: DeviceInfo,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
-
-impl From<discovery::DeviceInstance> for DeviceStatus {
-    fn from(device: discovery::DeviceInstance) -> Self {
-        Self {
-            id: device.id,
-            arrival: device.arrival,
-            model: device.model,
-            transport: device.transport,
-            phase: Phase::Released,
-            metrics: None,
-        }
-    }
-}
-
-impl PartialEq for DeviceStatus {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-            && self.arrival == other.arrival
-            && self.model.id == other.model.id
-            && self.transport == other.transport
-            && self.phase == other.phase
-            && self.metrics == other.metrics
-    }
-}
-
-impl Eq for DeviceStatus {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Status {
@@ -111,7 +80,7 @@ impl Status {
         phase: Phase,
         metrics: Option<Metrics>,
     ) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.id == id)
+        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
             && (device.phase != phase || device.metrics != metrics)
         {
             device.phase = phase;
@@ -123,15 +92,12 @@ impl Status {
 
     pub(super) fn refresh(
         &mut self,
-        devices: discovery::Snapshot,
+        devices: std::io::Result<Vec<DeviceInfo>>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
     ) -> bool {
-        let mut devices = match devices {
-            Ok(devices) => devices
-                .into_iter()
-                .map(DeviceStatus::from)
-                .collect::<Vec<_>>(),
+        let devices = match devices {
+            Ok(devices) => devices,
             Err(error) => {
                 let error = error.to_string();
                 if self.discovery_error.as_ref() == Some(&error) {
@@ -149,21 +115,32 @@ impl Status {
                 .find(|device| &device.id == id)
                 .is_none_or(|device| device.arrival <= *completed)
         });
+        let mut devices: Vec<_> = devices
+            .into_iter()
+            .map(|info| DeviceStatus {
+                info,
+                phase: Phase::Released,
+                metrics: None,
+            })
+            .collect();
         for previous in &self.devices {
-            if let Some(device) = devices.iter_mut().find(|device| device.id == previous.id) {
-                if device.arrival == previous.arrival
-                    || active_id == Some(previous.id.as_str())
-                    || auto_attempted.contains_key(&device.id)
+            if let Some(device) = devices
+                .iter_mut()
+                .find(|device| device.info.id == previous.info.id)
+            {
+                if device.info.arrival == previous.info.arrival
+                    || active_id == Some(previous.info.id.as_str())
+                    || auto_attempted.contains_key(&device.info.id)
                 {
                     device.phase = previous.phase.clone();
                     device.metrics = previous.metrics;
                 }
-            } else if active_id == Some(previous.id.as_str()) {
+            } else if active_id == Some(previous.info.id.as_str()) {
                 // 独占与 HID 重启期间枚举可能暂时不可见；存活由实际输入句柄判断。
                 devices.push(previous.clone());
             }
         }
-        devices.sort_by(|left, right| left.id.cmp(&right.id));
+        devices.sort_by(|left, right| left.info.id.cmp(&right.info.id));
         if self.devices == devices {
             recovered
         } else {
@@ -172,7 +149,3 @@ impl Status {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/device/runtime/status_test.rs"]
-mod tests;

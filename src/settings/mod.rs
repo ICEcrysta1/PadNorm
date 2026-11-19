@@ -42,25 +42,11 @@ impl ControllerState {
         self.mapped
             .keys()
             .map(|id| {
-                let name = self.device_names.get(id).cloned().unwrap_or_else(|| {
-                    // 旧记录没有保存名称，按已支持型号的 USB 或经典蓝牙身份还原显示名。
-                    let identity = id.to_ascii_lowercase();
-                    crate::mapping::gamepad::device::models::DEVICES
-                        .iter()
-                        .find(|model| {
-                            identity.contains(&format!(
-                                "vid_{:04x}&pid_{:04x}",
-                                model.vendor_id, model.product_id
-                            )) || identity.contains(&format!(
-                                "vid&0002{:04x}_pid&{:04x}",
-                                model.vendor_id, model.product_id
-                            ))
-                        })
-                        .map_or_else(
-                            || i18n!(settings_remembered_controller).to_owned(),
-                            |model| model.name.to_owned(),
-                        )
-                });
+                let name = self
+                    .device_names
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| i18n!(settings_remembered_controller).to_owned());
                 (id.clone(), name)
             })
             .collect()

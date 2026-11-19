@@ -1,9 +1,11 @@
-//! 内置手柄的实体身份与抽象控件能力。
+//! 内置手柄的显示信息与抽象控件能力。
 
 use crate::mapping::gamepad::{
     GamepadButton,
-    reports::{dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
+    outputs::{dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
 };
+
+pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeviceKind {
@@ -12,16 +14,13 @@ pub(crate) enum DeviceKind {
     Xbox360,
 }
 
-/// 设备型号、实体匹配参数及控件能力。
-#[derive(Debug)]
+/// 设备型号和控件能力。
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
-    pub vendor_id: u16,
-    pub product_id: u16,
     pub input_buttons: &'static [GamepadButton],
     pub kind: DeviceKind,
-    pub passthrough_supported: bool,
 }
 
 impl DeviceDefinition {
@@ -45,30 +44,21 @@ pub(crate) fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
-    vendor_id: 0x054c,
-    product_id: 0x0df2,
     input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
-    passthrough_supported: true,
 };
 static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
-    vendor_id: 0x054c,
-    product_id: 0x0ce6,
     input_buttons: STANDARD_BUTTONS,
     kind: DeviceKind::DualSense5,
-    passthrough_supported: true,
 };
 static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
-    vendor_id: 0x045e,
-    product_id: 0x028e,
     input_buttons: BUTTONS,
     kind: DeviceKind::Xbox360,
-    passthrough_supported: true,
 };

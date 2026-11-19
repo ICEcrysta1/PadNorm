@@ -7,13 +7,13 @@ pub(crate) mod xbox;
 
 use padnorm_plugin_api::{Quantization, StickBoundary, StickOutput};
 
-use super::{GamepadButton, device::models::DeviceKind, reports};
+use super::{GamepadButton, device::models::DeviceKind};
 
 pub(crate) fn buttons(kind: DeviceKind) -> &'static [GamepadButton] {
     match kind {
-        DeviceKind::DualSense5 => reports::dualsense::STANDARD_BUTTONS,
+        DeviceKind::DualSense5 => dualsense::STANDARD_BUTTONS,
         DeviceKind::DualSenseEdge => &GamepadButton::ALL,
-        DeviceKind::Xbox360 => reports::xbox::BUTTONS,
+        DeviceKind::Xbox360 => xbox::BUTTONS,
     }
 }
 
@@ -35,3 +35,7 @@ fn quantize<T>(
     }
     encoded
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/src/mapping/gamepad/outputs/mod_test.rs"]
+pub(crate) mod tests;

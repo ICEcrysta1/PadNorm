@@ -592,8 +592,9 @@ fn trigger_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config
-        .response_curve(xbox.then_some(crate::mapping::gamepad::inputs::xbox::TRIGGER_THRESHOLD));
+    let points = config.response_curve(
+        xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD),
+    );
     let mut content = column![
         controls::field(
             i18n!(mapping_additional_plugins),

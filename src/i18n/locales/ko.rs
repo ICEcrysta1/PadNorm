@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (device_not_found) => { "컨트롤러를 찾을 수 없습니다" };
     (err_device_discover) => { "컨트롤러 검색 실패: {error}" };
+    (device_sdl_wired) => { "유선 · 연결됨" };
+    (device_sdl_wireless) => { "무선 · 연결됨" };
+    (device_sdl_connected) => { "연결됨" };
+    (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
+    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
+    (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_usb_connected) => { "USB · 연결됨" };
     (device_bluetooth_connected) => { "Bluetooth · 연결됨" };
     (device_update_frequency) => { "업데이트 {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "최근 1초 평균 변환 시간: 실제 보고서 읽기 완료 → 가상 큐 제출 완료. USB 대기와 게임 처리는 제외." };
     (device_starting) => { "다시 시작하고 컨트롤러 제어를 가져오는 중…" };
     (device_stopping) => { "컨트롤러 제어를 해제하는 중…" };
-    (device_editing_only) => { "프로필 편집만 지원하며 실제 장치 매핑은 아직 지원하지 않습니다" };
+    (device_takeover_unavailable) => { "이 장치는 제어할 수 없습니다" };
     (device_debug_preview) => { "디버그 미리 보기 · 연결 안 됨" };
     (device_connect_hint) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "알 수 없는 컨트롤러 모델: {id}" };
-    (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
     (err_device_release_keyboard) => { "매핑된 키보드 키 해제" };
     (err_device_release_mouse) => { "매핑된 마우스 버튼 해제" };
     (err_device_restore) => { "실제 컨트롤러 복원" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB 백엔드가 아닙니다" };
     (err_device_raw_attach) => { "raw {} 생성 또는 연결 실패" };
     (err_device_raw_queue) => { "raw 입력 큐가 보고서를 수락할 수 없어 알림 없는 프레임 손실을 방지하도록 전달을 중지했습니다" };
-    (err_device_hid_count) => { "일치하는 HID {}가 한 대 필요합니다. 검색된 수: {}" };
+    (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
     (err_device_hid_descriptor) => { "실제 컨트롤러 HID 설명자를 완전히 읽을 수 없습니다" };
-    (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
-    (err_device_hid_buffer) => { "실제 HID 입력 버퍼 설정 실패: {}" };
-    (err_device_flush_input) => { "실제 장치 {}의 입력 큐 비우기 실패: {}" };
-    (err_device_dualsense_length) => { "실제 DualSense 보고서가 {expected}바이트가 아닙니다: {size}" };
-    (err_device_request_timeout) => { "실제 컨트롤러 요청 시간이 초과되었습니다" };
     (err_device_report_id) => { "HID 보고서에는 report ID가 있어야 합니다" };
-    (err_device_report_length) => { "HID 보고서 길이가 Windows API 범위를 초과합니다" };
-    (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
     (err_device_bluetooth_report) => { "Bluetooth DualSense 보고서의 ID, 길이 또는 CRC가 올바르지 않습니다" };
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
-    (err_device_xbox_restore) => { "Xbox 진동 중지 실패: {error}; 실제 컨트롤러 복원 실패: {restore_error}" };
+    (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
+    (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
     (err_device_xinput_slots) => { "사용 가능한 XInput 컨트롤러 슬롯이 없습니다" };
     (err_device_xbox_attach) => { "가상 Xbox 360 생성 또는 연결 실패" };
     (err_device_xbox_feedback) => { "Xbox 360 듀얼 모터 피드백 등록 실패" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Xbox 피드백 상태 잠금이 손상되었습니다" };
     (err_device_xbox_submit) => { "가상 Xbox 360 상태 제출 실패" };
     (err_device_xbox_rumble) => { "Xbox 360 진동 전달 실패: {error}" };
-    (err_device_xusb_path) => { "XUSB 인터페이스 경로가 잘못되었습니다" };
-    (err_device_xusb_model) => { "선택한 인터페이스는 더 이상 {} 컨트롤러가 아닙니다" };
-    (err_device_xbox_motor_lock) => { "Xbox 모터 상태 잠금이 손상되었습니다" };
-    (err_device_xusb_buffer) => { "XUSB가 출력 버퍼 용량보다 많은 데이터를 반환했습니다" };
-    (err_device_xbox_state_length) => { "Xbox 360 상태 데이터가 29바이트가 아닙니다" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} 실패: {error}" };

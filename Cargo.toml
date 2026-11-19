@@ -25,14 +25,13 @@ ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tokio", "crisp", "web-colors", "svg", "image-without-codecs", "advanced"] }
 # 复用 Iced 已使用的 SVG 渲染器，自动计算手柄素材的有效范围。
 resvg = { version = "0.45.1", default-features = false }
-# 读取实体 HID 的完整报告和描述符，采用纯 Rust Windows 后端。
-hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 # 复用现有依赖树中的 DLL 加载器与 Windows API 版本。
 libloading = "0.8.9"
+# SDL ABI 由绑定提供，官方 Windows DLL 随应用加载。
+sdl3-sys = { version = "=0.7.3", default-features = false, features = ["no-link"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",
-    "Win32_Devices_HumanInterfaceDevice",
     "Win32_Devices_Properties",
     "Win32_Devices_Usb",
     "Win32_Globalization",

@@ -5,10 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::super::{models::DeviceDefinition, session::Session};
+use super::super::{models::DeviceDefinition, sdl::Sdl, session::Session};
+use super::SDL_UPDATE_INTERVAL;
 use crate::{
-    mapping::{Mapper, keyboard::outputs::KeyboardOutput, mouse::outputs::MouseOutput},
-    plugins::runtime::Runtime as PluginRuntime,
+    mapping::{
+        GamepadOutput, Input, Mapper, keyboard::outputs::KeyboardOutput,
+        mouse::outputs::MouseOutput,
+    },
+    plugins::runtime::{REPORT_IDLE_INTERVAL, Runtime as PluginRuntime},
     settings::profile::Profile,
 };
 
@@ -18,9 +22,10 @@ pub(super) struct Active {
     // 声明顺序确保异常退出时先释放键鼠输出，再释放手柄资源。
     keyboard: KeyboardOutput,
     mouse: MouseOutput,
-    device: Session,
+    pub(super) device: Session,
     pub(super) mapping: Mapper,
     pub(super) plugins: PluginRuntime,
+    previous: Option<GamepadOutput>,
     pub(super) last_submission_time: Duration,
 }
 
@@ -40,60 +45,60 @@ impl Active {
             device,
             mapping: Mapper::new(profile),
             plugins,
+            previous: None,
             last_submission_time: Duration::ZERO,
         }
     }
 
-    pub(super) fn forward(&mut self) -> io::Result<bool> {
+    pub(super) fn forward(&mut self, next: Option<Input>) -> io::Result<()> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
-        let changed = self.plugins.poll();
-        // 结果更新也先取已就绪的实体输入，避免频繁插件更新饿死真实按下/释放。
-        let next = self.device.read(self.plugins.wake.handle())?;
         let received = next.is_some();
-        let reset_pending = self.mapping.needs_plugin_reset();
-        if !received && !changed && !reset_pending {
-            return Ok(false);
-        }
+        let repeat_interval = if self.model.is_xbox() {
+            SDL_UPDATE_INTERVAL
+        } else {
+            REPORT_IDLE_INTERVAL
+        };
+        self.plugins.poll((!received).then_some(repeat_interval));
         // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
         self.mapping.set_plugin_outputs(self.plugins.outputs());
         let mut mapped = if let Some(input) = next {
             self.mapping.apply(input)
-        } else if reset_pending {
+        } else {
             let Some(mapped) = self.mapping.reapply() else {
-                return Ok(false);
+                return Ok(());
             };
             mapped
-        } else {
-            self.mapping.remix()
         };
         let reset = self.mapping.take_plugin_reset();
         if reset {
             self.plugins.reset();
         }
-        if received || reset || self.plugins.needs_input() {
-            let registry = self.mapping.plugin_registry().clone();
-            let frames = self.mapping.plugin_inputs(&registry);
-            if self.plugins.input(frames) || reset {
-                self.mapping.set_plugin_outputs(self.plugins.outputs());
-                mapped = self.mapping.remix();
-            }
+        let registry = self.mapping.plugin_registry().clone();
+        let frames = self.mapping.plugin_inputs(&registry);
+        if self.plugins.submit_input(frames, received || reset) || reset {
+            self.mapping.set_plugin_outputs(self.plugins.outputs());
+            mapped = self.mapping.remix();
         }
-        self.device.submit(&mapped)?;
+        if received || self.previous.as_ref() != Some(&mapped) {
+            self.device.submit(&mapped)?;
+            self.previous = Some(mapped);
+        }
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
         self.last_submission_time = started.elapsed();
-        Ok(received)
+        Ok(())
     }
 
-    pub(super) fn close(self) -> io::Result<()> {
+    pub(super) fn close(self, sdl: &Sdl) -> io::Result<()> {
         let Self {
             mut keyboard,
             mut mouse,
             device,
             mut plugins,
+            id,
             ..
         } = self;
         let keyboard_result = keyboard.release();
@@ -101,7 +106,7 @@ impl Active {
         drop(keyboard);
         drop(mouse);
         let stopped = plugins.stop();
-        let device_result = device.close();
+        let device_result = device.close(sdl, &id);
         for worker in stopped {
             let _ = worker.join();
         }

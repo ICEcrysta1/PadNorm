@@ -1,21 +1,8 @@
-//! DualSense 经典蓝牙 HID：完整报告初始化、输入与反馈转换及 feature/CRC。
+//! DualSense 蓝牙报告封装、Feature 帧与校验。
 
-use std::{collections::BTreeMap, io, sync::Mutex};
+use std::{collections::BTreeMap, io};
 
-use super::{
-    InputReport,
-    physical::{HidControl, PhysicalControl},
-};
-pub(super) fn initialize(control: &Mutex<PhysicalControl>) -> io::Result<()> {
-    // 读取固件 feature 启用完整报告，随后再创建虚拟设备并清空输入队列。
-    let mut firmware = [0; 64];
-    firmware[0] = 0x20;
-    control
-        .lock()
-        .map_err(|_| io::Error::other(i18n!(err_device_bluetooth_report)))?
-        .get_feature_report(&mut firmware)?;
-    Ok(())
-}
+use super::{HidDevice, Report};
 
 /// 蓝牙专有的报告长度和反馈序号；底层 HID 请求由共用 I/O 执行。
 pub(super) struct Control {
@@ -34,9 +21,9 @@ impl Control {
         })
     }
 
-    pub(super) fn write(&mut self, io: &HidControl, bytes: &[u8]) -> io::Result<usize> {
+    pub(super) fn write(&mut self, io: &HidDevice, bytes: &[u8]) -> io::Result<usize> {
         let frame = encode_output(bytes, self.sequence)?;
-        // HID WriteFile 缓冲按集合的最大输出长度填充，CRC 仍位于 78 字节帧末尾。
+        // Windows HID 输出缓冲按集合的最大输出长度填充，CRC 仍位于 78 字节帧末尾。
         let mut output = vec![0; self.output_length.max(frame.len())];
         output[..frame.len()].copy_from_slice(&frame);
         if io.write(&output)? != output.len() {
@@ -49,11 +36,7 @@ impl Control {
         Ok(bytes.len())
     }
 
-    pub(super) fn get_feature_report(
-        &self,
-        io: &HidControl,
-        bytes: &mut [u8],
-    ) -> io::Result<usize> {
+    pub(super) fn get_feature_report(&self, io: &HidDevice, bytes: &mut [u8]) -> io::Result<usize> {
         let id = *bytes
             .first()
             .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
@@ -78,7 +61,7 @@ impl Control {
         Ok(copied)
     }
 
-    pub(super) fn send_feature_report(&self, io: &HidControl, bytes: &[u8]) -> io::Result<()> {
+    pub(super) fn send_feature_report(&self, io: &HidDevice, bytes: &[u8]) -> io::Result<()> {
         let id = *bytes
             .first()
             .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
@@ -108,7 +91,7 @@ fn invalid_report() -> io::Error {
     )
 }
 
-pub(super) fn decode_input(bytes: &[u8]) -> io::Result<InputReport> {
+pub(super) fn decode_input(bytes: &[u8]) -> io::Result<Report> {
     if bytes.len() != 78 || bytes[0] != 0x31 || !check_crc(0xa1, bytes) {
         return Err(invalid_report());
     }
@@ -116,7 +99,7 @@ pub(super) fn decode_input(bytes: &[u8]) -> io::Result<InputReport> {
     let mut report = [0; 64];
     report[0] = 1;
     report[1..].copy_from_slice(&bytes[2..65]);
-    InputReport::from_bytes(report)
+    Report::from_bytes(report)
 }
 
 pub(super) fn encode_output(bytes: &[u8], sequence: u8) -> io::Result<[u8; 78]> {
@@ -227,5 +210,5 @@ pub(super) fn report_sizes(descriptor: &[u8]) -> io::Result<(BTreeMap<u8, usize>
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/transport/dualsense/bluetooth_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/device/sdl_hid/bluetooth_test.rs"]
 mod tests;

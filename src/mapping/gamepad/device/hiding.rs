@@ -9,20 +9,19 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use crate::mapping::gamepad::discovery::windows::{
-    check_config, device_instance_id, device_property, interface_instance, interfaces, wide,
+    check_config, device_instance_id, device_instances, device_property, interface_instance,
+    usb_device, wide,
 };
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::Devices::{
     DeviceAndDriverInstallation::{
-        CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode, CM_Get_Child, CM_Get_Parent,
-        CM_Get_Sibling, CM_Locate_DevNodeW, CR_NO_SUCH_DEVNODE, DN_STARTED,
+        CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode, CM_Locate_DevNodeW, DN_STARTED,
     },
     Properties::{
-        DEVPKEY_Device_Address, DEVPKEY_Device_ClassGuid, DEVPKEY_Device_DevNodeStatus,
-        DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_GUID,
+        DEVPKEY_Device_DevNodeStatus, DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME,
         DEVPROP_TYPE_UINT32,
     },
-    Usb::{GUID_DEVINTERFACE_USB_HUB, IOCTL_USB_HUB_CYCLE_PORT, USB_CYCLE_PORT_PARAMS},
+    Usb::{IOCTL_USB_HUB_CYCLE_PORT, USB_CYCLE_PORT_PARAMS},
 };
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
@@ -41,8 +40,6 @@ use windows_sys::Win32::System::Threading::{
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
 const SUSPEND_ARGUMENT: &str = "--suspend-gamepad-usb-device";
-const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
-const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
 // 所有型号及旧版程序共用全局租约，不能按型号拆开 HidHide 的配置锁。
 const LEASE_EVENT: &str = r"Global\VisionOutput.EdgeHidHide.Lease";
 const GET_WHITELIST: u32 = 0x8001_6000;
@@ -881,100 +878,6 @@ fn contains(entries: &[String], value: &str) -> bool {
 
 fn same_set(left: &[String], right: &[String]) -> bool {
     left.len() == right.len() && left.iter().all(|entry| contains(right, entry))
-}
-
-fn device_class(node: u32) -> io::Result<u128> {
-    let mut bytes = device_property::<16>(node, &DEVPKEY_Device_ClassGuid, DEVPROP_TYPE_GUID)?;
-    // GUID 的前三段按小端存储，其余八字节保持原序。
-    bytes[..4].reverse();
-    bytes[4..6].reverse();
-    bytes[6..8].reverse();
-    Ok(u128::from_be_bytes(bytes))
-}
-
-struct UsbDevice {
-    node: u32,
-    hub_path: String,
-    port: u32,
-}
-
-fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
-    let instance = wide(instance_id);
-    let mut node = 0;
-    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
-    if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(i18n!(err_device_instance_kind)));
-    }
-    loop {
-        let mut parent = 0;
-        check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
-        let parent_id = device_instance_id(parent)?;
-        if let Some(hub_path) = interfaces(&GUID_DEVINTERFACE_USB_HUB, Some(&parent_id))?
-            .into_iter()
-            .next()
-        {
-            let port = u32::from_le_bytes(device_property(
-                node,
-                &DEVPKEY_Device_Address,
-                DEVPROP_TYPE_UINT32,
-            )?);
-            if port == 0 {
-                return Err(io::Error::other(i18n!(err_device_usb_port)));
-            }
-            return Ok(UsbDevice {
-                node,
-                hub_path,
-                port,
-            });
-        }
-        node = parent;
-    }
-}
-
-/// 蓝牙从所选BTHENUM HID服务收集父子实例，USB仍使用原有复合设备实例组。
-pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
-    let instance = wide(instance_id);
-    let mut node = 0;
-    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
-    if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(i18n!(err_device_instance_kind)));
-    }
-    let mut parent = 0;
-    check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
-    if device_instance_id(parent)?
-        .to_ascii_uppercase()
-        .starts_with("BTHENUM\\")
-    {
-        hidden_instances(parent)
-    } else {
-        hidden_instances(usb_device(instance_id)?.node)
-    }
-}
-
-fn hidden_instances(root: u32) -> io::Result<Vec<String>> {
-    let mut instances = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        // 对应 HidHide 客户端的 HID 子设备与 XUSB 实例；复合父设备及音频不隐藏。
-        if matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-            instances.push(device_instance_id(node)?);
-        }
-        let mut child = 0;
-        let status = unsafe { CM_Get_Child(&mut child, node, 0) };
-        if status == CR_NO_SUCH_DEVNODE {
-            continue;
-        }
-        check_config(status)?;
-        loop {
-            pending.push(child);
-            let status = unsafe { CM_Get_Sibling(&mut child, child, 0) };
-            if status == CR_NO_SUCH_DEVNODE {
-                break;
-            }
-            check_config(status)?;
-        }
-    }
-    Ok(instances)
 }
 
 fn cycle_usb_port(instance_id: &str) -> io::Result<()> {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mapping::gamepad::reports::{dualsense::decode_stick, xbox::decode_i16};
+use crate::mapping::gamepad::outputs::{dualsense::decode_stick, xbox::decode_i16};
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
@@ -126,7 +126,7 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
     assert!(native.response_curve(None).is_none());
     assert!(TriggerConfig::default().response_curve(None).is_some());
 
-    let threshold = crate::mapping::gamepad::inputs::xbox::TRIGGER_THRESHOLD;
+    let threshold = crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
     let points = native.response_curve(Some(threshold)).unwrap();
     assert_eq!(points[usize::from(threshold)][1], 0.0);
     assert_eq!(points[usize::from(threshold) + 1][1], 1.0);

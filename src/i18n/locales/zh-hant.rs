@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (device_not_found) => { "未偵測到控制器" };
     (err_device_discover) => { "偵測控制器失敗：{error}" };
+    (device_sdl_wired) => { "有線 · 已連線" };
+    (device_sdl_wireless) => { "無線 · 已連線" };
+    (device_sdl_connected) => { "已連線" };
+    (device_sdl_unknown_model) => { "未命名控制器" };
+    (device_sdl_unconfigured) => { "已讀取控制器輸入。此型號暫無內建映射配置。" };
+    (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_usb_connected) => { "USB · 已連接" };
     (device_bluetooth_connected) => { "藍牙 · 已連接" };
     (device_update_frequency) => { "更新 {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "過去一秒的平均轉換耗時：實體報告讀取完成到虛擬佇列送出成功，不含 USB 等待及遊戲處理時間。" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };
-    (device_editing_only) => { "支援設定檔編輯，實體映射尚未接入" };
+    (device_takeover_unavailable) => { "此裝置無法接管" };
     (device_debug_preview) => { "偵錯預覽 · 未連接" };
     (device_connect_hint) => { "未偵測到支援的控制器，請連接裝置。" };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "未知控制器型號：{id}" };
-    (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
     (err_device_release_keyboard) => { "釋放映射鍵盤" };
     (err_device_release_mouse) => { "釋放映射滑鼠" };
     (err_device_restore) => { "恢復實體控制器" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 後端" };
     (err_device_raw_attach) => { "創建或掛接 raw {} 失敗" };
     (err_device_raw_queue) => { "raw 輸入隊列無法接收報告，已停止轉發，避免靜默丟幀" };
-    (err_device_hid_count) => { "需要連接一只匹配的 HID {}，目前發現 {} 只" };
+    (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
     (err_device_hid_descriptor) => { "無法完整讀取實體控制器的 HID 描述符" };
-    (err_device_hid_path) => { "實體 HID 路徑格式無效" };
-    (err_device_hid_buffer) => { "設置實體 HID 輸入快取失敗：{}" };
-    (err_device_flush_input) => { "清空實體 {} 的輸入隊列失敗：{}" };
-    (err_device_dualsense_length) => { "實體 DualSense 報告長度不是{expected}：{size}" };
-    (err_device_request_timeout) => { "實體控制器請求等待超時" };
     (err_device_report_id) => { "HID 報告必須包含 report ID" };
-    (err_device_report_length) => { "HID 報告長度超出 Windows API 範圍" };
-    (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
     (err_device_bluetooth_report) => { "藍牙 DualSense 報告的 ID、長度或 CRC 無效" };
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
-    (err_device_xbox_restore) => { "停止 Xbox 震動失敗：{error}；恢復實體控制器失敗：{restore_error}" };
+    (err_device_hid_path) => { "實體 HID 路徑格式無效" };
+    (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
     (err_device_xinput_slots) => { "沒有可用的 XInput 控制器槽位" };
     (err_device_xbox_attach) => { "創建或掛接虛擬 Xbox 360 失敗" };
     (err_device_xbox_feedback) => { "註冊 Xbox 360 雙電機反饋失敗" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Xbox 反饋狀態鎖已損壞" };
     (err_device_xbox_submit) => { "提交虛擬 Xbox 360 狀態失敗" };
     (err_device_xbox_rumble) => { "轉發 Xbox 360 震動失敗：{error}" };
-    (err_device_xusb_path) => { "XUSB 接口路徑格式無效" };
-    (err_device_xusb_model) => { "所選接口不再是 {} 游戲控制器" };
-    (err_device_xbox_motor_lock) => { "Xbox 電機狀態鎖已損壞" };
-    (err_device_xusb_buffer) => { "XUSB 返回的數據超過輸出緩衝區" };
-    (err_device_xbox_state_length) => { "Xbox 360 狀態長度不是29位元組" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失敗：{error}" };

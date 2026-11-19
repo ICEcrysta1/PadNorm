@@ -6,17 +6,22 @@ mod status;
 use std::{
     collections::BTreeMap,
     io,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::PathBuf,
+    ptr::null,
     sync::{
         Arc,
-        mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError},
+        mpsc::{Receiver, Sender, TryRecvError},
     },
     time::{Duration, Instant},
 };
+use windows_sys::Win32::System::Threading::{
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, SYNCHRONIZATION_SYNCHRONIZE,
+    SetWaitableTimer, TIMER_MODIFY_STATE, WaitForMultipleObjects, WaitForSingleObject,
+};
 
-use super::{hiding, session::Session};
+use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
 use crate::{
-    mapping::gamepad::discovery,
     plugins::{
         Registry,
         runtime::{Runtime as PluginRuntime, Wake},
@@ -30,6 +35,8 @@ use crate::{
 use active::Active;
 use status::Metrics;
 pub(crate) use status::{DeviceStatus, Phase, Status};
+
+const SDL_UPDATE_INTERVAL: Duration = Duration::from_millis(1);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
@@ -52,41 +59,19 @@ pub(crate) fn run(
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
     should_stop: fn() -> bool,
-    wake: crate::plugins::runtime::Wake,
+    wake: Wake,
 ) -> io::Result<()> {
-    // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
-    let persistent =
-        hiding::sync_persistent(&crate::settings::directory()?.join("settings.yaml"), None);
-    discovery::watch(should_stop, |discovered| {
-        run_input(
-            commands,
-            updates,
-            (initial_profiles, persistent),
-            mapping_updates,
-            discovered,
-            should_stop,
-            wake,
-        )
-    })
-}
-
-fn run_input(
-    commands: Receiver<Command>,
-    updates: Sender<Status>,
-    initial: (Vec<DeviceProfile>, io::Result<crate::settings::Settings>),
-    mapping_updates: Receiver<Update>,
-    discovered: Receiver<discovery::Snapshot>,
-    should_stop: fn() -> bool,
-    wake: crate::plugins::runtime::Wake,
-) -> io::Result<()> {
-    let (initial_profiles, persistent) = initial;
+    let settings_path = crate::settings::directory()?.join("settings.yaml");
+    let persistent = hiding::sync_persistent(&settings_path, None);
+    let library = std::env::current_exe()?.with_file_name("SDL3.dll");
+    let sdl = Sdl::open(&library)?;
+    let hid = HidBackend::load(&library)?;
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
         .collect();
     let plugin_registry = crate::plugins::registry()?;
     let mut status = Status::default();
-    let settings_path = crate::settings::directory()?.join("settings.yaml");
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
@@ -108,11 +93,23 @@ fn run_input(
         updates,
         wake,
         active: None,
+        sdl,
+        hid,
         auto_attempted: BTreeMap::new(),
         metrics_started: Instant::now(),
         report_count: 0,
         submission_time: Duration::ZERO,
     };
+    let timer = unsafe {
+        CreateWaitableTimerExW(
+            null(),
+            null(),
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE,
+        )
+    };
+    let timer = (!timer.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(timer) });
+    let due = -(SDL_UPDATE_INTERVAL.as_nanos() as i64 / 100);
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         runtime.wake.clear();
@@ -123,33 +120,34 @@ fn run_input(
         for next in mapping_updates.try_iter() {
             runtime.apply_update(next);
         }
-        if let Some(devices) = discovered.try_iter().last()
-            && runtime.status.refresh(
-                devices,
-                runtime.active.as_ref().map(|current| current.id.as_str()),
-                &mut runtime.auto_attempted,
-            )
-        {
-            let _ = runtime.updates.send(runtime.status.clone());
-        }
-        // 直通时只非阻塞检查命令；设备枚举在独立线程，不占用输入报告的处理时间。
-        let command = if runtime.active.is_some() {
-            match commands.try_recv() {
-                Ok(command) => Some(command),
-                Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => break,
-            }
-        } else {
-            match commands.recv_timeout(Duration::from_millis(100)) {
-                Ok(command) => Some(command),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
+        let received = runtime.pump_inputs();
+        let command = match commands.try_recv() {
+            Ok(command) => Some(command),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => break,
         };
         let command = command.or_else(|| runtime.auto_command());
-        runtime.sync_registry()?;
+        if let Err(error) = runtime.sync_registry() {
+            return runtime.close_active(Some(error));
+        }
         if runtime.apply_command(command) {
-            runtime.forward();
+            runtime.forward(received);
+        }
+        unsafe {
+            // SDL 只报告变化，用高分辨率等待推进静止输入；命令和插件结果仍可提前唤醒。
+            if runtime
+                .active
+                .as_ref()
+                .is_some_and(|active| active.model.is_xbox())
+                && let Some(timer) = &timer
+                && SetWaitableTimer(timer.as_raw_handle(), &due, 0, None, null(), 0) != 0
+            {
+                let handles = [runtime.wake.handle(), timer.as_raw_handle()];
+                WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, 12);
+            } else {
+                let wait = if runtime.active.is_some() { 1 } else { 12 };
+                WaitForSingleObject(runtime.wake.handle(), wait);
+            }
         }
     }
     runtime.close_active(None)
@@ -160,6 +158,8 @@ struct Runtime {
     plugin_registry: Arc<Registry>,
     status: Status,
     active: Option<Active>,
+    hid: HidBackend,
+    sdl: Sdl,
     settings: Settings,
     settings_path: PathBuf,
     updates: Sender<Status>,
@@ -247,12 +247,16 @@ impl Runtime {
             self.settings
                 .controller_state
                 .mapped
-                .contains_key(&device.id)
-                && !self.auto_attempted.contains_key(&device.id)
-                && self.profiles.contains_key(device.model.id)
+                .contains_key(&device.info.id)
+                && !self.auto_attempted.contains_key(&device.info.id)
+                && device.info.can_takeover
+                && device
+                    .info
+                    .model
+                    .is_some_and(|model| self.profiles.contains_key(model.id))
         })?;
         Some(Command::SetEnabled {
-            id: device.id.clone(),
+            id: device.info.id.clone(),
             enabled: true,
         })
     }
@@ -321,21 +325,22 @@ impl Runtime {
         if self.active.as_ref().is_some_and(|current| current.id == id) {
             return false;
         }
-        let Some(model) = self
+        let Some(device) = self
             .status
             .devices
             .iter()
-            .find(|device| device.id == id)
-            .map(|device| device.model)
+            .find(|device| device.info.id == id)
+            .map(|device| device.info.clone())
         else {
             // 设备可能已拔出；下一个发现快照会移除对应卡片。
             return false;
         };
-        let error = if !model.passthrough_supported {
+        let model = device.model;
+        let error = if !device.can_takeover || model.is_none() {
             Some(i18n!(err_device_takeover_unsupported).to_owned())
         } else if self.active.is_some() {
             Some(i18n!(err_device_release_first).to_owned())
-        } else if !self.profiles.contains_key(model.id) {
+        } else if !model.is_some_and(|model| self.profiles.contains_key(model.id)) {
             Some(i18n!(err_device_no_profile).to_owned())
         } else {
             None
@@ -345,57 +350,48 @@ impl Runtime {
                 .set(&self.updates, &id, Phase::Failed(error), None);
             return false;
         }
-        let previously_enabled = self.settings.controller_state.mapped.contains_key(&id);
+        let model = model.expect("已确认会话型号");
         self.status.set(&self.updates, &id, Phase::Starting, None);
-        let plugins = PluginRuntime::new(&self.plugin_registry, self.wake.clone());
-        let opened = hiding::remember_mapping(&self.settings_path, &id, Some(model.name))
-            .and_then(|_| hiding::sync_persistent(&self.settings_path, None))
-            .and_then(|next| {
-                self.settings = next;
-                self.status.remembered_devices =
-                    self.settings.controller_state.remembered_devices();
-                Session::open(model, &id)
-            });
-        match opened {
-            Ok(device) => {
-                self.status.plugin_diagnostics.clear();
-                self.status.set(&self.updates, &id, Phase::Active, None);
-                self.active = Some(Active::new(
+        let opened =
+            Session::open(&device, model, &mut self.sdl, &self.hid).and_then(|(device, input)| {
+                let mut active = Active::new(
                     id.clone(),
                     model,
                     device,
                     self.profiles[model.id].clone(),
-                    plugins,
-                ));
+                    PluginRuntime::new(&self.plugin_registry, self.wake.clone()),
+                );
+                // 首帧提交前只用监护租约隔离，启动失败或中途退出不会留下新的持久接管记录。
+                let started = active.forward(Some(input)).and_then(|()| {
+                    hiding::remember_mapping(&self.settings_path, &id, Some(model.name))
+                });
+                let state = match started {
+                    Ok(state) => state,
+                    Err(error) => {
+                        return Err(match active.close(&self.sdl) {
+                            Ok(()) => error,
+                            Err(release_error) => io::Error::other(i18n!(
+                                err_device_restore_after_error,
+                                error = error,
+                                release_error = release_error
+                            )),
+                        });
+                    }
+                };
+                self.status.remembered_devices = state.remembered_devices();
+                self.settings.controller_state = state;
+                Ok(active)
+            });
+        match opened {
+            Ok(active) => {
+                self.status.plugin_diagnostics.clear();
+                self.status.set(&self.updates, &id, Phase::Active, None);
+                self.active = Some(active);
                 self.metrics_started = Instant::now();
                 self.report_count = 0;
                 self.submission_time = Duration::ZERO;
             }
             Err(error) => {
-                let restored = if previously_enabled {
-                    Ok(self.settings.controller_state.clone())
-                } else {
-                    hiding::remember_mapping(&self.settings_path, &id, None)
-                }
-                .and_then(|state| {
-                    self.settings.controller_state = state;
-                    self.status.remembered_devices =
-                        self.settings.controller_state.remembered_devices();
-                    hiding::sync_persistent(&self.settings_path, None)
-                });
-                let error = match restored {
-                    Ok(next) => {
-                        self.settings = next;
-                        self.status.remembered_devices =
-                            self.settings.controller_state.remembered_devices();
-                        error
-                    }
-                    Err(release_error) => io::Error::other(i18n!(
-                        err_device_restore_after_error,
-                        error = error,
-                        release_error = release_error
-                    )),
-                };
                 self.status
                     .set(&self.updates, &id, Phase::Failed(error.to_string()), None);
             }
@@ -439,14 +435,92 @@ impl Runtime {
         true
     }
 
-    fn forward(&mut self) {
+    fn pump_inputs(&mut self) -> bool {
+        let mut failure = None;
+        let mut received = false;
+        let result = self.sdl.poll(|device, input| {
+            if let Some(current) = self.active.as_mut()
+                && device.id == current.id
+                && failure.is_none()
+            {
+                match current.forward(Some(input.clone())) {
+                    Ok(_) => {
+                        received = true;
+                        self.report_count += 1;
+                        self.submission_time += current.last_submission_time;
+                    }
+                    Err(error) => failure = Some(error),
+                }
+            }
+        });
+        if let Err(error) = &result
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|current| current.model.is_xbox())
+        {
+            failure.get_or_insert_with(|| io::Error::other(error.to_string()));
+        }
+        let dualsense = self.hid.devices();
+        let inventory = result.and_then(|()| {
+            if let Some(error) = self.sdl.discovery_error()
+                && self.sdl.devices().next().is_none()
+                && dualsense.is_empty()
+            {
+                return Err(io::Error::other(error.to_owned()));
+            }
+            Ok(self
+                .sdl
+                .devices()
+                .chain(dualsense.iter())
+                .cloned()
+                .collect())
+        });
+        if self.status.refresh(
+            inventory,
+            self.active.as_ref().map(|current| current.id.as_str()),
+            &mut self.auto_attempted,
+        ) {
+            let _ = self.updates.send(self.status.clone());
+        }
+        if let Some(current) = self.active.as_ref()
+            && current.model.is_xbox()
+            && self.sdl.input(&current.id).is_none()
+        {
+            let _ = failure.get_or_insert_with(|| {
+                io::Error::other(i18n!(err_device_disconnected, current.model.name))
+            });
+        }
+        if let Some(error) = failure {
+            let _ = self.close_active(Some(error));
+        }
+        received
+    }
+
+    fn forward(&mut self, mut received: bool) {
         if self.active.is_none() && !self.status.plugin_phases.is_empty() {
             self.status.plugin_phases.clear();
             let _ = self.updates.send(self.status.clone());
         }
         if let Some(current) = self.active.as_mut() {
-            match current.forward() {
-                Ok(received) => {
+            let result = (|| -> io::Result<()> {
+                for _ in 0..32 {
+                    let Some(input) = current.device.read_input()? else {
+                        break;
+                    };
+                    current.forward(Some(input))?;
+                    received = true;
+                    self.report_count += 1;
+                    self.submission_time += current.last_submission_time;
+                }
+                if !received {
+                    current.forward(None)?;
+                }
+                current.device.feedback(&self.sdl, &current.id);
+                Ok(())
+            })();
+            match result {
+                Ok(()) => {
                     let phases = current.plugins.phases();
                     let phases_changed = self.status.plugin_phases != phases;
                     self.status.plugin_phases = phases;
@@ -463,10 +537,6 @@ impl Runtime {
                         || phases_changed
                     {
                         let _ = self.updates.send(self.status.clone());
-                    }
-                    if received {
-                        self.report_count += 1;
-                        self.submission_time += current.last_submission_time;
                     }
                     let now = Instant::now();
                     let elapsed = now.duration_since(self.metrics_started);
@@ -497,11 +567,11 @@ impl Runtime {
 
     fn close_active(&mut self, failure: Option<io::Error>) -> io::Result<()> {
         let Some(current) = self.active.take() else {
-            return Ok(());
+            return failure.map_or(Ok(()), Err);
         };
         let id = current.id.clone();
         self.status.set(&self.updates, &id, Phase::Stopping, None);
-        let result = match (failure, current.close()) {
+        let result = match (failure, current.close(&self.sdl)) {
             (None, result) => result,
             (Some(error), Ok(())) => Err(error),
             (Some(error), Err(release_error)) => Err(io::Error::other(i18n!(

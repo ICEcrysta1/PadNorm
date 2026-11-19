@@ -1,6 +1,7 @@
 //! DualSense映射行为回归，覆盖协议字段保真、输入边沿与跨设备输出。
 
-use super::InputReport as DualSenseInputReport;
+use super::Report as DualSenseInputReport;
+use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::mapping::{
     ButtonBinding, GamepadButton, Mapper, Target,
     gamepad::controls::touchpad::{TouchpadConfig, TouchpadRegionConfig},
@@ -49,7 +50,7 @@ impl ButtonFixture {
         now: Duration,
     ) -> (DualSenseInputReport, KeyboardState, MouseState) {
         let controls = edge_model().input_buttons;
-        let mut frame = input.decode(controls);
+        let mut frame = dualsense_input(input, controls);
         for (index, button) in [GamepadButton::LeftTrigger, GamepadButton::RightTrigger]
             .into_iter()
             .enumerate()
@@ -86,7 +87,7 @@ fn apply(
     input: &DualSenseInputReport,
     controls: &[GamepadButton],
 ) -> DualSenseInputReport {
-    input.encode(controls, &mapper.apply(input.decode(controls)))
+    input.encode(controls, &mapper.apply(dualsense_input(input, controls)))
 }
 
 impl Layer {

@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (device_not_found) => { "未检测到手柄" };
     (err_device_discover) => { "发现手柄失败：{error}" };
+    (device_sdl_wired) => { "有线 · 已连接" };
+    (device_sdl_wireless) => { "无线 · 已连接" };
+    (device_sdl_connected) => { "已连接" };
+    (device_sdl_unknown_model) => { "未命名手柄" };
+    (device_sdl_unconfigured) => { "已读取手柄输入。此型号暂无内置映射布局。" };
+    (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_usb_connected) => { "USB · 已连接" };
     (device_bluetooth_connected) => { "蓝牙 · 已连接" };
     (device_update_frequency) => { "更新 {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "过去一秒的平均转换耗时：实体报告读取完成到虚拟队列提交成功，不含 USB 等待及游戏处理时间。" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };
-    (device_editing_only) => { "支持配置编辑，实体映射尚未接入" };
+    (device_takeover_unavailable) => { "此设备无法接管" };
     (device_debug_preview) => { "调试预览 · 未连接" };
     (device_connect_hint) => { "未检测到支持的手柄，请连接设备。" };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "未知手柄型号：{id}" };
-    (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
     (err_device_release_keyboard) => { "释放映射键盘" };
     (err_device_release_mouse) => { "释放映射鼠标" };
     (err_device_restore) => { "恢复实体手柄" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
     (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
     (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
-    (err_device_hid_count) => { "需要连接一只匹配的 HID {}，当前发现 {} 只" };
+    (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
     (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
-    (err_device_hid_path) => { "实体 HID 路径格式无效" };
-    (err_device_hid_buffer) => { "设置实体 HID 输入缓存失败：{}" };
-    (err_device_flush_input) => { "清空实体 {} 的输入队列失败：{}" };
-    (err_device_dualsense_length) => { "实体 DualSense 报告长度不是{expected}：{size}" };
-    (err_device_request_timeout) => { "实体手柄请求等待超时" };
     (err_device_report_id) => { "HID 报告必须包含 report ID" };
-    (err_device_report_length) => { "HID 报告长度超出 Windows API 范围" };
-    (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
     (err_device_bluetooth_report) => { "蓝牙 DualSense 报告的 ID、长度或 CRC 无效" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
-    (err_device_xbox_restore) => { "停止 Xbox 震动失败：{error}；恢复实体手柄失败：{restore_error}" };
+    (err_device_hid_path) => { "实体 HID 路径格式无效" };
+    (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
     (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };
     (err_device_xbox_attach) => { "创建或挂接虚拟 Xbox 360 失败" };
     (err_device_xbox_feedback) => { "注册 Xbox 360 双电机反馈失败" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Xbox 反馈状态锁已损坏" };
     (err_device_xbox_submit) => { "提交虚拟 Xbox 360 状态失败" };
     (err_device_xbox_rumble) => { "转发 Xbox 360 震动失败：{error}" };
-    (err_device_xusb_path) => { "XUSB 接口路径格式无效" };
-    (err_device_xusb_model) => { "所选接口不再是 {} 游戏手柄" };
-    (err_device_xbox_motor_lock) => { "Xbox 电机状态锁已损坏" };
-    (err_device_xusb_buffer) => { "XUSB 返回的数据超过输出缓冲区" };
-    (err_device_xbox_state_length) => { "Xbox 360 状态长度不是29字节" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失败：{error}" };

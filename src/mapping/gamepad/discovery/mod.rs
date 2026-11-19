@@ -1,67 +1,40 @@
-//! 实体枚举与型号识别，向运行时提供已定位的设备。
+//! 用 SDL 已识别的设备信息关联内置型号配置。
 
-use std::{
-    io,
-    sync::mpsc::{self, Receiver, RecvTimeoutError, TrySendError},
-    thread,
-    time::Duration,
-};
+use sdl3_sys::gamepad::{SDL_GAMEPAD_TYPE_XBOX360, SDL_GamepadType};
 
-use super::device::{Transport, models::DeviceDefinition};
+use super::device::models::{self, DeviceDefinition};
 
-pub(super) mod dualsense;
 pub(super) mod windows;
-pub(super) mod xbox;
 
-pub(super) struct DeviceInstance {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Connection {
+    Wired,
+    Wireless,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct DeviceInfo {
+    /// 已定位的实体以 Windows 接口路径标识，其余设备使用 SDL 连接 ID。
     pub id: String,
     pub arrival: u64,
-    pub model: &'static DeviceDefinition,
-    pub transport: Transport,
+    pub can_takeover: bool,
+    pub name: String,
+    pub model: Option<&'static DeviceDefinition>,
+    pub connection: Connection,
 }
 
-impl DeviceInstance {
-    fn new(id: String, model: &'static DeviceDefinition, transport: Transport) -> io::Result<Self> {
-        Ok(Self {
-            arrival: windows::device_arrival(&id)?,
-            id,
-            model,
-            transport,
-        })
-    }
-}
-
-pub(super) type Snapshot = io::Result<Vec<DeviceInstance>>;
-
-fn discover() -> Snapshot {
-    let mut devices = dualsense::discover()?;
-    devices.extend(xbox::discover()?);
-    Ok(devices)
-}
-
-/// 在会话之外扫描，使用单槽队列避免积压。消费结束后立即唤醒扫描线程退出。
-pub(super) fn watch<T>(
-    should_stop: fn() -> bool,
-    consume: impl FnOnce(Receiver<Snapshot>) -> T,
-) -> T {
-    thread::scope(|scope| {
-        let (_stop, stopped) = mpsc::channel::<()>();
-        let (sender, snapshots) = mpsc::sync_channel(1);
-        scope.spawn(move || {
-            while !should_stop() {
-                if let Err(TrySendError::Disconnected(_)) = sender.try_send(discover()) {
-                    return;
-                }
-                for _ in 0..10 {
-                    if should_stop()
-                        || stopped.recv_timeout(Duration::from_millis(100))
-                            != Err(RecvTimeoutError::Timeout)
-                    {
-                        return;
-                    }
-                }
-            }
-        });
-        consume(snapshots)
-    })
+pub(super) fn model(
+    vendor: u16,
+    product: u16,
+    kind: SDL_GamepadType,
+) -> Option<&'static DeviceDefinition> {
+    let id = match (vendor, product) {
+        (0x054c, 0x0ce6) => "dualsense_5",
+        (0x054c, 0x0df2) => "dualsense_edge",
+        (0x045e, 0x028e | 0x0719) => "xbox_360",
+        _ if kind == SDL_GAMEPAD_TYPE_XBOX360 => "xbox_360",
+        _ => return None,
+    };
+    models::find(id)
 }

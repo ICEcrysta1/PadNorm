@@ -1,4 +1,4 @@
-//! 左侧导航与设备接管入口；命令交给设备线程，界面不操作 HID 句柄。
+//! 左侧导航、SDL 设备状态与选择。
 
 use std::{
     hash::{Hash, Hasher},
@@ -7,16 +7,14 @@ use std::{
 };
 
 use iced::widget::{
-    Space, column, container, mouse_area, responsive, row, scrollable, svg, text, tooltip,
+    Space, column, container, mouse_area, rich_text, row, scrollable, span, svg, text,
 };
-use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
+use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
     Command, DeviceStatus, Phase, Status,
-    device::{
-        Transport,
-        models::{DEVICES, DeviceDefinition},
-    },
+    device::models::{DEVICES, DeviceDefinition},
+    discovery::Connection,
 };
 
 use crate::assets::navigation;
@@ -86,11 +84,11 @@ impl Sidebar {
                     .status
                     .devices
                     .iter_mut()
-                    .find(|device| device.id == id)
+                    .find(|device| device.info.id == id)
                 else {
                     return;
                 };
-                if !device.model.passthrough_supported {
+                if enabled && !device.info.can_takeover {
                     return;
                 }
                 self.selected = Some(Selection::Device(id.clone()));
@@ -105,29 +103,32 @@ impl Sidebar {
             Message::Status(status) => {
                 let selected_model = self.selected_model();
                 self.status = status;
-                if !matches!(
-                    &self.selected,
-                    Some(Selection::Device(id))
-                        if self.status.devices.iter().any(|device| &device.id == id)
-                ) {
-                    let model = selected_model
-                        .filter(|_| self.debug)
-                        .or_else(|| self.status.devices.first().map(|device| device.model));
-                    self.selected = model.map(|model| {
-                        self.status
-                            .devices
-                            .iter()
-                            .find(|device| device.model.id == model.id)
-                            .map(|device| Selection::Device(device.id.clone()))
-                            .unwrap_or(Selection::Preview(model.id))
-                    });
+                if self.selected_device().is_none() {
+                    let preview = selected_model.filter(|_| self.debug);
+                    self.selected = preview
+                        .and_then(|model| {
+                            self.status
+                                .devices
+                                .iter()
+                                .find(|device| device.info.model == Some(model))
+                        })
+                        .map(|device| Selection::Device(device.info.id.clone()))
+                        .or_else(|| preview.map(|model| Selection::Preview(model.id)))
+                        .or_else(|| {
+                            self.status
+                                .devices
+                                .first()
+                                .map(|device| Selection::Device(device.info.id.clone()))
+                        });
                 }
             }
             Message::Select(selection) => {
                 let available = match &selection {
-                    Selection::Device(id) => {
-                        self.status.devices.iter().any(|device| &device.id == id)
-                    }
+                    Selection::Device(id) => self
+                        .status
+                        .devices
+                        .iter()
+                        .any(|device| &device.info.id == id),
                     Selection::Preview(id) => self.previews().any(|model| &model.id == id),
                 };
                 if available {
@@ -139,15 +140,20 @@ impl Sidebar {
         }
     }
 
+    pub(super) fn selected_device(&self) -> Option<&DeviceStatus> {
+        let Some(Selection::Device(id)) = self.selected.as_ref() else {
+            return None;
+        };
+        self.status
+            .devices
+            .iter()
+            .find(|device| &device.info.id == id)
+    }
+
     pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
-        match self.selected.as_ref()? {
-            Selection::Device(id) => self
-                .status
-                .devices
-                .iter()
-                .find(|device| &device.id == id)
-                .map(|device| device.model),
-            Selection::Preview(id) => crate::mapping::gamepad::device::models::find(id),
+        match self.selected.as_ref() {
+            Some(Selection::Preview(id)) => crate::mapping::gamepad::device::models::find(id),
+            _ => self.selected_device().and_then(|device| device.info.model),
         }
     }
 
@@ -158,7 +164,7 @@ impl Sidebar {
                     .status
                     .devices
                     .iter()
-                    .any(|device| device.model.id == model.id)
+                    .any(|device| device.info.model == Some(*model))
         })
     }
 
@@ -343,17 +349,29 @@ impl Sidebar {
     }
 
     fn device_card<'a>(&self, device: &'a DeviceStatus) -> Element<'a, Message> {
+        let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
+            background: Some(theme::success_outline().into()),
+            border: Border {
+                radius: 2.5.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+        let connection = match device.info.connection {
+            Connection::Wired => i18n!(device_sdl_wired),
+            Connection::Wireless => i18n!(device_sdl_wireless),
+            Connection::Unknown => i18n!(device_sdl_connected),
+        };
+        let name = device
+            .info
+            .model
+            .map_or(device.info.name.as_str(), |model| model.name);
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
-                && self.status.remembered_devices.contains_key(&device.id));
+                && self.status.remembered_devices.contains_key(&device.info.id));
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
-        let toggle = controls::toggle(
-            enabled,
-            (!busy && device.model.passthrough_supported)
-                .then(|| Message::SetEnabled(device.id.clone(), !enabled)),
-        );
         let heading = row![
-            text(device.model.name)
+            text(name)
                 .size(14)
                 .line_height(Pixels(20.0))
                 .font(Font {
@@ -362,93 +380,58 @@ impl Sidebar {
                 })
                 .color(theme::text_bright())
                 .width(Fill),
-            toggle,
+            controls::toggle(
+                enabled,
+                (!busy && (device.info.can_takeover || enabled))
+                    .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
+            ),
         ]
         .align_y(alignment::Vertical::Center);
-        let frequency = device
-            .metrics
-            .map(|metrics| match metrics.frequency_hz {
-                hz if hz >= 1000 && hz % 1000 == 0 => format!("{} kHz", hz / 1000),
-                hz => format!("{hz} Hz"),
-            })
-            .unwrap_or_else(|| "— Hz".into());
-        let conversion_time = device
-            .metrics
-            .and_then(|metrics| metrics.conversion_time)
-            .map(|elapsed| format!("{:.3} ms", elapsed.as_secs_f64() * 1000.0))
-            .unwrap_or_else(|| "— ms".into());
-        let info = responsive(move |size| {
-            let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
-                background: Some(theme::success_outline().into()),
-                border: Border {
-                    radius: 2.5.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
-            let connection = row![
-                online,
-                controls::caption(match device.transport {
-                    Transport::Usb => i18n!(device_usb_connected),
-                    Transport::Bluetooth => i18n!(device_bluetooth_connected),
-                }),
-            ]
+        let mut info = row![online, controls::caption(connection)]
             .spacing(5)
             .align_y(alignment::Vertical::Center);
-            let metrics = row![
-                metric(
-                    if device.model.is_xbox() {
-                        i18n!(device_update_frequency, frequency = frequency)
-                    } else {
-                        frequency.clone()
-                    },
-                    if device.model.is_xbox() {
-                        i18n!(device_polling_frequency_hint)
-                    } else {
-                        i18n!(device_report_frequency_hint)
-                    },
-                    theme::text()
-                ),
-                metric(
-                    conversion_time.clone(),
-                    if device.model.is_xbox() {
-                        i18n!(device_xbox_latency_hint)
-                    } else {
-                        i18n!(device_hid_latency_hint)
-                    },
-                    theme::success_text(),
-                ),
-            ]
-            .spacing(5)
-            .align_y(alignment::Vertical::Center);
-            if size.width < 180.0 {
-                column![connection, metrics].spacing(5).into()
-            } else {
-                row![connection, Space::new().width(Fill), metrics]
-                    .align_y(alignment::Vertical::Center)
-                    .into()
+        if let Some(metrics) = device.metrics {
+            let number_color = |warning| {
+                if warning {
+                    theme::warning()
+                } else {
+                    theme::success_text()
+                }
+            };
+            let mut spans = vec![
+                span(metrics.frequency_hz.to_string())
+                    .color(number_color(metrics.frequency_hz < 200)),
+                span(" Hz"),
+            ];
+            if let Some(duration) = metrics.conversion_time {
+                spans.extend([
+                    span(format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0))
+                        .color(number_color(duration > Duration::from_micros(100))),
+                    span(" µs"),
+                ]);
             }
-        })
-        .height(iced::Shrink);
+            info = info.push(Space::new().width(Fill)).push(
+                rich_text::<(), _, _, _>(spans)
+                    .font(FONT)
+                    .size(theme::CAPTION_SIZE)
+                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+                    .color(theme::text()),
+            );
+        }
         let mut content = column![heading, info].spacing(6);
         let detail = match &device.phase {
             Phase::Starting => Some(i18n!(device_starting)),
             Phase::Stopping => Some(i18n!(device_stopping)),
             Phase::Failed(error) => Some(error.as_str()),
-            Phase::Released if !device.model.passthrough_supported => {
-                Some(i18n!(device_editing_only))
+            Phase::Released if !device.info.can_takeover => {
+                Some(i18n!(device_takeover_unavailable))
             }
             Phase::Released | Phase::Active => None,
         };
         if let Some(detail) = detail {
-            content = content.push(text(detail).size(10).font(FONT).color(if busy {
-                theme::text()
-            } else {
-                theme::warning()
-            }));
+            content = content.push(controls::caption(detail));
         }
-
-        self.selectable_card(content.into(), Selection::Device(device.id.clone()))
+        self.selectable_card(content.into(), Selection::Device(device.info.id.clone()))
     }
 
     fn preview_card(&self, model: &'static DeviceDefinition) -> Element<'_, Message> {
@@ -514,32 +497,6 @@ fn navigation_icon(page: Page) -> controls::Graphic {
         Page::Setting => SETTING.get_or_init(|| svg::Handle::from_memory(navigation::SETTINGS)),
     };
     controls::Graphic::square(handle.clone(), 17)
-}
-
-fn metric(value: String, description: &'static str, color: Color) -> Element<'static, Message> {
-    tooltip(
-        controls::caption(value).color(color),
-        container(
-            text(description)
-                .size(11)
-                .font(FONT)
-                .color(theme::text_primary()),
-        )
-        .max_width(280)
-        .padding(8)
-        .style(|_| container::Style {
-            background: Some(theme::control().into()),
-            border: Border {
-                color: theme::control_outline(),
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..container::Style::default()
-        }),
-        tooltip::Position::Bottom,
-    )
-    .gap(6)
-    .into()
 }
 
 #[cfg(test)]

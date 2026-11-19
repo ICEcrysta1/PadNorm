@@ -1,14 +1,21 @@
-//! Windows 接口枚举、设备树身份与到达时间查询。
+//! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
 use std::{io, ptr::null};
-use windows_sys::Win32::Devices::{
-    DeviceAndDriverInstallation::{
-        CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_Size,
-        CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW,
-        CM_Locate_DevNodeW, CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_SUCCESS,
-    },
-    Properties::{DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME},
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Child, CM_Get_DevNode_PropertyW,
+    CM_Get_Device_ID_Size, CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW,
+    CM_Get_Device_Interface_ListW, CM_Get_Parent, CM_Get_Sibling, CM_Locate_DevNodeW,
+    CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_NO_SUCH_DEVNODE, CR_SUCCESS,
 };
+use windows_sys::Win32::Devices::Properties::{
+    DEVPKEY_Device_Address, DEVPKEY_Device_ClassGuid, DEVPKEY_Device_LastArrivalDate,
+    DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_GUID, DEVPROP_TYPE_UINT32,
+};
+
+use windows_sys::{Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB, core::GUID};
+
+const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
+const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
 
 /// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
 pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
@@ -16,6 +23,51 @@ pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
         .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
+}
+
+pub(in crate::mapping::gamepad) enum Interface {
+    Physical(u64),
+    Virtual,
+    Unknown,
+}
+
+/// SDL 路径必须解析到有实体 USB 或蓝牙祖先的节点，USB/IP 输出不进入输入候选。
+pub(in crate::mapping::gamepad) fn physical_interface(path: &str) -> Interface {
+    let Ok(instance) = interface_instance(path) else {
+        return Interface::Unknown;
+    };
+    let mut node = 0;
+    if unsafe { CM_Locate_DevNodeW(&mut node, wide(&instance).as_ptr(), 0) } != CR_SUCCESS {
+        return Interface::Unknown;
+    }
+    let arrival = device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
+        .map(u64::from_le_bytes)
+        .unwrap_or(0);
+    let mut hardware_bus = false;
+    let mut bluetooth = false;
+    loop {
+        let Ok(id) = device_instance_id(node) else {
+            return Interface::Unknown;
+        };
+        let id = id.to_ascii_uppercase();
+        if id.contains("USBIP") || id.starts_with("ROOT\\VIGEM") {
+            return Interface::Virtual;
+        }
+        hardware_bus |= id.starts_with("USB\\ROOT_HUB");
+        bluetooth |= id.starts_with("BTHENUM\\") || id.starts_with("BTHLEDEVICE\\");
+        if hardware_bus && id.starts_with("PCI\\") {
+            return Interface::Physical(arrival);
+        }
+        let mut parent = 0;
+        if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS {
+            return if bluetooth {
+                Interface::Physical(arrival)
+            } else {
+                Interface::Unknown
+            };
+        }
+        node = parent;
+    }
 }
 
 pub(in crate::mapping::gamepad) fn wide(value: &str) -> Vec<u16> {
@@ -92,15 +144,6 @@ pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
     Ok(value)
 }
 
-/// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。
-pub(super) fn device_arrival(id: &str) -> io::Result<u64> {
-    let instance = wide(&interface_instance(id)?);
-    let mut node = 0;
-    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
-    device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
-        .map(u64::from_le_bytes)
-}
-
 pub(in crate::mapping::gamepad) fn check_config(status: u32) -> io::Result<()> {
     if status == CR_SUCCESS {
         Ok(())
@@ -109,6 +152,115 @@ pub(in crate::mapping::gamepad) fn check_config(status: u32) -> io::Result<()> {
             unsafe { CM_MapCrToWin32Err(status, 31) } as i32,
         ))
     }
+}
+
+// XUSB 接口只用作稳定身份，输入和反馈仍由对应的 SDL 句柄提供。
+pub(in crate::mapping::gamepad) fn xbox_device_path(path: &str) -> Option<String> {
+    const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
+    let instance = interface_instance(path).ok()?;
+    let mut candidate = None;
+    for id in device_instances(&instance).ok()? {
+        for interface in interfaces(&XUSB, Some(&id)).ok()? {
+            if candidate.replace(interface).is_some() {
+                return None;
+            }
+        }
+    }
+    Some(candidate.unwrap_or_else(|| path.to_owned()))
+}
+
+fn device_class(node: u32) -> io::Result<u128> {
+    let mut bytes = device_property::<16>(node, &DEVPKEY_Device_ClassGuid, DEVPROP_TYPE_GUID)?;
+    // GUID 的前三段按小端存储，其余八字节保持原序。
+    bytes[..4].reverse();
+    bytes[4..6].reverse();
+    bytes[6..8].reverse();
+    Ok(u128::from_be_bytes(bytes))
+}
+
+pub(in crate::mapping::gamepad) struct UsbDevice {
+    pub node: u32,
+    pub hub_path: String,
+    pub port: u32,
+}
+
+pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
+    let instance = wide(instance_id);
+    let mut node = 0;
+    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
+    if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
+        return Err(io::Error::other(i18n!(err_device_instance_kind)));
+    }
+    loop {
+        let mut parent = 0;
+        check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
+        let parent_id = device_instance_id(parent)?;
+        if let Some(hub_path) = interfaces(&GUID_DEVINTERFACE_USB_HUB, Some(&parent_id))?
+            .into_iter()
+            .next()
+        {
+            let port = u32::from_le_bytes(device_property(
+                node,
+                &DEVPKEY_Device_Address,
+                DEVPROP_TYPE_UINT32,
+            )?);
+            if port == 0 {
+                return Err(io::Error::other(i18n!(err_device_usb_port)));
+            }
+            return Ok(UsbDevice {
+                node,
+                hub_path,
+                port,
+            });
+        }
+        node = parent;
+    }
+}
+
+/// 蓝牙从所选BTHENUM HID服务收集父子实例，USB仍使用原有复合设备实例组。
+pub(in crate::mapping::gamepad) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
+    let instance = wide(instance_id);
+    let mut node = 0;
+    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
+    if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
+        return Err(io::Error::other(i18n!(err_device_instance_kind)));
+    }
+    let mut parent = 0;
+    check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
+    if device_instance_id(parent)?
+        .to_ascii_uppercase()
+        .starts_with("BTHENUM\\")
+    {
+        controller_instances(parent)
+    } else {
+        controller_instances(usb_device(instance_id)?.node)
+    }
+}
+
+fn controller_instances(root: u32) -> io::Result<Vec<String>> {
+    let mut instances = Vec::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        // 对应 HidHide 客户端的 HID 子设备与 XUSB 实例；复合父设备及音频不隐藏。
+        if matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
+            instances.push(device_instance_id(node)?);
+        }
+        let mut child = 0;
+        let status = unsafe { CM_Get_Child(&mut child, node, 0) };
+        if status == CR_NO_SUCH_DEVNODE {
+            continue;
+        }
+        check_config(status)?;
+        loop {
+            pending.push(child);
+            let status = unsafe { CM_Get_Sibling(&mut child, child, 0) };
+            if status == CR_NO_SUCH_DEVNODE {
+                break;
+            }
+            check_config(status)?;
+        }
+    }
+    Ok(instances)
 }
 
 #[cfg(test)]

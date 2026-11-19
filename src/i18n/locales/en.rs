@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller." };
     (device_not_found) => { "No controller detected" };
     (err_device_discover) => { "Controller discovery failed: {error}" };
+    (device_sdl_wired) => { "Wired · Connected" };
+    (device_sdl_wireless) => { "Wireless · Connected" };
+    (device_sdl_connected) => { "Connected" };
+    (device_sdl_unknown_model) => { "Unnamed gamepad" };
+    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout." };
+    (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_usb_connected) => { "USB · Connected" };
     (device_bluetooth_connected) => { "Bluetooth · Connected" };
     (device_update_frequency) => { "Updates: {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "Last second's mean conversion time: physical report fully read → virtual queue submission. Excludes USB waits and game processing." };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
-    (device_editing_only) => { "Profile editing available; physical mapping not yet supported" };
+    (device_takeover_unavailable) => { "Takeover unavailable for this device" };
     (device_debug_preview) => { "Debug preview · Disconnected" };
     (device_connect_hint) => { "No supported controller detected. Connect a device." };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Unknown controller model: {id}" };
-    (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
     (err_device_release_keyboard) => { "Release mapped keyboard keys" };
     (err_device_release_mouse) => { "Release mapped mouse buttons" };
     (err_device_restore) => { "Restore the physical controller" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Not a DualSense USB backend" };
     (err_device_raw_attach) => { "Failed to create or attach raw {}" };
     (err_device_raw_queue) => { "Raw input queue cannot accept reports. Forwarding stopped to prevent silent frame loss" };
-    (err_device_hid_count) => { "Exactly one matching HID {} is required, found {}" };
+    (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
     (err_device_hid_descriptor) => { "Cannot read the complete physical controller HID descriptor" };
-    (err_device_hid_path) => { "Invalid physical HID path" };
-    (err_device_hid_buffer) => { "Failed to set physical HID input buffers: {}" };
-    (err_device_flush_input) => { "Failed to flush input queue for physical device {}: {}" };
-    (err_device_dualsense_length) => { "Physical DualSense report is not {expected} bytes: {size}" };
-    (err_device_request_timeout) => { "Physical controller request timed out" };
     (err_device_report_id) => { "HID report must contain a report ID" };
-    (err_device_report_length) => { "HID report length exceeds the Windows API range" };
-    (err_device_dualsense_report) => { "Not a DualSense USB input report" };
     (err_device_bluetooth_report) => { "Invalid Bluetooth DualSense report ID, length, or CRC" };
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
-    (err_device_xbox_restore) => { "Failed to stop Xbox vibration: {error}; failed to restore physical controller: {restore_error}" };
+    (err_device_hid_path) => { "Invalid physical HID path" };
+    (err_device_dualsense_report) => { "Not a DualSense USB input report" };
     (err_device_xinput_slots) => { "No XInput controller slots available" };
     (err_device_xbox_attach) => { "Failed to create or attach virtual Xbox 360" };
     (err_device_xbox_feedback) => { "Failed to register Xbox 360 dual-motor feedback" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Xbox feedback state lock is poisoned" };
     (err_device_xbox_submit) => { "Failed to submit virtual Xbox 360 state" };
     (err_device_xbox_rumble) => { "Failed to forward Xbox 360 vibration: {error}" };
-    (err_device_xusb_path) => { "Invalid XUSB interface path" };
-    (err_device_xusb_model) => { "Selected interface is no longer a {} controller" };
-    (err_device_xbox_motor_lock) => { "Xbox motor state lock is poisoned" };
-    (err_device_xusb_buffer) => { "XUSB returned more data than the output buffer can hold" };
-    (err_device_xbox_state_length) => { "Xbox 360 state is not 29 bytes long" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} failed: {error}" };

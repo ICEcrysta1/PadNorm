@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
     (device_not_found) => { "コントローラーが見つかりません" };
     (err_device_discover) => { "コントローラーの検出に失敗しました：{error}" };
+    (device_sdl_wired) => { "有線 · 接続済み" };
+    (device_sdl_wireless) => { "無線 · 接続済み" };
+    (device_sdl_connected) => { "接続済み" };
+    (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
+    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
+    (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_usb_connected) => { "USB · 接続済み" };
     (device_bluetooth_connected) => { "Bluetooth · 接続済み" };
     (device_update_frequency) => { "更新 {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "直近1秒の平均変換時間：実機レポートの読み取り完了→仮想キューへの送信完了。USB待機とゲーム処理は除く。" };
     (device_starting) => { "再起動して制御を取得しています…" };
     (device_stopping) => { "コントローラーの制御を解放しています…" };
-    (device_editing_only) => { "プロファイルの編集のみ対応しています。実機へのマッピングは未対応です。" };
+    (device_takeover_unavailable) => { "このデバイスは制御できません" };
     (device_debug_preview) => { "デバッグプレビュー · 未接続" };
     (device_connect_hint) => { "対応コントローラーが見つかりません。接続してください。" };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "不明なコントローラーモデル：{id}" };
-    (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
     (err_device_release_keyboard) => { "マッピングしたキーボード入力の解除" };
     (err_device_release_mouse) => { "マッピングしたマウス入力の解除" };
     (err_device_restore) => { "実機コントローラーの復元" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB バックエンドではありません" };
     (err_device_raw_attach) => { "raw {} を作成または接続できません" };
     (err_device_raw_queue) => { "raw 入力キューがレポートを受け付けないため、通知なしのフレーム欠落を防ぐために転送を停止しました" };
-    (err_device_hid_count) => { "一致する HID {} を1台接続してください。検出数：{}" };
+    (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
     (err_device_hid_descriptor) => { "実機コントローラーの HID 記述子を完全に読み取れません" };
-    (err_device_hid_path) => { "実機の HID パスが無効です" };
-    (err_device_hid_buffer) => { "実機の HID 入力バッファーを設定できません：{}" };
-    (err_device_flush_input) => { "実機 {} の入力キューを空にできません：{}" };
-    (err_device_dualsense_length) => { "実機の DualSense レポートが{expected}バイトではありません：{size}" };
-    (err_device_request_timeout) => { "実機コントローラーへの要求がタイムアウトしました" };
     (err_device_report_id) => { "HID レポートには report ID が必要です" };
-    (err_device_report_length) => { "HID レポートの長さが Windows API の範囲を超えています" };
-    (err_device_dualsense_report) => { "DualSense USB 入力レポートではありません" };
     (err_device_bluetooth_report) => { "Bluetooth DualSenseレポートのID、長さ、またはCRCが無効です" };
     (err_device_disconnected) => { "選択した実機 {} は切断されています" };
-    (err_device_xbox_restore) => { "Xbox の振動を停止できません：{error}；実機コントローラーの復元に失敗しました：{restore_error}" };
+    (err_device_hid_path) => { "実機の HID パスが無効です" };
+    (err_device_dualsense_report) => { "DualSense USB 入力レポートではありません" };
     (err_device_xinput_slots) => { "使用可能な XInput コントローラースロットがありません" };
     (err_device_xbox_attach) => { "仮想 Xbox 360 を作成または接続できません" };
     (err_device_xbox_feedback) => { "Xbox 360 のデュアルモーターフィードバックを登録できません" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Xbox フィードバック状態のロックが破損しています" };
     (err_device_xbox_submit) => { "仮想 Xbox 360 の状態を送信できません" };
     (err_device_xbox_rumble) => { "Xbox 360 の振動を転送できません：{error}" };
-    (err_device_xusb_path) => { "XUSB インターフェイスのパスが無効です" };
-    (err_device_xusb_model) => { "選択したインターフェイスは {} コントローラーではなくなりました" };
-    (err_device_xbox_motor_lock) => { "Xbox モーター状態のロックが破損しています" };
-    (err_device_xusb_buffer) => { "XUSB の返却データが出力バッファーの容量を超えています" };
-    (err_device_xbox_state_length) => { "Xbox 360 の状態データが29バイトではありません" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}に失敗しました：{error}" };

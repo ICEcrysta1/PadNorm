@@ -199,7 +199,10 @@ pub(crate) fn run(
         move || {
             let mut main_page = main_page.clone();
             let load = main_page
-                .select(left_sidebar.selected_model())
+                .select(
+                    left_sidebar.selected_model(),
+                    left_sidebar.selected_device().is_some(),
+                )
                 .map(Message::MainPage);
             let load_theme = main_page.load_theme().map(Message::MainPage);
             (
@@ -299,7 +302,10 @@ impl Window {
                 self.left_sidebar.update(message);
                 let selection = self
                     .main_page
-                    .select(self.left_sidebar.selected_model())
+                    .select(
+                        self.left_sidebar.selected_model(),
+                        self.left_sidebar.selected_device().is_some(),
+                    )
                     .map(Message::MainPage);
                 Task::batch([navigation, selection, status])
             }

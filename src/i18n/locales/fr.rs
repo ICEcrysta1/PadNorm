@@ -41,6 +41,12 @@ macro_rules! message {
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette." };
     (device_not_found) => { "Aucune manette détectée" };
     (err_device_discover) => { "Échec de la détection des manettes : {error}" };
+    (device_sdl_wired) => { "Filaire · Connectée" };
+    (device_sdl_wireless) => { "Sans fil · Connectée" };
+    (device_sdl_connected) => { "Connectée" };
+    (device_sdl_unknown_model) => { "Manette sans nom" };
+    (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée." };
+    (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_usb_connected) => { "USB · Connecté" };
     (device_bluetooth_connected) => { "Bluetooth · Connecté" };
     (device_update_frequency) => { "Mises à jour : {frequency}" };
@@ -50,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "Temps moyen de conversion (dernière seconde) : rapport physique lu → envoi dans la file virtuelle. Hors attente USB et traitement du jeu." };
     (device_starting) => { "Redémarrage et prise de contrôle…" };
     (device_stopping) => { "Libération de la manette…" };
-    (device_editing_only) => { "Édition du profil disponible ; affectation à la manette physique non prise en charge" };
+    (device_takeover_unavailable) => { "Prise de contrôle indisponible pour ce périphérique" };
     (device_debug_preview) => { "Aperçu de débogage · Déconnecté" };
     (device_connect_hint) => { "Aucune manette compatible détectée. Connectez un périphérique." };
 
@@ -457,7 +463,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Modèle de manette inconnu : {id}" };
-    (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
     (err_device_release_keyboard) => { "Libération des touches du clavier affectées" };
     (err_device_release_mouse) => { "Libération des boutons de souris affectés" };
     (err_device_restore) => { "Restauration de la manette physique" };
@@ -505,19 +510,13 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Ce moteur n'est pas un moteur USB DualSense" };
     (err_device_raw_attach) => { "Impossible de créer ou de connecter raw {}" };
     (err_device_raw_queue) => { "La file d'entrée raw refuse les rapports. Transmission arrêtée pour éviter une perte silencieuse de trames" };
-    (err_device_hid_count) => { "Une seule manette HID {} correspondante est requise, {} détectée(s)" };
+    (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
     (err_device_hid_descriptor) => { "Impossible de lire le descripteur HID complet de la manette physique" };
-    (err_device_hid_path) => { "Chemin HID physique invalide" };
-    (err_device_hid_buffer) => { "Impossible de configurer les tampons d'entrée HID physiques : {}" };
-    (err_device_flush_input) => { "Impossible de vider la file d'entrée du périphérique physique {} : {}" };
-    (err_device_dualsense_length) => { "Le rapport DualSense physique ne fait pas {expected} octets : {size}" };
-    (err_device_request_timeout) => { "Délai de requête à la manette physique dépassé" };
     (err_device_report_id) => { "Le rapport HID doit contenir un report ID" };
-    (err_device_report_length) => { "La longueur du rapport HID dépasse la plage de l'API Windows" };
-    (err_device_dualsense_report) => { "Ce rapport n'est pas un rapport d'entrée USB DualSense" };
     (err_device_bluetooth_report) => { "Identifiant, longueur ou CRC du rapport Bluetooth DualSense invalide" };
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
-    (err_device_xbox_restore) => { "Arrêt des vibrations Xbox impossible : {error} ; restauration de la manette physique impossible : {restore_error}" };
+    (err_device_hid_path) => { "Chemin HID physique invalide" };
+    (err_device_dualsense_report) => { "Ce rapport n'est pas un rapport d'entrée USB DualSense" };
     (err_device_xinput_slots) => { "Aucun emplacement de manette XInput disponible" };
     (err_device_xbox_attach) => { "Impossible de créer ou de connecter la Xbox 360 virtuelle" };
     (err_device_xbox_feedback) => { "Impossible d'enregistrer le retour des deux moteurs Xbox 360" };
@@ -525,11 +524,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Le verrou d'état du retour Xbox est corrompu" };
     (err_device_xbox_submit) => { "Impossible de transmettre l'état de la Xbox 360 virtuelle" };
     (err_device_xbox_rumble) => { "Impossible de transmettre les vibrations Xbox 360 : {error}" };
-    (err_device_xusb_path) => { "Chemin d'interface XUSB invalide" };
-    (err_device_xusb_model) => { "L'interface sélectionnée n'est plus une manette {}" };
-    (err_device_xbox_motor_lock) => { "Le verrou d'état des moteurs Xbox est corrompu" };
-    (err_device_xusb_buffer) => { "XUSB a renvoyé plus de données que le tampon de sortie ne peut contenir" };
-    (err_device_xbox_state_length) => { "L'état Xbox 360 ne fait pas 29 octets" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "Échec de {context} : {error}" };

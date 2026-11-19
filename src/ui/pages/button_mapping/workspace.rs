@@ -20,6 +20,7 @@ pub(in crate::ui) struct Workspace {
     pages: BTreeMap<&'static str, button_mapping::Page>,
     loading: BTreeSet<&'static str>,
     error: Option<String>,
+    unconfigured: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -37,7 +38,12 @@ impl Workspace {
             pages: BTreeMap::new(),
             loading: BTreeSet::new(),
             error: None,
+            unconfigured: false,
         }
+    }
+
+    pub(in crate::ui) fn show_unconfigured(&mut self, show: bool) {
+        self.unconfigured = show;
     }
 
     pub(in crate::ui) fn select(
@@ -129,6 +135,8 @@ impl Workspace {
             container(
                 controls::label(self.error.as_deref().unwrap_or(if self.selected.is_some() {
                     i18n!(mapping_loading)
+                } else if self.unconfigured {
+                    i18n!(device_sdl_unconfigured)
                 } else {
                     i18n!(device_connect_hint)
                 }))
