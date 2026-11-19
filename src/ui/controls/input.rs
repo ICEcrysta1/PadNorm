@@ -197,7 +197,10 @@ impl<Message> Widget<Message, Theme, Renderer> for NumberInput<'_, Message> {
         let mut submit = false;
         for edit in edits {
             match edit {
-                NumberEdit::Input(text) => draft.0 = Some(text),
+                NumberEdit::Input(text) => {
+                    draft.0 = Some(text);
+                    shell.request_redraw();
+                }
                 NumberEdit::Submit => submit = true,
             }
         }

@@ -28,7 +28,6 @@ pub(crate) enum Curve {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct CurveParameters {
     pub strength: f64,
-    #[serde(deserialize_with = "deserialize_curve_points")]
     points: Vec<[f64; 2]>,
 }
 
@@ -169,7 +168,13 @@ impl CurveParameters {
         if !CURVE_STRENGTH.contains(&self.strength) {
             return Err(invalid(i18n!(err_mapping_curve_strength)));
         }
-        if !CURVE_POINT_COUNT.contains(&self.points.len()) || !valid_points(&self.points) {
+        if !CURVE_POINT_COUNT.contains(&self.points.len())
+            || self
+                .points
+                .iter()
+                .any(|&[x, y]| !(0.0 < x && x < 100.0 && (0.0..=100.0).contains(&y)))
+            || self.points.windows(2).any(|pair| pair[0][0] >= pair[1][0])
+        {
             return Err(invalid(i18n!(err_mapping_curve_points)));
         }
         Ok(())
@@ -186,29 +191,6 @@ impl CurveParameters {
             Curve::Custom => self.interpolate(value * 100.0) / 100.0,
         }
     }
-}
-
-fn deserialize_curve_points<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Vec<[f64; 2]>, D::Error> {
-    let points = Vec::<[f64; 2]>::deserialize(deserializer)?;
-    // 旧版最多保存九个可编辑点，优先移除对曲线形状影响较小的点。
-    if (6..=9).contains(&points.len()) && valid_points(&points) {
-        let mut curve = CurveParameters {
-            strength: 1.0,
-            points,
-        };
-        curve.set_point_count(curve.points.len());
-        return Ok(curve.points);
-    }
-    Ok(points)
-}
-
-fn valid_points(points: &[[f64; 2]]) -> bool {
-    points
-        .iter()
-        .all(|&[x, y]| x > 0.0 && x < 100.0 && (0.0..=100.0).contains(&y))
-        && points.windows(2).all(|pair| pair[0][0] < pair[1][0])
 }
 
 fn round_coordinate(value: f64) -> f64 {

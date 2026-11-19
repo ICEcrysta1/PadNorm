@@ -220,12 +220,10 @@ fn custom_curve_passes_movable_points_with_continuous_tangents() {
             >= 32
     );
 
-    let old = "curve: custom\ncurve_parameters:\n  points: [[10, 10], [20, 20], [30, 30], [40, 40], [50, 75], [60, 60], [70, 70], [80, 80], [90, 90]]";
-    let restored: StickConfig = serde_saphyr::from_str(old).unwrap();
-    restored.validate().unwrap();
-    let points = restored.curve_parameters.points();
-    assert_eq!(points.len(), 5);
-    assert!(points.contains(&[50.0, 75.0]));
+    let yaml = "curve: custom\ncurve_parameters:\n  points: [[10, 10], [20, 20], [30, 30], [40, 40], [50, 75], [60, 60]]";
+    let config: StickConfig = serde_saphyr::from_str(yaml).unwrap();
+    assert_eq!(config.curve_parameters.points().len(), 6);
+    assert!(config.validate().is_err());
 }
 
 #[test]

@@ -131,6 +131,16 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         .bounds();
     let cursor = mouse::Cursor::Available(number.center());
     let pressed = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    struct TestClipboard;
+
+    impl clipboard::Clipboard for TestClipboard {
+        fn read(&self, _: clipboard::Kind) -> Option<String> {
+            Some(".75".to_owned())
+        }
+
+        fn write(&mut self, _: clipboard::Kind, _: String) {}
+    }
+
     let mut dispatch = |event: Event| {
         let mut messages = Vec::new();
         let mut shell = Shell::new(&mut messages);
@@ -140,37 +150,59 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             Layout::new(&node),
             cursor,
             &renderer,
-            &mut clipboard::Null,
+            &mut TestClipboard,
             &mut shell,
             &bounds,
         );
         if shell.is_layout_invalid() {
             node = editor.as_widget_mut().layout(&mut tree, &renderer, &limits);
         }
-        messages
+        let redraw = shell.redraw_request();
+        (messages, redraw)
     };
-    assert!(dispatch(pressed).is_empty());
-    let key = |key: keyboard::Key, text| {
+    assert!(dispatch(pressed).0.is_empty());
+    let key = |key: keyboard::Key, code, modifiers, text| {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: key.clone(),
             modified_key: key,
-            physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Enter),
+            physical_key: keyboard::key::Physical::Code(code),
             location: keyboard::Location::Standard,
-            modifiers: keyboard::Modifiers::default(),
+            modifiers,
             text,
             repeat: false,
         })
     };
-    for digit in ["3", ".", "7", "5"] {
-        assert!(
-            dispatch(key(
-                keyboard::Key::Character(digit.into()),
-                Some(digit.into())
-            ))
-            .is_empty()
-        );
-    }
-    let messages = dispatch(key(keyboard::Key::Named(keyboard::key::Named::Enter), None));
+    let (messages, redraw) = dispatch(key(
+        keyboard::Key::Character("3".into()),
+        keyboard::key::Code::Digit3,
+        keyboard::Modifiers::default(),
+        Some("3".into()),
+    ));
+    assert!(messages.is_empty());
+    assert_eq!(redraw, iced::window::RedrawRequest::NextFrame);
+
+    let modifiers = keyboard::Modifiers::COMMAND;
+    dispatch(Event::Keyboard(keyboard::Event::ModifiersChanged(
+        modifiers,
+    )));
+    let (messages, redraw) = dispatch(key(
+        keyboard::Key::Character("v".into()),
+        keyboard::key::Code::KeyV,
+        modifiers,
+        None,
+    ));
+    assert!(messages.is_empty());
+    assert_eq!(redraw, iced::window::RedrawRequest::NextFrame);
+
+    dispatch(Event::Keyboard(keyboard::Event::ModifiersChanged(
+        keyboard::Modifiers::default(),
+    )));
+    let (messages, _) = dispatch(key(
+        keyboard::Key::Named(keyboard::key::Named::Enter),
+        keyboard::key::Code::Enter,
+        keyboard::Modifiers::default(),
+        None,
+    ));
     assert!(matches!(
         messages.as_slice(),
         [Message::Curve(CurveEdit::Strength(3.75))]
