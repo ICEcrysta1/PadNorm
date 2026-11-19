@@ -147,22 +147,16 @@ Vision_output/
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
-│   │   │   │   ├── models.rs           内置实体身份、VID/PID 及抽象输入能力
+│   │   │   │   ├── models.rs           内置型号显示、配置标识、输入能力与输出类型
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
-│   │   │   │   ├── runtime/
-│   │   │   │   │   ├── mod.rs          发现和配置更新、实例启停、自动恢复与转发调度
-│   │   │   │   │   ├── active.rs       活动会话的逐帧映射、原生输出与资源释放
-│   │   │   │   │   └── status.rs       设备清单、重枚举状态、指标与诊断
-│   │   │   │   └── session.rs          连接实体输入与虚拟输出，维持接管和释放顺序
-│   │   │   ├── discovery/              后台扫描、型号识别与接口定位
-│   │   │   │   ├── mod.rs              后台轮询与发现快照
-│   │   │   │   ├── dualsense.rs        DualSense USB/蓝牙接口发现与识别
-│   │   │   │   ├── xbox.rs             XUSB 接口枚举与身份识别
-│   │   │   │   └── windows.rs          Windows 设备树与实例查询
-│   │   │   ├── inputs/                 将连接层整理好的 DualSense 与 Xbox 报告解码为统一映射输入
-│   │   │   ├── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 原生编码与 VIIPER 提交
-│   │   │   ├── reports/                输入和输出共用的原生报告字段与掩码
-│   │   │   └── transport/              已选实体的 USB、蓝牙和 XUSB 连接、原生读写及反馈
+│   │   │   │   └── runtime/
+│   │   │   │       ├── mod.rs          发现和配置更新、实例启停、自动恢复与转发调度
+│   │   │   │       ├── active.rs       活动会话的逐帧映射、原生输出与资源释放
+│   │   │   │       └── status.rs       设备清单、重枚举状态、指标与诊断
+│   │   │   ├── discovery/              发现结果与系统实例查询
+│   │   │   │   ├── mod.rs              供运行时消费的设备快照
+│   │   │   │   └── windows.rs          Windows 实例定位、设备树属性和 USB 集线器接口查询
+│   │   │   └── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 报告编码与 VIIPER 提交
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
@@ -188,12 +182,8 @@ Vision_output/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
 │       │   │   │   └── runtime/status_test.rs     插件告警上限、实例清单与接管重枚举
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
-│       │   │   ├── transport/
-│       │   │   │   ├── dualsense/
-│       │   │   │   │   ├── bluetooth_test.rs      蓝牙输入、反馈封装、配对地址及特性尺寸
-│       │   │   │   │   └── physical_test.rs       唤醒保留待读与异步读取取消
-│       │   │   │   └── xbox/physical_test.rs      XUSB 精度、独立扳机、Guide 及输入抑制
 │       │   │   └── outputs/
+│       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
 │       │   │       ├── dualsense/mod_test.rs       原生报告字段保真、分区和跨设备输出
 │       │   │       ├── xbox/mod_test.rs            Xbox 输出精度、独立扳机及热加载基线
 │       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
@@ -237,8 +227,6 @@ Vision_output/
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
 │   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
-├── examples/
-│   └── edge_passthrough.rs             独立Edge诊断示例，默认EXE同级DLL并保留路径参数、限时采集与报告统计
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
@@ -247,7 +235,7 @@ Vision_output/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── third_party/                        第三方分发依赖及其原始许可证
-│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序与示例目录
+│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序输出目录
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件

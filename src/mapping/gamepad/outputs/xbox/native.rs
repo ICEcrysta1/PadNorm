@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::InputReport;
+use super::OutputReport;
 use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
 
 type Create = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
@@ -43,7 +43,7 @@ pub(crate) struct NativeDevice {
 
 impl NativeDevice {
     pub fn open(path: &Path, port: u16) -> io::Result<Self> {
-        // 只确认输出完成 XInput 枚举；实体输入仍由所选 XUSB 路径读取。
+        // 等待虚拟输出完成 XInput 枚举。
         let xinput = unsafe {
             libloading::os::windows::Library::load_with_flags("xinput1_4.dll", 0x0000_0800)
         }
@@ -102,7 +102,7 @@ impl NativeDevice {
         if unsafe { set_rumble(device.device, Some(rumble)) } == 0 {
             return Err(io::Error::other(i18n!(err_device_xbox_feedback)));
         }
-        device.submit(&InputReport::default())?;
+        device.submit(&OutputReport::default())?;
         // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
         let deadline = Instant::now() + Duration::from_secs(10);
         while unsafe { capabilities(available, 0, &mut [0; 5]) } != 0 {
@@ -128,7 +128,7 @@ impl NativeDevice {
         Ok(())
     }
 
-    pub fn submit(&self, input: &InputReport) -> io::Result<()> {
+    pub fn submit(&self, input: &OutputReport) -> io::Result<()> {
         let state = DeviceState {
             buttons: u32::from(input.buttons),
             left_trigger: input.left_trigger,

@@ -1,10 +1,7 @@
 //! 抽象状态到 Xbox 360 按键位、轴量化和原生提交。
 
 use super::quantize;
-use crate::mapping::gamepad::{
-    GamepadButton, GamepadOutput,
-    reports::xbox::{BUTTONS, InputReport, decode_i16, mask},
-};
+use crate::mapping::gamepad::{GamepadButton, GamepadOutput};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]
@@ -12,13 +9,51 @@ mod native;
 #[cfg(windows)]
 pub(crate) use native::NativeDevice;
 
-impl InputReport {
-    pub(crate) fn encode(&self, output: &GamepadOutput) -> Self {
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct OutputReport {
+    pub(crate) buttons: u16,
+    pub(crate) left_trigger: u8,
+    pub(crate) right_trigger: u8,
+    pub(crate) left_stick: [i16; 2],
+    pub(crate) right_stick: [i16; 2],
+}
+pub(crate) const BUTTONS: &[GamepadButton] = GamepadButton::ALL
+    .split_at(GamepadButton::Microphone.index())
+    .0;
+
+pub(crate) fn mask(button: GamepadButton) -> u16 {
+    use GamepadButton::*;
+    match button {
+        DpadUp => 0x0001,
+        DpadDown => 0x0002,
+        DpadLeft => 0x0004,
+        DpadRight => 0x0008,
+        Start => 0x0010,
+        Select => 0x0020,
+        LeftStick => 0x0040,
+        RightStick => 0x0080,
+        LeftShoulder => 0x0100,
+        RightShoulder => 0x0200,
+        Home => 0x0400,
+        South => 0x1000,
+        East => 0x2000,
+        West => 0x4000,
+        North => 0x8000,
+        _ => 0,
+    }
+}
+
+pub(crate) fn decode_i16(value: i16) -> f64 {
+    f64::from(value) / if value < 0 { 32768.0 } else { 32767.0 }
+}
+
+impl OutputReport {
+    pub(crate) fn from_mapped(output: &GamepadOutput) -> Self {
         let buttons = BUTTONS
             .iter()
             .copied()
             .filter(|&button| output.button(button).pressed)
-            .fold(self.buttons & 0x0800, |bits, button| bits | mask(button));
+            .fold(0, |bits, button| bits | mask(button));
         let [left_stick, right_stick] = output.sticks.map(encode_position);
         Self {
             buttons,

@@ -51,35 +51,10 @@ pub(crate) fn run(
     updates: Sender<Status>,
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
-    should_stop: fn() -> bool,
-    wake: crate::plugins::runtime::Wake,
-) -> io::Result<()> {
-    // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
-    let persistent =
-        hiding::sync_persistent(&crate::settings::directory()?.join("settings.yaml"), None);
-    discovery::watch(should_stop, |discovered| {
-        run_input(
-            commands,
-            updates,
-            (initial_profiles, persistent),
-            mapping_updates,
-            discovered,
-            should_stop,
-            wake,
-        )
-    })
-}
-
-fn run_input(
-    commands: Receiver<Command>,
-    updates: Sender<Status>,
-    initial: (Vec<DeviceProfile>, io::Result<crate::settings::Settings>),
-    mapping_updates: Receiver<Update>,
     discovered: Receiver<discovery::Snapshot>,
     should_stop: fn() -> bool,
-    wake: crate::plugins::runtime::Wake,
+    wake: Wake,
 ) -> io::Result<()> {
-    let (initial_profiles, persistent) = initial;
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
@@ -87,7 +62,7 @@ fn run_input(
     let plugin_registry = crate::plugins::registry()?;
     let mut status = Status::default();
     let settings_path = crate::settings::directory()?.join("settings.yaml");
-    let settings = match persistent {
+    let settings = match hiding::sync_persistent(&settings_path, None) {
         Ok(settings) => settings,
         Err(error) => {
             status.mapping_errors.insert(None, error.to_string());

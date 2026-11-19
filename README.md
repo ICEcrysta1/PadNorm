@@ -88,7 +88,7 @@ cargo build --release --locked
 
 随仓库提供的组件另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt) 和 [VIIPER GPL 全文](./third_party/viiper/COPYING.txt)。
 
-构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序及示例的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
+构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
 
 ---
 

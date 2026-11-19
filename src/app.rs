@@ -85,7 +85,7 @@ fn run_window() -> std::io::Result<()> {
         let device_wake = wake.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
             let _stop_on_exit = StopOnDrop(device_wake.clone());
-            // HID 句柄不跨线程移动；创建、逐报告转发与释放均在此线程完成。
+            // 设备会话的创建、转发与释放均在此线程完成。
             mapping::gamepad::run(
                 command_receiver,
                 status_sender,

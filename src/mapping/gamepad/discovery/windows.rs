@@ -1,13 +1,10 @@
-//! Windows 接口枚举、设备树身份与到达时间查询。
+//! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
 use std::{io, ptr::null};
-use windows_sys::Win32::Devices::{
-    DeviceAndDriverInstallation::{
-        CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_Size,
-        CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW,
-        CM_Locate_DevNodeW, CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_SUCCESS,
-    },
-    Properties::{DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME},
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_Size,
+    CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW,
+    CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_SUCCESS,
 };
 
 /// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
@@ -90,15 +87,6 @@ pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
         return Err(io::Error::other(i18n!(err_device_property)));
     }
     Ok(value)
-}
-
-/// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。
-pub(super) fn device_arrival(id: &str) -> io::Result<u64> {
-    let instance = wide(&interface_instance(id)?);
-    let mut node = 0;
-    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
-    device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
-        .map(u64::from_le_bytes)
 }
 
 pub(in crate::mapping::gamepad) fn check_config(status: u32) -> io::Result<()> {

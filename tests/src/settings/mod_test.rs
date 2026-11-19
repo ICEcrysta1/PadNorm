@@ -73,19 +73,6 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
     assert_eq!(refreshed.device_names, saved.controller_state.device_names);
     assert_eq!(refreshed.hidden, state.hidden);
-    let mut legacy = ControllerState::default();
-    for id in [
-        r"\\?\hid#vid_054c&pid_0df2&mi_03#old",
-        r"\\?\hid#{service}_vid&0002054c_pid&0df2#old",
-    ] {
-        legacy.mapped.insert(id.into(), Vec::new());
-    }
-    assert!(
-        legacy
-            .remembered_devices()
-            .values()
-            .all(|name| name == "DualSense Edge")
-    );
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();
 }

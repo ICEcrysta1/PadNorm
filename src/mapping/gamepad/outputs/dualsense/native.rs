@@ -2,7 +2,7 @@
 
 use std::{ffi::c_void, io, path::Path};
 
-use super::InputReport;
+use super::Report;
 use crate::mapping::gamepad::{
     device::{
         Transport,
@@ -112,7 +112,7 @@ impl NativeDevice {
         Ok(device)
     }
 
-    pub fn submit(&self, report: &InputReport) -> io::Result<()> {
+    pub fn submit(&self, report: &Report) -> io::Result<()> {
         if unsafe { (self.submit)(self.device, report.as_bytes().as_ptr(), 64) } == 0 {
             return Err(io::Error::other(i18n!(err_device_raw_queue)));
         }

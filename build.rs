@@ -107,7 +107,7 @@ fn main() -> io::Result<()> {
     reject_link(&fs::symlink_metadata(&unwind)?, &unwind)?;
     println!("cargo:rerun-if-changed={}", unwind.display());
     files.insert(PathBuf::from("libunwind.dll"), unwind);
-    // 许可与运行库使用同一部署清单，随主程序和示例一起增量同步。
+    // 许可与运行库使用同一部署清单，随主程序增量同步。
     for (relative, source) in [
         ("LICENSE", "LICENSE"),
         (
@@ -133,16 +133,10 @@ fn main() -> io::Result<()> {
         files.insert(PathBuf::from(relative), source);
     }
     sync_files(&files, destination, true)?;
-    let examples = destination.join("examples");
-    fs::create_dir_all(&examples)?;
-    sync_files(&files, &examples, true)?;
     let profile = destination.file_name().expect("Cargo 提供 profile 名称");
     let artifacts = root.join("target").join(profile);
     fs::create_dir_all(&artifacts)?;
-    sync_files(&files, &artifacts, true)?;
-    let examples = artifacts.join("examples");
-    fs::create_dir_all(&examples)?;
-    sync_files(&files, &examples, true)
+    sync_files(&files, &artifacts, true)
 }
 
 fn sync_files(

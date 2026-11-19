@@ -457,7 +457,6 @@ macro_rules! message {
 
     // 诊断：设备、协议与驱动。
     (err_unknown_device) => { "Unbekanntes Controller-Modell: {id}" };
-    (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
     (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
     (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
     (err_device_restore) => { "Physischen Controller wiederherstellen" };
@@ -505,19 +504,8 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Kein DualSense-USB-Backend" };
     (err_device_raw_attach) => { "raw {} konnte nicht erstellt oder verbunden werden" };
     (err_device_raw_queue) => { "Die raw-Eingabewarteschlange nimmt keine Berichte an. Weiterleitung wurde zum Verhindern unbemerkter Frameverluste gestoppt" };
-    (err_device_hid_count) => { "Genau ein passender HID-Controller {} erforderlich, {} gefunden" };
-    (err_device_hid_descriptor) => { "Der HID-Deskriptor des physischen Controllers kann nicht vollständig gelesen werden" };
     (err_device_hid_path) => { "Ungültiger physischer HID-Pfad" };
-    (err_device_hid_buffer) => { "Physische HID-Eingabepuffer konnten nicht eingerichtet werden: {}" };
-    (err_device_flush_input) => { "Eingabewarteschlange des physischen Geräts {} konnte nicht geleert werden: {}" };
-    (err_device_dualsense_length) => { "Physischer DualSense-Bericht ist nicht {expected} Byte lang: {size}" };
-    (err_device_request_timeout) => { "Zeitüberschreitung bei der Anfrage an den physischen Controller" };
-    (err_device_report_id) => { "Der HID-Bericht muss eine report ID enthalten" };
-    (err_device_report_length) => { "Die HID-Berichtslänge überschreitet den Bereich der Windows-API" };
     (err_device_dualsense_report) => { "Kein DualSense-USB-Eingabebericht" };
-    (err_device_bluetooth_report) => { "Ungültige ID, Länge oder CRC des Bluetooth-DualSense-Berichts" };
-    (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
-    (err_device_xbox_restore) => { "Xbox-Vibration konnte nicht gestoppt werden: {error}; physischer Controller konnte nicht wiederhergestellt werden: {restore_error}" };
     (err_device_xinput_slots) => { "Keine XInput-Controller-Steckplätze verfügbar" };
     (err_device_xbox_attach) => { "Virtueller Xbox-360-Controller konnte nicht erstellt oder verbunden werden" };
     (err_device_xbox_feedback) => { "Xbox-360-Doppelmotor-Feedback konnte nicht registriert werden" };
@@ -525,11 +513,6 @@ macro_rules! message {
     (err_device_xbox_feedback_lock) => { "Die Sperre des Xbox-Feedback-Zustands ist beschädigt" };
     (err_device_xbox_submit) => { "Zustand des virtuellen Xbox-360-Controllers konnte nicht übermittelt werden" };
     (err_device_xbox_rumble) => { "Xbox-360-Vibration konnte nicht weitergeleitet werden: {error}" };
-    (err_device_xusb_path) => { "Ungültiger XUSB-Schnittstellenpfad" };
-    (err_device_xusb_model) => { "Die ausgewählte Schnittstelle ist kein {}-Controller mehr" };
-    (err_device_xbox_motor_lock) => { "Die Sperre des Xbox-Motorzustands ist beschädigt" };
-    (err_device_xusb_buffer) => { "XUSB hat mehr Daten zurückgegeben, als der Ausgabepuffer aufnehmen kann" };
-    (err_device_xbox_state_length) => { "Xbox-360-Zustand ist nicht 29 Byte lang" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} fehlgeschlagen: {error}" };
