@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "Additional Plugin" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "Custom" };
+    (mapping_curve_strength) => { "Curve Strength" };
+    (mapping_curve_point_count) => { "Control Points" };
+    (mapping_curve_point) => { "Point {} {}" };
+    (err_mapping_curve_strength) => { "Curve strength must be between 0.01 and 4.0" };
+    (err_mapping_curve_points) => { "Custom curves require 3–9 control points with strictly increasing X between 0% and 100%, and Y from 0% to 100%" };
+    (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
     (mapping_curve_output) => { "Output" };
     (mapping_curve_input) => { "Input 100%" };
     (mapping_output_mode) => { "Output Mode" };

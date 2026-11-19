@@ -22,6 +22,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
                 step: 1.0,
                 value: 40.0,
                 unit: String::new(),
+                pair_with_next: false,
             },
         )
     };

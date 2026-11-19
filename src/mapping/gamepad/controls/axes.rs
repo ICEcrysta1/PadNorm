@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::mapping::gamepad::NumberParameter;
 
+pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
+pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 3..=9;
+const POINT_STEP: f64 = 0.01;
+const DEFAULT_POINTS: [[f64; 2]; 3] = [[25.0, 25.0], [50.0, 50.0], [75.0, 75.0]];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Curve {
@@ -16,19 +21,141 @@ pub(crate) enum Curve {
     Linear,
     EaseIn,
     EaseOut,
+    Custom,
 }
 
-impl Curve {
-    fn apply(self, value: f64) -> f64 {
-        match self {
-            Self::Linear => value,
-            Self::EaseIn => value * value,
-            Self::EaseOut => value.sqrt(),
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct CurveParameters {
+    pub strength: f64,
+    points: Vec<[f64; 2]>,
+}
+
+impl Default for CurveParameters {
+    fn default() -> Self {
+        Self {
+            strength: 1.0,
+            points: DEFAULT_POINTS.to_vec(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+impl CurveParameters {
+    fn is_default(&self) -> bool {
+        self.strength == 1.0 && self.points == DEFAULT_POINTS
+    }
+
+    pub(crate) fn points(&self) -> &[[f64; 2]] {
+        &self.points
+    }
+
+    pub(crate) fn point_x_range(&self, index: usize) -> std::ops::RangeInclusive<f64> {
+        let x = self.points[index][0];
+        let left = self.points[..index].last().map_or(0.0, |point| point[0]);
+        let right = self.points.get(index + 1).map_or(100.0, |point| point[0]);
+        (left + POINT_STEP).min(x)..=(right - POINT_STEP).max(x)
+    }
+
+    pub(crate) fn set_point(&mut self, index: usize, axis: usize, value: f32) {
+        let range = if axis == 0 {
+            self.point_x_range(index)
+        } else {
+            0.0..=100.0
+        };
+        self.points[index][axis] =
+            round_coordinate(f64::from(value)).clamp(*range.start(), *range.end());
+    }
+
+    pub(crate) fn set_point_count(&mut self, count: usize) {
+        let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
+        while self.points.len() < count {
+            let (index, [left, right]) = self
+                .segments()
+                .enumerate()
+                .max_by(|(_, [left, right]), (_, [other_left, other_right])| {
+                    (right[0] - left[0]).total_cmp(&(other_right[0] - other_left[0]))
+                })
+                .expect("曲线有固定端点");
+            let x = round_coordinate((left[0] + right[0]) / 2.0);
+            self.points.insert(index, [x, interpolate(left, right, x)]);
+        }
+        while self.points.len() > count {
+            let index = self
+                .segments()
+                .zip(self.segments().skip(1))
+                .enumerate()
+                .min_by(
+                    |(_, ([left, point], [_, right])),
+                     (_, ([other_left, other], [_, other_right]))| {
+                        (point[1] - interpolate(*left, *right, point[0]))
+                            .abs()
+                            .total_cmp(
+                                &(other[1] - interpolate(*other_left, *other_right, other[0]))
+                                    .abs(),
+                            )
+                    },
+                )
+                .expect("曲线有可删除的控制点")
+                .0;
+            self.points.remove(index);
+        }
+    }
+
+    fn segments(&self) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
+        let points = std::iter::once([0.0, 0.0])
+            .chain(self.points.iter().copied())
+            .chain(std::iter::once([100.0, 100.0]));
+        points
+            .clone()
+            .zip(points.skip(1))
+            .map(|(left, right)| [left, right])
+    }
+
+    fn validate(&self) -> io::Result<()> {
+        if !CURVE_STRENGTH.contains(&self.strength) {
+            return Err(invalid(i18n!(err_mapping_curve_strength)));
+        }
+        if !CURVE_POINT_COUNT.contains(&self.points.len())
+            || self
+                .points
+                .iter()
+                .any(|&[x, y]| !(0.0 < x && x < 100.0 && (0.0..=100.0).contains(&y)))
+            || self.points.windows(2).any(|pair| pair[0][0] >= pair[1][0])
+        {
+            return Err(invalid(i18n!(err_mapping_curve_points)));
+        }
+        Ok(())
+    }
+
+    fn apply(&self, curve: Curve, value: f64) -> f64 {
+        match curve {
+            Curve::Linear if self.strength == 1.0 => value,
+            Curve::EaseIn if self.strength == 1.0 => value * value,
+            Curve::EaseOut if self.strength == 1.0 => value.sqrt(),
+            Curve::Linear => value.powf(self.strength),
+            Curve::EaseIn => value.powf(1.0 + self.strength),
+            Curve::EaseOut => value.powf(1.0 / (1.0 + self.strength)),
+            Curve::Custom => {
+                let x = value * 100.0;
+                let next = self.points.partition_point(|point| point[0] < x);
+                let left = self.points[..next].last().copied().unwrap_or([0.0, 0.0]);
+                let right = self.points.get(next).copied().unwrap_or([100.0, 100.0]);
+                interpolate(left, right, x) / 100.0
+            }
+        }
+    }
+}
+
+fn round_coordinate(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+fn interpolate(left: [f64; 2], right: [f64; 2], x: f64) -> f64 {
+    let portion = (x - left[0]) / (right[0] - left[0]);
+    left[1] + (right[1] - left[1]) * portion
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct StickConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -38,6 +165,8 @@ pub(crate) struct StickConfig {
     /// 达到满幅输出所需的行程百分比，并非裁掉的百分比。
     pub outer_deadzone: f64,
     pub curve: Curve,
+    #[serde(skip_serializing_if = "CurveParameters::is_default")]
+    pub curve_parameters: CurveParameters,
     pub sensitivity: f64,
     pub invert_y: bool,
     pub circular: bool,
@@ -50,6 +179,7 @@ impl Default for StickConfig {
             inner_deadzone: 0.0,
             outer_deadzone: 100.0,
             curve: Curve::Linear,
+            curve_parameters: CurveParameters::default(),
             sensitivity: 1.0,
             invert_y: false,
             circular: false,
@@ -174,7 +304,7 @@ impl Processor for BuiltinStick {
         if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
             return Err(invalid(i18n!(err_mapping_sensitivity)));
         }
-        Ok(())
+        config.curve_parameters.validate()
     }
 
     fn process(
@@ -204,6 +334,7 @@ impl Processor for BuiltinStick {
             config.inner_deadzone,
             config.outer_deadzone,
             config.curve,
+            &config.curve_parameters,
         ) + (radius - 1.0).max(0.0);
         // 到达轴边界时整向量一起停止放大，不能各自截断而改变方向。
         let gain =
@@ -239,7 +370,7 @@ pub(crate) enum TriggerOutput {
     Digital,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct TriggerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -247,6 +378,8 @@ pub(crate) struct TriggerConfig {
     pub inner_deadzone: f64,
     pub outer_deadzone: f64,
     pub curve: Curve,
+    #[serde(skip_serializing_if = "CurveParameters::is_default")]
+    pub curve_parameters: CurveParameters,
     /// 校准死区与曲线后的触发行程百分比；null 保留实体报告的按下位。
     pub actuation: Option<f64>,
     pub quick_trigger: bool,
@@ -260,6 +393,7 @@ impl Default for TriggerConfig {
             inner_deadzone: 0.0,
             outer_deadzone: 100.0,
             curve: Curve::Linear,
+            curve_parameters: CurveParameters::default(),
             actuation: None,
             quick_trigger: false,
             output_mode: TriggerOutput::Analog,
@@ -306,7 +440,7 @@ impl TriggerConfig {
         {
             return Err(invalid(i18n!(err_mapping_actuation)));
         }
-        Ok(())
+        self.curve_parameters.validate()
     }
 
     /// 从释放到压下依次采样实际输出；原生按下位未知时不推测数字响应。
@@ -346,6 +480,7 @@ impl TriggerState {
             config.inner_deadzone,
             config.outer_deadzone,
             config.curve,
+            &config.curve_parameters,
         );
         let activation = config.actuation.map_or(pressed, |threshold| {
             adjusted > 0.0 && adjusted * 100.0 >= threshold
@@ -383,8 +518,11 @@ impl TriggerState {
     }
 }
 
-fn response(value: f64, inner: f64, outer: f64, curve: Curve) -> f64 {
-    curve.apply(((value * 100.0 - inner) / (outer - inner)).clamp(0.0, 1.0))
+fn response(value: f64, inner: f64, outer: f64, curve: Curve, parameters: &CurveParameters) -> f64 {
+    parameters.apply(
+        curve,
+        ((value * 100.0 - inner) / (outer - inner)).clamp(0.0, 1.0),
+    )
 }
 
 pub(crate) fn percent(value: f64) -> String {

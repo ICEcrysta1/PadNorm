@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "附加外掛" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "自訂" };
+    (mapping_curve_strength) => { "曲線強度" };
+    (mapping_curve_point_count) => { "控制點數量" };
+    (mapping_curve_point) => { "點{} {}" };
+    (err_mapping_curve_strength) => { "曲線強度必須在 0.01 至 4.0 之間" };
+    (err_mapping_curve_points) => { "自訂曲線必須有 3 至 9 個控制點，X 嚴格遞增且介於 0% 和 100% 之間，Y 須在 0% 至 100% 範圍內" };
+    (err_plugin_slider_pair) => { "配對滑桿後必須緊跟同一範圍的普通滑桿：{}" };
     (mapping_curve_output) => { "輸出" };
     (mapping_curve_input) => { "輸入 100%" };
     (mapping_output_mode) => { "輸出模式" };

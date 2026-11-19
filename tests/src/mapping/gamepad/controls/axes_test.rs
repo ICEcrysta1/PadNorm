@@ -146,6 +146,47 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
 }
 
 #[test]
+fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
+    let mut stick: StickConfig = serde_saphyr::from_str("curve: ease_in").unwrap();
+    assert_eq!(stick.curve_parameters.strength, 1.0);
+    let initial = stick.response_curve();
+    stick.curve_parameters.strength = 4.0;
+    assert!(stick.response_curve()[100][1] < initial[100][1]);
+    stick.curve_parameters.strength = 4.01;
+    assert!(stick.validate().is_err());
+    stick.curve_parameters.strength = 4.0;
+    stick.curve = Curve::Custom;
+    stick.curve_parameters.set_point(1, 1, 80.25);
+    let initial = stick.response_curve();
+    stick.curve_parameters.set_point_count(9);
+    for (a, b) in initial.iter().zip(stick.response_curve()) {
+        assert!((a[1] - b[1]).abs() < 1e-12);
+    }
+    stick.curve_parameters.set_point_count(3);
+    assert_eq!(
+        stick.curve_parameters.points(),
+        &[[25.0, 25.0], [50.0, 80.25], [75.0, 75.0]]
+    );
+
+    let yaml = serde_saphyr::to_string(&stick).unwrap();
+    let restored: StickConfig = serde_saphyr::from_str(&yaml).unwrap();
+    assert_eq!(restored, stick);
+    restored.validate().unwrap();
+    let trigger = TriggerConfig {
+        curve: restored.curve,
+        curve_parameters: restored.curve_parameters.clone(),
+        ..Default::default()
+    };
+    trigger.validate().unwrap();
+    let points = trigger.response_curve(None).unwrap();
+    for ([_, stick], [_, trigger]) in initial.into_iter().zip(points) {
+        assert!((stick - trigger).abs() <= 0.5 / 255.0);
+    }
+    stick.curve_parameters.points[1][0] = stick.curve_parameters.points[0][0];
+    assert!(stick.validate().is_err());
+}
+
+#[test]
 fn default_preserves_every_stick_and_trigger_value_and_original_button_bit() {
     let stick = StickConfig::default();
     let trigger = TriggerConfig::default();
@@ -182,7 +223,7 @@ fn deadzones_saturate_and_curve_presets_have_distinct_midpoints() {
         .process(
             &TriggerConfig {
                 curve: Curve::EaseIn,
-                ..trigger
+                ..trigger.clone()
             },
             128,
             true,
@@ -324,6 +365,7 @@ fn circular_bound_survives_quantization_for_every_input() {
                     invert_y: true,
                     circular: true,
                     plugin: None,
+                    curve_parameters: CurveParameters::default(),
                 };
                 for x in 0..=255 {
                     for y in 0..=255 {

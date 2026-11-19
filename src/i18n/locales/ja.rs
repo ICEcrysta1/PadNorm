@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "追加プラグイン" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "カスタム" };
+    (mapping_curve_strength) => { "カーブの強度" };
+    (mapping_curve_point_count) => { "制御点の数" };
+    (mapping_curve_point) => { "点{} {}" };
+    (err_mapping_curve_strength) => { "カーブの強度は 0.01～4.0 の範囲で指定してください" };
+    (err_mapping_curve_points) => { "カスタムカーブには 3～9 個の制御点が必要です。X は 0% より大きく 100% 未満で厳密に昇順、Y は 0～100% にしてください" };
+    (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
     (mapping_curve_output) => { "出力" };
     (mapping_curve_input) => { "入力 100%" };
     (mapping_output_mode) => { "出力モード" };

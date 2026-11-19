@@ -24,7 +24,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
         content = content.push(controls::label(title.to_owned()).color(theme::text()));
     }
     let buttons = device.map_or(&[][..], |device| device.input_buttons);
-    for (index, field) in fields.iter().enumerate() {
+    let editor = |index, field: &ConfigField| -> Element<'a, Message> {
         let on_change = on_change.clone();
         let heading = column![controls::label(
             localized_text(&field.name, default_language).to_owned()
@@ -37,7 +37,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
         } else {
             heading.push(controls::caption(description.to_owned()))
         };
-        let editor: Element<'a, Message> = match &field.control {
+        match &field.control {
             ConfigControl::Toggle { value } => row![
                 heading,
                 controls::toggle(
@@ -54,33 +54,31 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 step,
                 value,
                 unit,
+                pair_with_next,
             } => {
-                let (min, max, step, value, unit) = (*min, *max, *step, *value, unit.clone());
-                column![
-                    row![
-                        heading,
-                        controls::label(format!("{value}{}", unit)).color(theme::blue_text())
-                    ]
-                    .spacing(8)
-                    .align_y(iced::Center),
-                    controls::slider(
-                        min..=max,
-                        value,
-                        step,
-                        (!busy).then_some(move |value| on_change(
+                let (min, max, step, value, pair_with_next) =
+                    (*min, *max, *step, *value, *pair_with_next);
+                let unit = unit.clone();
+                controls::slider(
+                    heading,
+                    min..=max,
+                    value,
+                    step,
+                    format!("{value}{unit}"),
+                    (!busy).then_some(move |value| {
+                        on_change(
                             index,
                             ConfigControl::Slider {
                                 min,
                                 max,
                                 step,
                                 value,
-                                unit: unit.clone()
-                            }
-                        ))
-                    )
-                ]
-                .spacing(10)
-                .into()
+                                unit: unit.clone(),
+                                pair_with_next,
+                            },
+                        )
+                    }),
+                )
             }
             ConfigControl::Button { value } => {
                 let selected = value.as_ref().and_then(|value| {
@@ -120,8 +118,27 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 }
                 editor.into()
             }
+        }
+    };
+    let mut fields = fields.iter().enumerate();
+    while let Some((index, field)) = fields.next() {
+        let first = editor(index, field);
+        let pair = if matches!(
+            field.control,
+            ConfigControl::Slider {
+                pair_with_next: true,
+                ..
+            }
+        ) {
+            fields.next()
+        } else {
+            None
         };
-        content = content.push(editor);
+        content = content.push(if let Some((index, next)) = pair {
+            controls::parallel_sliders(first, editor(index, next), controls::PROPERTY_PADDING)
+        } else {
+            first
+        });
     }
     content.into()
 }

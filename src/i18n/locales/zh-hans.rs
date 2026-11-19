@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "附加插件" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "自定义" };
+    (mapping_curve_strength) => { "曲线强度" };
+    (mapping_curve_point_count) => { "控制点数量" };
+    (mapping_curve_point) => { "点{} {}" };
+    (err_mapping_curve_strength) => { "曲线强度必须在 0.01 至 4.0 之间" };
+    (err_mapping_curve_points) => { "自定义曲线必须有 3 至 9 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
+    (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
     (mapping_curve_output) => { "输出" };
     (mapping_curve_input) => { "输入 100%" };
     (mapping_output_mode) => { "输出模式" };

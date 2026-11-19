@@ -2,12 +2,55 @@
 
 use std::ops::RangeInclusive;
 
-use iced::widget::{Slider, container, progress_bar, slider as native_slider};
+use iced::widget::{Slider, column, container, progress_bar, row, slider as native_slider};
 use iced::{Border, Color, Element, Fill};
 
 use super::super::theme;
+use super::{input::number_input, label};
+
+pub(in crate::ui) fn parallel_sliders<'a, Message: 'a>(
+    left: Element<'a, Message>,
+    right: Element<'a, Message>,
+    spacing: f32,
+) -> Element<'a, Message> {
+    row![container(left).width(Fill), container(right).width(Fill)]
+        .width(Fill)
+        .spacing(spacing)
+        .align_y(iced::Bottom)
+        .into()
+}
 
 pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
+    heading: impl Into<Element<'a, Message>>,
+    range: RangeInclusive<f32>,
+    value: f32,
+    step: f32,
+    display: String,
+    on_change: Option<impl Fn(f32) -> Message + Clone + 'a>,
+) -> Element<'a, Message> {
+    let (range, value, on_change) = if range.start() == range.end() {
+        // 相邻控制点会锁定该坐标，避免原生轨道计算零长度范围。
+        (0.0..=1.0, 0.0, None)
+    } else {
+        (range, value, on_change)
+    };
+    let number = if let Some(change) = on_change.clone() {
+        number_input(value, display, range.clone(), change)
+    } else {
+        label(display).color(theme::blue_text()).into()
+    };
+    column![
+        row![container(heading).width(Fill), number]
+            .spacing(8)
+            .align_y(iced::Center),
+        track(range, value, step, on_change),
+    ]
+    .width(Fill)
+    .spacing(5)
+    .into()
+}
+
+fn track<'a, Message: Clone + 'a>(
     range: RangeInclusive<f32>,
     value: f32,
     step: f32,

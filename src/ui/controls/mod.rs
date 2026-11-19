@@ -20,11 +20,11 @@ pub(in crate::ui) use curve_preview::curve_preview;
 pub(in crate::ui) use graphic::{Graphic, Icon, operation_icon};
 pub(in crate::ui) use input::{input, style as input_style};
 pub(in crate::ui) use layout::{
-    caption, divider, field, label, labeled_row, notice, panel, property_panel, scrollable_style,
-    selection_summary,
+    PROPERTY_PADDING, caption, divider, field, label, notice, panel, property_panel,
+    scrollable_style, selection_summary,
 };
 pub(in crate::ui) use popup::{CONTENT_PADDING as POPUP_PADDING, popup_panel};
 pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as segmented};
 pub(in crate::ui) use select::{select, settings_select, with_icon as icon_select};
-pub(in crate::ui) use slider::slider;
+pub(in crate::ui) use slider::{parallel_sliders, slider};
 pub(in crate::ui) use toggle::toggle;

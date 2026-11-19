@@ -192,6 +192,7 @@ impl fmt::Display for Curve {
             Self::Linear => i18n!(mapping_curve_linear),
             Self::EaseIn => i18n!(mapping_curve_ease_in),
             Self::EaseOut => i18n!(mapping_curve_ease_out),
+            Self::Custom => i18n!(mapping_curve_custom),
         })
     }
 }

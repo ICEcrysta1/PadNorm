@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "추가 플러그인" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "사용자 지정" };
+    (mapping_curve_strength) => { "곡선 강도" };
+    (mapping_curve_point_count) => { "제어점 개수" };
+    (mapping_curve_point) => { "점 {} {}" };
+    (err_mapping_curve_strength) => { "곡선 강도는 0.01에서 4.0 사이여야 합니다" };
+    (err_mapping_curve_points) => { "사용자 지정 곡선에는 제어점 3~9개가 필요합니다. X는 0%와 100% 사이에서 엄격히 증가해야 하며 Y는 0~100% 범위여야 합니다" };
+    (err_plugin_slider_pair) => { "쌍을 이루는 슬라이더 뒤에는 같은 범위의 일반 슬라이더가 있어야 합니다: {}" };
     (mapping_curve_output) => { "출력" };
     (mapping_curve_input) => { "입력 100%" };
     (mapping_output_mode) => { "출력 모드" };

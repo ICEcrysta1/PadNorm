@@ -3,11 +3,13 @@
 use std::borrow::Cow;
 
 use iced::widget::{
-    Column, Container, Row, Rule, Space, Text, column, container, row, rule, scrollable, text,
+    Column, Container, Rule, Space, Text, column, container, row, rule, scrollable, text,
 };
 use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, alignment, font};
 
 use super::super::theme;
+
+pub(in crate::ui) const PROPERTY_PADDING: f32 = 20.0;
 
 pub(in crate::ui) fn label<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
     text(value.into())
@@ -102,8 +104,8 @@ pub(in crate::ui) fn property_panel<'a, Message: 'a>(
     let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
     let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
     let editor = scrollable(container(content).width(Fill).padding(Padding {
-        top: 20.0 - scrollbar_inset,
-        left: 20.0,
+        top: PROPERTY_PADDING - scrollbar_inset,
+        left: PROPERTY_PADDING,
         right: scrollbar_space,
         bottom: 0.0,
     }))
@@ -119,14 +121,14 @@ pub(in crate::ui) fn property_panel<'a, Message: 'a>(
     column![
         editor,
         container(footer)
-            .padding(Padding::ZERO.left(20.0).right(scrollbar_space))
+            .padding(Padding::ZERO.left(PROPERTY_PADDING).right(scrollbar_space))
             .width(Fill)
     ]
     .spacing(14)
     .padding(Padding {
         top: scrollbar_inset,
         right: 0.0,
-        bottom: 20.0,
+        bottom: PROPERTY_PADDING,
         left: 0.0,
     })
     .width(Fill)
@@ -142,16 +144,6 @@ pub(in crate::ui) fn field<'a, Message: 'a>(
     column![label(title).color(theme::text()), content.into(),]
         .spacing(10)
         .width(Fill)
-}
-
-/// 同行的标签与右侧内容，适用于开关、数值和其他字段尾部内容。
-pub(in crate::ui) fn labeled_row<'a, Message: 'a>(
-    title: &'a str,
-    trailing: impl Into<Element<'a, Message>>,
-) -> Row<'a, Message> {
-    row![label(title).width(Fill), trailing.into(),]
-        .spacing(8)
-        .align_y(alignment::Vertical::Center)
 }
 
 pub(in crate::ui) fn divider<'a>() -> Rule<'a> {

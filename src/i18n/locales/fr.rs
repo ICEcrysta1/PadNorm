@@ -128,6 +128,13 @@ macro_rules! message {
     (mapping_additional_plugins) => { "Plugin additionnel" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "Personnalisée" };
+    (mapping_curve_strength) => { "Intensité de la courbe" };
+    (mapping_curve_point_count) => { "Points de contrôle" };
+    (mapping_curve_point) => { "Point {} {}" };
+    (err_mapping_curve_strength) => { "L’intensité de la courbe doit être comprise entre 0,01 et 4,0" };
+    (err_mapping_curve_points) => { "Une courbe personnalisée nécessite 3 à 9 points avec X strictement croissant entre 0 % et 100 % et Y de 0 % à 100 %" };
+    (err_plugin_slider_pair) => { "Un curseur associé doit être suivi d’un curseur ordinaire de même portée : {}" };
     (mapping_curve_output) => { "Sortie" };
     (mapping_curve_input) => { "Entrée 100%" };
     (mapping_output_mode) => { "Mode de sortie" };

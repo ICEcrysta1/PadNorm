@@ -350,8 +350,8 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
     }
 }
 
-/// 内部按钮的消息只改变展开状态，保留其重绘、布局和事件处理结果。
-fn forward_requests<A, B>(
+/// 消费控件内部消息时，保留其重绘、布局、输入法和事件处理结果。
+pub(super) fn forward_requests<A, B>(
     source: &iced::advanced::Shell<'_, A>,
     target: &mut iced::advanced::Shell<'_, B>,
 ) {
@@ -359,6 +359,7 @@ fn forward_requests<A, B>(
         target.capture_event();
     }
     target.request_redraw_at(source.redraw_request());
+    target.request_input_method(source.input_method());
     if source.is_layout_invalid() {
         target.invalidate_layout();
     }
