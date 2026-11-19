@@ -11,8 +11,8 @@ use std::{path::PathBuf, time::Duration};
 use iced::widget::{Space, column, container, responsive, row, text};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 
-use crate::devices::gamepad::DeviceDefinition;
 use crate::mapping::PluginSlot;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, Profile, Snapshot, StickConfig,
     Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,

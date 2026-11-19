@@ -5,25 +5,28 @@
 ## 目录与职责
 
 ```text
-src/devices/
-├── mod.rs                            设备运行、状态与隔离监护入口
-├── runtime.rs                        实例发现状态、启停与自动恢复、配置热加载、插件输入推进及输出调度
-└── gamepad/
-    ├── mod.rs                        型号与能力注册表、连接类型、HID/XUSB 接口路径到 Windows 实例 ID 的转换
-    ├── hiding.rs                     USB 和蓝牙实体隔离、租约、设备暂停、重枚举及持久记忆和恢复
-    └── session.rs                    接管顺序、独立输入和输出句柄、原始报告快照、反馈桥与释放顺序
-
 src/mapping/gamepad/
-├── inputs/
-│   ├── mod.rs                        汇总当前实体后端的发现结果
+├── device/
+│   ├── mod.rs                        连接类型、运行时入口及会话导出
+│   ├── models.rs                     内置型号、VID/PID、控件能力及原生输出参数
+│   ├── runtime.rs                    实例状态、启停自动恢复、配置热加载、插件输入及输出调度
+│   ├── session.rs                    接管顺序、输入和输出句柄、原始报告快照、反馈与释放
+│   └── hiding.rs                     USB 和蓝牙实体隔离、租约、设备暂停、重枚举及持久记忆和恢复
+├── discovery/
+│   ├── mod.rs                        汇总实体接口、型号及连接方式
+│   ├── windows.rs                    设备树接口枚举、Windows 实例 ID 与到达时间
 │   ├── dualsense/
-│   │   ├── mod.rs                    USB/蓝牙发现及同型号报告到抽象按键、轴与触摸分区的解码
-│   │   ├── usb.rs                    USB 实体匹配及 HID 枚举
-│   │   ├── bluetooth.rs              蓝牙 HID 枚举、增强报告初始化、报告封装、CRC 及 Feature 转换
-│   │   └── physical.rs               实体描述符、异步读取与取消、HID 控制和反馈收发
+│   │   ├── mod.rs                    DS5 与 Edge 的 USB/蓝牙发现、识别、描述符与连接
+│   │   ├── bluetooth.rs              蓝牙增强报告初始化、报告封装、CRC 及 Feature 转换
+│   │   └── physical.rs               已选 HID 的异步读取、取消和反馈，USB/蓝牙统一为标准报告
 │   └── xbox/
-│       ├── mod.rs                    Xbox 实体发现、原始状态解码及原生扳机阈值
-│       └── physical.rs               XUSB 枚举与真实 USB 实例定位、状态与 Guide 读取及双电机控制
+│       ├── mod.rs                    XUSB 枚举、真实 USB 祖先确认、型号校验及恢复后连接
+│       ├── physical.rs               已选实体的状态读取、Guide 和双电机控制
+│       └── xusb.rs                   识别与读写共用的 Windows XUSB 句柄及 IOCTL
+├── inputs/
+│   ├── mod.rs                        从已整理的原生报告生成映射输入
+│   ├── dualsense.rs                  DS5/Edge 标准报告到抽象按键、轴与触摸分区
+│   └── xbox.rs                       Xbox 原始状态到抽象控件及原生扳机阈值
 ├── outputs/
 │   ├── mod.rs                        协议边界共用的摇杆量化约束
 │   ├── viiper.rs                     运行库加载、USB/IP 服务生命周期与端口管理

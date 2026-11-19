@@ -2,9 +2,9 @@
 
 use super::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    touchpad::TouchpadConfig,
+    controls::touchpad::TouchpadConfig, device::models::DeviceDefinition,
 };
-use crate::{devices::gamepad::DeviceDefinition, plugins::Registry, settings::Settings};
+use crate::{plugins::Registry, settings::Settings};
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -374,7 +374,7 @@ impl Profile {
                         .flat_map(|touchpad| touchpad.bindings().into_iter().flatten()),
                 );
             for binding in bindings {
-                if let super::Target::System { system } = binding.target
+                if let Target::System { system } = binding.target
                     && system.layer() == index
                 {
                     return Err(io::Error::new(

@@ -8,8 +8,8 @@ fn initial_loads_keep_pending_work_errors_and_results_with_their_device() {
         .unwrap()
         .as_nanos();
     let directory = temporary_root.join(format!("padnorm-page-{}-{unique}", std::process::id()));
-    let first = crate::devices::gamepad::DEVICES[0];
-    let second = crate::devices::gamepad::DEVICES[1];
+    let first = crate::mapping::gamepad::device::models::DEVICES[0];
+    let second = crate::mapping::gamepad::device::models::DEVICES[1];
     let mut page = Workspace::new(directory.clone());
     // 目录尚不存在；选择设备只创建任务，不在界面线程读取文件。
     drop(page.select(Some(first)));

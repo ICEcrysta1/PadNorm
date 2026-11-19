@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::ButtonBinding;
+use crate::mapping::gamepad::ButtonBinding;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TouchpadSide {
@@ -56,13 +56,17 @@ impl TouchpadConfig {
 }
 
 #[derive(Default)]
-pub(super) struct TouchpadState {
+pub(in crate::mapping::gamepad) struct TouchpadState {
     recent: [bool; 2],
 }
 
 impl TouchpadState {
     /// 返回左轻触、左按压、右轻触、右按压，以及完全没有定位信息的原始按压。
-    pub(super) fn process(&mut self, regions: [bool; 2], pressed: bool) -> ([bool; 4], bool) {
+    pub(in crate::mapping::gamepad) fn process(
+        &mut self,
+        regions: [bool; 2],
+        pressed: bool,
+    ) -> ([bool; 4], bool) {
         if regions.iter().any(|active| *active) {
             self.recent = regions;
         }

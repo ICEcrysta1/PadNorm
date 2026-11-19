@@ -1,8 +1,7 @@
 //! DualSense 共用 HID 机制：实体元数据、异步读写、控制请求与取消；协议转换交给连接模块。
 
-use hidapi::{BusType, HidApi};
 use std::{
-    ffi::{CStr, CString},
+    ffi::CStr,
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     ptr::{null, null_mut},
@@ -25,8 +24,8 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{InputReport, bluetooth, usb};
-use crate::devices::gamepad::{DeviceDefinition, Transport, interface_instance};
+use super::{InputReport, bluetooth};
+use crate::mapping::gamepad::device::Transport;
 
 impl Transport {
     fn input_length(self) -> usize {
@@ -43,7 +42,6 @@ pub(crate) struct Physical {
     input_event: OwnedHandle,
     input: Box<PendingInput>,
     pub control: Mutex<PhysicalControl>,
-    pub descriptor: Vec<u8>,
     pub instance_id: String,
 }
 
@@ -53,71 +51,7 @@ struct PendingInput {
     pending: bool,
 }
 
-pub(crate) struct PhysicalMetadata {
-    pub transport: Transport,
-    bluetooth: Option<bluetooth::Control>,
-    pub descriptor: Vec<u8>,
-    pub instance_id: String,
-    path: CString,
-}
-
 impl Physical {
-    /// 只读取元数据；返回前释放临时共享句柄，隐藏后才能原子取得独占访问。
-    pub fn discover(
-        model: &'static DeviceDefinition,
-        selected_path: Option<&str>,
-    ) -> io::Result<PhysicalMetadata> {
-        let api = HidApi::new().map_err(io::Error::other)?;
-        let devices: Vec<_> = api
-            .device_list()
-            .filter(|device| {
-                usb::matches_hid(model, device) || bluetooth::matches_hid(model, device)
-            })
-            .filter(|device| {
-                selected_path.is_none_or(|selected| device.path().to_bytes() == selected.as_bytes())
-            })
-            .collect();
-        if devices.len() != 1 {
-            return Err(io::Error::other(i18n!(
-                err_device_hid_count,
-                model.name,
-                devices.len()
-            )));
-        }
-        let device = devices[0];
-        let path = device.path();
-        let transport = if matches!(device.bus_type(), BusType::Bluetooth) {
-            Transport::Bluetooth
-        } else {
-            Transport::Usb
-        };
-        let reader = api.open_path(path).map_err(io::Error::other)?;
-        let mut descriptor = vec![0; 4096];
-        let size = reader
-            .get_report_descriptor(&mut descriptor)
-            .map_err(io::Error::other)?;
-        if size == 0 || size == descriptor.len() {
-            return Err(io::Error::other(i18n!(err_device_hid_descriptor)));
-        }
-        descriptor.truncate(size);
-        let bluetooth = if transport == Transport::Bluetooth {
-            let control = bluetooth::Control::from_descriptor(&descriptor)?;
-            // 蓝牙描述符不能作为虚拟USB描述符；空值选择原生库内置USB布局。
-            descriptor.clear();
-            Some(control)
-        } else {
-            None
-        };
-        let instance_id = interface_instance(path.to_str().map_err(io::Error::other)?)?;
-        Ok(PhysicalMetadata {
-            transport,
-            bluetooth,
-            descriptor,
-            instance_id,
-            path: path.to_owned(),
-        })
-    }
-
     /// 初始化虚拟设备完成后清空输入队列，避免转发初始化期间积压的旧报告。
     pub fn start_input(&mut self) -> io::Result<()> {
         // 承受短暂的线程调度停顿；只扩大缓存容量，不改变设备轮询间隔。
@@ -207,12 +141,17 @@ impl Physical {
     }
 }
 
-impl PhysicalMetadata {
+impl Physical {
     /// 公共隔离流程完成 USB 重连后，重试取得本实例的独占输入句柄。
-    pub fn acquire(&self) -> io::Result<Physical> {
+    pub(super) fn open(
+        path: &CStr,
+        transport: Transport,
+        instance_id: String,
+        bluetooth: Option<bluetooth::Control>,
+    ) -> io::Result<Self> {
         let deadline = Instant::now() + Duration::from_secs(10);
         let handle = loop {
-            match open_device(&self.path, self.transport) {
+            match open_device(path, transport) {
                 Ok(handle) => break handle,
                 Err(error)
                     if Instant::now() < deadline
@@ -225,13 +164,13 @@ impl PhysicalMetadata {
         };
         let handle = Arc::new(handle);
         let input_event = own_handle(unsafe { CreateEventW(null(), 1, 0, null()) })?;
-        Ok(Physical {
-            transport: self.transport,
+        Ok(Self {
+            transport,
             control: Mutex::new(PhysicalControl {
                 io: HidControl {
                     handle: Arc::clone(&handle),
                 },
-                bluetooth: self.bluetooth.clone(),
+                bluetooth,
             }),
             handle,
             input_event,
@@ -240,8 +179,7 @@ impl PhysicalMetadata {
                 overlapped: unsafe { std::mem::zeroed() },
                 pending: false,
             }),
-            descriptor: self.descriptor.clone(),
-            instance_id: self.instance_id.clone(),
+            instance_id,
         })
     }
 }
@@ -444,5 +382,5 @@ fn own_handle(handle: HANDLE) -> io::Result<OwnedHandle> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/inputs/dualsense/physical_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/discovery/dualsense/physical_test.rs"]
 mod tests;

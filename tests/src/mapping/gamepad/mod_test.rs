@@ -1,5 +1,5 @@
 use super::*;
-use crate::devices::gamepad::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::reports::{
     dualsense::InputReport as DsReport, xbox::InputReport as XboxReport,
 };
@@ -91,7 +91,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
     let missing_stick = serde_saphyr::from_str("{plugin: __failed_plugin__, id: axis}").unwrap();
     let missing_trigger =
         serde_saphyr::from_str("{plugin: __failed_plugin__, id: trigger}").unwrap();
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         let (south, east) = (GamepadButton::South, GamepadButton::East);
         let layer = &mut profile.layers[0];
@@ -168,7 +168,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
 #[test]
 #[cfg(windows)]
 fn registered_contributions_merge_before_native_encoding_for_all_models() {
-    use crate::{devices::gamepad::DEVICES, plugins::Registry};
+    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
     let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
     let directory = root.join("offline/directory-is-not-id");
     std::fs::create_dir_all(&directory).unwrap();
@@ -377,7 +377,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 
 #[test]
 fn plugin_local_values_follow_input_arbitration() {
-    use crate::{devices::gamepad::DEVICES, plugins::Registry};
+    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
     use padnorm_plugin_api::{ConfigValue, InputFrame, Stick, StickInput};
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
@@ -556,7 +556,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
             )
             .unwrap();
     let plugin = registry.button_targets()[0];
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for source in &device.buttons[..2] {
             profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin { plugin };

@@ -9,8 +9,8 @@ use iced::widget::{Space, container};
 use iced::{Element, Fill, Subscription, Task};
 
 use super as button_mapping;
-use crate::devices::gamepad::DeviceDefinition;
 use crate::mapping::Snapshot;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::ui::{controls, theme};
 
 #[derive(Clone)]
@@ -68,9 +68,10 @@ impl Workspace {
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::RetryLoad => {
-                self.select(self.selected.and_then(crate::devices::gamepad::find))
-            }
+            Message::RetryLoad => self.select(
+                self.selected
+                    .and_then(crate::mapping::gamepad::device::models::find),
+            ),
             Message::Loaded(device, result) => {
                 self.loading.remove(device);
                 match result {

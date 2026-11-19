@@ -1,5 +1,5 @@
 use super::*;
-use crate::devices::gamepad::DEVICES;
+use crate::mapping::gamepad::device::models::DEVICES;
 
 #[test]
 fn plugin_warning_history_stays_bounded_without_evicting_errors() {

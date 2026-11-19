@@ -15,7 +15,7 @@ use iced::{
 };
 use serde::Deserialize;
 
-use crate::devices::gamepad::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::{GamepadButton, Layer, TouchpadSide};
 use crate::ui::{controls, theme};
 use controls::gamepad_art::GamepadArt;

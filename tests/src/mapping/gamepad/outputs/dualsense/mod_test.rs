@@ -3,14 +3,14 @@
 use super::InputReport as DualSenseInputReport;
 use crate::mapping::{
     ButtonBinding, GamepadButton, Layer, Mapper, Profile, Target,
-    gamepad::touchpad::{TouchpadConfig, TouchpadRegionConfig},
+    gamepad::controls::touchpad::{TouchpadConfig, TouchpadRegionConfig},
     keyboard::{Key as KeyboardKey, State as KeyboardState},
     mouse::{Action as MouseAction, State as MouseState},
 };
 use std::time::Duration;
 
-fn edge_model() -> &'static crate::devices::gamepad::DeviceDefinition {
-    crate::devices::gamepad::find("dualsense_edge").unwrap()
+fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefinition {
+    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
 }
 
 struct ButtonFixture(Mapper);
@@ -91,7 +91,7 @@ fn apply(
 impl Layer {
     fn parse_for_device(
         content: &str,
-        device: &crate::devices::gamepad::DeviceDefinition,
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
     ) -> std::io::Result<Self> {
         let layer: Self = serde_saphyr::from_str(content).map_err(std::io::Error::other)?;
         layered(layer.clone()).validate_for_device(device)?;
@@ -558,7 +558,7 @@ fn turbo_period_requires_both_press_and_release_intervals() {
 
 #[test]
 fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fields() {
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     for button in [
         GamepadButton::South,
@@ -605,7 +605,7 @@ fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fie
 
 #[test]
 fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -647,7 +647,7 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
 
 #[test]
 fn mouse_targets_roundtrip_merge_sources_and_consume_only_mapped_ds_fields() {
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let original = Layer::for_device(device).to_yaml().unwrap();
     for &action in MouseAction::ALL {
         let mut profile = Layer::for_device(device);
@@ -738,7 +738,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         assert_eq!(keyboard, KeyboardState::default());
     }
 
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -782,7 +782,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
 #[test]
 fn identity_preserves_complete_reports() {
     for id in ["dualsense_edge", "dualsense_5"] {
-        let device = crate::devices::gamepad::find(id).unwrap();
+        let device = crate::mapping::gamepad::device::models::find(id).unwrap();
         let mut mapper = Mapper::new(Profile::for_device(device));
         for sample in 0..=255u8 {
             let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
@@ -795,7 +795,7 @@ fn identity_preserves_complete_reports() {
 
 #[test]
 fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -822,7 +822,8 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
 
 #[test]
 fn changing_trigger_threshold_does_not_create_a_toggle_press() {
-    let mut profile = Layer::for_device(crate::devices::gamepad::find("dualsense_edge").unwrap());
+    let mut profile =
+        Layer::for_device(crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap());
     profile.left_trigger.actuation = Some(80.0);
     let binding = profile
         .buttons
@@ -850,7 +851,7 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
 
 #[test]
 fn targets_roundtrip_with_one_explicit_device_field() {
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let profile = Layer::for_device(device);
     let yaml = profile.to_yaml().unwrap();
     assert!(yaml.contains("target:\n      gamepad: south"));

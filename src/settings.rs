@@ -50,7 +50,7 @@ impl ControllerState {
                 let name = self.device_names.get(id).cloned().unwrap_or_else(|| {
                     // 旧记录没有保存名称，按已支持型号的 USB 或经典蓝牙身份还原显示名。
                     let identity = id.to_ascii_lowercase();
-                    crate::devices::gamepad::DEVICES
+                    crate::mapping::gamepad::device::models::DEVICES
                         .iter()
                         .find(|model| {
                             identity.contains(&format!(
@@ -299,7 +299,7 @@ impl Settings {
             ),
         };
         rewritten |= settings.window.clamp_widths();
-        for device in crate::devices::gamepad::DEVICES {
+        for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 settings.devices.entry(device.id.into())
             {

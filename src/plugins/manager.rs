@@ -90,7 +90,7 @@ fn save(
 pub(crate) fn set_enabled(
     guid: &str,
     enabled: bool,
-    commands: &mpsc::Sender<crate::devices::Command>,
+    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
@@ -104,7 +104,7 @@ pub(crate) fn set_enabled(
     })?;
     let (complete, applied) = mpsc::channel();
     let notification = commands
-        .send(crate::devices::Command::PluginsChanged { complete })
+        .send(crate::mapping::gamepad::Command::PluginsChanged { complete })
         .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))
         .and_then(|_| {
             wake.signal();
@@ -238,7 +238,7 @@ pub(crate) fn install(manifest_path: &Path, wake: &Wake) -> io::Result<()> {
 /// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
 pub(crate) fn install_online(
     plugin: &super::repository::Plugin,
-    commands: &mpsc::Sender<crate::devices::Command>,
+    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
     super::validate_guid(&plugin.guid)?;
@@ -266,7 +266,7 @@ pub(crate) fn install_online(
 fn install_downloaded(
     guid: &str,
     source: &Path,
-    commands: &mpsc::Sender<crate::devices::Command>,
+    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
@@ -305,7 +305,7 @@ fn install_downloaded(
     }
     let (complete, stopped) = mpsc::channel();
     commands
-        .send(crate::devices::Command::StopPlugin {
+        .send(crate::mapping::gamepad::Command::StopPlugin {
             directory: existing.directory.clone(),
             complete,
         })
@@ -440,7 +440,7 @@ fn install_directory(
 
 pub(crate) fn uninstall(
     path: &Path,
-    commands: &mpsc::Sender<crate::devices::Command>,
+    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
@@ -459,7 +459,7 @@ pub(crate) fn uninstall(
     }
     let (sender, result) = mpsc::channel();
     commands
-        .send(crate::devices::Command::StopPlugin {
+        .send(crate::mapping::gamepad::Command::StopPlugin {
             directory: path.to_owned(),
             complete: sender,
         })

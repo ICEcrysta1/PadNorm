@@ -11,9 +11,12 @@ use iced::widget::{
 };
 use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
-use crate::devices::{
+use crate::mapping::gamepad::{
     Command, DeviceStatus, Phase, Status,
-    gamepad::{DEVICES, DeviceDefinition, Transport},
+    device::{
+        Transport,
+        models::{DEVICES, DeviceDefinition},
+    },
 };
 
 use crate::assets::navigation;
@@ -144,7 +147,7 @@ impl Sidebar {
                 .iter()
                 .find(|device| &device.id == id)
                 .map(|device| device.model),
-            Selection::Preview(id) => crate::devices::gamepad::find(id),
+            Selection::Preview(id) => crate::mapping::gamepad::device::models::find(id),
         }
     }
 
@@ -257,7 +260,7 @@ impl Sidebar {
                 })
                 .chain(self.status.mapping_errors.iter().map(|(device, error)| {
                     let name = device
-                        .and_then(crate::devices::gamepad::find)
+                        .and_then(crate::mapping::gamepad::device::models::find)
                         .map_or(i18n!(settings_global), |device| device.name);
                     controls::caption(i18n!(profile_load_failed, name = name, error = error))
                         .color(theme::warning())

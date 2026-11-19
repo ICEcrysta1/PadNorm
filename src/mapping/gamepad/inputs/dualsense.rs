@@ -1,31 +1,10 @@
-//! DualSense 实体 USB 与蓝牙输入，解码为统一映射快照。
+//! 将已整理的 DualSense 原始报告解码为统一输入。
 
 use crate::mapping::gamepad::{
     GamepadButton, Input,
     reports::dualsense::{InputReport, decode_stick},
 };
 use padnorm_plugin_api::{ButtonState, InputState, Stick, StickInput};
-
-#[cfg(windows)]
-mod bluetooth;
-#[cfg(windows)]
-mod physical;
-#[cfg(windows)]
-mod usb;
-
-#[cfg(windows)]
-use crate::devices::gamepad::DeviceInstance;
-#[cfg(windows)]
-pub(crate) use bluetooth::{VIRTUAL_ENDPOINT, initialize as initialize_bluetooth};
-#[cfg(windows)]
-pub(crate) use physical::{Physical, PhysicalControl};
-
-#[cfg(windows)]
-pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
-    let mut devices = usb::discover()?;
-    devices.extend(bluetooth::discover()?);
-    Ok(devices)
-}
 
 impl InputReport {
     pub(crate) fn decode(&self, controls: &[GamepadButton]) -> Input {

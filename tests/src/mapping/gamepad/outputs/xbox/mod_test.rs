@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    devices::gamepad::DeviceDefinition,
+    mapping::gamepad::device::models::DeviceDefinition,
     mapping::{Layer, Mapper, Profile, Target, keyboard::Key as KeyboardKey},
 };
 
@@ -11,7 +11,7 @@ fn apply(mapper: &mut Mapper, input: &InputReport) -> InputReport {
 }
 
 fn device() -> &'static DeviceDefinition {
-    crate::devices::gamepad::find("xbox_360").unwrap()
+    crate::mapping::gamepad::device::models::find("xbox_360").unwrap()
 }
 
 #[test]

@@ -8,7 +8,7 @@ use iced::{Border, Element, Fill, alignment};
 use crate::assets::navigation;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, Layer, NumberParameter, StickConfig, Target,
-    TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, axes::percent,
+    TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput, gamepad::controls::axes::percent,
     keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
 };
 use crate::ui::{controls, theme};
@@ -33,7 +33,7 @@ impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
 pub(super) fn view<'a>(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
@@ -228,7 +228,7 @@ pub(super) fn view<'a>(
 }
 
 fn touchpad_fields(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
@@ -340,7 +340,7 @@ fn output_type(
 }
 
 fn binding_fields(
-    device: &'static crate::devices::gamepad::DeviceDefinition,
+    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
     binding: ButtonBinding,
     default_button: GamepadButton,
     layer: usize,

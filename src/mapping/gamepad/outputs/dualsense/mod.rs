@@ -12,6 +12,10 @@ mod native;
 #[cfg(windows)]
 pub(crate) use native::{NativeDevice, RawCallbacks};
 
+// 蓝牙来源使用内置虚拟 USB 布局，端点按 1ms 轮询。
+#[cfg(windows)]
+pub(in crate::mapping::gamepad) const BLUETOOTH_ENDPOINT: (u32, u8) = (2, 1);
+
 impl InputReport {
     pub(crate) fn encode(&self, controls: &[GamepadButton], output: &GamepadOutput) -> Self {
         use GamepadButton::*;

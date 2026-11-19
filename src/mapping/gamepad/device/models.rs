@@ -1,24 +1,6 @@
-//! 手柄型号、实例身份及接管会话。
+//! 内置手柄型号、抽象控件能力及原生输出参数。
 
-#[cfg(windows)]
-pub(crate) mod hiding;
-#[cfg(windows)]
-mod session;
-#[cfg(windows)]
-pub(crate) use session::DeviceBackend;
-#[cfg(windows)]
-pub use session::DualSensePassthrough;
-
-/// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
-#[cfg(windows)]
-pub(crate) fn interface_instance(path: &str) -> std::io::Result<String> {
-    path.strip_prefix(r"\\?\")
-        .and_then(|path| path.rsplit_once("#{"))
-        .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
-        .ok_or_else(|| std::io::Error::other(i18n!(err_device_hid_path)))
-}
-
-use crate::mapping::GamepadButton;
+use crate::mapping::gamepad::{GamepadButton, reports::xbox::BUTTONS};
 
 /// DualSense 原始 USB 后端参数；不要求其他协议提供无意义的 HID 参数。
 #[derive(Debug)]
@@ -67,7 +49,7 @@ pub(crate) fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     vendor_id: 0x054c,
@@ -101,27 +83,7 @@ static XBOX_360: DeviceDefinition = DeviceDefinition {
     name: "Xbox 360",
     vendor_id: 0x045e,
     product_id: 0x028e,
-    buttons: crate::mapping::gamepad::reports::xbox::BUTTONS,
+    buttons: BUTTONS,
     backend: BackendDefinition::Xbox360,
     passthrough_supported: true,
 };
-
-/// 实体连接方式，与虚拟输出使用的协议分开。
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Transport {
-    Usb,
-    Bluetooth,
-}
-
-/// 已发现的实体实例；运行状态由外围设备线程维护。
-#[cfg(windows)]
-pub(crate) struct DeviceInstance {
-    pub id: String,
-    pub model: &'static DeviceDefinition,
-    pub transport: Transport,
-}
-
-#[cfg(all(test, windows))]
-#[path = "../../../tests/src/devices/gamepad/mod_test.rs"]
-mod tests;

@@ -631,8 +631,11 @@ impl Registry {
     }
 }
 
-pub(crate) fn device(id: &str) -> io::Result<&'static crate::devices::gamepad::DeviceDefinition> {
-    crate::devices::gamepad::find(id).ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
+pub(crate) fn device(
+    id: &str,
+) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
+    crate::mapping::gamepad::device::models::find(id)
+        .ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
 }
 
 fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {

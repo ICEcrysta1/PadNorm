@@ -9,11 +9,9 @@ use std::{
 };
 
 use crate::{
-    devices::gamepad::DeviceDefinition,
+    mapping::gamepad::{Profile, device::models::DeviceDefinition},
     settings::{self, DeviceProfiles, Settings, WriteMode},
 };
-
-use super::Profile;
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
@@ -409,7 +407,7 @@ pub(crate) fn watch(
     let settings_path = directory.join("settings.yaml");
     let mut previous_settings: Option<Settings> = None;
     let mut settings_error = None;
-    let mut profiles: Vec<_> = crate::devices::gamepad::DEVICES
+    let mut profiles: Vec<_> = crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .map(|&device| ProfileWatch {
             device,
@@ -490,5 +488,5 @@ fn report_reload_error(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/mapping/gamepad/config_test.rs"]
+#[path = "../../../../tests/src/mapping/gamepad/controls/config_test.rs"]
 mod tests;

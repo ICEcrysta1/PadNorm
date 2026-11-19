@@ -8,15 +8,14 @@ use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use super::interface_instance;
+use crate::mapping::gamepad::discovery::windows::{
+    check_config, device_instance_id, device_property, interface_instance, interfaces, wide,
+};
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::Devices::{
     DeviceAndDriverInstallation::{
-        CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode,
-        CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Child, CM_Get_DevNode_PropertyW,
-        CM_Get_Device_ID_Size, CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW,
-        CM_Get_Device_Interface_ListW, CM_Get_Parent, CM_Get_Sibling, CM_Locate_DevNodeW,
-        CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_NO_SUCH_DEVNODE, CR_SUCCESS, DN_STARTED,
+        CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode, CM_Get_Child, CM_Get_Parent,
+        CM_Get_Sibling, CM_Locate_DevNodeW, CR_NO_SUCH_DEVNODE, DN_STARTED,
     },
     Properties::{
         DEVPKEY_Device_Address, DEVPKEY_Device_ClassGuid, DEVPKEY_Device_DevNodeStatus,
@@ -693,15 +692,6 @@ pub(crate) fn sync_persistent(
     Ok(settings)
 }
 
-/// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。
-pub(crate) fn device_arrival(id: &str) -> io::Result<u64> {
-    let instance = wide(&interface_instance(id)?);
-    let mut node = 0;
-    check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
-    device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
-        .map(u64::from_le_bytes)
-}
-
 pub(crate) fn remember_mapping(
     path: &std::path::Path,
     id: &str,
@@ -881,10 +871,6 @@ fn nt_image_path() -> io::Result<String> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(Some(0)).collect()
-}
-
 fn same(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
@@ -895,76 +881,6 @@ fn contains(entries: &[String], value: &str) -> bool {
 
 fn same_set(left: &[String], right: &[String]) -> bool {
     left.len() == right.len() && left.iter().all(|entry| contains(right, entry))
-}
-
-pub(crate) fn device_instance_id(node: u32) -> io::Result<String> {
-    let mut size = 0;
-    check_config(unsafe { CM_Get_Device_ID_Size(&mut size, node, 0) })?;
-    let mut buffer = vec![0; size as usize + 1];
-    check_config(unsafe { CM_Get_Device_IDW(node, buffer.as_mut_ptr(), buffer.len() as u32, 0) })?;
-    String::from_utf16(&buffer[..size as usize]).map_err(io::Error::other)
-}
-
-pub(crate) fn interfaces(
-    interface: &windows_sys::core::GUID,
-    instance_id: Option<&str>,
-) -> io::Result<Vec<String>> {
-    let instance = instance_id.map(wide);
-    let instance = instance.as_ref().map_or(null(), |value| value.as_ptr());
-    loop {
-        let mut size = 0;
-        check_config(unsafe {
-            CM_Get_Device_Interface_List_SizeW(
-                &mut size,
-                interface,
-                instance,
-                CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
-            )
-        })?;
-        let mut buffer = vec![0; size as usize];
-        let status = unsafe {
-            CM_Get_Device_Interface_ListW(
-                interface,
-                instance,
-                buffer.as_mut_ptr(),
-                size,
-                CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
-            )
-        };
-        if status == CR_BUFFER_SMALL {
-            continue;
-        }
-        check_config(status)?;
-        return buffer
-            .split(|word| *word == 0)
-            .filter(|entry| !entry.is_empty())
-            .map(|entry| String::from_utf16(entry).map_err(io::Error::other))
-            .collect();
-    }
-}
-
-fn device_property<const N: usize>(
-    node: u32,
-    key: &windows_sys::Win32::Foundation::DEVPROPKEY,
-    expected_type: u32,
-) -> io::Result<[u8; N]> {
-    let mut value = [0; N];
-    let mut size = N as u32;
-    let mut property_type = 0;
-    check_config(unsafe {
-        CM_Get_DevNode_PropertyW(
-            node,
-            key,
-            &mut property_type,
-            value.as_mut_ptr(),
-            &mut size,
-            0,
-        )
-    })?;
-    if size as usize != N || property_type != expected_type {
-        return Err(io::Error::other(i18n!(err_device_property)));
-    }
-    Ok(value)
 }
 
 fn device_class(node: u32) -> io::Result<u128> {
@@ -1142,16 +1058,6 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
     }
 }
 
-fn check_config(status: u32) -> io::Result<()> {
-    if status == CR_SUCCESS {
-        Ok(())
-    } else {
-        Err(io::Error::from_raw_os_error(
-            unsafe { CM_MapCrToWin32Err(status, 31) } as i32,
-        ))
-    }
-}
-
 /// 复用同一升权入口执行单设备任务，不接受外部指定的集线器或端口号。
 fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Result<Handle> {
     use windows_sys::Win32::UI::{
@@ -1319,5 +1225,5 @@ fn suspend_until_requested(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/devices/gamepad/hiding_test.rs"]
+#[path = "../../../../tests/src/mapping/gamepad/device/hiding_test.rs"]
 mod tests;

@@ -7,7 +7,7 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
         serde_saphyr::from_str("target: {keyboard: n}\nturbo: true\nturbo_interval_ms: 100\n")
             .unwrap();
     assert_eq!(legacy.turbo_jitter_ms, 0);
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for layer in &mut profile.layers {
             for button in device.buttons {
@@ -34,7 +34,7 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
 
 #[test]
 fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for (index, &system) in SystemButton::ALL.iter().enumerate() {
             let source = device.buttons[0];
@@ -78,7 +78,7 @@ fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
 
 #[test]
 fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
-    let xbox = crate::devices::gamepad::find("xbox_360").unwrap();
+    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
     let mut profile = Profile::for_device(xbox);
     let target = &mut profile.layers[0]
         .buttons

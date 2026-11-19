@@ -5,7 +5,7 @@ mod online;
 
 use crate::{
     assets::{action, navigation, status},
-    devices::{Command, Status},
+    mapping::gamepad::{Command, Status},
     plugins::{
         PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
@@ -58,7 +58,7 @@ pub(in crate::ui) struct Page {
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
-    device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+    device: Option<&'static crate::mapping::gamepad::device::models::DeviceDefinition>,
     connected: Vec<&'static str>,
     configurations: BTreeMap<PathBuf, Configuration>,
 }
@@ -209,7 +209,7 @@ impl Page {
 
     pub(in crate::ui) fn select_device(
         &mut self,
-        device: Option<&'static crate::devices::gamepad::DeviceDefinition>,
+        device: Option<&'static crate::mapping::gamepad::device::models::DeviceDefinition>,
     ) {
         self.device = device;
     }

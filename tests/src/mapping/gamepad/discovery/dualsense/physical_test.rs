@@ -45,7 +45,6 @@ fn wake_preserves_pending_read_and_drop_finishes_cancellation() {
             overlapped: unsafe { std::mem::zeroed() },
             pending: false,
         }),
-        descriptor: vec![],
         instance_id: "test".into(),
     };
     assert!(

@@ -2,16 +2,19 @@
 
 use std::{ffi::c_void, ptr, sync::Mutex};
 
-use super::{BackendDefinition, DeviceDefinition, Transport, hiding};
+use super::{
+    Transport, hiding,
+    models::{BackendDefinition, DUALSENSE_EDGE, DeviceDefinition},
+};
+use crate::mapping::gamepad::discovery::{
+    dualsense::{self, Physical as DualSensePhysical, PhysicalControl},
+    xbox::{self, Physical as XboxPhysical},
+};
 use crate::mapping::{
     GamepadButton, GamepadOutput, Input,
     gamepad::{
-        inputs::{
-            dualsense::{self, Physical as DualSensePhysical, PhysicalControl},
-            xbox::{self, Physical as XboxPhysical},
-        },
         outputs::{
-            dualsense::{NativeDevice as DualSenseOutput, RawCallbacks},
+            dualsense::{BLUETOOTH_ENDPOINT, NativeDevice as DualSenseOutput, RawCallbacks},
             viiper::UsbIpServer,
             xbox::NativeDevice as XboxOutput,
         },
@@ -115,7 +118,7 @@ pub struct DualSensePassthrough {
 impl DualSensePassthrough {
     /// 打开唯一的 USB 或蓝牙 Edge；端口0由系统分配。
     pub fn open(library_path: impl AsRef<std::path::Path>, port: u16) -> std::io::Result<Self> {
-        Self::open_selected(library_path.as_ref(), port, &super::DUALSENSE_EDGE, None)
+        Self::open_selected(library_path.as_ref(), port, &DUALSENSE_EDGE, None)
     }
 
     /// 接管界面选中的实体 HID 实例，避免多只同型号手柄时选错设备。
@@ -141,7 +144,7 @@ impl DualSensePassthrough {
                 i18n!(err_device_dualsense_backend),
             ));
         };
-        let metadata = DualSensePhysical::discover(model, path)?;
+        let metadata = dualsense::select(model, path)?;
         let (mut hiding, ()) = hiding::activate(&metadata.instance_id, |instance| {
             match metadata.transport {
                 Transport::Usb => hiding::reconnect_device(instance),
@@ -151,14 +154,12 @@ impl DualSensePassthrough {
         })?;
         let initialized = (|| {
             hiding.refresh()?;
-            let mut physical = Box::new(metadata.acquire()?);
-            if metadata.transport == Transport::Bluetooth {
-                dualsense::initialize_bluetooth(&physical.control)?;
-            }
             let endpoint = match metadata.transport {
                 Transport::Usb => (usb.usb_speed, usb.usb_interval),
-                Transport::Bluetooth => dualsense::VIRTUAL_ENDPOINT,
+                Transport::Bluetooth => BLUETOOTH_ENDPOINT,
             };
+            let (physical, descriptor) = metadata.open()?;
+            let mut physical = Box::new(physical);
             // Box 稳定地址，初始化失败也先释放 native，再释放实体控制句柄。
             let callbacks = RawCallbacks {
                 user: ptr::from_ref(&physical.control).cast_mut().cast(),
@@ -172,7 +173,7 @@ impl DualSensePassthrough {
                     port,
                     model.name,
                     usb,
-                    &physical.descriptor,
+                    &descriptor,
                     callbacks,
                     endpoint,
                 )
@@ -253,10 +254,7 @@ impl XboxPassthrough {
         path: &str,
     ) -> std::io::Result<Self> {
         UsbIpServer::validate_port(port)?;
-        let metadata = xbox::discover_physical(model)?
-            .into_iter()
-            .find(|device| device.path.eq_ignore_ascii_case(path))
-            .ok_or_else(|| std::io::Error::other(i18n!(err_device_disconnected, model.name)))?;
+        let metadata = xbox::select(model, path)?;
         let (mut hiding, mut suspended) =
             hiding::activate(&metadata.instance_id, hiding::suspend_device)?;
         let initialized: std::io::Result<_> = (|| {
@@ -268,7 +266,7 @@ impl XboxPassthrough {
                 model.product_id,
             )?;
             suspended.resume()?;
-            let physical = std::sync::Arc::new(metadata.acquire()?);
+            let physical = std::sync::Arc::new(metadata.open(model)?);
             hiding.refresh()?;
             let feedback = std::sync::Arc::downgrade(&physical);
             native.bind_rumble(move |left, right| {

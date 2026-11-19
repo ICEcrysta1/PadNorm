@@ -269,7 +269,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    let device = crate::devices::gamepad::find("dualsense_5").unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::mapping::Profile::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::mapping::Snapshot::read(&directory, device).unwrap();
     let mapping = pages::button_mapping::Page::new(directory.clone(), snapshot.clone());

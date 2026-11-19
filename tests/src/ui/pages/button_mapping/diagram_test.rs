@@ -1,5 +1,5 @@
 use super::*;
-use crate::devices::gamepad::DEVICES;
+use crate::mapping::gamepad::device::models::DEVICES;
 
 const SIZES: [Size; 6] = [
     Size::new(560.0, 360.0),

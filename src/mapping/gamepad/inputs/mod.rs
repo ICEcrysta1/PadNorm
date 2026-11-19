@@ -1,14 +1,4 @@
-//! 实体发现、输入读取和原生报告解码。
+//! 从已整理的原生报告生成映射输入。
 
-#[cfg(windows)]
-use crate::devices::gamepad::DeviceInstance;
-
-pub(crate) mod dualsense;
+mod dualsense;
 pub(crate) mod xbox;
-
-#[cfg(windows)]
-pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
-    let mut devices = dualsense::discover()?;
-    devices.extend(xbox::discover()?);
-    Ok(devices)
-}

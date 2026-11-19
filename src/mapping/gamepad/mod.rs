@@ -1,12 +1,18 @@
 //! 共享绑定、触发行为与跨设备映射协调；各设备模块只维护自身状态与编码。
 
-pub(crate) mod axes;
-mod config;
+pub(crate) mod controls;
+pub(crate) mod device;
+#[cfg(windows)]
+mod discovery;
 pub(crate) mod inputs;
 pub(crate) mod outputs;
 mod profile;
 pub(crate) mod reports;
-pub(crate) mod touchpad;
+
+#[cfg(windows)]
+pub(crate) use device::{Command, DeviceStatus, Phase, Status, run};
+#[cfg(windows)]
+pub use device::{DualSensePassthrough, run_guardian_if_requested};
 
 use std::{
     collections::BTreeMap,
@@ -24,12 +30,14 @@ use serde::{Deserialize, Serialize};
 use super::keyboard::{Key as KeyboardKey, State as KeyboardState};
 use super::mouse::{Action as MouseAction, State as MouseState};
 use super::system::{self, Button as SystemButton};
-use crate::devices::gamepad::DeviceDefinition;
-pub(crate) use axes::{Curve, StickConfig, TriggerConfig, TriggerOutput};
+use controls::{axes, touchpad};
+pub(crate) use controls::{
+    axes::{Curve, StickConfig, TriggerConfig, TriggerOutput},
+    config::{DeviceProfile, Snapshot, Update, watch},
+    touchpad::{TouchpadAction, TouchpadSide},
+};
+use device::models::DeviceDefinition;
 pub(crate) use profile::{Layer, PluginSlot, Profile};
-pub(crate) use touchpad::{TouchpadAction, TouchpadSide};
-
-pub(crate) use config::{DeviceProfile, Snapshot, Update, watch};
 
 /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]

@@ -3,7 +3,9 @@
 use std::{ffi::c_void, io, path::Path};
 
 use super::InputReport;
-use crate::{devices::gamepad::DualSenseUsb, mapping::gamepad::outputs::viiper::UsbIpServer};
+use crate::{
+    mapping::gamepad::device::models::DualSenseUsb, mapping::gamepad::outputs::viiper::UsbIpServer,
+};
 
 type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
 type GetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;

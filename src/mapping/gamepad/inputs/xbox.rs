@@ -1,4 +1,4 @@
-//! 实体 XUSB 发现、读取及向统一快照解码。
+//! 将 Xbox 原始状态解码为统一输入。
 
 use crate::mapping::gamepad::{
     GamepadButton, Input,
@@ -6,29 +6,7 @@ use crate::mapping::gamepad::{
 };
 use padnorm_plugin_api::{ButtonState, InputState, Stick, StickInput};
 
-#[cfg(windows)]
-mod physical;
-#[cfg(windows)]
-use crate::devices::gamepad::{DEVICES, DeviceInstance, Transport};
-#[cfg(windows)]
-pub(crate) use physical::{Physical, discover as discover_physical};
-
 pub(crate) const TRIGGER_THRESHOLD: u8 = 30;
-
-#[cfg(windows)]
-pub(crate) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
-    let mut devices = Vec::new();
-    for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
-        for device in physical::discover(model)? {
-            devices.push(DeviceInstance {
-                id: device.path,
-                model,
-                transport: Transport::Usb,
-            });
-        }
-    }
-    Ok(devices)
-}
 
 impl InputReport {
     pub(crate) fn decode(&self) -> Input {

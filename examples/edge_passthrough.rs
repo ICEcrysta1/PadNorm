@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
-    use padnorm::devices::{gamepad::DualSensePassthrough, run_guardian_if_requested};
+    use padnorm::mapping::gamepad::{DualSensePassthrough, run_guardian_if_requested};
     use std::{
         fs::File,
         io::{self, BufWriter, Write},

@@ -175,8 +175,8 @@ enum Message {
 
 pub(crate) fn run(
     should_stop: fn() -> bool,
-    commands: mpsc::Sender<crate::devices::Command>,
-    statuses: mpsc::Receiver<crate::devices::Status>,
+    commands: mpsc::Sender<crate::mapping::gamepad::Command>,
+    statuses: mpsc::Receiver<crate::mapping::gamepad::Status>,
     settings: &Settings,
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {

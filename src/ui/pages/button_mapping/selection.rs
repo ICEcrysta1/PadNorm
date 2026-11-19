@@ -83,7 +83,10 @@ impl Selection {
         };
         selection.map_err(io::Error::other)
     }
-    pub(super) fn label(self, device: &crate::devices::gamepad::DeviceDefinition) -> &'static str {
+    pub(super) fn label(
+        self,
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    ) -> &'static str {
         match self {
             Self::Button(button) => button_label(button, device),
             Self::Touchpad(_) => i18n!(dualsense_touchpad_label),
@@ -92,7 +95,10 @@ impl Selection {
         }
     }
 
-    pub(super) fn detail(self, device: &crate::devices::gamepad::DeviceDefinition) -> String {
+    pub(super) fn detail(
+        self,
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    ) -> String {
         match self {
             Self::Touchpad(TouchpadSide::Left) => i18n!(dualsense_selected_left_region).into(),
             Self::Touchpad(TouchpadSide::Right) => i18n!(dualsense_selected_right_region).into(),
@@ -108,7 +114,10 @@ impl Selection {
         }
     }
 
-    pub(super) fn icon(self, device: &crate::devices::gamepad::DeviceDefinition) -> svg::Handle {
+    pub(super) fn icon(
+        self,
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    ) -> svg::Handle {
         match self {
             Self::Button(button) => button_icon(button, device),
             Self::Touchpad(TouchpadSide::Left) => {
@@ -127,7 +136,7 @@ impl Selection {
 
 pub(in crate::ui) fn button_label(
     button: GamepadButton,
-    device: &crate::devices::gamepad::DeviceDefinition,
+    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> &'static str {
     match (device.is_xbox(), button) {
         (false, button) => match button {
@@ -198,7 +207,7 @@ impl fmt::Display for TriggerOutput {
 
 pub(super) fn target_icon(
     target: Target,
-    device: &crate::devices::gamepad::DeviceDefinition,
+    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> Icon {
     if let Target::Plugin { plugin } = target
         && let Ok(registry) = crate::plugins::registry()
@@ -236,7 +245,10 @@ pub(super) fn target_icon(
     builtin_icon(target, device).into()
 }
 
-fn builtin_icon(target: Target, device: &crate::devices::gamepad::DeviceDefinition) -> svg::Handle {
+fn builtin_icon(
+    target: Target,
+    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+) -> svg::Handle {
     match target {
         Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
             GamepadButton::South => icon!(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
@@ -425,7 +437,7 @@ fn builtin_icon(target: Target, device: &crate::devices::gamepad::DeviceDefiniti
 
 pub(in crate::ui) fn button_icon(
     button: GamepadButton,
-    device: &crate::devices::gamepad::DeviceDefinition,
+    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> svg::Handle {
     builtin_icon(button.into(), device)
 }

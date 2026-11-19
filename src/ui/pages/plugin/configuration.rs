@@ -1,7 +1,7 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
 use crate::{
-    devices::gamepad::DeviceDefinition,
+    mapping::gamepad::device::models::DeviceDefinition,
     plugins::localized_text,
     ui::{controls, theme},
 };

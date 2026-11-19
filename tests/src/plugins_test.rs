@@ -362,7 +362,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
         serde_saphyr::from_str("{plugin: __missing_plugin__, id: trigger}").unwrap();
     assert!(stick.plugin(&Registry::default()).is_none());
     assert!(trigger.plugin(&Registry::default()).is_none());
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let yaml = Profile::for_device(device).to_yaml().unwrap();
         let yaml = yaml
             .lines()
@@ -414,7 +414,7 @@ fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities(
             (Control::Trigger(Trigger::Plugin(key("g"))), "扳机G"),
         ]
     );
-    for device in crate::devices::gamepad::DEVICES {
+    for device in crate::mapping::gamepad::device::models::DEVICES {
         let items = registry.controls_for_device(device.id).unwrap();
         assert_eq!(items.len(), device.buttons.len() + 2 + controls.len());
         assert_eq!(items.iter().collect::<BTreeSet<_>>().len(), items.len());

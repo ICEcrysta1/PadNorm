@@ -7,7 +7,7 @@ use padnorm_plugin_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::NumberParameter;
+use crate::mapping::gamepad::NumberParameter;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -112,7 +112,7 @@ impl StickConfig {
             .collect()
     }
 
-    pub(super) fn with_plugin(
+    pub(in crate::mapping::gamepad) fn with_plugin(
         &self,
         input: StickInput,
         contribution: StickContribution,
@@ -415,5 +415,5 @@ fn invalid(message: &str) -> io::Error {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/mapping/gamepad/axes_test.rs"]
+#[path = "../../../../tests/src/mapping/gamepad/controls/axes_test.rs"]
 mod tests;

@@ -11,7 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::gamepad::{self, DeviceBackend, DeviceDefinition, Transport};
+use super::{Transport, hiding, models::DeviceDefinition, session::DeviceBackend};
+use crate::mapping::gamepad::discovery;
 use crate::mapping::{
     DeviceProfile, Mapper, Update, keyboard::outputs::KeyboardOutput, mouse::outputs::MouseOutput,
 };
@@ -179,11 +180,11 @@ impl Status {
 
 /// 将设备层发现结果转换为运行状态，不参与具体传输的枚举。
 fn discover() -> io::Result<Vec<DeviceStatus>> {
-    crate::mapping::gamepad::inputs::discover()?
+    discovery::discover()?
         .into_iter()
         .map(|device| {
             Ok(DeviceStatus {
-                arrival: gamepad::hiding::device_arrival(&device.id)?,
+                arrival: discovery::windows::device_arrival(&device.id)?,
                 id: device.id,
                 model: device.model,
                 transport: device.transport,
@@ -299,10 +300,8 @@ pub(crate) fn run(
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
     // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
-    let persistent = gamepad::hiding::sync_persistent(
-        &crate::settings::directory()?.join("settings.yaml"),
-        None,
-    );
+    let persistent =
+        hiding::sync_persistent(&crate::settings::directory()?.join("settings.yaml"), None);
     let discovery_stop = AtomicBool::new(false);
     thread::scope(|scope| {
         let (sender, discovered) = mpsc::sync_channel(1);
@@ -405,7 +404,7 @@ fn run_input(
                             };
                             status.set(&updates, &id, phase, None);
                         }
-                        gamepad::hiding::sync_persistent(
+                        hiding::sync_persistent(
                             &settings_path,
                             active.as_ref().map(|current| current.id.as_str()),
                         )
@@ -559,15 +558,13 @@ fn run_input(
                 let previously_enabled = settings.controller_state.mapped.contains_key(&id);
                 status.set(&updates, &id, Phase::Starting, None);
                 let plugins = PluginRuntime::new(&plugin_registry, wake.clone());
-                let opened =
-                    gamepad::hiding::remember_mapping(&settings_path, &id, Some(model.name))
-                        .and_then(|_| gamepad::hiding::sync_persistent(&settings_path, None))
-                        .and_then(|next| {
-                            settings = next;
-                            status.remembered_devices =
-                                settings.controller_state.remembered_devices();
-                            DeviceBackend::open(model, &id)
-                        });
+                let opened = hiding::remember_mapping(&settings_path, &id, Some(model.name))
+                    .and_then(|_| hiding::sync_persistent(&settings_path, None))
+                    .and_then(|next| {
+                        settings = next;
+                        status.remembered_devices = settings.controller_state.remembered_devices();
+                        DeviceBackend::open(model, &id)
+                    });
                 match opened {
                     Ok(device) => {
                         status.plugin_diagnostics.clear();
@@ -590,13 +587,13 @@ fn run_input(
                         let restored = if previously_enabled {
                             Ok(settings.controller_state.clone())
                         } else {
-                            gamepad::hiding::remember_mapping(&settings_path, &id, None)
+                            hiding::remember_mapping(&settings_path, &id, None)
                         }
                         .and_then(|state| {
                             settings.controller_state = state;
                             status.remembered_devices =
                                 settings.controller_state.remembered_devices();
-                            gamepad::hiding::sync_persistent(&settings_path, None)
+                            hiding::sync_persistent(&settings_path, None)
                         });
                         let error = match restored {
                             Ok(next) => {
@@ -628,7 +625,7 @@ fn run_input(
                 );
             }
             Some(Command::SetEnabled { id, enabled: false }) => {
-                match gamepad::hiding::remember_mapping(&settings_path, &id, None) {
+                match hiding::remember_mapping(&settings_path, &id, None) {
                     Ok(state) => {
                         settings.controller_state = state;
                         status.remembered_devices = settings.controller_state.remembered_devices();
@@ -651,7 +648,7 @@ fn run_input(
                 } else {
                     status.set(&updates, &id, Phase::Released, None);
                 }
-                match gamepad::hiding::sync_persistent(
+                match hiding::sync_persistent(
                     &settings_path,
                     active.as_ref().map(|current| current.id.as_str()),
                 ) {
@@ -744,5 +741,5 @@ fn run_input(
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/devices/runtime_test.rs"]
+#[path = "../../../../tests/src/mapping/gamepad/device/runtime_test.rs"]
 mod tests;

@@ -1,21 +1,12 @@
-//! DualSense 经典蓝牙 HID：身份、完整报告初始化、输入与反馈转换及 feature/CRC。
+//! DualSense 经典蓝牙 HID：完整报告初始化、输入与反馈转换及 feature/CRC。
 
 use std::{collections::BTreeMap, io, sync::Mutex};
-
-use hidapi::{BusType, DeviceInfo};
 
 use super::{
     InputReport,
     physical::{HidControl, PhysicalControl},
 };
-use crate::devices::gamepad::{
-    BackendDefinition, DEVICES, DeviceDefinition, DeviceInstance, Transport,
-};
-
-// 蓝牙来源使用内置虚拟 USB 布局，端点按 1ms 轮询。
-pub(crate) const VIRTUAL_ENDPOINT: (u32, u8) = (2, 1);
-
-pub(crate) fn initialize(control: &Mutex<PhysicalControl>) -> io::Result<()> {
+pub(super) fn initialize(control: &Mutex<PhysicalControl>) -> io::Result<()> {
     // 读取固件 feature 启用完整报告，随后再创建虚拟设备并清空输入队列。
     let mut firmware = [0; 64];
     firmware[0] = 0x20;
@@ -27,7 +18,6 @@ pub(crate) fn initialize(control: &Mutex<PhysicalControl>) -> io::Result<()> {
 }
 
 /// 蓝牙专有的报告长度和反馈序号；底层 HID 请求由共用 I/O 执行。
-#[derive(Clone)]
 pub(super) struct Control {
     feature_lengths: BTreeMap<u8, usize>,
     output_length: usize,
@@ -109,34 +99,6 @@ impl Control {
         sign(0xa3, &mut report);
         io.send_feature_report(&report)
     }
-}
-
-pub(super) fn matches_hid(model: &DeviceDefinition, device: &DeviceInfo) -> bool {
-    matches!(model.backend, BackendDefinition::DualSense(_))
-        && matches!(device.bus_type(), BusType::Bluetooth)
-        && device.vendor_id() == model.vendor_id
-        && device.product_id() == model.product_id
-        && device.usage_page() == 1
-        && device.usage() == 5
-}
-
-pub(super) fn discover() -> io::Result<Vec<DeviceInstance>> {
-    let api = hidapi::HidApi::new().map_err(io::Error::other)?;
-    let mut devices = Vec::new();
-    for info in api.device_list() {
-        if let Some(model) = DEVICES
-            .iter()
-            .copied()
-            .find(|model| matches_hid(model, info))
-        {
-            devices.push(DeviceInstance {
-                id: info.path().to_str().map_err(io::Error::other)?.to_owned(),
-                model,
-                transport: Transport::Bluetooth,
-            });
-        }
-    }
-    Ok(devices)
 }
 
 fn invalid_report() -> io::Error {
@@ -265,5 +227,5 @@ pub(super) fn report_sizes(descriptor: &[u8]) -> io::Result<(BTreeMap<u8, usize>
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/inputs/dualsense/bluetooth_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/discovery/dualsense/bluetooth_test.rs"]
 mod tests;
