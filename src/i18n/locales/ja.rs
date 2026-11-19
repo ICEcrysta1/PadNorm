@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "無線 · 接続済み" };
     (device_sdl_connected) => { "接続済み" };
     (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
-    (device_sdl_pressed) => { "押下 {buttons}" };
     (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_usb_connected) => { "USB · 接続済み" };

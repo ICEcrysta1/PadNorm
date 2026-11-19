@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "Sans fil · Connectée" };
     (device_sdl_connected) => { "Connectée" };
     (device_sdl_unknown_model) => { "Manette sans nom" };
-    (device_sdl_pressed) => { "Appuyé {buttons}" };
     (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée." };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_usb_connected) => { "USB · Connecté" };

@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "无线 · 已连接" };
     (device_sdl_connected) => { "已连接" };
     (device_sdl_unknown_model) => { "未命名手柄" };
-    (device_sdl_pressed) => { "按下 {buttons}" };
     (device_sdl_unconfigured) => { "已读取手柄输入。此型号暂无内置映射布局。" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_usb_connected) => { "USB · 已连接" };

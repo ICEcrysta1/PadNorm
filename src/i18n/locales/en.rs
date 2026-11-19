@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "Wireless · Connected" };
     (device_sdl_connected) => { "Connected" };
     (device_sdl_unknown_model) => { "Unnamed gamepad" };
-    (device_sdl_pressed) => { "Pressed {buttons}" };
     (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout." };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_usb_connected) => { "USB · Connected" };

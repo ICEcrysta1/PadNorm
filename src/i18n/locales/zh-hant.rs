@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "無線 · 已連線" };
     (device_sdl_connected) => { "已連線" };
     (device_sdl_unknown_model) => { "未命名控制器" };
-    (device_sdl_pressed) => { "按下 {buttons}" };
     (device_sdl_unconfigured) => { "已讀取控制器輸入。此型號暫無內建映射配置。" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_usb_connected) => { "USB · 已連接" };

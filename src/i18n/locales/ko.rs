@@ -45,7 +45,6 @@ macro_rules! message {
     (device_sdl_wireless) => { "무선 · 연결됨" };
     (device_sdl_connected) => { "연결됨" };
     (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
-    (device_sdl_pressed) => { "누름 {buttons}" };
     (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_usb_connected) => { "USB · 연결됨" };

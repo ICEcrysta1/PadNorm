@@ -1,4 +1,4 @@
-//! 左侧导航、SDL 设备选择与实时输入。
+//! 左侧导航、SDL 设备状态与选择。
 
 use std::{
     hash::{Hash, Hasher},
@@ -10,7 +10,7 @@ use iced::widget::{Space, column, container, mouse_area, row, scrollable, svg, t
 use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
-    Connection, DeviceStatus, GamepadButton, Status,
+    Connection, DeviceStatus, Status,
     device::models::{DEVICES, DeviceDefinition},
 };
 
@@ -323,66 +323,29 @@ impl Sidebar {
             Connection::Wireless => i18n!(device_sdl_wireless),
             Connection::Unknown => i18n!(device_sdl_connected),
         };
-        let mut content = column![
-            text(&device.name)
+        let name = device
+            .model
+            .map_or(device.name.as_str(), |model| model.name);
+        let heading = row![
+            text(name)
                 .size(14)
+                .line_height(Pixels(20.0))
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..FONT
                 })
-                .color(theme::text_bright()),
+                .color(theme::text_bright())
+                .width(Fill),
+            controls::toggle(false, None),
+        ]
+        .align_y(alignment::Vertical::Center);
+        let content = column![
+            heading,
             row![online, controls::caption(connection)]
                 .spacing(5)
                 .align_y(alignment::Vertical::Center),
         ]
         .spacing(6);
-        if self.selected == Some(Selection::Device(device.id)) {
-            let input = &device.input.raw;
-            let pressed: Vec<_> = GamepadButton::ALL
-                .into_iter()
-                .filter(|button| button.state(input).pressed)
-                .collect();
-            let buttons = if let Some(model) = device.model
-                && !pressed.is_empty()
-            {
-                pressed
-                    .iter()
-                    .map(|button| {
-                        crate::ui::pages::button_mapping::selection::button_label(*button, model)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            } else {
-                pressed.len().to_string()
-            };
-            content = content.push(controls::caption(i18n!(
-                device_sdl_pressed,
-                buttons = buttons
-            )));
-            let stick = |id| {
-                input.sticks.get(&id).map_or_else(
-                    || "—".into(),
-                    |value| format!("{:+.2} / {:+.2}", value.position[0], value.position[1]),
-                )
-            };
-            let trigger = |id| {
-                input
-                    .triggers
-                    .get(&id)
-                    .map_or_else(|| "—".into(), |value| value.value.to_string())
-            };
-            content = content
-                .push(controls::caption(format!(
-                    "L {}   R {}",
-                    stick(padnorm_plugin_api::Stick::Left),
-                    stick(padnorm_plugin_api::Stick::Right)
-                )))
-                .push(controls::caption(format!(
-                    "LT {}   RT {}",
-                    trigger(padnorm_plugin_api::Trigger::Left),
-                    trigger(padnorm_plugin_api::Trigger::Right)
-                )));
-        }
         self.selectable_card(content.into(), Selection::Device(device.id))
     }
 
