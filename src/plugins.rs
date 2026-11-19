@@ -747,6 +747,31 @@ fn validate_configuration(
             _ => {}
         }
     }
+    for scope in [ConfigScope::Global, ConfigScope::Binding] {
+        let mut fields = configuration
+            .fields
+            .iter()
+            .filter(|field| field.scope == scope);
+        while let Some(field) = fields.next() {
+            if matches!(
+                field.control,
+                ConfigControl::Slider {
+                    pair_with_next: true,
+                    ..
+                }
+            ) && !fields.next().is_some_and(|next| {
+                matches!(
+                    next.control,
+                    ConfigControl::Slider {
+                        pair_with_next: false,
+                        ..
+                    }
+                )
+            }) {
+                return Err(invalid(i18n!(err_plugin_slider_pair, field.id)));
+            }
+        }
+    }
     Ok(())
 }
 

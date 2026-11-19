@@ -8,17 +8,20 @@ use iced::{Border, Element, Fill, alignment};
 use crate::assets::navigation;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
-    TouchpadSide, TriggerConfig, TriggerOutput, gamepad::controls::axes::percent,
-    keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
+    TouchpadSide, TriggerConfig, TriggerOutput,
+    gamepad::controls::axes::{CURVE_POINT_COUNT, CURVE_STRENGTH, CurveParameters, percent},
+    keyboard::Key as KeyboardKey,
+    mouse::Action as MouseAction,
+    system::Button as SystemButton,
 };
 use crate::settings::profile::Layer;
 use crate::ui::{controls, theme};
 use controls::{caption, label as body};
 
 use super::selection::{Selection, button_icon, button_label, target_icon};
-use super::{BindingEdit, Message};
+use super::{BindingEdit, CurveEdit, Message};
 
-const CURVES: [Curve; 3] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut];
+const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
 #[derive(Clone, Copy, PartialEq)]
 struct PluginChoice<T>(Option<T>);
@@ -489,7 +492,14 @@ fn stick_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config.response_curve();
+    let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
+    let (points, markers) = if config.curve == Curve::Custom {
+        config
+            .curve_parameters
+            .preview(boundaries, config.sensitivity)
+    } else {
+        (config.response_curve(), Vec::new())
+    };
     let output = if left {
         i18n!(mapping_left_stick)
     } else {
@@ -522,30 +532,15 @@ fn stick_fields(
             )
         ),
         controls::field(i18n!(mapping_output_mode), fixed_output),
-        controls::field(
-            i18n!(mapping_response_curve),
-            controls::select(
-                &CURVES,
-                Some(config.curve),
-                (!busy).then_some(Message::Curve),
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
-            ),
-        ),
+        curve_selector(config.curve, busy),
         controls::curve_preview(
-            &points,
-            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
-            [
-                i18n!(
-                    mapping_inner_deadzone_legend,
-                    percent(config.inner_deadzone)
-                ),
-                i18n!(
-                    mapping_outer_deadzone_legend,
-                    percent(config.outer_deadzone)
-                ),
-            ],
+            points,
+            markers,
+            Vec::new(),
+            boundaries,
+            curve_drag(config.curve, boundaries, config.sensitivity, busy),
         ),
+        curve_fields(config.curve, &config.curve_parameters, busy),
         controls::divider(),
         number_fields(
             config,
@@ -592,9 +587,28 @@ fn trigger_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config.response_curve(
-        xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD),
-    );
+    let native_threshold =
+        xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD);
+    let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
+    let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
+        let (points, markers) = config.curve_parameters.preview(boundaries, 1.0);
+        let digital = if config.output_mode == TriggerOutput::Digital {
+            config.response_curve(native_threshold)
+        } else {
+            Some(Vec::new())
+        };
+        let output_unknown = digital.is_none();
+        (points, markers, digital.unwrap_or_default(), output_unknown)
+    } else {
+        let samples = config.response_curve(native_threshold);
+        let output_unknown = samples.is_none();
+        (
+            samples.unwrap_or_default(),
+            Vec::new(),
+            Vec::new(),
+            output_unknown,
+        )
+    };
     let mut content = column![
         controls::field(
             i18n!(mapping_additional_plugins),
@@ -618,33 +632,26 @@ fn trigger_fields(
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
         ),
-        controls::field(
-            i18n!(mapping_response_curve),
-            controls::select(
-                &CURVES,
-                Some(config.curve),
-                (!busy).then_some(Message::Curve),
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
-            ),
-        ),
+        curve_selector(config.curve, busy),
         controls::curve_preview(
-            points.as_deref().unwrap_or(&[]),
-            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
-            [
-                i18n!(mapping_start_legend, percent(config.inner_deadzone)),
-                i18n!(mapping_end_legend, percent(config.outer_deadzone)),
-            ],
+            points,
+            markers,
+            digital,
+            boundaries,
+            curve_drag(config.curve, boundaries, 1.0, busy),
         ),
     ]
     .spacing(14)
     .width(Fill);
-    if points.is_none() {
+    if output_unknown {
         content = content.push(caption(i18n!(mapping_digital_trigger_hint)));
+    } else if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
+        content = content.push(caption(i18n!(mapping_custom_digital_preview)));
     } else if config.quick_trigger {
         content = content.push(caption(i18n!(mapping_trigger_preview_hint)));
     }
     content.extend([
+        curve_fields(config.curve, &config.curve_parameters, busy),
         controls::divider().into(),
         number_fields(
             config,
@@ -683,6 +690,106 @@ fn trigger_fields(
     ])
 }
 
+fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
+    controls::field(
+        i18n!(mapping_response_curve),
+        controls::select(
+            &CURVES,
+            Some(curve),
+            (!busy).then_some(|kind| Message::Curve(CurveEdit::Kind(kind))),
+            [10, 12],
+            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
+        ),
+    )
+}
+
+fn curve_drag(
+    curve: Curve,
+    [inner, outer]: [f64; 2],
+    gain: f64,
+    busy: bool,
+) -> Option<impl Fn(usize, controls::MarkerEdit) -> Message + 'static> {
+    (!busy && curve == Curve::Custom).then_some(move |id, edit| {
+        Message::Curve(match edit {
+            controls::MarkerEdit::Move([x, y]) => CurveEdit::Point {
+                id,
+                coordinates: [
+                    x.map(|x| ((x - inner) / (outer - inner) * 100.0).round()),
+                    y.map(|y| (y / gain * 100.0).round()),
+                ],
+                step: 1.0,
+            },
+            controls::MarkerEdit::Remove => CurveEdit::RemovePoint(id),
+        })
+    })
+}
+
+fn curve_fields(
+    curve: Curve,
+    parameters: &CurveParameters,
+    busy: bool,
+) -> Element<'static, Message> {
+    if curve != Curve::Custom {
+        return controls::slider(
+            body(i18n!(mapping_curve_strength)),
+            *CURVE_STRENGTH.start() as f32..=*CURVE_STRENGTH.end() as f32,
+            parameters.strength as f32,
+            0.01,
+            format!("{:.2}×", parameters.strength),
+            (!busy).then_some(|value| Message::Curve(CurveEdit::Strength(value))),
+        );
+    }
+
+    let points = parameters.points();
+    let count = controls::slider(
+        body(i18n!(mapping_curve_point_count)),
+        *CURVE_POINT_COUNT.start() as f32..=*CURVE_POINT_COUNT.end() as f32,
+        points.len() as f32,
+        1.0,
+        points.len().to_string(),
+        (!busy).then_some(|value| Message::Curve(CurveEdit::PointCount(value))),
+    );
+    let rows = parameters
+        .point_ids()
+        .iter()
+        .copied()
+        .zip(points)
+        .enumerate()
+        .map(|(index, (id, &[x, y]))| {
+            let point_number = index + 1;
+            let coordinate = |axis: usize, name, value| {
+                controls::slider(
+                    body(i18n!(mapping_curve_point, point_number, name)),
+                    0.0..=100.0,
+                    value as f32,
+                    0.01,
+                    percent(value),
+                    (!busy).then_some(move |value| {
+                        let mut coordinates = [None; 2];
+                        coordinates[axis] = Some(f64::from(value));
+                        Message::Curve(CurveEdit::Point {
+                            id,
+                            coordinates,
+                            step: 0.01,
+                        })
+                    }),
+                )
+            };
+            (
+                id,
+                controls::parallel_sliders(
+                    coordinate(0, "X", x),
+                    coordinate(1, "Y", y),
+                    controls::PROPERTY_PADDING,
+                ),
+            )
+        });
+    column![count, controls::reorder_column(rows, 9.0)]
+        .spacing(9)
+        .width(Fill)
+        .into()
+}
+
 fn toggle_row<Message: Clone + 'static>(
     label: &'static str,
     description: &'static str,
@@ -701,7 +808,7 @@ fn toggle_row<Message: Clone + 'static>(
     .into()
 }
 
-fn number_fields<Config: Copy + 'static, Message: Clone + 'static>(
+fn number_fields<Config: 'static, Message: Clone + 'static>(
     config: &Config,
     parameters: &[NumberParameter<Config>],
     on_change: impl Fn(NumberParameter<Config>, f32) -> Message + Copy + 'static,
@@ -713,22 +820,18 @@ fn number_fields<Config: Copy + 'static, Message: Clone + 'static>(
             continue;
         };
         let range = (parameter.range)(config);
-        fields = fields.push(
-            column![
-                controls::labeled_row(
-                    (parameter.label)(),
-                    body((parameter.display)(value)).color(theme::blue_text()),
-                ),
-                controls::slider(
-                    *range.start() as f32..=*range.end() as f32,
-                    value as f32,
-                    parameter.step,
-                    (!busy).then_some(move |value| on_change(parameter, value)),
-                ),
-            ]
-            .spacing(5)
-            .width(Fill),
-        );
+        fields = fields.push(controls::slider(
+            body((parameter.label)()),
+            *range.start() as f32..=*range.end() as f32,
+            value as f32,
+            parameter.step,
+            (parameter.display)(value),
+            (!busy).then_some(move |value| on_change(parameter, value)),
+        ));
     }
     fields
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/src/ui/pages/button_mapping/properties_test.rs"]
+mod tests;

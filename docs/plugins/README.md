@@ -115,6 +115,21 @@ fields:
     name:
       en: Trigger output strength
       zh-hans: 扳机输出强度
+  - id: offset_x
+    type: slider
+    pair_with_next: true
+    min: -100
+    max: 100
+    step: 1
+    value: 0
+    name: {en: X offset, zh-hans: X 偏移}
+  - id: offset_y
+    type: slider
+    min: -100
+    max: 100
+    step: 1
+    value: 0
+    name: {en: Y offset, zh-hans: Y 偏移}
   - id: activation_button
     type: button
     value:
@@ -135,6 +150,7 @@ fields:
 | `min` / `max` | 数字 | 滑块必填 | 滑块范围，要求 `min < max`，且 `value` 在范围内。 |
 | `step` | 数字 | 滑块必填 | 大于零，且不超过 `max - min`。 |
 | `unit` | 字符串 | 空 | 滑块显示单位，例如 `%` 或 `ms`。 |
+| `pair_with_next` | 布尔值 | `false` | 仅滑块支持。设为 `true` 后，与当前作用域中紧随其后的普通滑块并排显示，间距为 20 px。 |
 
 | `type` | 控件 | `value` 格式 |
 | --- | --- | --- |
@@ -143,6 +159,8 @@ fields:
 | `button` | 手柄按钮选择 | 实体按钮或扳机，例如上例的 `button: south`；扳机使用 `trigger: left`。未设置时为 `null`，不接受摇杆、插件控件、键鼠或系统 Shift。 |
 
 按钮候选来自当前连接手柄，保存的是 `south` 等通用身份。Lua 收到的值例如 `{button = "south"}`，可用来读取 `input.raw.buttons.south`。
+
+并排滑块各自拥有字段 ID、范围和当前值。上例在 Lua 中仍通过 `host.config.offset_x` 和 `host.config.offset_y` 分别读取。滑块右侧的数字可点击编辑，按回车应用。
 
 保存时，宿主在 EXE 同级 `config/plugins.yaml` 的插件 GUID 条目下按字段 ID 写入 `config` 覆盖值，并应用到对应插件会话。重新设为声明默认值时会删除该字段的覆盖值。更新与同 GUID 重装会保留覆盖值。覆盖值在当前声明下类型或范围不匹配时，使用当前默认值。
 

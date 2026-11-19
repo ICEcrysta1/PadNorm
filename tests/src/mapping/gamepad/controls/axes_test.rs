@@ -146,6 +146,141 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
 }
 
 #[test]
+fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
+    let mut stick: StickConfig = serde_saphyr::from_str("curve: ease_in").unwrap();
+    assert_eq!(stick.curve_parameters.strength, 1.0);
+    let initial = stick.response_curve();
+    stick.curve_parameters.strength = 4.0;
+    assert!(stick.response_curve()[100][1] < initial[100][1]);
+    stick.curve_parameters.strength = 4.01;
+    assert!(stick.validate().is_err());
+    stick.curve_parameters.strength = 4.0;
+    stick.curve = Curve::Custom;
+    assert_eq!(stick.curve_parameters.points(), &DEFAULT_POINTS);
+    stick
+        .curve_parameters
+        .set_point(0, [None, Some(80.25)], 0.01);
+    stick.curve_parameters.set_point_count(9);
+    assert_eq!(stick.curve_parameters.points().len(), 5);
+    assert!(stick.curve_parameters.points().contains(&[50.0, 80.25]));
+    stick.curve_parameters.set_point_count(0);
+    assert_eq!(stick.curve_parameters.points().len(), 1);
+    let samples = stick.response_curve();
+
+    let yaml = serde_saphyr::to_string(&stick).unwrap();
+    let restored: StickConfig = serde_saphyr::from_str(&yaml).unwrap();
+    assert_eq!(restored, stick);
+    restored.validate().unwrap();
+    let trigger = TriggerConfig {
+        curve: restored.curve,
+        curve_parameters: restored.curve_parameters.clone(),
+        ..Default::default()
+    };
+    trigger.validate().unwrap();
+    let points = trigger.response_curve(None).unwrap();
+    for ([_, stick], [_, trigger]) in samples.into_iter().zip(points) {
+        assert!((stick - trigger).abs() <= 0.5 / 255.0);
+    }
+    stick.curve_parameters.points[0][0] = -0.01;
+    assert!(stick.validate().is_err());
+}
+
+#[test]
+fn custom_curve_passes_movable_points_with_continuous_tangents() {
+    let mut parameters = CurveParameters::default();
+    parameters.set_point_count(3);
+    let [left, middle, right] = <[usize; 3]>::try_from(parameters.point_ids()).unwrap();
+    parameters.set_point(left, [Some(20.0), Some(15.0)], 0.01);
+    parameters.set_point(middle, [None, Some(90.0)], 0.01);
+    parameters.set_point(right, [Some(80.0), Some(20.0)], 0.01);
+    assert_eq!(
+        parameters.points(),
+        &[[20.0, 15.0], [50.0, 90.0], [80.0, 20.0]]
+    );
+    assert_eq!(parameters.interpolate(50.0), 90.0);
+    let epsilon = 0.001;
+    let left_value = parameters.interpolate(50.0 - epsilon);
+    let right_value = parameters.interpolate(50.0 + epsilon);
+    assert!(((90.0 - left_value) / epsilon).abs() < 0.001);
+    assert!(((right_value - 90.0) / epsilon).abs() < 0.001);
+    assert!(
+        (200..=800)
+            .all(|x| { (15.0..=90.0).contains(&parameters.interpolate(f64::from(x) / 10.0)) })
+    );
+    assert_eq!(response(0.2, 20.0, 80.0, Curve::Custom, &parameters), 0.0);
+    let (samples, markers) = parameters.preview([0.25, 0.75], 1.0);
+    assert_eq!(
+        markers,
+        [
+            (left, [0.35, 0.15]),
+            (middle, [0.5, 0.9]),
+            (right, [0.65, 0.2])
+        ]
+    );
+    assert!(markers.iter().all(|(_, point)| samples.contains(point)));
+    parameters.set_point(left, [Some(49.5), None], 0.01);
+    let (samples, _) = parameters.preview([0.0, 1.0], 1.0);
+    assert!(
+        samples
+            .iter()
+            .filter(|point| (0.495..0.5).contains(&point[0]))
+            .count()
+            >= 32
+    );
+
+    let yaml = "curve: custom\ncurve_parameters:\n  points: [[10, 10], [20, 20], [30, 30], [40, 40], [50, 75], [60, 60]]";
+    let config: StickConfig = serde_saphyr::from_str(yaml).unwrap();
+    assert_eq!(config.curve_parameters.points().len(), 6);
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn custom_curve_has_no_extra_inflection_in_first_or_last_segment() {
+    let mut parameters = CurveParameters::default();
+    for (point, direction) in [([25.0, 75.0], -1.0), ([75.0, 25.0], 1.0)] {
+        parameters.points[0] = point;
+        for index in 0..=1 {
+            let segment = parameters.knots().segment(index);
+            let values: Vec<_> = (0..=64)
+                .map(|step| segment.output(f64::from(step) / 64.0))
+                .collect();
+            assert!(values.windows(2).all(|pair| pair[0] <= pair[1]));
+            assert!(
+                values
+                    .windows(3)
+                    .all(|p| { direction * ((p[2] - p[1]) - (p[1] - p[0])) >= -1e-10 }),
+                "控制点 {point:?} 的第 {index} 段出现反弯"
+            );
+        }
+    }
+}
+
+#[test]
+fn curve_points_keep_identity_when_crossing_and_can_reach_both_edges() {
+    let mut parameters = CurveParameters::default();
+    parameters.set_point_count(3);
+    let [left, middle, right] = <[usize; 3]>::try_from(parameters.point_ids()).unwrap();
+    parameters.set_point(middle, [Some(75.0), Some(38.0)], 1.0);
+    assert_eq!(parameters.points()[1], [74.0, 38.0]);
+    parameters.set_point(middle, [Some(75.0), None], 1.0);
+    assert_eq!(parameters.points()[1], [74.0, 38.0]);
+    parameters.set_point(middle, [Some(100.0), None], 1.0);
+    parameters.set_point(left, [Some(0.0), Some(12.0)], 0.01);
+    assert_eq!(parameters.point_ids(), [left, right, middle]);
+    parameters.validate().unwrap();
+    assert_eq!(parameters.interpolate(0.0), 12.0);
+    assert_eq!(parameters.interpolate(100.0), 38.0);
+    assert_eq!(response(0.2, 20.0, 80.0, Curve::Custom, &parameters), 0.0);
+    let yaml = serde_saphyr::to_string(&parameters).unwrap();
+    let saved: CurveParameters = serde_saphyr::from_str(&yaml).unwrap();
+    assert_eq!(saved, parameters);
+    assert!(!parameters.remove_point(right));
+    assert!(!parameters.remove_point(middle));
+    assert!(parameters.remove_point(left));
+    assert_eq!(parameters.points(), &DEFAULT_POINTS);
+}
+
+#[test]
 fn default_preserves_every_stick_and_trigger_value_and_original_button_bit() {
     let stick = StickConfig::default();
     let trigger = TriggerConfig::default();
@@ -182,7 +317,7 @@ fn deadzones_saturate_and_curve_presets_have_distinct_midpoints() {
         .process(
             &TriggerConfig {
                 curve: Curve::EaseIn,
-                ..trigger
+                ..trigger.clone()
             },
             128,
             true,
@@ -324,6 +459,7 @@ fn circular_bound_survives_quantization_for_every_input() {
                     invert_y: true,
                     circular: true,
                     plugin: None,
+                    curve_parameters: CurveParameters::default(),
                 };
                 for x in 0..=255 {
                     for y in 0..=255 {

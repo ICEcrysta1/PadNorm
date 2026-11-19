@@ -9,6 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::mapping::gamepad::NumberParameter;
 
+pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
+pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
+const DEFAULT_POINTS: [[f64; 2]; 1] = [[50.0, 50.0]];
+
+fn point_order() -> [usize; 5] {
+    std::array::from_fn(|index| index)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Curve {
@@ -16,19 +24,323 @@ pub(crate) enum Curve {
     Linear,
     EaseIn,
     EaseOut,
+    Custom,
 }
 
-impl Curve {
-    fn apply(self, value: f64) -> f64 {
-        match self {
-            Self::Linear => value,
-            Self::EaseIn => value * value,
-            Self::EaseOut => value.sqrt(),
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct CurveParameters {
+    pub strength: f64,
+    points: Vec<[f64; 2]>,
+    /// 控制点在一次编辑中保持固定身份，配置只保存排序后的坐标。
+    #[serde(skip, default = "point_order")]
+    order: [usize; 5],
+}
+
+impl Default for CurveParameters {
+    fn default() -> Self {
+        Self {
+            strength: 1.0,
+            points: DEFAULT_POINTS.to_vec(),
+            order: point_order(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+impl PartialEq for CurveParameters {
+    fn eq(&self, other: &Self) -> bool {
+        self.strength == other.strength && self.points == other.points
+    }
+}
+
+impl CurveParameters {
+    fn is_default(&self) -> bool {
+        self.strength == 1.0 && self.points == DEFAULT_POINTS
+    }
+
+    pub(crate) fn points(&self) -> &[[f64; 2]] {
+        &self.points
+    }
+
+    pub(crate) fn point_ids(&self) -> &[usize] {
+        &self.order[..self.points.len()]
+    }
+
+    pub(crate) fn set_point(&mut self, id: usize, [x, y]: [Option<f64>; 2], step: f64) {
+        let Some(index) = self.point_ids().iter().position(|&key| key == id) else {
+            return;
+        };
+        if let Some(y) = y {
+            self.points[index][1] = round_coordinate(y).clamp(0.0, 100.0);
+        }
+        let Some(x) = x else { return };
+        let x = round_coordinate(x).clamp(0.0, 100.0);
+        let point = self.points.remove(index);
+        // 同一个 X 只能有一个输出。光标到达重合刻度时先停在原来一侧，继续拖动即可越过。
+        let side = if x > point[0] { -step } else { step };
+        let free = |offset: f64| {
+            (0..=self.points.len())
+                .map(|i| round_coordinate(x + i as f64 * offset))
+                .find(|x| {
+                    (0.0..=100.0).contains(x) && self.points.iter().all(|point| point[0] != *x)
+                })
+        };
+        let x = free(side).or_else(|| free(-side)).unwrap_or(point[0]);
+        let sorted = self.points.partition_point(|point| point[0] < x);
+        self.points.insert(sorted, [x, point[1]]);
+        if sorted > index {
+            self.order[index..=sorted].rotate_left(1);
+        } else {
+            self.order[sorted..=index].rotate_right(1);
+        }
+    }
+
+    /// 最后一个点删除时恢复自定义曲线的默认点，由调用方退出自定义模式。
+    pub(crate) fn remove_point(&mut self, id: usize) -> bool {
+        let Some(index) = self.point_ids().iter().position(|&key| key == id) else {
+            return false;
+        };
+        if self.points.len() == 1 {
+            self.points[0] = DEFAULT_POINTS[0];
+            return true;
+        }
+        self.remove_at(index);
+        false
+    }
+
+    fn remove_at(&mut self, index: usize) {
+        self.order[index..self.points.len()].rotate_left(1);
+        self.points.remove(index);
+    }
+
+    pub(crate) fn set_point_count(&mut self, count: usize) {
+        let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
+        while self.points.len() < count {
+            let span = |i| self.edit_knot(i + 1)[0] - self.edit_knot(i)[0];
+            let index = (0..=self.points.len())
+                .max_by(|&i, &j| span(i).total_cmp(&span(j)))
+                .expect("曲线有起点和终点");
+            let x =
+                round_coordinate(self.edit_knot(index)[0].midpoint(self.edit_knot(index + 1)[0]));
+            self.order[index..=self.points.len()].rotate_right(1);
+            self.points.insert(index, [x, self.interpolate(x)]);
+        }
+        while self.points.len() > count {
+            let error = |i| {
+                removal_error(
+                    self.edit_knot(i),
+                    self.edit_knot(i + 1),
+                    self.edit_knot(i + 2),
+                )
+            };
+            let index = (0..self.points.len())
+                .min_by(|&i, &j| error(i).total_cmp(&error(j)))
+                .expect("曲线有可删除的控制点");
+            self.remove_at(index);
+        }
+    }
+
+    fn edit_knot(&self, index: usize) -> [f64; 2] {
+        if index == 0 {
+            [0.0, 0.0]
+        } else {
+            self.points
+                .get(index - 1)
+                .copied()
+                .unwrap_or([100.0, 100.0])
+        }
+    }
+
+    fn interpolate(&self, x: f64) -> f64 {
+        let knots = self.knots();
+        let index = knots.interior.partition_point(|point| point[0] < x);
+        let segment = knots.segment(index);
+        segment.output((x - segment.left[0]) / segment.span)
+    }
+
+    fn knots(&self) -> CurveKnots<'_> {
+        let mut interior = self.points.as_slice();
+        let start = if interior[0][0] == 0.0 {
+            let (start, remaining) = interior.split_first().unwrap();
+            interior = remaining;
+            *start
+        } else {
+            [0.0, 0.0]
+        };
+        let end = if let Some((end, remaining)) = interior.split_last()
+            && end[0] == 100.0
+        {
+            interior = remaining;
+            *end
+        } else {
+            [100.0, 100.0]
+        };
+        CurveKnots {
+            start,
+            interior,
+            end,
+        }
+    }
+
+    /// 按经过死区和增益的坐标采样，并把每个控制点精确放在曲线上。
+    pub(crate) fn preview(
+        &self,
+        [inner, outer]: [f64; 2],
+        gain: f64,
+    ) -> (Vec<[f64; 2]>, Vec<(usize, [f64; 2])>) {
+        let project = |[x, y]: [f64; 2]| {
+            [
+                inner + (outer - inner) * (x / 100.0),
+                (y / 100.0 * gain).min(1.0),
+            ]
+        };
+        let markers = self
+            .point_ids()
+            .iter()
+            .copied()
+            .zip(self.points.iter().copied().map(project))
+            .collect();
+        let knots = self.knots();
+        let mut samples = vec![[0.0, 0.0], [inner, 0.0]];
+        for index in 0..=knots.interior.len() {
+            let segment = knots.segment(index);
+            // 短区间也保留足够的采样，避免相邻控制点靠近时丢掉弯曲细节。
+            let steps = (segment.span * 2.55).ceil().max(32.0) as u32;
+            samples.push(project(segment.left));
+            for step in 1..steps {
+                let t = f64::from(step) / f64::from(steps);
+                samples.push(project([
+                    segment.left[0] + segment.span * t,
+                    segment.output(t),
+                ]));
+            }
+        }
+        let end = project(knots.end);
+        samples.extend([end, [1.0, end[1]]]);
+        (samples, markers)
+    }
+
+    fn validate(&self) -> io::Result<()> {
+        if !CURVE_STRENGTH.contains(&self.strength) {
+            return Err(invalid(i18n!(err_mapping_curve_strength)));
+        }
+        if !CURVE_POINT_COUNT.contains(&self.points.len())
+            || self
+                .points
+                .iter()
+                .flatten()
+                .any(|value| !(0.0..=100.0).contains(value))
+            || self.points.windows(2).any(|pair| pair[0][0] >= pair[1][0])
+        {
+            return Err(invalid(i18n!(err_mapping_curve_points)));
+        }
+        Ok(())
+    }
+
+    fn apply(&self, curve: Curve, value: f64) -> f64 {
+        match curve {
+            Curve::Linear if self.strength == 1.0 => value,
+            Curve::EaseIn if self.strength == 1.0 => value * value,
+            Curve::EaseOut if self.strength == 1.0 => value.sqrt(),
+            Curve::Linear => value.powf(self.strength),
+            Curve::EaseIn => value.powf(1.0 + self.strength),
+            Curve::EaseOut => value.powf(1.0 / (1.0 + self.strength)),
+            Curve::Custom => self.interpolate(value * 100.0) / 100.0,
+        }
+    }
+}
+
+fn round_coordinate(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+fn removal_error(left: [f64; 2], point: [f64; 2], right: [f64; 2]) -> f64 {
+    let portion = (point[0] - left[0]) / (right[0] - left[0]);
+    (point[1] - (left[1] + (right[1] - left[1]) * portion)).abs()
+}
+
+struct CurveKnots<'a> {
+    start: [f64; 2],
+    interior: &'a [[f64; 2]],
+    end: [f64; 2],
+}
+
+impl CurveKnots<'_> {
+    fn knot(&self, index: usize) -> [f64; 2] {
+        if index == 0 {
+            self.start
+        } else {
+            self.interior.get(index - 1).copied().unwrap_or(self.end)
+        }
+    }
+
+    fn segment(&self, index: usize) -> CurveSegment {
+        let left = self.knot(index);
+        let right = self.knot(index + 1);
+        let [x0, y0] = left;
+        let [x1, y1] = right;
+        let span = x1 - x0;
+        let delta = y1 - y0;
+        let outgoing = || {
+            let [x, y] = self.knot(index + 2);
+            limited_tangent(delta, y - y1, span, x - x1)
+        };
+        // 用内侧切线求出使外端二阶导数为零的切线，避免首尾段反弯。
+        let boundary_tangent = |interior| delta + (delta - interior) * 0.5;
+        let (start, end) = if self.interior.is_empty() {
+            (delta, delta)
+        } else if index == 0 {
+            let end = outgoing();
+            (boundary_tangent(end), end)
+        } else {
+            let [x, y] = self.knot(index - 1);
+            let start = limited_tangent(delta, y0 - y, span, x0 - x);
+            let end = if index == self.interior.len() {
+                boundary_tangent(start)
+            } else {
+                outgoing()
+            };
+            (start, end)
+        };
+        CurveSegment {
+            left,
+            right,
+            span,
+            start,
+            end,
+        }
+    }
+}
+
+struct CurveSegment {
+    left: [f64; 2],
+    right: [f64; 2],
+    span: f64,
+    start: f64,
+    end: f64,
+}
+
+impl CurveSegment {
+    fn output(&self, t: f64) -> f64 {
+        let [y0, y1] = [self.left[1], self.right[1]];
+        let delta = y1 - y0;
+        let [start, end] = [self.start, self.end];
+        (y0 + t * (start + t * (3.0 * delta - 2.0 * start - end + t * (start + end - 2.0 * delta))))
+            .clamp(y0.min(y1), y0.max(y1))
+    }
+}
+
+fn limited_tangent(delta: f64, adjacent: f64, span: f64, adjacent_span: f64) -> f64 {
+    if delta == 0.0 || adjacent == 0.0 || delta.is_sign_positive() != adjacent.is_sign_positive() {
+        return 0.0;
+    }
+    let a = delta.abs();
+    let b = adjacent.abs() * (span / adjacent_span);
+    let smaller = a.min(b);
+    (2.0 * smaller / (1.0 + smaller / a.max(b))).copysign(delta)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct StickConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -38,6 +350,8 @@ pub(crate) struct StickConfig {
     /// 达到满幅输出所需的行程百分比，并非裁掉的百分比。
     pub outer_deadzone: f64,
     pub curve: Curve,
+    #[serde(skip_serializing_if = "CurveParameters::is_default")]
+    pub curve_parameters: CurveParameters,
     pub sensitivity: f64,
     pub invert_y: bool,
     pub circular: bool,
@@ -50,6 +364,7 @@ impl Default for StickConfig {
             inner_deadzone: 0.0,
             outer_deadzone: 100.0,
             curve: Curve::Linear,
+            curve_parameters: CurveParameters::default(),
             sensitivity: 1.0,
             invert_y: false,
             circular: false,
@@ -174,7 +489,7 @@ impl Processor for BuiltinStick {
         if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
             return Err(invalid(i18n!(err_mapping_sensitivity)));
         }
-        Ok(())
+        config.curve_parameters.validate()
     }
 
     fn process(
@@ -204,6 +519,7 @@ impl Processor for BuiltinStick {
             config.inner_deadzone,
             config.outer_deadzone,
             config.curve,
+            &config.curve_parameters,
         ) + (radius - 1.0).max(0.0);
         // 到达轴边界时整向量一起停止放大，不能各自截断而改变方向。
         let gain =
@@ -239,7 +555,7 @@ pub(crate) enum TriggerOutput {
     Digital,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct TriggerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -247,6 +563,8 @@ pub(crate) struct TriggerConfig {
     pub inner_deadzone: f64,
     pub outer_deadzone: f64,
     pub curve: Curve,
+    #[serde(skip_serializing_if = "CurveParameters::is_default")]
+    pub curve_parameters: CurveParameters,
     /// 校准死区与曲线后的触发行程百分比；null 保留实体报告的按下位。
     pub actuation: Option<f64>,
     pub quick_trigger: bool,
@@ -260,6 +578,7 @@ impl Default for TriggerConfig {
             inner_deadzone: 0.0,
             outer_deadzone: 100.0,
             curve: Curve::Linear,
+            curve_parameters: CurveParameters::default(),
             actuation: None,
             quick_trigger: false,
             output_mode: TriggerOutput::Analog,
@@ -306,7 +625,7 @@ impl TriggerConfig {
         {
             return Err(invalid(i18n!(err_mapping_actuation)));
         }
-        Ok(())
+        self.curve_parameters.validate()
     }
 
     /// 从释放到压下依次采样实际输出；原生按下位未知时不推测数字响应。
@@ -346,6 +665,7 @@ impl TriggerState {
             config.inner_deadzone,
             config.outer_deadzone,
             config.curve,
+            &config.curve_parameters,
         );
         let activation = config.actuation.map_or(pressed, |threshold| {
             adjusted > 0.0 && adjusted * 100.0 >= threshold
@@ -383,8 +703,12 @@ impl TriggerState {
     }
 }
 
-fn response(value: f64, inner: f64, outer: f64, curve: Curve) -> f64 {
-    curve.apply(((value * 100.0 - inner) / (outer - inner)).clamp(0.0, 1.0))
+fn response(value: f64, inner: f64, outer: f64, curve: Curve, parameters: &CurveParameters) -> f64 {
+    let travel = value * 100.0;
+    if travel <= inner {
+        return 0.0;
+    }
+    parameters.apply(curve, ((travel - inner) / (outer - inner)).min(1.0))
 }
 
 pub(crate) fn percent(value: f64) -> String {

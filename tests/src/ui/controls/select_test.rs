@@ -78,7 +78,14 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             [7, 10],
             (theme::CAPTION_SIZE, 16.0),
         ),
-        crate::ui::controls::slider(0.0..=100.0, 50.0, 1.0, None::<fn(f32) -> usize>),
+        crate::ui::controls::slider(
+            crate::ui::controls::label("测试滑块"),
+            0.0..=100.0,
+            50.0,
+            1.0,
+            "50".into(),
+            None::<fn(f32) -> usize>,
+        ),
     ]
     .spacing(8)
     .into();

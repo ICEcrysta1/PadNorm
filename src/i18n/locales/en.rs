@@ -128,19 +128,22 @@ macro_rules! message {
     (mapping_additional_plugins) => { "Additional Plugin" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "Custom" };
+    (mapping_curve_strength) => { "Curve Strength" };
+    (mapping_curve_point_count) => { "Control Points" };
+    (mapping_curve_point) => { "Point {} {}" };
+    (err_mapping_curve_strength) => { "Curve strength must be between 0.01 and 4.0" };
+    (err_mapping_curve_points) => { "Custom curves require 1–5 control points with strictly increasing X between 0% and 100% and Y from 0% to 100%." };
+    (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output." };
+    (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
     (mapping_curve_output) => { "Output" };
-    (mapping_curve_input) => { "Input 100%" };
     (mapping_output_mode) => { "Output Mode" };
     (mapping_response_curve) => { "Response Curve" };
-    (mapping_inner_deadzone_legend) => { "Inner deadzone {}" };
-    (mapping_outer_deadzone_legend) => { "Outer deadzone {}" };
     (mapping_stick_advanced) => { "Advanced Stick" };
     (mapping_invert_y) => { "Invert Y Axis" };
     (mapping_invert_y_hint) => { "Swap up and down" };
     (mapping_circular) => { "Circular Range" };
     (mapping_circular_hint) => { "Correct the square range to a circle" };
-    (mapping_start_legend) => { "Start {}" };
-    (mapping_end_legend) => { "End {}" };
     (mapping_digital_trigger_hint) => { "Digital output follows the original pressed state and cannot be determined from travel alone." };
     (mapping_trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest." };
     (mapping_trigger_advanced) => { "Advanced Trigger" };

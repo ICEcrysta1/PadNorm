@@ -128,19 +128,22 @@ macro_rules! message {
     (mapping_additional_plugins) => { "Zusätzliches Plugin" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "Benutzerdefiniert" };
+    (mapping_curve_strength) => { "Kurvenstärke" };
+    (mapping_curve_point_count) => { "Kontrollpunkte" };
+    (mapping_curve_point) => { "Punkt {} {}" };
+    (err_mapping_curve_strength) => { "Die Kurvenstärke muss zwischen 0,01 und 4,0 liegen" };
+    (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen 1–5 Kontrollpunkte mit streng steigendem X zwischen 0 % und 100 % und Y von 0 % bis 100 %." };
+    (mapping_custom_digital_preview) => { "Die Kurve mit Punkten zeigt den kalibrierten Weg. Die Stufenlinie zeigt die digitale Ausgabe." };
+    (err_plugin_slider_pair) => { "Auf einen gekoppelten Schieberegler muss im selben Geltungsbereich ein normaler Schieberegler folgen: {}" };
     (mapping_curve_output) => { "Ausgabe" };
-    (mapping_curve_input) => { "Eingabe 100%" };
     (mapping_output_mode) => { "Ausgabemodus" };
     (mapping_response_curve) => { "Reaktionskurve" };
-    (mapping_inner_deadzone_legend) => { "Innere Totzone {}" };
-    (mapping_outer_deadzone_legend) => { "Äußere Totzone {}" };
     (mapping_stick_advanced) => { "Stick · Erweitert" };
     (mapping_invert_y) => { "Y-Achse umkehren" };
     (mapping_invert_y_hint) => { "Oben/unten tauschen" };
     (mapping_circular) => { "Kreisförmiger Bereich" };
     (mapping_circular_hint) => { "Quadratischen Bereich zum Kreis korrigieren" };
-    (mapping_start_legend) => { "Anfang {}" };
-    (mapping_end_legend) => { "Ende {}" };
     (mapping_digital_trigger_hint) => { "Digitale Ausgabe folgt dem ursprünglichen Druckzustand, nicht allein dem Auslöseweg." };
     (mapping_trigger_preview_hint) => { "Vorschau: Ausgabe beim schrittweisen Drücken aus gelöster Stellung." };
     (mapping_trigger_advanced) => { "Trigger · Erweitert" };

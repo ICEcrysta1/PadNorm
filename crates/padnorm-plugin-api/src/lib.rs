@@ -252,6 +252,9 @@ pub enum ConfigControl {
         value: f32,
         #[serde(default)]
         unit: String,
+        /// 与同一作用域的下一项普通滑块并排显示。
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pair_with_next: bool,
     },
     Button {
         value: Option<Control>,

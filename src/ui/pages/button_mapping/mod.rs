@@ -11,6 +11,7 @@ use std::{path::PathBuf, time::Duration};
 use iced::widget::{Space, column, container, responsive, row, text};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 
+use crate::mapping::gamepad::controls::axes::{CURVE_STRENGTH, CurveParameters};
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
@@ -60,7 +61,7 @@ pub(in crate::ui) enum Message {
     Binding(BindingEdit),
     TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
     TouchpadBinding(TouchpadSide, TouchpadAction, BindingEdit),
-    Curve(Curve),
+    Curve(CurveEdit),
     StickNumber(NumberParameter<StickConfig>, f32),
     TriggerNumber(NumberParameter<TriggerConfig>, f32),
     InvertY(bool),
@@ -83,6 +84,42 @@ pub(in crate::ui) enum Message {
     Tick,
     Loaded(u64, Result<Box<Snapshot>, String>),
     Written(Result<Box<Snapshot>, String>),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(in crate::ui) enum CurveEdit {
+    Kind(Curve),
+    Strength(f32),
+    PointCount(f32),
+    Point {
+        id: usize,
+        coordinates: [Option<f64>; 2],
+        step: f64,
+    },
+    RemovePoint(usize),
+}
+
+impl CurveEdit {
+    fn apply(self, kind: &mut Curve, parameters: &mut CurveParameters) {
+        match self {
+            Self::Kind(value) => *kind = value,
+            Self::Strength(value) => {
+                parameters.strength = ((f64::from(value) * 100.0).round() / 100.0)
+                    .clamp(*CURVE_STRENGTH.start(), *CURVE_STRENGTH.end());
+            }
+            Self::PointCount(value) => parameters.set_point_count(value.round() as usize),
+            Self::Point {
+                id,
+                coordinates,
+                step,
+            } => parameters.set_point(id, coordinates, step),
+            Self::RemovePoint(id) => {
+                if parameters.remove_point(id) {
+                    *kind = Curve::Linear;
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -460,7 +497,9 @@ impl Page {
                     self.draft.layers[self.layer].right_stick_mut()
                 };
                 match message {
-                    Message::Curve(value) => stick.curve = value,
+                    Message::Curve(edit) => {
+                        edit.apply(&mut stick.curve, &mut stick.curve_parameters)
+                    }
                     Message::StickNumber(parameter, value) => parameter.edit(stick, value),
                     Message::InvertY(value) => stick.invert_y = value,
                     Message::Circular(value) => stick.circular = value,
@@ -475,7 +514,9 @@ impl Page {
                     self.draft.layers[self.layer].right_trigger_mut()
                 };
                 match message {
-                    Message::Curve(value) => trigger.curve = value,
+                    Message::Curve(edit) => {
+                        edit.apply(&mut trigger.curve, &mut trigger.curve_parameters)
+                    }
                     Message::TriggerNumber(parameter, value) => parameter.edit(trigger, value),
                     Message::TriggerOutput(value) => trigger.output_mode = value,
                     Message::TriggerPlugin(value) => trigger.plugin = value,

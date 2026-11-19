@@ -149,6 +149,36 @@ fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
 }
 
 #[test]
+fn config_slider_pairs_preserve_independent_values_and_require_a_partner_in_scope() {
+    let yaml = r#"
+fields:
+  - {id: x, name: {en: X}, type: slider, min: 0, max: 100, step: 1, value: 25, pair_with_next: true}
+  - {id: enabled, name: {en: Enabled}, type: toggle, value: true, scope: binding}
+  - {id: y, name: {en: Y}, type: slider, min: 0, max: 100, step: 1, value: 50}
+"#;
+    let mut configuration: padnorm_plugin_api::Configuration =
+        serde_saphyr::from_str(yaml).unwrap();
+    validate_configuration(&configuration, "en").unwrap();
+    assert!(apply_config_value(
+        &mut configuration.fields[0].control,
+        &ConfigValue::Slider(25.5)
+    ));
+    let saved = serde_saphyr::to_string(&configuration).unwrap();
+    let round_trip: padnorm_plugin_api::Configuration = serde_saphyr::from_str(&saved).unwrap();
+    assert_eq!(configuration, round_trip);
+    assert_eq!(
+        ConfigValue::from(&configuration.fields[2].control),
+        ConfigValue::Slider(50.0)
+    );
+
+    configuration.fields[1].scope = ConfigScope::Global;
+    assert!(validate_configuration(&configuration, "en").is_err());
+    configuration.fields[1].scope = ConfigScope::Binding;
+    configuration.fields[2].scope = ConfigScope::Binding;
+    assert!(validate_configuration(&configuration, "en").is_err());
+}
+
+#[test]
 fn external_declarations_are_required_sorted_and_reread_from_disk() {
     let root = std::env::temp_dir().join(format!(
         "padnorm-plugins-{}-{}",

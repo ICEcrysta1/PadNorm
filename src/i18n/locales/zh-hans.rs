@@ -128,19 +128,22 @@ macro_rules! message {
     (mapping_additional_plugins) => { "附加插件" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "自定义" };
+    (mapping_curve_strength) => { "曲线强度" };
+    (mapping_curve_point_count) => { "控制点数量" };
+    (mapping_curve_point) => { "点{} {}" };
+    (err_mapping_curve_strength) => { "曲线强度必须在 0.01 至 4.0 之间" };
+    (err_mapping_curve_points) => { "自定义曲线须有 1 至 5 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
+    (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出。" };
+    (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
     (mapping_curve_output) => { "输出" };
-    (mapping_curve_input) => { "输入 100%" };
     (mapping_output_mode) => { "输出模式" };
     (mapping_response_curve) => { "响应曲线" };
-    (mapping_inner_deadzone_legend) => { "内死区 {}" };
-    (mapping_outer_deadzone_legend) => { "外死区 {}" };
     (mapping_stick_advanced) => { "摇杆进阶" };
     (mapping_invert_y) => { "反转 Y 轴" };
     (mapping_invert_y_hint) => { "上下方向互换" };
     (mapping_circular) => { "圆形范围修正" };
     (mapping_circular_hint) => { "把方形范围修正为圆形" };
-    (mapping_start_legend) => { "起始 {}" };
-    (mapping_end_legend) => { "结束 {}" };
     (mapping_digital_trigger_hint) => { "数字输出跟随原始按下位，无法仅由行程确定。" };
     (mapping_trigger_preview_hint) => { "预览显示从释放到逐步压下时的输出。" };
     (mapping_trigger_advanced) => { "扳机进阶" };

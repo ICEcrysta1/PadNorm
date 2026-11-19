@@ -128,19 +128,22 @@ macro_rules! message {
     (mapping_additional_plugins) => { "追加プラグイン" };
 
     // 摇杆、扳机与响应曲线。
+    (mapping_curve_custom) => { "カスタム" };
+    (mapping_curve_strength) => { "カーブの強度" };
+    (mapping_curve_point_count) => { "制御点の数" };
+    (mapping_curve_point) => { "点{} {}" };
+    (err_mapping_curve_strength) => { "カーブの強度は 0.01～4.0 の範囲で指定してください" };
+    (err_mapping_curve_points) => { "カスタムカーブには 1～5 個の制御点が必要です。X は 0% より大きく 100% 未満で厳密に昇順、Y は 0～100% にしてください" };
+    (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します。" };
+    (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
     (mapping_curve_output) => { "出力" };
-    (mapping_curve_input) => { "入力 100%" };
     (mapping_output_mode) => { "出力モード" };
     (mapping_response_curve) => { "応答曲線" };
-    (mapping_inner_deadzone_legend) => { "内側デッドゾーン {}" };
-    (mapping_outer_deadzone_legend) => { "外側デッドゾーン {}" };
     (mapping_stick_advanced) => { "スティックの詳細設定" };
     (mapping_invert_y) => { "Y軸を反転" };
     (mapping_invert_y_hint) => { "上下方向を入れ替える" };
     (mapping_circular) => { "円形範囲に補正" };
     (mapping_circular_hint) => { "四角形の範囲を円形に補正する" };
-    (mapping_start_legend) => { "開始 {}" };
-    (mapping_end_legend) => { "終了 {}" };
     (mapping_digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない。" };
     (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー。" };
     (mapping_trigger_advanced) => { "トリガーの詳細設定" };
