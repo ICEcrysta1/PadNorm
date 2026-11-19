@@ -227,6 +227,27 @@ fn custom_curve_passes_movable_points_with_continuous_tangents() {
 }
 
 #[test]
+fn custom_curve_has_no_extra_inflection_in_first_or_last_segment() {
+    let mut parameters = CurveParameters::default();
+    for (point, direction) in [([25.0, 75.0], -1.0), ([75.0, 25.0], 1.0)] {
+        parameters.points[0] = point;
+        for index in 0..=1 {
+            let segment = parameters.segment(index);
+            let values: Vec<_> = (0..=64)
+                .map(|step| segment.output(f64::from(step) / 64.0))
+                .collect();
+            assert!(values.windows(2).all(|pair| pair[0] <= pair[1]));
+            assert!(
+                values
+                    .windows(3)
+                    .all(|p| { direction * ((p[2] - p[1]) - (p[1] - p[0])) >= -1e-10 }),
+                "控制点 {point:?} 的第 {index} 段出现反弯"
+            );
+        }
+    }
+}
+
+#[test]
 fn default_preserves_every_stick_and_trigger_value_and_original_button_bit() {
     let stick = StickConfig::default();
     let trigger = TriggerConfig::default();

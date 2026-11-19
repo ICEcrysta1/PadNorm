@@ -136,17 +136,24 @@ impl CurveParameters {
         let span = x1 - x0;
         let delta = y1 - y0;
         // 相邻区间共享切线，极值处转平，单调区间限制切线以避免过冲。
-        let start = if index > 0 {
-            let [x, y] = self.knot(index - 1);
-            limited_tangent(delta, y0 - y, span, x0 - x)
-        } else {
-            delta
-        };
-        let end = if index < self.points.len() {
+        let outgoing = || {
             let [x, y] = self.knot(index + 2);
             limited_tangent(delta, y - y1, span, x - x1)
+        };
+        // 用同一段的内侧切线求出使外端二阶导数为零的切线，消除首尾段的反弯。
+        let boundary_tangent = |interior| delta + (delta - interior) * 0.5;
+        let (start, end) = if index == 0 {
+            let end = outgoing();
+            (boundary_tangent(end), end)
         } else {
-            delta
+            let [x, y] = self.knot(index - 1);
+            let start = limited_tangent(delta, y0 - y, span, x0 - x);
+            let end = if index == self.points.len() {
+                boundary_tangent(start)
+            } else {
+                outgoing()
+            };
+            (start, end)
         };
         CurveSegment {
             left,
