@@ -1,10 +1,10 @@
 //! DualSense 共用 HID 机制：实体元数据、异步读写、控制请求与取消；协议转换交给连接模块。
 
 use std::{
-    ffi::CStr,
+    ffi::{CStr, c_void},
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    ptr::{null, null_mut},
+    ptr::{self, null, null_mut},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -25,7 +25,7 @@ use windows_sys::Win32::{
 };
 
 use super::{InputReport, bluetooth};
-use crate::mapping::gamepad::device::Transport;
+use crate::mapping::gamepad::{device::Transport, outputs::dualsense::RawCallbacks};
 
 impl Transport {
     fn input_length(self) -> usize {
@@ -41,7 +41,7 @@ pub(crate) struct Physical {
     handle: Arc<OwnedHandle>,
     input_event: OwnedHandle,
     input: Box<PendingInput>,
-    pub control: Mutex<PhysicalControl>,
+    pub(super) control: Mutex<PhysicalControl>,
     pub instance_id: String,
 }
 
@@ -52,6 +52,15 @@ struct PendingInput {
 }
 
 impl Physical {
+    pub(in crate::mapping::gamepad) fn raw_callbacks(&self) -> RawCallbacks {
+        RawCallbacks {
+            user: ptr::from_ref(&self.control).cast_mut().cast(),
+            output,
+            get_feature,
+            set_feature,
+        }
+    }
+
     /// 初始化虚拟设备完成后清空输入队列，避免转发初始化期间积压的旧报告。
     pub fn start_input(&mut self) -> io::Result<()> {
         // 承受短暂的线程调度停顿；只扩大缓存容量，不改变设备轮询间隔。
@@ -207,7 +216,7 @@ const IOCTL_HID_GET_FEATURE: u32 = 0x000b_0192;
 const IOCTL_HID_SET_FEATURE: u32 = 0x000b_0191;
 const CONTROL_TIMEOUT_MS: u32 = 1000;
 
-pub(crate) struct PhysicalControl {
+pub(super) struct PhysicalControl {
     io: HidControl,
     bluetooth: Option<bluetooth::Control>,
 }
@@ -379,6 +388,55 @@ fn own_handle(handle: HANDLE) -> io::Result<OwnedHandle> {
         // 只接管本模块新建的句柄，交给 OwnedHandle 唯一关闭。
         Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
     }
+}
+
+unsafe fn control<'a>(user: *mut c_void) -> &'a Mutex<PhysicalControl> {
+    unsafe { &*user.cast::<Mutex<PhysicalControl>>() }
+}
+
+unsafe extern "C" fn output(user: *mut c_void, data: *const u8, length: u32) -> i32 {
+    // Rust panic 不跨 C ABI；失败原样变成 USB 错误，绝不伪报成功。
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
+        let Ok(mut device) = (unsafe { control(user) }).lock() else {
+            return -5;
+        };
+        match device.write(bytes) {
+            Ok(n) if n == bytes.len() => 0,
+            _ => -5,
+        }
+    }))
+    .unwrap_or(-5)
+}
+unsafe extern "C" fn get_feature(user: *mut c_void, id: u8, data: *mut u8, capacity: u32) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if capacity == 0 {
+            return -32;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts_mut(data, capacity as usize) };
+        bytes[0] = id;
+        let Ok(device) = (unsafe { control(user) }).lock() else {
+            return -5;
+        };
+        match device.get_feature_report(bytes) {
+            Ok(n) if n <= bytes.len() => n as i32,
+            _ => -32,
+        }
+    }))
+    .unwrap_or(-5)
+}
+unsafe extern "C" fn set_feature(user: *mut c_void, data: *const u8, length: u32) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
+        let Ok(device) = (unsafe { control(user) }).lock() else {
+            return -5;
+        };
+        match device.send_feature_report(bytes) {
+            Ok(()) => 0,
+            _ => -32,
+        }
+    }))
+    .unwrap_or(-5)
 }
 
 #[cfg(test)]

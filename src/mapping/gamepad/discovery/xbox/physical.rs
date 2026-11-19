@@ -1,6 +1,10 @@
 //! 读取所选 XUSB 实体的状态并提交反馈，不使用全局 XInput 槽位。
 
-use std::{io, sync::Mutex};
+use std::{
+    io,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use super::{
     InputReport,
@@ -23,7 +27,18 @@ impl Physical {
         }
     }
 
-    pub fn read(&self) -> io::Result<Option<InputReport>> {
+    pub(in crate::mapping::gamepad) fn poll(
+        &self,
+        next_poll: &mut Instant,
+    ) -> io::Result<Option<InputReport>> {
+        // XUSB 返回当前状态；持续轮询也推进保持键的连发。
+        std::thread::sleep(next_poll.saturating_duration_since(Instant::now()));
+        let report = self.read();
+        *next_poll = Instant::now() + Duration::from_millis(1);
+        report
+    }
+
+    pub(super) fn read(&self) -> io::Result<Option<InputReport>> {
         let mut state = [0u8; 29];
         let length = self.handle.ioctl(GET_STATE, &REQUEST, &mut state)?;
         decode(&state[..length])

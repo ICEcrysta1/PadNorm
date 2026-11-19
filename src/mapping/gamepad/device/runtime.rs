@@ -1,17 +1,13 @@
-//! 设备线程：发现实际连接的型号与实例，按命令接管并应用对应型号的映射。
+//! 设备线程：消费发现快照，按命令接管设备并推进映射。
 
 use std::{
     collections::BTreeMap,
     io,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
-    },
-    thread,
+    sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError},
     time::{Duration, Instant},
 };
 
-use super::{Transport, hiding, models::DeviceDefinition, session::DeviceBackend};
+use super::{Transport, hiding, models::DeviceDefinition, session::Session};
 use crate::mapping::gamepad::discovery;
 use crate::mapping::{
     DeviceProfile, Mapper, Update, keyboard::outputs::KeyboardOutput, mouse::outputs::MouseOutput,
@@ -51,6 +47,19 @@ pub(crate) struct DeviceStatus {
     pub transport: Transport,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
+}
+
+impl From<discovery::DeviceInstance> for DeviceStatus {
+    fn from(device: discovery::DeviceInstance) -> Self {
+        Self {
+            id: device.id,
+            arrival: device.arrival,
+            model: device.model,
+            transport: device.transport,
+            phase: Phase::Released,
+            metrics: None,
+        }
+    }
 }
 
 impl PartialEq for DeviceStatus {
@@ -132,13 +141,17 @@ impl Status {
 
     fn refresh(
         &mut self,
-        devices: Result<Vec<DeviceStatus>, String>,
+        devices: discovery::Snapshot,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
     ) -> bool {
         let mut devices = match devices {
-            Ok(devices) => devices,
+            Ok(devices) => devices
+                .into_iter()
+                .map(DeviceStatus::from)
+                .collect::<Vec<_>>(),
             Err(error) => {
+                let error = error.to_string();
                 if self.discovery_error.as_ref() == Some(&error) {
                     return false;
                 }
@@ -178,30 +191,13 @@ impl Status {
     }
 }
 
-/// 将设备层发现结果转换为运行状态，不参与具体传输的枚举。
-fn discover() -> io::Result<Vec<DeviceStatus>> {
-    discovery::discover()?
-        .into_iter()
-        .map(|device| {
-            Ok(DeviceStatus {
-                arrival: discovery::windows::device_arrival(&device.id)?,
-                id: device.id,
-                model: device.model,
-                transport: device.transport,
-                phase: Phase::Released,
-                metrics: None,
-            })
-        })
-        .collect()
-}
-
 struct Active {
     id: String,
     model: &'static DeviceDefinition,
     // 声明顺序确保异常退出时先释放键鼠输出，再释放手柄资源。
     keyboard: KeyboardOutput,
     mouse: MouseOutput,
-    device: DeviceBackend,
+    device: Session,
     mapping: Mapper,
     plugins: PluginRuntime,
     last_submission_time: Duration,
@@ -302,29 +298,7 @@ pub(crate) fn run(
     // 在设备发现线程启动前补齐上次隐藏，离线设备也可按已保存实例提前登记。
     let persistent =
         hiding::sync_persistent(&crate::settings::directory()?.join("settings.yaml"), None);
-    let discovery_stop = AtomicBool::new(false);
-    thread::scope(|scope| {
-        let (sender, discovered) = mpsc::sync_channel(1);
-        let discovery_stop = &discovery_stop;
-        scope.spawn(move || {
-            while !discovery_stop.load(Ordering::Relaxed) && !should_stop() {
-                // 发现失败也上报；保留最后的设备列表，恢复后清除错误。
-                let _ = sender.try_send(discover().map_err(|error| error.to_string()));
-                for _ in 0..10 {
-                    if discovery_stop.load(Ordering::Relaxed) || should_stop() {
-                        break;
-                    }
-                    thread::sleep(Duration::from_millis(100));
-                }
-            }
-        });
-        struct StopDiscovery<'a>(&'a AtomicBool);
-        impl Drop for StopDiscovery<'_> {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
-        let _stop_discovery = StopDiscovery(discovery_stop);
+    discovery::watch(should_stop, |discovered| {
         run_input(
             commands,
             updates,
@@ -342,7 +316,7 @@ fn run_input(
     updates: Sender<Status>,
     initial: (Vec<DeviceProfile>, io::Result<crate::settings::Settings>),
     mapping_updates: Receiver<Update>,
-    discovered: Receiver<Result<Vec<DeviceStatus>, String>>,
+    discovered: Receiver<discovery::Snapshot>,
     should_stop: fn() -> bool,
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
@@ -563,7 +537,7 @@ fn run_input(
                     .and_then(|next| {
                         settings = next;
                         status.remembered_devices = settings.controller_state.remembered_devices();
-                        DeviceBackend::open(model, &id)
+                        Session::open(model, &id)
                     });
                 match opened {
                     Ok(device) => {

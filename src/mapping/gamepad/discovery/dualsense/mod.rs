@@ -7,7 +7,7 @@ use super::{DeviceInstance, windows::interface_instance};
 use crate::mapping::gamepad::{
     device::{
         Transport,
-        models::{BackendDefinition, DEVICES, DeviceDefinition},
+        models::{DEVICES, DeviceDefinition},
     },
     reports::dualsense::InputReport,
 };
@@ -15,10 +15,10 @@ use crate::mapping::gamepad::{
 mod bluetooth;
 mod physical;
 
-pub(in crate::mapping::gamepad) use physical::{Physical, PhysicalControl};
+pub(in crate::mapping::gamepad) use physical::Physical;
 
 fn transport(model: &DeviceDefinition, device: &DeviceInfo) -> Option<Transport> {
-    if !matches!(model.backend, BackendDefinition::DualSense(_))
+    if model.is_xbox()
         || device.vendor_id() != model.vendor_id
         || device.product_id() != model.product_id
         || device.usage_page() != 1
@@ -48,11 +48,8 @@ pub(super) fn discover() -> io::Result<Vec<DeviceInstance>> {
                 .copied()
                 .find(|model| transport(model, info) == Some(connection))
             {
-                devices.push(DeviceInstance {
-                    id: info.path().to_str().map_err(io::Error::other)?.to_owned(),
-                    model,
-                    transport: connection,
-                });
+                let id = info.path().to_str().map_err(io::Error::other)?.to_owned();
+                devices.push(DeviceInstance::new(id, model, connection)?);
             }
         }
     }

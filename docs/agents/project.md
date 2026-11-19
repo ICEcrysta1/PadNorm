@@ -140,15 +140,16 @@ Vision_output/
 │   │   │   ├── controls/
 │   │   │   │   ├── mod.rs              控件处理与映射配置的模块入口
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、曲线、内置处理与插件贡献
+│   │   │   │   ├── buttons.rs          按键绑定、连发、切换及参数校验
 │   │   │   │   ├── config.rs           配置快照、写盘冲突检查、管理与热加载
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
-│   │   │   │   ├── models.rs           内置型号、控件能力及原生输出参数
+│   │   │   │   ├── models.rs           内置实体身份、VID/PID 及控件能力
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
-│   │   │   │   ├── runtime.rs          实例启停、配置热加载、自动恢复、报告推进与插件贡献归并
-│   │   │   │   └── session.rs          连接实体输入与虚拟输出，转发反馈并维持接管和释放顺序
-│   │   │   ├── discovery/              实体枚举、型号识别、接口定位与连接，处理 USB、蓝牙和 XUSB 传输
+│   │   │   │   ├── runtime.rs          消费发现快照、实例启停、配置热加载、自动恢复与映射调度
+│   │   │   │   └── session.rs          连接实体输入与虚拟输出，维持接管和释放顺序
+│   │   │   ├── discovery/              后台扫描快照、型号识别、接口定位及 USB、蓝牙和 XUSB 传输
 │   │   │   ├── inputs/                 将连接层整理好的 DualSense 与 Xbox 报告解码为统一映射输入
 │   │   │   ├── outputs/                DualSense 原生报告与 Xbox 360 信号编码、VIIPER 提交
 │   │   │   └── reports/                输入和输出共用的原生报告字段与掩码
@@ -165,10 +166,11 @@ Vision_output/
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/
-│       │   │   ├── mod_test.rs                    插件绑定失效、贡献合并、多源目标及连发抖动
+│       │   │   ├── mod_test.rs                    插件绑定失效、贡献合并与多源目标
 │       │   │   ├── profile_test.rs                四层配置往返与自身切层校验
 │       │   │   ├── controls/
 │       │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
+│       │   │   │   ├── buttons_test.rs            连发周期、抖动与参数钳制
 │       │   │   │   └── config_test.rs             配置编辑与回滚、YAML 往返、Shift 及插件混流
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留

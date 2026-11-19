@@ -78,11 +78,7 @@ pub(super) fn discover() -> std::io::Result<Vec<DeviceInstance>> {
     let mut devices = Vec::new();
     for model in DEVICES.iter().copied().filter(|model| model.is_xbox()) {
         for device in scan(model)? {
-            devices.push(DeviceInstance {
-                id: device.path,
-                model,
-                transport: Transport::Usb,
-            });
+            devices.push(DeviceInstance::new(device.path, model, Transport::Usb)?);
         }
     }
     Ok(devices)

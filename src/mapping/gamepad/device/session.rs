@@ -1,21 +1,18 @@
-//! 设备接管会话，协调独立输入、原生输出、实体反馈和隔离租约。
-
-use std::{ffi::c_void, ptr, sync::Mutex};
+//! 按顺序接管和释放设备，将实体报告交给解码器并提交原生输出。
 
 use super::{
     Transport, hiding,
-    models::{BackendDefinition, DUALSENSE_EDGE, DeviceDefinition},
+    models::{DUALSENSE_EDGE, DeviceDefinition, DeviceKind},
 };
 use crate::mapping::gamepad::discovery::{
-    dualsense::{self, Physical as DualSensePhysical, PhysicalControl},
+    dualsense::{self, Physical as DualSensePhysical},
     xbox::{self, Physical as XboxPhysical},
 };
 use crate::mapping::{
     GamepadButton, GamepadOutput, Input,
     gamepad::{
         outputs::{
-            dualsense::{BLUETOOTH_ENDPOINT, NativeDevice as DualSenseOutput, RawCallbacks},
-            viiper::UsbIpServer,
+            dualsense::NativeDevice as DualSenseOutput, viiper::UsbIpServer,
             xbox::NativeDevice as XboxOutput,
         },
         reports::{
@@ -24,7 +21,7 @@ use crate::mapping::{
     },
 };
 
-pub(crate) enum DeviceBackend {
+pub(crate) enum Session {
     DualSense {
         device: DualSensePassthrough,
         controls: &'static [GamepadButton],
@@ -36,7 +33,7 @@ pub(crate) enum DeviceBackend {
     },
 }
 
-impl DeviceBackend {
+impl Session {
     pub(crate) fn open(model: &'static DeviceDefinition, path: &str) -> std::io::Result<Self> {
         let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
         // 接管前确认应用配套运行库，不依赖启动目录，也不因缺失文件先重连手柄。
@@ -46,16 +43,16 @@ impl DeviceBackend {
                 i18n!(err_device_library, library.display(), error = error),
             )
         })?;
-        match &model.backend {
-            BackendDefinition::DualSense(_) => {
-                let device = DualSensePassthrough::open_path(&library, 0, model, path)?;
+        match model.kind {
+            DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
+                let device = DualSensePassthrough::open_selected(&library, 0, model, Some(path))?;
                 Ok(Self::DualSense {
                     device,
                     controls: model.buttons,
                     last: None,
                 })
             }
-            BackendDefinition::Xbox360 => {
+            DeviceKind::Xbox360 => {
                 let device = XboxPassthrough::open_path(&library, 0, model, path)?;
                 Ok(Self::Xbox { device, last: None })
             }
@@ -71,14 +68,16 @@ impl DeviceBackend {
                 device,
                 controls,
                 last,
-            } => Ok(device.read_with_wake(wake)?.map(|report| {
+            } => Ok(device.physical.read_with_wake(wake)?.map(|report| {
                 *last = Some(report);
                 report.decode(controls)
             })),
-            Self::Xbox { device, last } => Ok(device.read()?.map(|report| {
-                *last = Some(report);
-                report.decode()
-            })),
+            Self::Xbox { device, last } => {
+                Ok(device.physical.poll(&mut device.next_poll)?.map(|report| {
+                    *last = Some(report);
+                    report.decode()
+                }))
+            }
         }
     }
 
@@ -88,15 +87,15 @@ impl DeviceBackend {
                 device,
                 controls,
                 last,
-            } => device.submit(
+            } => device.native.submit(
                 &last
                     .as_ref()
                     .expect("提交前已收到实体报告")
                     .encode(controls, output),
             ),
-            Self::Xbox { device, last } => {
-                device.submit(&last.as_ref().expect("提交前已收到实体报告").encode(output))
-            }
+            Self::Xbox { device, last } => device
+                .native
+                .submit(&last.as_ref().expect("提交前已收到实体报告").encode(output)),
         }
     }
 
@@ -121,16 +120,6 @@ impl DualSensePassthrough {
         Self::open_selected(library_path.as_ref(), port, &DUALSENSE_EDGE, None)
     }
 
-    /// 接管界面选中的实体 HID 实例，避免多只同型号手柄时选错设备。
-    pub(crate) fn open_path(
-        library_path: impl AsRef<std::path::Path>,
-        port: u16,
-        model: &'static DeviceDefinition,
-        path: &str,
-    ) -> std::io::Result<Self> {
-        Self::open_selected(library_path.as_ref(), port, model, Some(path))
-    }
-
     fn open_selected(
         library_path: &std::path::Path,
         port: u16,
@@ -138,12 +127,6 @@ impl DualSensePassthrough {
         path: Option<&str>,
     ) -> std::io::Result<Self> {
         UsbIpServer::validate_port(port)?;
-        let BackendDefinition::DualSense(usb) = &model.backend else {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                i18n!(err_device_dualsense_backend),
-            ));
-        };
         let metadata = dualsense::select(model, path)?;
         let (mut hiding, ()) = hiding::activate(&metadata.instance_id, |instance| {
             match metadata.transport {
@@ -154,28 +137,18 @@ impl DualSensePassthrough {
         })?;
         let initialized = (|| {
             hiding.refresh()?;
-            let endpoint = match metadata.transport {
-                Transport::Usb => (usb.usb_speed, usb.usb_interval),
-                Transport::Bluetooth => BLUETOOTH_ENDPOINT,
-            };
+            let transport = metadata.transport;
             let (physical, descriptor) = metadata.open()?;
             let mut physical = Box::new(physical);
             // Box 稳定地址，初始化失败也先释放 native，再释放实体控制句柄。
-            let callbacks = RawCallbacks {
-                user: ptr::from_ref(&physical.control).cast_mut().cast(),
-                output,
-                get_feature,
-                set_feature,
-            };
             let native = unsafe {
                 DualSenseOutput::open(
                     library_path,
                     port,
-                    model.name,
-                    usb,
+                    model,
+                    transport,
                     &descriptor,
-                    callbacks,
-                    endpoint,
+                    physical.raw_callbacks(),
                 )
             }?;
             physical.start_input()?;
@@ -203,26 +176,11 @@ impl DualSensePassthrough {
     /// 等待原始报告后原样提交，不增加转发定时器或限频。
     /// 暂无输入时最多等待250ms，返回None，便于调用方处理退出信号。
     pub fn forward(&mut self) -> std::io::Result<Option<DualSenseInputReport>> {
-        let report = self.read()?;
+        let report = self.physical.read()?;
         if let Some(report) = report.as_ref() {
-            self.submit(report)?;
+            self.native.submit(report)?;
         }
         Ok(report)
-    }
-
-    pub(crate) fn read(&mut self) -> std::io::Result<Option<DualSenseInputReport>> {
-        self.physical.read()
-    }
-
-    pub(crate) fn read_with_wake(
-        &mut self,
-        wake: windows_sys::Win32::Foundation::HANDLE,
-    ) -> std::io::Result<Option<DualSenseInputReport>> {
-        self.physical.read_with_wake(wake)
-    }
-
-    pub(crate) fn submit(&mut self, report: &DualSenseInputReport) -> std::io::Result<()> {
-        self.native.submit(report)
     }
 
     /// 先停止虚拟设备、关闭实体，再恢复 HidHide。
@@ -259,12 +217,7 @@ impl XboxPassthrough {
             hiding::activate(&metadata.instance_id, hiding::suspend_device)?;
         let initialized: std::io::Result<_> = (|| {
             // 实体暂时退出枚举后先创建虚拟输出，再恢复实体，避免实体占住首个 XInput 槽位。
-            let native = XboxOutput::open(
-                library_path.as_ref(),
-                port,
-                model.vendor_id,
-                model.product_id,
-            )?;
+            let native = XboxOutput::open(library_path.as_ref(), port)?;
             suspended.resume()?;
             let physical = std::sync::Arc::new(metadata.open(model)?);
             hiding.refresh()?;
@@ -298,21 +251,6 @@ impl XboxPassthrough {
         }
     }
 
-    pub(crate) fn read(&mut self) -> std::io::Result<Option<XboxInputReport>> {
-        // XUSB 提供当前状态而非逐份 USB 报告；持续轮询也用于推进保持键的连发。
-        std::thread::sleep(
-            self.next_poll
-                .saturating_duration_since(std::time::Instant::now()),
-        );
-        let report = self.physical.read()?;
-        self.next_poll = std::time::Instant::now() + std::time::Duration::from_millis(1);
-        Ok(report)
-    }
-
-    pub(crate) fn submit(&mut self, report: &XboxInputReport) -> std::io::Result<()> {
-        self.native.submit(report)
-    }
-
     pub(crate) fn close(self) -> std::io::Result<()> {
         let Self {
             native,
@@ -334,53 +272,4 @@ impl XboxPassthrough {
             ))),
         }
     }
-}
-
-unsafe fn control<'a>(user: *mut c_void) -> &'a Mutex<PhysicalControl> {
-    unsafe { &*user.cast::<Mutex<PhysicalControl>>() }
-}
-
-unsafe extern "C" fn output(user: *mut c_void, data: *const u8, length: u32) -> i32 {
-    // Rust panic 不跨 C ABI；失败原样变成 USB 错误，绝不伪报成功。
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let Ok(mut device) = (unsafe { control(user) }).lock() else {
-            return -5;
-        };
-        match device.write(bytes) {
-            Ok(n) if n == bytes.len() => 0,
-            _ => -5,
-        }
-    }))
-    .unwrap_or(-5)
-}
-unsafe extern "C" fn get_feature(user: *mut c_void, id: u8, data: *mut u8, capacity: u32) -> i32 {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if capacity == 0 {
-            return -32;
-        }
-        let bytes = unsafe { std::slice::from_raw_parts_mut(data, capacity as usize) };
-        bytes[0] = id;
-        let Ok(device) = (unsafe { control(user) }).lock() else {
-            return -5;
-        };
-        match device.get_feature_report(bytes) {
-            Ok(n) if n <= bytes.len() => n as i32,
-            _ => -32,
-        }
-    }))
-    .unwrap_or(-5)
-}
-unsafe extern "C" fn set_feature(user: *mut c_void, data: *const u8, length: u32) -> i32 {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let Ok(device) = (unsafe { control(user) }).lock() else {
-            return -5;
-        };
-        match device.send_feature_report(bytes) {
-            Ok(()) => 0,
-            _ => -32,
-        }
-    }))
-    .unwrap_or(-5)
 }

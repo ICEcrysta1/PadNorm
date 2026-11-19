@@ -79,9 +79,17 @@ fn inventory_tracks_instances_and_keeps_only_the_active_hidden_device() {
         ..Status::default()
     };
     let mut attempts = BTreeMap::new();
-    assert!(status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
+    assert!(status.refresh(
+        Err(io::Error::other("枚举失败")),
+        Some(&first.id),
+        &mut attempts
+    ));
     assert_eq!(status.devices.len(), 2);
-    assert!(!status.refresh(Err("枚举失败".into()), Some(&first.id), &mut attempts));
+    assert!(!status.refresh(
+        Err(io::Error::other("枚举失败")),
+        Some(&first.id),
+        &mut attempts
+    ));
     assert!(status.refresh(Ok(Vec::new()), Some(&first.id), &mut attempts));
     assert!(status.discovery_error.is_none());
     assert_eq!(status.devices, vec![first]);
@@ -105,27 +113,23 @@ fn takeover_reenumeration_keeps_attempt_until_a_later_physical_connection() {
     };
     // 接管在时间30结束，内部USB重枚举在时间20到达；旧快照可能更晚才进入设备线程。
     let mut attempts = BTreeMap::from([(failed.id.clone(), 30)]);
+    let detected = |arrival| discovery::DeviceInstance {
+        id: failed.id.clone(),
+        arrival,
+        model: failed.model,
+        transport: failed.transport,
+    };
     for arrival in [20, 10, 30] {
-        let next = DeviceStatus {
-            arrival,
-            phase: Phase::Released,
-            ..failed.clone()
-        };
-        status.refresh(Ok(vec![next]), None, &mut attempts);
+        status.refresh(Ok(vec![detected(arrival)]), None, &mut attempts);
         assert!(attempts.contains_key(&failed.id));
         assert_eq!(status.devices[0].phase, failed.phase);
     }
     status.refresh(Ok(Vec::new()), None, &mut attempts);
     assert!(attempts.contains_key(&failed.id));
     assert!(status.devices.is_empty());
-    status.refresh(Err("枚举失败".into()), None, &mut attempts);
+    status.refresh(Err(io::Error::other("枚举失败")), None, &mut attempts);
     assert!(attempts.contains_key(&failed.id));
-    let reconnected = DeviceStatus {
-        arrival: 40,
-        phase: Phase::Released,
-        ..failed.clone()
-    };
-    status.refresh(Ok(vec![reconnected]), None, &mut attempts);
+    status.refresh(Ok(vec![detected(40)]), None, &mut attempts);
     assert!(!attempts.contains_key(&failed.id));
     assert_eq!(status.devices[0].phase, Phase::Released);
 }

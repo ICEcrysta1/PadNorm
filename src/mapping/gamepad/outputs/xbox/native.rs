@@ -42,7 +42,7 @@ pub(crate) struct NativeDevice {
 }
 
 impl NativeDevice {
-    pub fn open(path: &Path, port: u16, vendor_id: u16, product_id: u16) -> io::Result<Self> {
+    pub fn open(path: &Path, port: u16) -> io::Result<Self> {
         // 只确认输出完成 XInput 枚举；实体输入仍由所选 XUSB 路径读取。
         let xinput = unsafe {
             libloading::os::windows::Library::load_with_flags("xinput1_4.dll", 0x0000_0800)
@@ -84,14 +84,15 @@ impl NativeDevice {
             device: 0,
         };
         device.server.start(port)?;
+        // 输出始终使用虚拟 Xbox 360 的 VID/PID。
         if unsafe {
             create(
                 device.server.handle,
                 &mut device.device,
                 device.server.bus,
                 1,
-                vendor_id,
-                product_id,
+                0x045e,
+                0x028e,
                 1,
             )
         } == 0

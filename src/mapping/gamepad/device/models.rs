@@ -1,22 +1,15 @@
-//! 内置手柄型号、抽象控件能力及原生输出参数。
+//! 内置手柄的实体身份与抽象控件能力。
 
 use crate::mapping::gamepad::{GamepadButton, reports::xbox::BUTTONS};
 
-/// DualSense 原始 USB 后端参数；不要求其他协议提供无意义的 HID 参数。
-#[derive(Debug)]
-pub(crate) struct DualSenseUsb {
-    pub raw_create_symbol: &'static [u8],
-    pub usb_speed: u32,
-    pub usb_interval: u8,
-}
-
-#[derive(Debug)]
-pub(crate) enum BackendDefinition {
-    DualSense(DualSenseUsb),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeviceKind {
+    DualSense5,
+    DualSenseEdge,
     Xbox360,
 }
 
-/// 设备型号、控件能力和原生输出所需的身份参数。
+/// 设备型号、实体匹配参数及控件能力。
 #[derive(Debug)]
 pub(crate) struct DeviceDefinition {
     pub id: &'static str,
@@ -24,7 +17,7 @@ pub(crate) struct DeviceDefinition {
     pub vendor_id: u16,
     pub product_id: u16,
     pub buttons: &'static [GamepadButton],
-    pub backend: BackendDefinition,
+    pub kind: DeviceKind,
     pub passthrough_supported: bool,
 }
 
@@ -39,7 +32,7 @@ impl DeviceDefinition {
     }
 
     pub(crate) fn is_xbox(&self) -> bool {
-        matches!(self.backend, BackendDefinition::Xbox360)
+        self.kind == DeviceKind::Xbox360
     }
 }
 
@@ -55,11 +48,7 @@ pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     vendor_id: 0x054c,
     product_id: 0x0df2,
     buttons: &GamepadButton::ALL,
-    backend: BackendDefinition::DualSense(DualSenseUsb {
-        raw_create_symbol: b"CreateDualSenseEdgeRawDevice\0",
-        usb_speed: 2,
-        usb_interval: 1,
-    }),
+    kind: DeviceKind::DualSenseEdge,
     passthrough_supported: true,
 };
 static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
@@ -70,12 +59,7 @@ static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     buttons: GamepadButton::ALL
         .split_at(GamepadButton::LeftFunction.index())
         .0,
-    backend: BackendDefinition::DualSense(DualSenseUsb {
-        raw_create_symbol: b"CreateDualSenseRawDevice\0",
-        // 实体USB描述符：high-speed，bInterval=6，即4ms（250Hz）。
-        usb_speed: 3,
-        usb_interval: 6,
-    }),
+    kind: DeviceKind::DualSense5,
     passthrough_supported: true,
 };
 static XBOX_360: DeviceDefinition = DeviceDefinition {
@@ -84,6 +68,6 @@ static XBOX_360: DeviceDefinition = DeviceDefinition {
     vendor_id: 0x045e,
     product_id: 0x028e,
     buttons: BUTTONS,
-    backend: BackendDefinition::Xbox360,
+    kind: DeviceKind::Xbox360,
     passthrough_supported: true,
 };

@@ -3,8 +3,12 @@
 use std::{ffi::c_void, io, path::Path};
 
 use super::InputReport;
-use crate::{
-    mapping::gamepad::device::models::DualSenseUsb, mapping::gamepad::outputs::viiper::UsbIpServer,
+use crate::mapping::gamepad::{
+    device::{
+        Transport,
+        models::{DeviceDefinition, DeviceKind},
+    },
+    outputs::viiper::UsbIpServer,
 };
 
 type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
@@ -46,20 +50,31 @@ impl NativeDevice {
     pub unsafe fn open(
         path: &Path,
         port: u16,
-        model_name: &str,
-        usb: &DualSenseUsb,
+        model: &DeviceDefinition,
+        transport: Transport,
         descriptor: &[u8],
         callbacks: RawCallbacks,
-        endpoint: (u32, u8),
     ) -> io::Result<Self> {
+        let (symbol, usb_endpoint): (&[u8], _) = match model.kind {
+            // High-speed 的 bInterval=6 对应 4ms。
+            DeviceKind::DualSense5 => (b"CreateDualSenseRawDevice\0", (3, 6)),
+            DeviceKind::DualSenseEdge => (b"CreateDualSenseEdgeRawDevice\0", (2, 1)),
+            DeviceKind::Xbox360 => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    i18n!(err_device_dualsense_backend),
+                ));
+            }
+        };
+        // 蓝牙来源使用内置虚拟 USB 布局，端点按 1ms 轮询。
+        let (speed, interval) = match transport {
+            Transport::Usb => usb_endpoint,
+            Transport::Bluetooth => (2, 1),
+        };
         let server = UsbIpServer::load(path)?;
         let library = &server.library;
         // 先验证所有符号，再开始创建资源；加载失败也不卸载已启动的 Go runtime。
-        let create_raw: CreateRaw = unsafe {
-            *library
-                .get(usb.raw_create_symbol)
-                .map_err(io::Error::other)?
-        };
+        let create_raw: CreateRaw = unsafe { *library.get(symbol).map_err(io::Error::other)? };
         let mut device = Self {
             submit: unsafe {
                 *library
@@ -75,7 +90,6 @@ impl NativeDevice {
             device: 0,
         };
         device.server.start(port)?;
-        let (speed, interval) = endpoint;
         if unsafe {
             create_raw(
                 device.server.handle,
@@ -93,7 +107,7 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(i18n!(err_device_raw_attach, model_name)));
+            return Err(io::Error::other(i18n!(err_device_raw_attach, model.name)));
         }
         Ok(device)
     }

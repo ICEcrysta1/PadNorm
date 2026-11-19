@@ -93,7 +93,7 @@ pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
 }
 
 /// 同一路径再次到达也属于新连接，避免快速拔插落在两次发现之间而漏掉自动恢复。
-pub(crate) fn device_arrival(id: &str) -> io::Result<u64> {
+pub(super) fn device_arrival(id: &str) -> io::Result<u64> {
     let instance = wide(&interface_instance(id)?);
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
