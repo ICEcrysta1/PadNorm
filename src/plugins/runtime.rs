@@ -33,6 +33,7 @@ use windows_sys::Win32::System::{
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const REPORT_IDLE_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Clone)]
 pub(crate) struct Wake(Arc<OwnedHandle>);
@@ -591,7 +592,7 @@ impl Runtime {
         recompute
     }
 
-    pub(crate) fn poll(&mut self) -> bool {
+    pub(crate) fn poll(&mut self, repeat_interval: Option<Duration>) -> bool {
         self.retiring.retain(|(_, handle)| !handle.is_finished());
         let mut changed = std::mem::take(&mut self.dirty);
         for index in 0..self.workers.len() {
@@ -671,12 +672,13 @@ impl Runtime {
                     .into(),
                 );
             }
-            // 每个插件独立推进停报处理，其他插件的挂起请求不影响本插件的到期时间。
+            // 无新样本时，每个插件按各自上次发送时间推进，至多保留一份重复输入。
             if failure.is_none()
                 && worker.ready
                 && worker.pending.is_empty()
-                && (worker.generation.is_none()
-                    || worker.last_sent.elapsed() >= Duration::from_millis(100))
+                && repeat_interval.is_some_and(|interval| {
+                    worker.generation.is_none() || worker.last_sent.elapsed() >= interval
+                })
                 && let Some(input) = self.previous.get(index)
                 && !worker.input(self.generation, None, input.clone())
             {

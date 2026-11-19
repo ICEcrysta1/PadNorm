@@ -267,7 +267,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .or_default()
         .enabled = false;
     runtime.configure(&registry);
-    assert!(runtime.poll());
+    assert!(runtime.poll(Some(REPORT_IDLE_INTERVAL)));
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert_eq!(
         runtime.workers[1].as_ref().unwrap().thread.thread().id(),
@@ -586,7 +586,7 @@ fn job_owner_entry() {
     });
     std::fs::write(directory.join("owner-ready"), "ready").unwrap();
     loop {
-        runtime.poll();
+        runtime.poll(Some(REPORT_IDLE_INTERVAL));
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -820,7 +820,7 @@ fn slow_initialization_uses_latest_input_without_filling_queues() {
             runtime.reset();
         }
         runtime.input(vec![input]);
-        runtime.poll();
+        runtime.poll(Some(REPORT_IDLE_INTERVAL));
         assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
     }
     let worker = runtime.workers[0].as_ref().unwrap();
@@ -888,16 +888,80 @@ fn warnings_keep_plugin_output_and_initialization_errors_reject_it() {
 }
 
 fn wait(runtime: &mut Runtime, condition: impl Fn(&Runtime) -> bool) {
+    wait_with_repeats(runtime, Some(REPORT_IDLE_INTERVAL), condition);
+}
+
+fn wait_with_repeats(
+    runtime: &mut Runtime,
+    repeat_interval: Option<Duration>,
+    condition: impl Fn(&Runtime) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         runtime.wake.clear();
-        runtime.poll();
+        runtime.poll(repeat_interval);
         if condition(runtime) {
             return;
         }
         thread::sleep(Duration::from_millis(2));
     }
     panic!("插件测试等待超时：{:?}", runtime.diagnostics);
+}
+
+#[test]
+fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
+    let (registry, directory) = fixture(
+        "event-input-pulse",
+        r#"
+            local pulse = false
+            return {
+                init = function() end,
+                reset = function() pulse = false end,
+                process = function(input)
+                    assert(input.controls.sticks.aim.position[1] == 0.125)
+                    pulse = not pulse
+                    return {sticks = {aim = {position = {pulse and 0.25 or 0, 0}}}}
+                end,
+                shutdown = function() end,
+            }
+        "#,
+    );
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().ready
+    });
+    let mut frame = InputFrame::default();
+    frame.controls.sticks.insert(
+        "aim".into(),
+        StickInput {
+            position: [0.125, 0.0],
+        },
+    );
+    runtime.input(vec![frame.clone()]);
+    wait_with_repeats(&mut runtime, None, |runtime| {
+        runtime.outputs()[0].sticks.contains_key("aim")
+    });
+    let worker = runtime.workers[0].as_mut().unwrap();
+    assert_eq!(worker.output.sticks["aim"].position, [0.25, 0.0]);
+    assert!(worker.pending.is_empty());
+    worker.last_sent = Instant::now() - Duration::from_millis(4);
+
+    let generation = runtime.generation;
+    runtime.poll(None);
+    assert!(runtime.workers[0].as_ref().unwrap().pending.is_empty());
+    runtime.poll(Some(Duration::from_millis(1)));
+    assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
+    runtime.submit_input(vec![frame], false);
+    assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
+    wait_with_repeats(&mut runtime, None, |runtime| {
+        runtime.outputs()[0].sticks["aim"].position == [0.0, 0.0]
+    });
+    assert_eq!(runtime.generation, generation);
+    assert!(runtime.diagnostics.is_empty());
+    for worker in runtime.stop() {
+        worker.join().unwrap();
+    }
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -1183,7 +1247,7 @@ fn process_async_reset_and_complete_frames() {
             .is_some_and(|worker| worker.pending.is_empty())
     });
     thread::sleep(Duration::from_millis(60));
-    runtime.poll();
+    runtime.poll(Some(REPORT_IDLE_INTERVAL));
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);

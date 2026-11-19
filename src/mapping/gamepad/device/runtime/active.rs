@@ -6,12 +6,13 @@ use std::{
 };
 
 use super::super::{models::DeviceDefinition, sdl::Sdl, session::Session};
+use super::SDL_UPDATE_INTERVAL;
 use crate::{
     mapping::{
         GamepadOutput, Input, Mapper, keyboard::outputs::KeyboardOutput,
         mouse::outputs::MouseOutput,
     },
-    plugins::runtime::Runtime as PluginRuntime,
+    plugins::runtime::{REPORT_IDLE_INTERVAL, Runtime as PluginRuntime},
     settings::profile::Profile,
 };
 
@@ -53,8 +54,13 @@ impl Active {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
-        self.plugins.poll();
         let received = next.is_some();
+        let repeat_interval = if self.model.is_xbox() {
+            SDL_UPDATE_INTERVAL
+        } else {
+            REPORT_IDLE_INTERVAL
+        };
+        self.plugins.poll((!received).then_some(repeat_interval));
         // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
         self.mapping.set_plugin_outputs(self.plugins.outputs());

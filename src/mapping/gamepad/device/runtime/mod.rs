@@ -6,12 +6,18 @@ mod status;
 use std::{
     collections::BTreeMap,
     io,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::PathBuf,
+    ptr::null,
     sync::{
         Arc,
         mpsc::{Receiver, Sender, TryRecvError},
     },
     time::{Duration, Instant},
+};
+use windows_sys::Win32::System::Threading::{
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, SYNCHRONIZATION_SYNCHRONIZE,
+    SetWaitableTimer, TIMER_MODIFY_STATE, WaitForMultipleObjects, WaitForSingleObject,
 };
 
 use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
@@ -29,6 +35,8 @@ use crate::{
 use active::Active;
 use status::Metrics;
 pub(crate) use status::{DeviceStatus, Phase, Status};
+
+const SDL_UPDATE_INTERVAL: Duration = Duration::from_millis(1);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
@@ -92,6 +100,16 @@ pub(crate) fn run(
         report_count: 0,
         submission_time: Duration::ZERO,
     };
+    let timer = unsafe {
+        CreateWaitableTimerExW(
+            null(),
+            null(),
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE,
+        )
+    };
+    let timer = (!timer.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(timer) });
+    let due = -(SDL_UPDATE_INTERVAL.as_nanos() as i64 / 100);
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         runtime.wake.clear();
@@ -115,9 +133,21 @@ pub(crate) fn run(
         if runtime.apply_command(command) {
             runtime.forward(received);
         }
-        let wait = if runtime.active.is_some() { 1 } else { 12 };
         unsafe {
-            windows_sys::Win32::System::Threading::WaitForSingleObject(runtime.wake.handle(), wait);
+            // SDL 只报告变化，用高分辨率等待推进静止输入；命令和插件结果仍可提前唤醒。
+            if runtime
+                .active
+                .as_ref()
+                .is_some_and(|active| active.model.is_xbox())
+                && let Some(timer) = &timer
+                && SetWaitableTimer(timer.as_raw_handle(), &due, 0, None, null(), 0) != 0
+            {
+                let handles = [runtime.wake.handle(), timer.as_raw_handle()];
+                WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, 12);
+            } else {
+                let wait = if runtime.active.is_some() { 1 } else { 12 };
+                WaitForSingleObject(runtime.wake.handle(), wait);
+            }
         }
     }
     runtime.close_active(None)

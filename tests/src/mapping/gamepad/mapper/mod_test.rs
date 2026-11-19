@@ -238,7 +238,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         runtime.input(mapper.plugin_inputs(registry));
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            runtime.poll();
+            runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
             assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
             if runtime.outputs()[0].buttons.contains_key("action") {
                 break;
@@ -295,7 +295,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             runtime.input(mapper.plugin_inputs(registry));
             loop {
                 runtime.wake.clear();
-                runtime.poll();
+                runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
                 assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
                 if runtime.outputs()[0].buttons["action"].value == value {
                     break;
