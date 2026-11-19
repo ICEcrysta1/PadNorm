@@ -369,4 +369,4 @@ return {
 | 空闲更新 | 无实体报告且没有待处理请求时，宿主约每 100 毫秒请求处理。需要更短间隔时使用 `host.sleep` 和 `host.request_update`。 |
 | 故障处理 | 出错或无响应时停止该插件会话并清除其输出，其他插件和正常映射输出继续工作。失败会话不会逐帧自动重启，可重新接管设备或重启宿主。 |
 
-数据类型的完整定义见 [padnorm-plugin-api](../crates/padnorm-plugin-api/src/lib.rs)。
+数据类型的完整定义见 [padnorm-plugin-api](../../crates/padnorm-plugin-api/src/lib.rs)。

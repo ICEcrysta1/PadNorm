@@ -75,8 +75,8 @@ SDL3 运行库随 EXE 部署。首次构建会下载并校验固定版本的 Win
 
 插件使用 `manifest.yaml` 声明能力和文件清单，通过 LuaJIT 脚本处理输入；也可声明配置项，由宿主生成配置界面。
 
-- [插件开发文档](./plugins/README.md)：声明格式、配置项、Lua 接口与在线发布方式。
-- [直通示例](./plugins/passthrough_example/README.md)：按钮、摇杆和扳机插件的最小示例。
+- [插件开发文档](./docs/plugins/README.md)：声明格式、配置项、Lua 接口与在线发布方式。
+- [官方直通示例](https://github.com/ICEcrysta1/padnorm_plugins/tree/main/plugins/ICE_crystal/passthrough_example)：按钮、摇杆和扳机插件的最小示例。
 
 本地安装时，在插件页面点击“从文件安装”，选择插件的 `manifest.yaml`。请仅安装来源可信的插件。
 
