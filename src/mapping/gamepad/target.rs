@@ -143,7 +143,7 @@ impl GamepadButton {
         }
     }
 
-    pub(super) fn state(self, input: &InputState) -> ButtonState {
+    pub(crate) fn state(self, input: &InputState) -> ButtonState {
         match self.control() {
             Control::Button(button) => input.buttons.get(&button),
             Control::Trigger(trigger) => input.triggers.get(&trigger),

@@ -41,6 +41,13 @@ macro_rules! message {
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (device_not_found) => { "컨트롤러를 찾을 수 없습니다" };
     (err_device_discover) => { "컨트롤러 검색 실패: {error}" };
+    (device_sdl_wired) => { "유선 · 연결됨" };
+    (device_sdl_wireless) => { "무선 · 연결됨" };
+    (device_sdl_connected) => { "연결됨" };
+    (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
+    (device_sdl_pressed) => { "누름 {buttons}" };
+    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
+    (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_usb_connected) => { "USB · 연결됨" };
     (device_bluetooth_connected) => { "Bluetooth · 연결됨" };
     (device_update_frequency) => { "업데이트 {frequency}" };

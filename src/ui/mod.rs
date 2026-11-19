@@ -181,8 +181,7 @@ pub(crate) fn run(
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar =
-        left_sidebar::Sidebar::new(commands.clone(), statuses, settings.debug, wake.clone());
+    let left_sidebar = left_sidebar::Sidebar::new(statuses, settings.debug);
     let directory = crate::settings::directory()?;
     let settings_path = directory.join("settings.yaml");
     let main_page = main_page::MainPage::new(
@@ -199,7 +198,10 @@ pub(crate) fn run(
         move || {
             let mut main_page = main_page.clone();
             let load = main_page
-                .select(left_sidebar.selected_model())
+                .select(
+                    left_sidebar.selected_model(),
+                    left_sidebar.selected_device().is_some(),
+                )
                 .map(Message::MainPage);
             let load_theme = main_page.load_theme().map(Message::MainPage);
             (
@@ -299,7 +301,10 @@ impl Window {
                 self.left_sidebar.update(message);
                 let selection = self
                     .main_page
-                    .select(self.left_sidebar.selected_model())
+                    .select(
+                        self.left_sidebar.selected_model(),
+                        self.left_sidebar.selected_device().is_some(),
+                    )
                     .map(Message::MainPage);
                 Task::batch([navigation, selection, status])
             }

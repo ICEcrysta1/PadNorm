@@ -41,6 +41,13 @@ macro_rules! message {
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller." };
     (device_not_found) => { "No controller detected" };
     (err_device_discover) => { "Controller discovery failed: {error}" };
+    (device_sdl_wired) => { "Wired · Connected" };
+    (device_sdl_wireless) => { "Wireless · Connected" };
+    (device_sdl_connected) => { "Connected" };
+    (device_sdl_unknown_model) => { "Unnamed gamepad" };
+    (device_sdl_pressed) => { "Pressed {buttons}" };
+    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout." };
+    (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_usb_connected) => { "USB · Connected" };
     (device_bluetooth_connected) => { "Bluetooth · Connected" };
     (device_update_frequency) => { "Updates: {frequency}" };

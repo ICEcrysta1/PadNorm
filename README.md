@@ -65,6 +65,8 @@ cargo build --release --locked
 
 发布文件位于 `target/release/`，编译缓存留在 `target/x86_64-pc-windows-gnullvm/`。构建过程会自动准备 VIIPER 原生扩展及运行资源，首次构建需要下载工具链，后续构建复用缓存。
 
+SDL3 运行库随 EXE 部署。首次构建会下载并校验固定版本的 Windows x64 归档，后续使用本地缓存。SDL 输入接入阶段可在设备侧栏查看名称、连接方式、按键、摇杆和扳机状态，虚拟输出接管属于后续阶段。
+
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。插件通过程序界面单独安装，构建时不会自动复制仓库中的插件。
 
 原生后端的构建细节见 [原始 HID 后端说明](./src/mapping/gamepad/outputs/dualsense/viiper/BUILD.md)。

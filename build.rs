@@ -97,6 +97,23 @@ fn main() -> io::Result<()> {
     let runtime = raw.join("runtime");
     let mut files = BTreeMap::new();
     collect_files(&runtime, &runtime, &mut files)?;
+    let sdl = raw.with_file_name("sdl3");
+    let prepare_sdl = root.join("scripts/prepare_sdl.ps1");
+    println!("cargo:rerun-if-changed={}", prepare_sdl.display());
+    let status = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&prepare_sdl)
+        .arg("-OutputDirectory")
+        .arg(&sdl)
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other("准备 SDL3 运行库失败"));
+    }
+    files.insert(PathBuf::from("SDL3.dll"), sdl.join("SDL3.dll"));
+    files.insert(
+        PathBuf::from("licenses/SDL3/LICENSE.txt"),
+        sdl.join("LICENSE.txt"),
+    );
     let unwind = Command::new("x86_64-w64-mingw32-clang")
         .arg("--print-file-name=../bin/libunwind.dll")
         .output()?;

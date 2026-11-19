@@ -1,4 +1,4 @@
-//! 左侧导航与设备接管入口；命令交给设备线程，界面不操作 HID 句柄。
+//! 左侧导航、SDL 设备选择与实时输入。
 
 use std::{
     hash::{Hash, Hasher},
@@ -6,17 +6,12 @@ use std::{
     time::Duration,
 };
 
-use iced::widget::{
-    Space, column, container, mouse_area, responsive, row, scrollable, svg, text, tooltip,
-};
-use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
+use iced::widget::{Space, column, container, mouse_area, row, scrollable, svg, text};
+use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
-    Command, DeviceStatus, Phase, Status,
-    device::{
-        Transport,
-        models::{DEVICES, DeviceDefinition},
-    },
+    Connection, DeviceStatus, GamepadButton, Status,
+    device::models::{DEVICES, DeviceDefinition},
 };
 
 use crate::assets::navigation;
@@ -27,8 +22,6 @@ use super::theme::FONT;
 
 #[derive(Clone)]
 pub(super) struct Sidebar {
-    commands: mpsc::Sender<Command>,
-    wake: crate::plugins::runtime::Wake,
     events: Events,
     status: Status,
     selected: Option<Selection>,
@@ -37,13 +30,12 @@ pub(super) struct Sidebar {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Selection {
-    Device(String),
+    Device(u32),
     Preview(&'static str),
 }
 
 #[derive(Debug, Clone)]
 pub(super) enum Message {
-    SetEnabled(String, bool),
     Select(Selection),
     Status(Status),
     Navigate(Page),
@@ -60,15 +52,8 @@ impl Hash for Events {
 }
 
 impl Sidebar {
-    pub(super) fn new(
-        commands: mpsc::Sender<Command>,
-        events: mpsc::Receiver<Status>,
-        debug: bool,
-        wake: crate::plugins::runtime::Wake,
-    ) -> Self {
+    pub(super) fn new(events: mpsc::Receiver<Status>, debug: bool) -> Self {
         Self {
-            commands,
-            wake,
             events: Events(Arc::new(Mutex::new(events))),
             status: Status::default(),
             selected: DEVICES
@@ -81,46 +66,26 @@ impl Sidebar {
 
     pub(super) fn update(&mut self, message: Message) {
         match message {
-            Message::SetEnabled(id, enabled) => {
-                let Some(device) = self
-                    .status
-                    .devices
-                    .iter_mut()
-                    .find(|device| device.id == id)
-                else {
-                    return;
-                };
-                if !device.model.passthrough_supported {
-                    return;
-                }
-                self.selected = Some(Selection::Device(id.clone()));
-                device.metrics = None;
-                device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
-                    Ok(()) if enabled => Phase::Starting,
-                    Ok(()) => Phase::Stopping,
-                    Err(_) => Phase::Failed(i18n!(device_thread_stopped).into()),
-                };
-                self.wake.signal();
-            }
             Message::Status(status) => {
                 let selected_model = self.selected_model();
                 self.status = status;
-                if !matches!(
-                    &self.selected,
-                    Some(Selection::Device(id))
-                        if self.status.devices.iter().any(|device| &device.id == id)
-                ) {
-                    let model = selected_model
-                        .filter(|_| self.debug)
-                        .or_else(|| self.status.devices.first().map(|device| device.model));
-                    self.selected = model.map(|model| {
-                        self.status
-                            .devices
-                            .iter()
-                            .find(|device| device.model.id == model.id)
-                            .map(|device| Selection::Device(device.id.clone()))
-                            .unwrap_or(Selection::Preview(model.id))
-                    });
+                if self.selected_device().is_none() {
+                    let preview = selected_model.filter(|_| self.debug);
+                    self.selected = preview
+                        .and_then(|model| {
+                            self.status
+                                .devices
+                                .iter()
+                                .find(|device| device.model == Some(model))
+                        })
+                        .map(|device| Selection::Device(device.id))
+                        .or_else(|| preview.map(|model| Selection::Preview(model.id)))
+                        .or_else(|| {
+                            self.status
+                                .devices
+                                .first()
+                                .map(|device| Selection::Device(device.id))
+                        });
                 }
             }
             Message::Select(selection) => {
@@ -139,15 +104,17 @@ impl Sidebar {
         }
     }
 
+    pub(super) fn selected_device(&self) -> Option<&DeviceStatus> {
+        let Some(Selection::Device(id)) = self.selected else {
+            return None;
+        };
+        self.status.devices.iter().find(|device| device.id == id)
+    }
+
     pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
-        match self.selected.as_ref()? {
-            Selection::Device(id) => self
-                .status
-                .devices
-                .iter()
-                .find(|device| &device.id == id)
-                .map(|device| device.model),
-            Selection::Preview(id) => crate::mapping::gamepad::device::models::find(id),
+        match self.selected {
+            Some(Selection::Preview(id)) => crate::mapping::gamepad::device::models::find(id),
+            _ => self.selected_device().and_then(|device| device.model),
         }
     }
 
@@ -158,7 +125,7 @@ impl Sidebar {
                     .status
                     .devices
                     .iter()
-                    .any(|device| device.model.id == model.id)
+                    .any(|device| device.model == Some(*model))
         })
     }
 
@@ -343,112 +310,80 @@ impl Sidebar {
     }
 
     fn device_card<'a>(&self, device: &'a DeviceStatus) -> Element<'a, Message> {
-        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
-            || (matches!(device.phase, Phase::Failed(_))
-                && self.status.remembered_devices.contains_key(&device.id));
-        let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
-        let toggle = controls::toggle(
-            enabled,
-            (!busy && device.model.passthrough_supported)
-                .then(|| Message::SetEnabled(device.id.clone(), !enabled)),
-        );
-        let heading = row![
-            text(device.model.name)
+        let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
+            background: Some(theme::success_outline().into()),
+            border: Border {
+                radius: 2.5.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+        let connection = match device.connection {
+            Connection::Wired => i18n!(device_sdl_wired),
+            Connection::Wireless => i18n!(device_sdl_wireless),
+            Connection::Unknown => i18n!(device_sdl_connected),
+        };
+        let mut content = column![
+            text(&device.name)
                 .size(14)
-                .line_height(Pixels(20.0))
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..FONT
                 })
-                .color(theme::text_bright())
-                .width(Fill),
-            toggle,
+                .color(theme::text_bright()),
+            row![online, controls::caption(connection)]
+                .spacing(5)
+                .align_y(alignment::Vertical::Center),
         ]
-        .align_y(alignment::Vertical::Center);
-        let frequency = device
-            .metrics
-            .map(|metrics| match metrics.frequency_hz {
-                hz if hz >= 1000 && hz % 1000 == 0 => format!("{} kHz", hz / 1000),
-                hz => format!("{hz} Hz"),
-            })
-            .unwrap_or_else(|| "— Hz".into());
-        let conversion_time = device
-            .metrics
-            .and_then(|metrics| metrics.conversion_time)
-            .map(|elapsed| format!("{:.3} ms", elapsed.as_secs_f64() * 1000.0))
-            .unwrap_or_else(|| "— ms".into());
-        let info = responsive(move |size| {
-            let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
-                background: Some(theme::success_outline().into()),
-                border: Border {
-                    radius: 2.5.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
-            let connection = row![
-                online,
-                controls::caption(match device.transport {
-                    Transport::Usb => i18n!(device_usb_connected),
-                    Transport::Bluetooth => i18n!(device_bluetooth_connected),
-                }),
-            ]
-            .spacing(5)
-            .align_y(alignment::Vertical::Center);
-            let metrics = row![
-                metric(
-                    if device.model.is_xbox() {
-                        i18n!(device_update_frequency, frequency = frequency)
-                    } else {
-                        frequency.clone()
-                    },
-                    if device.model.is_xbox() {
-                        i18n!(device_polling_frequency_hint)
-                    } else {
-                        i18n!(device_report_frequency_hint)
-                    },
-                    theme::text()
-                ),
-                metric(
-                    conversion_time.clone(),
-                    if device.model.is_xbox() {
-                        i18n!(device_xbox_latency_hint)
-                    } else {
-                        i18n!(device_hid_latency_hint)
-                    },
-                    theme::success_text(),
-                ),
-            ]
-            .spacing(5)
-            .align_y(alignment::Vertical::Center);
-            if size.width < 180.0 {
-                column![connection, metrics].spacing(5).into()
+        .spacing(6);
+        if self.selected == Some(Selection::Device(device.id)) {
+            let input = &device.input.raw;
+            let pressed: Vec<_> = GamepadButton::ALL
+                .into_iter()
+                .filter(|button| button.state(input).pressed)
+                .collect();
+            let buttons = if let Some(model) = device.model
+                && !pressed.is_empty()
+            {
+                pressed
+                    .iter()
+                    .map(|button| {
+                        crate::ui::pages::button_mapping::selection::button_label(*button, model)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ")
             } else {
-                row![connection, Space::new().width(Fill), metrics]
-                    .align_y(alignment::Vertical::Center)
-                    .into()
-            }
-        })
-        .height(iced::Shrink);
-        let mut content = column![heading, info].spacing(6);
-        let detail = match &device.phase {
-            Phase::Starting => Some(i18n!(device_starting)),
-            Phase::Stopping => Some(i18n!(device_stopping)),
-            Phase::Failed(error) => Some(error.as_str()),
-            Phase::Released if !device.model.passthrough_supported => {
-                Some(i18n!(device_editing_only))
-            }
-            Phase::Released | Phase::Active => None,
-        };
-        if let Some(detail) = detail {
-            content = content.push(text(detail).size(10).font(FONT).color(if busy {
-                theme::text()
-            } else {
-                theme::warning()
-            }));
+                pressed.len().to_string()
+            };
+            content = content.push(controls::caption(i18n!(
+                device_sdl_pressed,
+                buttons = buttons
+            )));
+            let stick = |id| {
+                input.sticks.get(&id).map_or_else(
+                    || "—".into(),
+                    |value| format!("{:+.2} / {:+.2}", value.position[0], value.position[1]),
+                )
+            };
+            let trigger = |id| {
+                input
+                    .triggers
+                    .get(&id)
+                    .map_or_else(|| "—".into(), |value| value.value.to_string())
+            };
+            content = content
+                .push(controls::caption(format!(
+                    "L {}   R {}",
+                    stick(padnorm_plugin_api::Stick::Left),
+                    stick(padnorm_plugin_api::Stick::Right)
+                )))
+                .push(controls::caption(format!(
+                    "LT {}   RT {}",
+                    trigger(padnorm_plugin_api::Trigger::Left),
+                    trigger(padnorm_plugin_api::Trigger::Right)
+                )));
         }
-
-        self.selectable_card(content.into(), Selection::Device(device.id.clone()))
+        self.selectable_card(content.into(), Selection::Device(device.id))
     }
 
     fn preview_card(&self, model: &'static DeviceDefinition) -> Element<'_, Message> {
@@ -514,32 +449,6 @@ fn navigation_icon(page: Page) -> controls::Graphic {
         Page::Setting => SETTING.get_or_init(|| svg::Handle::from_memory(navigation::SETTINGS)),
     };
     controls::Graphic::square(handle.clone(), 17)
-}
-
-fn metric(value: String, description: &'static str, color: Color) -> Element<'static, Message> {
-    tooltip(
-        controls::caption(value).color(color),
-        container(
-            text(description)
-                .size(11)
-                .font(FONT)
-                .color(theme::text_primary()),
-        )
-        .max_width(280)
-        .padding(8)
-        .style(|_| container::Style {
-            background: Some(theme::control().into()),
-            border: Border {
-                color: theme::control_outline(),
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..container::Style::default()
-        }),
-        tooltip::Position::Bottom,
-    )
-    .gap(6)
-    .into()
 }
 
 #[cfg(test)]

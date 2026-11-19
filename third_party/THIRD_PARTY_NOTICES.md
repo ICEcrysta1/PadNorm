@@ -9,6 +9,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [HidHide](https://github.com/nefarius/HidHide) | 1.5.230；许可声明采用官方 master 原文 | [MIT](https://github.com/nefarius/HidHide/blob/master/LICENSE) |
 | [USBip](https://github.com/vadimgrn/usbip-win2) | 0.9.8.1 | [BSD-2-Clause](https://github.com/vadimgrn/usbip-win2/blob/55e1fa7f0c2157017b02dc1f3236e98169a535e4/LICENSE.txt) |
 | [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.9.0；原生扩展基于 ef817d51ca1175c86c6c485c0bf52822c5d6ae49 | [GPL v3](https://github.com/Alia5/VIIPER/blob/ef817d51ca1175c86c6c485c0bf52822c5d6ae49/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
+| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.20 Windows x64 | [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.20/LICENSE.txt)，构建随附 licenses/SDL3/LICENSE.txt |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
 仓库保留上述组件的独立许可原文。Windows 构建会将项目 LICENSE、本文和运行库配套声明一起复制到主程序输出目录，并登记在 padnorm.runtime-files 中。
@@ -22,7 +23,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 
 ## Rust 依赖
 
-以下清单按当前 Cargo.lock 的 Windows x64 GNULLVM 依赖解析结果整理，包含直接、传递及构建依赖，共 259 个第三方包；不表示所有包的全部代码都会进入二进制。更改依赖后，应同步更新本清单。
+以下清单按当前 Cargo.lock 的 Windows x64 GNULLVM 依赖解析结果整理，包含直接、传递及构建依赖，共 260 个第三方包；不表示所有包的全部代码都会进入二进制。更改依赖后，应同步更新本清单。
 
 上游链接用于查询来源；随二进制分发所需的版权和许可文本集中保存在本文附录。OR 表示可以选择一种许可，AND 表示同时适用；在存在独立 MIT 原文的 OR 依赖中优先采用 MIT，并保留附加声明。相同文本合并展示，无须逐包保留独立文件。
 
@@ -192,6 +193,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [rustybuzz](https://github.com/harfbuzz/rustybuzz) | 0.20.1 | MIT | [声明 065](#notice-065) · [声明 066](#notice-066) |
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 | [声明 127](#notice-127) |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only | [声明 020](#notice-020) · [声明 128](#notice-128) |
+| [sdl3-sys](https://crates.io/crates/sdl3-sys) | 0.7.3+SDL-3.4.20 | Zlib | [声明 178](#notice-178) |
 | [serde](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde_core](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde_derive](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
@@ -9030,5 +9032,36 @@ but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 ````
+
+</details>
+
+<a id="notice-178"></a>
+
+<details>
+<summary>声明 178：sdl3-sys-0.7.3+SDL-3.4.20 / LICENSE.md</summary>
+
+[上游原文来源](https://docs.rs/crate/sdl3-sys/0.7.3%2BSDL-3.4.20/source/LICENSE.md)
+
+```text
+zlib License
+
+(C) 2024-2025 Maia S Ravn <maia.noreply@runbox.com>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
 
 </details>

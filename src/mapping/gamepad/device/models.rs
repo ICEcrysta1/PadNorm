@@ -15,7 +15,7 @@ pub(crate) enum DeviceKind {
 }
 
 /// 设备型号和控件能力。
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,

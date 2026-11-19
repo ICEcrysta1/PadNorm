@@ -41,6 +41,13 @@ macro_rules! message {
     (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden." };
     (device_not_found) => { "Kein Controller erkannt" };
     (err_device_discover) => { "Controller-Erkennung fehlgeschlagen: {error}" };
+    (device_sdl_wired) => { "Kabel · Verbunden" };
+    (device_sdl_wireless) => { "Drahtlos · Verbunden" };
+    (device_sdl_connected) => { "Verbunden" };
+    (device_sdl_unknown_model) => { "Unbenannter Controller" };
+    (device_sdl_pressed) => { "Gedrückt {buttons}" };
+    (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout." };
+    (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
     (device_usb_connected) => { "USB · Verbunden" };
     (device_bluetooth_connected) => { "Bluetooth · Verbunden" };
     (device_update_frequency) => { "Aktualisierung: {frequency}" };

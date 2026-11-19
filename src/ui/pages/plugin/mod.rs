@@ -179,7 +179,7 @@ impl Page {
         self.connected = status
             .devices
             .iter()
-            .map(|device| device.model.id)
+            .filter_map(|device| device.model.map(|model| model.id))
             .collect();
         self.phases.clone_from(&status.plugin_phases);
         self.diagnostics.clone_from(&status.plugin_diagnostics);

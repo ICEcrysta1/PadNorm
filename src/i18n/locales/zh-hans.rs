@@ -41,6 +41,13 @@ macro_rules! message {
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (device_not_found) => { "未检测到手柄" };
     (err_device_discover) => { "发现手柄失败：{error}" };
+    (device_sdl_wired) => { "有线 · 已连接" };
+    (device_sdl_wireless) => { "无线 · 已连接" };
+    (device_sdl_connected) => { "已连接" };
+    (device_sdl_unknown_model) => { "未命名手柄" };
+    (device_sdl_pressed) => { "按下 {buttons}" };
+    (device_sdl_unconfigured) => { "已读取手柄输入。此型号暂无内置映射布局。" };
+    (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_usb_connected) => { "USB · 已连接" };
     (device_bluetooth_connected) => { "蓝牙 · 已连接" };
     (device_update_frequency) => { "更新 {frequency}" };

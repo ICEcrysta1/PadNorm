@@ -149,19 +149,22 @@ Vision_output/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
 │   │   │   │   ├── models.rs           内置型号显示、配置标识、输入能力与输出类型
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
+│   │   │   │   ├── sdl.rs              SDL3 运行库、热插拔、型号信息与控件事件
 │   │   │   │   └── runtime/
-│   │   │   │       ├── mod.rs          发现和配置更新、实例启停、自动恢复与转发调度
-│   │   │   │       ├── active.rs       活动会话的逐帧映射、原生输出与资源释放
-│   │   │   │       └── status.rs       设备清单、重枚举状态、指标与诊断
+│   │   │   │       ├── mod.rs          SDL 设备线程、配置更新和界面快照发布
+│   │   │   │       └── status.rs       SDL 设备信息、抽象输入与配置状态
 │   │   │   ├── discovery/              发现结果与系统实例查询
-│   │   │   │   ├── mod.rs              供运行时消费的设备快照
+│   │   │   │   ├── mod.rs              SDL 设备信息到内置型号的识别
 │   │   │   │   └── windows.rs          Windows 实例定位、设备树属性和 USB 集线器接口查询
+│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
 │   │   │   └── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 报告编码与 VIIPER 提交
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
+│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
 │   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
 │   │   ├── mouse/
 │   │   │   ├── mod.rs                  鼠标按钮、四向滚轮目标与期望状态
+│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
 │   │   │   └── outputs/mod.rs          鼠标按键、滚轮上升沿提交与释放
 │   │   └── system/mod.rs               软件 Shift 层级捕获、优先级、放行和解除状态
 │   └── settings/
@@ -180,7 +183,7 @@ Vision_output/
 │       │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-│       │   │   │   └── runtime/status_test.rs     插件告警上限、实例清单与接管重枚举
+│       │   │   │   └── sdl_test.rs                SDL 虚拟手柄的发现、型号、按放顺序、轴与移除
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
@@ -226,7 +229,8 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   └── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
+│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
+│   └── prepare_sdl.ps1                下载、校验并提取 SDL3 Windows DLL 与许可
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引

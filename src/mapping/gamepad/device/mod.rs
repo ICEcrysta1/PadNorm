@@ -5,11 +5,13 @@ mod hiding;
 pub(crate) mod models;
 #[cfg(windows)]
 mod runtime;
+#[cfg(windows)]
+mod sdl;
 
 #[cfg(windows)]
 pub use hiding::run_guardian_if_requested;
 #[cfg(windows)]
-pub(crate) use runtime::{Command, DeviceStatus, Phase, Status, run};
+pub(crate) use runtime::{Command, Connection, DeviceStatus, Status, run};
 
 /// 实体连接方式。
 #[cfg(windows)]

@@ -10,13 +10,16 @@ src/mapping/gamepad/
 │   ├── mod.rs                        连接类型、运行时入口和监护进程入口
 │   ├── models.rs                     内置型号的显示信息、配置标识、抽象控件能力与输出类型
 │   ├── runtime/
-│   │   ├── mod.rs                    消费发现和配置更新，协调实例启停、自动恢复与转发调度
-│   │   ├── active.rs                 活动会话的逐帧映射、原生输出与资源释放
-│   │   └── status.rs                 设备清单、重枚举状态、指标与有界诊断
+│   │   ├── mod.rs                    驱动 SDL 输入，并把设备和配置快照送往界面
+│   │   └── status.rs                 SDL 连接、型号、输入及配置状态
+│   ├── sdl.rs                        SDL3 动态加载、句柄生命周期、热插拔和逐条输入事件
 │   └── hiding.rs                     USB 和蓝牙实体隔离、租约、设备暂停、重枚举及持久记忆和恢复
 ├── discovery/
-│   ├── mod.rs                        供运行时消费的实体发现快照
+│   ├── mod.rs                        将 SDL 的 VID/PID 和类型关联到内置型号
 │   └── windows.rs                    Windows 实例定位、设备树属性和 USB 集线器接口查询
+├── inputs/
+│   ├── mod.rs                        手柄输入转换入口
+│   └── sdl.rs                        SDL 按键与轴转换为统一 Input
 └── outputs/
     ├── mod.rs                        虚拟协议的目标按键能力与摇杆量化约束
     ├── viiper.rs                     运行库加载、USB/IP 服务生命周期与端口管理

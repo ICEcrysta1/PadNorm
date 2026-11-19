@@ -4,6 +4,8 @@ pub(crate) mod controls;
 pub(crate) mod device;
 #[cfg(windows)]
 pub(crate) mod discovery;
+#[cfg(windows)]
+mod inputs;
 mod mapper;
 pub(crate) mod outputs;
 mod target;
@@ -11,7 +13,7 @@ mod target;
 #[cfg(windows)]
 pub use device::run_guardian_if_requested;
 #[cfg(windows)]
-pub(crate) use device::{Command, DeviceStatus, Phase, Status, run};
+pub(crate) use device::{Command, Connection, DeviceStatus, Status, run};
 
 pub(crate) use controls::{
     NumberParameter,

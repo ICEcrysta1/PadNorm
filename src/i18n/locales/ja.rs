@@ -41,6 +41,13 @@ macro_rules! message {
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
     (device_not_found) => { "コントローラーが見つかりません" };
     (err_device_discover) => { "コントローラーの検出に失敗しました：{error}" };
+    (device_sdl_wired) => { "有線 · 接続済み" };
+    (device_sdl_wireless) => { "無線 · 接続済み" };
+    (device_sdl_connected) => { "接続済み" };
+    (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
+    (device_sdl_pressed) => { "押下 {buttons}" };
+    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
+    (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_usb_connected) => { "USB · 接続済み" };
     (device_bluetooth_connected) => { "Bluetooth · 接続済み" };
     (device_update_frequency) => { "更新 {frequency}" };

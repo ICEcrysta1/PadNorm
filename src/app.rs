@@ -76,24 +76,18 @@ fn run_window() -> std::io::Result<()> {
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
         let (status_sender, statuses) = mpsc::channel();
-        let watched_profiles = profiles.clone();
         scope.spawn(move || {
-            watch(config_directory, watched_profiles, mapping_sender, || {
+            watch(config_directory, profiles, mapping_sender, || {
                 STOP.load(Ordering::Relaxed)
             })
         });
         let device_wake = wake.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
-            let _stop_on_exit = StopOnDrop(device_wake.clone());
+            let _stop_on_exit = StopOnDrop(device_wake);
             // 设备会话的创建、转发与释放均在此线程完成。
-            mapping::gamepad::run(
-                command_receiver,
-                status_sender,
-                profiles,
-                mapping_updates,
-                || STOP.load(Ordering::Relaxed),
-                device_wake,
-            )
+            mapping::gamepad::run(command_receiver, status_sender, mapping_updates, || {
+                STOP.load(Ordering::Relaxed)
+            })
         });
         // 异常退出也先通知设备停止，再由作用域等待线程释放资源。
         let stop_on_exit = StopOnDrop(wake.clone());

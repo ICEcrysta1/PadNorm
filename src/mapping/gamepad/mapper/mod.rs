@@ -25,6 +25,7 @@ pub(in crate::mapping) struct Sources {
 }
 
 /// 实体输入与触摸分区只在读入时生成一次，插件共享同一份原始控件快照。
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Input {
     pub(crate) raw: InputState,
     pub(crate) touched: [bool; 2],
