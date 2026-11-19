@@ -20,10 +20,8 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     markers: Vec<[f64; 2]>,
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
-    legends: [String; 2],
     on_drag: Option<impl Fn(usize, [Option<f64>; 2]) -> Option<Message> + 'static>,
 ) -> Element<'static, Message> {
-    let [start_legend, end_legend] = legends;
     let graph = Element::new(Plot {
         points,
         markers,
@@ -38,14 +36,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
                 caption("100%")
             ],
             graph,
-            row![
-                caption("0").width(Fill),
-                caption(i18n!(mapping_curve_input))
-            ],
-            row![
-                caption(start_legend).color(theme::warning()).width(Fill),
-                caption(end_legend).color(theme::blue_text()),
-            ],
+            row![caption("0").width(Fill), caption("100")],
         ]
         .spacing(8)
         .width(Fill),

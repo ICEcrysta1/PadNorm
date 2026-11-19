@@ -27,7 +27,6 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             markers,
             vec![],
             [0.2, 0.8],
-            [String::new(), String::new()],
             None::<fn(usize, [Option<f64>; 2]) -> Option<()>>,
         );
         tree.diff(&view);
@@ -101,7 +100,6 @@ fn dragging_curve_marker_keeps_grab_across_redraw_and_snaps_to_percent() {
             markers,
             Vec::new(),
             boundaries,
-            [String::new(), String::new()],
             curve_drag(Curve::Custom, parameters, boundaries, gain, busy),
         )
     };

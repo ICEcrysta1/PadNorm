@@ -538,16 +538,6 @@ fn stick_fields(
             markers,
             Vec::new(),
             boundaries,
-            [
-                i18n!(
-                    mapping_inner_deadzone_legend,
-                    percent(config.inner_deadzone)
-                ),
-                i18n!(
-                    mapping_outer_deadzone_legend,
-                    percent(config.outer_deadzone)
-                ),
-            ],
             curve_drag(
                 config.curve,
                 &config.curve_parameters,
@@ -654,10 +644,6 @@ fn trigger_fields(
             markers,
             digital,
             boundaries,
-            [
-                i18n!(mapping_start_legend, percent(config.inner_deadzone)),
-                i18n!(mapping_end_legend, percent(config.outer_deadzone)),
-            ],
             curve_drag(
                 config.curve,
                 &config.curve_parameters,
