@@ -538,13 +538,7 @@ fn stick_fields(
             markers,
             Vec::new(),
             boundaries,
-            curve_drag(
-                config.curve,
-                &config.curve_parameters,
-                boundaries,
-                config.sensitivity,
-                busy
-            ),
+            curve_drag(config.curve, boundaries, config.sensitivity, busy),
         ),
         curve_fields(config.curve, &config.curve_parameters, busy),
         controls::divider(),
@@ -644,13 +638,7 @@ fn trigger_fields(
             markers,
             digital,
             boundaries,
-            curve_drag(
-                config.curve,
-                &config.curve_parameters,
-                boundaries,
-                1.0,
-                busy
-            ),
+            curve_drag(config.curve, boundaries, 1.0, busy),
         ),
     ]
     .spacing(14)
@@ -717,18 +705,22 @@ fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
 
 fn curve_drag(
     curve: Curve,
-    parameters: &CurveParameters,
-    boundaries: [f64; 2],
+    [inner, outer]: [f64; 2],
     gain: f64,
     busy: bool,
-) -> Option<impl Fn(usize, [Option<f64>; 2]) -> Option<Message> + 'static> {
-    let parameters = parameters.clone();
-    (!busy && curve == Curve::Custom).then_some(move |index, position| {
-        let coordinates = parameters.snap_drag_point(index, position, boundaries, gain);
-        coordinates
-            .iter()
-            .any(Option::is_some)
-            .then_some(Message::Curve(CurveEdit::Point { index, coordinates }))
+) -> Option<impl Fn(usize, controls::MarkerEdit) -> Message + 'static> {
+    (!busy && curve == Curve::Custom).then_some(move |id, edit| {
+        Message::Curve(match edit {
+            controls::MarkerEdit::Move([x, y]) => CurveEdit::Point {
+                id,
+                coordinates: [
+                    x.map(|x| ((x - inner) / (outer - inner) * 100.0).round()),
+                    y.map(|y| (y / gain * 100.0).round()),
+                ],
+                step: 1.0,
+            },
+            controls::MarkerEdit::Remove => CurveEdit::RemovePoint(id),
+        })
     })
 }
 
@@ -749,40 +741,53 @@ fn curve_fields(
     }
 
     let points = parameters.points();
-    let mut editor = column![controls::slider(
+    let count = controls::slider(
         body(i18n!(mapping_curve_point_count)),
         *CURVE_POINT_COUNT.start() as f32..=*CURVE_POINT_COUNT.end() as f32,
         points.len() as f32,
         1.0,
         points.len().to_string(),
         (!busy).then_some(|value| Message::Curve(CurveEdit::PointCount(value))),
-    )]
-    .spacing(9)
-    .width(Fill);
-    for (index, &[x, y]) in points.iter().enumerate() {
-        let x_range = parameters.point_x_range(index);
-        let point_number = index + 1;
-        let coordinate = |axis: usize, name, range, value| {
-            controls::slider(
-                body(i18n!(mapping_curve_point, point_number, name)),
-                range,
-                value as f32,
-                0.01,
-                percent(value),
-                (!busy).then_some(move |value| {
-                    let mut coordinates = [None; 2];
-                    coordinates[axis] = Some(value);
-                    Message::Curve(CurveEdit::Point { index, coordinates })
-                }),
+    );
+    let rows = parameters
+        .point_ids()
+        .iter()
+        .copied()
+        .zip(points)
+        .enumerate()
+        .map(|(index, (id, &[x, y]))| {
+            let point_number = index + 1;
+            let coordinate = |axis: usize, name, value| {
+                controls::slider(
+                    body(i18n!(mapping_curve_point, point_number, name)),
+                    0.0..=100.0,
+                    value as f32,
+                    0.01,
+                    percent(value),
+                    (!busy).then_some(move |value| {
+                        let mut coordinates = [None; 2];
+                        coordinates[axis] = Some(f64::from(value));
+                        Message::Curve(CurveEdit::Point {
+                            id,
+                            coordinates,
+                            step: 0.01,
+                        })
+                    }),
+                )
+            };
+            (
+                id,
+                controls::parallel_sliders(
+                    coordinate(0, "X", x),
+                    coordinate(1, "Y", y),
+                    controls::PROPERTY_PADDING,
+                ),
             )
-        };
-        editor = editor.push(controls::parallel_sliders(
-            coordinate(0, "X", *x_range.start() as f32..=*x_range.end() as f32, x),
-            coordinate(1, "Y", 0.0..=100.0, y),
-            controls::PROPERTY_PADDING,
-        ));
-    }
-    editor.into()
+        });
+    column![count, controls::reorder_column(rows, 9.0)]
+        .spacing(9)
+        .width(Fill)
+        .into()
 }
 
 fn toggle_row<Message: Clone + 'static>(

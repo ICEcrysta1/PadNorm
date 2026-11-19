@@ -20,14 +20,18 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     let bounds = Rectangle::with_size(size);
     let mut tree = widget::Tree::empty();
     for (i, y) in [0.24, 0.68, 0.43, 0.21, 0.76, 0.31].into_iter().enumerate() {
-        let markers = if i % 2 == 0 { vec![[0.5, y]] } else { vec![] };
+        let markers = if i % 2 == 0 {
+            vec![(0, [0.5, y])]
+        } else {
+            vec![]
+        };
         let has_marker = !markers.is_empty();
         let mut view = controls::curve_preview::<()>(
             vec![[0.0, y], [1.0, y]],
             markers,
             vec![],
             [0.2, 0.8],
-            None::<fn(usize, [Option<f64>; 2]) -> Option<()>>,
+            None::<fn(usize, controls::MarkerEdit)>,
         );
         tree.diff(&view);
         let node = view.as_widget_mut().layout(
@@ -77,7 +81,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
 
 #[test]
 #[ignore = "需要GPU的曲线拖动事件回归"]
-fn dragging_curve_marker_keeps_grab_across_redraw_and_snaps_to_percent() {
+fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
@@ -86,27 +90,37 @@ fn dragging_curve_marker_keeps_grab_across_redraw_and_snaps_to_percent() {
             Some("wgpu"),
         ))
         .unwrap();
-    let size = Size::new(400.0, 520.0);
+    let size = Size::new(400.0, 740.0);
     let viewport = Rectangle::with_size(size);
     let limits = layout::Limits::new(Size::ZERO, size);
     let boundaries = [0.2, 0.8];
     let gain = 0.8;
     let mut kind = Curve::Custom;
     let mut parameters = CurveParameters::default();
-    let preview = |parameters: &CurveParameters, busy| {
+    parameters.set_point_count(3);
+    let [left, moved, right] = <[usize; 3]>::try_from(parameters.point_ids()).unwrap();
+    let preview = |parameters: &CurveParameters, busy| -> Element<'static, Message> {
         let (points, markers) = parameters.preview(boundaries, gain);
-        controls::curve_preview(
-            points,
-            markers,
-            Vec::new(),
-            boundaries,
-            curve_drag(Curve::Custom, parameters, boundaries, gain, busy),
-        )
+        iced::widget::column![
+            controls::curve_preview(
+                points,
+                markers,
+                Vec::new(),
+                boundaries,
+                curve_drag(Curve::Custom, boundaries, gain, busy)
+            ),
+            curve_fields(Curve::Custom, parameters, busy),
+        ]
+        .width(Fill)
+        .into()
     };
     let mut view = preview(&parameters, false);
     let mut tree = widget::Tree::new(&view);
     let mut node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let plot = Layout::new(&node)
+        .children()
+        .next()
+        .unwrap()
         .children()
         .next()
         .unwrap()
@@ -139,6 +153,21 @@ fn dragging_curve_marker_keeps_grab_across_redraw_and_snaps_to_percent() {
         );
         (shell.is_event_captured(), messages)
     };
+    let row_y = |node: &layout::Node, index| {
+        Layout::new(node)
+            .children()
+            .nth(1)
+            .unwrap()
+            .children()
+            .nth(1)
+            .unwrap()
+            .children()
+            .nth(index)
+            .unwrap()
+            .bounds()
+            .y
+    };
+    let original_row = row_y(&node, 1);
     let press = mouse::Event::ButtonPressed(mouse::Button::Left);
     let release = mouse::Event::ButtonReleased(mouse::Button::Left);
     let start = position(0.5, 0.4);
@@ -150,70 +179,84 @@ fn dragging_curve_marker_keeps_grab_across_redraw_and_snaps_to_percent() {
         &node,
     );
     assert!(captured && messages.is_empty());
-    for (target, cursor, expected) in [
-        (
-            position(0.5816, 0.5231),
-            mouse::Cursor::Available as fn(Point) -> _,
-            [64.0, 65.0],
-        ),
-        (
-            position(1.1, 0.5231),
-            mouse::Cursor::Levitating,
-            [99.0, 65.0],
-        ),
+    for (target, x) in [
+        (position(0.7184, 0.5231), 86.0),
+        (position(0.82, 0.5231), 100.0),
     ] {
         let (captured, messages) = event(
             mouse::Event::CursorMoved { position: target },
-            cursor(target),
+            mouse::Cursor::Available(target),
             &mut view,
             &mut tree,
             &node,
         );
         assert!(captured);
-        let [Message::Curve(edit)] = messages.as_slice() else {
+        let [Message::Curve(edit @ CurveEdit::Point { id, .. })] = messages.as_slice() else {
             panic!("拖动应产生一条曲线编辑消息：{messages:?}");
         };
+        assert_eq!(*id, moved);
         edit.apply(&mut kind, &mut parameters);
-        assert_eq!(parameters.points(), &[expected]);
+        assert_eq!(parameters.point_ids(), [left, right, moved]);
+        assert_eq!(parameters.points()[2], [x, 65.0]);
         view = preview(&parameters, false);
         tree.diff(&view);
         node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+        assert_eq!(row_y(&node, 2), original_row);
     }
+
+    let marker = position(0.8, 0.52);
     assert!(
         event(
             release,
-            mouse::Cursor::Unavailable,
-            &mut view,
-            &mut tree,
-            &node
-        )
-        .0
-    );
-    assert!(
-        !event(
-            mouse::Event::CursorMoved { position: start },
-            mouse::Cursor::Available(start),
-            &mut view,
-            &mut tree,
-            &node
-        )
-        .0
-    );
-
-    view = preview(&parameters, true);
-    tree.diff(&view);
-    node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    let marker = position(0.794, 0.52);
-    assert!(
-        !event(
-            press,
             mouse::Cursor::Available(marker),
             &mut view,
             &mut tree,
             &node
         )
-        .0
+        .1
+        .is_empty()
     );
+    node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    assert_eq!(row_y(&node, 2), original_row);
+    std::thread::sleep(std::time::Duration::from_millis(180));
+    node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    assert!(row_y(&node, 2) > original_row);
+
+    let outside = position(1.2, 0.52);
+    for release_cursor in [
+        mouse::Cursor::Available(marker),
+        mouse::Cursor::Levitating(outside),
+    ] {
+        assert!(
+            event(
+                press,
+                mouse::Cursor::Available(marker),
+                &mut view,
+                &mut tree,
+                &node
+            )
+            .0
+        );
+        let (captured, messages) = event(
+            mouse::Event::CursorMoved { position: outside },
+            mouse::Cursor::Levitating(outside),
+            &mut view,
+            &mut tree,
+            &node,
+        );
+        assert!(captured && messages.is_empty());
+        let (_, messages) = event(release, release_cursor, &mut view, &mut tree, &node);
+        if release_cursor.position().is_some() {
+            assert!(messages.is_empty());
+        } else {
+            let [Message::Curve(edit @ CurveEdit::RemovePoint(id))] = messages.as_slice() else {
+                panic!("在图外松手才应删除控制点");
+            };
+            assert_eq!(*id, moved);
+            edit.apply(&mut kind, &mut parameters);
+            assert_eq!(parameters.point_ids(), [left, right]);
+        }
+    }
 }
 
 #[test]

@@ -17,10 +17,10 @@ use super::caption;
 
 pub(in crate::ui) fn curve_preview<Message: 'static>(
     points: Vec<[f64; 2]>,
-    markers: Vec<[f64; 2]>,
+    markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
-    on_drag: Option<impl Fn(usize, [Option<f64>; 2]) -> Option<Message> + 'static>,
+    on_drag: Option<impl Fn(usize, MarkerEdit) -> Message + 'static>,
 ) -> Element<'static, Message> {
     let graph = Element::new(Plot {
         points,
@@ -57,19 +57,26 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
 
 const MARKER_RADIUS: f32 = 2.5;
 const MARKER_HIT_RADIUS: f32 = 7.0;
+const REMOVE_DISTANCE: f32 = 24.0;
+
+pub(in crate::ui) enum MarkerEdit {
+    Move([Option<f64>; 2]),
+    Remove,
+}
 
 struct Plot<F> {
     points: Vec<[f64; 2]>,
-    markers: Vec<[f64; 2]>,
+    markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
     on_drag: Option<F>,
 }
 
 struct Drag {
-    index: usize,
+    id: usize,
     offset: Vector,
     cursor: Point,
+    outside: bool,
 }
 
 fn plot_area(bounds: Rectangle) -> Rectangle {
@@ -85,21 +92,17 @@ fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
 }
 
 impl<F> Plot<F> {
-    fn marker_at(&self, area: Rectangle, point: Point) -> Option<usize> {
+    fn marker_at(&self, area: Rectangle, point: Point) -> Option<(usize, Point)> {
         self.markers
             .iter()
             .copied()
-            .enumerate()
-            .map(|(index, marker)| (index, project(area, marker).distance(point)))
-            .filter(|(_, distance)| *distance <= MARKER_HIT_RADIUS)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(index, _)| index)
+            .map(|(id, marker)| (id, project(area, marker)))
+            .filter(|(_, center)| center.distance(point) <= MARKER_HIT_RADIUS)
+            .min_by(|a, b| a.1.distance(point).total_cmp(&b.1.distance(point)))
     }
 }
 
-impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message, Theme, Renderer>
-    for Plot<F>
-{
+impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Renderer> for Plot<F> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Option<Drag>>()
     }
@@ -113,7 +116,7 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
         if self.on_drag.is_none()
             || drag
                 .as_ref()
-                .is_some_and(|drag| drag.index >= self.markers.len())
+                .is_some_and(|drag| !self.markers.iter().any(|&(id, _)| id == drag.id))
         {
             *drag = None;
         }
@@ -151,11 +154,12 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
                     .position_over(bounds)
                     .filter(|point| viewport.contains(*point))
                     .and_then(|point| {
-                        let index = self.marker_at(area, point)?;
+                        let (id, center) = self.marker_at(area, point)?;
                         Some(Drag {
-                            index,
-                            offset: project(area, self.markers[index]) - point,
+                            id,
+                            offset: center - point,
                             cursor: point,
+                            outside: false,
                         })
                     });
                 if drag.is_some() {
@@ -167,25 +171,41 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
                     if area.width > 0.0
                         && let Some(point) = cursor.land().position()
                     {
-                        let target = point + drag.offset;
-                        let position = [
-                            (point.x != drag.cursor.x)
-                                .then_some(f64::from((target.x - area.x) / area.width)),
-                            (point.y != drag.cursor.y)
-                                .then_some(f64::from(1.0 - (target.y - area.y) / area.height)),
-                        ];
-                        drag.cursor = point;
-                        if let Some(message) = on_drag(drag.index, position) {
-                            shell.publish(message);
+                        let outside = !bounds.expand(REMOVE_DISTANCE).contains(point);
+                        if outside != drag.outside {
+                            drag.outside = outside;
+                            shell.request_redraw();
                         }
+                        if !outside && point != drag.cursor {
+                            let target = point + drag.offset;
+                            let position = [
+                                (point.x != drag.cursor.x)
+                                    .then_some(f64::from((target.x - area.x) / area.width)),
+                                (point.y != drag.cursor.y)
+                                    .then_some(f64::from(1.0 - (target.y - area.y) / area.height)),
+                            ];
+                            shell.publish(on_drag(drag.id, MarkerEdit::Move(position)));
+                        }
+                        drag.cursor = point;
                     }
                     shell.capture_event();
                 }
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-            | Event::Window(window::Event::Unfocused) => {
-                if drag.take().is_some() {
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                if let Some(drag) = drag.take() {
+                    let outside = cursor.land().position().map_or(drag.outside, |point| {
+                        !bounds.expand(REMOVE_DISTANCE).contains(point)
+                    });
+                    if outside {
+                        shell.publish(on_drag(drag.id, MarkerEdit::Remove));
+                    }
                     shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            Event::Window(window::Event::Unfocused) => {
+                if drag.take().is_some() {
+                    shell.request_redraw();
                 }
             }
             _ => {}
@@ -216,7 +236,7 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
 
     fn draw(
         &self,
-        _: &Tree,
+        tree: &Tree,
         renderer: &mut Renderer,
         _: &Theme,
         _: &renderer::Style,
@@ -291,7 +311,14 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
             self.points.iter().copied().map(position),
             theme::curve(),
         );
-        for center in self.markers.iter().copied().map(position) {
+        let pending = tree
+            .state
+            .downcast_ref::<Option<Drag>>()
+            .as_ref()
+            .filter(|drag| drag.outside)
+            .map(|drag| drag.id);
+        for &(id, marker) in &self.markers {
+            let center = position(marker);
             let diameter = MARKER_RADIUS * 2.0;
             renderer.fill_quad(
                 renderer::Quad {
@@ -305,7 +332,11 @@ impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message,
                     },
                     ..renderer::Quad::default()
                 },
-                theme::curve(),
+                if pending == Some(id) {
+                    theme::danger()
+                } else {
+                    theme::curve()
+                },
             );
         }
         if !buffers.indices.is_empty() {
