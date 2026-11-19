@@ -6,7 +6,9 @@ use std::{
     time::Duration,
 };
 
-use iced::widget::{Space, column, container, mouse_area, row, scrollable, svg, text};
+use iced::widget::{
+    Space, column, container, mouse_area, rich_text, row, scrollable, span, svg, text,
+};
 use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
@@ -389,13 +391,31 @@ impl Sidebar {
             .spacing(5)
             .align_y(alignment::Vertical::Center);
         if let Some(metrics) = device.metrics {
-            let elapsed = metrics
-                .conversion_time
-                .map(|duration| format!(" {:.3} ms", duration.as_secs_f64() * 1000.0))
-                .unwrap_or_default();
+            let number_color = |warning| {
+                if warning {
+                    theme::warning()
+                } else {
+                    theme::success_text()
+                }
+            };
+            let mut spans = vec![
+                span(metrics.frequency_hz.to_string())
+                    .color(number_color(metrics.frequency_hz < 200)),
+                span(" Hz"),
+            ];
+            if let Some(duration) = metrics.conversion_time {
+                spans.extend([
+                    span(format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0))
+                        .color(number_color(duration > Duration::from_micros(100))),
+                    span(" µs"),
+                ]);
+            }
             info = info.push(Space::new().width(Fill)).push(
-                controls::caption(format!("{} Hz{elapsed}", metrics.frequency_hz))
-                    .color(theme::success_text()),
+                rich_text::<(), _, _, _>(spans)
+                    .font(FONT)
+                    .size(theme::CAPTION_SIZE)
+                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+                    .color(theme::text()),
             );
         }
         let mut content = column![heading, info].spacing(6);
