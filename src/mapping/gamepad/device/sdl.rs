@@ -7,21 +7,22 @@ use std::{
     mem::MaybeUninit,
     path::Path,
     ptr::{NonNull, null_mut},
+    time::{Duration, Instant},
 };
 
 use sdl3_sys::{events::*, gamepad::*, hints::*, init::*, joystick::*};
 
-use super::runtime::{Connection, DeviceStatus};
 use crate::mapping::gamepad::{Input, discovery, inputs::sdl as input};
+use discovery::{Connection, DeviceInfo};
 
 macro_rules! sdl_api {
-    ($($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)*) => {
-        struct Api {
+    ($api:ident { $($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)* }) => {
+        struct $api {
             _library: libloading::Library,
             $($field: unsafe extern "C" fn($($arg),*) $(-> $result)?,)*
         }
 
-        impl Api {
+        impl $api {
             fn load(path: &Path) -> io::Result<Self> {
                 let library = unsafe { libloading::Library::new(path) }.map_err(io::Error::other)?;
                 Ok(Self {
@@ -33,12 +34,13 @@ macro_rules! sdl_api {
         }
     };
 }
+pub(super) use sdl_api;
 
-sdl_api! {
+sdl_api! { Api {
     set_main_ready: SDL_SetMainReady();
     init: SDL_Init(SDL_InitFlags) -> bool;
     quit: SDL_Quit();
-    set_hint: SDL_SetHint(*const c_char, *const c_char) -> bool;
+    set_hint: SDL_SetHintWithPriority(*const c_char, *const c_char, SDL_HintPriority) -> bool;
     error: SDL_GetError() -> *const c_char;
     free: SDL_free(*mut c_void);
     pump_events: SDL_PumpEvents();
@@ -46,6 +48,8 @@ sdl_api! {
     gamepads: SDL_GetGamepads(*mut i32) -> *mut SDL_JoystickID;
     open: SDL_OpenGamepad(SDL_JoystickID) -> *mut SDL_Gamepad;
     close: SDL_CloseGamepad(*mut SDL_Gamepad);
+    path: SDL_GetGamepadPathForID(SDL_JoystickID) -> *const c_char;
+    rumble: SDL_RumbleGamepad(*mut SDL_Gamepad, u16, u16, u32) -> bool;
     name: SDL_GetGamepadName(*mut SDL_Gamepad) -> *const c_char;
     vendor: SDL_GetGamepadVendor(*mut SDL_Gamepad) -> u16;
     product: SDL_GetGamepadProduct(*mut SDL_Gamepad) -> u16;
@@ -58,7 +62,7 @@ sdl_api! {
     touchpads: SDL_GetNumGamepadTouchpads(*mut SDL_Gamepad) -> i32;
     fingers: SDL_GetNumGamepadTouchpadFingers(*mut SDL_Gamepad, i32) -> i32;
     finger: SDL_GetGamepadTouchpadFinger(*mut SDL_Gamepad, i32, i32, *mut bool, *mut f32, *mut f32, *mut f32) -> bool;
-}
+} }
 
 impl Api {
     fn error(&self) -> io::Error {
@@ -90,7 +94,25 @@ impl Sdl {
         unsafe {
             // PadNorm 的窗口使用 Iced。此线程负责 SDL 的初始化、消息泵和清理。
             (api.set_main_ready)();
-            (api.set_hint)(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1".as_ptr());
+            for (hint, value) in [
+                (SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1"),
+                // RawInput 保留 HID 路径，并在内部关联 XInput 来补齐双扳机和震动。
+                (SDL_HINT_JOYSTICK_RAWINPUT, c"1"),
+                (SDL_HINT_XINPUT_ENABLED, c"0"),
+                (SDL_HINT_JOYSTICK_GAMEINPUT, c"0"),
+                // DualSense 由 SDL HID 原包会话独立读取。
+                (SDL_HINT_JOYSTICK_HIDAPI_PS5, c"0"),
+                (
+                    SDL_HINT_JOYSTICK_BLACKLIST_DEVICES,
+                    c"0x054c/0x0ce6,0x054c/0x0df2",
+                ),
+            ] {
+                if !(api.set_hint)(hint, value.as_ptr(), SDL_HINT_OVERRIDE) {
+                    let error = api.error();
+                    (api.quit)();
+                    return Err(error);
+                }
+            }
             if !(api.init)(SDL_INIT_GAMEPAD) {
                 let error = api.error();
                 (api.quit)();
@@ -102,20 +124,77 @@ impl Sdl {
             pads: BTreeMap::new(),
             open_errors: BTreeMap::new(),
         };
-        let mut count = 0;
-        let devices = NonNull::new(unsafe { (sdl.api.gamepads)(&mut count) })
-            .ok_or_else(|| sdl.api.error())?;
-        // 游戏手柄 ID 数组由 SDL 分配，复制后立即交回。
-        let ids = unsafe { std::slice::from_raw_parts(devices.as_ptr(), count as usize) }.to_vec();
-        unsafe { (sdl.api.free)(devices.as_ptr().cast()) };
-        for id in ids {
-            sdl.connect(id);
-        }
+        sdl.scan()?;
         Ok(sdl)
     }
 
-    pub(super) fn devices(&self) -> impl Iterator<Item = &DeviceStatus> {
-        self.pads.values().map(|pad| &pad.status)
+    fn scan(&mut self) -> io::Result<()> {
+        let mut count = 0;
+        let devices = NonNull::new(unsafe { (self.api.gamepads)(&mut count) })
+            .ok_or_else(|| self.api.error())?;
+        // 游戏手柄 ID 数组由 SDL 分配，复制后立即交回。
+        let ids = unsafe { std::slice::from_raw_parts(devices.as_ptr(), count as usize) }.to_vec();
+        unsafe { (self.api.free)(devices.as_ptr().cast()) };
+        for id in ids {
+            self.connect(id);
+        }
+        Ok(())
+    }
+
+    pub(super) fn devices(&self) -> impl Iterator<Item = &DeviceInfo> {
+        self.pads.values().map(|pad| &pad.info)
+    }
+
+    pub(super) fn input(&self, id: &str) -> Option<&Input> {
+        self.pads
+            .values()
+            .find(|pad| pad.info.id == id)
+            .map(|pad| &pad.input)
+    }
+
+    pub(super) fn wait_for_input(
+        &mut self,
+        id: &str,
+        timeout: Duration,
+    ) -> io::Result<Option<Input>> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            self.poll(|_, _| {})?;
+            self.scan()?;
+            if let Some(input) = self.input(id) {
+                return Ok(Some(input.clone()));
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    pub(super) fn forget(&mut self, id: &str) {
+        if let Some(key) = self
+            .pads
+            .iter()
+            .find_map(|(key, pad)| (pad.info.id == id).then_some(*key))
+            && let Some(pad) = self.pads.remove(&key)
+        {
+            unsafe { (self.api.close)(pad.handle.as_ptr()) };
+        }
+    }
+
+    pub(super) fn rumble(&self, id: &str, left: u8, right: u8) -> bool {
+        let Some(pad) = self.pads.values().find(|pad| pad.info.id == id) else {
+            return false;
+        };
+        let duration = if left == 0 && right == 0 { 0 } else { 5000 };
+        unsafe {
+            (self.api.rumble)(
+                pad.handle.as_ptr(),
+                u16::from(left) * 257,
+                u16::from(right) * 257,
+                duration,
+            )
+        }
     }
 
     pub(super) fn discovery_error(&self) -> Option<&str> {
@@ -126,27 +205,66 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
+        use discovery::windows::{Interface, physical_interface};
+
+        let path = unsafe { (self.api.path)(id) };
+        let physical = if path.is_null() {
+            None
+        } else {
+            let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+            match physical_interface(&path) {
+                Interface::Physical(arrival) => Some((path.into_owned(), arrival)),
+                Interface::Virtual => {
+                    self.open_errors.remove(&id.0);
+                    return;
+                }
+                Interface::Unknown => None,
+            }
+        };
         let Some(handle) = NonNull::new(unsafe { (self.api.open)(id) }) else {
             self.open_errors.insert(id.0, self.api.error().to_string());
             return;
         };
         let mut pad = Pad {
             handle,
-            status: DeviceStatus {
-                id: id.0,
+            info: DeviceInfo {
+                id: format!("sdl:{}", id.0),
+                arrival: u64::from(id.0),
+                can_takeover: false,
                 name: String::new(),
                 model: None,
                 connection: Connection::Unknown,
-                input: Input::default(),
             },
+            input: Input::default(),
             contacts: BTreeMap::new(),
         };
         pad.read_state(&self.api);
         self.open_errors.remove(&id.0);
+        if let Some((path, arrival)) = physical {
+            let known_xbox = pad.info.model.is_some_and(|model| model.is_xbox());
+            let path = if known_xbox {
+                discovery::windows::xbox_device_path(&path)
+            } else {
+                Some(path)
+            };
+            if let Some(path) = path {
+                if self
+                    .pads
+                    .values()
+                    .any(|other| other.info.id.eq_ignore_ascii_case(&path))
+                {
+                    unsafe { (self.api.close)(handle.as_ptr()) };
+                    return;
+                }
+                pad.info.id = path;
+                pad.info.arrival = arrival;
+                pad.info.can_takeover = known_xbox;
+            }
+        }
         self.pads.insert(id.0, pad);
     }
 
-    pub(super) fn poll(&mut self, mut on_input: impl FnMut(&DeviceStatus)) -> io::Result<()> {
+    pub(super) fn poll(&mut self, mut on_input: impl FnMut(&DeviceInfo, &Input)) -> io::Result<()> {
         unsafe { (self.api.pump_events)() };
         let mut events = [MaybeUninit::<SDL_Event>::uninit(); 64];
         loop {
@@ -172,7 +290,7 @@ impl Sdl {
         }
     }
 
-    fn handle_event(&mut self, event: &SDL_Event, on_input: &mut impl FnMut(&DeviceStatus)) {
+    fn handle_event(&mut self, event: &SDL_Event, on_input: &mut impl FnMut(&DeviceInfo, &Input)) {
         let kind = SDL_EventType(unsafe { event.r#type });
         match kind {
             SDL_EVENT_GAMEPAD_ADDED => self.connect(unsafe { event.gdevice.which }),
@@ -187,7 +305,7 @@ impl Sdl {
                 let id = unsafe { event.gdevice.which };
                 if let Some(pad) = self.pads.get_mut(&id.0) {
                     pad.read_state(&self.api);
-                    on_input(&pad.status);
+                    on_input(&pad.info, &pad.input);
                 } else {
                     self.connect(id);
                 }
@@ -195,24 +313,22 @@ impl Sdl {
             SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                 let button = unsafe { event.gbutton };
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
-                    && let Some(control) = input::button(
-                        SDL_GamepadButton(i32::from(button.button)),
-                        pad.status.model.map(|model| model.kind),
-                    )
+                    && let Some(control) =
+                        input::button(SDL_GamepadButton(i32::from(button.button)))
                 {
-                    input::set_button(&mut pad.status.input, control, button.down);
-                    on_input(&pad.status);
+                    input::set_button(&mut pad.input, control, button.down);
+                    on_input(&pad.info, &pad.input);
                 }
             }
             SDL_EVENT_GAMEPAD_AXIS_MOTION => {
                 let axis = unsafe { event.gaxis };
                 if let Some(pad) = self.pads.get_mut(&axis.which.0) {
                     input::set_axis(
-                        &mut pad.status.input,
+                        &mut pad.input,
                         SDL_GamepadAxis(i32::from(axis.axis)),
                         axis.value,
                     );
-                    on_input(&pad.status);
+                    on_input(&pad.info, &pad.input);
                 }
             }
             SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN
@@ -227,7 +343,7 @@ impl Sdl {
                         pad.contacts.insert(contact, usize::from(touch.x >= 0.5));
                     }
                     pad.update_touch();
-                    on_input(&pad.status);
+                    on_input(&pad.info, &pad.input);
                 }
             }
             _ => {}
@@ -246,21 +362,22 @@ impl Drop for Sdl {
 
 struct Pad {
     handle: NonNull<SDL_Gamepad>,
-    status: DeviceStatus,
+    info: DeviceInfo,
+    input: Input,
     contacts: BTreeMap<(i32, i32), usize>,
 }
 
 impl Pad {
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
-        self.status.model = unsafe {
+        self.info.model = unsafe {
             discovery::model(
                 (api.vendor)(handle),
                 (api.product)(handle),
                 (api.kind)(handle),
             )
         };
-        self.status.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
+        self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
             || i18n!(device_sdl_unknown_model).to_owned(),
             |name| {
                 unsafe { CStr::from_ptr(name.as_ptr()) }
@@ -268,7 +385,7 @@ impl Pad {
                     .into_owned()
             },
         );
-        self.status.connection = match unsafe { (api.connection)(handle) } {
+        self.info.connection = match unsafe { (api.connection)(handle) } {
             SDL_JOYSTICK_CONNECTION_WIRED => Connection::Wired,
             SDL_JOYSTICK_CONNECTION_WIRELESS => Connection::Wireless,
             _ => Connection::Unknown,
@@ -276,7 +393,7 @@ impl Pad {
         let mut state = Input::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
-            if let Some(button) = input::button(sdl, self.status.model.map(|model| model.kind))
+            if let Some(button) = input::button(sdl)
                 && unsafe { (api.has_button)(handle, sdl) }
             {
                 input::set_button(&mut state, button, unsafe { (api.button)(handle, sdl) });
@@ -288,7 +405,7 @@ impl Pad {
                 input::set_axis(&mut state, axis, unsafe { (api.axis)(handle, axis) });
             }
         }
-        self.status.input = state;
+        self.input = state;
         self.contacts.clear();
         for touchpad in 0..unsafe { (api.touchpads)(handle) } {
             for finger in 0..unsafe { (api.fingers)(handle, touchpad) } {
@@ -314,7 +431,6 @@ impl Pad {
     }
 
     fn update_touch(&mut self) {
-        self.status.input.touched =
-            [0, 1].map(|side| self.contacts.values().any(|value| *value == side));
+        self.input.touched = [0, 1].map(|side| self.contacts.values().any(|value| *value == side));
     }
 }

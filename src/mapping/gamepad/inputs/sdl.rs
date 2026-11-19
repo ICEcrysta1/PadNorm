@@ -1,15 +1,9 @@
 use padnorm_plugin_api::{ButtonState, Stick};
 use sdl3_sys::gamepad::*;
 
-use crate::mapping::gamepad::{
-    GamepadButton, Input,
-    device::models::{DeviceKind, XBOX_TRIGGER_THRESHOLD},
-};
+use crate::mapping::gamepad::{GamepadButton, Input, device::models::XBOX_TRIGGER_THRESHOLD};
 
-pub(crate) fn button(
-    control: SDL_GamepadButton,
-    model: Option<DeviceKind>,
-) -> Option<GamepadButton> {
+pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
     use GamepadButton::*;
     Some(match control {
         SDL_GAMEPAD_BUTTON_SOUTH => South,
@@ -30,18 +24,6 @@ pub(crate) fn button(
         SDL_GAMEPAD_BUTTON_TOUCHPAD => TouchpadClick,
         SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle,
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model == Some(DeviceKind::DualSenseEdge) => LeftFunction,
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model == Some(DeviceKind::DualSenseEdge) => {
-            RightFunction
-        }
-        SDL_GAMEPAD_BUTTON_MISC1
-            if matches!(
-                model,
-                Some(DeviceKind::DualSense5 | DeviceKind::DualSenseEdge)
-            ) =>
-        {
-            Microphone
-        }
         _ => return None,
     })
 }

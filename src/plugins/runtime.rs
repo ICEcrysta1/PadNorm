@@ -517,7 +517,15 @@ impl Runtime {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
+        self.submit_input(frames, true)
+    }
+
+    pub(crate) fn submit_input(&mut self, frames: Vec<InputFrame>, sampled: bool) -> bool {
+        if !sampled && !self.needs_input() && frames == self.previous {
+            return false;
+        }
         self.needs_input = false;
         // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
         let changed = self.previous.iter().zip(&frames).any(|(a, b)| {

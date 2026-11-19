@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "直近1秒の平均変換時間：実機レポートの読み取り完了→仮想キューへの送信完了。USB待機とゲーム処理は除く。" };
     (device_starting) => { "再起動して制御を取得しています…" };
     (device_stopping) => { "コントローラーの制御を解放しています…" };
-    (device_editing_only) => { "プロファイルの編集のみ対応しています。実機へのマッピングは未対応です。" };
+    (device_takeover_unavailable) => { "このデバイスは制御できません" };
     (device_debug_preview) => { "デバッグプレビュー · 未接続" };
     (device_connect_hint) => { "対応コントローラーが見つかりません。接続してください。" };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB バックエンドではありません" };
     (err_device_raw_attach) => { "raw {} を作成または接続できません" };
     (err_device_raw_queue) => { "raw 入力キューがレポートを受け付けないため、通知なしのフレーム欠落を防ぐために転送を停止しました" };
+    (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
+    (err_device_hid_descriptor) => { "実機コントローラーの HID 記述子を完全に読み取れません" };
+    (err_device_report_id) => { "HID レポートには report ID が必要です" };
+    (err_device_bluetooth_report) => { "Bluetooth DualSenseレポートのID、長さ、またはCRCが無効です" };
+    (err_device_disconnected) => { "選択した実機 {} は切断されています" };
     (err_device_hid_path) => { "実機の HID パスが無効です" };
     (err_device_dualsense_report) => { "DualSense USB 入力レポートではありません" };
     (err_device_xinput_slots) => { "使用可能な XInput コントローラースロットがありません" };

@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "Last second's mean conversion time: physical report fully read → virtual queue submission. Excludes USB waits and game processing." };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
-    (device_editing_only) => { "Profile editing available; physical mapping not yet supported" };
+    (device_takeover_unavailable) => { "Takeover unavailable for this device" };
     (device_debug_preview) => { "Debug preview · Disconnected" };
     (device_connect_hint) => { "No supported controller detected. Connect a device." };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Not a DualSense USB backend" };
     (err_device_raw_attach) => { "Failed to create or attach raw {}" };
     (err_device_raw_queue) => { "Raw input queue cannot accept reports. Forwarding stopped to prevent silent frame loss" };
+    (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
+    (err_device_hid_descriptor) => { "Cannot read the complete physical controller HID descriptor" };
+    (err_device_report_id) => { "HID report must contain a report ID" };
+    (err_device_bluetooth_report) => { "Invalid Bluetooth DualSense report ID, length, or CRC" };
+    (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_hid_path) => { "Invalid physical HID path" };
     (err_device_dualsense_report) => { "Not a DualSense USB input report" };
     (err_device_xinput_slots) => { "No XInput controller slots available" };

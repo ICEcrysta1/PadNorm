@@ -181,7 +181,8 @@ pub(crate) fn run(
     wake: crate::plugins::runtime::Wake,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar = left_sidebar::Sidebar::new(statuses, settings.debug);
+    let left_sidebar =
+        left_sidebar::Sidebar::new(commands.clone(), statuses, settings.debug, wake.clone());
     let directory = crate::settings::directory()?;
     let settings_path = directory.join("settings.yaml");
     let main_page = main_page::MainPage::new(

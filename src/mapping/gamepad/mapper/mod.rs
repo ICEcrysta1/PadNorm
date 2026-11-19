@@ -31,6 +31,7 @@ pub(crate) struct Input {
     pub(crate) touched: [bool; 2],
 }
 
+#[derive(PartialEq)]
 pub(crate) struct GamepadOutput {
     pub(crate) buttons: [ButtonState; GamepadButton::COUNT],
     pub(crate) sticks: [StickOutput; 2],

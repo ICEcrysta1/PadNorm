@@ -10,15 +10,21 @@ src/mapping/gamepad/
 │   ├── mod.rs                        连接类型、运行时入口和监护进程入口
 │   ├── models.rs                     内置型号的显示信息、配置标识、抽象控件能力与输出类型
 │   ├── runtime/
-│   │   ├── mod.rs                    驱动 SDL 输入，并把设备和配置快照送往界面
-│   │   └── status.rs                 SDL 连接、型号、输入及配置状态
-│   ├── sdl.rs                        SDL3 动态加载、句柄生命周期、热插拔和逐条输入事件
-│   └── hiding.rs                     USB 和蓝牙实体隔离、租约、设备暂停、重枚举及持久记忆和恢复
+│   │   ├── mod.rs                    SDL 设备线程、配置与会话启停、连接状态发布
+│   │   ├── active.rs                 抽象输入、映射器与插件、键鼠和手柄输出的逐帧衔接
+│   │   └── status.rs                 实体快照、接管阶段、统计和插件诊断
+│   ├── session.rs                    绑定实体输入句柄、HidHide 租约与同型号虚拟输出，按顺序启停
+│   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、重连后的输入绑定和震动发送
+│   ├── sdl_hid/
+│   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
+│   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验
+│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举及持久记忆和恢复
 ├── discovery/
-│   ├── mod.rs                        将 SDL 的 VID/PID 和类型关联到内置型号
-│   └── windows.rs                    Windows 实例定位、设备树属性和 USB 集线器接口查询
+│   ├── mod.rs                        实体发现结果、连接类型及 SDL 型号关联
+│   └── windows.rs                    Windows 实体分组、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        手柄输入转换入口
+│   ├── dualsense.rs                  DualSense 原包转换为统一 Input
 │   └── sdl.rs                        SDL 按键与轴转换为统一 Input
 └── outputs/
     ├── mod.rs                        虚拟协议的目标按键能力与摇杆量化约束

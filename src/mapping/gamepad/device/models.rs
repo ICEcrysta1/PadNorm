@@ -21,7 +21,6 @@ pub(crate) struct DeviceDefinition {
     pub name: &'static str,
     pub input_buttons: &'static [GamepadButton],
     pub kind: DeviceKind,
-    pub passthrough_supported: bool,
 }
 
 impl DeviceDefinition {
@@ -50,19 +49,16 @@ static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     name: "DualSense Edge",
     input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
-    passthrough_supported: true,
 };
 static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
     input_buttons: STANDARD_BUTTONS,
     kind: DeviceKind::DualSense5,
-    passthrough_supported: true,
 };
 static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
     input_buttons: BUTTONS,
     kind: DeviceKind::Xbox360,
-    passthrough_supported: true,
 };

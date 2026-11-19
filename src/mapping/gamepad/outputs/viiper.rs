@@ -30,14 +30,10 @@ impl UsbIpServer {
         })
     }
 
-    pub(crate) fn validate_port(port: u16) -> std::io::Result<()> {
+    pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         if port != 0 && port < 1024 {
             return Err(std::io::Error::other(i18n!(err_device_usbip_port)));
         }
-        Ok(())
-    }
-
-    pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         self.bind(port)?;
         if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
             return Err(std::io::Error::other(i18n!(err_device_bus_create)));

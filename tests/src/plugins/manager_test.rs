@@ -187,6 +187,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                             break;
                         }
                     }
+                    _ => panic!("只应收到插件管理命令"),
                 }
             }
         });

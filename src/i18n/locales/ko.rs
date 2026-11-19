@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "최근 1초 평균 변환 시간: 실제 보고서 읽기 완료 → 가상 큐 제출 완료. USB 대기와 게임 처리는 제외." };
     (device_starting) => { "다시 시작하고 컨트롤러 제어를 가져오는 중…" };
     (device_stopping) => { "컨트롤러 제어를 해제하는 중…" };
-    (device_editing_only) => { "프로필 편집만 지원하며 실제 장치 매핑은 아직 지원하지 않습니다" };
+    (device_takeover_unavailable) => { "이 장치는 제어할 수 없습니다" };
     (device_debug_preview) => { "디버그 미리 보기 · 연결 안 됨" };
     (device_connect_hint) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "DualSense USB 백엔드가 아닙니다" };
     (err_device_raw_attach) => { "raw {} 생성 또는 연결 실패" };
     (err_device_raw_queue) => { "raw 입력 큐가 보고서를 수락할 수 없어 알림 없는 프레임 손실을 방지하도록 전달을 중지했습니다" };
+    (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
+    (err_device_hid_descriptor) => { "실제 컨트롤러 HID 설명자를 완전히 읽을 수 없습니다" };
+    (err_device_report_id) => { "HID 보고서에는 report ID가 있어야 합니다" };
+    (err_device_bluetooth_report) => { "Bluetooth DualSense 보고서의 ID, 길이 또는 CRC가 올바르지 않습니다" };
+    (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
     (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
     (err_device_xinput_slots) => { "사용 가능한 XInput 컨트롤러 슬롯이 없습니다" };

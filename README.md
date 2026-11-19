@@ -24,11 +24,11 @@ PadNorm 是一个面向 Windows x64 的手柄映射工具，使用 Rust 与 Iced
 
 | 设备 | 连接方式 | 说明 |
 | --- | --- | --- |
-| DualSense | USB 有线 | 标准型号按键、摇杆、扳机与触摸板 |
-| DualSense Edge | USB 有线 | 包含背键与 Fn 按键 |
+| DualSense | USB 有线、蓝牙 | 输出虚拟 DualSense，包含触摸板 |
+| DualSense Edge | USB 有线、蓝牙 | 输出虚拟 DualSense Edge，包含背键与 Fn 按键 |
 | Xbox 360 | USB 有线 | 包含使用相同 XUSB 身份的兼容手柄 |
 
-当前设备接入以 USB 有线为基础，尚未提供蓝牙、Xbox One 或 Xbox Series 的独立适配。
+接管路径按表中型号提供。其他 SDL 识别的手柄可以显示在设备列表中。
 
 ---
 
@@ -37,7 +37,7 @@ PadNorm 是一个面向 Windows x64 的手柄映射工具，使用 Rust 与 Iced
 ### 使用 [Release](https://github.com/ICEcrysta1/PadNorm/releases/latest) 发布包
 
 1. 安装 [HidHide](./third_party/hidhide/HidHide_1.5.230_x64.exe) 和 [USBip](./third_party/usbip-win2/USBip-0.9.8.1-x64.exe) 驱动，按安装程序提示完成设置及必要的重启。
-2. 通过 USB 连接支持的手柄，运行 `padnorm.exe`。
+2. 连接支持的手柄，运行 `padnorm.exe`。
 3. 在左侧选择设备并启用接管，在手柄示意图中选择要调整的控件。
 4. 编辑映射后点击“保存并应用”。可为同一型号新建多套配置，按需切换。
 
@@ -65,7 +65,7 @@ cargo build --release --locked
 
 发布文件位于 `target/release/`，编译缓存留在 `target/x86_64-pc-windows-gnullvm/`。构建过程会自动准备 VIIPER 原生扩展及运行资源，首次构建需要下载工具链，后续构建复用缓存。
 
-SDL3 运行库随 EXE 部署。首次构建会下载并校验固定版本的 Windows x64 归档，后续使用本地缓存。设备侧栏显示 SDL 识别的型号和连接方式，虚拟输出接管属于后续阶段。
+SDL3 运行库随 EXE 部署。首次构建会下载并校验固定版本的 Windows x64 归档，后续使用本地缓存。SDL 负责实体输入。接管后，PadNorm 将抽象输入送入映射器，由 HidHide 隔离实体，并通过 VIIPER 提交同型号虚拟输出。
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。插件通过程序界面单独安装，构建时不会自动复制仓库中的插件。
 

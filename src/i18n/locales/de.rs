@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "Mittlere Umwandlungszeit der letzten Sekunde: physischer Bericht vollständig gelesen → an virtuelle Warteschlange übermittelt. Ohne USB-Wartezeit und Spielverarbeitung." };
     (device_starting) => { "Neustart und Übernahme der Steuerung…" };
     (device_stopping) => { "Controller-Steuerung wird freigegeben…" };
-    (device_editing_only) => { "Profilbearbeitung verfügbar; physische Controller-Belegung noch nicht unterstützt" };
+    (device_takeover_unavailable) => { "Dieses Gerät kann nicht übernommen werden" };
     (device_debug_preview) => { "Debug-Vorschau · Nicht verbunden" };
     (device_connect_hint) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Kein DualSense-USB-Backend" };
     (err_device_raw_attach) => { "raw {} konnte nicht erstellt oder verbunden werden" };
     (err_device_raw_queue) => { "Die raw-Eingabewarteschlange nimmt keine Berichte an. Weiterleitung wurde zum Verhindern unbemerkter Frameverluste gestoppt" };
+    (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
+    (err_device_hid_descriptor) => { "Der HID-Deskriptor des physischen Controllers kann nicht vollständig gelesen werden" };
+    (err_device_report_id) => { "Der HID-Bericht muss eine report ID enthalten" };
+    (err_device_bluetooth_report) => { "Ungültige ID, Länge oder CRC des Bluetooth-DualSense-Berichts" };
+    (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
     (err_device_hid_path) => { "Ungültiger physischer HID-Pfad" };
     (err_device_dualsense_report) => { "Kein DualSense-USB-Eingabebericht" };
     (err_device_xinput_slots) => { "Keine XInput-Controller-Steckplätze verfügbar" };

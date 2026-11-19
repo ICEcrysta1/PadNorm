@@ -10,8 +10,9 @@ use iced::widget::{Space, column, container, mouse_area, row, scrollable, svg, t
 use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
-    Connection, DeviceStatus, Status,
+    Command, DeviceStatus, Phase, Status,
     device::models::{DEVICES, DeviceDefinition},
+    discovery::Connection,
 };
 
 use crate::assets::navigation;
@@ -22,6 +23,8 @@ use super::theme::FONT;
 
 #[derive(Clone)]
 pub(super) struct Sidebar {
+    commands: mpsc::Sender<Command>,
+    wake: crate::plugins::runtime::Wake,
     events: Events,
     status: Status,
     selected: Option<Selection>,
@@ -30,12 +33,13 @@ pub(super) struct Sidebar {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Selection {
-    Device(u32),
+    Device(String),
     Preview(&'static str),
 }
 
 #[derive(Debug, Clone)]
 pub(super) enum Message {
+    SetEnabled(String, bool),
     Select(Selection),
     Status(Status),
     Navigate(Page),
@@ -52,8 +56,15 @@ impl Hash for Events {
 }
 
 impl Sidebar {
-    pub(super) fn new(events: mpsc::Receiver<Status>, debug: bool) -> Self {
+    pub(super) fn new(
+        commands: mpsc::Sender<Command>,
+        events: mpsc::Receiver<Status>,
+        debug: bool,
+        wake: crate::plugins::runtime::Wake,
+    ) -> Self {
         Self {
+            commands,
+            wake,
             events: Events(Arc::new(Mutex::new(events))),
             status: Status::default(),
             selected: DEVICES
@@ -66,6 +77,27 @@ impl Sidebar {
 
     pub(super) fn update(&mut self, message: Message) {
         match message {
+            Message::SetEnabled(id, enabled) => {
+                let Some(device) = self
+                    .status
+                    .devices
+                    .iter_mut()
+                    .find(|device| device.info.id == id)
+                else {
+                    return;
+                };
+                if enabled && !device.info.can_takeover {
+                    return;
+                }
+                self.selected = Some(Selection::Device(id.clone()));
+                device.metrics = None;
+                device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
+                    Ok(()) if enabled => Phase::Starting,
+                    Ok(()) => Phase::Stopping,
+                    Err(_) => Phase::Failed(i18n!(device_thread_stopped).into()),
+                };
+                self.wake.signal();
+            }
             Message::Status(status) => {
                 let selected_model = self.selected_model();
                 self.status = status;
@@ -76,23 +108,25 @@ impl Sidebar {
                             self.status
                                 .devices
                                 .iter()
-                                .find(|device| device.model == Some(model))
+                                .find(|device| device.info.model == Some(model))
                         })
-                        .map(|device| Selection::Device(device.id))
+                        .map(|device| Selection::Device(device.info.id.clone()))
                         .or_else(|| preview.map(|model| Selection::Preview(model.id)))
                         .or_else(|| {
                             self.status
                                 .devices
                                 .first()
-                                .map(|device| Selection::Device(device.id))
+                                .map(|device| Selection::Device(device.info.id.clone()))
                         });
                 }
             }
             Message::Select(selection) => {
                 let available = match &selection {
-                    Selection::Device(id) => {
-                        self.status.devices.iter().any(|device| &device.id == id)
-                    }
+                    Selection::Device(id) => self
+                        .status
+                        .devices
+                        .iter()
+                        .any(|device| &device.info.id == id),
                     Selection::Preview(id) => self.previews().any(|model| &model.id == id),
                 };
                 if available {
@@ -105,16 +139,19 @@ impl Sidebar {
     }
 
     pub(super) fn selected_device(&self) -> Option<&DeviceStatus> {
-        let Some(Selection::Device(id)) = self.selected else {
+        let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;
         };
-        self.status.devices.iter().find(|device| device.id == id)
+        self.status
+            .devices
+            .iter()
+            .find(|device| &device.info.id == id)
     }
 
     pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
-        match self.selected {
+        match self.selected.as_ref() {
             Some(Selection::Preview(id)) => crate::mapping::gamepad::device::models::find(id),
-            _ => self.selected_device().and_then(|device| device.model),
+            _ => self.selected_device().and_then(|device| device.info.model),
         }
     }
 
@@ -125,7 +162,7 @@ impl Sidebar {
                     .status
                     .devices
                     .iter()
-                    .any(|device| device.model == Some(*model))
+                    .any(|device| device.info.model == Some(*model))
         })
     }
 
@@ -318,14 +355,19 @@ impl Sidebar {
             },
             ..container::Style::default()
         });
-        let connection = match device.connection {
+        let connection = match device.info.connection {
             Connection::Wired => i18n!(device_sdl_wired),
             Connection::Wireless => i18n!(device_sdl_wireless),
             Connection::Unknown => i18n!(device_sdl_connected),
         };
         let name = device
+            .info
             .model
-            .map_or(device.name.as_str(), |model| model.name);
+            .map_or(device.info.name.as_str(), |model| model.name);
+        let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
+            || (matches!(device.phase, Phase::Failed(_))
+                && self.status.remembered_devices.contains_key(&device.info.id));
+        let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let heading = row![
             text(name)
                 .size(14)
@@ -336,17 +378,42 @@ impl Sidebar {
                 })
                 .color(theme::text_bright())
                 .width(Fill),
-            controls::toggle(false, None),
+            controls::toggle(
+                enabled,
+                (!busy && (device.info.can_takeover || enabled))
+                    .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
+            ),
         ]
         .align_y(alignment::Vertical::Center);
-        let content = column![
-            heading,
-            row![online, controls::caption(connection)]
-                .spacing(5)
-                .align_y(alignment::Vertical::Center),
-        ]
-        .spacing(6);
-        self.selectable_card(content.into(), Selection::Device(device.id))
+        let mut info = row![online, controls::caption(connection)]
+            .spacing(5)
+            .align_y(alignment::Vertical::Center);
+        if let Some(metrics) = device.metrics {
+            let elapsed = metrics
+                .conversion_time
+                .map(|duration| format!(" {:.3} ms", duration.as_secs_f64() * 1000.0))
+                .unwrap_or_default();
+            info = info
+                .push(Space::new().width(Fill))
+                .push(controls::caption(format!(
+                    "{} Hz{elapsed}",
+                    metrics.frequency_hz
+                )));
+        }
+        let mut content = column![heading, info].spacing(6);
+        let detail = match &device.phase {
+            Phase::Starting => Some(i18n!(device_starting)),
+            Phase::Stopping => Some(i18n!(device_stopping)),
+            Phase::Failed(error) => Some(error.as_str()),
+            Phase::Released if !device.info.can_takeover => {
+                Some(i18n!(device_takeover_unavailable))
+            }
+            Phase::Released | Phase::Active => None,
+        };
+        if let Some(detail) = detail {
+            content = content.push(controls::caption(detail));
+        }
+        self.selectable_card(content.into(), Selection::Device(device.info.id.clone()))
     }
 
     fn preview_card(&self, model: &'static DeviceDefinition) -> Element<'_, Message> {

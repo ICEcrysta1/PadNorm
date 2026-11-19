@@ -195,10 +195,6 @@ impl Mapper {
         std::mem::take(&mut self.plugin_reset)
     }
 
-    pub(crate) fn needs_plugin_reset(&self) -> bool {
-        self.plugin_reset
-    }
-
     pub(crate) fn plugin_inputs(
         &mut self,
         registry: &crate::plugins::Registry,

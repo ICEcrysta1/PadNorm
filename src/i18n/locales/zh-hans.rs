@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "过去一秒的平均转换耗时：实体报告读取完成到虚拟队列提交成功，不含 USB 等待及游戏处理时间。" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };
-    (device_editing_only) => { "支持配置编辑，实体映射尚未接入" };
+    (device_takeover_unavailable) => { "此设备无法接管" };
     (device_debug_preview) => { "调试预览 · 未连接" };
     (device_connect_hint) => { "未检测到支持的手柄，请连接设备。" };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
     (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
     (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
+    (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
+    (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
+    (err_device_report_id) => { "HID 报告必须包含 report ID" };
+    (err_device_bluetooth_report) => { "蓝牙 DualSense 报告的 ID、长度或 CRC 无效" };
+    (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_hid_path) => { "实体 HID 路径格式无效" };
     (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
     (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };

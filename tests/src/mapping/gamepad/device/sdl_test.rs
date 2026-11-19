@@ -1,10 +1,17 @@
 use super::*;
 
+use crate::{
+    mapping::gamepad::{GamepadButton, Mapper, outputs::xbox},
+    settings::profile::Profile,
+};
 use padnorm_plugin_api::{Button, Stick, Trigger};
 
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
-    let mut sdl = Sdl::open(&Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll")).unwrap();
+    let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
+    let mut sdl = Sdl::open(&path).unwrap();
+    let mut hid = super::super::sdl_hid::HidBackend::load(&path).unwrap();
+    assert!(hid.devices().iter().all(|device| device.can_takeover));
     let library = &sdl.api._library;
     let attach = unsafe {
         *library
@@ -42,19 +49,21 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let descriptor = SDL_VirtualJoystickDesc {
         version: std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32,
         r#type: SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16,
-        vendor_id: 0x054c,
-        product_id: 0x0df2,
+        vendor_id: 0x045e,
+        product_id: 0x028e,
         naxes: SDL_GAMEPAD_AXIS_COUNT.0 as u16,
         nbuttons: SDL_GAMEPAD_BUTTON_COUNT.0 as u16,
-        name: c"PadNorm Test Edge".as_ptr(),
+        name: c"PadNorm Test Xbox".as_ptr(),
         ..Default::default()
     };
     let id = unsafe { attach(&descriptor) };
     assert_ne!(id.0, 0, "{}", sdl.api.error());
-    sdl.poll(|_| {}).unwrap();
+    sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
-    assert_eq!(pad.status.model.unwrap().id, "dualsense_edge");
-    assert!(!pad.status.name.is_empty());
+    let model = pad.info.model.unwrap();
+    assert_eq!(model.id, "xbox_360");
+    assert!(!pad.info.can_takeover);
+    assert!(!pad.info.name.is_empty());
     let joystick = unsafe { joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
@@ -66,9 +75,19 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         (sdl.api.pump_events)();
     }
     let mut edges = Vec::new();
-    sdl.poll(|pad| {
-        if pad.id == id.0 {
-            let down = pad.input.raw.buttons[&Button::South].pressed;
+    let mut profile = Profile::for_device(model);
+    profile.layers[0]
+        .buttons
+        .get_mut(&GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let mut mapper = Mapper::new(profile);
+    sdl.poll(|pad, input| {
+        if pad.id == format!("sdl:{}", id.0) {
+            let down = input.raw.buttons[&Button::South].pressed;
+            let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone()));
+            assert_eq!(report.buttons & xbox::mask(GamepadButton::South), 0);
+            assert_eq!(report.buttons & xbox::mask(GamepadButton::East) != 0, down);
             if edges.last() != Some(&down) {
                 edges.push(down);
             }
@@ -93,21 +112,19 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             i16::MIN
         ));
     }
-    sdl.poll(|_| {}).unwrap();
-    let state = &sdl.pads[&id.0].status.input.raw;
+    sdl.poll(|_, _| {}).unwrap();
+    let state = &sdl.pads[&id.0].input.raw;
     assert_eq!(state.sticks[&Stick::Left].position[1], 1.0);
     assert_eq!(state.triggers[&Trigger::Left].value, 255);
     assert_eq!(state.triggers[&Trigger::Right].value, 0);
 
     assert!(unsafe { detach(id) });
-    sdl.poll(|_| {}).unwrap();
+    sdl.poll(|_, _| {}).unwrap();
     assert!(!sdl.pads.contains_key(&id.0));
 }
 
 #[test]
 fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
-    use crate::mapping::gamepad::{GamepadButton, device::models::DeviceKind};
-
     for (vendor, product, kind, model) in [
         (0x054c, 0x0ce6, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_5")),
         (0x054c, 0x0df2, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_edge")),
@@ -119,12 +136,5 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
             model
         );
     }
-    assert_eq!(
-        input::button(
-            SDL_GAMEPAD_BUTTON_LEFT_PADDLE2,
-            Some(DeviceKind::DualSenseEdge)
-        ),
-        Some(GamepadButton::LeftFunction)
-    );
-    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, None), None);
+    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1), None);
 }

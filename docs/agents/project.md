@@ -149,22 +149,28 @@ Vision_output/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
 │   │   │   │   ├── models.rs           内置型号显示、配置标识、输入能力与输出类型
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
-│   │   │   │   ├── sdl.rs              SDL3 运行库、热插拔、型号信息与控件事件
+│   │   │   │   ├── sdl.rs              SDL3 运行库、标准手柄事件与震动
+│   │   │   │   ├── sdl_hid/
+│   │   │   │   │   ├── mod.rs          DualSense 的 SDL HID 句柄、原包与设备反馈
+│   │   │   │   │   └── bluetooth.rs    蓝牙原包、Feature 帧与校验
+│   │   │   │   ├── session.rs          实体输入、HidHide 租约和原生虚拟设备的共同生命周期
 │   │   │   │   └── runtime/
-│   │   │   │       ├── mod.rs          SDL 设备线程、配置更新和界面快照发布
-│   │   │   │       └── status.rs       SDL 设备信息、抽象输入与配置状态
+│   │   │   │       ├── mod.rs          SDL 设备线程、配置更新、接管与界面快照发布
+│   │   │   │       ├── active.rs       抽象输入经过映射和插件后提交到手柄或键鼠
+│   │   │   │       └── status.rs       实体设备快照、接管阶段与插件诊断
 │   │   │   ├── discovery/              发现结果与系统实例查询
-│   │   │   │   ├── mod.rs              SDL 设备信息到内置型号的识别
-│   │   │   │   └── windows.rs          Windows 实例定位、设备树属性和 USB 集线器接口查询
-│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
+│   │   │   │   ├── mod.rs              实体发现结果、连接类型及 SDL 型号关联
+│   │   │   │   └── windows.rs          Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
+│   │   │   ├── inputs/
+│   │   │   │   ├── mod.rs              输入转换入口
+│   │   │   │   ├── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
+│   │   │   │   └── dualsense.rs        将 DualSense 原包转换为统一 Input
 │   │   │   └── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 报告编码与 VIIPER 提交
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
-│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
 │   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
 │   │   ├── mouse/
 │   │   │   ├── mod.rs                  鼠标按钮、四向滚轮目标与期望状态
-│   │   │   ├── inputs/sdl.rs            标准控制器按钮、摇杆和扳机到统一 Input
 │   │   │   └── outputs/mod.rs          鼠标按键、滚轮上升沿提交与释放
 │   │   └── system/mod.rs               软件 Shift 层级捕获、优先级、放行和解除状态
 │   └── settings/
@@ -183,7 +189,9 @@ Vision_output/
 │       │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-│       │   │   │   └── sdl_test.rs                SDL 虚拟手柄的发现、型号、按放顺序、轴与移除
+│       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
+│       │   │   │   ├── sdl_hid/bluetooth_test.rs  蓝牙报告转换、校验与描述符长度
+│       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧

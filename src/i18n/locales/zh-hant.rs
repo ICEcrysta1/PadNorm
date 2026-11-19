@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "過去一秒的平均轉換耗時：實體報告讀取完成到虛擬佇列送出成功，不含 USB 等待及遊戲處理時間。" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };
-    (device_editing_only) => { "支援設定檔編輯，實體映射尚未接入" };
+    (device_takeover_unavailable) => { "此裝置無法接管" };
     (device_debug_preview) => { "偵錯預覽 · 未連接" };
     (device_connect_hint) => { "未偵測到支援的控制器，請連接裝置。" };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "不是 DualSense USB 後端" };
     (err_device_raw_attach) => { "創建或掛接 raw {} 失敗" };
     (err_device_raw_queue) => { "raw 輸入隊列無法接收報告，已停止轉發，避免靜默丟幀" };
+    (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
+    (err_device_hid_descriptor) => { "無法完整讀取實體控制器的 HID 描述符" };
+    (err_device_report_id) => { "HID 報告必須包含 report ID" };
+    (err_device_bluetooth_report) => { "藍牙 DualSense 報告的 ID、長度或 CRC 無效" };
+    (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_hid_path) => { "實體 HID 路徑格式無效" };
     (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
     (err_device_xinput_slots) => { "沒有可用的 XInput 控制器槽位" };

@@ -56,7 +56,7 @@ macro_rules! message {
     (device_hid_latency_hint) => { "Temps moyen de conversion (dernière seconde) : rapport physique lu → envoi dans la file virtuelle. Hors attente USB et traitement du jeu." };
     (device_starting) => { "Redémarrage et prise de contrôle…" };
     (device_stopping) => { "Libération de la manette…" };
-    (device_editing_only) => { "Édition du profil disponible ; affectation à la manette physique non prise en charge" };
+    (device_takeover_unavailable) => { "Prise de contrôle indisponible pour ce périphérique" };
     (device_debug_preview) => { "Aperçu de débogage · Déconnecté" };
     (device_connect_hint) => { "Aucune manette compatible détectée. Connectez un périphérique." };
 
@@ -510,6 +510,11 @@ macro_rules! message {
     (err_device_dualsense_backend) => { "Ce moteur n'est pas un moteur USB DualSense" };
     (err_device_raw_attach) => { "Impossible de créer ou de connecter raw {}" };
     (err_device_raw_queue) => { "La file d'entrée raw refuse les rapports. Transmission arrêtée pour éviter une perte silencieuse de trames" };
+    (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
+    (err_device_hid_descriptor) => { "Impossible de lire le descripteur HID complet de la manette physique" };
+    (err_device_report_id) => { "Le rapport HID doit contenir un report ID" };
+    (err_device_bluetooth_report) => { "Identifiant, longueur ou CRC du rapport Bluetooth DualSense invalide" };
+    (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_hid_path) => { "Chemin HID physique invalide" };
     (err_device_dualsense_report) => { "Ce rapport n'est pas un rapport d'entrée USB DualSense" };
     (err_device_xinput_slots) => { "Aucun emplacement de manette XInput disponible" };
