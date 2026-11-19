@@ -93,8 +93,7 @@ pub(in crate::ui) enum CurveEdit {
     PointCount(f32),
     Point {
         index: usize,
-        axis: usize,
-        value: f32,
+        coordinates: [Option<f32>; 2],
     },
 }
 
@@ -107,7 +106,13 @@ impl CurveEdit {
                     .clamp(*CURVE_STRENGTH.start(), *CURVE_STRENGTH.end());
             }
             Self::PointCount(value) => parameters.set_point_count(value.round() as usize),
-            Self::Point { index, axis, value } => parameters.set_point(index, axis, value),
+            Self::Point { index, coordinates } => {
+                for (axis, value) in coordinates.into_iter().enumerate() {
+                    if let Some(value) = value {
+                        parameters.set_point(index, axis, value);
+                    }
+                }
+            }
         }
     }
 }

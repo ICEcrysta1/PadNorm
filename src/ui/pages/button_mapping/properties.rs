@@ -548,6 +548,13 @@ fn stick_fields(
                     percent(config.outer_deadzone)
                 ),
             ],
+            curve_drag(
+                config.curve,
+                &config.curve_parameters,
+                boundaries,
+                config.sensitivity,
+                busy
+            ),
         ),
         curve_fields(config.curve, &config.curve_parameters, busy),
         controls::divider(),
@@ -651,6 +658,13 @@ fn trigger_fields(
                 i18n!(mapping_start_legend, percent(config.inner_deadzone)),
                 i18n!(mapping_end_legend, percent(config.outer_deadzone)),
             ],
+            curve_drag(
+                config.curve,
+                &config.curve_parameters,
+                boundaries,
+                1.0,
+                busy
+            ),
         ),
     ]
     .spacing(14)
@@ -715,6 +729,23 @@ fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
     )
 }
 
+fn curve_drag(
+    curve: Curve,
+    parameters: &CurveParameters,
+    boundaries: [f64; 2],
+    gain: f64,
+    busy: bool,
+) -> Option<impl Fn(usize, [Option<f64>; 2]) -> Option<Message> + 'static> {
+    let parameters = parameters.clone();
+    (!busy && curve == Curve::Custom).then_some(move |index, position| {
+        let coordinates = parameters.snap_drag_point(index, position, boundaries, gain);
+        coordinates
+            .iter()
+            .any(Option::is_some)
+            .then_some(Message::Curve(CurveEdit::Point { index, coordinates }))
+    })
+}
+
 fn curve_fields(
     curve: Curve,
     parameters: &CurveParameters,
@@ -745,7 +776,7 @@ fn curve_fields(
     for (index, &[x, y]) in points.iter().enumerate() {
         let x_range = parameters.point_x_range(index);
         let point_number = index + 1;
-        let coordinate = |axis, name, range, value| {
+        let coordinate = |axis: usize, name, range, value| {
             controls::slider(
                 body(i18n!(mapping_curve_point, point_number, name)),
                 range,
@@ -753,7 +784,9 @@ fn curve_fields(
                 0.01,
                 percent(value),
                 (!busy).then_some(move |value| {
-                    Message::Curve(CurveEdit::Point { index, axis, value })
+                    let mut coordinates = [None; 2];
+                    coordinates[axis] = Some(value);
+                    Message::Curve(CurveEdit::Point { index, coordinates })
                 }),
             )
         };

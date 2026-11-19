@@ -66,6 +66,31 @@ impl CurveParameters {
             round_coordinate(f64::from(value)).clamp(*range.start(), *range.end());
     }
 
+    pub(crate) fn snap_drag_point(
+        &self,
+        index: usize,
+        [x, y]: [Option<f64>; 2],
+        [inner, outer]: [f64; 2],
+        gain: f64,
+    ) -> [Option<f32>; 2] {
+        let range = self.point_x_range(index);
+        let (min, max) = (range.start().ceil(), range.end().floor());
+        // 精调后两个相邻点之间可能没有可用的整数，此时仍可拖动 Y。
+        let x = x.filter(|_| min <= max).map(|x| {
+            ((x - inner) / (outer - inner) * 100.0)
+                .round()
+                .clamp(min, max)
+        });
+        let y = y.map(|y| (y / gain * 100.0).round().clamp(0.0, 100.0));
+        let [current_x, current_y] = self.points[index];
+        let changed = |value: Option<f64>, current| {
+            value
+                .filter(|&value| value != current)
+                .map(|value| value as f32)
+        };
+        [changed(x, current_x), changed(y, current_y)]
+    }
+
     pub(crate) fn set_point_count(&mut self, count: usize) {
         let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
         while self.points.len() < count {

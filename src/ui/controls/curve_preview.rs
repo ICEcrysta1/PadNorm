@@ -1,15 +1,15 @@
 //! 通用归一化曲线预览；曲线采样和边界语义由调用页面提供。
 
 use iced::advanced::{
-    Layout, Renderer as _, Widget,
+    Clipboard, Layout, Renderer as _, Shell, Widget,
     graphics::{color, mesh, mesh::Renderer as _},
     layout, renderer,
-    widget::Tree,
+    widget::{Tree, tree},
 };
 use iced::widget::{column, container, row};
 use iced::{
-    Border, Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Transformation,
-    Vector, mouse,
+    Border, Color, Element, Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme,
+    Transformation, Vector, mouse, window,
 };
 
 use super::super::theme;
@@ -21,6 +21,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
     legends: [String; 2],
+    on_drag: Option<impl Fn(usize, [Option<f64>; 2]) -> Option<Message> + 'static>,
 ) -> Element<'static, Message> {
     let [start_legend, end_legend] = legends;
     let graph = Element::new(Plot {
@@ -28,6 +29,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
         markers,
         digital,
         boundaries,
+        on_drag,
     });
     container(
         column![
@@ -63,15 +65,69 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
 }
 
 const MARKER_RADIUS: f32 = 2.5;
+const MARKER_HIT_RADIUS: f32 = 7.0;
 
-struct Plot {
+struct Plot<F> {
     points: Vec<[f64; 2]>,
     markers: Vec<[f64; 2]>,
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
+    on_drag: Option<F>,
 }
 
-impl<Message> Widget<Message, Theme, Renderer> for Plot {
+struct Drag {
+    index: usize,
+    offset: Vector,
+    cursor: Point,
+}
+
+fn plot_area(bounds: Rectangle) -> Rectangle {
+    let side = (bounds.width - MARKER_RADIUS * 2.0).max(0.0);
+    Rectangle::new(
+        bounds.position() + Vector::new(MARKER_RADIUS, MARKER_RADIUS),
+        Size::new(side, side),
+    )
+}
+
+fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
+    area.position() + Vector::new(x as f32 * area.width, (1.0 - y as f32) * area.height)
+}
+
+impl<F> Plot<F> {
+    fn marker_at(&self, area: Rectangle, point: Point) -> Option<usize> {
+        self.markers
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(index, marker)| (index, project(area, marker).distance(point)))
+            .filter(|(_, distance)| *distance <= MARKER_HIT_RADIUS)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index)
+    }
+}
+
+impl<Message, F: Fn(usize, [Option<f64>; 2]) -> Option<Message>> Widget<Message, Theme, Renderer>
+    for Plot<F>
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Option<Drag>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(None::<Drag>)
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let drag = tree.state.downcast_mut::<Option<Drag>>();
+        if self.on_drag.is_none()
+            || drag
+                .as_ref()
+                .is_some_and(|drag| drag.index >= self.markers.len())
+        {
+            *drag = None;
+        }
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Shrink)
     }
@@ -79,6 +135,92 @@ impl<Message> Widget<Message, Theme, Renderer> for Plot {
     fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
         let width = limits.max().width;
         layout::Node::new(Size::new(width, width))
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _: &Renderer,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(on_drag) = &self.on_drag else {
+            return;
+        };
+        let drag = tree.state.downcast_mut::<Option<Drag>>();
+        let bounds = layout.bounds();
+        let area = plot_area(bounds);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                *drag = cursor
+                    .position_over(bounds)
+                    .filter(|point| viewport.contains(*point))
+                    .and_then(|point| {
+                        let index = self.marker_at(area, point)?;
+                        Some(Drag {
+                            index,
+                            offset: project(area, self.markers[index]) - point,
+                            cursor: point,
+                        })
+                    });
+                if drag.is_some() {
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                if let Some(drag) = drag {
+                    if area.width > 0.0
+                        && let Some(point) = cursor.land().position()
+                    {
+                        let target = point + drag.offset;
+                        let position = [
+                            (point.x != drag.cursor.x)
+                                .then_some(f64::from((target.x - area.x) / area.width)),
+                            (point.y != drag.cursor.y)
+                                .then_some(f64::from(1.0 - (target.y - area.y) / area.height)),
+                        ];
+                        drag.cursor = point;
+                        if let Some(message) = on_drag(drag.index, position) {
+                            shell.publish(message);
+                        }
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Window(window::Event::Unfocused) => {
+                if drag.take().is_some() {
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        _: &Renderer,
+    ) -> mouse::Interaction {
+        if self.on_drag.is_some() {
+            if tree.state.downcast_ref::<Option<Drag>>().is_some() {
+                return mouse::Interaction::Grabbing;
+            }
+            let bounds = layout.bounds();
+            if cursor.position_over(bounds).is_some_and(|point| {
+                viewport.contains(point) && self.marker_at(plot_area(bounds), point).is_some()
+            }) {
+                return mouse::Interaction::Grab;
+            }
+        }
+        mouse::Interaction::None
     }
 
     fn draw(
@@ -95,10 +237,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Plot {
         if bounds.width <= MARKER_RADIUS * 2.0 || !bounds.intersects(viewport) {
             return;
         }
-        let side = bounds.width - MARKER_RADIUS * 2.0;
-        let origin = bounds.position() + Vector::new(MARKER_RADIUS, MARKER_RADIUS);
-        let position =
-            |[x, y]: [f64; 2]| origin + Vector::new(x as f32 * side, (1.0 - y as f32) * side);
+        let area = plot_area(bounds);
+        let side = area.width;
+        let origin = area.position();
+        let position = |point| project(area, point);
         let [start, end] = self.boundaries.map(|x| position([x, 1.0]).x);
         let mut rect = |x, y, width, height, color: Color| {
             renderer.fill_quad(
