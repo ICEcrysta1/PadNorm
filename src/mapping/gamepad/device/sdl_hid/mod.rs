@@ -137,8 +137,14 @@ impl HidBackend {
         transport: Transport,
     ) -> io::Result<(Box<Control>, Vec<u8>)> {
         let path = CString::new(path)?;
-        let handle = NonNull::new(unsafe { (self.api.open)(path.as_ptr()) })
-            .ok_or_else(|| self.api.error())?;
+        // SDL 只提供打开失败的错误文本。USB 重枚举时，在限定时间内重试同一个接口。
+        let timeout = match transport {
+            Transport::Usb => Duration::from_secs(10),
+            Transport::Bluetooth => Duration::ZERO,
+        };
+        let handle = retry_open(timeout, || {
+            NonNull::new(unsafe { (self.api.open)(path.as_ptr()) }).ok_or_else(|| self.api.error())
+        })?;
         let hid = HidDevice {
             api: self.api.clone(),
             handle,
@@ -166,6 +172,18 @@ impl HidBackend {
             Box::new(Control(Mutex::new(Endpoint { hid, bluetooth }))),
             descriptor,
         ))
+    }
+}
+
+fn retry_open<T>(timeout: Duration, mut open: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let result = open();
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if result.is_ok() || remaining.is_zero() {
+            return result;
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(50)));
     }
 }
 

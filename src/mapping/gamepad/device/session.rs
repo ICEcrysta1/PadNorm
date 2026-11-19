@@ -75,8 +75,9 @@ impl Session {
                     Transport::Bluetooth => Ok(()),
                 })?;
                 let opened = (|| {
-                    lease.refresh()?;
                     let (control, descriptor) = hid.open(&device.id, transport)?;
+                    // 父节点启动后，等待选中的 HID 接口重新可用，再让监护登记其子设备。
+                    lease.refresh()?;
                     let native = unsafe {
                         DualSenseOutput::open(
                             &library,
