@@ -135,24 +135,34 @@ Vision_output/
 │   │   ├── mod.rs                      映射入口与模块声明
 │   │   ├── send_input.rs               键盘和鼠标共用的 Win32 SendInput 调用与错误处理
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
-│   │   │   ├── mod.rs                  抽象输入输出、四层行为与五类目标、插件输入及贡献归并
-│   │   │   ├── profile.rs              四层配置解析、默认生成、局部插件值及型号能力校验
+│   │   │   ├── mod.rs                  抽象手柄映射与原生协议模块入口
+│   │   │   ├── target.rs               抽象按键身份、绑定目标与原生输出能力校验
+│   │   │   ├── mapper/
+│   │   │   │   ├── mod.rs              逐帧输入、四层行为、Shift 与输出映射
+│   │   │   │   └── contributions.rs    输出累加、插件帧、局部配置按键归属和插件贡献
 │   │   │   ├── controls/
-│   │   │   │   ├── mod.rs              控件处理与映射配置的模块入口
+│   │   │   │   ├── mod.rs              控件处理模块入口及数值参数描述
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、曲线、内置处理与插件贡献
 │   │   │   │   ├── buttons.rs          按键绑定、连发、切换及参数校验
-│   │   │   │   ├── config.rs           配置快照、写盘冲突检查、管理与热加载
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与实体连接类型
-│   │   │   │   ├── models.rs           内置实体身份、VID/PID 及控件能力
+│   │   │   │   ├── models.rs           内置实体身份、VID/PID 及抽象输入能力
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离与持久记忆、设备暂停及重枚举恢复
-│   │   │   │   ├── runtime.rs          消费发现快照、实例启停、配置热加载、自动恢复与映射调度
+│   │   │   │   ├── runtime/
+│   │   │   │   │   ├── mod.rs          发现和配置更新、实例启停、自动恢复与转发调度
+│   │   │   │   │   ├── active.rs       活动会话的逐帧映射、原生输出与资源释放
+│   │   │   │   │   └── status.rs       设备清单、重枚举状态、指标与诊断
 │   │   │   │   └── session.rs          连接实体输入与虚拟输出，维持接管和释放顺序
-│   │   │   ├── discovery/              后台扫描快照、型号识别、接口定位及 USB、蓝牙和 XUSB 传输
+│   │   │   ├── discovery/              后台扫描、型号识别与接口定位
+│   │   │   │   ├── mod.rs              后台轮询与发现快照
+│   │   │   │   ├── dualsense.rs        DualSense USB/蓝牙接口发现与识别
+│   │   │   │   ├── xbox.rs             XUSB 接口枚举与身份识别
+│   │   │   │   └── windows.rs          Windows 设备树与实例查询
 │   │   │   ├── inputs/                 将连接层整理好的 DualSense 与 Xbox 报告解码为统一映射输入
-│   │   │   ├── outputs/                DualSense 原生报告与 Xbox 360 信号编码、VIIPER 提交
-│   │   │   └── reports/                输入和输出共用的原生报告字段与掩码
+│   │   │   ├── outputs/                虚拟协议目标能力、DualSense 和 Xbox 360 原生编码与 VIIPER 提交
+│   │   │   ├── reports/                输入和输出共用的原生报告字段与掩码
+│   │   │   └── transport/              已选实体的 USB、蓝牙和 XUSB 连接、原生读写及反馈
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/mod.rs          物理扫描码、修饰键顺序、提交与释放
@@ -160,23 +170,25 @@ Vision_output/
 │   │   │   ├── mod.rs                  鼠标按钮、四向滚轮目标与期望状态
 │   │   │   └── outputs/mod.rs          鼠标按键、滚轮上升沿提交与释放
 │   │   └── system/mod.rs               软件 Shift 层级捕获、优先级、放行和解除状态
-│   └── settings.rs                     EXE同级config定位、启动加载及按字段修复YAML、运行期间以内存为权威且锁内合并后覆盖settings.yaml、同型号配置索引及回滚的锁内基线比较、所有应用配置文件共用save_file写盘且串行完成排他新建或覆盖或校验原文后替换、映射记忆与设备名称及隐藏所有权、default或插件主题引用持久化及不可用主题清理、布局最小宽度和型号索引补齐
+│   └── settings/
+│       ├── mod.rs                     EXE同级配置路径、全局设置加载修复、锁内合并与保存、设备记忆及主题引用
+│       ├── file.rs                    设置、映射、插件配置共用的串行写入、排他新建与原文校验替换
+│       ├── profile.rs                 四层映射配置模型、YAML、默认绑定、局部插件值与能力校验
+│       └── catalog.rs                 按型号加载、编辑与管理配置、快照冲突检查和热加载
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          直接包含build.rs，验证资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/
-│       │   │   ├── mod_test.rs                    插件绑定失效、贡献合并与多源目标
-│       │   │   ├── profile_test.rs                四层配置往返与自身切层校验
+│       │   │   ├── mapper/mod_test.rs             插件绑定失效、贡献合并、多源目标与 Shift 混流
 │       │   │   ├── controls/
 │       │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
-│       │   │   │   ├── buttons_test.rs            连发周期、抖动与参数钳制
-│       │   │   │   └── config_test.rs             配置编辑与回滚、YAML 往返、Shift 及插件混流
+│       │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-│       │   │   │   └── runtime_test.rs            插件告警上限、实例清单与接管重枚举
-│       │   │   ├── discovery/
-│       │   │   │   ├── windows_test.rs            HID/XUSB 接口实例标识解析
+│       │   │   │   └── runtime/status_test.rs     插件告警上限、实例清单与接管重枚举
+│       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
+│       │   │   ├── transport/
 │       │   │   │   ├── dualsense/
 │       │   │   │   │   ├── bluetooth_test.rs      蓝牙输入、反馈封装、配对地址及特性尺寸
 │       │   │   │   │   └── physical_test.rs       唤醒保留待读与异步读取取消
@@ -216,7 +228,11 @@ Vision_output/
 │       │   ├── left_sidebar_test.rs               清单选择设备与调试预览
 │       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID及引用查找辅助、PNG图标、不可用控件往返及三型号共用位置
-│       └── settings_test.rs                       已知字段修复与YAML校验、锁内比较替换写盘、映射记忆、窗口布局及设备目录隔离
+│       └── settings/
+│           ├── mod_test.rs                        已知字段修复、映射记忆、窗口布局及设备目录隔离
+│           ├── file_test.rs                       排他新建与并发比较替换
+│           ├── profile_test.rs                    四层配置往返、能力与自身切层校验
+│           └── catalog_test.rs                    配置编辑、冲突、回滚及热加载
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本

@@ -1,6 +1,9 @@
 //! 内置手柄的实体身份与抽象控件能力。
 
-use crate::mapping::gamepad::{GamepadButton, reports::xbox::BUTTONS};
+use crate::mapping::gamepad::{
+    GamepadButton,
+    reports::{dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeviceKind {
@@ -16,7 +19,7 @@ pub(crate) struct DeviceDefinition {
     pub name: &'static str,
     pub vendor_id: u16,
     pub product_id: u16,
-    pub buttons: &'static [GamepadButton],
+    pub input_buttons: &'static [GamepadButton],
     pub kind: DeviceKind,
     pub passthrough_supported: bool,
 }
@@ -25,7 +28,7 @@ impl DeviceDefinition {
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
     pub(crate) fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
         use padnorm_plugin_api::{Control, Stick};
-        self.buttons
+        self.input_buttons
             .iter()
             .map(|button| button.control())
             .chain([Control::Stick(Stick::Left), Control::Stick(Stick::Right)])
@@ -47,7 +50,7 @@ pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     name: "DualSense Edge",
     vendor_id: 0x054c,
     product_id: 0x0df2,
-    buttons: &GamepadButton::ALL,
+    input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
     passthrough_supported: true,
 };
@@ -56,9 +59,7 @@ static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     name: "DualSense 5",
     vendor_id: 0x054c,
     product_id: 0x0ce6,
-    buttons: GamepadButton::ALL
-        .split_at(GamepadButton::LeftFunction.index())
-        .0,
+    input_buttons: STANDARD_BUTTONS,
     kind: DeviceKind::DualSense5,
     passthrough_supported: true,
 };
@@ -67,7 +68,7 @@ static XBOX_360: DeviceDefinition = DeviceDefinition {
     name: "Xbox 360",
     vendor_id: 0x045e,
     product_id: 0x028e,
-    buttons: BUTTONS,
+    input_buttons: BUTTONS,
     kind: DeviceKind::Xbox360,
     passthrough_supported: true,
 };

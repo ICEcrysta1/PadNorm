@@ -1,17 +1,13 @@
 //! 统一手柄配置；磁盘编辑与热加载使用同一入口。
 
-use super::{
+use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
     controls::touchpad::TouchpadConfig, device::models::DeviceDefinition,
 };
-use crate::{plugins::Registry, settings::Settings};
+use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, io};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
@@ -131,7 +127,7 @@ impl Layer {
         })
     }
 
-    pub(super) fn binding_config(
+    pub(crate) fn binding_config(
         &self,
         slot: PluginSlot,
         target: &ControlId,
@@ -186,7 +182,7 @@ impl Layer {
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         Self {
             buttons: device
-                .buttons
+                .input_buttons
                 .iter()
                 .copied()
                 .filter(|button| *button != GamepadButton::TouchpadClick)
@@ -197,7 +193,7 @@ impl Layer {
             left_trigger: TriggerConfig::default(),
             right_trigger: TriggerConfig::default(),
             touchpad: device
-                .buttons
+                .input_buttons
                 .contains(&GamepadButton::TouchpadClick)
                 .then(TouchpadConfig::default),
             plugin_config: BTreeMap::new(),
@@ -205,7 +201,7 @@ impl Layer {
     }
 
     fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
-        let has_touchpad = device.buttons.contains(&GamepadButton::TouchpadClick);
+        let has_touchpad = device.input_buttons.contains(&GamepadButton::TouchpadClick);
         if self.touchpad.is_some() != has_touchpad {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -213,7 +209,7 @@ impl Layer {
             ));
         }
         for button in device
-            .buttons
+            .input_buttons
             .iter()
             .filter(|&&button| button != GamepadButton::TouchpadClick)
         {
@@ -229,7 +225,7 @@ impl Layer {
                 .validate_for_device(device, i18n!(err_mapping_target_button))?;
         }
         for button in self.buttons.keys() {
-            if *button == GamepadButton::TouchpadClick || !device.buttons.contains(button) {
+            if *button == GamepadButton::TouchpadClick || !device.input_buttons.contains(button) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     i18n!(err_mapping_source_button, device.name, button = button),
@@ -262,7 +258,7 @@ impl Layer {
         }
     }
 
-    pub(super) fn source_binding(&self, index: usize) -> Option<ButtonBinding> {
+    pub(crate) fn source_binding(&self, index: usize) -> Option<ButtonBinding> {
         self.explicit_binding(index).or_else(|| {
             let click = GamepadButton::TouchpadClick;
             (self.touchpad.is_some()
@@ -364,7 +360,7 @@ impl Profile {
                 ));
             }
             let bindings = device
-                .buttons
+                .input_buttons
                 .iter()
                 .filter_map(|button| layer.binding(*button).copied())
                 .chain(
@@ -385,19 +381,6 @@ impl Profile {
             }
         }
         Ok(())
-    }
-
-    pub(crate) fn load_active(
-        directory: &Path,
-        settings: &Settings,
-        device: &'static DeviceDefinition,
-    ) -> io::Result<(PathBuf, Self)> {
-        let path = settings.active_profile_path(directory, device.id)?;
-        if settings.devices[device.id].active == "default.yaml" {
-            crate::settings::create_if_missing(&path, &Self::for_device(device).to_yaml()?)?;
-        }
-        let (_, profile) = Self::read_at(&path, device)?;
-        Ok((path, profile))
     }
 
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
@@ -426,22 +409,8 @@ impl Profile {
 # 切换模式扳机锁存首次按下行程；相反十字方向互相抵消。\n{yaml}"
         ))
     }
-
-    pub(in crate::mapping) fn read_at(
-        path: &Path,
-        device: &DeviceDefinition,
-    ) -> io::Result<(String, Self)> {
-        (|| {
-            let text = fs::read_to_string(path)?;
-            let profile = Self::parse_for_device(&text, device)?;
-            Ok((text, profile))
-        })()
-        .map_err(|error: io::Error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })
-    }
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/mapping/gamepad/profile_test.rs"]
+#[path = "../../tests/src/settings/profile_test.rs"]
 mod tests;

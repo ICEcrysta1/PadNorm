@@ -45,7 +45,7 @@ impl TouchpadConfig {
         }
     }
 
-    pub(in crate::mapping) fn bindings(&self) -> [Option<ButtonBinding>; 4] {
+    pub(crate) fn bindings(&self) -> [Option<ButtonBinding>; 4] {
         [
             self.left.touch,
             self.left.press,

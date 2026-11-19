@@ -9,8 +9,8 @@ use iced::widget::{Space, container};
 use iced::{Element, Fill, Subscription, Task};
 
 use super as button_mapping;
-use crate::mapping::Snapshot;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::settings::catalog::Snapshot;
 use crate::ui::{controls, theme};
 
 #[derive(Clone)]

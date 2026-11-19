@@ -3,6 +3,10 @@
 use crate::mapping::GamepadButton;
 use std::io;
 
+pub(crate) const STANDARD_BUTTONS: &[GamepadButton] = GamepadButton::ALL
+    .split_at(GamepadButton::LeftFunction.index())
+    .0;
+
 /// DualSense 和 Edge 的完整 USB 输入报告，包含报告 ID。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InputReport([u8; 64]);

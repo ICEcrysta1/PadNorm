@@ -22,7 +22,7 @@ fn initial_loads_keep_pending_work_errors_and_results_with_their_device() {
 
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     for device in [first, second] {
-        crate::mapping::Profile::load_active(&directory, &settings, device).unwrap();
+        crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     }
     drop(page.update(Message::Loaded(second.id, Err("配置损坏".into()))));
     let saved = Snapshot::read(&directory, first).unwrap();

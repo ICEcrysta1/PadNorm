@@ -1,10 +1,14 @@
 //! 启动时加载并修复 YAML；运行期间以内存设置为权威，保存时原子覆盖磁盘。
 
+pub(crate) mod catalog;
+pub(crate) mod file;
+pub(crate) mod profile;
+
+use file::{WriteMode, create_if_missing, save_file};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
     fs, io,
-    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -12,15 +16,6 @@ use serde::{Deserialize, Serialize};
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
-static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-#[derive(Clone, Copy)]
-pub(crate) enum WriteMode<'a> {
-    CreateNew,
-    Overwrite,
-    IfUnchanged(&'a str),
-}
-
 fn enabled_by_default() -> bool {
     true
 }
@@ -282,7 +277,7 @@ impl Settings {
                     serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
                 let defaults = format!(
                     "language: {language}\n{}",
-                    include_str!("../config/settings.yaml")
+                    include_str!("../../config/settings.yaml")
                 );
                 create_if_missing(path, &defaults)?;
                 fs::read_to_string(path)?
@@ -320,7 +315,7 @@ impl Settings {
         use serde_json::Value;
         let value: BTreeMap<String, Value> = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let mut settings = Self::parse(include_str!("../config/settings.yaml"))?;
+        let mut settings = Self::parse(include_str!("../../config/settings.yaml"))?;
         macro_rules! field {
             ($source:expr, $target:expr, $name:ident) => {
                 if let Some(value) = $source.get(stringify!($name))
@@ -640,65 +635,6 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 }
 
 /// 只创建缺失的配置；首次写入失败时直接报告，已有内容绝不重置。
-pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    match save_file(path, content, WriteMode::CreateNew) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-/// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
-pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    let _write = FILE_WRITE
-        .lock()
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
-    let filename = path.file_name().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            i18n!(err_settings_missing_filename),
-        )
-    })?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let destination = if matches!(mode, WriteMode::CreateNew) {
-        path.to_owned()
-    } else {
-        path.with_file_name(format!(
-            ".{}.{}.{}.tmp",
-            filename.to_string_lossy(),
-            std::process::id(),
-            NEXT_FILE.fetch_add(1, Ordering::Relaxed),
-        ))
-    };
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&destination)?;
-    let result = (|| {
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        drop(file);
-        if matches!(mode, WriteMode::CreateNew) {
-            return Ok(());
-        }
-        if let WriteMode::IfUnchanged(expected) = mode
-            && fs::read_to_string(path)? != expected
-        {
-            return Err(io::Error::other(i18n!(err_settings_external_change)));
-        }
-        fs::rename(&destination, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&destination);
-    }
-    result
-}
-
 #[cfg(test)]
-#[path = "../tests/src/settings_test.rs"]
+#[path = "../../tests/src/settings/mod_test.rs"]
 mod tests;

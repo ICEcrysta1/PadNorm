@@ -2,11 +2,12 @@
 
 use super::InputReport as DualSenseInputReport;
 use crate::mapping::{
-    ButtonBinding, GamepadButton, Layer, Mapper, Profile, Target,
+    ButtonBinding, GamepadButton, Mapper, Target,
     gamepad::controls::touchpad::{TouchpadConfig, TouchpadRegionConfig},
     keyboard::{Key as KeyboardKey, State as KeyboardState},
     mouse::{Action as MouseAction, State as MouseState},
 };
+use crate::settings::profile::{Layer, Profile};
 use std::time::Duration;
 
 fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefinition {
@@ -47,7 +48,7 @@ impl ButtonFixture {
         pressed: [bool; 2],
         now: Duration,
     ) -> (DualSenseInputReport, KeyboardState, MouseState) {
-        let controls = edge_model().buttons;
+        let controls = edge_model().input_buttons;
         let mut frame = input.decode(controls);
         for (index, button) in [GamepadButton::LeftTrigger, GamepadButton::RightTrigger]
             .into_iter()
@@ -77,7 +78,7 @@ fn layered(layer: Layer) -> Profile {
 }
 
 fn apply_layered(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
-    apply(mapper, input, edge_model().buttons)
+    apply(mapper, input, edge_model().input_buttons)
 }
 
 fn apply(
@@ -591,7 +592,7 @@ fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fie
         bytes[33] |= 0x80;
         bytes[37] |= 0x80;
         let input = DualSenseInputReport::from_bytes(bytes).unwrap();
-        let output = apply(&mut mapper, &input, device.buttons);
+        let output = apply(&mut mapper, &input, device.input_buttons);
         assert_eq!(
             mapper.keyboard_state().pressed(KeyboardKey::N),
             cross || circle || trigger_pressed
@@ -621,7 +622,7 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
     bytes[33] = 0x80;
     bytes[37] = 0x80;
     let held = DualSenseInputReport::from_bytes(bytes).unwrap();
-    apply(&mut mapper, &held, device.buttons);
+    apply(&mut mapper, &held, device.input_buttons);
     assert!(mapper.keyboard_state().pressed(KeyboardKey::N));
     profile
         .buttons
@@ -630,19 +631,19 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
         .toggle = true;
     mapper.replace(layered(profile));
     assert_eq!(mapper.keyboard_state(), KeyboardState::default());
-    apply(&mut mapper, &held, device.buttons);
+    apply(&mut mapper, &held, device.input_buttons);
     assert!(!mapper.keyboard_state().pressed(KeyboardKey::N));
     bytes[8] = 8;
     apply(
         &mut mapper,
         &DualSenseInputReport::from_bytes(bytes).unwrap(),
-        device.buttons,
+        device.input_buttons,
     );
-    apply(&mut mapper, &held, device.buttons);
+    apply(&mut mapper, &held, device.input_buttons);
     assert!(mapper.keyboard_state().pressed(KeyboardKey::N));
     mapper.replace(layered(Layer::for_device(device)));
     assert_eq!(mapper.keyboard_state(), KeyboardState::default());
-    assert_eq!(apply(&mut mapper, &held, device.buttons), held);
+    assert_eq!(apply(&mut mapper, &held, device.input_buttons), held);
 }
 
 #[test]
@@ -674,7 +675,7 @@ fn mouse_targets_roundtrip_merge_sources_and_consume_only_mapped_ds_fields() {
             input.set_button(GamepadButton::East, circle);
             input.as_bytes_mut()[5] = travel;
             input.as_bytes_mut()[9] = if trigger { 4 } else { 0 };
-            let output = apply(&mut mapper, &input, device.buttons);
+            let output = apply(&mut mapper, &input, device.input_buttons);
             let expected = cross || circle || trigger;
             for &other in MouseAction::ALL {
                 assert_eq!(
@@ -754,7 +755,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
     let mut input = report();
     input.set_button(GamepadButton::South, true);
     set_contacts(&mut input, [Some(100), None]);
-    let output = apply(&mut mapper, &input, device.buttons);
+    let output = apply(&mut mapper, &input, device.input_buttons);
     assert!(mapper.mouse_state().pressed(MouseAction::Left));
     assert!(mapper.mouse_state().pressed(MouseAction::X1));
     assert_ne!(output.as_bytes()[33] & 0x80, 0);
@@ -767,16 +768,16 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
     profile.touchpad_mut().unwrap().left.touch = None;
     mapper.replace(layered(profile));
     assert_eq!(mapper.mouse_state(), MouseState::default());
-    apply(&mut mapper, &input, device.buttons);
+    apply(&mut mapper, &input, device.input_buttons);
     assert_eq!(mapper.mouse_state(), MouseState::default());
     input.set_button(GamepadButton::South, false);
-    apply(&mut mapper, &input, device.buttons);
+    apply(&mut mapper, &input, device.input_buttons);
     input.set_button(GamepadButton::South, true);
-    apply(&mut mapper, &input, device.buttons);
+    apply(&mut mapper, &input, device.input_buttons);
     assert!(mapper.mouse_state().pressed(MouseAction::Left));
     mapper.replace(layered(Layer::for_device(device)));
     assert_eq!(mapper.mouse_state(), MouseState::default());
-    assert_eq!(apply(&mut mapper, &input, device.buttons), input);
+    assert_eq!(apply(&mut mapper, &input, device.input_buttons), input);
 }
 
 #[test]
@@ -788,7 +789,11 @@ fn identity_preserves_complete_reports() {
             let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
             bytes[0] = 1;
             let input = DualSenseInputReport::from_bytes(bytes).unwrap();
-            assert_eq!(apply(&mut mapper, &input, device.buttons), input, "{id}");
+            assert_eq!(
+                apply(&mut mapper, &input, device.input_buttons),
+                input,
+                "{id}"
+            );
         }
     }
 }
@@ -814,7 +819,7 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
         let input = DualSenseInputReport::from_bytes(bytes).unwrap();
         bytes[8] = 0x48;
         assert_eq!(
-            apply(&mut mapper, &input, device.buttons).as_bytes(),
+            apply(&mut mapper, &input, device.input_buttons).as_bytes(),
             &bytes
         );
     }

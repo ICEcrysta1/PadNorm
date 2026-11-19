@@ -39,7 +39,7 @@ fn run_window() -> std::io::Result<()> {
         thread,
     };
 
-    use crate::mapping::Profile;
+    use crate::settings::catalog::{DeviceProfile, Update, load_active, watch};
     use crate::{mapping, settings, ui};
 
     let settings =
@@ -51,11 +51,11 @@ fn run_window() -> std::io::Result<()> {
     let profiles: Vec<_> = mapping::gamepad::device::models::DEVICES
         .iter()
         .filter_map(|device| {
-            match Profile::load_active(&config_directory, &settings, device) {
-                Ok((_, profile)) => Some(mapping::DeviceProfile { device, profile }),
+            match load_active(&config_directory, &settings, device) {
+                Ok((_, profile)) => Some(DeviceProfile { device, profile }),
                 Err(error) => {
                     // 某型号的错误不妨碍其它设备；修复后由配置监视线程恢复。
-                    let _ = mapping_sender.send(mapping::Update::Error {
+                    let _ = mapping_sender.send(Update::Error {
                         device: Some(device.id),
                         error: Some(error.to_string()),
                     });
@@ -78,7 +78,7 @@ fn run_window() -> std::io::Result<()> {
         let (status_sender, statuses) = mpsc::channel();
         let watched_profiles = profiles.clone();
         scope.spawn(move || {
-            mapping::watch(config_directory, watched_profiles, mapping_sender, || {
+            watch(config_directory, watched_profiles, mapping_sender, || {
                 STOP.load(Ordering::Relaxed)
             })
         });

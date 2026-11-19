@@ -190,7 +190,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
-                device.buttons.len() + if device.is_xbox() { 2 } else { 3 }
+                device.input_buttons.len() + if device.is_xbox() { 2 } else { 3 }
             );
             for (index, target) in targets.iter().enumerate() {
                 assert!(

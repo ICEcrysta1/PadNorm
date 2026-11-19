@@ -227,5 +227,5 @@ pub(super) fn report_sizes(descriptor: &[u8]) -> io::Result<(BTreeMap<u8, usize>
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/discovery/dualsense/bluetooth_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/transport/dualsense/bluetooth_test.rs"]
 mod tests;

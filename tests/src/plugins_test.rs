@@ -347,7 +347,7 @@ fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
 
 #[test]
 fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
-    use crate::mapping::{Profile, Target};
+    use crate::{mapping::Target, settings::profile::Profile};
     let unknown = "{plugin: {plugin: __missing_plugin__, id: button}}";
     let target: Target = serde_saphyr::from_str(unknown).unwrap();
     let Target::Plugin { plugin } = target else {
@@ -416,7 +416,7 @@ fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities(
     );
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let items = registry.controls_for_device(device.id).unwrap();
-        assert_eq!(items.len(), device.buttons.len() + 2 + controls.len());
+        assert_eq!(items.len(), device.input_buttons.len() + 2 + controls.len());
         assert_eq!(items.iter().collect::<BTreeSet<_>>().len(), items.len());
         assert_eq!(
             &items[items.len() - 3..],
@@ -567,7 +567,7 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
     };
     let common = xbox.decode().raw;
     for model in ["dualsense_5", "dualsense_edge"] {
-        let input = ds.decode(device(model).unwrap().buttons).raw;
+        let input = ds.decode(device(model).unwrap().input_buttons).raw;
         for (button, state) in &common.buttons {
             assert_eq!(
                 input.buttons.get(button),
@@ -614,8 +614,9 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
             ..XboxReport::default()
         };
         for input in [
-            ds.decode(device("dualsense_5").unwrap().buttons).raw,
-            ds.decode(device("dualsense_edge").unwrap().buttons).raw,
+            ds.decode(device("dualsense_5").unwrap().input_buttons).raw,
+            ds.decode(device("dualsense_edge").unwrap().input_buttons)
+                .raw,
             xbox.decode().raw,
         ] {
             let pressed: Vec<_> = input
@@ -642,7 +643,7 @@ fn three_models_share_button_positions_axes_and_independent_trigger_states() {
     assert_eq!(
         DsReport::from_bytes(bytes)
             .unwrap()
-            .decode(device("dualsense_5").unwrap().buttons)
+            .decode(device("dualsense_5").unwrap().input_buttons)
             .raw
             .triggers[&Trigger::Left],
         padnorm_plugin_api::ButtonState {

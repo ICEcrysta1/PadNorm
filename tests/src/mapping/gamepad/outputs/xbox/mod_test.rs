@@ -3,7 +3,8 @@
 use super::*;
 use crate::{
     mapping::gamepad::device::models::DeviceDefinition,
-    mapping::{Layer, Mapper, Profile, Target, keyboard::Key as KeyboardKey},
+    mapping::{Mapper, Target, keyboard::Key as KeyboardKey},
+    settings::profile::{Layer, Profile},
 };
 
 fn apply(mapper: &mut Mapper, input: &InputReport) -> InputReport {

@@ -8,10 +8,43 @@ use std::{
     time::Duration,
 };
 
-use crate::{
-    mapping::gamepad::{Profile, device::models::DeviceDefinition},
-    settings::{self, DeviceProfiles, Settings, WriteMode},
+use super::{
+    DeviceProfiles, Settings,
+    file::{WriteMode, create_if_missing, save_file},
+    profile::Profile,
 };
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+
+pub(crate) fn load_active(
+    directory: &Path,
+    settings: &Settings,
+    device: &'static DeviceDefinition,
+) -> io::Result<(PathBuf, Profile)> {
+    let path = settings.active_profile_path(directory, device.id)?;
+    if settings.devices[device.id].active == "default.yaml" {
+        create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
+    }
+    let (_, profile) = read_at(&path, device)?;
+    Ok((path, profile))
+}
+
+fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
+    let text = read_text(path)?;
+    let profile = parse_at(path, &text, device)?;
+    Ok((text, profile))
+}
+
+fn read_text(path: &Path) -> io::Result<String> {
+    fs::read_to_string(path).map_err(|error| profile_error(path, error))
+}
+
+fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
+    Profile::parse_for_device(text, device).map_err(|error| profile_error(path, error))
+}
+
+fn profile_error(path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+}
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
@@ -28,7 +61,7 @@ impl Snapshot {
     pub(crate) fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
         let settings = Settings::current_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, device.id)?;
-        let (profile_text, profile) = Profile::read_at(&path, device)?;
+        let (profile_text, profile) = read_at(&path, device)?;
         Ok(Self {
             device,
             settings,
@@ -42,7 +75,7 @@ impl Snapshot {
         edited.validate_for_device(self.device)?;
         let current = self.check_current(directory)?;
         let profile_text = edited.to_yaml()?;
-        settings::save_file(
+        save_file(
             &current.path,
             &profile_text,
             WriteMode::IfUnchanged(&current.profile_text),
@@ -71,7 +104,7 @@ impl Snapshot {
     pub(crate) fn copy(&self, directory: &Path, source: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, source)?;
-        let (content, _) = Profile::read_at(&path, self.device)?;
+        let (content, _) = read_at(&path, self.device)?;
         let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
         let catalog = &current.settings.devices[self.device.id];
         let mut name = format!("{base}.yaml");
@@ -107,7 +140,7 @@ impl Snapshot {
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
         Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
         let path = directory.join(self.device.id).join(&name);
-        settings::save_file(&path, content, WriteMode::CreateNew)?;
+        save_file(&path, content, WriteMode::CreateNew)?;
         let active = if activate {
             name
         } else {
@@ -146,14 +179,14 @@ impl Snapshot {
         }
         let active = catalog.active.clone();
         Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
-        let (content, _) = Profile::read_at(&source_path, self.device)?;
+        let (content, _) = read_at(&source_path, self.device)?;
         let path = directory.join(self.device.id).join(&name);
         // Windows 的仅大小写改名仍指向同一文件，不经过排他新建。
         let case_only = cfg!(windows) && source.eq_ignore_ascii_case(&name);
         if case_only {
             fs::rename(&source_path, &path)?;
         } else {
-            settings::save_file(&path, &content, WriteMode::CreateNew)?;
+            save_file(&path, &content, WriteMode::CreateNew)?;
         }
         let result = current.set_active(directory, &active, &previous);
         let updated = match result {
@@ -207,8 +240,8 @@ impl Snapshot {
     pub(crate) fn reset(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
-        let (content, _) = Profile::read_at(&path, self.device)?;
-        settings::save_file(
+        let (content, _) = read_at(&path, self.device)?;
+        save_file(
             &path,
             &Profile::for_device(self.device).to_yaml()?,
             WriteMode::IfUnchanged(&content),
@@ -298,7 +331,7 @@ impl Snapshot {
         catalog.active = name.into();
         let path = settings.active_profile_path(directory, self.device.id)?;
         // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
-        let (profile_text, profile) = Profile::read_at(&path, self.device)?;
+        let (profile_text, profile) = read_at(&path, self.device)?;
         let catalog = settings.devices[self.device.id].clone();
         let settings = Settings::save_device_profiles_at(
             &directory.join("settings.yaml"),
@@ -375,9 +408,7 @@ impl ProfileWatch {
     ) -> io::Result<Option<DeviceProfile>> {
         let device = self.device;
         let path = settings.active_profile_path(directory, device.id)?;
-        let text = fs::read_to_string(&path).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })?;
+        let text = read_text(&path)?;
         if self
             .previous
             .as_ref()
@@ -385,9 +416,7 @@ impl ProfileWatch {
         {
             return Ok(None);
         }
-        let profile = Profile::parse_for_device(&text, device).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })?;
+        let profile = parse_at(&path, &text, device)?;
         self.previous = Some((path, text));
         if self.current.as_ref() == Some(&profile) {
             return Ok(None);
@@ -488,5 +517,5 @@ fn report_reload_error(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/mapping/gamepad/controls/config_test.rs"]
+#[path = "../../tests/src/settings/catalog_test.rs"]
 mod tests;

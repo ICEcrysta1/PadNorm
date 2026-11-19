@@ -16,7 +16,8 @@ use iced::{
 use serde::Deserialize;
 
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::{GamepadButton, Layer, TouchpadSide};
+use crate::mapping::{GamepadButton, TouchpadSide};
+use crate::settings::profile::Layer;
 use crate::ui::{controls, theme};
 use controls::gamepad_art::GamepadArt;
 use controls::leader::{self, Obstacle, Side};
@@ -106,7 +107,7 @@ impl Builtin {
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_svg(art.svg)?;
         let expected: Vec<_> = device
-            .buttons
+            .input_buttons
             .iter()
             .copied()
             .filter(|button| *button != GamepadButton::TouchpadClick)
@@ -114,7 +115,7 @@ impl Builtin {
             .chain([Selection::LeftStick, Selection::RightStick])
             .chain(
                 device
-                    .buttons
+                    .input_buttons
                     .contains(&GamepadButton::TouchpadClick)
                     .then_some([
                         Selection::Touchpad(TouchpadSide::Left),

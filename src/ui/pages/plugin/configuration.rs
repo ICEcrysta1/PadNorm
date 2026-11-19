@@ -23,7 +23,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     if let Some(title) = title {
         content = content.push(controls::label(title.to_owned()).color(theme::text()));
     }
-    let buttons = device.map_or(&[][..], |device| device.buttons);
+    let buttons = device.map_or(&[][..], |device| device.input_buttons);
     for (index, field) in fields.iter().enumerate() {
         let on_change = on_change.clone();
         let heading = column![controls::label(

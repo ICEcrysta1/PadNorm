@@ -11,6 +11,8 @@ use super::{
     xusb::{Handle, REQUEST},
 };
 
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+
 const GET_STATE: u32 = 0x8000_e00c;
 const SET_STATE: u32 = 0x8000_a010;
 
@@ -20,7 +22,36 @@ pub(crate) struct Physical {
 }
 
 impl Physical {
-    pub(super) fn new(handle: Handle) -> Self {
+    pub(in crate::mapping::gamepad) fn open(
+        path: &str,
+        model: &DeviceDefinition,
+    ) -> io::Result<Self> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            // 设备重新启用时，接口出现和首份可读状态可能不在同一时刻。
+            let opened = (|| {
+                let handle = Handle::open(path)?;
+                if !handle.matches(model.vendor_id, model.product_id)? {
+                    return Err(io::Error::other(i18n!(err_device_xusb_model, model.name)));
+                }
+                let physical = Self::new(handle);
+                physical.read()?;
+                Ok(physical)
+            })();
+            match opened {
+                Ok(physical) => return Ok(physical),
+                Err(error)
+                    if Instant::now() < deadline
+                        && matches!(error.raw_os_error(), Some(2 | 3 | 32 | 433 | 1167 | 1168)) =>
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn new(handle: Handle) -> Self {
         Self {
             handle,
             motors: Mutex::new([0; 2]),
@@ -38,7 +69,7 @@ impl Physical {
         report
     }
 
-    pub(super) fn read(&self) -> io::Result<Option<InputReport>> {
+    fn read(&self) -> io::Result<Option<InputReport>> {
         let mut state = [0u8; 29];
         let length = self.handle.ioctl(GET_STATE, &REQUEST, &mut state)?;
         decode(&state[..length])
@@ -96,5 +127,5 @@ fn decode(state: &[u8]) -> io::Result<Option<InputReport>> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/discovery/xbox/physical_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/transport/xbox/physical_test.rs"]
 mod tests;

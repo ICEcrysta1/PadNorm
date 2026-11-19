@@ -12,12 +12,35 @@ use windows_sys::Win32::{
 };
 
 // xusb22 的接口及 IOCTL 定义参见 nefarius/XInputHooker/XInputHooker/XUSB.h。
+const GET_INFORMATION: u32 = 0x8000_6000;
+const GET_CAPABILITIES: u32 = 0x8000_e004;
+
 pub(super) const REQUEST: [u8; 3] = [0x01, 0x01, 0x00];
 
-pub(super) struct Handle(OwnedHandle);
+pub(in crate::mapping::gamepad) struct Handle(OwnedHandle);
 
 impl Handle {
-    pub(super) fn open(path: &str) -> io::Result<Self> {
+    pub(in crate::mapping::gamepad) fn matches(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+    ) -> io::Result<bool> {
+        let mut information = [0u8; 12];
+        let length = self.ioctl(GET_INFORMATION, &[], &mut information)?;
+        if length != information.len() {
+            return Ok(false);
+        }
+        if u16::from_le_bytes([information[8], information[9]]) != vendor_id
+            || u16::from_le_bytes([information[10], information[11]]) != product_id
+        {
+            return Ok(false);
+        }
+        let mut capabilities = [0u8; 24];
+        let length = self.ioctl(GET_CAPABILITIES, &REQUEST, &mut capabilities)?;
+        Ok(length == capabilities.len() && capabilities[3] == 1)
+    }
+
+    pub(in crate::mapping::gamepad) fn open(path: &str) -> io::Result<Self> {
         let path: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
         let handle = unsafe {
             CreateFileW(

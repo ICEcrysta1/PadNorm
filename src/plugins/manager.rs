@@ -68,14 +68,14 @@ fn save(
     wake: &Wake,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use crate::settings::WriteMode;
+    use crate::settings::file::{WriteMode, save_file};
 
     let path = preferences_path()?;
     let (original, preferences) = read_preferences(&path)?;
     registry.preferences = preferences;
     edit(&mut registry)?;
     let text = serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other)?;
-    crate::settings::save_file(
+    save_file(
         &path,
         &text,
         original

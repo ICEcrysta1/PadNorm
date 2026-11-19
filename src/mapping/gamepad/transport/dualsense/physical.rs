@@ -440,5 +440,5 @@ unsafe extern "C" fn set_feature(user: *mut c_void, data: *const u8, length: u32
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/discovery/dualsense/physical_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/transport/dualsense/physical_test.rs"]
 mod tests;

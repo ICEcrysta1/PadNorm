@@ -8,60 +8,18 @@ use crate::mapping::gamepad::device::{
     Transport,
     models::{DEVICES, DeviceDefinition},
 };
-use crate::mapping::gamepad::reports::xbox::InputReport;
-use std::{
-    io,
-    time::{Duration, Instant},
-};
+use crate::mapping::gamepad::transport::xbox::xusb::Handle;
+use std::io;
 use windows_sys::{
     Win32::Devices::DeviceAndDriverInstallation::{CM_Get_Parent, CM_Locate_DevNodeW, CR_SUCCESS},
     core::GUID,
 };
 
-mod physical;
-mod xusb;
-
-pub(in crate::mapping::gamepad) use physical::Physical;
-use xusb::{Handle, REQUEST};
-
 const XUSB_INTERFACE: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
-const GET_INFORMATION: u32 = 0x8000_6000;
-const GET_CAPABILITIES: u32 = 0x8000_e004;
 
 pub(in crate::mapping::gamepad) struct SelectedDevice {
-    path: String,
+    pub path: String,
     pub instance_id: String,
-}
-
-impl SelectedDevice {
-    pub(in crate::mapping::gamepad) fn open(
-        &self,
-        model: &DeviceDefinition,
-    ) -> io::Result<Physical> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            // 设备重新启用时，接口出现和首份可读状态可能不在同一时刻。
-            let opened = (|| {
-                let handle = Handle::open(&self.path)?;
-                if !matches_model(&handle, model)? {
-                    return Err(io::Error::other(i18n!(err_device_xusb_model, model.name)));
-                }
-                let physical = Physical::new(handle);
-                physical.read()?;
-                Ok(physical)
-            })();
-            match opened {
-                Ok(physical) => return Ok(physical),
-                Err(error)
-                    if Instant::now() < deadline
-                        && matches!(error.raw_os_error(), Some(2 | 3 | 32 | 433 | 1167 | 1168)) =>
-                {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                Err(error) => return Err(error),
-            }
-        }
-    }
 }
 
 pub(in crate::mapping::gamepad) fn select(
@@ -102,7 +60,7 @@ fn scan(model: &'static DeviceDefinition) -> io::Result<Vec<SelectedDevice>> {
             Err(error) if unavailable(&error) => continue,
             Err(error) => return Err(error),
         };
-        match matches_model(&device, model) {
+        match device.matches(model.vendor_id, model.product_id) {
             Ok(true) => devices.push(SelectedDevice { path, instance_id }),
             Ok(false) => {}
             // 其它 XUSB 协议不支持本型号请求；不影响已支持设备的发现。
@@ -113,22 +71,6 @@ fn scan(model: &'static DeviceDefinition) -> io::Result<Vec<SelectedDevice>> {
         }
     }
     Ok(devices)
-}
-
-fn matches_model(handle: &Handle, model: &DeviceDefinition) -> io::Result<bool> {
-    let mut information = [0u8; 12];
-    let length = handle.ioctl(GET_INFORMATION, &[], &mut information)?;
-    if length != information.len() {
-        return Ok(false);
-    }
-    if u16::from_le_bytes([information[8], information[9]]) != model.vendor_id
-        || u16::from_le_bytes([information[10], information[11]]) != model.product_id
-    {
-        return Ok(false);
-    }
-    let mut capabilities = [0u8; 24];
-    let length = handle.ioctl(GET_CAPABILITIES, &REQUEST, &mut capabilities)?;
-    Ok(length == capabilities.len() && capabilities[3] == 1)
 }
 
 /// 真实 USB 根集线器必须归属于 PCI 主控制器；软件总线与 USB/IP 不满足此关系。

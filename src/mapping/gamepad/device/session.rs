@@ -4,15 +4,18 @@ use super::{
     Transport, hiding,
     models::{DUALSENSE_EDGE, DeviceDefinition, DeviceKind},
 };
-use crate::mapping::gamepad::discovery::{
-    dualsense::{self, Physical as DualSensePhysical},
-    xbox::{self, Physical as XboxPhysical},
+use crate::mapping::gamepad::{
+    discovery::xbox,
+    transport::{
+        dualsense::{Physical as DualSensePhysical, PreparedDevice},
+        xbox::Physical as XboxPhysical,
+    },
 };
 use crate::mapping::{
     GamepadButton, GamepadOutput, Input,
     gamepad::{
         outputs::{
-            dualsense::NativeDevice as DualSenseOutput, viiper::UsbIpServer,
+            self, dualsense::NativeDevice as DualSenseOutput, viiper::UsbIpServer,
             xbox::NativeDevice as XboxOutput,
         },
         reports::{
@@ -24,7 +27,8 @@ use crate::mapping::{
 pub(crate) enum Session {
     DualSense {
         device: DualSensePassthrough,
-        controls: &'static [GamepadButton],
+        input_buttons: &'static [GamepadButton],
+        output_buttons: &'static [GamepadButton],
         last: Option<DualSenseInputReport>,
     },
     Xbox {
@@ -48,7 +52,8 @@ impl Session {
                 let device = DualSensePassthrough::open_selected(&library, 0, model, Some(path))?;
                 Ok(Self::DualSense {
                     device,
-                    controls: model.buttons,
+                    input_buttons: model.input_buttons,
+                    output_buttons: outputs::buttons(model.kind),
                     last: None,
                 })
             }
@@ -66,11 +71,12 @@ impl Session {
         match self {
             Self::DualSense {
                 device,
-                controls,
+                input_buttons,
                 last,
+                ..
             } => Ok(device.physical.read_with_wake(wake)?.map(|report| {
                 *last = Some(report);
-                report.decode(controls)
+                report.decode(input_buttons)
             })),
             Self::Xbox { device, last } => {
                 Ok(device.physical.poll(&mut device.next_poll)?.map(|report| {
@@ -85,13 +91,14 @@ impl Session {
         match self {
             Self::DualSense {
                 device,
-                controls,
+                output_buttons,
                 last,
+                ..
             } => device.native.submit(
                 &last
                     .as_ref()
                     .expect("提交前已收到实体报告")
-                    .encode(controls, output),
+                    .encode(output_buttons, output),
             ),
             Self::Xbox { device, last } => device
                 .native
@@ -127,7 +134,7 @@ impl DualSensePassthrough {
         path: Option<&str>,
     ) -> std::io::Result<Self> {
         UsbIpServer::validate_port(port)?;
-        let metadata = dualsense::select(model, path)?;
+        let metadata = PreparedDevice::select(model, path)?;
         let (mut hiding, ()) = hiding::activate(&metadata.instance_id, |instance| {
             match metadata.transport {
                 Transport::Usb => hiding::reconnect_device(instance),
@@ -219,7 +226,7 @@ impl XboxPassthrough {
             // 实体暂时退出枚举后先创建虚拟输出，再恢复实体，避免实体占住首个 XInput 槽位。
             let native = XboxOutput::open(library_path.as_ref(), port)?;
             suspended.resume()?;
-            let physical = std::sync::Arc::new(metadata.open(model)?);
+            let physical = std::sync::Arc::new(XboxPhysical::open(&metadata.path, model)?);
             hiding.refresh()?;
             let feedback = std::sync::Arc::downgrade(&physical);
             native.bind_rumble(move |left, right| {

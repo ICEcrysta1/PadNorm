@@ -6,9 +6,8 @@ pub(crate) mod mouse;
 pub(crate) mod system;
 
 pub(crate) use gamepad::{
-    ButtonBinding, Curve, DeviceProfile, GamepadButton, GamepadOutput, Input, Layer, Mapper,
-    NumberParameter, PluginSlot, Profile, Snapshot, StickConfig, Target, TouchpadAction,
-    TouchpadSide, TriggerConfig, TriggerOutput, Update, watch,
+    ButtonBinding, Curve, GamepadButton, GamepadOutput, Input, Mapper, NumberParameter,
+    StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,
 };
 
 #[cfg(windows)]
