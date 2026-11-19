@@ -133,7 +133,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "Kontrollpunkte" };
     (mapping_curve_point) => { "Punkt {} {}" };
     (err_mapping_curve_strength) => { "Die Kurvenstärke muss zwischen 0,01 und 4,0 liegen" };
-    (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen 3–9 Kontrollpunkte mit streng steigendem X zwischen 0 % und 100 % und Y von 0 % bis 100 %" };
+    (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen 1–5 Kontrollpunkte mit streng steigendem X zwischen 0 % und 100 % und Y von 0 % bis 100 %." };
+    (mapping_custom_digital_preview) => { "Die Kurve mit Punkten zeigt den kalibrierten Weg. Die Stufenlinie zeigt die digitale Ausgabe." };
     (err_plugin_slider_pair) => { "Auf einen gekoppelten Schieberegler muss im selben Geltungsbereich ein normaler Schieberegler folgen: {}" };
     (mapping_curve_output) => { "Ausgabe" };
     (mapping_curve_input) => { "Eingabe 100%" };

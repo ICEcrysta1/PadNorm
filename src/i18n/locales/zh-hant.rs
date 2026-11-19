@@ -133,7 +133,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "控制點數量" };
     (mapping_curve_point) => { "點{} {}" };
     (err_mapping_curve_strength) => { "曲線強度必須在 0.01 至 4.0 之間" };
-    (err_mapping_curve_points) => { "自訂曲線必須有 3 至 9 個控制點，X 嚴格遞增且介於 0% 和 100% 之間，Y 須在 0% 至 100% 範圍內" };
+    (err_mapping_curve_points) => { "自訂曲線須有 1 至 5 個控制點，X 嚴格遞增且介於 0% 和 100% 之間，Y 須在 0% 至 100% 範圍內" };
+    (mapping_custom_digital_preview) => { "帶圓點的曲線表示校準後的行程，階梯線表示數位輸出。" };
     (err_plugin_slider_pair) => { "配對滑桿後必須緊跟同一範圍的普通滑桿：{}" };
     (mapping_curve_output) => { "輸出" };
     (mapping_curve_input) => { "輸入 100%" };

@@ -1,26 +1,34 @@
 //! 通用归一化曲线预览；曲线采样和边界语义由调用页面提供。
 
-use std::fmt::Write as _;
-
-use iced::widget::{column, container, responsive, row, svg};
-use iced::{Border, Color, Element, Fill, Shrink, Size};
+use iced::advanced::{
+    Layout, Renderer as _, Widget,
+    graphics::{color, mesh, mesh::Renderer as _},
+    layout, renderer,
+    widget::Tree,
+};
+use iced::widget::{column, container, row};
+use iced::{
+    Border, Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Transformation,
+    Vector, mouse,
+};
 
 use super::super::theme;
-use super::{Graphic, caption};
+use super::caption;
 
 pub(in crate::ui) fn curve_preview<Message: 'static>(
-    points: &[[f64; 2]],
+    points: Vec<[f64; 2]>,
+    markers: Vec<[f64; 2]>,
+    digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
     legends: [String; 2],
 ) -> Element<'static, Message> {
     let [start_legend, end_legend] = legends;
-    let points = points.to_vec();
-    let graph = responsive(move |size| {
-        let size = Size::new(size.width, size.width);
-        Graphic::new(plot(&points, boundaries, size), size).into()
-    })
-    .width(Fill)
-    .height(Shrink);
+    let graph = Element::new(Plot {
+        points,
+        markers,
+        digital,
+        boundaries,
+    });
     container(
         column![
             row![
@@ -54,59 +62,164 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     .into()
 }
 
-fn plot(points: &[[f64; 2]], boundaries: [f64; 2], size: Size) -> svg::Handle {
-    let width = f64::from(size.width);
-    let height = f64::from(size.height);
-    let [start, end] = boundaries.map(|value| value * width);
-    let warning = color(theme::warning());
-    let blue = color(theme::curve());
-    let end_color = color(theme::blue_text());
-    let grid = color(theme::control_outline());
-    let axis = color(theme::axis());
-    let background = color(theme::background());
-    let view_width = width + 2.0;
-    let view_height = height + 2.0;
-    let mut image = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 {view_width} {view_height}" width="{width}" height="{height}" preserveAspectRatio="none"><rect x="-1" y="-1" width="{view_width}" height="{view_height}" fill="{background}"/><rect width="{start}" height="{height}" fill="{warning}" fill-opacity="0.15"/><rect x="{end}" width="{}" height="{height}" fill="{blue}" fill-opacity="0.10"/>"#,
-        width - end,
-    );
-    for fraction in [0.25, 0.5, 0.75, 1.0] {
-        let x = fraction * width;
-        let y = fraction * height;
-        write!(
-            image,
-            r#"<path d="M{x} 0V{height}M0 {y}H{width}" fill="none" stroke="{grid}" stroke-opacity="0.55"/>"#,
-        )
-        .unwrap();
-    }
-    write!(
-        image,
-        r#"<path d="M0 0V{height}H{width}" fill="none" stroke="{axis}"/><path d="M{start} 0V{height}" stroke="{warning}" stroke-dasharray="5 5"/><path d="M{end} 0V{height}" stroke="{end_color}" stroke-dasharray="5 5"/>"#,
-    )
-    .unwrap();
-    if !points.is_empty() {
-        image.push_str(r#"<path d=""#);
-        for (index, [input, output]) in points.iter().copied().enumerate() {
-            let command = if index == 0 { 'M' } else { 'L' };
-            write!(
-                image,
-                "{command}{:.4} {:.4}",
-                input * width,
-                (1.0 - output) * height,
-            )
-            .unwrap();
-        }
-        write!(
-            image,
-            r#"" fill="none" stroke="{blue}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
-        )
-        .unwrap();
-    }
-    image.push_str("</svg>");
-    svg::Handle::from_memory(image.into_bytes())
+const MARKER_RADIUS: f32 = 2.5;
+
+struct Plot {
+    points: Vec<[f64; 2]>,
+    markers: Vec<[f64; 2]>,
+    digital: Vec<[f64; 2]>,
+    boundaries: [f64; 2],
 }
 
-fn color(value: Color) -> String {
-    let [red, green, blue, _] = value.into_rgba8();
-    format!("#{red:02X}{green:02X}{blue:02X}")
+impl<Message> Widget<Message, Theme, Renderer> for Plot {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Shrink)
+    }
+
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
+        let width = limits.max().width;
+        layout::Node::new(Size::new(width, width))
+    }
+
+    fn draw(
+        &self,
+        _: &Tree,
+        renderer: &mut Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        if bounds.width <= MARKER_RADIUS * 2.0 || !bounds.intersects(viewport) {
+            return;
+        }
+        let side = bounds.width - MARKER_RADIUS * 2.0;
+        let origin = bounds.position() + Vector::new(MARKER_RADIUS, MARKER_RADIUS);
+        let position =
+            |[x, y]: [f64; 2]| origin + Vector::new(x as f32 * side, (1.0 - y as f32) * side);
+        let [start, end] = self.boundaries.map(|x| position([x, 1.0]).x);
+        let mut rect = |x, y, width, height, color: Color| {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: Rectangle {
+                        x,
+                        y,
+                        width,
+                        height,
+                    },
+                    ..renderer::Quad::default()
+                },
+                color,
+            );
+        };
+        let [right, bottom] = [origin.x + side, origin.y + side];
+        rect(
+            origin.x,
+            origin.y,
+            start - origin.x,
+            side,
+            theme::warning().scale_alpha(0.15),
+        );
+        rect(
+            end,
+            origin.y,
+            right - end,
+            side,
+            theme::curve().scale_alpha(0.10),
+        );
+        for fraction in [0.25, 0.5, 0.75, 1.0] {
+            let grid = theme::control_outline().scale_alpha(0.55);
+            rect(origin.x + fraction * side - 0.5, origin.y, 1.0, side, grid);
+            rect(origin.x, origin.y + fraction * side - 0.5, side, 1.0, grid);
+        }
+        rect(origin.x - 0.5, origin.y, 1.0, side, theme::axis());
+        rect(origin.x, bottom - 0.5, side, 1.0, theme::axis());
+        for (x, color) in [(start, theme::warning()), (end, theme::blue_text())] {
+            for offset in (0..side.ceil() as u32).step_by(10) {
+                let height = ((side - offset as f32).max(0.0)).min(5.0);
+                rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
+            }
+        }
+
+        // 每一帧直接提交少量顶点，避开大尺寸动态图像的异步纹理上传。
+        let mut buffers = mesh::Indexed {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        };
+        stroke(
+            &mut buffers,
+            self.digital.iter().copied().map(position),
+            theme::blue_text().scale_alpha(0.55),
+        );
+        stroke(
+            &mut buffers,
+            self.points.iter().copied().map(position),
+            theme::curve(),
+        );
+        for center in self.markers.iter().copied().map(position) {
+            let diameter = MARKER_RADIUS * 2.0;
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: Rectangle::new(
+                        center - Vector::new(MARKER_RADIUS, MARKER_RADIUS),
+                        Size::new(diameter, diameter),
+                    ),
+                    border: Border {
+                        radius: MARKER_RADIUS.into(),
+                        ..Border::default()
+                    },
+                    ..renderer::Quad::default()
+                },
+                theme::curve(),
+            );
+        }
+        if !buffers.indices.is_empty() {
+            renderer.draw_mesh(mesh::Mesh::Solid {
+                buffers,
+                transformation: Transformation::IDENTITY,
+                clip_bounds: bounds,
+            });
+        }
+    }
+}
+
+fn stroke(
+    buffers: &mut mesh::Indexed<mesh::SolidVertex2D>,
+    points: impl Iterator<Item = Point>,
+    tint: Color,
+) {
+    let mut points: Vec<_> = points.collect();
+    points.dedup();
+    if points.len() < 2 {
+        return;
+    }
+    let tint = color::pack(tint);
+    let base = buffers.vertices.len() as u32;
+    let normal = |a: Point, b: Point| {
+        let delta = b - a;
+        Vector::new(-delta.y, delta.x) / delta.x.hypot(delta.y)
+    };
+    for (index, &point) in points.iter().enumerate() {
+        let offset = if index == 0 {
+            normal(point, points[1])
+        } else if index + 1 == points.len() {
+            normal(points[index - 1], point)
+        } else {
+            let a = normal(points[index - 1], point);
+            let b = normal(point, points[index + 1]);
+            (a + b) / (1.0 + a.x * b.x + a.y * b.y).max(0.5)
+        };
+        for end in [point + offset, point - offset] {
+            buffers.vertices.push(mesh::SolidVertex2D {
+                position: [end.x, end.y],
+                color: tint,
+            });
+        }
+        if index > 0 {
+            let i = base + index as u32 * 2;
+            buffers.indices.extend([i - 2, i - 1, i, i, i - 1, i + 1]);
+        }
+    }
 }

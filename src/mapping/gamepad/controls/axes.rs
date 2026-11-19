@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::mapping::gamepad::NumberParameter;
 
 pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
-pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 3..=9;
+pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
 const POINT_STEP: f64 = 0.01;
-const DEFAULT_POINTS: [[f64; 2]; 3] = [[25.0, 25.0], [50.0, 50.0], [75.0, 75.0]];
+const DEFAULT_POINTS: [[f64; 2]; 1] = [[50.0, 50.0]];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,6 +28,7 @@ pub(crate) enum Curve {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct CurveParameters {
     pub strength: f64,
+    #[serde(deserialize_with = "deserialize_curve_points")]
     points: Vec<[f64; 2]>,
 }
 
@@ -51,8 +52,8 @@ impl CurveParameters {
 
     pub(crate) fn point_x_range(&self, index: usize) -> std::ops::RangeInclusive<f64> {
         let x = self.points[index][0];
-        let left = self.points[..index].last().map_or(0.0, |point| point[0]);
-        let right = self.points.get(index + 1).map_or(100.0, |point| point[0]);
+        let left = self.knot(index)[0];
+        let right = self.knot(index + 2)[0];
         (left + POINT_STEP).min(x)..=(right - POINT_STEP).max(x)
     }
 
@@ -69,59 +70,106 @@ impl CurveParameters {
     pub(crate) fn set_point_count(&mut self, count: usize) {
         let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
         while self.points.len() < count {
-            let (index, [left, right]) = self
-                .segments()
-                .enumerate()
-                .max_by(|(_, [left, right]), (_, [other_left, other_right])| {
-                    (right[0] - left[0]).total_cmp(&(other_right[0] - other_left[0]))
-                })
-                .expect("曲线有固定端点");
-            let x = round_coordinate((left[0] + right[0]) / 2.0);
-            self.points.insert(index, [x, interpolate(left, right, x)]);
+            let span = |i| self.knot(i + 1)[0] - self.knot(i)[0];
+            let index = (0..=self.points.len())
+                .max_by(|&i, &j| span(i).total_cmp(&span(j)))
+                .expect("曲线有起点和终点");
+            let x = round_coordinate(self.knot(index)[0].midpoint(self.knot(index + 1)[0]));
+            self.points.insert(index, [x, self.interpolate(x)]);
         }
         while self.points.len() > count {
-            let index = self
-                .segments()
-                .zip(self.segments().skip(1))
-                .enumerate()
-                .min_by(
-                    |(_, ([left, point], [_, right])),
-                     (_, ([other_left, other], [_, other_right]))| {
-                        (point[1] - interpolate(*left, *right, point[0]))
-                            .abs()
-                            .total_cmp(
-                                &(other[1] - interpolate(*other_left, *other_right, other[0]))
-                                    .abs(),
-                            )
-                    },
-                )
-                .expect("曲线有可删除的控制点")
-                .0;
+            let error = |i| removal_error(self.knot(i), self.knot(i + 1), self.knot(i + 2));
+            let index = (0..self.points.len())
+                .min_by(|&i, &j| error(i).total_cmp(&error(j)))
+                .expect("曲线有可删除的控制点");
             self.points.remove(index);
         }
     }
 
-    fn segments(&self) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
-        let points = std::iter::once([0.0, 0.0])
-            .chain(self.points.iter().copied())
-            .chain(std::iter::once([100.0, 100.0]));
-        points
-            .clone()
-            .zip(points.skip(1))
-            .map(|(left, right)| [left, right])
+    /// 两端是响应范围的边界，只有中间点参与界面编辑和保存。
+    fn knot(&self, index: usize) -> [f64; 2] {
+        if index == 0 {
+            [0.0, 0.0]
+        } else {
+            self.points
+                .get(index - 1)
+                .copied()
+                .unwrap_or([100.0, 100.0])
+        }
+    }
+
+    fn interpolate(&self, x: f64) -> f64 {
+        let index = self.points.partition_point(|point| point[0] < x);
+        let segment = self.segment(index);
+        segment.output((x - segment.left[0]) / segment.span)
+    }
+
+    fn segment(&self, index: usize) -> CurveSegment {
+        let left = self.knot(index);
+        let right = self.knot(index + 1);
+        let [x0, y0] = left;
+        let [x1, y1] = right;
+        let span = x1 - x0;
+        let delta = y1 - y0;
+        // 相邻区间共享切线，极值处转平，单调区间限制切线以避免过冲。
+        let start = if index > 0 {
+            let [x, y] = self.knot(index - 1);
+            limited_tangent(delta, y0 - y, span, x0 - x)
+        } else {
+            delta
+        };
+        let end = if index < self.points.len() {
+            let [x, y] = self.knot(index + 2);
+            limited_tangent(delta, y - y1, span, x - x1)
+        } else {
+            delta
+        };
+        CurveSegment {
+            left,
+            right,
+            span,
+            start,
+            end,
+        }
+    }
+
+    /// 按经过死区和增益的坐标采样，并把每个控制点精确放在曲线上。
+    pub(crate) fn preview(
+        &self,
+        [inner, outer]: [f64; 2],
+        gain: f64,
+    ) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+        let project = |[x, y]: [f64; 2]| {
+            [
+                inner + (outer - inner) * (x / 100.0),
+                (y / 100.0 * gain).min(1.0),
+            ]
+        };
+        let markers = self.points.iter().copied().map(project).collect();
+        let mut samples = vec![[0.0, 0.0]];
+        for index in 0..=self.points.len() {
+            let segment = self.segment(index);
+            // 短区间也保留足够的采样，避免相邻控制点靠近时丢掉弯曲细节。
+            let steps = (segment.span * 2.55).ceil().max(32.0) as u32;
+            samples.push(project(segment.left));
+            for step in 1..steps {
+                let t = f64::from(step) / f64::from(steps);
+                samples.push(project([
+                    segment.left[0] + segment.span * t,
+                    segment.output(t),
+                ]));
+            }
+        }
+        let end = project([100.0, 100.0]);
+        samples.extend([end, [1.0, end[1]]]);
+        (samples, markers)
     }
 
     fn validate(&self) -> io::Result<()> {
         if !CURVE_STRENGTH.contains(&self.strength) {
             return Err(invalid(i18n!(err_mapping_curve_strength)));
         }
-        if !CURVE_POINT_COUNT.contains(&self.points.len())
-            || self
-                .points
-                .iter()
-                .any(|&[x, y]| !(0.0 < x && x < 100.0 && (0.0..=100.0).contains(&y)))
-            || self.points.windows(2).any(|pair| pair[0][0] >= pair[1][0])
-        {
+        if !CURVE_POINT_COUNT.contains(&self.points.len()) || !valid_points(&self.points) {
             return Err(invalid(i18n!(err_mapping_curve_points)));
         }
         Ok(())
@@ -135,24 +183,69 @@ impl CurveParameters {
             Curve::Linear => value.powf(self.strength),
             Curve::EaseIn => value.powf(1.0 + self.strength),
             Curve::EaseOut => value.powf(1.0 / (1.0 + self.strength)),
-            Curve::Custom => {
-                let x = value * 100.0;
-                let next = self.points.partition_point(|point| point[0] < x);
-                let left = self.points[..next].last().copied().unwrap_or([0.0, 0.0]);
-                let right = self.points.get(next).copied().unwrap_or([100.0, 100.0]);
-                interpolate(left, right, x) / 100.0
-            }
+            Curve::Custom => self.interpolate(value * 100.0) / 100.0,
         }
     }
+}
+
+fn deserialize_curve_points<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<[f64; 2]>, D::Error> {
+    let points = Vec::<[f64; 2]>::deserialize(deserializer)?;
+    // 旧版最多保存九个可编辑点，优先移除对曲线形状影响较小的点。
+    if (6..=9).contains(&points.len()) && valid_points(&points) {
+        let mut curve = CurveParameters {
+            strength: 1.0,
+            points,
+        };
+        curve.set_point_count(curve.points.len());
+        return Ok(curve.points);
+    }
+    Ok(points)
+}
+
+fn valid_points(points: &[[f64; 2]]) -> bool {
+    points
+        .iter()
+        .all(|&[x, y]| x > 0.0 && x < 100.0 && (0.0..=100.0).contains(&y))
+        && points.windows(2).all(|pair| pair[0][0] < pair[1][0])
 }
 
 fn round_coordinate(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-fn interpolate(left: [f64; 2], right: [f64; 2], x: f64) -> f64 {
-    let portion = (x - left[0]) / (right[0] - left[0]);
-    left[1] + (right[1] - left[1]) * portion
+fn removal_error(left: [f64; 2], point: [f64; 2], right: [f64; 2]) -> f64 {
+    let portion = (point[0] - left[0]) / (right[0] - left[0]);
+    (point[1] - (left[1] + (right[1] - left[1]) * portion)).abs()
+}
+
+struct CurveSegment {
+    left: [f64; 2],
+    right: [f64; 2],
+    span: f64,
+    start: f64,
+    end: f64,
+}
+
+impl CurveSegment {
+    fn output(&self, t: f64) -> f64 {
+        let [y0, y1] = [self.left[1], self.right[1]];
+        let delta = y1 - y0;
+        let [start, end] = [self.start, self.end];
+        (y0 + t * (start + t * (3.0 * delta - 2.0 * start - end + t * (start + end - 2.0 * delta))))
+            .clamp(y0.min(y1), y0.max(y1))
+    }
+}
+
+fn limited_tangent(delta: f64, adjacent: f64, span: f64, adjacent_span: f64) -> f64 {
+    if delta == 0.0 || adjacent == 0.0 || delta.is_sign_positive() != adjacent.is_sign_positive() {
+        return 0.0;
+    }
+    let a = delta.abs();
+    let b = adjacent.abs() * (span / adjacent_span);
+    let smaller = a.min(b);
+    (2.0 * smaller / (1.0 + smaller / a.max(b))).copysign(delta)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

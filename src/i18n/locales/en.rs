@@ -133,7 +133,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "Control Points" };
     (mapping_curve_point) => { "Point {} {}" };
     (err_mapping_curve_strength) => { "Curve strength must be between 0.01 and 4.0" };
-    (err_mapping_curve_points) => { "Custom curves require 3–9 control points with strictly increasing X between 0% and 100%, and Y from 0% to 100%" };
+    (err_mapping_curve_points) => { "Custom curves require 1–5 control points with strictly increasing X between 0% and 100% and Y from 0% to 100%." };
+    (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output." };
     (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
     (mapping_curve_output) => { "Output" };
     (mapping_curve_input) => { "Input 100%" };

@@ -3,6 +3,79 @@ use iced::advanced::{Layout, Renderer as _, Shell, clipboard, layout, renderer, 
 use iced::{Event, Rectangle, Renderer, Size, Theme, keyboard, mouse};
 
 #[test]
+#[ignore = "需要GPU的曲线连续帧回归"]
+fn wide_curve_preview_displays_each_changed_frame_and_marker() {
+    use iced::advanced::renderer::Headless;
+
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            theme::FONT,
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let pixels = Size::new(480_u32, 560_u32);
+    let size = Size::new(pixels.width as f32, pixels.height as f32);
+    let bounds = Rectangle::with_size(size);
+    let mut tree = widget::Tree::empty();
+    for (i, y) in [0.24, 0.68, 0.43, 0.21, 0.76, 0.31].into_iter().enumerate() {
+        let markers = if i % 2 == 0 { vec![[0.5, y]] } else { vec![] };
+        let has_marker = !markers.is_empty();
+        let mut view = controls::curve_preview::<()>(
+            vec![[0.0, y], [1.0, y]],
+            markers,
+            vec![],
+            [0.2, 0.8],
+            [String::new(), String::new()],
+        );
+        tree.diff(&view);
+        let node = view.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        let layout = Layout::new(&node);
+        let plot = layout
+            .children()
+            .next()
+            .unwrap()
+            .children()
+            .nth(1)
+            .unwrap()
+            .bounds();
+        assert_eq!(plot.width, plot.height);
+        renderer.reset(bounds);
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            layout,
+            mouse::Cursor::Unavailable,
+            &bounds,
+        );
+        let frame = Headless::screenshot(&mut renderer, pixels, 1.0, theme::background());
+        let x = plot.center_x() as usize;
+        let y = plot.y + 2.5 + (1.0 - y as f32) * (plot.height - 5.0);
+        let tint = theme::curve().into_rgba8();
+        let is_curve_color = |row: f32| {
+            let offset = (row as usize * pixels.width as usize + x) * 4;
+            frame[offset..offset + 3]
+                .iter()
+                .zip(tint)
+                .all(|(channel, expected)| channel.abs_diff(expected) <= 3)
+        };
+        assert!(is_curve_color(y), "第 {i} 帧曲线未立即绘制");
+        assert_eq!(
+            is_curve_color(y + 1.75),
+            has_marker,
+            "第 {i} 帧控制点尺寸不符"
+        );
+    }
+}
+
+#[test]
 #[ignore = "需要GPU的无窗口属性栏回归"]
 fn axis_sidebar_draws_preset_and_custom_curves() {
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -25,7 +98,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         (Selection::Button(GamepadButton::LeftTrigger), Curve::Custom),
     ] {
         profile.left_stick_mut().curve = curve;
-        profile.left_stick_mut().curve_parameters.set_point_count(9);
+        profile.left_stick_mut().curve_parameters.set_point_count(5);
         profile.left_trigger_mut().curve = curve;
         let mut view = view(device, selection, &profile, 0, true, false);
         tree.diff(&view);

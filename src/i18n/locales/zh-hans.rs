@@ -133,7 +133,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "控制点数量" };
     (mapping_curve_point) => { "点{} {}" };
     (err_mapping_curve_strength) => { "曲线强度必须在 0.01 至 4.0 之间" };
-    (err_mapping_curve_points) => { "自定义曲线必须有 3 至 9 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
+    (err_mapping_curve_points) => { "自定义曲线须有 1 至 5 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
+    (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出。" };
     (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
     (mapping_curve_output) => { "输出" };
     (mapping_curve_input) => { "输入 100%" };

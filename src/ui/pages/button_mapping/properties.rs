@@ -492,7 +492,14 @@ fn stick_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config.response_curve();
+    let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
+    let (points, markers) = if config.curve == Curve::Custom {
+        config
+            .curve_parameters
+            .preview(boundaries, config.sensitivity)
+    } else {
+        (config.response_curve(), Vec::new())
+    };
     let output = if left {
         i18n!(mapping_left_stick)
     } else {
@@ -527,8 +534,10 @@ fn stick_fields(
         controls::field(i18n!(mapping_output_mode), fixed_output),
         curve_selector(config.curve, busy),
         controls::curve_preview(
-            &points,
-            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
+            points,
+            markers,
+            Vec::new(),
+            boundaries,
             [
                 i18n!(
                     mapping_inner_deadzone_legend,
@@ -587,9 +596,28 @@ fn trigger_fields(
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
-    let points = config.response_curve(
-        xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD),
-    );
+    let native_threshold =
+        xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD);
+    let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
+    let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
+        let (points, markers) = config.curve_parameters.preview(boundaries, 1.0);
+        let digital = if config.output_mode == TriggerOutput::Digital {
+            config.response_curve(native_threshold)
+        } else {
+            Some(Vec::new())
+        };
+        let output_unknown = digital.is_none();
+        (points, markers, digital.unwrap_or_default(), output_unknown)
+    } else {
+        let samples = config.response_curve(native_threshold);
+        let output_unknown = samples.is_none();
+        (
+            samples.unwrap_or_default(),
+            Vec::new(),
+            Vec::new(),
+            output_unknown,
+        )
+    };
     let mut content = column![
         controls::field(
             i18n!(mapping_additional_plugins),
@@ -615,8 +643,10 @@ fn trigger_fields(
         ),
         curve_selector(config.curve, busy),
         controls::curve_preview(
-            points.as_deref().unwrap_or(&[]),
-            [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0],
+            points,
+            markers,
+            digital,
+            boundaries,
             [
                 i18n!(mapping_start_legend, percent(config.inner_deadzone)),
                 i18n!(mapping_end_legend, percent(config.outer_deadzone)),
@@ -625,8 +655,10 @@ fn trigger_fields(
     ]
     .spacing(14)
     .width(Fill);
-    if points.is_none() {
+    if output_unknown {
         content = content.push(caption(i18n!(mapping_digital_trigger_hint)));
+    } else if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
+        content = content.push(caption(i18n!(mapping_custom_digital_preview)));
     } else if config.quick_trigger {
         content = content.push(caption(i18n!(mapping_trigger_preview_hint)));
     }
@@ -712,9 +744,10 @@ fn curve_fields(
     .width(Fill);
     for (index, &[x, y]) in points.iter().enumerate() {
         let x_range = parameters.point_x_range(index);
+        let point_number = index + 1;
         let coordinate = |axis, name, range, value| {
             controls::slider(
-                body(i18n!(mapping_curve_point, index, name)),
+                body(i18n!(mapping_curve_point, point_number, name)),
                 range,
                 value as f32,
                 0.01,
