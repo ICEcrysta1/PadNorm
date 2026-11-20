@@ -2,6 +2,7 @@
 
 pub(crate) mod catalog;
 pub(crate) mod file;
+pub(crate) mod import;
 pub(crate) mod profile;
 
 use file::{WriteMode, create_if_missing, save_file};

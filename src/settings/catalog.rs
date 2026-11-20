@@ -34,7 +34,7 @@ fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profil
     Ok((text, profile))
 }
 
-fn read_text(path: &Path) -> io::Result<String> {
+pub(super) fn read_text(path: &Path) -> io::Result<String> {
     fs::read_to_string(path).map_err(|error| profile_error(path, error))
 }
 
@@ -42,7 +42,7 @@ fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Pr
     Profile::parse_for_device(text, device).map_err(|error| profile_error(path, error))
 }
 
-fn profile_error(path: &Path, error: io::Error) -> io::Error {
+pub(super) fn profile_error(path: &Path, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{}：{error}", path.display()))
 }
 
@@ -106,7 +106,12 @@ impl Snapshot {
         let path = current.profile_path(directory, source)?;
         let (content, _) = read_at(&path, self.device)?;
         let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
-        let catalog = &current.settings.devices[self.device.id];
+        let name = current.available_profile_name(directory, &base);
+        current.create_profile(directory, &name, &content, false)
+    }
+
+    pub(super) fn available_profile_name(&self, directory: &Path, base: &str) -> String {
+        let catalog = &self.settings.devices[self.device.id];
         let mut name = format!("{base}.yaml");
         let mut number = 2;
         while catalog
@@ -118,10 +123,10 @@ impl Snapshot {
             name = format!("{base} ({number}).yaml");
             number += 1;
         }
-        current.create_profile(directory, &name, &content, false)
+        name
     }
 
-    fn create_profile(
+    pub(super) fn create_profile(
         &self,
         directory: &Path,
         name: &str,
@@ -348,7 +353,7 @@ impl Snapshot {
         })
     }
 
-    fn check_current(&self, directory: &Path) -> io::Result<Self> {
+    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Self> {
         let current = Self::read(directory, self.device)?;
         if current.settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
             || current.path != self.path

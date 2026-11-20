@@ -36,6 +36,7 @@ fn mapped_triggers_consume_source_and_reload_uses_held_baseline() {
     fn layered(layer: Layer) -> Profile {
         Profile {
             layers: std::array::from_fn(|_| layer.clone()),
+            ..Profile::for_device(device())
         }
     }
     let mut profile = Layer::for_device(device());

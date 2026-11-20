@@ -130,6 +130,38 @@ fn parse(content: &str) -> io::Result<Profile> {
 }
 
 #[test]
+fn device_identity_is_optional_and_does_not_change_compatibility_loading() {
+    for source in crate::mapping::gamepad::device::models::DEVICES {
+        let yaml = Profile::for_device(source).to_yaml().unwrap();
+        assert!(yaml.contains(&format!("device: {}\n", source.id)));
+        for destination in crate::mapping::gamepad::device::models::DEVICES {
+            let (loaded, identity) = Profile::parse_with_source_device(&yaml, destination).unwrap();
+            assert_eq!(identity.as_deref(), Some(source.id));
+            assert_eq!(loaded, Profile::for_device(destination));
+            let legacy = yaml.replace(&format!("device: {}\n", source.id), "");
+            let (loaded_legacy, identity) =
+                Profile::parse_with_source_device(&legacy, destination).unwrap();
+            assert_eq!(identity, None);
+            assert_eq!(loaded_legacy, loaded);
+        }
+        let future = yaml.replace(
+            &format!("device: {}\n", source.id),
+            "device: future_device\n",
+        );
+        let (loaded, identity) = Profile::parse_with_source_device(&future, source).unwrap();
+        assert_eq!(identity.as_deref(), Some("future_device"));
+        assert_eq!(loaded, Profile::for_device(source));
+        let invalid = yaml.replace(&format!("device: {}\n", source.id), "device: [invalid]\n");
+        assert!(Profile::parse_for_device(&invalid, source).is_err());
+        let duplicate = yaml.replace(
+            &format!("device: {}\n", source.id),
+            &format!("device: {}\ndevice: xbox_360\n", source.id),
+        );
+        assert!(Profile::parse_for_device(&duplicate, source).is_err());
+    }
+}
+
+#[test]
 fn yaml_roundtrip_and_invalid_profiles() {
     let profile = Profile::for_device(device());
     let yaml = serde_saphyr::to_string(&profile).unwrap();

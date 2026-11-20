@@ -323,17 +323,27 @@ impl Layer {
 /// 四层使用相同的设备配置结构，序号固定为0、1、2、3。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Profile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) device: Option<String>,
     pub(crate) layers: [Layer; 4],
 }
 
 impl Profile {
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         Self {
+            device: Some(device.id.to_owned()),
             layers: std::array::from_fn(|_| Layer::for_device(device)),
         }
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+        Self::parse_with_source_device(content, device).map(|(profile, _)| profile)
+    }
+
+    pub(super) fn parse_with_source_device(
+        content: &str,
+        device: &DeviceDefinition,
+    ) -> io::Result<(Self, Option<String>)> {
         let mut value: serde_json::Value =
             serde_saphyr::from_str(content).map_err(io::Error::other)?;
         if let Some(layers) = value
@@ -345,6 +355,7 @@ impl Profile {
             }
         }
         let mut profile: Self = serde_json::from_value(value).map_err(io::Error::other)?;
+        let source_device = profile.device.replace(device.id.to_owned());
         for layer in &mut profile.layers {
             for button in device.input_buttons {
                 if *button != GamepadButton::TouchpadClick {
@@ -361,7 +372,7 @@ impl Profile {
             }
         }
         profile.validate_for_device(device)?;
-        Ok(profile)
+        Ok((profile, source_device))
     }
 
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
@@ -413,7 +424,8 @@ impl Profile {
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
         let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
         Ok(format!(
-            "# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
+            "# device 标识配置所属的手柄型号。\n\
+# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
 # target 使用 {{gamepad: south}}、{{keyboard: w}}、{{mouse: left}} 或 {{system: shift1}}。\n\
 # 插件按钮使用 {{plugin: {{plugin: 插件GUID, id: 按钮ID}}}}，只能引用能力声明中已注册的buttons项。\n\
 # 手柄目标必须属于当前型号；各层禁止映射到自身的Shift。\n\

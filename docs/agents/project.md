@@ -177,7 +177,8 @@ Vision_output/
 │   └── settings/
 │       ├── mod.rs                     EXE同级配置路径、全局设置加载修复、锁内合并与保存、设备记忆及主题引用
 │       ├── file.rs                    设置、映射、插件配置共用的串行写入、排他新建与原文校验替换
-│       ├── profile.rs                 四层映射配置模型、YAML、默认绑定、局部插件值与能力校验
+│       ├── import.rs                  识别来源型号并按目标设备适配导入外部映射配置
+│       ├── profile.rs                 四层映射配置模型、设备身份标识、YAML、默认绑定、局部插件值与能力校验
 │       └── catalog.rs                 按型号加载、编辑与管理配置、快照冲突检查和热加载
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          直接包含build.rs，验证资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
@@ -235,6 +236,7 @@ Vision_output/
 │       └── settings/
 │           ├── mod_test.rs                        已知字段修复、映射记忆、窗口布局及设备目录隔离
 │           ├── file_test.rs                       排他新建与并发比较替换
+│           ├── import_test.rs                     跨设备导入、重名保护与失败回滚
 │           ├── profile_test.rs                    四层配置往返、能力与自身切层校验
 │           └── catalog_test.rs                    配置编辑、冲突、回滚及热加载
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
