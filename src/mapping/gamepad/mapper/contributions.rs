@@ -1,10 +1,10 @@
 //! 输出合并、插件帧及同一局部配置目标的按键归属。
 
-use std::{collections::BTreeMap, time::Duration};
+use std::collections::BTreeMap;
 
-use padnorm_plugin_api::{ButtonState, Processor, Stick};
+use padnorm_plugin_api::{ButtonState, Stick, TriggerContribution};
 
-use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target, axes};
+use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
 use crate::{
     mapping::{StickConfig, TriggerConfig},
     settings::profile::PluginSlot,
@@ -99,13 +99,12 @@ impl Output {
             .unwrap_or_default()
     }
 
-    pub(super) fn trigger(
+    pub(super) fn trigger_contribution(
         &self,
         index: usize,
         config: &TriggerConfig,
-        (value, pressed): (u8, bool),
-    ) -> (u8, bool) {
-        let contribution = config
+    ) -> Option<TriggerContribution> {
+        config
             .plugin
             .and_then(|target| {
                 target
@@ -118,16 +117,6 @@ impl Output {
                     .and_then(|output| output.triggers.get(&target.key(&self.registry).id))
             })
             .copied()
-            .unwrap_or_default();
-        let value = f64::from(value.max(contribution.value)) + contribution.delta;
-        (
-            if value.is_finite() {
-                value.round().clamp(0.0, 255.0) as u8
-            } else {
-                0
-            },
-            pressed || contribution.pressed,
-        )
     }
 
     pub(super) fn merge(&mut self, target: Target, state: ButtonState) {
@@ -272,13 +261,6 @@ impl Mapper {
             if let Some(target) = config.plugin
                 && let Some(plugin) = target.plugin(registry)
             {
-                let input = if local[plugin] {
-                    raw_sticks[index].position
-                } else {
-                    axes::BuiltinStick
-                        .process(raw_sticks[index], config, Duration::ZERO)
-                        .position
-                };
                 let key = target.key(registry);
                 if local[plugin] {
                     frames[plugin].binding_config.insert(
@@ -289,7 +271,7 @@ impl Mapper {
                 frames[plugin]
                     .controls
                     .sticks
-                    .insert(key.id, padnorm_plugin_api::StickInput { position: input });
+                    .insert(key.id, raw_sticks[index]);
             }
         }
         for (index, config) in [profile.left_trigger(), profile.right_trigger()]

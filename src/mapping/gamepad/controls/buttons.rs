@@ -90,7 +90,7 @@ impl ButtonBinding {
 pub(in crate::mapping::gamepad) struct ButtonBehavior {
     previous: bool,
     latched: bool,
-    latched_value: u8,
+    latched_values: [u8; 2],
     turbo_cycle: Option<(Duration, Duration)>,
     random: RandomState,
 }
@@ -122,7 +122,7 @@ impl Processor for ButtonBehavior {
     fn reset(&mut self, baseline: ButtonState) {
         self.previous = baseline.pressed;
         self.latched = false;
-        self.latched_value = 0;
+        self.latched_values = [0; 2];
         self.turbo_cycle = None;
     }
 
@@ -132,13 +132,27 @@ impl Processor for ButtonBehavior {
         binding: &ButtonBinding,
         now: std::time::Duration,
     ) -> ButtonState {
+        self.process_with_travel(input, input.value, binding, now).0
+    }
+}
+
+impl ButtonBehavior {
+    /// 扳机的已校准行程与原始行程共用按键切换和连发状态。
+    pub(in crate::mapping::gamepad) fn process_with_travel(
+        &mut self,
+        input: ButtonState,
+        raw_value: u8,
+        binding: &ButtonBinding,
+        now: Duration,
+    ) -> (ButtonState, u8) {
         let ButtonState {
             pressed: down,
             value: source_value,
         } = input;
+        let values = [source_value, raw_value];
         if binding.toggle && down && !self.previous {
             self.latched = !self.latched;
-            self.latched_value = source_value;
+            self.latched_values = values;
         }
         let active = if binding.toggle { self.latched } else { down };
         let pulse = if binding.turbo && active {
@@ -168,22 +182,23 @@ impl Processor for ButtonBehavior {
             self.turbo_cycle = None;
             active
         };
-        let value = if binding.toggle {
-            if pulse { self.latched_value } else { 0 }
-        } else if binding.turbo && !pulse {
-            0
+        let [value, raw_value] = if (binding.toggle || binding.turbo) && !pulse {
+            [0; 2]
+        } else if binding.toggle {
+            self.latched_values
         } else {
-            source_value
+            values
         };
         self.previous = down;
-        ButtonState {
-            pressed: pulse,
-            value,
-        }
+        (
+            ButtonState {
+                pressed: pulse,
+                value,
+            },
+            raw_value,
+        )
     }
-}
 
-impl ButtonBehavior {
     pub(in crate::mapping::gamepad) fn held(&self, binding: &ButtonBinding) -> bool {
         if binding.toggle {
             self.latched

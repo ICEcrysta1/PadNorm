@@ -325,7 +325,7 @@ pub enum ResetReason {
     InputChanged,
 }
 
-/// 摇杆贡献可叠加到当前输入，也可直接替换为插件计算的位置。
+/// 摇杆贡献可叠加到实体坐标或替换坐标，宿主对合成位置应用轴设置。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StickMix {
@@ -350,7 +350,7 @@ pub struct OutputFrame {
     pub triggers: std::collections::BTreeMap<String, TriggerContribution>,
 }
 
-/// 绝对行程使用 0..=255，增量采用同一单位；宿主在编码处限制边界。
+/// 绝对行程使用 0..=255，增量采用同一单位；合成行程进入宿主扳机处理。
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TriggerContribution {

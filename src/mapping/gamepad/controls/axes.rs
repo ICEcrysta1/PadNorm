@@ -432,43 +432,14 @@ impl StickConfig {
         input: StickInput,
         contribution: StickContribution,
     ) -> StickOutput {
-        let mut output = match contribution.mix {
+        let position = match contribution.mix {
             StickMix::Add => {
-                let mut output = BuiltinStick.process(input, self, Duration::ZERO);
-                output.position = std::array::from_fn(|index| {
-                    output.position[index] + contribution.position[index]
-                });
-                output
+                std::array::from_fn(|index| input.position[index] + contribution.position[index])
             }
-            StickMix::Replace => StickOutput {
-                position: contribution.position,
-                boundary: if self.circular {
-                    StickBoundary::Circle
-                } else {
-                    StickBoundary::Square
-                },
-                quantization: Quantization::Nearest,
-            },
+            StickMix::Replace => contribution.position,
         };
-        output.position = output.position.map(|value| {
-            if value.is_finite() {
-                if output.boundary == StickBoundary::Square {
-                    value.clamp(-1.0, 1.0)
-                } else {
-                    value
-                }
-            } else {
-                0.0
-            }
-        });
-        if output.boundary == StickBoundary::Circle {
-            let radius = output.position[0].hypot(output.position[1]);
-            if radius > 1.0 {
-                output.position = output.position.map(|value| value / radius);
-                output.quantization = Quantization::TowardCenter;
-            }
-        }
-        output
+        let position = position.map(|value| if value.is_finite() { value } else { 0.0 });
+        BuiltinStick.process(StickInput { position }, self, Duration::ZERO)
     }
 }
 
@@ -652,14 +623,28 @@ impl TriggerConfig {
 /// 快速触发跟踪原始行程变化，避免曲线量化掩盖回退动作。
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::mapping) struct TriggerState {
-    previous: u8,
+    previous: f64,
     tracking: bool,
     pressed: bool,
 }
 
 impl TriggerState {
     pub fn process(&mut self, config: &TriggerConfig, value: u8, pressed: bool) -> (u8, bool) {
-        let position = f64::from(value) / 255.0;
+        self.process_travel(config, f64::from(value), pressed)
+    }
+
+    pub(in crate::mapping::gamepad) fn process_travel(
+        &mut self,
+        config: &TriggerConfig,
+        value: f64,
+        pressed: bool,
+    ) -> (u8, bool) {
+        let value = if value.is_finite() {
+            value.clamp(0.0, 255.0)
+        } else {
+            0.0
+        };
+        let position = value / 255.0;
         let adjusted = response(
             position,
             config.inner_deadzone,

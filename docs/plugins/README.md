@@ -315,8 +315,8 @@ return {
 | `input.raw.sticks` | `left` / `right` | 原始左右摇杆位置。 |
 | `input.raw.triggers` | `left` / `right` | 原始左右扳机状态。 |
 | `input.controls.buttons` | 插件注册的按钮 ID | 当前映射层送给插件的逻辑按钮状态。多个绑定源先按 OR / 最大行程合并。 |
-| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层的摇杆位置。含局部字段时使用原始向量，否则使用校准后的位置。 |
-| `input.controls.triggers` | 插件注册的扳机 ID | 当前映射层校准后的扳机状态。 |
+| `input.controls.sticks` | 插件注册的摇杆 ID | 当前映射层所绑定摇杆的归一化位置，位于宿主死区和曲线之前。 |
+| `input.controls.triggers` | 插件注册的扳机 ID | 当前映射层所绑定扳机的实体状态，位于宿主死区、曲线和触发设置之前。 |
 
 `input.controls.buttons[id]`、`input.controls.sticks[id]` 和 `input.controls.triggers[id]` 可附带 `config` 与 `binding_source`。`config[字段 ID]` 是当前绑定的生效局部值，`binding_source` 标识当前绑定。当前没有选中绑定时，这两个字段缺失。此结构同样用于 `reset` 的 `baseline`。
 
@@ -338,9 +338,9 @@ return {
 | 类别 | Lua 格式 | 合并规则 |
 | --- | --- | --- |
 | 按钮 | `buttons = {passthrough = {pressed = true, value = 255}}` | 与正常映射输出按 OR / 最大行程合并；含局部字段的插件仅将贡献回填到当前控制绑定。 |
-| 摇杆叠加 | `sticks = {stick = {position = {dx, dy}, mix = "add"}}` | `position` 是增量；省略 `mix` 也表示叠加。返回零增量可保持直通。 |
-| 摇杆替换 | `sticks = {stick = {position = {x, y}, mix = "replace"}}` | 直接使用插件计算后的坐标，适合滤波。新结果到达前保留上次坐标；返回 `{0, 0}` 表示回中。 |
-| 扳机 | `triggers = {trigger = {pressed = true, value = 128, delta = 0}}` | `pressed` 按 OR 合并；`value` 与主体取最大值后加 `delta`，最后限制到 `0..255`。`delta` 使用同一行程单位。 |
+| 摇杆叠加 | `sticks = {stick = {position = {dx, dy}, mix = "add"}}` | 只返回插件的增量。宿主把增量加到实体坐标后应用当前层的摇杆设置。省略 `mix` 表示叠加。 |
+| 摇杆替换 | `sticks = {stick = {position = {x, y}, mix = "replace"}}` | 以插件提供的完整坐标作为宿主摇杆处理的输入，适合滤波。新结果到达前保留上次提供的坐标。 |
+| 扳机 | `triggers = {trigger = {delta = 20}}` | 常规叠加只返回行程增量。宿主合并后将行程限制到 `0..255`，再应用当前层的扳机设置。插件主动生成行程时可提供 `value` 作为叠加前的最小行程，独立的 `pressed` 按 OR 合并。 |
 
 只处理已绑定的控件。未返回的项会撤销该项插件输出，返回 `{}` 撤销全部插件输出。插件输出不会写回 `input`，普通按钮也不会因此自动生成扳机行程。
 
