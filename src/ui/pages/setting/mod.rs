@@ -753,7 +753,7 @@ impl Page {
             controls::divider(),
         ];
         let list = column![list, mapping, other].spacing(20);
-        let mut content = column![header, status].spacing(16);
+        let mut content = column![header, status].spacing(20);
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::danger()));
         }

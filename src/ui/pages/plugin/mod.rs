@@ -512,7 +512,8 @@ impl Page {
                 i18n!(plugin_disabled_empty)
             }));
         }
-        let mut content = column![header, status, filters].spacing(16);
+        // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
+        let mut content = column![header, column![status, filters].spacing(16)].spacing(20);
         if let Some(error) = &self.error {
             content = content.push(controls::caption(error).color(theme::danger()));
         }

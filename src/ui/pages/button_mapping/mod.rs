@@ -794,7 +794,7 @@ impl Page {
                 },
                 ..Default::default()
             });
-        let mut body = column![header, bar].spacing(16).width(Fill).height(Fill);
+        let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
         if let Some(error) = self.error.as_ref().or(self.read_error.as_ref()) {
             body = body.push(caption(error).color(theme::warning()));
         }
