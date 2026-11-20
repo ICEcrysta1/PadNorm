@@ -44,7 +44,6 @@ pub(in crate::ui) struct Page {
     revision: u64,
     error: Option<String>,
     read_error: Option<String>,
-    saved_notice: bool,
     profile_edit: Option<ProfileNameEdit>,
 }
 
@@ -180,7 +179,6 @@ impl Page {
             revision: 0,
             error: None,
             read_error: None,
-            saved_notice: false,
             profile_edit: None,
         }
     }
@@ -252,7 +250,6 @@ impl Page {
                         self.saved = *saved;
                         self.error = None;
                         self.read_error = None;
-                        self.saved_notice = true;
                         self.profile_edit = None;
                     }
                     Err(error) => self.error = Some(error),
@@ -488,7 +485,6 @@ impl Page {
     }
 
     fn edit(&mut self, message: Message) {
-        self.saved_notice = false;
         let target_changed = matches!(
             &message,
             Message::Binding(BindingEdit::Target(_))
@@ -730,70 +726,37 @@ impl Page {
             }
         })
         .height(iced::Shrink);
-        let status = if self.busy {
-            i18n!(ui_processing)
-        } else if self.dirty() {
-            i18n!(mapping_dirty)
-        } else if self.saved_notice {
-            i18n!(mapping_saved)
-        } else {
-            i18n!(mapping_loaded)
-        };
-        let bar_content = responsive(move |size| {
-            let catalog = &self.saved.settings.devices[self.device.id];
-            let current = row![
-                profile_icon(true),
-                label(profile_name(&catalog.active))
-                    .color(theme::text_bright())
-                    .width(Fill),
-            ]
-            .spacing(9)
-            .align_y(iced::Center)
-            .width(Fill);
-            let status = caption(status).color(if self.dirty() {
-                theme::warning()
-            } else {
-                theme::text()
-            });
-            if size.width < 480.0 {
-                column![
-                    current,
-                    row![Space::new().width(Fill), status]
-                        .spacing(10)
-                        .align_y(iced::alignment::Vertical::Center)
-                ]
-                .spacing(8)
-                .into()
-            } else {
-                row![current, status,]
-                    .spacing(10)
-                    .align_y(iced::alignment::Vertical::Center)
-                    .into()
-            }
-        })
-        .height(iced::Shrink);
-        let layer_selector = row![
-            caption(i18n!(mapping_edit_layer)),
-            controls::segmented(
-                &[0, 1, 2, 3],
-                |layer| layer == self.layer,
-                |layer| (!self.busy).then_some(Message::Layer(layer)),
-                controls::SegmentedAppearance::Inset,
-            ),
+        let catalog = &self.saved.settings.devices[self.device.id];
+        let current = row![
+            profile_icon(true),
+            label(profile_name(&catalog.active)).color(theme::text_bright()),
         ]
-        .spacing(12)
-        .align_y(iced::alignment::Vertical::Center);
-        let bar = container(column![bar_content, layer_selector].spacing(10))
-            .padding(12)
-            .width(Fill)
-            .style(|_| container::Style {
-                background: Some(theme::control().into()),
-                border: Border {
-                    radius: 6.0.into(),
-                    ..Border::default()
-                },
-                ..Default::default()
-            });
+        .spacing(9)
+        .align_y(iced::Center);
+        let bar = container(
+            row![
+                current,
+                label(i18n!(mapping_layer)).color(theme::text_bright()),
+                controls::segmented(
+                    &[0, 1, 2, 3],
+                    |layer| layer == self.layer,
+                    |layer| (!self.busy).then_some(Message::Layer(layer)),
+                    controls::SegmentedAppearance::Inset,
+                ),
+            ]
+            .spacing(12)
+            .align_y(iced::Center),
+        )
+        .padding(12)
+        .width(Fill)
+        .style(|_| container::Style {
+            background: Some(theme::control().into()),
+            border: Border {
+                radius: 6.0.into(),
+                ..Border::default()
+            },
+            ..Default::default()
+        });
         let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
         if let Some(error) = self.error.as_ref().or(self.read_error.as_ref()) {
             body = body.push(caption(error).color(theme::warning()));

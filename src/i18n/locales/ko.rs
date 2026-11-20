@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "취소 후 다시 불러오기" };
     (ui_save_apply) => { "저장 후 적용" };
-    (ui_processing) => { "처리 중…" };
     (ui_defaults) => { "기본값 복원" };
     (ui_please_wait) => { "잠시 기다려 주세요." };
     (ui_working) => { "처리하는 중…" };
@@ -81,16 +80,13 @@ macro_rules! message {
     (profile_list_title) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
-    (mapping_dirty) => { "• 적용할 변경 사항 있음" };
-    (mapping_saved) => { "저장됨" };
-    (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
     (profile_default) => { "기본 프로필" };
     (profile_processing) => { "프로필 처리 중…" };
     (mapping_loading) => { "매핑 프로필을 불러오는 중…" };
 
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "매핑 대상" };
-    (mapping_edit_layer) => { "편집 레이어" };
+    (mapping_layer) => { "레이어" };
     (mapping_no_plugin) => { "플러그인 사용 안 함" };
     (ui_stick) => { "스틱" };
     (mapping_reset_stick) => { "스틱 설정 초기화" };

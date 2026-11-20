@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "復原並重新載入" };
     (ui_save_apply) => { "儲存並套用" };
-    (ui_processing) => { "處理中…" };
     (ui_defaults) => { "恢復預設" };
     (ui_please_wait) => { "請稍候。" };
     (ui_working) => { "正在處理…" };
@@ -81,16 +80,13 @@ macro_rules! message {
     (profile_list_title) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
-    (mapping_dirty) => { "• 有修改待套用" };
-    (mapping_saved) => { "已儲存" };
-    (mapping_loaded) => { "已載入目前設定檔" };
     (profile_default) => { "預設設定檔" };
     (profile_processing) => { "正在處理設定檔…" };
     (mapping_loading) => { "正在載入映射設定檔…" };
 
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "映射目標" };
-    (mapping_edit_layer) => { "編輯層" };
+    (mapping_layer) => { "層" };
     (mapping_no_plugin) => { "不使用外掛" };
     (ui_stick) => { "搖桿" };
     (mapping_reset_stick) => { "重設搖桿設定" };

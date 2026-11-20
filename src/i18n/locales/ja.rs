@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "破棄して再読み込み" };
     (ui_save_apply) => { "保存して適用" };
-    (ui_processing) => { "処理中…" };
     (ui_defaults) => { "既定値に戻す" };
     (ui_please_wait) => { "しばらくお待ちください。" };
     (ui_working) => { "処理しています…" };
@@ -81,16 +80,13 @@ macro_rules! message {
     (profile_list_title) => { "マイプロファイル" };
     (profile_name) => { "プロファイル名" };
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
-    (mapping_dirty) => { "• 未適用の変更あり" };
-    (mapping_saved) => { "保存済み" };
-    (mapping_loaded) => { "現在のプロファイルを読み込み済み" };
     (profile_default) => { "既定のプロファイル" };
     (profile_processing) => { "プロファイルを処理しています…" };
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "マッピング先" };
-    (mapping_edit_layer) => { "編集レイヤー" };
+    (mapping_layer) => { "レイヤー" };
     (mapping_no_plugin) => { "プラグインなし" };
     (ui_stick) => { "スティック" };
     (mapping_reset_stick) => { "スティック設定をリセット" };

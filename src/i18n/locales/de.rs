@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Verwerfen & neu laden" };
     (ui_save_apply) => { "Speichern & anwenden" };
-    (ui_processing) => { "Verarbeitung…" };
     (ui_defaults) => { "Standard wiederherstellen" };
     (ui_please_wait) => { "Bitte warten." };
     (ui_working) => { "Wird verarbeitet…" };
@@ -81,16 +80,13 @@ macro_rules! message {
     (profile_list_title) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
     (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
-    (mapping_dirty) => { "• Änderungen ausstehend" };
-    (mapping_saved) => { "Gespeichert" };
-    (mapping_loaded) => { "Aktuelles Profil geladen" };
     (profile_default) => { "Standardprofil" };
     (profile_processing) => { "Profil wird verarbeitet…" };
     (mapping_loading) => { "Belegungsprofil wird geladen…" };
 
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "Belegungsziel" };
-    (mapping_edit_layer) => { "Ebene bearbeiten" };
+    (mapping_layer) => { "Ebene" };
     (mapping_no_plugin) => { "Kein Plugin" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Stick zurücksetzen" };

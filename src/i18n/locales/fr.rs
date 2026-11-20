@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Annuler et recharger" };
     (ui_save_apply) => { "Enregistrer et appliquer" };
-    (ui_processing) => { "Traitement…" };
     (ui_defaults) => { "Rétablir les valeurs par défaut" };
     (ui_please_wait) => { "Veuillez patienter." };
     (ui_working) => { "Traitement en cours…" };
@@ -81,16 +80,13 @@ macro_rules! message {
     (profile_list_title) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
-    (mapping_dirty) => { "• Modifications en attente" };
-    (mapping_saved) => { "Enregistré" };
-    (mapping_loaded) => { "Profil actuel chargé" };
     (profile_default) => { "Profil par défaut" };
     (profile_processing) => { "Traitement du profil…" };
     (mapping_loading) => { "Chargement du profil d'affectation…" };
 
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "Cible de l'affectation" };
-    (mapping_edit_layer) => { "Couche à modifier" };
+    (mapping_layer) => { "Couche" };
     (mapping_no_plugin) => { "Aucun plugin" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Réinitialiser le stick" };
