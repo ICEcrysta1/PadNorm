@@ -99,7 +99,7 @@ macro_rules! message {
     (mapping_reset_stick) => { "重設搖桿設定" };
     (ui_trigger) => { "扳機" };
     (mapping_reset_trigger) => { "重設扳機設定" };
-    (ui_gamepad) => { "控制器" };
+    (ui_button) => { "按鈕" };
     (mapping_reset_button) => { "重設此按鍵" };
     (ui_touchpad) => { "觸控板" };
     (mapping_reset_region) => { "重設此分區" };
@@ -161,9 +161,9 @@ macro_rules! message {
     (mapping_custom_actuation_hint) => { "關閉後可設定觸發行程" };
     (mapping_quick_trigger) => { "快速觸發" };
     (mapping_quick_trigger_hint) => { "回鬆即釋放，再壓下即觸發" };
-    (mapping_curve_linear) => { "線性 / Linear" };
-    (mapping_curve_ease_in) => { "慢起步 / 平方" };
-    (mapping_curve_ease_out) => { "快起步 / 平方根" };
+    (mapping_curve_linear) => { "線性" };
+    (mapping_curve_ease_in) => { "慢起步" };
+    (mapping_curve_ease_out) => { "快起步" };
     (mapping_analog_trigger) => { "模擬扳機" };
     (mapping_digital_trigger) => { "數位扳機" };
     (mapping_turbo_period) => { "連發週期" };

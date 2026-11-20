@@ -99,7 +99,7 @@ macro_rules! message {
     (mapping_reset_stick) => { "スティック設定をリセット" };
     (ui_trigger) => { "トリガー" };
     (mapping_reset_trigger) => { "トリガー設定をリセット" };
-    (ui_gamepad) => { "ゲームパッド" };
+    (ui_button) => { "ボタン" };
     (mapping_reset_button) => { "このボタンをリセット" };
     (ui_touchpad) => { "タッチパッド" };
     (mapping_reset_region) => { "この領域をリセット" };
@@ -162,8 +162,8 @@ macro_rules! message {
     (mapping_quick_trigger) => { "ラピッドトリガー" };
     (mapping_quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
     (mapping_curve_linear) => { "リニア" };
-    (mapping_curve_ease_in) => { "緩やかに開始 / 二乗" };
-    (mapping_curve_ease_out) => { "素早く開始 / 平方根" };
+    (mapping_curve_ease_in) => { "緩やかに開始" };
+    (mapping_curve_ease_out) => { "素早く開始" };
     (mapping_analog_trigger) => { "アナログトリガー" };
     (mapping_digital_trigger) => { "デジタルトリガー" };
     (mapping_turbo_period) => { "連射間隔" };

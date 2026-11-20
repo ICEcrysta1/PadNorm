@@ -99,7 +99,7 @@ macro_rules! message {
     (mapping_reset_stick) => { "Réinitialiser le stick" };
     (ui_trigger) => { "Gâchette" };
     (mapping_reset_trigger) => { "Réinitialiser la gâchette" };
-    (ui_gamepad) => { "Manette" };
+    (ui_button) => { "Bouton" };
     (mapping_reset_button) => { "Réinitialiser ce bouton" };
     (ui_touchpad) => { "Pavé tactile" };
     (mapping_reset_region) => { "Réinitialiser cette zone" };
@@ -162,8 +162,8 @@ macro_rules! message {
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (mapping_curve_linear) => { "Linéaire" };
-    (mapping_curve_ease_in) => { "Départ lent / Carré" };
-    (mapping_curve_ease_out) => { "Départ rapide / Racine carrée" };
+    (mapping_curve_ease_in) => { "Départ lent" };
+    (mapping_curve_ease_out) => { "Départ rapide" };
     (mapping_analog_trigger) => { "Gâchette analogique" };
     (mapping_digital_trigger) => { "Gâchette numérique" };
     (mapping_turbo_period) => { "Intervalle turbo" };

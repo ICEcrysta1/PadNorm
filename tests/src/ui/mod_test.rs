@@ -93,7 +93,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             i18n!(mapping_reset_stick),
             i18n!(mapping_reset_trigger),
             i18n!(mapping_reset_region),
-            i18n!(ui_gamepad),
+            i18n!(ui_button),
             i18n!(ui_keyboard),
             i18n!(ui_mouse),
             i18n!(ui_system),

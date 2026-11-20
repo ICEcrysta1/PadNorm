@@ -51,7 +51,7 @@ pub(super) fn view<'a>(
         Selection::Button(button) if button.trigger_index().is_some() => {
             (i18n!(ui_trigger), i18n!(mapping_reset_trigger))
         }
-        Selection::Button(_) => (i18n!(ui_gamepad), i18n!(mapping_reset_button)),
+        Selection::Button(_) => (i18n!(ui_button), i18n!(mapping_reset_button)),
         Selection::Touchpad(_) => (i18n!(ui_touchpad), i18n!(mapping_reset_region)),
     };
     let kind = match selection {

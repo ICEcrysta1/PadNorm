@@ -99,7 +99,7 @@ macro_rules! message {
     (mapping_reset_stick) => { "스틱 설정 초기화" };
     (ui_trigger) => { "트리거" };
     (mapping_reset_trigger) => { "트리거 설정 초기화" };
-    (ui_gamepad) => { "게임패드" };
+    (ui_button) => { "버튼" };
     (mapping_reset_button) => { "이 버튼 초기화" };
     (ui_touchpad) => { "터치패드" };
     (mapping_reset_region) => { "이 영역 초기화" };
@@ -162,8 +162,8 @@ macro_rules! message {
     (mapping_quick_trigger) => { "래피드 트리거" };
     (mapping_quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
     (mapping_curve_linear) => { "선형" };
-    (mapping_curve_ease_in) => { "느리게 시작 / 제곱" };
-    (mapping_curve_ease_out) => { "빠르게 시작 / 제곱근" };
+    (mapping_curve_ease_in) => { "느리게 시작" };
+    (mapping_curve_ease_out) => { "빠르게 시작" };
     (mapping_analog_trigger) => { "아날로그 트리거" };
     (mapping_digital_trigger) => { "디지털 트리거" };
     (mapping_turbo_period) => { "연사 간격" };

@@ -99,7 +99,7 @@ macro_rules! message {
     (mapping_reset_stick) => { "Stick zurücksetzen" };
     (ui_trigger) => { "Trigger" };
     (mapping_reset_trigger) => { "Trigger zurücksetzen" };
-    (ui_gamepad) => { "Gamepad" };
+    (ui_button) => { "Taste" };
     (mapping_reset_button) => { "Diese Taste zurücksetzen" };
     (ui_touchpad) => { "Touchpad" };
     (mapping_reset_region) => { "Diesen Bereich zurücksetzen" };
@@ -162,8 +162,8 @@ macro_rules! message {
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Beim Zurückgehen lösen, beim erneuten Drücken auslösen" };
     (mapping_curve_linear) => { "Linear" };
-    (mapping_curve_ease_in) => { "Langsamer Start / Quadrat" };
-    (mapping_curve_ease_out) => { "Schneller Start / Quadratwurzel" };
+    (mapping_curve_ease_in) => { "Langsamer Start" };
+    (mapping_curve_ease_out) => { "Schneller Start" };
     (mapping_analog_trigger) => { "Analoger Trigger" };
     (mapping_digital_trigger) => { "Digitaler Trigger" };
     (mapping_turbo_period) => { "Turbo-Intervall" };
