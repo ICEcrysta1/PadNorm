@@ -176,6 +176,7 @@ Vision_output/
 │   │   └── system/mod.rs               软件 Shift 层级捕获、优先级、放行和解除状态
 │   └── settings/
 │       ├── mod.rs                     EXE同级配置路径、全局设置加载修复、锁内合并与保存、设备记忆及主题引用
+│       ├── export.rs                  已保存手柄映射配置导出及文件保护
 │       ├── file.rs                    设置、映射、插件配置共用的串行写入、排他新建与原文校验替换
 │       ├── import.rs                  识别来源型号并按目标设备适配导入外部映射配置
 │       ├── profile.rs                 四层映射配置模型、设备身份标识、YAML、默认绑定、局部插件值与能力校验
@@ -235,6 +236,7 @@ Vision_output/
 │       ├── plugins_test.rs                        声明本地化与顺序重读、稳定控件ID及引用查找辅助、PNG图标、不可用控件往返及三型号共用位置
 │       └── settings/
 │           ├── mod_test.rs                        已知字段修复、映射记忆、窗口布局及设备目录隔离
+│           ├── export_test.rs                     映射导出、设备标识、冲突与跨设备导入
 │           ├── file_test.rs                       排他新建与并发比较替换
 │           ├── import_test.rs                     跨设备导入、重名保护与失败回滚
 │           ├── profile_test.rs                    四层配置往返、能力与自身切层校验

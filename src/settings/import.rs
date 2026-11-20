@@ -2,10 +2,7 @@
 
 use std::{io, path::Path};
 
-use super::{
-    catalog::{Snapshot, profile_error, read_text},
-    profile::Profile,
-};
+use super::catalog::{Snapshot, read_at};
 
 impl Snapshot {
     /// 导入并激活所选文件的独立副本，不修改源文件。
@@ -28,10 +25,7 @@ impl Snapshot {
                 i18n!(err_mapping_profile_name),
             ));
         }
-        let content = read_text(source)?;
-        // 暂时只识别来源型号，不根据它改变导入行为。
-        let (profile, _source_device) = Profile::parse_with_source_device(&content, self.device)
-            .map_err(|error| profile_error(source, error))?;
+        let (_, profile) = read_at(source, self.device)?;
         let name = current.available_profile_name(directory, name);
         current.create_profile(directory, &name, &profile.to_yaml()?, true)
     }

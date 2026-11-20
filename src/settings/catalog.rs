@@ -28,13 +28,13 @@ pub(crate) fn load_active(
     Ok((path, profile))
 }
 
-fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
+pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
     let text = read_text(path)?;
     let profile = parse_at(path, &text, device)?;
     Ok((text, profile))
 }
 
-pub(super) fn read_text(path: &Path) -> io::Result<String> {
+fn read_text(path: &Path) -> io::Result<String> {
     fs::read_to_string(path).map_err(|error| profile_error(path, error))
 }
 
@@ -42,7 +42,7 @@ fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Pr
     Profile::parse_for_device(text, device).map_err(|error| profile_error(path, error))
 }
 
-pub(super) fn profile_error(path: &Path, error: io::Error) -> io::Error {
+fn profile_error(path: &Path, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{}：{error}", path.display()))
 }
 
@@ -74,14 +74,16 @@ impl Snapshot {
     pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
         let current = self.check_current(directory)?;
-        let profile_text = edited.to_yaml()?;
+        let mut profile = edited.clone();
+        profile.identify_device(self.device);
+        let profile_text = profile.to_yaml()?;
         save_file(
             &current.path,
             &profile_text,
             WriteMode::IfUnchanged(&current.profile_text),
         )?;
         Ok(Self {
-            profile: edited.clone(),
+            profile,
             profile_text,
             ..current
         })

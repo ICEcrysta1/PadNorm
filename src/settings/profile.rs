@@ -330,10 +330,17 @@ pub(crate) struct Profile {
 
 impl Profile {
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        Self {
-            device: Some(device.id.to_owned()),
+        let mut profile = Self {
+            device: None,
             layers: std::array::from_fn(|_| Layer::for_device(device)),
-        }
+        };
+        profile.identify_device(device);
+        profile
+    }
+
+    /// 统一配置所属型号，返回更新前的来源标识。
+    pub(super) fn identify_device(&mut self, device: &DeviceDefinition) -> Option<String> {
+        self.device.replace(device.id.to_owned())
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
@@ -355,7 +362,7 @@ impl Profile {
             }
         }
         let mut profile: Self = serde_json::from_value(value).map_err(io::Error::other)?;
-        let source_device = profile.device.replace(device.id.to_owned());
+        let source_device = profile.identify_device(device);
         for layer in &mut profile.layers {
             for button in device.input_buttons {
                 if *button != GamepadButton::TouchpadClick {
