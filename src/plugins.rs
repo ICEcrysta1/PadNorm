@@ -19,6 +19,16 @@ mod worker;
 #[cfg(windows)]
 pub(crate) use worker::run_if_requested;
 
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PluginInput {
+    pub(crate) frame: padnorm_plugin_api::InputFrame,
+    // 轴设置只供同一宿主程序的 Lua 工作进程构造求值函数。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) stick_curves: BTreeMap<String, crate::mapping::StickConfig>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) trigger_curves: BTreeMap<String, crate::mapping::TriggerConfig>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
     Theme(
@@ -36,7 +46,7 @@ enum Request {
     Input {
         generation: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
-        input: padnorm_plugin_api::InputFrame,
+        input: PluginInput,
     },
     Stop,
 }

@@ -108,6 +108,9 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         layer.left_trigger_mut().plugin = Some(missing_trigger);
         layer.right_stick_mut().plugin = Some(registry.sticks()[0]);
         layer.right_trigger_mut().plugin = Some(registry.triggers()[0]);
+        layer.right_stick_mut().inner_deadzone = 10.0;
+        layer.right_stick_mut().sensitivity = 2.0;
+        layer.right_trigger_mut().inner_deadzone = 20.0;
         let input = if device.is_xbox() {
             TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
                 buttons: 0x5000,
@@ -132,9 +135,9 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         mapper.apply(&input);
         let frames = mapper.plugin_inputs(registry);
         assert_eq!(frames.len(), 1);
-        assert!(!frames[0].controls.buttons["action"].pressed);
-        assert_eq!(frames[0].controls.sticks.len(), 1);
-        assert_eq!(frames[0].controls.triggers.len(), 1);
+        assert!(!frames[0].frame.controls.buttons["action"].pressed);
+        assert_eq!(frames[0].frame.controls.sticks.len(), 1);
+        assert_eq!(frames[0].frame.controls.triggers.len(), 1);
         mapper.set_plugin_outputs(vec![OutputFrame {
             buttons: BTreeMap::from([(
                 "action".into(),
@@ -153,7 +156,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             triggers: BTreeMap::from([(
                 "trigger".into(),
                 TriggerContribution {
-                    value: 160,
+                    delta: 160.0,
                     ..Default::default()
                 },
             )]),
@@ -164,8 +167,161 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         assert!(mapped.buttons[&Button::West].pressed);
         assert_eq!(mapped.sticks[&Stick::Left], raw.sticks[&Stick::Left]);
         assert_eq!(mapped.triggers[&Trigger::Left].value, 50);
-        assert!(mapped.sticks[&Stick::Right].position[0] > 0.2);
-        assert_eq!(mapped.triggers[&Trigger::Right].value, 160);
+        assert!((mapped.sticks[&Stick::Right].position[0] - 1.0 / 3.0).abs() < 0.008);
+        assert_eq!(mapped.triggers[&Trigger::Right].value, 136);
+    }
+}
+
+#[test]
+fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
+    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
+    use padnorm_plugin_api::{OutputFrame, TriggerContribution};
+
+    let mut registry = Registry::default();
+    registry
+        .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
+        .unwrap();
+
+    let left = GamepadButton::LeftTrigger;
+    let right = GamepadButton::RightTrigger;
+    let mut profile = Profile::for_device(DEVICES[0]);
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(left).unwrap().target = right.into();
+    layer.left_trigger_mut().inner_deadzone = 50.0;
+    let trigger = layer.right_trigger_mut();
+    trigger.plugin = Some(registry.triggers()[0]);
+    trigger.inner_deadzone = 20.0;
+    trigger.actuation = Some(50.0);
+    trigger.quick_trigger = true;
+    let mut mapper = Mapper::new(profile);
+    mapper.set_plugin_registry(std::sync::Arc::new(registry));
+
+    let input = |value| {
+        let mut input = Input::default();
+        left.insert(
+            &mut input.raw,
+            ButtonState {
+                pressed: true,
+                value,
+            },
+        );
+        input
+    };
+    let outputs = |pressed, delta| {
+        vec![OutputFrame {
+            triggers: BTreeMap::from([(
+                "fire".into(),
+                TriggerContribution {
+                    pressed,
+                    delta,
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        }]
+    };
+
+    assert_eq!(
+        mapper.apply(input(64)).button(right),
+        ButtonState::default()
+    );
+    mapper.set_plugin_outputs(outputs(false, 0.0));
+    assert_eq!(mapper.remix().button(right), ButtonState::default());
+    mapper.set_plugin_outputs(outputs(true, 0.0));
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: true,
+            value: 0
+        }
+    );
+    mapper.set_plugin_outputs(outputs(false, 100.0));
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: false,
+            value: 61
+        }
+    );
+    assert_eq!(
+        mapper.apply(input(180)).button(right),
+        ButtonState {
+            pressed: true,
+            value: 105
+        }
+    );
+    mapper.set_plugin_outputs(vec![]);
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: true,
+            value: 105
+        }
+    );
+}
+
+#[test]
+fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
+    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
+    use padnorm_plugin_api::{OutputFrame, TriggerContribution};
+
+    let mut registry = Registry::default();
+    registry
+        .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
+        .unwrap();
+    let mut profile = Profile::for_device(DEVICES[0]);
+    let trigger = profile.layers[0].left_trigger_mut();
+    trigger.plugin = Some(registry.triggers()[0]);
+    trigger.actuation = Some(50.0);
+    trigger.quick_trigger = true;
+    let registry = std::sync::Arc::new(registry);
+    let mut mapper = Mapper::new(profile.clone());
+    mapper.set_plugin_registry(registry.clone());
+    let trigger = GamepadButton::LeftTrigger;
+    let input = |value| {
+        let mut input = Input::default();
+        trigger.insert(
+            &mut input.raw,
+            ButtonState {
+                pressed: true,
+                value,
+            },
+        );
+        input
+    };
+    let outputs = |delta| {
+        vec![OutputFrame {
+            triggers: BTreeMap::from([(
+                "fire".into(),
+                TriggerContribution {
+                    delta,
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        }]
+    };
+
+    mapper.set_plugin_outputs(outputs(0.0));
+    assert!(mapper.apply(input(150)).button(trigger).pressed);
+    assert!(!mapper.apply(input(130)).button(trigger).pressed);
+    mapper.set_plugin_outputs(outputs(10.0));
+    let adjusted = ButtonState {
+        pressed: false,
+        value: 140,
+    };
+    assert_eq!(mapper.remix().button(trigger), adjusted);
+    assert_eq!(mapper.remix().button(trigger), adjusted);
+    assert!(mapper.apply(input(131)).button(trigger).pressed);
+
+    profile.layers[0].left_trigger_mut().output_mode = crate::mapping::TriggerOutput::Digital;
+    let mut mapper = Mapper::new(profile);
+    mapper.set_plugin_registry(registry);
+    mapper.apply(input(100));
+    for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
+        mapper.set_plugin_outputs(outputs(delta));
+        let actual = mapper.reapply().unwrap().button(trigger);
+        assert_eq!(actual, ButtonState { pressed, value }, "增量 {delta}");
     }
 }
 
@@ -180,15 +336,24 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
     std::fs::write(
             directory.join("main.lua"),
             r#"
+            local function check_curves(input)
+                local stick = input.controls.sticks.aim
+                local trigger = input.controls.triggers.fire
+                assert(stick.curve(0) == 0 and stick.curve(1) == 1)
+                assert(math.abs(stick.curve(0.321) - 0.321) < 1e-12)
+                assert(math.abs(trigger.curve(0.678) - 0.678) < 1e-12)
+                assert(input.raw.sticks.left.curve == nil)
+            end
             return {
                 init = function() assert(jit.status()) end,
-                reset = function() end,
+                reset = check_curves,
                 process = function(input)
+                    check_curves(input)
                     assert(input.controls.sticks.aim and input.controls.buttons.action)
                     return {
                         sticks = { aim = { position = {0.00003, 0.0} } },
                         buttons = { action = { pressed = true, value = input.controls.triggers.fire.value } },
-                        triggers = { fire = { pressed = true, value = 100, delta = 20.0 } },
+                        triggers = { fire = { pressed = true, delta = 70.0 } },
                     }
                 end,
                 shutdown = function() end,
@@ -235,7 +400,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.input(mapper.plugin_inputs(registry));
+        runtime.submit_input(mapper.plugin_inputs(registry), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -275,10 +440,10 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             );
         }
         let frames = mapper.plugin_inputs(registry);
-        assert_eq!(frames[0].raw, raw);
-        assert_eq!(frames[0].controls.triggers["fire"].value, 50);
+        assert_eq!(frames[0].frame.raw, raw);
+        assert_eq!(frames[0].frame.controls.triggers["fire"].value, 50);
         assert!(
-            !frames[0].controls.buttons["action"].pressed,
+            !frames[0].frame.controls.buttons["action"].pressed,
             "插件输出不得反灌逻辑输入"
         );
         // 定点测量完整软件链路：原始报告→映射→Lua工作进程→最终协议报告；不含驱动提交。
@@ -292,7 +457,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             }
             let started = std::time::Instant::now();
             mapper.apply(&report);
-            runtime.input(mapper.plugin_inputs(registry));
+            runtime.submit_input(mapper.plugin_inputs(registry), true);
             loop {
                 runtime.wake.clear();
                 runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -410,6 +575,7 @@ fn plugin_local_values_follow_input_arbitration() {
         profile.layers[0].right_stick_mut().plugin = Some(axis);
         assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
         profile.layers[0].right_stick_mut().plugin = Some(registry.sticks()[1]);
+        profile.layers[0].right_stick_mut().inner_deadzone = 60.0;
         profile.layers[0].left_trigger_mut().plugin = Some(pedal);
         profile.layers[0].right_trigger_mut().plugin = Some(pedal);
         assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
@@ -495,9 +661,12 @@ fn plugin_local_values_follow_input_arbitration() {
             .into();
             mapper.apply_input(report, input);
             let frames = mapper.plugin_inputs(&registry);
-            let frame = &frames[0];
+            let frame = &frames[0].frame;
             assert_eq!(frame.controls.sticks["axis"].position, [left, 0.0]);
-            assert_eq!(frames[1].controls.sticks["axis"].position, [-right, 0.0]);
+            assert_eq!(
+                frames[1].frame.controls.sticks["axis"].position,
+                [-right, 0.0]
+            );
             assert_eq!(
                 frame.binding_config["axis"].values["speed"],
                 ConfigValue::Slider(110.0)
@@ -518,11 +687,14 @@ fn plugin_local_values_follow_input_arbitration() {
             assert_eq!(transported.binding_config, frame.binding_config);
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
-            mapper.apply(&report(0, 0, value));
-            let frame = &mapper.plugin_inputs(&registry)[0];
+            let report = report(0, 0, value);
+            let raw = report.input(device.input_buttons).raw;
+            mapper.apply(&report);
+            let frames = mapper.plugin_inputs(&registry);
+            let frame = &frames[0].frame;
             assert_eq!(
                 frame.controls.triggers["pedal"],
-                ButtonState { pressed, value }
+                raw.triggers[&padnorm_plugin_api::Trigger::Right]
             );
             assert_eq!(
                 frame.controls.buttons["action"],
@@ -838,20 +1010,21 @@ mod shift_tests {
                     if layer == 1 {
                         let raw = input.input(device.input_buttons).raw;
                         let frames = mapper.plugin_inputs(&registry);
-                        assert_eq!(frames[0].raw, raw);
+                        let frame = &frames[0].frame;
+                        assert_eq!(frame.raw, raw);
                         assert_eq!(
-                            frames[0].raw.triggers[&[Trigger::Left, Trigger::Right][side]].value,
+                            frame.raw.triggers[&[Trigger::Left, Trigger::Right][side]].value,
                             travel
                         );
                         assert_eq!(
-                            frames[0].controls.triggers["captured"],
+                            frame.controls.triggers["captured"],
                             ButtonState::default(),
                             "{} 第{}个扳机不应向插件泄漏Shift输入",
                             device.id,
                             side
                         );
                         assert_eq!(
-                            frames[0].controls.triggers["other"],
+                            frame.controls.triggers["other"],
                             ButtonState {
                                 pressed: false,
                                 value: 17

@@ -100,7 +100,15 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     parameters.set_point_count(3);
     let [left, moved, right] = <[usize; 3]>::try_from(parameters.point_ids()).unwrap();
     let preview = |parameters: &CurveParameters, busy| -> Element<'static, Message> {
-        let (points, markers) = parameters.preview(boundaries, gain);
+        let config = StickConfig {
+            curve: Curve::Custom,
+            curve_parameters: parameters.clone(),
+            inner_deadzone: boundaries[0] * 100.0,
+            outer_deadzone: boundaries[1] * 100.0,
+            sensitivity: gain,
+            ..StickConfig::default()
+        };
+        let (points, markers) = parameters.preview(boundaries, gain, |x| config.response_at(x));
         iced::widget::column![
             controls::curve_preview(
                 points,

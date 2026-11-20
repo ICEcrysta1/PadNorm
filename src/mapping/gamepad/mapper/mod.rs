@@ -48,6 +48,9 @@ impl GamepadOutput {
 struct LayerState {
     buttons: [ButtonBehavior; SOURCE_COUNT],
     triggers: [axes::TriggerState; 2],
+    trigger_outputs: [axes::TriggerState; 2],
+    trigger_baseline: [axes::TriggerState; 2],
+    trigger_travel: [ButtonState; 2],
     prepared: [ButtonState; SOURCE_COUNT],
     states: [ButtonState; SOURCE_COUNT],
 }
@@ -70,16 +73,42 @@ impl LayerState {
     }
 
     fn reset(&mut self, previous: &[bool; SOURCE_COUNT]) {
+        self.trigger_outputs = self.triggers;
         for (behavior, &pressed) in self.buttons.iter_mut().zip(previous) {
             behavior.reset(ButtonState { pressed, value: 0 });
         }
     }
 
-    fn process(&mut self, sources: &Sources, consumed: &[bool; SOURCE_COUNT], now: Duration) {
+    fn process(
+        &mut self,
+        sources: &Sources,
+        consumed: &[bool; SOURCE_COUNT],
+        raw: &InputState,
+        now: Duration,
+    ) {
+        // 同一次映射中，异步回填从同一个快速触发基线重算。
+        self.trigger_baseline = self.trigger_outputs;
+        self.trigger_travel.fill(ButtonState::default());
         for (index, binding) in sources.bindings.iter().enumerate() {
             let state = self.prepared[index];
             self.states[index] = if let Some(binding) = binding.filter(|_| !consumed[index]) {
-                self.buttons[index].process(state, &binding, now)
+                if let Some(trigger) = GamepadButton::ALL
+                    .get(index)
+                    .and_then(|button| button.trigger_index())
+                {
+                    let raw = TRIGGERS[trigger].state(raw);
+                    let (mapped, value) =
+                        self.buttons[index].process_with_travel(state, raw.value, &binding, now);
+                    let pressed = if binding.toggle || binding.turbo {
+                        mapped.pressed
+                    } else {
+                        raw.pressed
+                    };
+                    self.trigger_travel[trigger] = ButtonState { pressed, value };
+                    mapped
+                } else {
+                    self.buttons[index].process(state, &binding, now)
+                }
             } else {
                 self.buttons[index].reset(state);
                 ButtonState::default()
@@ -173,7 +202,8 @@ impl Mapper {
             self.plugin_owners = PluginOwners::default();
             self.layers[layer].reset(&baseline[layer]);
         }
-        self.layers[layer].process(&sources[layer], &self.consumed, now);
+        let raw = &self.last_input.as_ref().expect("映射前已收到输入").raw;
+        self.layers[layer].process(&sources[layer], &self.consumed, raw, now);
         Some(self.remix())
     }
 
@@ -181,9 +211,10 @@ impl Mapper {
     pub(crate) fn remix(&mut self) -> GamepadOutput {
         let input = self.last_input.as_ref().expect("映射前已收到输入");
         let profile = &self.profiles[self.shifts.layer];
-        let layer = &self.layers[self.shifts.layer];
+        let layer = &mut self.layers[self.shifts.layer];
         let output = &mut self.output;
         output.prepare();
+        let mut direct_triggers = [None; 2];
         for (index, state) in layer.states.iter().copied().enumerate() {
             let Some(binding) = profile
                 .source_binding(index)
@@ -191,28 +222,35 @@ impl Mapper {
             else {
                 continue;
             };
-            if let Target::Plugin { plugin } = binding.target {
+            let source = GamepadButton::ALL
+                .get(index)
+                .copied()
+                .unwrap_or(GamepadButton::TouchpadClick);
+            let (target, contribution) = if let Target::Plugin { plugin } = binding.target {
                 output.record_plugin_button(
                     index,
                     plugin,
                     state,
                     layer.buttons[index].held(&binding),
                 );
-                let result = output.plugin_button(plugin, index);
-                let source = GamepadButton::ALL
-                    .get(index)
-                    .copied()
-                    .unwrap_or(GamepadButton::TouchpadClick);
-                output.merge(
-                    source.into(),
-                    ButtonState {
-                        pressed: state.pressed || result.pressed,
-                        value: state.value.max(result.value),
-                    },
-                );
+                (source.into(), output.plugin_button(plugin, index))
             } else {
-                output.merge(binding.target, state);
-            }
+                (binding.target, ButtonState::default())
+            };
+            let state =
+                if let Some(trigger) = source.trigger_index().filter(|_| target == source.into()) {
+                    direct_triggers[trigger] = Some(state);
+                    ButtonState::default()
+                } else {
+                    state
+                };
+            output.merge(
+                target,
+                ButtonState {
+                    pressed: state.pressed || contribution.pressed,
+                    value: state.value.max(contribution.value),
+                },
+            );
         }
 
         for (index, (button, config)) in TRIGGERS
@@ -221,14 +259,26 @@ impl Mapper {
             .enumerate()
         {
             let slot = button.index();
-            if !self.consumed[slot] {
-                let source = layer.prepared[slot];
-                output.triggers[index] = (source.value, source.pressed);
-                let target = output.buttons[slot];
-                let (value, pressed) =
-                    output.trigger(index, config, (target.value, target.pressed));
-                output.buttons[slot] = ButtonState { pressed, value };
+            // 附加插件无结果时，保留实体映射和实体快速触发状态。
+            layer.trigger_outputs[index] = layer.triggers[index];
+            if self.consumed[slot] {
+                continue;
             }
+            let source = button.state(&input.raw);
+            output.triggers[index] = (source.value, source.pressed);
+            let mut mapped = direct_triggers[index].unwrap_or_default();
+            if let Some(contribution) = output.trigger_contribution(index, config) {
+                // 其他映射来源已经校准，只对本轴的原始行程叠加附加插件贡献。
+                let base = direct_triggers[index]
+                    .map_or(ButtonState::default(), |_| layer.trigger_travel[index]);
+                let travel = f64::from(base.value.max(contribution.value)) + contribution.delta;
+                let mut processor = layer.trigger_baseline[index];
+                (mapped.value, mapped.pressed) =
+                    processor.process_travel(config, travel, base.pressed);
+                layer.trigger_outputs[index] = processor;
+                mapped.pressed |= contribution.pressed;
+            }
+            output.merge(button.into(), mapped);
         }
 
         // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。

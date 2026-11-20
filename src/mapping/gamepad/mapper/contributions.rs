@@ -1,12 +1,13 @@
 //! 输出合并、插件帧及同一局部配置目标的按键归属。
 
-use std::{collections::BTreeMap, time::Duration};
+use std::collections::BTreeMap;
 
-use padnorm_plugin_api::{ButtonState, Processor, Stick};
+use padnorm_plugin_api::{ButtonState, Stick, TriggerContribution};
 
-use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target, axes};
+use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
 use crate::{
     mapping::{StickConfig, TriggerConfig},
+    plugins::{PluginInput, Registry},
     settings::profile::PluginSlot,
 };
 
@@ -99,13 +100,12 @@ impl Output {
             .unwrap_or_default()
     }
 
-    pub(super) fn trigger(
+    pub(super) fn trigger_contribution(
         &self,
         index: usize,
         config: &TriggerConfig,
-        (value, pressed): (u8, bool),
-    ) -> (u8, bool) {
-        let contribution = config
+    ) -> Option<TriggerContribution> {
+        config
             .plugin
             .and_then(|target| {
                 target
@@ -118,16 +118,6 @@ impl Output {
                     .and_then(|output| output.triggers.get(&target.key(&self.registry).id))
             })
             .copied()
-            .unwrap_or_default();
-        let value = f64::from(value.max(contribution.value)) + contribution.delta;
-        (
-            if value.is_finite() {
-                value.round().clamp(0.0, 255.0) as u8
-            } else {
-                0
-            },
-            pressed || contribution.pressed,
-        )
     }
 
     pub(super) fn merge(&mut self, target: Target, state: ButtonState) {
@@ -195,10 +185,7 @@ impl Mapper {
         std::mem::take(&mut self.plugin_reset)
     }
 
-    pub(crate) fn plugin_inputs(
-        &mut self,
-        registry: &crate::plugins::Registry,
-    ) -> Vec<padnorm_plugin_api::InputFrame> {
+    pub(crate) fn plugin_inputs(&mut self, registry: &Registry) -> Vec<PluginInput> {
         use padnorm_plugin_api::InputFrame;
         let raw = &self
             .last_input
@@ -224,7 +211,10 @@ impl Mapper {
                         .iter()
                         .map(|item| (item.id.clone(), ButtonState::default())),
                 );
-                frame
+                PluginInput {
+                    frame,
+                    ..PluginInput::default()
+                }
             })
             .collect();
         for (target, state) in &self.output.plugins {
@@ -232,6 +222,7 @@ impl Mapper {
                 && !local[plugin]
             {
                 frames[plugin]
+                    .frame
                     .controls
                     .buttons
                     .insert(target.key(registry).id, *state);
@@ -260,8 +251,9 @@ impl Mapper {
             let plugin = target.plugin(registry).expect("已解析插件控件");
             let key = target.key(registry);
             let config = profile.binding_config(PluginSlot::Button(index), &key, registry);
-            frames[plugin].binding_config.insert(key.id.clone(), config);
-            frames[plugin].controls.buttons.insert(key.id, state);
+            let frame = &mut frames[plugin].frame;
+            frame.binding_config.insert(key.id.clone(), config);
+            frame.controls.buttons.insert(key.id, state);
             self.output.button_owners.insert(target, index);
         }
 
@@ -272,24 +264,26 @@ impl Mapper {
             if let Some(target) = config.plugin
                 && let Some(plugin) = target.plugin(registry)
             {
-                let input = if local[plugin] {
-                    raw_sticks[index].position
-                } else {
-                    axes::BuiltinStick
-                        .process(raw_sticks[index], config, Duration::ZERO)
-                        .position
-                };
                 let key = target.key(registry);
+                let input = &mut frames[plugin];
                 if local[plugin] {
-                    frames[plugin].binding_config.insert(
+                    input.frame.binding_config.insert(
                         key.id.clone(),
                         profile.binding_config(PluginSlot::Stick(index), &key, registry),
                     );
                 }
-                frames[plugin]
+                input
+                    .frame
                     .controls
                     .sticks
-                    .insert(key.id, padnorm_plugin_api::StickInput { position: input });
+                    .insert(key.id.clone(), raw_sticks[index]);
+                input.stick_curves.insert(
+                    key.id,
+                    StickConfig {
+                        plugin: None,
+                        ..config.clone()
+                    },
+                );
             }
         }
         for (index, config) in [profile.left_trigger(), profile.right_trigger()]
@@ -302,13 +296,21 @@ impl Mapper {
                 let (value, pressed) = self.output.triggers[index];
                 let state = ButtonState { value, pressed };
                 let key = target.key(registry);
+                let input = &mut frames[plugin];
                 if local[plugin] && (pressed || value != 0) {
-                    frames[plugin].binding_config.insert(
+                    input.frame.binding_config.insert(
                         key.id.clone(),
                         profile.binding_config(PluginSlot::Trigger(index), &key, registry),
                     );
                 }
-                frames[plugin].controls.triggers.insert(key.id, state);
+                input.frame.controls.triggers.insert(key.id.clone(), state);
+                input.trigger_curves.insert(
+                    key.id,
+                    TriggerConfig {
+                        plugin: None,
+                        ..config.clone()
+                    },
+                );
             }
         }
         frames

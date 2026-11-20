@@ -952,7 +952,13 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     assert!(runtime.workers[0].as_ref().unwrap().pending.is_empty());
     runtime.poll(Some(Duration::from_millis(1)));
     assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
-    runtime.submit_input(vec![frame], false);
+    runtime.submit_input(
+        vec![PluginInput {
+            frame,
+            ..PluginInput::default()
+        }],
+        false,
+    );
     assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
     wait_with_repeats(&mut runtime, None, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.0, 0.0]

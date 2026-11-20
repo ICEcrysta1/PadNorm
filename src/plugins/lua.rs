@@ -3,8 +3,11 @@
 use std::{cell::RefCell, fs, path::Path, rc::Rc, time::Duration};
 
 use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table};
-use padnorm_plugin_api::{InputFrame, Manifest, OutputFrame, ResetReason};
+use padnorm_plugin_api::{Manifest, OutputFrame, ResetReason};
 use tokio::{sync::mpsc, task::JoinHandle};
+
+use super::PluginInput;
+use crate::mapping::{StickConfig, TriggerConfig};
 
 pub(super) struct Session {
     lua: Lua,
@@ -167,7 +170,7 @@ impl Session {
 
     pub(super) async fn reset(
         &mut self,
-        baseline: &InputFrame,
+        baseline: &PluginInput,
         reason: ResetReason,
     ) -> mlua::Result<()> {
         self.cancel().await;
@@ -181,7 +184,7 @@ impl Session {
             .await
     }
 
-    pub(super) fn process(&self, input: &InputFrame, now_ms: u64) -> mlua::Result<OutputFrame> {
+    pub(super) fn process(&self, input: &PluginInput, now_ms: u64) -> mlua::Result<OutputFrame> {
         let value = self
             .entry
             .get::<Function>("process")?
@@ -203,18 +206,24 @@ impl Session {
         Ok(output)
     }
 
-    fn input_table(&self, input: &InputFrame) -> mlua::Result<Table> {
-        let frame: Table = self.lua.unpack(self.lua.to_value(input)?)?;
-        let Some(bindings) = frame.raw_get::<Option<Table>>("binding_config")? else {
-            return Ok(frame);
-        };
-        frame.raw_remove("binding_config")?;
+    fn input_table(&self, input: &PluginInput) -> mlua::Result<Table> {
+        let frame: Table = self.lua.unpack(self.lua.to_value(&input.frame)?)?;
         let controls: Table = frame.raw_get("controls")?;
         let groups = [
             controls.raw_get::<Table>("buttons")?,
             controls.raw_get::<Table>("sticks")?,
             controls.raw_get::<Table>("triggers")?,
         ];
+        self.attach_curves(&groups[1], &input.stick_curves, StickConfig::response_at)?;
+        self.attach_curves(
+            &groups[2],
+            &input.trigger_curves,
+            TriggerConfig::response_at,
+        )?;
+        let Some(bindings) = frame.raw_get::<Option<Table>>("binding_config")? else {
+            return Ok(frame);
+        };
+        frame.raw_remove("binding_config")?;
         // 管道保留绑定来源供宿主仲裁，Lua 按现有控件路径读取生效配置。
         for entry in bindings.pairs::<LuaString, Table>() {
             let (id, binding) = entry?;
@@ -227,6 +236,28 @@ impl Session {
             }
         }
         Ok(frame)
+    }
+
+    fn attach_curves<C: Clone + 'static>(
+        &self,
+        group: &Table,
+        configs: &std::collections::BTreeMap<String, C>,
+        evaluate: fn(&C, f64) -> f64,
+    ) -> mlua::Result<()> {
+        for (id, config) in configs {
+            let control: Table = group.raw_get(id.as_str())?;
+            let config = config.clone();
+            let curve = self.lua.create_function(move |_, strength: f64| {
+                if !strength.is_finite() {
+                    return Err(mlua::Error::external(
+                        "curve(strength) requires a finite number",
+                    ));
+                }
+                Ok(evaluate(&config, strength.clamp(0.0, 1.0)))
+            })?;
+            control.raw_set("curve", curve)?;
+        }
+        Ok(())
     }
 
     pub(super) async fn diagnostic(&mut self) -> mlua::Result<String> {
