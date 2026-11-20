@@ -271,14 +271,11 @@ impl Mapper {
                 // 其他映射来源已经校准，只对本轴的原始行程叠加附加插件贡献。
                 let base = direct_triggers[index]
                     .map_or(ButtonState::default(), |_| layer.trigger_travel[index]);
-                let travel = (f64::from(base.value.max(contribution.value)) + contribution.delta)
-                    .clamp(0.0, 255.0);
-                if travel != f64::from(base.value) {
-                    let mut processor = layer.trigger_baseline[index];
-                    (mapped.value, mapped.pressed) =
-                        processor.process_travel(config, travel, base.pressed);
-                    layer.trigger_outputs[index] = processor;
-                }
+                let travel = f64::from(base.value.max(contribution.value)) + contribution.delta;
+                let mut processor = layer.trigger_baseline[index];
+                (mapped.value, mapped.pressed) =
+                    processor.process_travel(config, travel, base.pressed);
+                layer.trigger_outputs[index] = processor;
                 mapped.pressed |= contribution.pressed;
             }
             output.merge(button.into(), mapped);

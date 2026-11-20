@@ -274,8 +274,9 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     trigger.plugin = Some(registry.triggers()[0]);
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
-    let mut mapper = Mapper::new(profile);
-    mapper.set_plugin_registry(std::sync::Arc::new(registry));
+    let registry = std::sync::Arc::new(registry);
+    let mut mapper = Mapper::new(profile.clone());
+    mapper.set_plugin_registry(registry.clone());
     let trigger = GamepadButton::LeftTrigger;
     let input = |value| {
         let mut input = Input::default();
@@ -312,6 +313,16 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     assert_eq!(mapper.remix().button(trigger), adjusted);
     assert_eq!(mapper.remix().button(trigger), adjusted);
     assert!(mapper.apply(input(131)).button(trigger).pressed);
+
+    profile.layers[0].left_trigger_mut().output_mode = crate::mapping::TriggerOutput::Digital;
+    let mut mapper = Mapper::new(profile);
+    mapper.set_plugin_registry(registry);
+    mapper.apply(input(100));
+    for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
+        mapper.set_plugin_outputs(outputs(delta));
+        let actual = mapper.reapply().unwrap().button(trigger);
+        assert_eq!(actual, ButtonState { pressed, value }, "增量 {delta}");
+    }
 }
 
 #[test]
