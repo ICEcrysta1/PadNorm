@@ -442,8 +442,7 @@ impl Page {
 
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let editable = self.work.is_none();
-        let title = column![
-            controls::caption(i18n!(settings_breadcrumb)),
+        let title = row![
             controls::label(i18n!(settings_title))
                 .font(Font {
                     weight: font::Weight::Semibold,
@@ -451,12 +450,8 @@ impl Page {
                 })
                 .size(24)
                 .line_height(Pixels(35.0))
-                .color(theme::text_bright()),
-            controls::caption(i18n!(settings_hint)),
-        ]
-        .spacing(5);
-        let header = row![
-            title.width(Fill),
+                .color(theme::text_bright())
+                .width(Fill),
             controls::button(
                 row![
                     operation_icon(action::ROTATE_CCW, 14, theme::text_primary()),
@@ -482,6 +477,7 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced::Center);
+        let header = column![controls::caption(i18n!(settings_breadcrumb)), title].spacing(5);
         let (status, color) = match self.work {
             Some(Work::Save) => (i18n!(settings_status_saving), theme::warning()),
             Some(Work::Reload) => (i18n!(settings_status_reloading), theme::warning()),

@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };
     (plugin_breadcrumb) => { "工作空間   /   外掛" };
     (settings_breadcrumb) => { "工作空間   /   設定" };
-    (settings_hint) => { "調整應用程式外觀、互動回饋與資料儲存方式" };
     (settings_global_configuration) => { "全域設定" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
-    (mapping_hint) => { "選擇控制器輸入，右側編輯；儲存並套用後生效。" };
     (mapping_dirty) => { "• 有修改待套用" };
     (mapping_saved) => { "已儲存" };
     (mapping_loaded) => { "已載入目前設定檔" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "可更新" };
     (plugin_search) => { "搜尋外掛id或名稱" };
     (plugin_no_matches) => { "沒有符合條件的外掛。" };
-    (plugin_hint) => { "安裝並管理輸入增強外掛" };
     (plugin_install_file) => { "從檔案安裝" };
     (plugin_local_library) => { "本機外掛庫" };
     (plugin_enabled_count) => { "•  {count} 個已啟用" };

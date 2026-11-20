@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
     (plugin_breadcrumb) => { "작업 공간   /   플러그인" };
     (settings_breadcrumb) => { "작업 공간   /   설정" };
-    (settings_hint) => { "앱 모양, 조작 피드백 및 데이터 저장 방식 조정" };
     (settings_global_configuration) => { "전역 설정" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
-    (mapping_hint) => { "컨트롤러 입력 선택 → 오른쪽 편집 → 저장 후 적용하면 활성화." };
     (mapping_dirty) => { "• 적용할 변경 사항 있음" };
     (mapping_saved) => { "저장됨" };
     (mapping_loaded) => { "현재 프로필을 불러왔습니다" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "업데이트" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
     (plugin_no_matches) => { "조건에 맞는 플러그인이 없습니다." };
-    (plugin_hint) => { "입력 기능을 확장하는 플러그인 설치 및 관리" };
     (plugin_install_file) => { "파일에서 설치" };
     (plugin_local_library) => { "로컬 플러그인" };
     (plugin_enabled_count) => { "•  활성: {count}개" };

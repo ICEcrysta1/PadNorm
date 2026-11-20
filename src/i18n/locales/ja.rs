@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "ワークスペース   /   {}   /   ボタンマッピング" };
     (plugin_breadcrumb) => { "ワークスペース   /   プラグイン" };
     (settings_breadcrumb) => { "ワークスペース   /   設定" };
-    (settings_hint) => { "外観、操作フィードバック、データ保存方法を調整" };
     (settings_global_configuration) => { "全体設定" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "マイプロファイル" };
     (profile_name) => { "プロファイル名" };
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
-    (mapping_hint) => { "コントローラー入力を選び右側で編集。保存して適用すると有効。" };
     (mapping_dirty) => { "• 未適用の変更あり" };
     (mapping_saved) => { "保存済み" };
     (mapping_loaded) => { "現在のプロファイルを読み込み済み" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "更新あり" };
     (plugin_search) => { "IDまたは名前で検索" };
     (plugin_no_matches) => { "条件に合うプラグインはありません。" };
-    (plugin_hint) => { "入力拡張プラグインのインストールと管理" };
     (plugin_install_file) => { "ファイルから追加" };
     (plugin_local_library) => { "ローカルプラグイン" };
     (plugin_enabled_count) => { "•  有効：{count}件" };

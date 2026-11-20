@@ -665,8 +665,8 @@ impl Page {
 
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let header = responsive(move |size| {
-            let heading = column![
-                caption(i18n!(mapping_breadcrumb, self.device.name)),
+            let breadcrumb = || caption(i18n!(mapping_breadcrumb, self.device.name));
+            let title = || {
                 text(i18n!(mapping_title))
                     .font(Font {
                         weight: font::Weight::Semibold,
@@ -674,10 +674,8 @@ impl Page {
                     })
                     .size(24)
                     .line_height(Pixels(35.0))
-                    .color(theme::text_bright()),
-                caption(i18n!(mapping_hint)),
-            ]
-            .spacing(5);
+                    .color(theme::text_bright())
+            };
             let can_discard =
                 !self.busy && (self.dirty() || self.error.is_some() || self.read_error.is_some());
             let can_save = !self.busy && self.dirty();
@@ -716,12 +714,19 @@ impl Page {
             };
             // 窄窗口让操作换行，避免压缩标题或遮挡图形。
             if size.width < 640.0 {
-                column![heading, actions].spacing(10).into()
-            } else {
-                row![heading.width(Fill), actions]
+                column![column![breadcrumb(), title()].spacing(5), actions]
                     .spacing(10)
-                    .align_y(iced::alignment::Vertical::Center)
                     .into()
+            } else {
+                // 操作按钮与大字标题同一行居中对齐，面包屑独立在上方。
+                column![
+                    breadcrumb(),
+                    row![title().width(Fill), actions]
+                        .spacing(10)
+                        .align_y(iced::alignment::Vertical::Center)
+                ]
+                .spacing(5)
+                .into()
             }
         })
         .height(iced::Shrink);

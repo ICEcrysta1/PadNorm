@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "Workspace   /   {}   /   Button Mapping" };
     (plugin_breadcrumb) => { "Workspace   /   Plugins" };
     (settings_breadcrumb) => { "Workspace   /   Settings" };
-    (settings_hint) => { "Adjust appearance, interaction feedback, and data storage" };
     (settings_global_configuration) => { "Global Settings" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "My Profiles" };
     (profile_name) => { "Profile name" };
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
-    (mapping_hint) => { "Select controller input, edit on the right, then save & apply to activate." };
     (mapping_dirty) => { "• Changes pending" };
     (mapping_saved) => { "Saved" };
     (mapping_loaded) => { "Current profile loaded" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "Updates" };
     (plugin_search) => { "Search plugins by ID or name" };
     (plugin_no_matches) => { "No matching plugins." };
-    (plugin_hint) => { "Install and manage input enhancement plugins" };
     (plugin_install_file) => { "Install from File" };
     (plugin_local_library) => { "Local Plugins" };
     (plugin_enabled_count) => { "•  Enabled: {count}" };

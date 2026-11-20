@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   Tastenbelegung" };
     (plugin_breadcrumb) => { "Arbeitsbereich   /   Plugins" };
     (settings_breadcrumb) => { "Arbeitsbereich   /   Einstellungen" };
-    (settings_hint) => { "Darstellung, Bedienungsrückmeldung und Datenspeicherung anpassen" };
     (settings_global_configuration) => { "Globale Einstellungen" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
     (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
-    (mapping_hint) => { "Controller-Eingabe wählen, rechts bearbeiten. Zum Aktivieren speichern & anwenden." };
     (mapping_dirty) => { "• Änderungen ausstehend" };
     (mapping_saved) => { "Gespeichert" };
     (mapping_loaded) => { "Aktuelles Profil geladen" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "Updates" };
     (plugin_search) => { "Plugins nach ID oder Name suchen" };
     (plugin_no_matches) => { "Keine passenden Plugins." };
-    (plugin_hint) => { "Plugins zur Eingabeerweiterung installieren und verwalten" };
     (plugin_install_file) => { "Aus Datei installieren" };
     (plugin_local_library) => { "Lokale Plugins" };
     (plugin_enabled_count) => { "•  Aktiv: {count}" };

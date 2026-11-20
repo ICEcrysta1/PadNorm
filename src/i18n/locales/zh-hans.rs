@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };
     (plugin_breadcrumb) => { "工作空间   /   插件" };
     (settings_breadcrumb) => { "工作空间   /   设置" };
-    (settings_hint) => { "调整应用外观、交互反馈与数据存储方式" };
     (settings_global_configuration) => { "全局配置" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "我的配置" };
     (profile_name) => { "配置名称" };
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
-    (mapping_hint) => { "选择手柄输入，右侧编辑；保存并应用后生效。" };
     (mapping_dirty) => { "• 有修改待应用" };
     (mapping_saved) => { "已保存" };
     (mapping_loaded) => { "已加载当前配置" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "可更新" };
     (plugin_search) => { "搜索插件id或名称" };
     (plugin_no_matches) => { "没有符合条件的插件。" };
-    (plugin_hint) => { "安装并管理输入增强插件" };
     (plugin_install_file) => { "从文件安装" };
     (plugin_local_library) => { "本地插件库" };
     (plugin_enabled_count) => { "•  {count} 个已启用" };

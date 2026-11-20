@@ -34,7 +34,6 @@ macro_rules! message {
     (mapping_breadcrumb) => { "Espace de travail   /   {}   /   Affectation des boutons" };
     (plugin_breadcrumb) => { "Espace de travail   /   Plugins" };
     (settings_breadcrumb) => { "Espace de travail   /   Paramètres" };
-    (settings_hint) => { "Régler apparence, retours d'interaction et stockage des données" };
     (settings_global_configuration) => { "Paramètres généraux" };
 
     // 手柄连接与运行指标。
@@ -82,7 +81,6 @@ macro_rules! message {
     (profile_list_title) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
-    (mapping_hint) => { "Choisir une entrée de manette, éditer à droite. Enregistrer et appliquer pour activer." };
     (mapping_dirty) => { "• Modifications en attente" };
     (mapping_saved) => { "Enregistré" };
     (mapping_loaded) => { "Profil actuel chargé" };
@@ -223,7 +221,6 @@ macro_rules! message {
     (plugin_filter_updates) => { "Mises à jour" };
     (plugin_search) => { "Rechercher par ID ou nom" };
     (plugin_no_matches) => { "Aucun plugin correspondant." };
-    (plugin_hint) => { "Installer et gérer des plugins d'amélioration des entrées" };
     (plugin_install_file) => { "Installer depuis un fichier" };
     (plugin_local_library) => { "Plugins locaux" };
     (plugin_enabled_count) => { "•  Actifs : {count}" };
