@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "매핑 상태 유지" };
     (settings_remembered_controller) => { "기억한 컨트롤러" };
     (settings_no_remembered_devices) => { "기억한 컨트롤러가 없습니다." };
-    (settings_remembered_devices_hint) => { "매핑을 켜면 자동으로 기록됩니다. 삭제하고 저장하면 매핑과 자동 복구가 중지됩니다. 장치가 오프라인이거나 복구에 실패해도 삭제할 수 있습니다." };
     (settings_other) => { "기타" };
     (settings_interface_language) => { "인터페이스 언어" };
     (settings_interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };

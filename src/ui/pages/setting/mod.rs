@@ -678,9 +678,6 @@ impl Page {
                 container(controls::caption(i18n!(settings_no_remembered_devices))).padding(12),
             );
         }
-        mapping = mapping.push(
-            container(controls::caption(i18n!(settings_remembered_devices_hint))).padding(12),
-        );
         let mut themes = vec![ThemeChoice {
             selection: None,
             name: i18n!(settings_default_theme).to_owned(),

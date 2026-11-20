@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已記憶的控制器" };
     (settings_no_remembered_devices) => { "尚無已記憶的控制器。" };
-    (settings_remembered_devices_hint) => { "開啟裝置映射後自動記錄。移除並儲存後，將停止該裝置的映射並取消自動恢復；裝置離線或恢復失敗時也可移除。" };
     (settings_other) => { "其他" };
     (settings_interface_language) => { "介面語言" };
     (settings_interface_language_hint) => { "應用程式介面與提示文字的語言" };

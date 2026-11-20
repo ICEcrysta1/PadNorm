@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "マッピングの永続化" };
     (settings_remembered_controller) => { "記憶したコントローラー" };
     (settings_no_remembered_devices) => { "記憶したコントローラーはありません。" };
-    (settings_remembered_devices_hint) => { "マッピングを有効にすると自動登録します。削除して保存すると、マッピングと自動再開を停止します。未接続や再開失敗時も削除できます。" };
     (settings_other) => { "その他" };
     (settings_interface_language) => { "表示言語" };
     (settings_interface_language_hint) => { "画面とメッセージに使用する言語" };

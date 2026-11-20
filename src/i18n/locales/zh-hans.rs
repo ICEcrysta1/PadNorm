@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已记忆的手柄" };
     (settings_no_remembered_devices) => { "暂无已记忆的手柄。" };
-    (settings_remembered_devices_hint) => { "开启设备映射后自动记录。移除并保存后，将停止该设备的映射并取消自动恢复；设备离线或恢复失败时也可移除。" };
     (settings_other) => { "其他" };
     (settings_interface_language) => { "界面语言" };
     (settings_interface_language_hint) => { "应用界面与提示文字的语言" };

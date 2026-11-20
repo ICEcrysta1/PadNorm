@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Mappage persistant" };
     (settings_remembered_controller) => { "Manette mémorisée" };
     (settings_no_remembered_devices) => { "Aucune manette mémorisée." };
-    (settings_remembered_devices_hint) => { "Les manettes sont enregistrées à l’activation du mappage. Supprimez puis enregistrez pour arrêter le mappage et la reprise automatique, même hors ligne ou après un échec de reprise." };
     (settings_other) => { "Autres" };
     (settings_interface_language) => { "Langue de l'interface" };
     (settings_interface_language_hint) => { "Langue de l'interface et des messages" };

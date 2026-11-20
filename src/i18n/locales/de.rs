@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Dauerhaftes Mapping" };
     (settings_remembered_controller) => { "Gespeicherter Controller" };
     (settings_no_remembered_devices) => { "Keine gespeicherten Controller." };
-    (settings_remembered_devices_hint) => { "Controller werden beim Aktivieren des Mappings gespeichert. Entfernen und speichern beendet Mapping und automatische Wiederaufnahme, auch bei getrennten Geräten oder fehlgeschlagener Wiederaufnahme." };
     (settings_other) => { "Sonstiges" };
     (settings_interface_language) => { "Oberflächensprache" };
     (settings_interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };

@@ -290,7 +290,6 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Persistent mapping" };
     (settings_remembered_controller) => { "Remembered controller" };
     (settings_no_remembered_devices) => { "No remembered controllers." };
-    (settings_remembered_devices_hint) => { "Controllers are recorded when mapping is enabled. Remove and save to stop mapping and cancel recovery, even when a controller is offline or recovery has failed." };
     (settings_other) => { "Other" };
     (settings_interface_language) => { "Interface language" };
     (settings_interface_language_hint) => { "Language used for the interface and messages" };
