@@ -1,7 +1,9 @@
 //! 启动时加载并修复 YAML；运行期间以内存设置为权威，保存时原子覆盖磁盘。
 
 pub(crate) mod catalog;
+pub(crate) mod export;
 pub(crate) mod file;
+pub(crate) mod import;
 pub(crate) mod profile;
 
 use file::{WriteMode, create_if_missing, save_file};

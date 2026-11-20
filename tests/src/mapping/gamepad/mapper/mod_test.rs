@@ -363,9 +363,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         .unwrap();
     let registry = Box::leak(Box::new(Registry::load(&root).unwrap()));
     for device in DEVICES {
-        let mut profile = Profile {
-            layers: std::array::from_fn(|_| Layer::for_device(device)),
-        };
+        let mut profile = Profile::for_device(device);
         let source = device.input_buttons[0];
         for layer in &mut profile.layers {
             layer.left_stick_mut().plugin = Some(registry.sticks()[0]);

@@ -63,6 +63,14 @@ macro_rules! message {
     // 映射配置档案与保存。
     (profile_rename) => { "이름 변경" };
     (profile_copy) => { "복사" };
+    (profile_add) => { "추가" };
+    (profile_import) => { "가져오기" };
+    (profile_import_title) => { "매핑 설정 가져오기\0" };
+    (profile_import_dialog_error) => { "가져오기 대화 상자를 열 수 없습니다: {error}" };
+    (profile_export) => { "내보내기" };
+    (profile_export_title) => { "매핑 설정 내보내기\0" };
+    (profile_yaml_filter) => { "YAML 파일 (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_dialog_error) => { "내보내기 대화 상자를 열 수 없습니다: {error}" };
     (profile_reset) => { "초기화" };
     (profile_delete) => { "삭제" };
     (profile_copy_name) => { "{name} - 복사본" };

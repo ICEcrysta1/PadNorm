@@ -63,6 +63,14 @@ macro_rules! message {
     // 映射配置档案与保存。
     (profile_rename) => { "名前を変更" };
     (profile_copy) => { "コピー" };
+    (profile_add) => { "追加" };
+    (profile_import) => { "インポート" };
+    (profile_import_title) => { "マッピング設定をインポート\0" };
+    (profile_import_dialog_error) => { "インポートダイアログを開けません：{error}" };
+    (profile_export) => { "エクスポート" };
+    (profile_export_title) => { "マッピング設定をエクスポート\0" };
+    (profile_yaml_filter) => { "YAML ファイル (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_dialog_error) => { "エクスポートダイアログを開けません：{error}" };
     (profile_reset) => { "リセット" };
     (profile_delete) => { "削除" };
     (profile_copy_name) => { "{name} - コピー" };

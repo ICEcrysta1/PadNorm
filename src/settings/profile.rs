@@ -2,7 +2,7 @@
 
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    controls::touchpad::TouchpadConfig, device::models::DeviceDefinition,
+    controls::touchpad::TouchpadConfig, device::models::DeviceDefinition, outputs,
 };
 use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
@@ -48,7 +48,6 @@ impl PluginSlot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct PluginOverride {
     pub(crate) target: ControlId,
     pub(crate) values: BTreeMap<String, ConfigValue>,
@@ -57,12 +56,16 @@ pub(crate) struct PluginOverride {
 pub(crate) type PluginOverrides = BTreeMap<String, PluginOverride>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Layer {
+    #[serde(default)]
     pub(crate) buttons: BTreeMap<GamepadButton, ButtonBinding>,
+    #[serde(default)]
     pub(crate) left_stick: StickConfig,
+    #[serde(default)]
     pub(crate) right_stick: StickConfig,
+    #[serde(default)]
     pub(crate) left_trigger: TriggerConfig,
+    #[serde(default)]
     pub(crate) right_trigger: TriggerConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) touchpad: Option<TouchpadConfig>,
@@ -319,20 +322,63 @@ impl Layer {
 
 /// 四层使用相同的设备配置结构，序号固定为0、1、2、3。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Profile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) device: Option<String>,
     pub(crate) layers: [Layer; 4],
 }
 
 impl Profile {
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        Self {
+        let mut profile = Self {
+            device: None,
             layers: std::array::from_fn(|_| Layer::for_device(device)),
-        }
+        };
+        profile.identify_device(device);
+        profile
+    }
+
+    /// 统一配置所属型号。
+    pub(super) fn identify_device(&mut self, device: &DeviceDefinition) {
+        self.device = Some(device.id.to_owned());
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
-        let profile: Self = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        let mut value: serde_json::Value =
+            serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        // 中间值会丢失标量的原始类型提示，记录来源以便按字符串类型读取。
+        let mut source: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        source.mark_tagged(content);
+        if let Some(layers) = value
+            .get_mut("layers")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for (index, layer) in layers.iter_mut().enumerate() {
+                filter_layer(
+                    layer,
+                    source.get("layers").and_then(|v| v.index(index)),
+                    content,
+                    device,
+                );
+            }
+        }
+        let mut profile: Self = serde_json::from_value(value).map_err(io::Error::other)?;
+        profile.identify_device(device);
+        for layer in &mut profile.layers {
+            for button in device.input_buttons {
+                if *button != GamepadButton::TouchpadClick {
+                    layer
+                        .buttons
+                        .entry(*button)
+                        .or_insert_with(|| ButtonBinding::identity(*button));
+                }
+            }
+            if device.input_buttons.contains(&GamepadButton::TouchpadClick)
+                && layer.touchpad.is_none()
+            {
+                layer.touchpad = Some(TouchpadConfig::default());
+            }
+        }
         profile.validate_for_device(device)?;
         Ok(profile)
     }
@@ -386,7 +432,8 @@ impl Profile {
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
         let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
         Ok(format!(
-            "# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
+            "# device 标识配置所属的手柄型号。\n\
+# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
 # target 使用 {{gamepad: south}}、{{keyboard: w}}、{{mouse: left}} 或 {{system: shift1}}。\n\
 # 插件按钮使用 {{plugin: {{plugin: 插件GUID, id: 按钮ID}}}}，只能引用能力声明中已注册的buttons项。\n\
 # 手柄目标必须属于当前型号；各层禁止映射到自身的Shift。\n\
@@ -408,6 +455,335 @@ impl Profile {
 # output_mode: analog保留连续行程，digital按触发状态输出0/255。\n\
 # 切换模式扳机锁存首次按下行程；相反十字方向互相抵消。\n{yaml}"
         ))
+    }
+}
+
+struct SourceValue {
+    value: SourceKind,
+    defined: serde_saphyr::Location,
+    tagged: bool,
+}
+
+enum SourceKind {
+    Scalar,
+    Sequence(Vec<SourceValue>),
+    Mapping(BTreeMap<String, SourceValue>),
+}
+
+impl<'de> Deserialize<'de> for SourceValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_saphyr::Spanned::<SourceKind>::deserialize(deserializer)?;
+        Ok(Self {
+            value: value.value,
+            defined: value.defined,
+            tagged: false,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for SourceKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = SourceKind;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("YAML 值")
+            }
+            fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar)
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut values = Vec::new();
+                while let Some(value) = seq.next_element()? {
+                    values.push(value);
+                }
+                Ok(SourceKind::Sequence(values))
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut values = BTreeMap::new();
+                while let Some((key, value)) = map.next_entry()? {
+                    values.insert(key, value);
+                }
+                Ok(SourceKind::Mapping(values))
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+impl SourceValue {
+    fn mark_tagged(&mut self, content: &str) {
+        let tagged: std::collections::BTreeSet<_> =
+            serde_saphyr::granit_parser::Parser::new_from_str(content)
+                .filter_map(|event| match event.ok()? {
+                    (serde_saphyr::granit_parser::Event::Scalar(_, _, _, Some(_)), span) => {
+                        span.start.byte_offset()
+                    }
+                    _ => None,
+                })
+                .collect();
+        self.set_tagged(&tagged);
+    }
+
+    fn set_tagged(&mut self, tagged: &std::collections::BTreeSet<usize>) {
+        self.tagged = self
+            .defined
+            .span()
+            .byte_offset()
+            .and_then(|v| usize::try_from(v).ok())
+            .is_some_and(|v| tagged.contains(&v));
+        match &mut self.value {
+            SourceKind::Sequence(values) => {
+                for value in values {
+                    value.set_tagged(tagged);
+                }
+            }
+            SourceKind::Mapping(values) => {
+                for value in values.values_mut() {
+                    value.set_tagged(tagged);
+                }
+            }
+            SourceKind::Scalar => {}
+        }
+    }
+
+    fn get(&self, key: &str) -> Option<&Self> {
+        match &self.value {
+            SourceKind::Mapping(values) => values.get(key),
+            _ => None,
+        }
+    }
+
+    fn index(&self, index: usize) -> Option<&Self> {
+        match &self.value {
+            SourceKind::Sequence(values) => values.get(index),
+            _ => None,
+        }
+    }
+
+    fn string(&self, content: &str) -> Option<String> {
+        if self.tagged || !matches!(self.value, SourceKind::Scalar) {
+            return None;
+        }
+        let span = self.defined.span();
+        let start = usize::try_from(span.byte_offset()?).ok()?;
+        let end = start.checked_add(usize::try_from(span.byte_len()?).ok()?)?;
+        serde_saphyr::from_str(content.get(start..end)?).ok()
+    }
+}
+
+/// 按目标设备过滤输入和输出，再交给现有类型及能力校验。
+fn filter_layer(
+    value: &mut serde_json::Value,
+    source: Option<&SourceValue>,
+    content: &str,
+    device: &DeviceDefinition,
+) {
+    let Some(layer) = value.as_object_mut() else {
+        return;
+    };
+    let mut discarded = Vec::new();
+    if let Some(buttons) = layer
+        .get_mut("buttons")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        buttons.retain(|name, binding| {
+            let supported = device
+                .input_buttons
+                .iter()
+                .any(|button| *button != GamepadButton::TouchpadClick && button.name() == name);
+            let keep = supported
+                && filter_binding(
+                    binding,
+                    source
+                        .and_then(|v| v.get("buttons"))
+                        .and_then(|v| v.get(name)),
+                    content,
+                    device,
+                );
+            if !keep {
+                discarded.push(format!("button_{name}"));
+            }
+            keep
+        });
+    }
+    let has_touchpad = device.input_buttons.contains(&GamepadButton::TouchpadClick);
+    if !has_touchpad {
+        layer.remove("touchpad");
+    } else if let Some(touchpad) = layer
+        .get_mut("touchpad")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for side in ["left", "right"] {
+            if let Some(region) = touchpad
+                .get_mut(side)
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                for action in ["touch", "press"] {
+                    if let Some(binding) = region.get_mut(action)
+                        && !binding.is_null()
+                        && !filter_binding(
+                            binding,
+                            source
+                                .and_then(|v| v.get("touchpad"))
+                                .and_then(|v| v.get(side))
+                                .and_then(|v| v.get(action)),
+                            content,
+                            device,
+                        )
+                    {
+                        *binding = serde_json::Value::Null;
+                        discarded.push(format!("touchpad_{side}_{action}"));
+                    }
+                }
+            }
+        }
+    }
+    for axis in ["left_stick", "right_stick", "left_trigger", "right_trigger"] {
+        if let Some(plugin) = layer.get_mut(axis).and_then(|axis| axis.get_mut("plugin")) {
+            filter_control_id(
+                plugin,
+                source
+                    .and_then(|v| v.get(axis))
+                    .and_then(|v| v.get("plugin")),
+                content,
+            );
+        }
+    }
+    if let Some(config) = layer
+        .get_mut("plugin_config")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        config.retain(|slot, entry| {
+            let supported = ["left_stick", "right_stick", "left_trigger", "right_trigger"]
+                .contains(&slot.as_str())
+                || device.input_buttons.iter().any(|button| {
+                    *button != GamepadButton::TouchpadClick && slot == &button.plugin_slot().key()
+                })
+                || (has_touchpad
+                    && [
+                        "touchpad_left_touch",
+                        "touchpad_left_press",
+                        "touchpad_right_touch",
+                        "touchpad_right_press",
+                    ]
+                    .contains(&slot.as_str()));
+            if supported && !discarded.contains(slot) {
+                if let Some(target) = entry.get_mut("target") {
+                    filter_control_id(
+                        target,
+                        source
+                            .and_then(|v| v.get("plugin_config"))
+                            .and_then(|v| v.get(slot))
+                            .and_then(|v| v.get("target")),
+                        content,
+                    );
+                }
+                true
+            } else {
+                false
+            }
+        });
+    }
+}
+
+fn filter_binding(
+    value: &mut serde_json::Value,
+    source: Option<&SourceValue>,
+    content: &str,
+    device: &DeviceDefinition,
+) -> bool {
+    let Some(target) = value
+        .get_mut("target")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return true;
+    };
+    restore_string(
+        target.get_mut("keyboard"),
+        source
+            .and_then(|v| v.get("target"))
+            .and_then(|v| v.get("keyboard")),
+        content,
+        true,
+    );
+    let recognized = ["gamepad", "keyboard", "mouse", "system", "plugin"];
+    if !target.is_empty() && !target.keys().any(|key| recognized.contains(&key.as_str())) {
+        return false;
+    }
+    target.retain(|key, _| recognized.contains(&key.as_str()));
+    if target.len() > 1 {
+        return true;
+    }
+    if let Some(plugin) = target.get_mut("plugin") {
+        filter_control_id(
+            plugin,
+            source
+                .and_then(|v| v.get("target"))
+                .and_then(|v| v.get("plugin")),
+            content,
+        );
+    }
+    !target
+        .get("gamepad")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|name| {
+            !outputs::buttons(device.kind)
+                .iter()
+                .any(|button| button.name() == name)
+        })
+}
+
+fn filter_control_id(value: &mut serde_json::Value, source: Option<&SourceValue>, content: &str) {
+    if let Some(id) = value.as_object_mut() {
+        id.retain(|key, _| key == "plugin" || key == "id");
+        for key in ["plugin", "id"] {
+            restore_string(
+                id.get_mut(key),
+                source.and_then(|v| v.get(key)),
+                content,
+                false,
+            );
+        }
+    }
+}
+
+fn restore_string(
+    value: Option<&mut serde_json::Value>,
+    source: Option<&SourceValue>,
+    content: &str,
+    boolean_only: bool,
+) {
+    if let Some(value) = value
+        && if boolean_only {
+            value.is_boolean()
+        } else {
+            !value.is_string()
+        }
+        && let Some(text) = source.and_then(|source| source.string(content))
+    {
+        *value = text.into();
     }
 }
 

@@ -28,7 +28,7 @@ pub(crate) enum Curve {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub(crate) struct CurveParameters {
     pub strength: f64,
     points: Vec<[f64; 2]>,
@@ -334,7 +334,7 @@ fn limited_tangent(delta: f64, adjacent: f64, span: f64, adjacent_span: f64) -> 
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub(crate) struct StickConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::StickTarget>,
@@ -520,7 +520,7 @@ pub(crate) enum TriggerOutput {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub(crate) struct TriggerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::TriggerTarget>,

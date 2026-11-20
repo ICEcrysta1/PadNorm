@@ -21,6 +21,56 @@ fn device() -> &'static DeviceDefinition {
 }
 
 #[test]
+fn startup_snapshot_and_watch_share_compatible_profile_loading() {
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-compatible-profile-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let (path, initial) = load_active(&directory, &settings, xbox).unwrap();
+    let mut source = Profile::for_device(device());
+    source.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let yaml = format!("future_field: true\n{}", source.to_yaml().unwrap());
+    fs::write(&path, &yaml).unwrap();
+    let loaded = load_active(&directory, &settings, xbox).unwrap().1;
+    assert_eq!(Snapshot::read(&directory, xbox).unwrap().profile, loaded);
+    assert_eq!(
+        loaded.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        GamepadButton::East.into()
+    );
+    let mut watch = ProfileWatch {
+        device: xbox,
+        current: Some(initial),
+        previous: None,
+        error: None,
+    };
+    assert_eq!(
+        watch
+            .refresh(&directory, &settings)
+            .unwrap()
+            .unwrap()
+            .profile,
+        loaded
+    );
+    assert!(watch.refresh(&directory, &settings).unwrap().is_none());
+    fs::write(&path, "layers: [").unwrap();
+    assert!(watch.refresh(&directory, &settings).is_err());
+    assert_eq!(watch.current, Some(loaded));
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal() {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

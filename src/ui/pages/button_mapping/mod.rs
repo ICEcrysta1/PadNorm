@@ -77,6 +77,7 @@ pub(in crate::ui) enum Message {
     Save,
     Activate(String),
     NewProfile,
+    ImportProfile,
     ProfileName(String),
     CancelProfile,
     SubmitProfileName,
@@ -84,6 +85,8 @@ pub(in crate::ui) enum Message {
     Tick,
     Loaded(u64, Result<Box<Snapshot>, String>),
     Written(Result<Box<Snapshot>, String>),
+    Exported(Result<Option<()>, String>),
+    Imported(Result<Option<Box<Snapshot>>, String>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -255,6 +258,24 @@ impl Page {
                     Err(error) => self.error = Some(error),
                 }
             }
+            Message::Exported(result) => {
+                self.busy = false;
+                match result {
+                    Ok(Some(())) => {
+                        self.error = None;
+                    }
+                    Ok(None) => {}
+                    Err(error) => self.error = Some(error),
+                }
+            }
+            Message::Imported(result) => {
+                self.busy = false;
+                match result {
+                    Ok(Some(saved)) => return self.update(Message::Written(Ok(saved))),
+                    Ok(None) => {}
+                    Err(error) => self.error = Some(error),
+                }
+            }
             Message::Select(selected) => {
                 if !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
                 {
@@ -321,13 +342,32 @@ impl Page {
                 self.revision += 1;
                 let saved = self.saved.clone();
                 let directory = self.directory.clone();
+                if matches!(action, profile_menu::Action::Export) {
+                    return Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                let Some(path) = profile_menu::export_path(&name)? else {
+                                    return Ok(None);
+                                };
+                                saved.export(&directory, &name, &path)?;
+                                Ok(Some(()))
+                            })
+                            .await
+                            .map_err(|error| error.to_string())?
+                            .map_err(|error: std::io::Error| error.to_string())
+                        },
+                        Message::Exported,
+                    );
+                }
                 return Task::perform(
                     async move {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
                             profile_menu::Action::Reset => saved.reset(&directory, &name),
                             profile_menu::Action::Delete => saved.delete(&directory, &name),
-                            profile_menu::Action::Rename => unreachable!(),
+                            profile_menu::Action::Rename | profile_menu::Action::Export => {
+                                unreachable!()
+                            }
                         }
                         .map(Box::new)
                         .map_err(|error| error.to_string())
@@ -335,12 +375,34 @@ impl Page {
                     Message::Written,
                 );
             }
-            Message::NewProfile if !self.dirty() => {
+            Message::NewProfile if !self.dirty() && self.profile_edit.is_none() => {
                 self.profile_edit = Some(ProfileNameEdit {
                     original: None,
                     name: String::new(),
                 });
                 return iced::widget::operation::focus("profile-name-editor");
+            }
+            Message::ImportProfile if !self.dirty() && self.profile_edit.is_none() => {
+                self.busy = true;
+                self.revision += 1;
+                let saved = self.saved.clone();
+                let directory = self.directory.clone();
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            let Some(path) = profile_menu::import_path()? else {
+                                return Ok(None);
+                            };
+                            saved
+                                .import(&directory, &path)
+                                .map(|snapshot| Some(Box::new(snapshot)))
+                        })
+                        .await
+                        .map_err(|error| error.to_string())?
+                        .map_err(|error: std::io::Error| error.to_string())
+                    },
+                    Message::Imported,
+                );
             }
             Message::ProfileName(name) if self.profile_edit.is_some() => {
                 self.profile_edit.as_mut().unwrap().name = name;
@@ -546,12 +608,7 @@ impl Page {
         let catalog = &self.saved.settings.devices[self.device.id];
         let editable = !self.busy && !self.dirty();
         let enabled = editable && self.profile_edit.is_none();
-        let add = controls::button(
-            controls::operation_icon(action::PLUS, 16, theme::text()),
-            controls::ButtonTone::Text,
-        )
-        .padding(6)
-        .on_press_maybe(enabled.then_some(Message::NewProfile));
+        let add = profile_menu::add(enabled);
         let mut content = column![
             row![
                 caption(i18n!(profile_list_title)),

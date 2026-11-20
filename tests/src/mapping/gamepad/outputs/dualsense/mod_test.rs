@@ -75,6 +75,7 @@ impl ButtonFixture {
 fn layered(layer: Layer) -> Profile {
     Profile {
         layers: std::array::from_fn(|_| layer.clone()),
+        ..Profile::for_device(edge_model())
     }
 }
 

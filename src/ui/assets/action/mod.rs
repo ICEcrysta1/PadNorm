@@ -1,6 +1,7 @@
 pub(crate) const CHECK: &[u8] = include_bytes!("Vector/check.svg");
 pub(crate) const COPY: &[u8] = include_bytes!("Vector/copy.svg");
 pub(crate) const DOWNLOAD: &[u8] = include_bytes!("Vector/download.svg");
+pub(crate) const EXPORT: &[u8] = include_bytes!("Vector/export.svg");
 pub(crate) const PENCIL: &[u8] = include_bytes!("Vector/pencil.svg");
 pub(crate) const PLUS: &[u8] = include_bytes!("Vector/plus.svg");
 pub(crate) const REFRESH_CW: &[u8] = include_bytes!("Vector/refresh-cw.svg");

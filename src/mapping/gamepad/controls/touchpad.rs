@@ -17,14 +17,12 @@ pub(crate) enum TouchpadAction {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct TouchpadRegionConfig {
     pub(crate) touch: Option<ButtonBinding>,
     pub(crate) press: Option<ButtonBinding>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct TouchpadConfig {
     pub(crate) left: TouchpadRegionConfig,
     pub(crate) right: TouchpadRegionConfig,

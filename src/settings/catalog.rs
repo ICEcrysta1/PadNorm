@@ -28,7 +28,7 @@ pub(crate) fn load_active(
     Ok((path, profile))
 }
 
-fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
+pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
     let text = read_text(path)?;
     let profile = parse_at(path, &text, device)?;
     Ok((text, profile))
@@ -74,14 +74,16 @@ impl Snapshot {
     pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
         let current = self.check_current(directory)?;
-        let profile_text = edited.to_yaml()?;
+        let mut profile = edited.clone();
+        profile.identify_device(self.device);
+        let profile_text = profile.to_yaml()?;
         save_file(
             &current.path,
             &profile_text,
             WriteMode::IfUnchanged(&current.profile_text),
         )?;
         Ok(Self {
-            profile: edited.clone(),
+            profile,
             profile_text,
             ..current
         })
@@ -106,7 +108,12 @@ impl Snapshot {
         let path = current.profile_path(directory, source)?;
         let (content, _) = read_at(&path, self.device)?;
         let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
-        let catalog = &current.settings.devices[self.device.id];
+        let name = current.available_profile_name(directory, &base);
+        current.create_profile(directory, &name, &content, false)
+    }
+
+    pub(super) fn available_profile_name(&self, directory: &Path, base: &str) -> String {
+        let catalog = &self.settings.devices[self.device.id];
         let mut name = format!("{base}.yaml");
         let mut number = 2;
         while catalog
@@ -118,10 +125,10 @@ impl Snapshot {
             name = format!("{base} ({number}).yaml");
             number += 1;
         }
-        current.create_profile(directory, &name, &content, false)
+        name
     }
 
-    fn create_profile(
+    pub(super) fn create_profile(
         &self,
         directory: &Path,
         name: &str,
@@ -249,7 +256,7 @@ impl Snapshot {
         Self::read(directory, self.device)
     }
 
-    fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
+    pub(super) fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
         if !self.settings.devices[self.device.id]
             .profiles
             .iter()
@@ -348,7 +355,7 @@ impl Snapshot {
         })
     }
 
-    fn check_current(&self, directory: &Path) -> io::Result<Self> {
+    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Self> {
         let current = Self::read(directory, self.device)?;
         if current.settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
             || current.path != self.path
