@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::mapping::gamepad::{NumberParameter, Target};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct ButtonBinding {
     pub(crate) target: Target,
     #[serde(default)]

@@ -89,9 +89,15 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
     let yaml = profile.to_yaml().unwrap();
     assert!(yaml.contains("gamepad: dpad_up"));
     assert_eq!(Profile::parse_for_device(&yaml, xbox).unwrap(), profile);
-    assert!(
+    let unknown =
         Profile::parse_for_device(&yaml.replace("gamepad: dpad_up", "xbox: dpad_up"), xbox)
-            .is_err()
+            .unwrap();
+    assert_eq!(
+        unknown.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        GamepadButton::South.into()
     );
     profile.layers[0]
         .buttons
@@ -129,10 +135,13 @@ fn yaml_roundtrip_and_invalid_profiles() {
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     assert_eq!(parse(&yaml).unwrap(), profile);
     assert!(parse("").is_err());
-    assert!(parse(&(yaml.clone() + "unknown: true\n")).is_err());
+    assert_eq!(parse(&(yaml.clone() + "unknown: true\n")).unwrap(), profile);
     let mut missing = profile.clone();
     missing.layers[0].buttons.remove(&GamepadButton::ALL[0]);
-    assert!(parse(&serde_saphyr::to_string(&missing).unwrap()).is_err());
+    assert_eq!(
+        parse(&serde_saphyr::to_string(&missing).unwrap()).unwrap(),
+        profile
+    );
     let mut invalid = profile;
     invalid.layers[0].left_stick_mut().inner_deadzone =
         invalid.layers[0].left_stick().outer_deadzone;
@@ -143,7 +152,7 @@ fn yaml_roundtrip_and_invalid_profiles() {
 }
 
 #[test]
-fn device_capabilities_reject_unsupported_sources_and_targets() {
+fn device_capabilities_discard_unsupported_sources_and_targets() {
     let edge = device();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let profile = Profile::for_device(standard);
@@ -155,9 +164,15 @@ fn device_capabilities_reject_unsupported_sources_and_targets() {
     );
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     assert_eq!(Profile::parse_for_device(&yaml, standard).unwrap(), profile);
-    assert!(Profile::parse_for_device(&yaml, edge).is_err());
+    assert_eq!(
+        Profile::parse_for_device(&yaml, edge).unwrap(),
+        Profile::for_device(edge)
+    );
     let edge_yaml = serde_saphyr::to_string(&Profile::for_device(edge)).unwrap();
-    assert!(Profile::parse_for_device(&edge_yaml, standard).is_err());
+    assert_eq!(
+        Profile::parse_for_device(&edge_yaml, standard).unwrap(),
+        profile
+    );
 
     for button in [
         GamepadButton::LeftFunction,
@@ -171,12 +186,182 @@ fn device_capabilities_reject_unsupported_sources_and_targets() {
             .unwrap()
             .target = button.into();
         assert!(invalid.validate_for_device(standard).is_err());
+        assert_eq!(
+            Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
+            profile
+        );
         let mut invalid = profile.clone();
         invalid.layers[0]
             .buttons
             .insert(button, ButtonBinding::identity(GamepadButton::South));
         assert!(invalid.validate_for_device(standard).is_err());
+        assert_eq!(
+            Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
+            profile
+        );
     }
+}
+
+#[test]
+fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
+    let devices = crate::mapping::gamepad::device::models::DEVICES;
+    let plugin: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
+    for source in devices {
+        let mut original = Profile::for_device(source);
+        for (index, layer) in original.layers.iter_mut().enumerate() {
+            layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin };
+            layer.binding_mut(GamepadButton::East).unwrap().target = Target::Keyboard {
+                keyboard: crate::mapping::keyboard::Key::N,
+            };
+            layer.binding_mut(GamepadButton::West).unwrap().target =
+                GamepadButton::Microphone.into();
+            layer.left_stick_mut().inner_deadzone = 10.0 + index as f64;
+            layer.right_trigger_mut().quick_trigger = true;
+            if let Some(touchpad) = layer.touchpad_mut() {
+                touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::Microphone));
+            }
+            layer.plugin_config_mut().insert(
+                GamepadButton::South.plugin_slot().key(),
+                PluginOverride {
+                    target: ControlId {
+                        plugin: "missing_plugin".into(),
+                        id: "action".into(),
+                    },
+                    values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
+                },
+            );
+        }
+        // Xbox 不支持麦克风目标；源配置本身仍使用有效输出。
+        if source.is_xbox() {
+            for layer in &mut original.layers {
+                layer.binding_mut(GamepadButton::West).unwrap().target =
+                    GamepadButton::North.into();
+            }
+        }
+        let yaml = original.to_yaml().unwrap();
+        for destination in devices {
+            let loaded = Profile::parse_for_device(&yaml, destination).unwrap();
+            loaded.validate_for_device(destination).unwrap();
+            for (index, layer) in loaded.layers.iter().enumerate() {
+                assert_eq!(
+                    layer.binding(GamepadButton::South).unwrap().target,
+                    Target::Plugin { plugin }
+                );
+                assert_eq!(
+                    layer.binding(GamepadButton::East),
+                    original.layers[index].binding(GamepadButton::East)
+                );
+                assert_eq!(layer.left_stick().inner_deadzone, 10.0 + index as f64);
+                assert!(layer.right_trigger().quick_trigger);
+                assert_eq!(
+                    layer.plugin_config(),
+                    original.layers[index].plugin_config()
+                );
+                let expected = if destination.is_xbox() && !source.is_xbox() {
+                    GamepadButton::West.into()
+                } else {
+                    original.layers[index]
+                        .binding(GamepadButton::West)
+                        .unwrap()
+                        .target
+                };
+                assert_eq!(layer.binding(GamepadButton::West).unwrap().target, expected);
+                assert_eq!(layer.touchpad().is_some(), !destination.is_xbox());
+                if !source.is_xbox() && !destination.is_xbox() {
+                    assert_eq!(layer.touchpad(), original.layers[index].touchpad());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn loading_discards_unknown_nested_fields_but_rejects_invalid_known_values() {
+    let device = device();
+    let mut profile = Profile::for_device(device);
+    profile.layers[0].left_stick_mut().curve_parameters.strength = 1.2;
+    let yaml = serde_saphyr::to_string(&profile).unwrap();
+    let extra = yaml
+        .replacen("layers:\n", "unknown_root: true\nlayers:\n", 1)
+        .replacen("- buttons:\n", "- unknown_layer: true\n  buttons:\n", 1)
+        .replacen("    south:\n", "    unknown_button: {target: {gamepad: future}}\n    south:\n      unknown_binding: true\n", 1)
+        .replacen("gamepad: south", "gamepad: south\n        unknown_target: true", 1)
+        .replacen("\n  left_stick:\n", "\n  left_stick:\n    unknown_axis: true\n", 1)
+        .replacen("    curve_parameters:\n", "    curve_parameters:\n      unknown_curve: true\n", 1)
+        .replacen("    left:\n      touch:", "    left:\n      unknown_region: true\n      touch:", 1);
+    for marker in [
+        "unknown_root",
+        "unknown_layer",
+        "unknown_button",
+        "unknown_binding",
+        "unknown_target",
+        "unknown_axis",
+        "unknown_curve",
+        "unknown_region",
+    ] {
+        assert!(extra.contains(marker), "缺少测试字段 {marker}");
+    }
+    assert_eq!(parse(&extra).unwrap(), profile);
+    assert!(parse(&yaml.replacen("turbo: false", "turbo: wrong", 1)).is_err());
+    assert!(parse(&yaml.replacen("gamepad: south", "keyboard: unknown_key", 1)).is_err());
+    assert!(
+        parse(&yaml.replacen("gamepad: south", "gamepad: south\n        keyboard: n", 1)).is_err()
+    );
+    assert!(parse(&yaml.replace("inner_deadzone: 0.0", "inner_deadzone: 100.0")).is_err());
+    assert_eq!(
+        parse("layers: [{}, {}, {}, {}]").unwrap(),
+        Profile::for_device(device)
+    );
+}
+
+#[test]
+fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
+    let edge = device();
+    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let plugin: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
+    let mut profile = Profile::for_device(edge);
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin };
+    let entry = PluginOverride {
+        target: ControlId {
+            plugin: "missing_plugin".into(),
+            id: "action".into(),
+        },
+        values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
+    };
+    for slot in [
+        GamepadButton::South.plugin_slot(),
+        GamepadButton::LeftPaddle.plugin_slot(),
+        PluginSlot::touchpad(TouchpadSide::Left, TouchpadAction::Touch),
+    ] {
+        layer.plugin_config_mut().insert(slot.key(), entry.clone());
+    }
+    let yaml = serde_saphyr::to_string(&profile)
+        .unwrap()
+        .replace(
+            "\n        plugin: missing_plugin\n",
+            "\n        plugin: missing_plugin\n        ignored_id_field: true\n",
+        )
+        .replace(
+            "\n          plugin: missing_plugin\n",
+            "\n          plugin: missing_plugin\n          ignored_id_field: true\n",
+        );
+    assert!(yaml.contains("ignored_id_field"));
+    let loaded = Profile::parse_for_device(&yaml, xbox).unwrap();
+    assert_eq!(
+        loaded.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        Target::Plugin { plugin }
+    );
+    assert_eq!(loaded.layers[0].plugin_config().len(), 1);
+    assert_eq!(
+        loaded.layers[0].plugin_config()[&GamepadButton::South.plugin_slot().key()],
+        entry
+    );
 }
 
 #[test]
