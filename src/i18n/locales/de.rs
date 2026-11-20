@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "Belegungsziel" };
     (mapping_edit_layer) => { "Ebene bearbeiten" };
-    (mapping_legend) => { "Blau · Ausgewählt     Gelber Punkt · Änderungen ausstehend" };
     (mapping_no_plugin) => { "Kein Plugin" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Stick zurücksetzen" };

@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "Mapping target" };
     (mapping_edit_layer) => { "Edit Layer" };
-    (mapping_legend) => { "Blue · Selected     Yellow dot · Changes pending" };
     (mapping_no_plugin) => { "No plugin" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Reset Stick" };

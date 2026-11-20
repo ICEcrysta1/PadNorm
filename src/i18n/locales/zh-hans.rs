@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "映射目标" };
     (mapping_edit_layer) => { "编辑层" };
-    (mapping_legend) => { "蓝色 · 当前选中     黄色圆点 · 有修改待应用" };
     (mapping_no_plugin) => { "不使用插件" };
     (ui_stick) => { "摇杆" };
     (mapping_reset_stick) => { "重置摇杆设置" };

@@ -798,17 +798,11 @@ impl Page {
         if let Some(error) = self.error.as_ref().or(self.read_error.as_ref()) {
             body = body.push(caption(error).color(theme::warning()));
         }
-        let visual = column![
-            self.diagram.view(
-                self.selected,
-                &self.draft.layers[self.layer],
-                &self.saved.profile.layers[self.layer],
-            ),
-            container(caption(i18n!(mapping_legend))).height(20),
-        ]
-        .spacing(10)
-        .height(Fill);
-        body = body.push(visual);
+        body = body.push(self.diagram.view(
+            self.selected,
+            &self.draft.layers[self.layer],
+            &self.saved.profile.layers[self.layer],
+        ));
         controls::panel(body, theme::background())
             .padding(20)
             .into()

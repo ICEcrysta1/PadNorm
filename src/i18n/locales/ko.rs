@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "매핑 대상" };
     (mapping_edit_layer) => { "편집 레이어" };
-    (mapping_legend) => { "파란색 · 선택됨     노란 점 · 적용할 변경 사항" };
     (mapping_no_plugin) => { "플러그인 사용 안 함" };
     (ui_stick) => { "스틱" };
     (mapping_reset_stick) => { "스틱 설정 초기화" };

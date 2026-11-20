@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "Cible de l'affectation" };
     (mapping_edit_layer) => { "Couche à modifier" };
-    (mapping_legend) => { "Bleu · Sélection     Point jaune · Modifications en attente" };
     (mapping_no_plugin) => { "Aucun plugin" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Réinitialiser le stick" };

@@ -91,7 +91,6 @@ macro_rules! message {
     // 映射类型、编辑与触发行为。
     (mapping_target) => { "マッピング先" };
     (mapping_edit_layer) => { "編集レイヤー" };
-    (mapping_legend) => { "青 · 選択中     黄色の点 · 未適用の変更" };
     (mapping_no_plugin) => { "プラグインなし" };
     (ui_stick) => { "スティック" };
     (mapping_reset_stick) => { "スティック設定をリセット" };
