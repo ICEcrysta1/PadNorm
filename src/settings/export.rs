@@ -8,7 +8,7 @@ use super::{
 };
 
 impl Snapshot {
-    /// 导出指定的已保存配置；不覆盖已有文件或更改应用配置。
+    /// 导出指定的已保存配置；调用方负责确认覆盖已有文件。
     pub(crate) fn export(
         &self,
         directory: &Path,
@@ -19,7 +19,7 @@ impl Snapshot {
         let path = current.profile_path(directory, name)?;
         let (_, profile) = read_at(&path, self.device)?;
         let content = profile.to_yaml()?;
-        save_file(destination, &content, WriteMode::CreateNew)
+        save_file(destination, &content, WriteMode::Overwrite)
     }
 }
 

@@ -46,18 +46,9 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
         );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved_text);
         assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
-        assert_eq!(
-            saved.export(&directory, name, &output).unwrap_err().kind(),
-            io::ErrorKind::AlreadyExists
-        );
+        fs::write(&output, "已有文件").unwrap();
+        saved.export(&directory, name, &output).unwrap();
         assert_eq!(fs::read_to_string(&output).unwrap(), exported);
-        assert_eq!(
-            saved
-                .export(&directory, name, &saved.path)
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::AlreadyExists
-        );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved_text);
 
         for destination in models::DEVICES {
@@ -98,6 +89,13 @@ fn export_rejects_stale_snapshot_without_creating_file() {
             .is_err()
     );
     assert!(!destination.exists());
+    fs::write(&destination, "已有文件").unwrap();
+    assert!(
+        snapshot
+            .export(&root, "default.yaml", &destination)
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "已有文件");
     assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), changed);
     fs::remove_dir_all(root).unwrap();
 }
@@ -131,6 +129,10 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
         snapshot.profile
     );
     assert_eq!(fs::read_to_string(path).unwrap(), legacy);
+    snapshot
+        .export(&root, "default.yaml", &snapshot.path)
+        .unwrap();
+    assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), exported);
     fs::remove_dir_all(root).unwrap();
 }
 

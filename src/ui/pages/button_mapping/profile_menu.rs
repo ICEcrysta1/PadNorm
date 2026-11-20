@@ -81,7 +81,7 @@ pub(super) fn import_path() -> io::Result<Option<PathBuf>> {
     ))))
 }
 
-/// 选择导出路径；实际写入时使用排他新建，避免覆盖已有文件。
+/// 选择导出路径；已有文件由系统对话框确认覆盖。
 pub(super) fn export_path(name: &str) -> io::Result<Option<PathBuf>> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::*;
@@ -100,7 +100,7 @@ pub(super) fn export_path(name: &str) -> io::Result<Option<PathBuf>> {
         nMaxFile: file.len() as u32,
         lpstrTitle: title.as_ptr(),
         lpstrDefExt: extension.as_ptr(),
-        Flags: OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
+        Flags: OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_OVERWRITEPROMPT,
         ..unsafe { std::mem::zeroed() }
     };
     if unsafe { GetSaveFileNameW(&mut dialog) } == 0 {
