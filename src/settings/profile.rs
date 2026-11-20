@@ -338,31 +338,29 @@ impl Profile {
         profile
     }
 
-    /// 统一配置所属型号，返回更新前的来源标识。
-    pub(super) fn identify_device(&mut self, device: &DeviceDefinition) -> Option<String> {
-        self.device.replace(device.id.to_owned())
+    /// 统一配置所属型号。
+    pub(super) fn identify_device(&mut self, device: &DeviceDefinition) {
+        self.device = Some(device.id.to_owned());
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
-        Self::parse_with_source_device(content, device).map(|(profile, _)| profile)
-    }
-
-    pub(super) fn parse_with_source_device(
-        content: &str,
-        device: &DeviceDefinition,
-    ) -> io::Result<(Self, Option<String>)> {
         let mut value: serde_json::Value =
             serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        // 另读一份严格布尔值，保留键盘枚举 n/y 的原始文本。
+        let mut options = serde_saphyr::Options::default();
+        options.strict_booleans = true;
+        let strings: serde_json::Value =
+            serde_saphyr::from_str_with_options(content, options).map_err(io::Error::other)?;
         if let Some(layers) = value
             .get_mut("layers")
             .and_then(serde_json::Value::as_array_mut)
         {
-            for layer in layers {
-                filter_layer(layer, device);
+            for (index, layer) in layers.iter_mut().enumerate() {
+                filter_layer(layer, &strings["layers"][index], device);
             }
         }
         let mut profile: Self = serde_json::from_value(value).map_err(io::Error::other)?;
-        let source_device = profile.identify_device(device);
+        profile.identify_device(device);
         for layer in &mut profile.layers {
             for button in device.input_buttons {
                 if *button != GamepadButton::TouchpadClick {
@@ -379,7 +377,7 @@ impl Profile {
             }
         }
         profile.validate_for_device(device)?;
-        Ok((profile, source_device))
+        Ok(profile)
     }
 
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
@@ -458,7 +456,11 @@ impl Profile {
 }
 
 /// 按目标设备过滤输入和输出，再交给现有类型及能力校验。
-fn filter_layer(value: &mut serde_json::Value, device: &DeviceDefinition) {
+fn filter_layer(
+    value: &mut serde_json::Value,
+    strings: &serde_json::Value,
+    device: &DeviceDefinition,
+) {
     let Some(layer) = value.as_object_mut() else {
         return;
     };
@@ -472,7 +474,7 @@ fn filter_layer(value: &mut serde_json::Value, device: &DeviceDefinition) {
                 .input_buttons
                 .iter()
                 .any(|button| *button != GamepadButton::TouchpadClick && button.name() == name);
-            let keep = supported && filter_binding(binding, device);
+            let keep = supported && filter_binding(binding, &strings["buttons"][name], device);
             if !keep {
                 discarded.push(format!("button_{name}"));
             }
@@ -494,7 +496,7 @@ fn filter_layer(value: &mut serde_json::Value, device: &DeviceDefinition) {
                 for action in ["touch", "press"] {
                     if let Some(binding) = region.get_mut(action)
                         && !binding.is_null()
-                        && !filter_binding(binding, device)
+                        && !filter_binding(binding, &strings["touchpad"][side][action], device)
                     {
                         *binding = serde_json::Value::Null;
                         discarded.push(format!("touchpad_{side}_{action}"));
@@ -538,13 +540,23 @@ fn filter_layer(value: &mut serde_json::Value, device: &DeviceDefinition) {
     }
 }
 
-fn filter_binding(value: &mut serde_json::Value, device: &DeviceDefinition) -> bool {
+fn filter_binding(
+    value: &mut serde_json::Value,
+    strings: &serde_json::Value,
+    device: &DeviceDefinition,
+) -> bool {
     let Some(target) = value
         .get_mut("target")
         .and_then(serde_json::Value::as_object_mut)
     else {
         return true;
     };
+    if let Some(key) = strings["target"]["keyboard"].as_str()
+        && let Some(value) = target.get_mut("keyboard")
+        && value.is_boolean()
+    {
+        *value = key.into();
+    }
     let recognized = ["gamepad", "keyboard", "mouse", "system", "plugin"];
     if !target.is_empty() && !target.keys().any(|key| recognized.contains(&key.as_str())) {
         return false;

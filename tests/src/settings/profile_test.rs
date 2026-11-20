@@ -135,21 +135,17 @@ fn device_identity_is_optional_and_does_not_change_compatibility_loading() {
         let yaml = Profile::for_device(source).to_yaml().unwrap();
         assert!(yaml.contains(&format!("device: {}\n", source.id)));
         for destination in crate::mapping::gamepad::device::models::DEVICES {
-            let (loaded, identity) = Profile::parse_with_source_device(&yaml, destination).unwrap();
-            assert_eq!(identity.as_deref(), Some(source.id));
+            let loaded = Profile::parse_for_device(&yaml, destination).unwrap();
             assert_eq!(loaded, Profile::for_device(destination));
             let legacy = yaml.replace(&format!("device: {}\n", source.id), "");
-            let (loaded_legacy, identity) =
-                Profile::parse_with_source_device(&legacy, destination).unwrap();
-            assert_eq!(identity, None);
+            let loaded_legacy = Profile::parse_for_device(&legacy, destination).unwrap();
             assert_eq!(loaded_legacy, loaded);
         }
         let future = yaml.replace(
             &format!("device: {}\n", source.id),
             "device: future_device\n",
         );
-        let (loaded, identity) = Profile::parse_with_source_device(&future, source).unwrap();
-        assert_eq!(identity.as_deref(), Some("future_device"));
+        let loaded = Profile::parse_for_device(&future, source).unwrap();
         assert_eq!(loaded, Profile::for_device(source));
         let invalid = yaml.replace(&format!("device: {}\n", source.id), "device: [invalid]\n");
         assert!(Profile::parse_for_device(&invalid, source).is_err());
@@ -306,6 +302,59 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
             }
         }
     }
+}
+
+#[test]
+fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
+    let device = device();
+    let mut profile = Profile::for_device(device);
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    };
+    profile.layers[0]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .target = Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::Y,
+    };
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    profile.layers[0].left_stick_mut().invert_y = true;
+    profile.layers[0].touchpad_mut().unwrap().left.touch =
+        Some(ButtonBinding::identity(Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N,
+        }));
+    profile.layers[0].plugin_config_mut().insert(
+        GamepadButton::South.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "example".into(),
+                id: "action".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+        },
+    );
+    let yaml = serde_saphyr::to_string(&profile)
+        .unwrap()
+        .replace("keyboard: 'n'", "keyboard: n")
+        .replace("keyboard: 'y'", "keyboard: y")
+        .replace("keyboard: \"n\"", "keyboard: n")
+        .replace("keyboard: \"y\"", "keyboard: y")
+        .replacen("turbo: true", "turbo: yes", 1)
+        .replacen("invert_y: true", "invert_y: on", 1)
+        .replacen("enabled: true", "enabled: yes", 1);
+    assert!(yaml.contains("keyboard: n") && yaml.contains("keyboard: y"));
+    assert!(yaml.contains("enabled: yes"));
+    assert_eq!(Profile::parse_for_device(&yaml, device).unwrap(), profile);
+    assert!(
+        Profile::parse_for_device(&yaml.replacen("keyboard: n", "keyboard: false", 1), device)
+            .is_err()
+    );
 }
 
 #[test]

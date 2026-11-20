@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    mapping::{GamepadButton, gamepad::device::models},
+    mapping::{GamepadButton, Target, gamepad::device::models, keyboard::Key},
     settings::{Settings, catalog::load_active, profile::Profile},
 };
 use std::fs;
@@ -23,10 +23,15 @@ fn imports_for_each_device_without_overwriting_files() {
     let mut profile = Profile::for_device(edge);
     for layer in &mut profile.layers {
         layer.binding_mut(GamepadButton::South).unwrap().target = GamepadButton::East.into();
+        layer.binding_mut(GamepadButton::East).unwrap().target =
+            Target::Keyboard { keyboard: Key::N };
         layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
         layer.left_stick_mut().inner_deadzone = 12.0;
     }
-    let content = format!("unknown: true\n{}", profile.to_yaml().unwrap());
+    let content = format!("unknown: true\n{}", profile.to_yaml().unwrap())
+        .replace("keyboard: 'n'", "keyboard: n")
+        .replace("keyboard: \"n\"", "keyboard: n");
+    assert!(content.contains("keyboard: n"));
     assert!(content.contains("device: dualsense_edge\n"));
     fs::write(&source, &content).unwrap();
     for model in models::DEVICES {
@@ -53,6 +58,13 @@ fn imports_for_each_device_without_overwriting_files() {
             GamepadButton::East.into()
         );
         assert_eq!(imported.profile.layers[0].left_stick().inner_deadzone, 12.0);
+        assert_eq!(
+            imported.profile.layers[0]
+                .binding(GamepadButton::East)
+                .unwrap()
+                .target,
+            Target::Keyboard { keyboard: Key::N }
+        );
         assert_eq!(
             Snapshot::read(&directory, model).unwrap().profile,
             imported.profile
