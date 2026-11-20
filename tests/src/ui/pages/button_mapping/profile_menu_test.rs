@@ -16,6 +16,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         ))
         .expect("配置菜单回归需要可用的GPU");
     let viewport = Rectangle::with_size(Size::new(480.0, 320.0));
+    let mut menu_size = Size::ZERO;
     for (index, expected) in [
         (0, Action::Rename),
         (1, Action::Copy),
@@ -75,7 +76,15 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 .expect("点击三点应打开菜单");
             let panel = overlay.as_overlay_mut();
             let panel_node = panel.layout(&renderer, viewport.size());
+            menu_size = panel_node.size();
             let content = Layout::new(&panel_node).children().next().unwrap();
+            let children: Vec<_> = content.children().collect();
+            let items_height: f32 = children.iter().map(|child| child.bounds().height).sum();
+            assert_eq!(
+                content.bounds().height,
+                items_height + 4.0 * (children.len() - 1) as f32
+            );
+            assert_eq!(panel_node.size().height, content.bounds().height + 20.0);
             let bounds = panel_node.bounds();
             let empty_areas = [
                 Point::new(bounds.center_x(), bounds.y + 5.0),
@@ -205,6 +214,93 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &renderer,
                     &viewport,
                     Vector::ZERO
+                )
+                .is_none()
+        );
+    }
+    for (enabled, index) in [
+        (true, Some(0)),
+        (true, Some(1)),
+        (true, None),
+        (false, None),
+    ] {
+        let mut menu = add(enabled);
+        let mut tree = widget::Tree::new(&menu);
+        let node = menu
+            .as_widget_mut()
+            .layout(
+                &mut tree,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, viewport.size()),
+            )
+            .move_to(Point::new(80.0, 20.0));
+        let mut messages = Vec::new();
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            menu.as_widget_mut().update(
+                &mut tree,
+                &Event::Mouse(event),
+                Layout::new(&node),
+                mouse::Cursor::Available(node.bounds().center()),
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+                &viewport,
+            );
+        }
+        assert!(messages.is_empty());
+        if let Some(mut overlay) = menu.as_widget_mut().overlay(
+            &mut tree,
+            Layout::new(&node),
+            &renderer,
+            &viewport,
+            Vector::ZERO,
+        ) {
+            assert!(enabled);
+            let panel = overlay.as_overlay_mut();
+            let panel_node = panel.layout(&renderer, viewport.size());
+            assert_eq!(panel_node.size().width, menu_size.width);
+            assert!(panel_node.size().height < menu_size.height);
+            let content = Layout::new(&panel_node).children().next().unwrap();
+            let items: Vec<_> = content.children().collect();
+            assert_eq!(items.len(), 2);
+            assert_eq!(
+                content.bounds().height,
+                items[0].bounds().height + items[1].bounds().height + 4.0
+            );
+            assert_eq!(panel_node.size().height, content.bounds().height + 20.0);
+            let target = index.map_or(Point::ORIGIN, |index| items[index].bounds().center());
+            for event in [
+                mouse::Event::ButtonPressed(mouse::Button::Left),
+                mouse::Event::ButtonReleased(mouse::Button::Left),
+            ] {
+                panel.update(
+                    &Event::Mouse(event),
+                    Layout::new(&panel_node),
+                    mouse::Cursor::Available(target),
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut messages),
+                );
+            }
+        } else {
+            assert!(!enabled);
+        }
+        match index {
+            Some(0) => assert!(matches!(&messages[..], [Message::NewProfile])),
+            Some(1) => assert!(matches!(&messages[..], [Message::ImportProfile])),
+            _ => assert!(messages.is_empty()),
+        }
+        assert!(
+            menu.as_widget_mut()
+                .overlay(
+                    &mut tree,
+                    Layout::new(&node),
+                    &renderer,
+                    &viewport,
+                    Vector::ZERO,
                 )
                 .is_none()
         );

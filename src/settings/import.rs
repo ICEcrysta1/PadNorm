@@ -6,7 +6,6 @@ use super::catalog::{Snapshot, read_at};
 
 impl Snapshot {
     /// 导入并激活所选文件的独立副本，不修改源文件。
-    #[allow(dead_code, reason = "导入入口等待界面接入")]
     pub(crate) fn import(&self, directory: &Path, source: &Path) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let name = source

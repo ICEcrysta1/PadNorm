@@ -63,9 +63,13 @@ macro_rules! message {
     // 映射配置档案与保存。
     (profile_rename) => { "Umbenennen" };
     (profile_copy) => { "Kopieren" };
+    (profile_add) => { "Hinzufügen" };
+    (profile_import) => { "Importieren" };
+    (profile_import_title) => { "Belegungsprofil importieren\0" };
+    (profile_import_dialog_error) => { "Importdialog konnte nicht geöffnet werden: {error}" };
     (profile_export) => { "Exportieren" };
     (profile_export_title) => { "Belegungsprofil exportieren\0" };
-    (profile_export_filter) => { "YAML-Dateien (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_yaml_filter) => { "YAML-Dateien (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
     (profile_export_dialog_error) => { "Exportdialog konnte nicht geöffnet werden: {error}" };
     (profile_reset) => { "Zurücksetzen" };
     (profile_delete) => { "Löschen" };
