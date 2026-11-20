@@ -397,6 +397,74 @@ fn loading_discards_unknown_nested_fields_but_rejects_invalid_known_values() {
 }
 
 #[test]
+fn loading_preserves_plugin_id_scalar_strings() {
+    let device = device();
+    let mut profile = Profile::for_device(device);
+    let layer = &mut profile.layers[0];
+    let button: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: n, id: 1e3}").unwrap();
+    let stick: crate::plugins::StickTarget =
+        serde_saphyr::from_str("{plugin: 001, id: no}").unwrap();
+    let trigger: crate::plugins::TriggerTarget =
+        serde_saphyr::from_str("{plugin: yes, id: 0x10}").unwrap();
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin: button };
+    layer.touchpad_mut().unwrap().left.touch =
+        Some(ButtonBinding::identity(Target::Plugin { plugin: button }));
+    layer.left_stick_mut().plugin = Some(stick);
+    layer.left_trigger_mut().plugin = Some(trigger);
+    layer.plugin_config_mut().insert(
+        GamepadButton::South.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "n".into(),
+                id: "1e3".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+        },
+    );
+    let yaml = serde_saphyr::to_string(&profile)
+        .unwrap()
+        .replace("'n'", "n")
+        .replace("\"n\"", "n")
+        .replace("'1e3'", "1e3")
+        .replace("\"1e3\"", "1e3")
+        .replace("'001'", "001")
+        .replace("\"001\"", "001")
+        .replace("'no'", "no")
+        .replace("\"no\"", "no")
+        .replace("'yes'", "yes")
+        .replace("\"yes\"", "yes")
+        .replace("'0x10'", "0x10")
+        .replace("\"0x10\"", "0x10");
+    for field in [
+        "plugin: n",
+        "id: 1e3",
+        "plugin: 001",
+        "id: no",
+        "plugin: yes",
+        "id: 0x10",
+    ] {
+        assert!(yaml.contains(field), "{field}");
+    }
+    assert_eq!(parse(&yaml).unwrap(), profile);
+    assert!(parse(&yaml.replacen("id: 1e3", "id: null", 1)).is_err());
+    assert!(parse(&yaml.replacen("id: 1e3", "id: !!bool true", 1)).is_err());
+    let tagged_bool = yaml.replacen("enabled: true", "enabled: !!bool yes", 1);
+    assert_eq!(parse(&tagged_bool).unwrap(), profile);
+    let alias = yaml
+        .replacen("plugin: n", "plugin: &id n", 1)
+        .replacen("id: 1e3", "id: &num 1e3", 1)
+        .replacen("plugin: n", "plugin: *id", 1)
+        .replacen("id: 1e3", "id: *num", 1);
+    assert_eq!(parse(&alias).unwrap(), profile);
+    let merged = yaml
+        .replacen("device:", "shared: &ref {plugin: n, id: 1e3}\ndevice:", 1)
+        .replacen("plugin: n\n          id: 1e3", "<<: *ref", 1);
+    assert!(merged.contains("<<: *ref"));
+    assert_eq!(parse(&merged).unwrap(), profile);
+}
+
+#[test]
 fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     let edge = device();
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();

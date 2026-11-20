@@ -21,17 +21,23 @@ fn imports_for_each_device_without_overwriting_files() {
     let source = root.join("default.yaml");
     let edge = models::find("dualsense_edge").unwrap();
     let mut profile = Profile::for_device(edge);
+    let plugin: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: example, id: n}").unwrap();
     for layer in &mut profile.layers {
         layer.binding_mut(GamepadButton::South).unwrap().target = GamepadButton::East.into();
         layer.binding_mut(GamepadButton::East).unwrap().target =
             Target::Keyboard { keyboard: Key::N };
+        layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin { plugin };
         layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
         layer.left_stick_mut().inner_deadzone = 12.0;
     }
     let content = format!("unknown: true\n{}", profile.to_yaml().unwrap())
         .replace("keyboard: 'n'", "keyboard: n")
-        .replace("keyboard: \"n\"", "keyboard: n");
+        .replace("keyboard: \"n\"", "keyboard: n")
+        .replace("id: 'n'", "id: n")
+        .replace("id: \"n\"", "id: n");
     assert!(content.contains("keyboard: n"));
+    assert!(content.contains("id: n"));
     assert!(content.contains("device: dualsense_edge\n"));
     fs::write(&source, &content).unwrap();
     for model in models::DEVICES {
@@ -58,6 +64,13 @@ fn imports_for_each_device_without_overwriting_files() {
             GamepadButton::East.into()
         );
         assert_eq!(imported.profile.layers[0].left_stick().inner_deadzone, 12.0);
+        assert_eq!(
+            imported.profile.layers[0]
+                .binding(GamepadButton::West)
+                .unwrap()
+                .target,
+            Target::Plugin { plugin }
+        );
         assert_eq!(
             imported.profile.layers[0]
                 .binding(GamepadButton::East)
