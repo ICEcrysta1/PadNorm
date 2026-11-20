@@ -214,7 +214,7 @@ impl Mapper {
         let layer = &mut self.layers[self.shifts.layer];
         let output = &mut self.output;
         output.prepare();
-        let mut trigger_inputs = [ButtonState::default(); 2];
+        let mut direct_triggers = [None; 2];
         for (index, state) in layer.states.iter().copied().enumerate() {
             let Some(binding) = profile
                 .source_binding(index)
@@ -237,6 +237,13 @@ impl Mapper {
             } else {
                 (binding.target, ButtonState::default())
             };
+            let state =
+                if let Some(trigger) = source.trigger_index().filter(|_| target == source.into()) {
+                    direct_triggers[trigger] = Some(state);
+                    ButtonState::default()
+                } else {
+                    state
+                };
             output.merge(
                 target,
                 ButtonState {
@@ -244,16 +251,6 @@ impl Mapper {
                     value: state.value.max(contribution.value),
                 },
             );
-            if let Target::Gamepad { gamepad } = target
-                && let Some(trigger) = gamepad.trigger_index()
-            {
-                let raw = source
-                    .trigger_index()
-                    .map_or(state, |source| layer.trigger_travel[source]);
-                let target = &mut trigger_inputs[trigger];
-                target.value = target.value.max(raw.value).max(contribution.value);
-                target.pressed |= raw.pressed || contribution.pressed;
-            }
         }
 
         for (index, (button, config)) in TRIGGERS
@@ -269,15 +266,22 @@ impl Mapper {
             }
             let source = button.state(&input.raw);
             output.triggers[index] = (source.value, source.pressed);
+            let mut mapped = direct_triggers[index].unwrap_or_default();
             if let Some(contribution) = output.trigger_contribution(index, config) {
-                let base = trigger_inputs[index];
-                let value = f64::from(base.value.max(contribution.value)) + contribution.delta;
-                let mut processor = layer.trigger_baseline[index];
-                let (value, pressed) =
-                    processor.process_travel(config, value, base.pressed || contribution.pressed);
-                output.buttons[slot] = ButtonState { pressed, value };
-                layer.trigger_outputs[index] = processor;
+                // 其他映射来源已经校准，只对本轴的原始行程叠加附加插件贡献。
+                let base = direct_triggers[index]
+                    .map_or(ButtonState::default(), |_| layer.trigger_travel[index]);
+                let travel = (f64::from(base.value.max(contribution.value)) + contribution.delta)
+                    .clamp(0.0, 255.0);
+                if travel != f64::from(base.value) {
+                    let mut processor = layer.trigger_baseline[index];
+                    (mapped.value, mapped.pressed) =
+                        processor.process_travel(config, travel, base.pressed);
+                    layer.trigger_outputs[index] = processor;
+                }
+                mapped.pressed |= contribution.pressed;
             }
+            output.merge(button.into(), mapped);
         }
 
         // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。

@@ -173,6 +173,94 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
 }
 
 #[test]
+fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
+    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
+    use padnorm_plugin_api::{OutputFrame, TriggerContribution};
+
+    let mut registry = Registry::default();
+    registry
+        .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
+        .unwrap();
+
+    let left = GamepadButton::LeftTrigger;
+    let right = GamepadButton::RightTrigger;
+    let mut profile = Profile::for_device(DEVICES[0]);
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(left).unwrap().target = right.into();
+    layer.left_trigger_mut().inner_deadzone = 50.0;
+    let trigger = layer.right_trigger_mut();
+    trigger.plugin = Some(registry.triggers()[0]);
+    trigger.inner_deadzone = 20.0;
+    trigger.actuation = Some(50.0);
+    trigger.quick_trigger = true;
+    let mut mapper = Mapper::new(profile);
+    mapper.set_plugin_registry(std::sync::Arc::new(registry));
+
+    let input = |value| {
+        let mut input = Input::default();
+        left.insert(
+            &mut input.raw,
+            ButtonState {
+                pressed: true,
+                value,
+            },
+        );
+        input
+    };
+    let outputs = |pressed, delta| {
+        vec![OutputFrame {
+            triggers: BTreeMap::from([(
+                "fire".into(),
+                TriggerContribution {
+                    pressed,
+                    delta,
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        }]
+    };
+
+    assert_eq!(
+        mapper.apply(input(64)).button(right),
+        ButtonState::default()
+    );
+    mapper.set_plugin_outputs(outputs(false, 0.0));
+    assert_eq!(mapper.remix().button(right), ButtonState::default());
+    mapper.set_plugin_outputs(outputs(true, 0.0));
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: true,
+            value: 0
+        }
+    );
+    mapper.set_plugin_outputs(outputs(false, 100.0));
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: false,
+            value: 61
+        }
+    );
+    assert_eq!(
+        mapper.apply(input(180)).button(right),
+        ButtonState {
+            pressed: true,
+            value: 105
+        }
+    );
+    mapper.set_plugin_outputs(vec![]);
+    assert_eq!(
+        mapper.remix().button(right),
+        ButtonState {
+            pressed: true,
+            value: 105
+        }
+    );
+}
+
+#[test]
 fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
     use padnorm_plugin_api::{OutputFrame, TriggerContribution};
