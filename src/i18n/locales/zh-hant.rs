@@ -63,6 +63,10 @@ macro_rules! message {
     // 映射配置档案与保存。
     (profile_rename) => { "重新命名" };
     (profile_copy) => { "複製" };
+    (profile_export) => { "匯出" };
+    (profile_export_title) => { "匯出映射設定\0" };
+    (profile_export_filter) => { "YAML 檔案 (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_dialog_error) => { "開啟匯出對話方塊失敗：{error}" };
     (profile_reset) => { "重設" };
     (profile_delete) => { "刪除" };
     (profile_copy_name) => { "{name} - 複本" };

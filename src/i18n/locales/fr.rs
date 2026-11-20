@@ -63,6 +63,10 @@ macro_rules! message {
     // 映射配置档案与保存。
     (profile_rename) => { "Renommer" };
     (profile_copy) => { "Copier" };
+    (profile_export) => { "Exporter" };
+    (profile_export_title) => { "Exporter le profil de mappage\0" };
+    (profile_export_filter) => { "Fichiers YAML (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'exportation : {error}" };
     (profile_reset) => { "Réinitialiser" };
     (profile_delete) => { "Supprimer" };
     (profile_copy_name) => { "{name} - Copie" };

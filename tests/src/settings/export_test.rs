@@ -36,7 +36,8 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
         assert!(saved_text.contains(&format!("device: {}\n", source.id)));
         let settings_text = fs::read_to_string(&settings_path).unwrap();
         let output = root.join(format!("{}.yaml", source.id));
-        saved.export(&directory, &output).unwrap();
+        let name = &saved.settings.devices[source.id].active;
+        saved.export(&directory, name, &output).unwrap();
         let exported = fs::read_to_string(&output).unwrap();
         assert!(exported.contains(&format!("device: {}\n", source.id)));
         assert_eq!(
@@ -46,12 +47,15 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved_text);
         assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
         assert_eq!(
-            saved.export(&directory, &output).unwrap_err().kind(),
+            saved.export(&directory, name, &output).unwrap_err().kind(),
             io::ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read_to_string(&output).unwrap(), exported);
         assert_eq!(
-            saved.export(&directory, &saved.path).unwrap_err().kind(),
+            saved
+                .export(&directory, name, &saved.path)
+                .unwrap_err()
+                .kind(),
             io::ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved_text);
@@ -88,7 +92,11 @@ fn export_rejects_stale_snapshot_without_creating_file() {
     let changed = format!("# 外部修改\n{original}");
     fs::write(&snapshot.path, &changed).unwrap();
     let destination = root.join("export.yaml");
-    assert!(snapshot.export(&root, &destination).is_err());
+    assert!(
+        snapshot
+            .export(&root, "default.yaml", &destination)
+            .is_err()
+    );
     assert!(!destination.exists());
     assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), changed);
     fs::remove_dir_all(root).unwrap();
@@ -113,7 +121,9 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
     fs::write(&path, &legacy).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
     let destination = root.join("legacy.yaml");
-    snapshot.export(&root, &destination).unwrap();
+    snapshot
+        .export(&root, "default.yaml", &destination)
+        .unwrap();
     let exported = fs::read_to_string(destination).unwrap();
     assert!(exported.contains("device: dualsense_edge\n"));
     assert_eq!(
@@ -121,6 +131,57 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
         snapshot.profile
     );
     assert_eq!(fs::read_to_string(path).unwrap(), legacy);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn export_uses_selected_profile_without_switching_active() {
+    let root = std::env::temp_dir().join(format!(
+        "padnorm-selected-export-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let settings = Settings::load_at(&root.join("settings.yaml")).unwrap();
+    let device = models::find("dualsense_edge").unwrap();
+    load_active(&root, &settings, device).unwrap();
+    let original = Snapshot::read(&root, device).unwrap();
+    let created = original.create(&root, "其他配置").unwrap();
+    let mut edited = created.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let saved = created.save(&root, &edited).unwrap();
+    let active = saved.activate(&root, "default.yaml").unwrap();
+    let settings_text = fs::read_to_string(root.join("settings.yaml")).unwrap();
+    let destination = root.join("export.yaml");
+    active.export(&root, "其他配置.yaml", &destination).unwrap();
+    let exported = fs::read_to_string(&destination).unwrap();
+    assert_eq!(
+        Profile::parse_for_device(&exported, device).unwrap(),
+        edited
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("settings.yaml")).unwrap(),
+        settings_text
+    );
+    assert_eq!(Snapshot::read(&root, device).unwrap().path, active.path);
+    assert!(
+        active
+            .export(&root, "../其他配置.yaml", &root.join("invalid.yaml"))
+            .is_err()
+    );
+    assert!(!root.join("invalid.yaml").exists());
+    fs::write(root.join(device.id).join("其他配置.yaml"), "layers: [").unwrap();
+    assert!(
+        active
+            .export(&root, "其他配置.yaml", &root.join("invalid.yaml"))
+            .is_err()
+    );
+    assert!(!root.join("invalid.yaml").exists());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -166,7 +227,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
     let saved = snapshot.save(&root, &profile).unwrap();
     assert_eq!(Snapshot::read(&root, device).unwrap().profile, profile);
     let source = root.join("export.yaml");
-    saved.export(&root, &source).unwrap();
+    saved.export(&root, "default.yaml", &source).unwrap();
     assert_eq!(
         fs::read_to_string(&source).unwrap(),
         fs::read_to_string(&saved.path).unwrap()

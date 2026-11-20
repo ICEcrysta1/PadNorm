@@ -256,7 +256,7 @@ impl Snapshot {
         Self::read(directory, self.device)
     }
 
-    fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
+    pub(super) fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
         if !self.settings.devices[self.device.id]
             .profiles
             .iter()

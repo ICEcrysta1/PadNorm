@@ -2,6 +2,7 @@
 
 use iced::widget::{column, row};
 use iced::{Element, Fill};
+use std::{io, path::PathBuf};
 
 use crate::assets::{action, navigation};
 use crate::ui::{controls, theme};
@@ -12,8 +13,51 @@ use super::Message;
 pub(in crate::ui) enum Action {
     Rename,
     Copy,
+    Export,
     Reset,
     Delete,
+}
+
+/// 选择导出路径；实际写入时使用排他新建，避免覆盖已有文件。
+pub(super) fn export_path(name: &str) -> io::Result<Option<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+
+    let mut file = vec![0u16; 32768];
+    for (destination, value) in file.iter_mut().zip(name.encode_utf16()) {
+        *destination = value;
+    }
+    let filter: Vec<u16> = i18n!(profile_export_filter).encode_utf16().collect();
+    let title: Vec<u16> = i18n!(profile_export_title).encode_utf16().collect();
+    let extension: Vec<u16> = "yaml\0".encode_utf16().collect();
+    let mut dialog = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lpstrFilter: filter.as_ptr(),
+        lpstrFile: file.as_mut_ptr(),
+        nMaxFile: file.len() as u32,
+        lpstrTitle: title.as_ptr(),
+        lpstrDefExt: extension.as_ptr(),
+        Flags: OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
+        ..unsafe { std::mem::zeroed() }
+    };
+    if unsafe { GetSaveFileNameW(&mut dialog) } == 0 {
+        let error = unsafe { CommDlgExtendedError() };
+        return if error == 0 {
+            Ok(None)
+        } else {
+            Err(io::Error::other(i18n!(
+                profile_export_dialog_error,
+                error = error
+            )))
+        };
+    }
+    let end = file
+        .iter()
+        .position(|value| *value == 0)
+        .unwrap_or(file.len());
+    Ok(Some(PathBuf::from(std::ffi::OsString::from_wide(
+        &file[..end],
+    ))))
 }
 
 pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'static, Message> {
@@ -62,6 +106,13 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
                 i18n!(profile_copy),
                 action::COPY,
                 Action::Copy,
+                enabled,
+                false
+            ),
+            item(
+                i18n!(profile_export),
+                action::EXPORT,
+                Action::Export,
                 enabled,
                 false
             ),

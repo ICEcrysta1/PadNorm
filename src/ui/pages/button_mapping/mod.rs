@@ -84,6 +84,7 @@ pub(in crate::ui) enum Message {
     Tick,
     Loaded(u64, Result<Box<Snapshot>, String>),
     Written(Result<Box<Snapshot>, String>),
+    Exported(Result<Option<()>, String>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -255,6 +256,16 @@ impl Page {
                     Err(error) => self.error = Some(error),
                 }
             }
+            Message::Exported(result) => {
+                self.busy = false;
+                match result {
+                    Ok(Some(())) => {
+                        self.error = None;
+                    }
+                    Ok(None) => {}
+                    Err(error) => self.error = Some(error),
+                }
+            }
             Message::Select(selected) => {
                 if !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
                 {
@@ -321,13 +332,32 @@ impl Page {
                 self.revision += 1;
                 let saved = self.saved.clone();
                 let directory = self.directory.clone();
+                if matches!(action, profile_menu::Action::Export) {
+                    return Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                let Some(path) = profile_menu::export_path(&name)? else {
+                                    return Ok(None);
+                                };
+                                saved.export(&directory, &name, &path)?;
+                                Ok(Some(()))
+                            })
+                            .await
+                            .map_err(|error| error.to_string())?
+                            .map_err(|error: std::io::Error| error.to_string())
+                        },
+                        Message::Exported,
+                    );
+                }
                 return Task::perform(
                     async move {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
                             profile_menu::Action::Reset => saved.reset(&directory, &name),
                             profile_menu::Action::Delete => saved.delete(&directory, &name),
-                            profile_menu::Action::Rename => unreachable!(),
+                            profile_menu::Action::Rename | profile_menu::Action::Export => {
+                                unreachable!()
+                            }
                         }
                         .map(Box::new)
                         .map_err(|error| error.to_string())

@@ -19,8 +19,9 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
     for (index, expected) in [
         (0, Action::Rename),
         (1, Action::Copy),
-        (3, Action::Reset),
-        (4, Action::Delete),
+        (2, Action::Export),
+        (4, Action::Reset),
+        (5, Action::Delete),
     ] {
         let mut menu = view("待操作配置.yaml", true, true);
         let mut tree = widget::Tree::new(&menu);
@@ -81,7 +82,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 Point::new(bounds.center_x(), bounds.y + bounds.height - 5.0),
                 Point::new(bounds.x + 5.0, bounds.center_y()),
                 Point::new(bounds.x + bounds.width - 5.0, bounds.center_y()),
-                content.children().nth(2).unwrap().bounds().center(),
+                content.children().nth(3).unwrap().bounds().center(),
             ];
             for cursor in empty_areas {
                 assert_eq!(
