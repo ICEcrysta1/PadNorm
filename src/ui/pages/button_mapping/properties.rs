@@ -496,7 +496,9 @@ fn stick_fields(
     let (points, markers) = if config.curve == Curve::Custom {
         config
             .curve_parameters
-            .preview(boundaries, config.sensitivity)
+            .preview(boundaries, config.sensitivity, |strength| {
+                config.response_at(strength)
+            })
     } else {
         (config.response_curve(), Vec::new())
     };
@@ -591,7 +593,9 @@ fn trigger_fields(
         xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
     let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
-        let (points, markers) = config.curve_parameters.preview(boundaries, 1.0);
+        let (points, markers) = config
+            .curve_parameters
+            .preview(boundaries, 1.0, |strength| config.response_at(strength));
         let digital = if config.output_mode == TriggerOutput::Digital {
             config.response_curve(native_threshold)
         } else {

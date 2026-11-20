@@ -187,13 +187,11 @@ impl CurveParameters {
         &self,
         [inner, outer]: [f64; 2],
         gain: f64,
+        evaluate: impl Fn(f64) -> f64,
     ) -> (Vec<[f64; 2]>, Vec<(usize, [f64; 2])>) {
-        let project = |[x, y]: [f64; 2]| {
-            [
-                inner + (outer - inner) * (x / 100.0),
-                (y / 100.0 * gain).min(1.0),
-            ]
-        };
+        let position = |x: f64| inner + (outer - inner) * (x / 100.0);
+        let project = |[x, y]: [f64; 2]| [position(x), (y / 100.0 * gain).min(1.0)];
+        let sample = |x| [x, evaluate(x)];
         let markers = self
             .point_ids()
             .iter()
@@ -201,22 +199,17 @@ impl CurveParameters {
             .zip(self.points.iter().copied().map(project))
             .collect();
         let knots = self.knots();
-        let mut samples = vec![[0.0, 0.0], [inner, 0.0]];
+        let mut samples = vec![sample(0.0), sample(inner)];
         for index in 0..=knots.interior.len() {
             let segment = knots.segment(index);
             // 短区间也保留足够的采样，避免相邻控制点靠近时丢掉弯曲细节。
             let steps = (segment.span * 2.55).ceil().max(32.0) as u32;
-            samples.push(project(segment.left));
-            for step in 1..steps {
+            for step in 0..steps {
                 let t = f64::from(step) / f64::from(steps);
-                samples.push(project([
-                    segment.left[0] + segment.span * t,
-                    segment.output(t),
-                ]));
+                samples.push(sample(position(segment.left[0] + segment.span * t)));
             }
         }
-        let end = project(knots.end);
-        samples.extend([end, [1.0, end[1]]]);
+        samples.extend([sample(outer), sample(1.0)]);
         (samples, markers)
     }
 
@@ -410,21 +403,21 @@ impl StickConfig {
         BuiltinStick::validate_config(self)
     }
 
-    /// 采样正向径向响应，复用实际摇杆处理；协议整数的最终量化不参与绘图。
+    /// 预览图与插件查询 X 轴正向的摇杆强度，保留协议编码前的精度。
+    pub(crate) fn response_at(&self, strength: f64) -> f64 {
+        BuiltinStick
+            .process(
+                StickInput {
+                    position: [strength, 0.0],
+                },
+                self,
+                Duration::ZERO,
+            )
+            .position[0]
+    }
+
     pub(crate) fn response_curve(&self) -> Vec<[f64; 2]> {
-        (0..=u8::MAX)
-            .map(|value| {
-                let position = f64::from(value) / 255.0;
-                let output = BuiltinStick.process(
-                    StickInput {
-                        position: [position, 0.0],
-                    },
-                    self,
-                    Duration::ZERO,
-                );
-                [position, output.position[0]]
-            })
-            .collect()
+        sample_response(|strength| self.response_at(strength))
     }
 
     pub(in crate::mapping::gamepad) fn with_plugin(
@@ -599,12 +592,23 @@ impl TriggerConfig {
         self.curve_parameters.validate()
     }
 
-    /// 从释放到压下依次采样实际输出；原生按下位未知时不推测数字响应。
+    /// 模拟行程的连续响应，供实际处理、预览与插件查询共用。
+    pub(crate) fn response_at(&self, strength: f64) -> f64 {
+        response(
+            strength,
+            self.inner_deadzone,
+            self.outer_deadzone,
+            self.curve,
+            &self.curve_parameters,
+        )
+    }
+
+    /// 从释放到压下依次采样数字输出；原生按下位未知时不推测数字响应。
     pub(crate) fn response_curve(&self, native_threshold: Option<u8>) -> Option<Vec<[f64; 2]>> {
-        if self.output_mode == TriggerOutput::Digital
-            && self.actuation.is_none()
-            && native_threshold.is_none()
-        {
+        if self.output_mode == TriggerOutput::Analog {
+            return Some(sample_response(|strength| self.response_at(strength)));
+        }
+        if self.actuation.is_none() && native_threshold.is_none() {
             return None;
         }
         let mut state = TriggerState::default();
@@ -645,13 +649,7 @@ impl TriggerState {
             0.0
         };
         let position = value / 255.0;
-        let adjusted = response(
-            position,
-            config.inner_deadzone,
-            config.outer_deadzone,
-            config.curve,
-            &config.curve_parameters,
-        );
+        let adjusted = config.response_at(position);
         let activation = config.actuation.map_or(pressed, |threshold| {
             adjusted > 0.0 && adjusted * 100.0 >= threshold
         }) && (config.inner_deadzone == 0.0
@@ -694,6 +692,15 @@ fn response(value: f64, inner: f64, outer: f64, curve: Curve, parameters: &Curve
         return 0.0;
     }
     parameters.apply(curve, ((travel - inner) / (outer - inner)).min(1.0))
+}
+
+fn sample_response(evaluate: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    (0..=u8::MAX)
+        .map(|value| {
+            let strength = f64::from(value) / 255.0;
+            [strength, evaluate(strength)]
+        })
+        .collect()
 }
 
 pub(crate) fn percent(value: f64) -> String {

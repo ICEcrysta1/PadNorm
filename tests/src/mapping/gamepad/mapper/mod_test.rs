@@ -135,9 +135,9 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         mapper.apply(&input);
         let frames = mapper.plugin_inputs(registry);
         assert_eq!(frames.len(), 1);
-        assert!(!frames[0].controls.buttons["action"].pressed);
-        assert_eq!(frames[0].controls.sticks.len(), 1);
-        assert_eq!(frames[0].controls.triggers.len(), 1);
+        assert!(!frames[0].frame.controls.buttons["action"].pressed);
+        assert_eq!(frames[0].frame.controls.sticks.len(), 1);
+        assert_eq!(frames[0].frame.controls.triggers.len(), 1);
         mapper.set_plugin_outputs(vec![OutputFrame {
             buttons: BTreeMap::from([(
                 "action".into(),
@@ -237,10 +237,19 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
     std::fs::write(
             directory.join("main.lua"),
             r#"
+            local function check_curves(input)
+                local stick = input.controls.sticks.aim
+                local trigger = input.controls.triggers.fire
+                assert(stick.curve(0) == 0 and stick.curve(1) == 1)
+                assert(math.abs(stick.curve(0.321) - 0.321) < 1e-12)
+                assert(math.abs(trigger.curve(0.678) - 0.678) < 1e-12)
+                assert(input.raw.sticks.left.curve == nil)
+            end
             return {
                 init = function() assert(jit.status()) end,
-                reset = function() end,
+                reset = check_curves,
                 process = function(input)
+                    check_curves(input)
                     assert(input.controls.sticks.aim and input.controls.buttons.action)
                     return {
                         sticks = { aim = { position = {0.00003, 0.0} } },
@@ -292,7 +301,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.input(mapper.plugin_inputs(registry));
+        runtime.submit_input(mapper.plugin_inputs(registry), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -332,10 +341,10 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             );
         }
         let frames = mapper.plugin_inputs(registry);
-        assert_eq!(frames[0].raw, raw);
-        assert_eq!(frames[0].controls.triggers["fire"].value, 50);
+        assert_eq!(frames[0].frame.raw, raw);
+        assert_eq!(frames[0].frame.controls.triggers["fire"].value, 50);
         assert!(
-            !frames[0].controls.buttons["action"].pressed,
+            !frames[0].frame.controls.buttons["action"].pressed,
             "插件输出不得反灌逻辑输入"
         );
         // 定点测量完整软件链路：原始报告→映射→Lua工作进程→最终协议报告；不含驱动提交。
@@ -349,7 +358,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             }
             let started = std::time::Instant::now();
             mapper.apply(&report);
-            runtime.input(mapper.plugin_inputs(registry));
+            runtime.submit_input(mapper.plugin_inputs(registry), true);
             loop {
                 runtime.wake.clear();
                 runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -553,9 +562,12 @@ fn plugin_local_values_follow_input_arbitration() {
             .into();
             mapper.apply_input(report, input);
             let frames = mapper.plugin_inputs(&registry);
-            let frame = &frames[0];
+            let frame = &frames[0].frame;
             assert_eq!(frame.controls.sticks["axis"].position, [left, 0.0]);
-            assert_eq!(frames[1].controls.sticks["axis"].position, [-right, 0.0]);
+            assert_eq!(
+                frames[1].frame.controls.sticks["axis"].position,
+                [-right, 0.0]
+            );
             assert_eq!(
                 frame.binding_config["axis"].values["speed"],
                 ConfigValue::Slider(110.0)
@@ -579,7 +591,8 @@ fn plugin_local_values_follow_input_arbitration() {
             let report = report(0, 0, value);
             let raw = report.input(device.input_buttons).raw;
             mapper.apply(&report);
-            let frame = &mapper.plugin_inputs(&registry)[0];
+            let frames = mapper.plugin_inputs(&registry);
+            let frame = &frames[0].frame;
             assert_eq!(
                 frame.controls.triggers["pedal"],
                 raw.triggers[&padnorm_plugin_api::Trigger::Right]
@@ -898,20 +911,21 @@ mod shift_tests {
                     if layer == 1 {
                         let raw = input.input(device.input_buttons).raw;
                         let frames = mapper.plugin_inputs(&registry);
-                        assert_eq!(frames[0].raw, raw);
+                        let frame = &frames[0].frame;
+                        assert_eq!(frame.raw, raw);
                         assert_eq!(
-                            frames[0].raw.triggers[&[Trigger::Left, Trigger::Right][side]].value,
+                            frame.raw.triggers[&[Trigger::Left, Trigger::Right][side]].value,
                             travel
                         );
                         assert_eq!(
-                            frames[0].controls.triggers["captured"],
+                            frame.controls.triggers["captured"],
                             ButtonState::default(),
                             "{} 第{}个扳机不应向插件泄漏Shift输入",
                             device.id,
                             side
                         );
                         assert_eq!(
-                            frames[0].controls.triggers["other"],
+                            frame.controls.triggers["other"],
                             ButtonState {
                                 pressed: false,
                                 value: 17

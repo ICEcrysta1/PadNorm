@@ -1,7 +1,9 @@
 //! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
 
-use super::{Registry, Request, Response, receive_message, send_message};
-use padnorm_plugin_api::{Diagnostic, DiagnosticLevel, InputFrame, OutputFrame, ResetReason};
+use super::{PluginInput, Registry, Request, Response, receive_message, send_message};
+#[cfg(test)]
+use padnorm_plugin_api::InputFrame;
+use padnorm_plugin_api::{Diagnostic, DiagnosticLevel, OutputFrame, ResetReason};
 use std::{
     collections::VecDeque,
     io,
@@ -139,7 +141,7 @@ impl Worker {
         }
     }
 
-    fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: InputFrame) -> bool {
+    fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
         if self
             .requests
             .try_send(Request::Input {
@@ -342,7 +344,7 @@ pub(crate) struct Runtime {
     workers: Vec<Option<Worker>>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
-    previous: Vec<InputFrame>,
+    previous: Vec<PluginInput>,
     configuration: Vec<(
         super::Manifest,
         std::path::PathBuf,
@@ -520,16 +522,26 @@ impl Runtime {
 
     #[cfg(test)]
     pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
-        self.submit_input(frames, true)
+        self.submit_input(
+            frames
+                .into_iter()
+                .map(|frame| PluginInput {
+                    frame,
+                    ..PluginInput::default()
+                })
+                .collect(),
+            true,
+        )
     }
 
-    pub(crate) fn submit_input(&mut self, frames: Vec<InputFrame>, sampled: bool) -> bool {
+    pub(crate) fn submit_input(&mut self, frames: Vec<PluginInput>, sampled: bool) -> bool {
         if !sampled && !self.needs_input() && frames == self.previous {
             return false;
         }
         self.needs_input = false;
         // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
         let changed = self.previous.iter().zip(&frames).any(|(a, b)| {
+            let (a, b) = (&a.frame, &b.frame);
             a.raw.buttons.iter().any(|(key, a)| {
                 b.raw
                     .buttons
