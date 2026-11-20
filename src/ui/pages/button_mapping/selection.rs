@@ -95,25 +95,6 @@ impl Selection {
         }
     }
 
-    pub(super) fn detail(
-        self,
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-    ) -> String {
-        match self {
-            Self::Touchpad(TouchpadSide::Left) => i18n!(dualsense_selected_left_region).into(),
-            Self::Touchpad(TouchpadSide::Right) => i18n!(dualsense_selected_right_region).into(),
-            Self::LeftStick => i18n!(mapping_selected_xy).into(),
-            Self::RightStick => i18n!(mapping_selected_rxry).into(),
-            Self::Button(button) => match (button, device.is_xbox()) {
-                (GamepadButton::LeftTrigger, false) => i18n!(dualsense_selected_l2).into(),
-                (GamepadButton::RightTrigger, false) => i18n!(dualsense_selected_r2).into(),
-                (GamepadButton::LeftTrigger, true) => i18n!(xbox_selected_lt).into(),
-                (GamepadButton::RightTrigger, true) => i18n!(xbox_selected_rt).into(),
-                _ => i18n!(mapping_selected_button, button.index() + 1),
-            },
-        }
-    }
-
     pub(super) fn icon(
         self,
         device: &crate::mapping::gamepad::device::models::DeviceDefinition,

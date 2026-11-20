@@ -700,10 +700,10 @@ impl Page {
         let summary = controls::selection_summary(
             self.logo(entry, 42),
             entry.name().into_owned(),
-            format!(
+            Some(format!(
                 "ID · {}",
                 manifest.map_or(i18n!(ui_unreadable), |item| item.id.as_str())
-            ),
+            )),
         );
         let online_metadata = online.or_else(|| {
             if entry.source != PluginSource::Online {

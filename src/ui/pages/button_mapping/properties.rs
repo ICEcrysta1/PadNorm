@@ -67,7 +67,7 @@ pub(super) fn view<'a>(
     let selected = controls::selection_summary(
         controls::Graphic::square(selection.icon(device), 42).into(),
         selection.label(device),
-        selection.detail(device),
+        None::<&str>,
     );
 
     let heading = row![

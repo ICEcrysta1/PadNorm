@@ -446,7 +446,7 @@ impl Page {
                     theme::curve()
                 ),
                 localized_text(&plugin.name, plugin.default_language.as_deref()),
-                format!("ID · {}", plugin.id),
+                Some(format!("ID · {}", plugin.id)),
             ),
             controls::divider(),
             integration(

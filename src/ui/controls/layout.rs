@@ -50,25 +50,25 @@ pub(in crate::ui) fn panel<'a, Message: 'a>(
 pub(in crate::ui) fn selection_summary<'a, Message: 'a>(
     icon: Element<'a, Message>,
     title: impl Into<Cow<'a, str>>,
-    detail: impl Into<Cow<'a, str>>,
+    detail: Option<impl Into<Cow<'a, str>>>,
 ) -> Element<'a, Message> {
+    let mut text = column![
+        label(title)
+            .font(Font {
+                weight: font::Weight::Medium,
+                ..theme::FONT
+            })
+            .color(theme::blue_text()),
+    ]
+    .spacing(4)
+    .width(Fill);
+    if let Some(detail) = detail {
+        text = text.push(caption(detail));
+    }
     container(
-        row![
-            icon,
-            column![
-                label(title)
-                    .font(Font {
-                        weight: font::Weight::Medium,
-                        ..theme::FONT
-                    })
-                    .color(theme::blue_text()),
-                caption(detail),
-            ]
-            .spacing(4)
-            .width(Fill)
-        ]
-        .spacing(8)
-        .align_y(alignment::Vertical::Center),
+        row![icon, text]
+            .spacing(8)
+            .align_y(alignment::Vertical::Center),
     )
     .width(Fill)
     .padding(8)
