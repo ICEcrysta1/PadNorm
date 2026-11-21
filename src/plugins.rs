@@ -93,7 +93,7 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
 
 use padnorm_plugin_api::{
     Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
-    ControlId, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
+    ControlId, DEFAULT_LANGUAGE, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
 };
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
@@ -181,7 +181,7 @@ pub(crate) fn localized_text<'a>(
         crate::settings::Language::Fr => "fr",
         crate::settings::Language::De => "de",
     };
-    text.get(language, default_language.unwrap_or("en"))
+    text.get(language, default_language.unwrap_or(DEFAULT_LANGUAGE))
 }
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
@@ -680,10 +680,8 @@ fn read_configuration(
     };
     let text = fs::read_to_string(configuration_path(directory, path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-    validate_configuration(
-        &configuration,
-        manifest.default_language.as_deref().unwrap_or("en"),
-    )?;
+    let language = manifest.default_language.as_deref();
+    validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;
     Ok(configuration)
 }
 
@@ -785,19 +783,24 @@ fn validate_configuration(
     Ok(())
 }
 
+/// 本地声明和在线索引共用的身份字段。
+fn validate_identity(
+    id: &str,
+    guid: &str,
+    name: &padnorm_plugin_api::LocalizedText,
+    default_language: &str,
+) -> io::Result<()> {
+    validate_id(id)?;
+    validate_guid(guid)?;
+    validate_id(default_language)?;
+    validate_name(name.0.get(default_language).map_or("", String::as_str))
+}
+
 /// 仅校验声明数据，在线预览不会分配控件引用或注册插件。
 fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
-    validate_id(&manifest.id)?;
-    validate_guid(&manifest.guid)?;
-    let default_language = manifest.default_language.as_deref().unwrap_or("en");
-    validate_id(default_language)?;
-    validate_name(
-        manifest
-            .name
-            .0
-            .get(default_language)
-            .map_or("", String::as_str),
-    )?;
+    let language = manifest.default_language.as_deref();
+    let language = language.unwrap_or(DEFAULT_LANGUAGE);
+    validate_identity(&manifest.id, &manifest.guid, &manifest.name, language)?;
     if let Some(path) = &manifest.config {
         configuration_path(Path::new("."), path)?;
     }
@@ -812,7 +815,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         .chain(&manifest.triggers)
     {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !ids.insert(&item.id) {
             return Err(invalid(i18n!(
                 err_plugin_duplicate_control,
@@ -824,7 +827,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
     let mut themes = BTreeSet::new();
     for item in &manifest.themes {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !themes.insert(&item.id) {
             return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
         }

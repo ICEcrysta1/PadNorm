@@ -305,17 +305,9 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
     let mut plugins: Vec<Plugin> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
     let mut guids = BTreeSet::new();
     for plugin in &mut plugins {
-        super::validate_id(&plugin.id)?;
-        super::validate_guid(&plugin.guid)?;
-        let default_language = plugin.default_language.as_deref().unwrap_or("en");
-        super::validate_id(default_language)?;
-        super::validate_name(
-            plugin
-                .name
-                .0
-                .get(default_language)
-                .map_or("", String::as_str),
-        )?;
+        let language = plugin.default_language.as_deref();
+        let language = language.unwrap_or(super::DEFAULT_LANGUAGE);
+        super::validate_identity(&plugin.id, &plugin.guid, &plugin.name, language)?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
             return Err(super::invalid(i18n!(
