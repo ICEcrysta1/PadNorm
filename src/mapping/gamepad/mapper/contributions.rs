@@ -310,8 +310,10 @@ impl Mapper {
             .expect("插件输入前已收到实体状态")
             .raw;
         let bindings = &self.plugin_bindings[self.shifts.layer];
-        // 停用插件不构建输入包；原始快照只在确有启用插件时转换一次，各插件共享克隆。
+        // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
+        // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。
         let mut raw_state = None;
+        let mut active = Vec::with_capacity(registry.manifests().len());
         let mut frames: Vec<_> = registry
             .manifests()
             .iter()
@@ -320,6 +322,7 @@ impl Mapper {
                 let enabled = registry.enabled(&manifest.guid);
                 #[cfg(not(windows))]
                 let enabled = true;
+                active.push(enabled);
                 if !enabled {
                     return PluginInput::default();
                 }
@@ -343,6 +346,7 @@ impl Mapper {
             .collect();
         for (target, state) in &self.output.plugins {
             if let Some((plugin, control)) = target.location(&registry)
+                && active[plugin]
                 && !self.output.local[plugin]
             {
                 let id = registry.manifests()[plugin].buttons[control].id.clone();
@@ -368,6 +372,9 @@ impl Mapper {
         self.output.button_owners.clear();
         for (target, (_, index, state)) in button_owners {
             let binding = bindings.buttons[index].as_ref().expect("已解析插件控件");
+            if !active[binding.plugin] {
+                continue;
+            }
             let input = &mut frames[binding.plugin];
             input
                 .sources
@@ -391,6 +398,9 @@ impl Mapper {
             let Some(binding) = binding else {
                 continue;
             };
+            if !active[binding.plugin] {
+                continue;
+            }
             let input = &mut frames[binding.plugin];
             input
                 .sources
@@ -415,6 +425,9 @@ impl Mapper {
             let Some(binding) = binding else {
                 continue;
             };
+            if !active[binding.plugin] {
+                continue;
+            }
             let (value, pressed) = self.output.triggers[index];
             let input = &mut frames[binding.plugin];
             input

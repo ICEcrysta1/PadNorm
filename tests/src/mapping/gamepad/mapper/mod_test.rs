@@ -98,19 +98,47 @@ fn disabled_plugins_skip_input_frame_construction() {
     use crate::plugins::Registry;
     let mut registry = Registry::default();
     registry
-        .register(serde_saphyr::from_str("id: skip\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 停用}\nbuttons: [{id: action, name: {en: 动作}}]\n").unwrap())
+        .register(serde_saphyr::from_str("id: skip\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 停用}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: axis, name: {en: 摇杆}}]\ntriggers: [{id: pedal, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
     let guid = registry.manifests()[0].guid.clone();
-    let mut mapper = Mapper::new(Profile::for_device(
-        crate::mapping::gamepad::device::models::DEVICES[0],
-    ));
+    let mut profile = Profile::for_device(crate::mapping::gamepad::device::models::DEVICES[0]);
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
+        plugin: registry.button_targets()[0],
+    };
+    layer.left_stick_mut().plugin = Some(registry.sticks()[0]);
+    layer.left_trigger_mut().plugin = Some(registry.triggers()[0]);
+    let mut mapper = Mapper::new(profile);
     mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
-    mapper.apply(Input::default(), &[]);
+    let mut input = Input::default();
+    GamepadButton::South.insert(
+        &mut input.raw,
+        ButtonState {
+            pressed: true,
+            value: 255,
+        },
+    );
+    GamepadButton::LeftTrigger.insert(
+        &mut input.raw,
+        ButtonState {
+            pressed: true,
+            value: 128,
+        },
+    );
+    input.raw.sticks[0] = Some(padnorm_plugin_api::StickInput {
+        position: [0.5, 0.0],
+    });
+    mapper.apply(input, &[]);
     let frames = mapper.plugin_inputs();
     assert!(frames[0].frame.controls.buttons.contains_key("action"));
-    // 停用插件只占位默认帧：不转换原始快照，也不克隆声明按键。
+    assert!(frames[0].sources.contains_key("action"));
+    assert!(frames[0].curves.contains_key("axis"));
+    assert!(frames[0].curves.contains_key("pedal"));
+    // 停用后即使仍被绑定引用且有实体输入，占位帧也不得被写入任何动态数据，
+    // 否则其变化会击穿逐帧比较门控，让启用插件白收重复输入。
     registry.preferences.entry(guid).or_default().enabled = false;
     mapper.set_plugin_registry(std::sync::Arc::new(registry));
+    mapper.apply(input, &[]);
     let frames = mapper.plugin_inputs();
     assert_eq!(frames[0], crate::plugins::PluginInput::default());
 }
