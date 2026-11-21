@@ -1,18 +1,26 @@
 //! 可信外置 LuaJIT 会话；VM 和 Lua 值只在工作进程的 LocalSet 所在线程使用。
 
-use std::{cell::RefCell, fs, path::Path, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    rc::Rc,
+    time::Duration,
+};
 
 use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table};
 use padnorm_plugin_api::{Manifest, OutputFrame, ResetReason};
 use tokio::{sync::mpsc, task::JoinHandle};
 
-use super::PluginInput;
-use crate::mapping::{StickConfig, TriggerConfig};
+use super::{AxisCurve, PluginInit, PluginInput};
 
 pub(super) struct Session {
     lua: Lua,
     host: Table,
     entry: Table,
+    curves: BTreeMap<String, Function>,
+    current_layer: Rc<Cell<usize>>,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<String>,
     warnings: mpsc::Receiver<String>,
@@ -96,6 +104,8 @@ impl Session {
             entry,
             lua,
             host,
+            curves: BTreeMap::new(),
+            current_layer: Rc::new(Cell::new(0)),
             tasks,
             errors: failures,
             warnings: notices,
@@ -103,16 +113,24 @@ impl Session {
     }
 
     pub(super) async fn init(
-        &self,
+        &mut self,
         manifest: &Manifest,
-        configuration: &padnorm_plugin_api::Configuration,
+        init: &PluginInit,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
+        // 配置变化复用同一 Lua VM；旧任务必须先停止，init 负责重建缓存。
+        self.cancel().await;
         // 输入处理会话仍要求完整生命周期；纯主题回调可独立加载。
         for name in ["init", "process", "reset", "shutdown"] {
             self.entry.get::<Function>(name)?;
         }
-        self.configure(configuration, language)?;
+        self.configure(&init.configuration, language)?;
+        self.curves = self.build_curves(&init.curves)?;
+        let curves = self.lua.create_table()?;
+        for (id, curve) in &self.curves {
+            curves.set(id.as_str(), curve.clone())?;
+        }
+        self.host.set("curves", curves)?;
         self.entry
             .get::<Function>("init")?
             .call_async((self.lua.to_value(manifest)?, self.host.clone()))
@@ -139,6 +157,39 @@ impl Session {
         Ok(())
     }
 
+    fn build_curves(
+        &self,
+        configs: &BTreeMap<String, [Option<AxisCurve>; 4]>,
+    ) -> mlua::Result<BTreeMap<String, Function>> {
+        let mut curves = BTreeMap::new();
+        for (id, layers) in configs {
+            let layers = layers.clone();
+            let current = Rc::clone(&self.current_layer);
+            let curve = self.lua.create_function(move |_, strength: f64| {
+                if !strength.is_finite() {
+                    return Err(mlua::Error::external(
+                        "curve(strength) requires a finite number",
+                    ));
+                }
+                // init 阶段可能尚无当前层输入；未绑定时回退到最早可用曲线。
+                let Some(curve) = layers
+                    .get(current.get())
+                    .and_then(Option::as_ref)
+                    .or_else(|| layers.iter().flatten().next())
+                else {
+                    return Err(mlua::Error::external("curve unavailable"));
+                };
+                let strength = strength.clamp(0.0, 1.0);
+                Ok(match curve {
+                    AxisCurve::Stick(config) => config.response_at(strength),
+                    AxisCurve::Trigger(config) => config.response_at(strength),
+                })
+            })?;
+            curves.insert(id.clone(), curve);
+        }
+        Ok(curves)
+    }
+
     pub(super) async fn theme(
         &self,
         id: &str,
@@ -154,15 +205,18 @@ impl Session {
         self.lua.from_value(value)
     }
 
+    pub(super) fn set_language(&self, language: crate::settings::Language) -> mlua::Result<()> {
+        self.host.set("language", self.lua.to_value(&language)?)
+    }
+
     pub(super) async fn language_changed(
         &self,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
-        let language = self.lua.to_value(&language)?;
-        self.host.set("language", language.clone())?;
+        self.set_language(language)?;
         if let Some(callback) = self.entry.get::<Option<Function>>("language_changed")? {
             callback
-                .call_async::<()>((language, self.host.clone()))
+                .call_async::<()>((self.lua.to_value(&language)?, self.host.clone()))
                 .await?;
         }
         Ok(())
@@ -174,6 +228,7 @@ impl Session {
         reason: ResetReason,
     ) -> mlua::Result<()> {
         self.cancel().await;
+        self.current_layer.set(baseline.layer as usize);
         self.entry
             .get::<Function>("reset")?
             .call_async((
@@ -185,6 +240,7 @@ impl Session {
     }
 
     pub(super) fn process(&self, input: &PluginInput, now_ms: u64) -> mlua::Result<OutputFrame> {
+        self.current_layer.set(input.layer as usize);
         let value = self
             .entry
             .get::<Function>("process")?
@@ -214,17 +270,19 @@ impl Session {
             controls.raw_get::<Table>("sticks")?,
             controls.raw_get::<Table>("triggers")?,
         ];
-        self.attach_curves(&groups[1], &input.stick_curves, StickConfig::response_at)?;
-        self.attach_curves(
-            &groups[2],
-            &input.trigger_curves,
-            TriggerConfig::response_at,
-        )?;
+        // 曲线函数在 Init 时按层缓存；函数内部跟随当前层，不向插件暴露层号。
+        for group in &groups {
+            for (id, curve) in &self.curves {
+                if let Some(control) = group.raw_get::<Option<Table>>(id.as_str())? {
+                    control.raw_set("curve", curve.clone())?;
+                }
+            }
+        }
         let Some(bindings) = frame.raw_get::<Option<Table>>("binding_config")? else {
             return Ok(frame);
         };
         frame.raw_remove("binding_config")?;
-        // 管道保留绑定来源供宿主仲裁，Lua 按现有控件路径读取生效配置。
+        // 局部参数每帧取当前有效绑定；切层只改变这里的内容。
         for entry in bindings.pairs::<LuaString, Table>() {
             let (id, binding) = entry?;
             for group in &groups {
@@ -236,28 +294,6 @@ impl Session {
             }
         }
         Ok(frame)
-    }
-
-    fn attach_curves<C: Clone + 'static>(
-        &self,
-        group: &Table,
-        configs: &std::collections::BTreeMap<String, C>,
-        evaluate: fn(&C, f64) -> f64,
-    ) -> mlua::Result<()> {
-        for (id, config) in configs {
-            let control: Table = group.raw_get(id.as_str())?;
-            let config = config.clone();
-            let curve = self.lua.create_function(move |_, strength: f64| {
-                if !strength.is_finite() {
-                    return Err(mlua::Error::external(
-                        "curve(strength) requires a finite number",
-                    ));
-                }
-                Ok(evaluate(&config, strength.clamp(0.0, 1.0)))
-            })?;
-            control.raw_set("curve", curve)?;
-        }
-        Ok(())
     }
 
     pub(super) async fn diagnostic(&mut self) -> mlua::Result<String> {

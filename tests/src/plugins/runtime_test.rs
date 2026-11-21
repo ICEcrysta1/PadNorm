@@ -1,6 +1,7 @@
 use super::*;
 use padnorm_plugin_api::{
-    ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
+    ButtonState, ConfigControl, ConfigField, ConfigScope, ControlDeclaration, Manifest,
+    StickContribution, StickInput,
 };
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
@@ -211,11 +212,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         .as_ref()
         .unwrap()
         .requests
-        .try_send(Request::Start(
-            registry.manifests[0].clone(),
-            Default::default(),
-            crate::settings::Language::ZhHans,
-        ))
+        .try_send(Request::Load(crate::settings::Language::En))
         .unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
     assert!(
@@ -305,7 +302,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .last_used = 1;
     runtime.configure(&registry);
     assert_eq!(runtime.generation, generation);
-    // 配置值变化只重建所属插件，其他健康会话保持原线程。
+    // 全局配置值变化只重新 Init，所属插件工作进程和线程保持不变。
     let previous = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
@@ -315,10 +312,16 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .unwrap(),
     );
     runtime.configure(&registry);
-    assert_ne!(
+    assert_eq!(
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
         previous
     );
+    runtime.input(vec![InputFrame::default(); 2]);
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
     assert_eq!(
         runtime.workers[1].as_ref().unwrap().thread.thread().id(),
         survivor
@@ -362,6 +365,182 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
+}
+
+#[test]
+fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
+    let script = r#"
+        local n = 0
+        return {
+            init = function() n = n + 1 end,
+            reset = function() end,
+            process = function() return { sticks = { aim = { position = { n, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("static-reinit", script);
+    let initial = vec![crate::plugins::PluginInit::default()];
+    let mut runtime = Runtime::new_with_configs(&registry, initial.clone(), Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 1.0)
+    });
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    let mut changed = initial;
+    changed[0].configuration.fields.push(ConfigField {
+        id: "enabled".into(),
+        name: Default::default(),
+        description: Default::default(),
+        scope: ConfigScope::Global,
+        control: ConfigControl::Toggle { value: true },
+    });
+    runtime.set_init_configs(changed.clone());
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 2.0)
+    });
+    assert_eq!(
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
+    );
+    runtime.set_init_configs(changed);
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 2.0)
+    });
+    for _ in 0..8 {
+        runtime.poll(None);
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position[0], 2.0);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn reinit_one_plugin_does_not_reset_another() {
+    let script = r#"
+        local init, reset = 0, 0
+        return {
+            init = function() init = init + 1 end,
+            reset = function() reset = reset + 1 end,
+            process = function() return { sticks = { aim = { position = { init * 10 + reset, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (mut registry, first) = fixture("isolate-first", script);
+    let (second_registry, second) = fixture("isolate-second", script);
+    let mut manifest = second_registry.manifests[0].clone();
+    manifest.id = "isolate-second".into();
+    manifest.guid = "00000000-0000-4000-8000-000000000002".into();
+    registry.register(manifest).unwrap();
+    registry.directories[1] = second.clone();
+    let configs = vec![crate::plugins::PluginInit::default(); 2];
+    let mut runtime = Runtime::new_with_configs(&registry, configs.clone(), Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default(); 2]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs().iter().all(|output| {
+            output
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+        })
+    });
+    let mut changed = configs;
+    changed[0].configuration.fields.push(ConfigField {
+        id: "enabled".into(),
+        name: Default::default(),
+        description: Default::default(),
+        scope: ConfigScope::Global,
+        control: ConfigControl::Toggle { value: true },
+    });
+    runtime.configure_deferred(&registry);
+    runtime.set_init_configs(changed);
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    runtime.input(vec![InputFrame::default(); 2]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 22.0)
+            && runtime.outputs()[1]
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+    });
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 11.0);
+    drop(runtime);
+    std::fs::remove_dir_all(first).unwrap();
+    std::fs::remove_dir_all(second).unwrap();
+}
+
+#[test]
+fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
+    let script = r#"
+        return {
+            init = function(manifest, host) assert(type(host.config) == "table") end,
+            reset = function(baseline, host, reason) end,
+            process = function(input, now)
+                assert(type(input.controls.sticks.aim.config) == "table")
+                assert(input.controls.sticks.aim.binding_source == "left_stick")
+                assert(type(input.controls.sticks.aim.curve) == "function")
+                return { sticks = { aim = { position = { 0, 0 } } } }
+            end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("legacy-fields", script);
+    let init = crate::plugins::PluginInit {
+        curves: [(
+            "aim".into(),
+            std::array::from_fn(|_| {
+                Some(crate::plugins::AxisCurve::Stick(
+                    crate::mapping::StickConfig::default(),
+                ))
+            }),
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    let mut runtime = Runtime::new_with_configs(&registry, vec![init], Wake::new().unwrap());
+    let mut frame = InputFrame::default();
+    frame
+        .controls
+        .sticks
+        .insert("aim".into(), Default::default());
+    frame.binding_config.insert(
+        "aim".into(),
+        padnorm_plugin_api::BindingConfig {
+            source: "left_stick".into(),
+            values: Default::default(),
+        },
+    );
+    runtime.input(vec![frame]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].sticks.contains_key("aim")
+    });
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

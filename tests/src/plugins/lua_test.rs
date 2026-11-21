@@ -1,6 +1,63 @@
 use super::*;
 
 #[test]
+fn curve_function_follows_current_layer_without_exposing_it() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    tokio::task::LocalSet::new().block_on(&runtime, async {
+        let directory =
+            std::env::temp_dir().join(format!("padnorm-layer-curve-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            directory.join("main.lua"),
+            "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
+        )
+        .unwrap();
+        let (sender, _) = mpsc::channel(1);
+        let mut session = Session::load(&directory, sender).unwrap();
+        let mut init = PluginInit::default();
+        let mut deadzone = crate::mapping::StickConfig::default();
+        deadzone.inner_deadzone = 50.0;
+        init.curves.insert(
+            "aim".into(),
+            [
+                Some(AxisCurve::Stick(deadzone)),
+                Some(AxisCurve::Stick(Default::default())),
+                None,
+                None,
+            ],
+        );
+        let manifest: Manifest = serde_saphyr::from_str(
+            "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Test}",
+        )
+        .unwrap();
+        session
+            .init(&manifest, &init, crate::settings::Language::En)
+            .await
+            .unwrap();
+        let mut input = PluginInput::default();
+        input.frame.controls.sticks.insert("aim".into(), Default::default());
+        let curve = |session: &Session, input: &PluginInput| {
+            session.input_table(input).unwrap()
+                .get::<Table>("controls").unwrap()
+                .get::<Table>("sticks").unwrap()
+                .get::<Table>("aim").unwrap()
+                .get::<Function>("curve").unwrap()
+        };
+        input.layer = 0;
+        session.process(&input, 0).unwrap();
+        assert_eq!(curve(&session, &input).call::<f64>(0.25).unwrap(), 0.0);
+        input.layer = 1;
+        session.process(&input, 0).unwrap();
+        assert!((curve(&session, &input).call::<f64>(0.25).unwrap() - 0.25).abs() < 1e-12);
+        assert!(session.input_table(&input).unwrap().get::<Option<u8>>("layer").unwrap().is_none());
+        fs::remove_dir_all(directory).unwrap();
+    });
+}
+
+#[test]
 fn external_jit_modules_ffi_async_and_reset() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -72,29 +129,47 @@ fn external_jit_modules_ffi_async_and_reset() {
             fs::write(directory.join("helper.lua"), "return { value = 9 }").unwrap();
             fs::write(directory.join("main.lua"), "return {init=function() end, reset=function() end, process=function() return {} end, shutdown=function() end}").unwrap();
             let (sender, _) = mpsc::channel(1);
-            let session = Session::load(&directory, sender).unwrap();
+            let mut session = Session::load(&directory, sender).unwrap();
             assert_eq!(session.lua.load("return require('helper').value").eval::<u32>().unwrap(), 9);
             session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
             session.language_changed(crate::settings::Language::De).await.unwrap();
             assert_eq!(session.host.get::<String>("language").unwrap(), "de");
             let mut input = PluginInput::default();
             input.frame.controls.sticks.insert("aim".into(), Default::default());
-            let config: StickConfig = serde_saphyr::from_str(
+            let config: crate::mapping::StickConfig = serde_saphyr::from_str(
                 "curve: custom\ncurve_parameters:\n  points: [[20, 0], [50, 40]]\nsensitivity: 1.5\n",
             ).unwrap();
-            input.stick_curves.insert("aim".into(), config);
-            let curve = |input: &PluginInput| {
+            let mut init = PluginInit::default();
+            init.curves.insert(
+                "aim".into(),
+                std::array::from_fn(|_| Some(AxisCurve::Stick(config.clone()))),
+            );
+            session.init(&manifest, &init, crate::settings::Language::Fr).await.unwrap();
+            let host_curve: Function = session
+                .host
+                .get::<Table>("curves")
+                .unwrap()
+                .get("aim")
+                .unwrap();
+            assert!((host_curve.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
+            let curve = |session: &Session, input: &PluginInput| {
                 session.input_table(input).unwrap()
                     .get::<Table>("controls").unwrap()
                     .get::<Table>("sticks").unwrap()
                     .get::<Table>("aim").unwrap()
                     .get::<Function>("curve").unwrap()
             };
-            let original = curve(&input);
+            let original = curve(&session, &input);
             assert_eq!(original.call::<f64>(0.2).unwrap(), 0.0);
             assert!((original.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
-            input.stick_curves.get_mut("aim").unwrap().sensitivity = 2.0;
-            assert!((curve(&input).call::<f64>(0.5).unwrap() - 0.8).abs() < 1e-12);
+            let mut config = config;
+            config.sensitivity = 2.0;
+            init.curves.insert(
+                "aim".into(),
+                std::array::from_fn(|_| Some(AxisCurve::Stick(config.clone()))),
+            );
+            session.init(&manifest, &init, crate::settings::Language::Fr).await.unwrap();
+            assert!((curve(&session, &input).call::<f64>(0.5).unwrap() - 0.8).abs() < 1e-12);
             assert!((original.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
             fs::remove_dir_all(directory).unwrap();
         });

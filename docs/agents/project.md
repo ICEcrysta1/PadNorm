@@ -35,12 +35,12 @@ Vision_output/
 │   │       ├── ko.rs                   韩文界面及宿主诊断，与其他语言使用相同分组与格式参数
 │   │       ├── fr.rs                   法文界面及宿主诊断，与其他语言使用相同分组与格式参数
 │   │       └── de.rs                   德文界面及宿主诊断，与其他语言使用相同分组与格式参数
-│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、已启用主题枚举及解析、PNG与控件引用、输入适配及管道消息
+│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、已启用主题枚举及解析、PNG与控件引用、Load/Init/Input/Stop管道消息及静态配置快照
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs               固定官方源与第三方源配置、多语言YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和配置值重用与独立启停、宿主显示语言订阅与推送、独立主题求值、分级诊断、有界通信及Job回收
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、Init预建host.curves及按层选择曲线函数、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和静态配置差异重用与原地重新Init、独立启停、宿主显示语言订阅与推送、独立主题求值、分级诊断、有界通信及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示及诊断语言更新与回调分派、独立主题求值与异步重算
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、配置语言应用后校验插件声明、窗口及设备线程、退出唤醒与回收
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
@@ -141,7 +141,7 @@ Vision_output/
 │   │   │   ├── target.rs               抽象按键身份、绑定目标与原生输出能力校验
 │   │   │   ├── mapper/
 │   │   │   │   ├── mod.rs              逐帧输入、四层行为、Shift 与输出映射
-│   │   │   │   └── contributions.rs    输出累加、插件帧、局部配置按键归属和插件贡献
+│   │   │   │   └── contributions.rs    输出累加、按插件静态曲线快照、实时插件帧、当前局部参数和插件贡献
 │   │   │   ├── controls/
 │   │   │   │   ├── mod.rs              控件处理模块入口及数值参数描述
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、预设曲线强度、控制点编辑排序及限斜率三次插值、内置处理与插件贡献

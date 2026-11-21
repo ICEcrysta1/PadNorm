@@ -22,11 +22,22 @@ pub(crate) use worker::run_if_requested;
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
     pub(crate) frame: padnorm_plugin_api::InputFrame,
-    // 轴设置只供同一宿主程序的 Lua 工作进程构造求值函数。
+    /// 当前层索引；只供宿主绑定层选择预建曲线，不进入 Lua 输入表。
+    pub(crate) layer: u8,
+}
+
+/// Init 的静态配置：全局配置和按插件控件缓存的四层曲线。
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PluginInit {
+    pub(crate) configuration: padnorm_plugin_api::Configuration,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) stick_curves: BTreeMap<String, crate::mapping::StickConfig>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) trigger_curves: BTreeMap<String, crate::mapping::TriggerConfig>,
+    pub(crate) curves: BTreeMap<String, [Option<AxisCurve>; 4]>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum AxisCurve {
+    Stick(crate::mapping::StickConfig),
+    Trigger(crate::mapping::TriggerConfig),
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -37,11 +48,8 @@ enum Request {
         crate::settings::Language,
         String,
     ),
-    Start(
-        Manifest,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-    ),
+    Load(crate::settings::Language),
+    Init(Manifest, PluginInit, crate::settings::Language),
     Language(crate::settings::Language),
     Input {
         generation: u64,

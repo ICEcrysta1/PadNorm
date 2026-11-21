@@ -391,14 +391,15 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let mut mapper = ReportMapper::new(profile.clone(), device);
         mapper.output.registry = std::sync::Arc::new(registry.clone());
         mapper.apply(&input);
-        mapper.take_plugin_reset();
         let raw = input.input(device.input_buttons).raw;
         let cold = std::time::Instant::now();
-        let mut runtime = crate::plugins::runtime::Runtime::new(
-            registry,
+        let configs = mapper.init_configs(&registry);
+        let mut runtime = crate::plugins::runtime::Runtime::new_with_configs(
+            &registry,
+            configs,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.submit_input(mapper.plugin_inputs(registry), true);
+        runtime.submit_input(mapper.plugin_inputs(&registry), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -522,8 +523,10 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             "撤销贡献应恢复原始精度：{}",
             device.id
         );
-        mapper.replace(profile);
-        assert!(mapper.take_plugin_reset());
+        let mut changed = profile;
+        changed.layers[0].left_stick.sensitivity = 2.0;
+        mapper.replace(changed);
+        assert!(mapper.take_plugin_reinit());
         assert!(mapper.output.contributions.is_empty());
     }
     std::fs::remove_dir_all(root).unwrap();
@@ -1076,14 +1079,9 @@ mod shift_tests {
                         }
                     }
                     assert_eq!(value(mapper.apply(&report)), 0);
-                    let reset = mapper.take_plugin_reset();
-                    if reset {
-                        mapper.set_plugin_outputs(vec![]);
-                        assert_eq!(value(mapper.remix()), 0);
-                    }
                     if travel == 40 {
-                        assert!(reset);
                         assert_eq!(mapper.shifts.layer, 0);
+                        assert!(!mapper.take_plugin_reinit());
                         for _ in 0..3 {
                             assert_eq!(value(mapper.remix()), 0, "{} side={side}", device.id);
                             assert_eq!(mapper.output.triggers[side], (0, false));

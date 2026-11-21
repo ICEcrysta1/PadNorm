@@ -22,10 +22,7 @@ use windows_sys::Win32::System::Threading::{
 
 use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
 use crate::{
-    plugins::{
-        Registry,
-        runtime::{Runtime as PluginRuntime, Wake},
-    },
+    plugins::{Registry, runtime::Wake},
     settings::{
         Settings,
         catalog::{DeviceProfile, Update},
@@ -272,10 +269,12 @@ impl Runtime {
             });
             self.plugin_registry = next_registry;
             if let Some(current) = self.active.as_mut() {
-                current.plugins.configure(&self.plugin_registry);
+                current.plugins.configure_deferred(&self.plugin_registry);
                 current
                     .mapping
                     .set_plugin_registry(self.plugin_registry.clone());
+                let configs = current.mapping.init_configs(&self.plugin_registry);
+                current.plugins.set_init_configs(configs);
             }
             self.status.plugin_diagnostics.retain(|item| {
                 item.plugin.as_ref().is_some_and(|id| {
@@ -359,7 +358,8 @@ impl Runtime {
                     model,
                     device,
                     self.profiles[model.id].clone(),
-                    PluginRuntime::new(&self.plugin_registry, self.wake.clone()),
+                    self.plugin_registry.clone(),
+                    self.wake.clone(),
                 );
                 // 首帧提交前只用监护租约隔离，启动失败或中途退出不会留下新的持久接管记录。
                 let started = active.forward(Some(input)).and_then(|()| {

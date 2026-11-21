@@ -70,15 +70,18 @@ struct Worker {
     name: padnorm_plugin_api::LocalizedText,
     default_language: Option<String>,
     directory: std::path::PathBuf,
+    manifest: super::Manifest,
+    init: super::PluginInit,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<Response>,
     warnings: Receiver<String>,
     stop: oneshot::Sender<()>,
     thread: thread::JoinHandle<()>,
-    started: Instant,
+    init_started: Instant,
     last_sent: Instant,
     pending: VecDeque<Instant>,
     ready: bool,
+    initializing: bool,
     generation: Option<u64>,
     output: OutputFrame,
 }
@@ -87,12 +90,12 @@ impl Worker {
     fn start(
         registry: &Registry,
         index: usize,
+        init: super::PluginInit,
         wake: Wake,
         theme: Option<(&str, crate::settings::Language)>,
     ) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
-        let configuration = registry.configuration(&manifest.guid);
         let guid = manifest.guid.clone();
         let name = manifest.name.clone();
         let default_language = manifest.default_language.clone();
@@ -101,20 +104,21 @@ impl Worker {
         let (warnings, notices) = mpsc::sync_channel(64);
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
-        let theme = theme.map(|(id, language)| (id.to_owned(), language));
+        let worker_manifest = manifest.clone();
+        let worker_init = init.clone();
+        let start = (
+            manifest,
+            init,
+            crate::i18n::language(),
+            theme.map(|(id, language)| (id.to_owned(), language)),
+        );
         let thread = thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory,
-                        (manifest, configuration, theme),
-                        receiver,
-                        &sender,
-                        &warnings,
-                        &wake,
-                        stopping,
+                        directory, start, receiver, &sender, &warnings, &wake, stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -127,18 +131,43 @@ impl Worker {
             name,
             default_language,
             directory: worker_directory,
+            manifest: worker_manifest,
+            init: worker_init,
             requests,
             responses,
             warnings: notices,
             stop,
             thread,
-            started: Instant::now(),
+            init_started: Instant::now(),
             last_sent: Instant::now(),
             pending: VecDeque::new(),
             ready: false,
+            initializing: false,
             generation: None,
             output: OutputFrame::default(),
         }
+    }
+
+    fn send_init(&mut self, init: super::PluginInit) -> bool {
+        if self
+            .requests
+            .try_send(Request::Init(
+                self.manifest.clone(),
+                init.clone(),
+                crate::i18n::language(),
+            ))
+            .is_err()
+        {
+            return false;
+        }
+        self.init = init;
+        self.ready = false;
+        self.initializing = true;
+        self.init_started = Instant::now();
+        self.generation = None;
+        self.pending.clear();
+        self.output = OutputFrame::default();
+        true
     }
 
     fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
@@ -180,9 +209,15 @@ pub(crate) fn load_theme(
     let index = registry
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
+    let manifest = &registry.manifests()[index];
+    let init = super::PluginInit {
+        configuration: registry.configuration(&manifest.guid),
+        ..Default::default()
+    };
     let worker = Worker::start(
         registry,
         index,
+        init,
         Wake::new()?,
         Some((&selection.id, language)),
     );
@@ -206,7 +241,8 @@ async fn supervise(
     directory: std::path::PathBuf,
     start: (
         super::Manifest,
-        padnorm_plugin_api::Configuration,
+        super::PluginInit,
+        crate::settings::Language,
         Option<(String, crate::settings::Language)>,
     ),
     mut requests: async_mpsc::Receiver<Request>,
@@ -270,13 +306,16 @@ async fn supervise(
         let (mut reader, mut writer) = tokio::io::split(server);
         // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
         let mut language = crate::i18n::subscribe();
-        let current_language = *language.borrow_and_update();
-        let start = match start.2 {
-            Some((id, language)) => Request::Theme(start.0, start.1, language, id),
-            None => Request::Start(start.0, start.1, current_language),
-        };
-        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
-            .await.map_err(io::Error::other)??;
+        let (manifest, init, worker_language, theme) = start;
+        if let Some((id, language)) = theme {
+            let request = Request::Theme(manifest, init.configuration, language, id);
+            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
+                .await.map_err(io::Error::other)??;
+        } else {
+            let request = Request::Load(worker_language);
+            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
+                .await.map_err(io::Error::other)??;
+        }
         let (incoming, mut messages) = async_mpsc::channel(256);
         let reading = tokio::spawn(async move {
             loop {
@@ -345,12 +384,8 @@ pub(crate) struct Runtime {
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
     previous: Vec<PluginInput>,
-    configuration: Vec<(
-        super::Manifest,
-        std::path::PathBuf,
-        bool,
-        padnorm_plugin_api::Configuration,
-    )>,
+    configs: Vec<super::PluginInit>,
+    configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeMap<String, String>,
     dirty: bool,
     started: Vec<String>,
@@ -358,14 +393,36 @@ pub(crate) struct Runtime {
     retiring: Vec<(std::path::PathBuf, thread::JoinHandle<()>)>,
 }
 
+fn default_init(registry: &Registry, manifest: &super::Manifest) -> super::PluginInit {
+    super::PluginInit {
+        configuration: registry.configuration(&manifest.guid),
+        ..Default::default()
+    }
+}
+
 impl Runtime {
+    #[cfg(test)]
     pub(crate) fn new(registry: &Registry, wake: Wake) -> Self {
+        let configs = registry
+            .manifests()
+            .iter()
+            .map(|manifest| default_init(registry, manifest))
+            .collect();
+        Self::new_with_configs(registry, configs, wake)
+    }
+
+    pub(crate) fn new_with_configs(
+        registry: &Registry,
+        configs: Vec<super::PluginInit>,
+        wake: Wake,
+    ) -> Self {
         let mut runtime = Self {
             wake,
             workers: Vec::new(),
             diagnostics: Vec::new(),
             generation: 0,
             previous: Vec::new(),
+            configs,
             configuration: Vec::new(),
             failures: Default::default(),
             dirty: false,
@@ -377,8 +434,17 @@ impl Runtime {
         runtime
     }
 
-    /// 以 GUID 和目录重用工作进程；偏好时间更新不会重启脚本，失效脚本也不会自动循环重试。
+    /// 以 GUID 和目录重用工作进程；配置内容单独通过 `set_init_configs` 比较。
     pub(crate) fn configure(&mut self, registry: &Registry) {
+        self.configure_inner(registry, true);
+    }
+
+    /// 启停或清单变化时先只调整工作进程，随后由新的静态配置快照统一 Init。
+    pub(crate) fn configure_deferred(&mut self, registry: &Registry) {
+        self.configure_inner(registry, false);
+    }
+
+    fn configure_inner(&mut self, registry: &Registry, initialize: bool) {
         let next: Vec<_> = registry
             .manifests
             .iter()
@@ -392,17 +458,23 @@ impl Runtime {
                             || !item.sticks.is_empty()
                             || !item.triggers.is_empty()
                             || item.themes.is_empty()),
-                    registry.configuration(&item.guid),
                 )
             })
             .collect();
         if self.configuration == next
+            && self.configs.len() == next.len()
             && self.workers.iter().enumerate().all(|(index, worker)| {
                 worker.is_some()
                     || !next[index].2
                     || self.failures.contains_key(&next[index].0.guid)
             })
         {
+            for (index, init) in self.configs.iter_mut().enumerate() {
+                init.configuration = registry.configuration(&next[index].0.guid);
+            }
+            if initialize {
+                self.reinit_changed();
+            }
             return;
         }
         let previous_inputs = std::mem::take(&mut self.previous);
@@ -419,6 +491,22 @@ impl Runtime {
                 })
                 .collect()
         };
+        let previous_configs = std::mem::take(&mut self.configs);
+        let supplied = self.configuration.is_empty() && previous_configs.len() == next.len();
+        let mut configs = Vec::with_capacity(next.len());
+        for (index, config) in next.iter().enumerate() {
+            let old = self
+                .configuration
+                .iter()
+                .position(|item| item.0.guid == config.0.guid);
+            let mut init = old
+                .and_then(|old| previous_configs.get(old).cloned())
+                .or_else(|| supplied.then(|| previous_configs[index].clone()))
+                .unwrap_or_else(|| default_init(registry, &config.0));
+            init.configuration = registry.configuration(&config.0.guid);
+            configs.push(init);
+        }
+        self.configs = configs;
         let mut previous = std::mem::take(&mut self.workers);
         self.workers = next
             .iter()
@@ -434,9 +522,15 @@ impl Runtime {
                     }
                 }
                 self.failures.remove(&config.0.guid);
-                config
-                    .2
-                    .then(|| Worker::start(registry, index, self.wake.clone(), None))
+                config.2.then(|| {
+                    Worker::start(
+                        registry,
+                        index,
+                        self.configs[index].clone(),
+                        self.wake.clone(),
+                        None,
+                    )
+                })
             })
             .collect();
         for worker in previous.into_iter().flatten() {
@@ -449,8 +543,50 @@ impl Runtime {
                 .iter()
                 .any(|item| &item.0.guid == id && item.2)
         });
+        if initialize {
+            self.reinit_changed();
+        }
         self.dirty = true;
         self.needs_input = true;
+    }
+
+    /// 静态配置快照变化时按插件比较；只对实际变化的插件在工作进程内重新 Init。
+    pub(crate) fn set_init_configs(&mut self, configs: Vec<super::PluginInit>) {
+        debug_assert_eq!(configs.len(), self.workers.len());
+        if configs.len() != self.workers.len() {
+            return;
+        }
+        self.configs = configs;
+        self.reinit_changed();
+    }
+
+    fn reinit_changed(&mut self) {
+        let mut changed = false;
+        for index in 0..self.workers.len() {
+            let Some(worker) = self.workers[index].as_mut() else {
+                continue;
+            };
+            let needs_init = if worker.ready {
+                worker.init != self.configs[index]
+            } else {
+                !worker.initializing
+            };
+            if !needs_init {
+                continue;
+            }
+            let init = self.configs[index].clone();
+            if worker.send_init(init) {
+                changed = true;
+            } else {
+                let error = i18n!(err_plugin_input_overload).into();
+                self.fail(index, error);
+                changed = true;
+            }
+        }
+        if changed {
+            self.dirty = true;
+            self.needs_input = true;
+        }
     }
 
     pub(crate) fn needs_input(&self) -> bool {
@@ -461,7 +597,7 @@ impl Runtime {
         self.configuration
             .iter()
             .enumerate()
-            .filter_map(|(index, (manifest, _, enabled, _))| {
+            .filter_map(|(index, (manifest, _, enabled))| {
                 let id = &manifest.guid;
                 if !enabled {
                     return None;
@@ -512,6 +648,7 @@ impl Runtime {
         waiting
     }
 
+    #[cfg(test)]
     pub(crate) fn reset(&mut self) {
         self.generation += 1;
         self.previous.clear();
@@ -587,7 +724,7 @@ impl Runtime {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            // 初始化期间只保留 previous 中的最新快照，不向尚未就绪的会话积压报告。
+            // Init 只由配置入口投递；就绪前只保留最新输入快照。
             if !worker.ready {
                 continue;
             }
@@ -638,18 +775,28 @@ impl Runtime {
                         break;
                     }
                     Response::Ready => {
-                        worker.ready = true;
-                        self.started.push(worker.guid.clone());
+                        if worker.init != self.configs[index] {
+                            let init = self.configs[index].clone();
+                            if !worker.send_init(init) {
+                                failure = Some(i18n!(err_plugin_input_overload).into());
+                                break;
+                            }
+                        } else {
+                            worker.ready = true;
+                            worker.initializing = false;
+                            self.started.push(worker.guid.clone());
+                            changed = true;
+                        }
                     }
                     Response::Output { generation, output } => {
                         worker.pending.pop_front();
-                        if generation == self.generation {
+                        if worker.ready && generation == self.generation {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
                     }
                     Response::Update { generation, output } => {
-                        if generation == self.generation {
+                        if worker.ready && generation == self.generation {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
@@ -669,7 +816,7 @@ impl Runtime {
                 }
             }
             if failure.is_none()
-                && ((!worker.ready && worker.started.elapsed() > INITIALIZATION_TIMEOUT)
+                && ((worker.initializing && worker.init_started.elapsed() > INITIALIZATION_TIMEOUT)
                     || worker
                         .pending
                         .front()
