@@ -162,11 +162,7 @@ impl Worker {
     fn send_init(&mut self, init: padnorm_plugin_api::Configuration) -> bool {
         if self
             .requests
-            .try_send(Request::Init(
-                self.manifest.clone(),
-                init.clone(),
-                crate::i18n::language(),
-            ))
+            .try_send(Request::Init(self.manifest.clone(), init.clone()))
             .is_err()
         {
             return false;

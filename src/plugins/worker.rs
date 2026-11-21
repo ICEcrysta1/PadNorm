@@ -73,8 +73,9 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                 };
                 match command {
-                    Some(Ok(Request::Init(manifest, init, language))) => {
-                        crate::i18n::set_language(language);
+                    Some(Ok(Request::Init(manifest, init))) => {
+                        // 语言可能已由先到的 Language 消息更新，Init 不再使用过期快照覆盖。
+                        let language = crate::i18n::language();
                         session.init(&manifest, &init, language).await?;
                         send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
                         started = Instant::now();

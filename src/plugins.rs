@@ -45,11 +45,7 @@ enum Request {
         String,
     ),
     Load(crate::settings::Language),
-    Init(
-        Manifest,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-    ),
+    Init(Manifest, padnorm_plugin_api::Configuration),
     Language(crate::settings::Language),
     Input {
         generation: u64,
