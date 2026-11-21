@@ -270,8 +270,7 @@ impl Mapper {
                 .plugin_owners
                 .held_since(index, source.is_some_and(|(_, _, held)| held));
             if let (Some((target, state, _)), Some(since)) = (source, held)
-                && let Some(plugin) = target.plugin(registry)
-                && local[plugin]
+                && target.plugin(registry).is_some()
             {
                 let candidate = (since, index, state);
                 let owner = button_owners.entry(target).or_insert(candidate);
@@ -284,11 +283,17 @@ impl Mapper {
         for (target, (_, index, state)) in button_owners {
             let plugin = target.plugin(registry).expect("已解析插件控件");
             let key = target.key(registry);
-            let config = profile.binding_config(PluginSlot::Button(index), &key, registry);
-            let frame = &mut frames[plugin].frame;
-            frame.binding_config.insert(key.id.clone(), config);
-            frame.controls.buttons.insert(key.id, state);
-            self.output.button_owners.insert(target, index);
+            let source = PluginSlot::Button(index).key();
+            let input = &mut frames[plugin];
+            input.sources.insert(key.id.clone(), source);
+            if local[plugin] {
+                input.frame.binding_config.insert(
+                    key.id.clone(),
+                    profile.binding_config(PluginSlot::Button(index), &key, registry),
+                );
+                input.frame.controls.buttons.insert(key.id, state);
+                self.output.button_owners.insert(target, index);
+            }
         }
 
         let sticks = [profile.left_stick(), profile.right_stick()];
@@ -300,6 +305,9 @@ impl Mapper {
             {
                 let key = target.key(registry);
                 let input = &mut frames[plugin];
+                input
+                    .sources
+                    .insert(key.id.clone(), PluginSlot::Stick(index).key());
                 if local[plugin] {
                     input.frame.binding_config.insert(
                         key.id.clone(),
@@ -331,6 +339,9 @@ impl Mapper {
                 let state = ButtonState { value, pressed };
                 let key = target.key(registry);
                 let input = &mut frames[plugin];
+                input
+                    .sources
+                    .insert(key.id.clone(), PluginSlot::Trigger(index).key());
                 if local[plugin] && (pressed || value != 0) {
                     input.frame.binding_config.insert(
                         key.id.clone(),

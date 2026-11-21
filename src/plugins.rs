@@ -25,6 +25,9 @@ pub(crate) struct PluginInput {
     /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) curves: BTreeMap<String, AxisCurve>,
+    /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) sources: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

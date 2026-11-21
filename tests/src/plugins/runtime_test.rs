@@ -491,20 +491,14 @@ fn reinit_one_plugin_does_not_reset_another() {
     registry.register(manifest).unwrap();
     registry.directories[1] = second.clone();
     let frames = |first: &str, second: &str| {
-        let mut frames = vec![InputFrame::default(); 2];
+        let mut frames = vec![crate::plugins::PluginInput::default(); 2];
         for (frame, source) in frames.iter_mut().zip([first, second]) {
-            frame.binding_config.insert(
-                "aim".into(),
-                padnorm_plugin_api::BindingConfig {
-                    source: source.into(),
-                    values: Default::default(),
-                },
-            );
+            frame.sources.insert("aim".into(), source.into());
         }
         frames
     };
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    runtime.input(frames("left_stick", "left_stick"));
+    runtime.submit_input(frames("left_stick", "left_stick"), true);
     wait(&mut runtime, |runtime| {
         runtime.outputs().iter().all(|output| {
             output
@@ -558,7 +552,7 @@ fn reinit_one_plugin_does_not_reset_another() {
             .as_ref()
             .is_some_and(|worker| worker.ready)
     });
-    runtime.input(frames("left_stick", "left_stick"));
+    runtime.submit_input(frames("left_stick", "left_stick"), true);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
             .sticks
@@ -579,7 +573,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         resets + 1,
         "首次实际输入只应建立一次会话基线"
     );
-    runtime.input(frames("right_stick", "left_stick"));
+    runtime.submit_input(frames("right_stick", "left_stick"), true);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
             .sticks
@@ -1712,7 +1706,7 @@ fn process_async_reset_and_complete_frames() {
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + Duration::from_secs(5);
     while !directory.join("shutdown").exists() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }

@@ -109,10 +109,13 @@ impl Worker {
         let worker_directory = directory.clone();
         let worker_manifest = manifest.clone();
         let worker_configuration = configuration.clone();
+        // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
+        let mut language = crate::i18n::subscribe();
+        let worker_language = *language.borrow_and_update();
         let start = (
             manifest,
             configuration,
-            crate::i18n::language(),
+            worker_language,
             theme.map(|(id, language)| (id.to_owned(), language)),
         );
         let thread = thread::spawn(move || {
@@ -121,7 +124,7 @@ impl Worker {
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory, start, receiver, &sender, &warnings, &wake, stopping,
+                        directory, start, language, receiver, &sender, &warnings, &wake, stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -252,6 +255,7 @@ async fn supervise(
         crate::settings::Language,
         Option<(String, crate::settings::Language)>,
     ),
+    mut language: tokio::sync::watch::Receiver<crate::settings::Language>,
     mut requests: async_mpsc::Receiver<Request>,
     sender: &SyncSender<Response>,
     warnings: &SyncSender<String>,
@@ -311,8 +315,6 @@ async fn supervise(
             _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
-        // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
-        let mut language = crate::i18n::subscribe();
         let (manifest, init, worker_language, theme) = start;
         if let Some((id, language)) = theme {
             let request = Request::Theme(manifest, init, language, id);
@@ -649,7 +651,12 @@ impl Runtime {
                     self.previous
                         .get(index)
                         .is_some_and(|previous| {
-                            previous.frame.binding_config.iter().any(|(id, previous)| {
+                            previous.sources.iter().any(|(id, previous)| {
+                                frame
+                                    .sources
+                                    .get(id)
+                                    .is_some_and(|current| current != previous)
+                            }) || previous.frame.binding_config.iter().any(|(id, previous)| {
                                 frame
                                     .frame
                                     .binding_config
