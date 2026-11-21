@@ -50,7 +50,7 @@ enum Request {
     Language(crate::settings::Language),
     Input {
         generation: u64,
-        epoch: u64,
+        context: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
         input: PluginInput,
     },
@@ -63,12 +63,12 @@ enum Response {
     Ready,
     Output {
         generation: u64,
-        epoch: u64,
+        context: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Update {
         generation: u64,
-        epoch: u64,
+        context: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Warning(String),

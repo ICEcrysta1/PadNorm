@@ -85,7 +85,7 @@ struct Worker {
     initializing: bool,
     pending_reset: Option<ResetReason>,
     generation: Option<u64>,
-    output_epoch: u64,
+    context: u64,
     output: OutputFrame,
 }
 
@@ -149,7 +149,7 @@ impl Worker {
             initializing: false,
             pending_reset: None,
             generation: None,
-            output_epoch: 0,
+            context: 0,
             output: OutputFrame::default(),
         }
     }
@@ -170,6 +170,7 @@ impl Worker {
         self.ready = false;
         self.initializing = true;
         self.pending_reset = Some(ResetReason::Session);
+        self.context += 1;
         self.init_started = Instant::now();
         self.generation = None;
         self.pending.clear();
@@ -178,17 +179,17 @@ impl Worker {
     }
 
     fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
+        // generation 只表示完整会话基线；context 失效不会进入 Session 分支。
         let reset = match self.generation {
             None => Some(ResetReason::Session),
             Some(previous) if previous != generation => Some(ResetReason::Session),
             Some(_) => reset,
         };
-        let epoch = self.output_epoch + 1;
         if self
             .requests
             .try_send(Request::Input {
                 generation,
-                epoch,
+                context: self.context,
                 reset,
                 input,
             })
@@ -196,7 +197,6 @@ impl Worker {
         {
             return false;
         }
-        self.output_epoch = epoch;
         self.generation = Some(generation);
         let now = Instant::now();
         self.last_sent = now;
@@ -543,7 +543,7 @@ impl Runtime {
     pub(crate) fn invalidate_outputs(&mut self, plugins: &std::collections::BTreeSet<usize>) {
         for &index in plugins {
             if let Some(worker) = self.workers.get_mut(index).and_then(Option::as_mut) {
-                worker.output_epoch += 1;
+                worker.context += 1;
                 worker.output = OutputFrame::default();
                 self.dirty = true;
             }
@@ -676,7 +676,8 @@ impl Runtime {
             }
             let reset = worker.pending_reset.take().or(resets[index]);
             if reset == Some(ResetReason::InputChanged) {
-                // 绑定来源交接撤销离散贡献，同一来源的连续采样保留摇杆贡献。
+                // 绑定来源交接撤销离散贡献，并让更早的在途结果失效。
+                worker.context += 1;
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
                 recompute = true;
@@ -738,13 +739,13 @@ impl Runtime {
                     }
                     Response::Output {
                         generation,
-                        epoch,
+                        context,
                         output,
                     } => {
                         worker.pending.pop_front();
                         if worker.ready
                             && generation == self.generation
-                            && epoch == worker.output_epoch
+                            && context == worker.context
                         {
                             changed |= worker.output != output;
                             worker.output = output;
@@ -752,12 +753,12 @@ impl Runtime {
                     }
                     Response::Update {
                         generation,
-                        epoch,
+                        context,
                         output,
                     } => {
                         if worker.ready
                             && generation == self.generation
-                            && epoch == worker.output_epoch
+                            && context == worker.context
                         {
                             changed |= worker.output != output;
                             worker.output = output;

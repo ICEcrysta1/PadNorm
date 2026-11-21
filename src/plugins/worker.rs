@@ -66,9 +66,9 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     update = requested.recv(), if last.is_some() => {
                         if update.is_none() { break; }
-                        let (generation, epoch, input) = last.as_ref().unwrap();
+                        let (generation, context, input) = last.as_ref().unwrap();
                         let output = session.process(input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Update { generation: *generation, epoch: *epoch, output }).await.map_err(mlua::Error::external)?;
+                        send_message(&mut writer, &Response::Update { generation: *generation, context: *context, output }).await.map_err(mlua::Error::external)?;
                         continue;
                     }
                 };
@@ -92,7 +92,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     Some(Ok(Request::Input {
                         generation,
-                        epoch,
+                        context,
                         reset,
                         input,
                     })) => {
@@ -104,8 +104,8 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                             while requested.try_recv().is_ok() {}
                         }
                         let output = session.process(&input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Output { generation, epoch, output }).await.map_err(mlua::Error::external)?;
-                        last = Some((generation, epoch, input));
+                        send_message(&mut writer, &Response::Output { generation, context, output }).await.map_err(mlua::Error::external)?;
+                        last = Some((generation, context, input));
                     }
                     Some(Ok(Request::Stop)) | None => {
                         if initialized {

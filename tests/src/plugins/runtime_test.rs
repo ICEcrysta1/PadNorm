@@ -435,6 +435,44 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
 }
 
 #[test]
+fn continuous_input_accepts_slow_plugin_results() {
+    let script = r#"
+        local ffi = require('ffi')
+        ffi.cdef('void Sleep(unsigned long);')
+        local kernel = ffi.load('kernel32')
+        local n = 0
+        return {
+            init = function() end,
+            reset = function() end,
+            process = function()
+                kernel.Sleep(3)
+                n = n + 1
+                return { sticks = { aim = { position = { n, 0 } } } }
+            end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("slow-stream", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    let mut seen = false;
+    for _ in 0..120 {
+        runtime.input(vec![InputFrame::default()]);
+        runtime.poll(Some(REPORT_IDLE_INTERVAL));
+        seen |= runtime.outputs()[0].sticks.contains_key("aim");
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(seen, "持续输入期间必须收到慢插件的结果");
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn reinit_one_plugin_does_not_reset_another() {
     let script = r#"
         local init, reset = 0, 0
@@ -658,12 +696,16 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
             .is_some_and(|stick| stick.position[0] == 0.5)
     });
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    let generation = runtime.workers[0].as_ref().unwrap().generation;
+    let context = runtime.workers[0].as_ref().unwrap().context;
     let resets = runtime
         .diagnostics
         .iter()
         .filter(|item| item.message.contains("reset-call"))
         .count();
     runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
+    assert_eq!(runtime.workers[0].as_ref().unwrap().generation, generation);
+    assert_ne!(runtime.workers[0].as_ref().unwrap().context, context);
     assert!(runtime.outputs()[0].sticks.is_empty());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
