@@ -70,16 +70,23 @@ struct Worker {
     name: padnorm_plugin_api::LocalizedText,
     default_language: Option<String>,
     directory: std::path::PathBuf,
+    manifest: super::Manifest,
+    configuration: padnorm_plugin_api::Configuration,
+    init: padnorm_plugin_api::Configuration,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<Response>,
     warnings: Receiver<String>,
     stop: oneshot::Sender<()>,
     thread: thread::JoinHandle<()>,
-    started: Instant,
+    init_started: Instant,
     last_sent: Instant,
     pending: VecDeque<Instant>,
     ready: bool,
+    initializing: bool,
+    pending_reset: Option<ResetReason>,
+    last_sources: std::collections::BTreeMap<String, String>,
     generation: Option<u64>,
+    context: u64,
     output: OutputFrame,
 }
 
@@ -87,12 +94,12 @@ impl Worker {
     fn start(
         registry: &Registry,
         index: usize,
+        configuration: padnorm_plugin_api::Configuration,
         wake: Wake,
         theme: Option<(&str, crate::settings::Language)>,
     ) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
-        let configuration = registry.configuration(&manifest.guid);
         let guid = manifest.guid.clone();
         let name = manifest.name.clone();
         let default_language = manifest.default_language.clone();
@@ -101,20 +108,24 @@ impl Worker {
         let (warnings, notices) = mpsc::sync_channel(64);
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
-        let theme = theme.map(|(id, language)| (id.to_owned(), language));
+        let worker_manifest = manifest.clone();
+        let worker_configuration = configuration.clone();
+        // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
+        let mut language = crate::i18n::subscribe();
+        let worker_language = *language.borrow_and_update();
+        let start = (
+            manifest,
+            configuration,
+            worker_language,
+            theme.map(|(id, language)| (id.to_owned(), language)),
+        );
         let thread = thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory,
-                        (manifest, configuration, theme),
-                        receiver,
-                        &sender,
-                        &warnings,
-                        &wake,
-                        stopping,
+                        directory, start, language, receiver, &sender, &warnings, &wake, stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -127,31 +138,61 @@ impl Worker {
             name,
             default_language,
             directory: worker_directory,
+            manifest: worker_manifest,
+            configuration: worker_configuration.clone(),
+            init: worker_configuration,
             requests,
             responses,
             warnings: notices,
             stop,
             thread,
-            started: Instant::now(),
+            init_started: Instant::now(),
             last_sent: Instant::now(),
             pending: VecDeque::new(),
             ready: false,
+            initializing: false,
+            pending_reset: None,
+            last_sources: Default::default(),
             generation: None,
+            context: 0,
             output: OutputFrame::default(),
         }
     }
 
+    fn send_init(&mut self, init: padnorm_plugin_api::Configuration) -> bool {
+        if self
+            .requests
+            .try_send(Request::Init(self.manifest.clone(), init.clone()))
+            .is_err()
+        {
+            return false;
+        }
+        self.init = init;
+        self.ready = false;
+        self.initializing = true;
+        self.pending_reset = Some(ResetReason::Session);
+        self.last_sources.clear();
+        self.context += 1;
+        self.init_started = Instant::now();
+        self.generation = None;
+        self.pending.clear();
+        self.output = OutputFrame::default();
+        true
+    }
+
     fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
+        // generation 只表示完整会话基线；context 失效不会进入 Session 分支。
+        let reset = match self.generation {
+            None => Some(ResetReason::Session),
+            Some(previous) if previous != generation => Some(ResetReason::Session),
+            Some(_) => reset,
+        };
         if self
             .requests
             .try_send(Request::Input {
                 generation,
-                reset: match self.generation {
-                    None => Some(ResetReason::Session),
-                    Some(previous) => {
-                        reset.or_else(|| (previous != generation).then_some(ResetReason::Session))
-                    }
-                },
+                context: self.context,
+                reset,
                 input,
             })
             .is_err()
@@ -180,9 +221,12 @@ pub(crate) fn load_theme(
     let index = registry
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
+    let manifest = &registry.manifests()[index];
+    let configuration = registry.configuration(&manifest.guid);
     let worker = Worker::start(
         registry,
         index,
+        configuration,
         Wake::new()?,
         Some((&selection.id, language)),
     );
@@ -207,8 +251,10 @@ async fn supervise(
     start: (
         super::Manifest,
         padnorm_plugin_api::Configuration,
+        crate::settings::Language,
         Option<(String, crate::settings::Language)>,
     ),
+    mut language: tokio::sync::watch::Receiver<crate::settings::Language>,
     mut requests: async_mpsc::Receiver<Request>,
     sender: &SyncSender<Response>,
     warnings: &SyncSender<String>,
@@ -268,15 +314,16 @@ async fn supervise(
             _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
-        // 先订阅再取得初值；启动消息始终先发送，期间发生的变化由通知补齐。
-        let mut language = crate::i18n::subscribe();
-        let current_language = *language.borrow_and_update();
-        let start = match start.2 {
-            Some((id, language)) => Request::Theme(start.0, start.1, language, id),
-            None => Request::Start(start.0, start.1, current_language),
-        };
-        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
-            .await.map_err(io::Error::other)??;
+        let (manifest, init, worker_language, theme) = start;
+        if let Some((id, language)) = theme {
+            let request = Request::Theme(manifest, init, language, id);
+            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
+                .await.map_err(io::Error::other)??;
+        } else {
+            let request = Request::Load(worker_language);
+            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
+                .await.map_err(io::Error::other)??;
+        }
         let (incoming, mut messages) = async_mpsc::channel(256);
         let reading = tokio::spawn(async move {
             loop {
@@ -345,12 +392,7 @@ pub(crate) struct Runtime {
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
     previous: Vec<PluginInput>,
-    configuration: Vec<(
-        super::Manifest,
-        std::path::PathBuf,
-        bool,
-        padnorm_plugin_api::Configuration,
-    )>,
+    configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeMap<String, String>,
     dirty: bool,
     started: Vec<String>,
@@ -377,7 +419,7 @@ impl Runtime {
         runtime
     }
 
-    /// 以 GUID 和目录重用工作进程；偏好时间更新不会重启脚本，失效脚本也不会自动循环重试。
+    /// 以 GUID 和目录重用工作进程；全局配置变化只对实际变化的插件重新 Init。
     pub(crate) fn configure(&mut self, registry: &Registry) {
         let next: Vec<_> = registry
             .manifests
@@ -392,7 +434,6 @@ impl Runtime {
                             || !item.sticks.is_empty()
                             || !item.triggers.is_empty()
                             || item.themes.is_empty()),
-                    registry.configuration(&item.guid),
                 )
             })
             .collect();
@@ -403,6 +444,7 @@ impl Runtime {
                     || self.failures.contains_key(&next[index].0.guid)
             })
         {
+            self.reconcile_configs(registry);
             return;
         }
         let previous_inputs = std::mem::take(&mut self.previous);
@@ -434,9 +476,15 @@ impl Runtime {
                     }
                 }
                 self.failures.remove(&config.0.guid);
-                config
-                    .2
-                    .then(|| Worker::start(registry, index, self.wake.clone(), None))
+                config.2.then(|| {
+                    Worker::start(
+                        registry,
+                        index,
+                        registry.configuration(&config.0.guid),
+                        self.wake.clone(),
+                        None,
+                    )
+                })
             })
             .collect();
         for worker in previous.into_iter().flatten() {
@@ -449,8 +497,58 @@ impl Runtime {
                 .iter()
                 .any(|item| &item.0.guid == id && item.2)
         });
+        self.reconcile_configs(registry);
         self.dirty = true;
         self.needs_input = true;
+    }
+
+    fn reconcile_configs(&mut self, registry: &Registry) {
+        let mut changed = false;
+        let mut failures = Vec::new();
+        for index in 0..self.workers.len() {
+            let Some(worker) = self.workers[index].as_mut() else {
+                continue;
+            };
+            let configuration = registry.configuration(&worker.manifest.guid);
+            if worker.configuration != configuration {
+                worker.configuration = configuration;
+                changed = true;
+            }
+            if !worker.ready && !worker.initializing {
+                let init = worker.configuration.clone();
+                if worker.send_init(init) {
+                    changed = true;
+                } else {
+                    failures.push(index);
+                }
+            } else if worker.ready && worker.init != worker.configuration {
+                let init = worker.configuration.clone();
+                if worker.send_init(init) {
+                    changed = true;
+                } else {
+                    failures.push(index);
+                }
+            }
+        }
+        for index in failures {
+            self.fail(index, i18n!(err_plugin_input_overload).into());
+            changed = true;
+        }
+        if changed {
+            self.dirty = true;
+            self.needs_input = true;
+        }
+    }
+
+    /// 切层后仅撤销受影响插件的旧贡献，不重置插件会话。
+    pub(crate) fn invalidate_outputs(&mut self, plugins: &std::collections::BTreeSet<usize>) {
+        for &index in plugins {
+            if let Some(worker) = self.workers.get_mut(index).and_then(Option::as_mut) {
+                worker.context += 1;
+                worker.output = OutputFrame::default();
+                self.dirty = true;
+            }
+        }
     }
 
     pub(crate) fn needs_input(&self) -> bool {
@@ -461,7 +559,7 @@ impl Runtime {
         self.configuration
             .iter()
             .enumerate()
-            .filter_map(|(index, (manifest, _, enabled, _))| {
+            .filter_map(|(index, (manifest, _, enabled))| {
                 let id = &manifest.guid;
                 if !enabled {
                     return None;
@@ -512,11 +610,14 @@ impl Runtime {
         waiting
     }
 
+    #[cfg(test)]
     pub(crate) fn reset(&mut self) {
         self.generation += 1;
         self.previous.clear();
         for worker in self.workers.iter_mut().flatten() {
             worker.output = OutputFrame::default();
+            worker.last_sources.clear();
+            worker.pending_reset = Some(ResetReason::Session);
         }
     }
 
@@ -539,62 +640,41 @@ impl Runtime {
             return false;
         }
         self.needs_input = false;
-        // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
-        let changed = self.previous.iter().zip(&frames).any(|(a, b)| {
-            let (a, b) = (&a.frame, &b.frame);
-            a.raw.buttons.iter().any(|(key, a)| {
-                b.raw
-                    .buttons
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.controls.buttons.iter().any(|(key, a)| {
-                b.controls
-                    .buttons
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.controls.triggers.iter().any(|(key, a)| {
-                b.controls
-                    .triggers
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.raw.triggers.iter().any(|(key, a)| {
-                b.raw
-                    .triggers
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || !a
-                .binding_config
-                .iter()
-                .map(|(id, config)| (id, &config.source))
-                .eq(b
-                    .binding_config
-                    .iter()
-                    .map(|(id, config)| (id, &config.source)))
-        });
-        if changed {
-            self.generation += 1;
-        }
-        let reset = if self.previous.is_empty() {
-            Some(ResetReason::Session)
-        } else if changed {
-            Some(ResetReason::InputChanged)
-        } else {
-            None
-        };
+        let first = self.previous.is_empty();
         self.previous = frames.clone();
-        let mut recompute = changed;
+        let mut recompute = false;
         for (index, input) in frames.into_iter().enumerate() {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            // 初始化期间只保留 previous 中的最新快照，不向尚未就绪的会话积压报告。
+            // 未绑定帧不擦除来源；重新绑定时仍能按最后一次有效来源判断交接。
+            let source_changed = !first
+                && worker.last_sources.iter().any(|(id, previous)| {
+                    input
+                        .sources
+                        .get(id)
+                        .is_some_and(|current| current != previous)
+                });
+            worker.last_sources.extend(input.sources.clone());
+            let reset = if first {
+                Some(ResetReason::Session)
+            } else {
+                source_changed.then_some(ResetReason::InputChanged)
+            };
+            // Init 只由配置入口投递；就绪前保留首帧需要的 Reset。
             if !worker.ready {
+                if worker.pending_reset.is_none() {
+                    worker.pending_reset = reset;
+                }
                 continue;
             }
-            if changed {
-                // 输入边沿撤销离散贡献，连续摇杆输出等到新结果后替换。
+            let reset = worker.pending_reset.take().or(reset);
+            if reset == Some(ResetReason::InputChanged) {
+                // 绑定来源交接撤销离散贡献，并让更早的在途结果失效。
+                worker.context += 1;
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
+                recompute = true;
             }
             if !worker.input(self.generation, reset, input) {
                 self.fail(index, i18n!(err_plugin_input_overload).into());
@@ -638,18 +718,42 @@ impl Runtime {
                         break;
                     }
                     Response::Ready => {
-                        worker.ready = true;
-                        self.started.push(worker.guid.clone());
+                        if worker.init != worker.configuration {
+                            let init = worker.configuration.clone();
+                            if !worker.send_init(init) {
+                                failure = Some(i18n!(err_plugin_input_overload).into());
+                                break;
+                            }
+                        } else {
+                            worker.ready = true;
+                            worker.initializing = false;
+                            self.started.push(worker.guid.clone());
+                            changed = true;
+                        }
                     }
-                    Response::Output { generation, output } => {
+                    Response::Output {
+                        generation,
+                        context,
+                        output,
+                    } => {
                         worker.pending.pop_front();
-                        if generation == self.generation {
+                        if worker.ready
+                            && generation == self.generation
+                            && context == worker.context
+                        {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
                     }
-                    Response::Update { generation, output } => {
-                        if generation == self.generation {
+                    Response::Update {
+                        generation,
+                        context,
+                        output,
+                    } => {
+                        if worker.ready
+                            && generation == self.generation
+                            && context == worker.context
+                        {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
@@ -669,7 +773,7 @@ impl Runtime {
                 }
             }
             if failure.is_none()
-                && ((!worker.ready && worker.started.elapsed() > INITIALIZATION_TIMEOUT)
+                && ((worker.initializing && worker.init_started.elapsed() > INITIALIZATION_TIMEOUT)
                     || worker
                         .pending
                         .front()
@@ -685,16 +789,19 @@ impl Runtime {
                 );
             }
             // 无新样本时，每个插件按各自上次发送时间推进，至多保留一份重复输入。
-            if failure.is_none()
+            let replay = (failure.is_none()
                 && worker.ready
                 && worker.pending.is_empty()
                 && repeat_interval.is_some_and(|interval| {
                     worker.generation.is_none() || worker.last_sent.elapsed() >= interval
-                })
-                && let Some(input) = self.previous.get(index)
-                && !worker.input(self.generation, None, input.clone())
-            {
-                failure = Some(i18n!(err_plugin_input_overload).into());
+                }))
+            .then(|| self.previous.get(index).cloned())
+            .flatten();
+            if let Some(input) = replay {
+                let reset = worker.pending_reset.take();
+                if !worker.input(self.generation, reset, input) {
+                    failure = Some(i18n!(err_plugin_input_overload).into());
+                }
             }
             if let Some(error) = failure {
                 self.fail(index, error);

@@ -7,7 +7,7 @@ use padnorm_plugin_api::{ButtonState, Stick, TriggerContribution};
 use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
 use crate::{
     mapping::{StickConfig, TriggerConfig},
-    plugins::{PluginInput, Registry},
+    plugins::{AxisCurve, PluginInput, Registry},
     settings::profile::PluginSlot,
 };
 
@@ -181,8 +181,42 @@ impl Mapper {
         self.output.contributions = outputs;
     }
 
-    pub(crate) fn take_plugin_reset(&mut self) -> bool {
-        std::mem::take(&mut self.plugin_reset)
+    pub(crate) fn take_invalidated_plugins(&mut self) -> std::collections::BTreeSet<usize> {
+        std::mem::take(&mut self.invalidated_plugins)
+    }
+
+    pub(super) fn invalidate_layer_plugins(&mut self, layers: &[usize]) {
+        let registry = self.output.registry.clone();
+        for &index in layers {
+            let layer = &self.profiles[index];
+            for source in 0..SOURCE_COUNT {
+                let Some(binding) = layer.source_binding(source) else {
+                    continue;
+                };
+                let Target::Plugin { plugin } = binding.target else {
+                    continue;
+                };
+                if let Some(plugin) = plugin.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
+                }
+            }
+            for target in [layer.left_stick().plugin, layer.right_stick().plugin]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(plugin) = target.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
+                }
+            }
+            for target in [layer.left_trigger().plugin, layer.right_trigger().plugin]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(plugin) = target.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
+                }
+            }
+        }
     }
 
     pub(crate) fn plugin_inputs(&mut self, registry: &Registry) -> Vec<PluginInput> {
@@ -236,8 +270,7 @@ impl Mapper {
                 .plugin_owners
                 .held_since(index, source.is_some_and(|(_, _, held)| held));
             if let (Some((target, state, _)), Some(since)) = (source, held)
-                && let Some(plugin) = target.plugin(registry)
-                && local[plugin]
+                && target.plugin(registry).is_some()
             {
                 let candidate = (since, index, state);
                 let owner = button_owners.entry(target).or_insert(candidate);
@@ -250,11 +283,17 @@ impl Mapper {
         for (target, (_, index, state)) in button_owners {
             let plugin = target.plugin(registry).expect("已解析插件控件");
             let key = target.key(registry);
-            let config = profile.binding_config(PluginSlot::Button(index), &key, registry);
-            let frame = &mut frames[plugin].frame;
-            frame.binding_config.insert(key.id.clone(), config);
-            frame.controls.buttons.insert(key.id, state);
-            self.output.button_owners.insert(target, index);
+            let source = PluginSlot::Button(index).key();
+            let input = &mut frames[plugin];
+            input.sources.insert(key.id.clone(), source);
+            if local[plugin] {
+                input.frame.binding_config.insert(
+                    key.id.clone(),
+                    profile.binding_config(PluginSlot::Button(index), &key, registry),
+                );
+                input.frame.controls.buttons.insert(key.id, state);
+                self.output.button_owners.insert(target, index);
+            }
         }
 
         let sticks = [profile.left_stick(), profile.right_stick()];
@@ -266,6 +305,9 @@ impl Mapper {
             {
                 let key = target.key(registry);
                 let input = &mut frames[plugin];
+                input
+                    .sources
+                    .insert(key.id.clone(), PluginSlot::Stick(index).key());
                 if local[plugin] {
                     input.frame.binding_config.insert(
                         key.id.clone(),
@@ -277,12 +319,12 @@ impl Mapper {
                     .controls
                     .sticks
                     .insert(key.id.clone(), raw_sticks[index]);
-                input.stick_curves.insert(
+                input.curves.insert(
                     key.id,
-                    StickConfig {
+                    AxisCurve::Stick(StickConfig {
                         plugin: None,
                         ..config.clone()
-                    },
+                    }),
                 );
             }
         }
@@ -297,6 +339,9 @@ impl Mapper {
                 let state = ButtonState { value, pressed };
                 let key = target.key(registry);
                 let input = &mut frames[plugin];
+                input
+                    .sources
+                    .insert(key.id.clone(), PluginSlot::Trigger(index).key());
                 if local[plugin] && (pressed || value != 0) {
                     input.frame.binding_config.insert(
                         key.id.clone(),
@@ -304,12 +349,12 @@ impl Mapper {
                     );
                 }
                 input.frame.controls.triggers.insert(key.id.clone(), state);
-                input.trigger_curves.insert(
+                input.curves.insert(
                     key.id,
-                    TriggerConfig {
+                    AxisCurve::Trigger(TriggerConfig {
                         plugin: None,
                         ..config.clone()
-                    },
+                    }),
                 );
             }
         }

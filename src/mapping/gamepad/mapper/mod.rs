@@ -126,7 +126,7 @@ pub(crate) struct Mapper {
     consumed: [bool; SOURCE_COUNT],
     output: Output,
     profiles: [Layer; 4],
-    plugin_reset: bool,
+    invalidated_plugins: std::collections::BTreeSet<usize>,
     plugin_owners: PluginOwners,
 }
 
@@ -141,17 +141,24 @@ impl Mapper {
             started: Instant::now(),
             consumed: [false; SOURCE_COUNT],
             output: Output::default(),
-            plugin_reset: true,
+            invalidated_plugins: std::collections::BTreeSet::new(),
             plugin_owners: PluginOwners::default(),
         }
     }
 
     pub(crate) fn replace(&mut self, profile: Profile) {
+        let changed = self.profiles != profile.layers;
+        let registry = self.output.registry.clone();
         let input = self.last_input.take();
         let touchpad = std::mem::take(&mut self.touchpad);
         *self = Self::new(profile);
+        self.output.registry = registry;
         self.touchpad = touchpad;
         self.last_input = input;
+        if changed {
+            self.invalidated_plugins.clear();
+            self.invalidate_layer_plugins(&[0, 1, 2, 3]);
+        }
         if let Some(sources) = self.prepare() {
             self.shifts.previous = sources.map(|source| source.down);
             self.layers[0].reset(&self.shifts.previous[0]);
@@ -196,7 +203,7 @@ impl Mapper {
         self.consumed = self.shifts.update(&sources);
         let layer = self.shifts.layer;
         if previous != layer {
-            self.plugin_reset = true;
+            self.invalidate_layer_plugins(&[previous, layer]);
             self.output.contributions.clear();
             self.output.button_owners.clear();
             self.plugin_owners = PluginOwners::default();

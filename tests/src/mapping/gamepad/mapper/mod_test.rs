@@ -336,16 +336,20 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
     std::fs::write(
             directory.join("main.lua"),
             r#"
+            local stick_curve, trigger_curve
             local function check_curves(input)
                 local stick = input.controls.sticks.aim
                 local trigger = input.controls.triggers.fire
-                assert(stick.curve(0) == 0 and stick.curve(1) == 1)
-                assert(math.abs(stick.curve(0.321) - 0.321) < 1e-12)
-                assert(math.abs(trigger.curve(0.678) - 0.678) < 1e-12)
+                assert(stick_curve(0) == 0 and stick_curve(1) == 1)
+                assert(math.abs(stick_curve(0.321) - 0.321) < 1e-12)
+                assert(math.abs(trigger_curve(0.678) - 0.678) < 1e-12)
                 assert(input.raw.sticks.left.curve == nil)
             end
             return {
-                init = function() assert(jit.status()) end,
+                init = function(_, host)
+                    assert(jit.status())
+                    stick_curve, trigger_curve = host.curves.aim, host.curves.fire
+                end,
                 reset = check_curves,
                 process = function(input)
                     check_curves(input)
@@ -390,15 +394,19 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         };
         let mut mapper = ReportMapper::new(profile.clone(), device);
         mapper.output.registry = std::sync::Arc::new(registry.clone());
+        mapper.invalidate_layer_plugins(&[0, 1]);
+        assert_eq!(
+            mapper.take_invalidated_plugins(),
+            std::collections::BTreeSet::from([0])
+        );
         mapper.apply(&input);
-        mapper.take_plugin_reset();
         let raw = input.input(device.input_buttons).raw;
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
-            registry,
+            &registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.submit_input(mapper.plugin_inputs(registry), true);
+        runtime.submit_input(mapper.plugin_inputs(&registry), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -522,8 +530,9 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             "撤销贡献应恢复原始精度：{}",
             device.id
         );
-        mapper.replace(profile);
-        assert!(mapper.take_plugin_reset());
+        let mut changed = profile;
+        changed.layers[0].left_stick.sensitivity = 2.0;
+        mapper.replace(changed);
         assert!(mapper.output.contributions.is_empty());
     }
     std::fs::remove_dir_all(root).unwrap();
@@ -1076,13 +1085,7 @@ mod shift_tests {
                         }
                     }
                     assert_eq!(value(mapper.apply(&report)), 0);
-                    let reset = mapper.take_plugin_reset();
-                    if reset {
-                        mapper.set_plugin_outputs(vec![]);
-                        assert_eq!(value(mapper.remix()), 0);
-                    }
                     if travel == 40 {
-                        assert!(reset);
                         assert_eq!(mapper.shifts.layer, 0);
                         for _ in 0..3 {
                             assert_eq!(value(mapper.remix()), 0, "{} side={side}", device.id);

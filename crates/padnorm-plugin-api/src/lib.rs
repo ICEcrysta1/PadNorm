@@ -7,6 +7,9 @@
 
 use std::time::Duration;
 
+/// 缺少当前语言译文且插件未指定默认语言时使用的语言代码。
+pub const DEFAULT_LANGUAGE: &str = "en";
+
 /// 警告保留插件运行，错误拒绝初始化或终止当前插件会话。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

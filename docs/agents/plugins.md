@@ -26,12 +26,12 @@ Vision_output/
 │   │   ├── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查及热加载
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后加载声明与窗口
-│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、可发布注册快照与已启用主题枚举及解析、按当前界面语言选择插件及控件文字、按目录读取声明式配置与logo及共用PNG像素转换、GUID与控件ID引用及失效引用及管道消息
+│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、可发布注册快照与已启用主题枚举及解析、按当前界面语言选择插件及控件文字、按目录读取声明式配置与logo及共用PNG像素转换、GUID与控件ID引用及失效引用、Load/Init/Input/Stop管道消息及静态配置快照
 │   ├── plugins/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML清单及保留结果和错误、分阶段限并发补齐声明能力和PNG的只读预览及按版本复用成功结果且不注册或执行插件、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、轴曲线求值函数、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和配置值重用工作进程、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、按输入会话节奏续发静止快照、独立启停与回收、主题求值、分级诊断和超时撤销
+│   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和静态配置差异重用工作进程并原地重新Init、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、按输入会话节奏续发静止快照、独立启停与回收、主题求值、分级诊断和超时撤销
 │   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、显示及宿主诊断语言同步与回调分派、依赖错误原样转发、独立主题求值与异步重算
 │   ├── ui/
 │   │   ├── assets/
@@ -64,7 +64,7 @@ Vision_output/
 │           ├── target.rs                  五类绑定目标与抽象按键身份
 │           ├── mapper/
 │           │   ├── mod.rs                 抽象输入、Shift 与插件映射结果合并
-│           │   └── contributions.rs       插件帧、曲线前的轴输入与当前绑定的轴设置、局部配置按键归属及异步贡献
+│           │   └── contributions.rs       实时插件帧、当前有效曲线与局部参数、曲线前的轴输入、按键归属及异步贡献
 │           ├── device/models.rs           实体输入能力与插件抽象控件身份
 │           └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
 └── plugins/                           第三方子模块，不承载宿主注册逻辑

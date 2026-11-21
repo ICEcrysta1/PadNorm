@@ -36,27 +36,26 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result = async {
-            let (manifest, configuration, language) = match commands.recv().await {
+            let (updates, mut requested) = mpsc::channel(1);
+            let mut session = match commands.recv().await {
                 Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
                     crate::i18n::set_language(language);
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(mlua::Error::external(i18n!(err_theme_unavailable, id)));
                     }
-                    let (updates, _) = mpsc::channel(1);
                     let session = Session::load(directory, updates)?;
                     let colors = session.theme(&id, &configuration, language).await?;
                     send_message(&mut writer, &Response::Theme(colors)).await.map_err(mlua::Error::external)?;
                     return Ok(());
                 }
-                Some(Ok(Request::Start(manifest, configuration, language))) => (manifest, configuration, language),
+                Some(Ok(Request::Load(language))) => {
+                    crate::i18n::set_language(language);
+                    Session::load(directory, updates)?
+                }
                 _ => return Err(mlua::Error::external(i18n!(err_plugin_missing_start))),
             };
-            crate::i18n::set_language(language);
-            let (updates, mut requested) = mpsc::channel(1);
-            let mut session = Session::load(directory, updates)?;
-            session.init(&manifest, &configuration, language).await?;
-            send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
-            let started = Instant::now();
+            let mut initialized = false;
+            let mut started = Instant::now();
             let mut last = None;
             loop {
                 let command = tokio::select! {
@@ -67,29 +66,56 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     update = requested.recv(), if last.is_some() => {
                         if update.is_none() { break; }
-                        let (generation, input) = last.as_ref().unwrap();
+                        let (generation, context, input) = last.as_ref().unwrap();
                         let output = session.process(input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Update { generation: *generation, output }).await.map_err(mlua::Error::external)?;
+                        send_message(&mut writer, &Response::Update { generation: *generation, context: *context, output }).await.map_err(mlua::Error::external)?;
                         continue;
                     }
                 };
                 match command {
+                    Some(Ok(Request::Init(manifest, init))) => {
+                        // 语言可能已由先到的 Language 消息更新，Init 不再使用过期快照覆盖。
+                        let language = crate::i18n::language();
+                        session.init(&manifest, &init, language).await?;
+                        send_message(&mut writer, &Response::Ready).await.map_err(mlua::Error::external)?;
+                        started = Instant::now();
+                        last = None;
+                        initialized = true;
+                        while requested.try_recv().is_ok() {}
+                    }
                     Some(Ok(Request::Language(language))) => {
                         crate::i18n::set_language(language);
-                        session.language_changed(language).await?;
+                        if initialized {
+                            session.language_changed(language).await?;
+                        } else {
+                            session.set_language(language)?;
+                        }
                     }
-                    Some(Ok(Request::Input { generation, reset, input })) => {
+                    Some(Ok(Request::Input {
+                        generation,
+                        context,
+                        reset,
+                        input,
+                    })) => {
+                        if !initialized {
+                            return Err(mlua::Error::external(i18n!(err_plugin_missing_start)));
+                        }
                         if let Some(reason) = reset {
                             session.reset(&input, reason).await?;
                             while requested.try_recv().is_ok() {}
                         }
                         let output = session.process(&input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Output { generation, output }).await.map_err(mlua::Error::external)?;
-                        last = Some((generation, input));
+                        send_message(&mut writer, &Response::Output { generation, context, output }).await.map_err(mlua::Error::external)?;
+                        last = Some((generation, context, input));
                     }
-                    Some(Ok(Request::Stop)) | None => { session.shutdown().await?; break; }
+                    Some(Ok(Request::Stop)) | None => {
+                        if initialized {
+                            session.shutdown().await?;
+                        }
+                        break;
+                    }
                     Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Start(..) | Request::Theme(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
+                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
                 }
             }
             Ok(())

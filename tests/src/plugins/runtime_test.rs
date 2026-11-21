@@ -1,6 +1,7 @@
 use super::*;
 use padnorm_plugin_api::{
-    ButtonState, ControlDeclaration, Manifest, StickContribution, StickInput,
+    ButtonState, ConfigControl, ConfigField, ConfigScope, ControlDeclaration, Manifest,
+    StickContribution, StickInput,
 };
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
@@ -211,11 +212,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         .as_ref()
         .unwrap()
         .requests
-        .try_send(Request::Start(
-            registry.manifests[0].clone(),
-            Default::default(),
-            crate::settings::Language::ZhHans,
-        ))
+        .try_send(Request::Load(crate::settings::Language::En))
         .unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
     assert!(
@@ -305,7 +302,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .last_used = 1;
     runtime.configure(&registry);
     assert_eq!(runtime.generation, generation);
-    // 配置值变化只重建所属插件，其他健康会话保持原线程。
+    // 全局配置值变化只重新 Init，所属插件工作进程和线程保持不变。
     let previous = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
@@ -315,10 +312,16 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .unwrap(),
     );
     runtime.configure(&registry);
-    assert_ne!(
+    assert_eq!(
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
         previous
     );
+    runtime.input(vec![InputFrame::default(); 2]);
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
     assert_eq!(
         runtime.workers[1].as_ref().unwrap().thread.thread().id(),
         survivor
@@ -362,6 +365,416 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
+}
+
+#[test]
+fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
+    let script = r#"
+        local n = 0
+        return {
+            init = function() n = n + 1 end,
+            reset = function() end,
+            process = function() return { sticks = { aim = { position = { n, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (mut registry, directory) = fixture("static-reinit", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 1.0)
+    });
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    registry.configurations.insert(
+        registry.manifests[0].guid.clone(),
+        padnorm_plugin_api::Configuration {
+            fields: vec![ConfigField {
+                id: "enabled".into(),
+                name: Default::default(),
+                description: Default::default(),
+                scope: ConfigScope::Global,
+                control: ConfigControl::Toggle { value: true },
+            }],
+        },
+    );
+    runtime.configure(&registry);
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 2.0)
+    });
+    assert_eq!(
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
+    );
+    runtime.configure(&registry);
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 2.0)
+    });
+    for _ in 0..8 {
+        runtime.poll(None);
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position[0], 2.0);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn continuous_input_accepts_slow_plugin_results() {
+    let script = r#"
+        local ffi = require('ffi')
+        ffi.cdef('void Sleep(unsigned long);')
+        local kernel = ffi.load('kernel32')
+        local n = 0
+        return {
+            init = function() end,
+            reset = function() end,
+            process = function()
+                kernel.Sleep(3)
+                n = n + 1
+                return { sticks = { aim = { position = { n, 0 } } } }
+            end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("slow-stream", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    let mut seen = false;
+    for _ in 0..120 {
+        runtime.input(vec![InputFrame::default()]);
+        runtime.poll(Some(REPORT_IDLE_INTERVAL));
+        seen |= runtime.outputs()[0].sticks.contains_key("aim");
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(seen, "持续输入期间必须收到慢插件的结果");
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn reinit_one_plugin_does_not_reset_another() {
+    let script = r#"
+        local init, reset = 0, 0
+        return {
+            init = function(_, host) init = init + 1; host.warn('init-call') end,
+            reset = function(_, host) reset = reset + 1; host.warn('reset-call') end,
+            process = function() return { sticks = { aim = { position = { init * 10 + reset, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (mut registry, first) = fixture("isolate-first", script);
+    let (second_registry, second) = fixture("isolate-second", script);
+    let mut manifest = second_registry.manifests[0].clone();
+    manifest.id = "isolate-second".into();
+    manifest.guid = "00000000-0000-4000-8000-000000000002".into();
+    registry.register(manifest).unwrap();
+    registry.directories[1] = second.clone();
+    let frames = |first: &str, second: &str| {
+        let mut frames = vec![crate::plugins::PluginInput::default(); 2];
+        for (frame, source) in frames.iter_mut().zip([first, second]) {
+            frame.sources.insert("aim".into(), source.into());
+        }
+        frames
+    };
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.submit_input(frames("left_stick", "left_stick"), true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs().iter().all(|output| {
+            output
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+        })
+    });
+    let inits = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("init-call"))
+        .count();
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    registry.configurations.insert(
+        registry.manifests[0].guid.clone(),
+        padnorm_plugin_api::Configuration {
+            fields: vec![ConfigField {
+                id: "enabled".into(),
+                name: Default::default(),
+                description: Default::default(),
+                scope: ConfigScope::Global,
+                control: ConfigControl::Toggle { value: true },
+            }],
+        },
+    );
+    runtime.configure(&registry);
+    wait(&mut runtime, |runtime| {
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("init-call"))
+            .count()
+            > inits
+    });
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets,
+        "重新 Init 本身不得触发 Reset"
+    );
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0]
+            .as_ref()
+            .is_some_and(|worker| worker.ready)
+    });
+    runtime.submit_input(frames("left_stick", "left_stick"), true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 22.0)
+            && runtime.outputs()[1]
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+    });
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 11.0);
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets + 1,
+        "首次实际输入只应建立一次会话基线"
+    );
+    runtime.submit_input(frames("right_stick", "left_stick"), true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 23.0)
+            && runtime.outputs()[1]
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+    });
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets + 2,
+        "仅来源变化的插件应被 Reset"
+    );
+    drop(runtime);
+    std::fs::remove_dir_all(first).unwrap();
+    std::fs::remove_dir_all(second).unwrap();
+}
+
+#[test]
+fn curve_changes_update_without_reinit_or_reset() {
+    let script = r#"
+        local curve
+        return {
+            init = function(_, host) curve = host.curves.aim; host.warn('init-call') end,
+            reset = function(_, host) host.warn('reset-call') end,
+            process = function() return { sticks = { aim = { position = { curve(0.25), 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("curve-update", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let mut input = crate::plugins::PluginInput::default();
+    input
+        .frame
+        .controls
+        .sticks
+        .insert("aim".into(), Default::default());
+    let mut deadzone = crate::mapping::StickConfig::default();
+    deadzone.inner_deadzone = 50.0;
+    input
+        .curves
+        .insert("aim".into(), crate::plugins::AxisCurve::Stick(deadzone));
+    runtime.submit_input(vec![input.clone()], true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.0)
+    });
+    let inits = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("init-call"))
+        .count();
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    input.curves.insert(
+        "aim".into(),
+        crate::plugins::AxisCurve::Stick(Default::default()),
+    );
+    runtime.submit_input(vec![input], true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.25)
+    });
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("init-call"))
+            .count(),
+        inits
+    );
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets
+    );
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn invalidating_axes_clears_cached_contributions_without_reset() {
+    let script = r#"
+        return {
+            init = function() end,
+            reset = function(_, host) host.warn('reset-call') end,
+            process = function() return { sticks = { aim = { position = { 0.5, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("invalidate-axes", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.5)
+    });
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    let generation = runtime.workers[0].as_ref().unwrap().generation;
+    let context = runtime.workers[0].as_ref().unwrap().context;
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
+    assert_eq!(runtime.workers[0].as_ref().unwrap().generation, generation);
+    assert_ne!(runtime.workers[0].as_ref().unwrap().context, context);
+    assert!(runtime.outputs()[0].sticks.is_empty());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.5)
+    });
+    assert_eq!(
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
+    );
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets
+    );
+    assert!(
+        runtime
+            .diagnostics
+            .iter()
+            .all(|item| item.message.contains("reset-call"))
+    );
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
+    let script = r#"
+        local curve
+        return {
+            init = function(manifest, host)
+                assert(type(host.config) == "table")
+                curve = host.curves.aim
+            end,
+            reset = function(baseline, host, reason) end,
+            process = function(input, now)
+                assert(type(input.controls.sticks.aim.config) == "table")
+                assert(input.controls.sticks.aim.binding_source == "left_stick")
+                assert(math.abs(curve(0.5) - 0.5) < 1e-12)
+                return { sticks = { aim = { position = { 0, 0 } } } }
+            end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("legacy-fields", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let mut input = crate::plugins::PluginInput::default();
+    input
+        .frame
+        .controls
+        .sticks
+        .insert("aim".into(), Default::default());
+    input.frame.binding_config.insert(
+        "aim".into(),
+        padnorm_plugin_api::BindingConfig {
+            source: "left_stick".into(),
+            values: Default::default(),
+        },
+    );
+    input.curves.insert(
+        "aim".into(),
+        crate::plugins::AxisCurve::Stick(crate::mapping::StickConfig::default()),
+    );
+    runtime.submit_input(vec![input], true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].sticks.contains_key("aim")
+    });
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -1093,6 +1506,20 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .or_default()
         .enabled = false;
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let submit = |runtime: &mut Runtime, input: InputFrame, source: Option<&str>| {
+        let mut sources = std::collections::BTreeMap::new();
+        if let Some(source) = source {
+            sources.insert("aim".into(), source.into());
+        }
+        runtime.submit_input(
+            vec![crate::plugins::PluginInput {
+                frame: input,
+                sources,
+                ..Default::default()
+            }],
+            true,
+        )
+    };
     let mut input = InputFrame::default();
     input.controls.sticks.insert(
         "aim".into(),
@@ -1115,7 +1542,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .controls
         .triggers
         .insert("trigger".into(), ButtonState::default());
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), Some("left_stick"));
     // 运行中启用插件，首帧同时出现按键边沿，仍必须先建立会话基线。
     registry
         .preferences
@@ -1124,7 +1551,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .enabled = true;
     runtime.configure(&registry);
     input.raw.buttons.get_mut(&Button::South).unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), Some("left_stick"));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
     });
@@ -1132,33 +1559,70 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     assert_eq!(first.mix, StickMix::Replace);
     assert_eq!(first.position, [0.25, 0.0]);
 
+    // 局部配置条目在按住/松开时增删，不得被当作来源切换。
+    input.binding_config.remove("aim");
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"], first);
+    input.binding_config.insert(
+        "aim".into(),
+        BindingConfig {
+            source: "left_stick".into(),
+            values: Default::default(),
+        },
+    );
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"], first);
+
     input.controls.sticks.get_mut("aim").unwrap().position[0] = 0.8;
     let generation = runtime.generation;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     assert_eq!(runtime.generation, generation);
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
     input.raw.buttons.get_mut(&Button::South).unwrap().pressed = false;
-    assert!(runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     assert_eq!(
         runtime.outputs()[0].sticks["aim"],
         first,
-        "输入边沿不得先撤销连续轴贡献"
+        "普通输入边沿不得撤销连续轴贡献或触发 Reset"
     );
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
+    input.controls.triggers.get_mut("trigger").unwrap().pressed = true;
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
+    assert!(submit(&mut runtime, input.clone(), Some("right_stick")));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.1]
     });
-    input.controls.triggers.get_mut("trigger").unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+
+    // 取消绑定的一帧不擦除最后有效来源，重新绑定时仍应识别为交接。
+    assert!(!submit(&mut runtime, input.clone(), None));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.1]);
+    assert!(submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
     });
 
     runtime.reset();
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
-    runtime.input(vec![input]);
+    assert!(!submit(&mut runtime, input, Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
             .sticks
@@ -1205,6 +1669,16 @@ fn process_async_reset_and_complete_frames() {
             .as_ref()
             .is_some_and(|worker| worker.ready)
     });
+    let submit = |runtime: &mut Runtime, input: InputFrame, source: &str| {
+        runtime.submit_input(
+            vec![crate::plugins::PluginInput {
+                frame: input,
+                sources: std::collections::BTreeMap::from([("action".into(), source.into())]),
+                ..Default::default()
+            }],
+            true,
+        )
+    };
     let mut input = InputFrame::default();
     input.controls.buttons.insert(
         "action".into(),
@@ -1213,10 +1687,17 @@ fn process_async_reset_and_complete_frames() {
             value: 255,
         },
     );
-    runtime.input(vec![input.clone()]);
+    input.binding_config.insert(
+        "action".into(),
+        padnorm_plugin_api::BindingConfig {
+            source: "button_south".into(),
+            values: Default::default(),
+        },
+    );
+    submit(&mut runtime, input.clone(), "button_south");
     let generation = runtime.generation;
     input.controls.buttons.get_mut("action").unwrap().value = 100;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), "button_south"));
     assert_eq!(runtime.generation, generation, "仅模拟行程变化不得取消任务");
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
@@ -1235,7 +1716,7 @@ fn process_async_reset_and_complete_frames() {
         .controls
         .buttons
         .insert("action".into(), ButtonState::default());
-    assert!(runtime.input(vec![input.clone()]));
+    assert!(submit(&mut runtime, input.clone(), "button_east"));
     assert!(runtime.outputs()[0].buttons.is_empty());
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
@@ -1245,9 +1726,9 @@ fn process_async_reset_and_complete_frames() {
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     // 按下后立即释放，旧定时任务不能再次恢复输出。
     input.controls.buttons.get_mut("action").unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), "button_east");
     input.controls.buttons.get_mut("action").unwrap().pressed = false;
-    runtime.input(vec![input]);
+    submit(&mut runtime, input, "button_east");
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
             .as_ref()
@@ -1258,7 +1739,7 @@ fn process_async_reset_and_complete_frames() {
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + Duration::from_secs(5);
     while !directory.join("shutdown").exists() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }

@@ -35,7 +35,8 @@ impl Active {
         model: &'static DeviceDefinition,
         device: Session,
         profile: Profile,
-        plugins: PluginRuntime,
+        registry: std::sync::Arc<crate::plugins::Registry>,
+        wake: crate::plugins::runtime::Wake,
     ) -> Self {
         Self {
             id,
@@ -44,7 +45,7 @@ impl Active {
             mouse: MouseOutput::default(),
             device,
             mapping: Mapper::new(profile),
-            plugins,
+            plugins: PluginRuntime::new(&registry, wake),
             previous: None,
             last_submission_time: Duration::ZERO,
         }
@@ -72,13 +73,15 @@ impl Active {
             };
             mapped
         };
-        let reset = self.mapping.take_plugin_reset();
-        if reset {
-            self.plugins.reset();
+        let invalidated = self.mapping.take_invalidated_plugins();
+        if !invalidated.is_empty() {
+            self.plugins.invalidate_outputs(&invalidated);
+            self.mapping.set_plugin_outputs(self.plugins.outputs());
+            mapped = self.mapping.remix();
         }
         let registry = self.mapping.plugin_registry().clone();
         let frames = self.mapping.plugin_inputs(&registry);
-        if self.plugins.submit_input(frames, received || reset) || reset {
+        if self.plugins.submit_input(frames, received) {
             self.mapping.set_plugin_outputs(self.plugins.outputs());
             mapped = self.mapping.remix();
         }

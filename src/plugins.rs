@@ -22,11 +22,18 @@ pub(crate) use worker::run_if_requested;
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
     pub(crate) frame: padnorm_plugin_api::InputFrame,
-    // 轴设置只供同一宿主程序的 Lua 工作进程构造求值函数。
+    /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) stick_curves: BTreeMap<String, crate::mapping::StickConfig>,
+    pub(crate) curves: BTreeMap<String, AxisCurve>,
+    /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) trigger_curves: BTreeMap<String, crate::mapping::TriggerConfig>,
+    pub(crate) sources: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum AxisCurve {
+    Stick(crate::mapping::StickConfig),
+    Trigger(crate::mapping::TriggerConfig),
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -37,14 +44,12 @@ enum Request {
         crate::settings::Language,
         String,
     ),
-    Start(
-        Manifest,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-    ),
+    Load(crate::settings::Language),
+    Init(Manifest, padnorm_plugin_api::Configuration),
     Language(crate::settings::Language),
     Input {
         generation: u64,
+        context: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
         input: PluginInput,
     },
@@ -57,10 +62,12 @@ enum Response {
     Ready,
     Output {
         generation: u64,
+        context: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Update {
         generation: u64,
+        context: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Warning(String),
@@ -93,7 +100,7 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
 
 use padnorm_plugin_api::{
     Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
-    ControlId, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
+    ControlId, DEFAULT_LANGUAGE, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
 };
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
@@ -181,7 +188,7 @@ pub(crate) fn localized_text<'a>(
         crate::settings::Language::Fr => "fr",
         crate::settings::Language::De => "de",
     };
-    text.get(language, default_language.unwrap_or("en"))
+    text.get(language, default_language.unwrap_or(DEFAULT_LANGUAGE))
 }
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
@@ -680,10 +687,8 @@ fn read_configuration(
     };
     let text = fs::read_to_string(configuration_path(directory, path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-    validate_configuration(
-        &configuration,
-        manifest.default_language.as_deref().unwrap_or("en"),
-    )?;
+    let language = manifest.default_language.as_deref();
+    validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;
     Ok(configuration)
 }
 
@@ -785,19 +790,24 @@ fn validate_configuration(
     Ok(())
 }
 
+/// 本地声明和在线索引共用的身份字段。
+fn validate_identity(
+    id: &str,
+    guid: &str,
+    name: &padnorm_plugin_api::LocalizedText,
+    default_language: &str,
+) -> io::Result<()> {
+    validate_id(id)?;
+    validate_guid(guid)?;
+    validate_id(default_language)?;
+    validate_name(name.0.get(default_language).map_or("", String::as_str))
+}
+
 /// 仅校验声明数据，在线预览不会分配控件引用或注册插件。
 fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
-    validate_id(&manifest.id)?;
-    validate_guid(&manifest.guid)?;
-    let default_language = manifest.default_language.as_deref().unwrap_or("en");
-    validate_id(default_language)?;
-    validate_name(
-        manifest
-            .name
-            .0
-            .get(default_language)
-            .map_or("", String::as_str),
-    )?;
+    let language = manifest.default_language.as_deref();
+    let language = language.unwrap_or(DEFAULT_LANGUAGE);
+    validate_identity(&manifest.id, &manifest.guid, &manifest.name, language)?;
     if let Some(path) = &manifest.config {
         configuration_path(Path::new("."), path)?;
     }
@@ -812,7 +822,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         .chain(&manifest.triggers)
     {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !ids.insert(&item.id) {
             return Err(invalid(i18n!(
                 err_plugin_duplicate_control,
@@ -824,7 +834,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
     let mut themes = BTreeSet::new();
     for item in &manifest.themes {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(default_language).map_or("", String::as_str))?;
+        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !themes.insert(&item.id) {
             return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
         }
