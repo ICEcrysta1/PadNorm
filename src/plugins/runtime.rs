@@ -84,6 +84,7 @@ struct Worker {
     ready: bool,
     initializing: bool,
     pending_reset: Option<ResetReason>,
+    last_sources: std::collections::BTreeMap<String, String>,
     generation: Option<u64>,
     context: u64,
     output: OutputFrame,
@@ -151,6 +152,7 @@ impl Worker {
             ready: false,
             initializing: false,
             pending_reset: None,
+            last_sources: Default::default(),
             generation: None,
             context: 0,
             output: OutputFrame::default(),
@@ -173,6 +175,7 @@ impl Worker {
         self.ready = false;
         self.initializing = true;
         self.pending_reset = Some(ResetReason::Session);
+        self.last_sources.clear();
         self.context += 1;
         self.init_started = Instant::now();
         self.generation = None;
@@ -617,6 +620,7 @@ impl Runtime {
         self.previous.clear();
         for worker in self.workers.iter_mut().flatten() {
             worker.output = OutputFrame::default();
+            worker.last_sources.clear();
             worker.pending_reset = Some(ResetReason::Session);
         }
     }
@@ -641,47 +645,34 @@ impl Runtime {
         }
         self.needs_input = false;
         let first = self.previous.is_empty();
-        let resets: Vec<_> = frames
-            .iter()
-            .enumerate()
-            .map(|(index, frame)| {
-                if first {
-                    Some(ResetReason::Session)
-                } else {
-                    self.previous
-                        .get(index)
-                        .is_some_and(|previous| {
-                            previous.sources.iter().any(|(id, previous)| {
-                                frame
-                                    .sources
-                                    .get(id)
-                                    .is_some_and(|current| current != previous)
-                            }) || previous.frame.binding_config.iter().any(|(id, previous)| {
-                                frame
-                                    .frame
-                                    .binding_config
-                                    .get(id)
-                                    .is_some_and(|current| current.source != previous.source)
-                            })
-                        })
-                        .then_some(ResetReason::InputChanged)
-                }
-            })
-            .collect();
         self.previous = frames.clone();
         let mut recompute = false;
         for (index, input) in frames.into_iter().enumerate() {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
+            // 未绑定帧不擦除来源；重新绑定时仍能按最后一次有效来源判断交接。
+            let source_changed = !first
+                && worker.last_sources.iter().any(|(id, previous)| {
+                    input
+                        .sources
+                        .get(id)
+                        .is_some_and(|current| current != previous)
+                });
+            worker.last_sources.extend(input.sources.clone());
+            let reset = if first {
+                Some(ResetReason::Session)
+            } else {
+                source_changed.then_some(ResetReason::InputChanged)
+            };
             // Init 只由配置入口投递；就绪前保留首帧需要的 Reset。
             if !worker.ready {
                 if worker.pending_reset.is_none() {
-                    worker.pending_reset = resets[index];
+                    worker.pending_reset = reset;
                 }
                 continue;
             }
-            let reset = worker.pending_reset.take().or(resets[index]);
+            let reset = worker.pending_reset.take().or(reset);
             if reset == Some(ResetReason::InputChanged) {
                 // 绑定来源交接撤销离散贡献，并让更早的在途结果失效。
                 worker.context += 1;

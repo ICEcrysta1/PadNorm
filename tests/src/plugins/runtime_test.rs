@@ -1506,6 +1506,20 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .or_default()
         .enabled = false;
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let submit = |runtime: &mut Runtime, input: InputFrame, source: Option<&str>| {
+        let mut sources = std::collections::BTreeMap::new();
+        if let Some(source) = source {
+            sources.insert("aim".into(), source.into());
+        }
+        runtime.submit_input(
+            vec![crate::plugins::PluginInput {
+                frame: input,
+                sources,
+                ..Default::default()
+            }],
+            true,
+        )
+    };
     let mut input = InputFrame::default();
     input.controls.sticks.insert(
         "aim".into(),
@@ -1528,7 +1542,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .controls
         .triggers
         .insert("trigger".into(), ButtonState::default());
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), Some("left_stick"));
     // 运行中启用插件，首帧同时出现按键边沿，仍必须先建立会话基线。
     registry
         .preferences
@@ -1537,7 +1551,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .enabled = true;
     runtime.configure(&registry);
     input.raw.buttons.get_mut(&Button::South).unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), Some("left_stick"));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
     });
@@ -1547,7 +1561,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
 
     // 局部配置条目在按住/松开时增删，不得被当作来源切换。
     input.binding_config.remove("aim");
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
@@ -1559,7 +1573,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
             values: Default::default(),
         },
     );
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
@@ -1567,14 +1581,14 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
 
     input.controls.sticks.get_mut("aim").unwrap().position[0] = 0.8;
     let generation = runtime.generation;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     assert_eq!(runtime.generation, generation);
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
     input.raw.buttons.get_mut(&Button::South).unwrap().pressed = false;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     assert_eq!(
         runtime.outputs()[0].sticks["aim"],
         first,
@@ -1585,20 +1599,30 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
     input.controls.triggers.get_mut("trigger").unwrap().pressed = true;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
-    input.binding_config.get_mut("aim").unwrap().source = "right_stick".into();
-    assert!(runtime.input(vec![input.clone()]));
+    assert!(submit(&mut runtime, input.clone(), Some("right_stick")));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.1]
     });
 
+    // 取消绑定的一帧不擦除最后有效来源，重新绑定时仍应识别为交接。
+    assert!(!submit(&mut runtime, input.clone(), None));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.1]);
+    assert!(submit(&mut runtime, input.clone(), Some("left_stick")));
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
+    });
+
     runtime.reset();
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
-    runtime.input(vec![input]);
+    assert!(!submit(&mut runtime, input, Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
             .sticks
@@ -1645,6 +1669,16 @@ fn process_async_reset_and_complete_frames() {
             .as_ref()
             .is_some_and(|worker| worker.ready)
     });
+    let submit = |runtime: &mut Runtime, input: InputFrame, source: &str| {
+        runtime.submit_input(
+            vec![crate::plugins::PluginInput {
+                frame: input,
+                sources: std::collections::BTreeMap::from([("action".into(), source.into())]),
+                ..Default::default()
+            }],
+            true,
+        )
+    };
     let mut input = InputFrame::default();
     input.controls.buttons.insert(
         "action".into(),
@@ -1660,10 +1694,10 @@ fn process_async_reset_and_complete_frames() {
             values: Default::default(),
         },
     );
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), "button_south");
     let generation = runtime.generation;
     input.controls.buttons.get_mut("action").unwrap().value = 100;
-    assert!(!runtime.input(vec![input.clone()]));
+    assert!(!submit(&mut runtime, input.clone(), "button_south"));
     assert_eq!(runtime.generation, generation, "仅模拟行程变化不得取消任务");
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
@@ -1682,8 +1716,7 @@ fn process_async_reset_and_complete_frames() {
         .controls
         .buttons
         .insert("action".into(), ButtonState::default());
-    input.binding_config.get_mut("action").unwrap().source = "button_east".into();
-    assert!(runtime.input(vec![input.clone()]));
+    assert!(submit(&mut runtime, input.clone(), "button_east"));
     assert!(runtime.outputs()[0].buttons.is_empty());
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
@@ -1693,9 +1726,9 @@ fn process_async_reset_and_complete_frames() {
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     // 按下后立即释放，旧定时任务不能再次恢复输出。
     input.controls.buttons.get_mut("action").unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+    submit(&mut runtime, input.clone(), "button_east");
     input.controls.buttons.get_mut("action").unwrap().pressed = false;
-    runtime.input(vec![input]);
+    submit(&mut runtime, input, "button_east");
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
             .as_ref()
