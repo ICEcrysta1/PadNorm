@@ -183,9 +183,19 @@ struct Inventory {
 }
 
 impl Inventory {
-    /// 错误态一律刷新，由状态层按错误文本去重；稳态只在拓扑或会话边界变化时刷新。
-    fn needs_refresh(&self, revisions: (u64, u64), error: bool, active_id: Option<&str>) -> bool {
-        revisions != self.revisions || error || active_id != self.refreshed_active.as_deref()
+    /// 错误态一律刷新，由状态层按错误文本去重；本轮成功但状态层仍持有发现错误时
+    /// 也必须刷新，让恢复轮清除错误。稳态只在拓扑或会话边界变化时刷新。
+    fn needs_refresh(
+        &self,
+        revisions: (u64, u64),
+        error: bool,
+        active_id: Option<&str>,
+        pending_error: bool,
+    ) -> bool {
+        revisions != self.revisions
+            || error
+            || pending_error
+            || active_id != self.refreshed_active.as_deref()
     }
 
     /// 重建清单并推进代数；只在成功取得清单时调用，错误分支不得推进代数。
@@ -504,10 +514,12 @@ impl Runtime {
             Ok(())
         });
         let active_id = self.active.as_ref().map(|current| current.id.as_str());
-        if self
-            .inventory
-            .needs_refresh(revisions, inventory.is_err(), active_id)
-        {
+        if self.inventory.needs_refresh(
+            revisions,
+            inventory.is_err(),
+            active_id,
+            self.status.discovery_error.is_some(),
+        ) {
             self.inventory.refreshed_active = active_id.map(str::to_owned);
             let devices = match inventory {
                 Err(error) => Err(error),
