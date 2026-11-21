@@ -22,16 +22,9 @@ pub(crate) use worker::run_if_requested;
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
     pub(crate) frame: padnorm_plugin_api::InputFrame,
-    /// 当前层索引；只供宿主绑定层选择预建曲线，不进入 Lua 输入表。
-    pub(crate) layer: u8,
-}
-
-/// Init 的静态配置：全局配置和按插件控件缓存的四层曲线。
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct PluginInit {
-    pub(crate) configuration: padnorm_plugin_api::Configuration,
+    /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) curves: BTreeMap<String, [Option<AxisCurve>; 4]>,
+    pub(crate) curves: BTreeMap<String, AxisCurve>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -49,10 +42,15 @@ enum Request {
         String,
     ),
     Load(crate::settings::Language),
-    Init(Manifest, PluginInit, crate::settings::Language),
+    Init(
+        Manifest,
+        padnorm_plugin_api::Configuration,
+        crate::settings::Language,
+    ),
     Language(crate::settings::Language),
     Input {
         generation: u64,
+        epoch: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
         input: PluginInput,
     },
@@ -65,10 +63,12 @@ enum Response {
     Ready,
     Output {
         generation: u64,
+        epoch: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Update {
         generation: u64,
+        epoch: u64,
         output: padnorm_plugin_api::OutputFrame,
     },
     Warning(String),

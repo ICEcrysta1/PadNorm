@@ -38,16 +38,14 @@ impl Active {
         registry: std::sync::Arc<crate::plugins::Registry>,
         wake: crate::plugins::runtime::Wake,
     ) -> Self {
-        let mapping = Mapper::new(profile);
-        let configs = mapping.init_configs(&registry);
         Self {
             id,
             model,
             keyboard: KeyboardOutput::default(),
             mouse: MouseOutput::default(),
             device,
-            mapping,
-            plugins: PluginRuntime::new_with_configs(&registry, configs, wake),
+            mapping: Mapper::new(profile),
+            plugins: PluginRuntime::new(&registry, wake),
             previous: None,
             last_submission_time: Duration::ZERO,
         }
@@ -64,11 +62,6 @@ impl Active {
             REPORT_IDLE_INTERVAL
         };
         self.plugins.poll((!received).then_some(repeat_interval));
-        if self.mapping.take_plugin_reinit() {
-            let registry = self.mapping.plugin_registry().clone();
-            let configs = self.mapping.init_configs(&registry);
-            self.plugins.set_init_configs(configs);
-        }
         // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
         self.mapping.set_plugin_outputs(self.plugins.outputs());
@@ -80,6 +73,12 @@ impl Active {
             };
             mapped
         };
+        let invalidated = self.mapping.take_invalidated_plugins();
+        if !invalidated.is_empty() {
+            self.plugins.invalidate_outputs(&invalidated);
+            self.mapping.set_plugin_outputs(self.plugins.outputs());
+            mapped = self.mapping.remix();
+        }
         let registry = self.mapping.plugin_registry().clone();
         let frames = self.mapping.plugin_inputs(&registry);
         if self.plugins.submit_input(frames, received) {

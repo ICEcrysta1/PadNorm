@@ -378,9 +378,8 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
             shutdown = function() end,
         }
     "#;
-    let (registry, directory) = fixture("static-reinit", script);
-    let initial = vec![crate::plugins::PluginInit::default()];
-    let mut runtime = Runtime::new_with_configs(&registry, initial.clone(), Wake::new().unwrap());
+    let (mut registry, directory) = fixture("static-reinit", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
@@ -389,15 +388,19 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
             .is_some_and(|stick| stick.position[0] == 1.0)
     });
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
-    let mut changed = initial;
-    changed[0].configuration.fields.push(ConfigField {
-        id: "enabled".into(),
-        name: Default::default(),
-        description: Default::default(),
-        scope: ConfigScope::Global,
-        control: ConfigControl::Toggle { value: true },
-    });
-    runtime.set_init_configs(changed.clone());
+    registry.configurations.insert(
+        registry.manifests[0].guid.clone(),
+        padnorm_plugin_api::Configuration {
+            fields: vec![ConfigField {
+                id: "enabled".into(),
+                name: Default::default(),
+                description: Default::default(),
+                scope: ConfigScope::Global,
+                control: ConfigControl::Toggle { value: true },
+            }],
+        },
+    );
+    runtime.configure(&registry);
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
             .as_ref()
@@ -414,7 +417,7 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
         thread
     );
-    runtime.set_init_configs(changed);
+    runtime.configure(&registry);
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
@@ -436,8 +439,8 @@ fn reinit_one_plugin_does_not_reset_another() {
     let script = r#"
         local init, reset = 0, 0
         return {
-            init = function() init = init + 1 end,
-            reset = function() reset = reset + 1 end,
+            init = function(_, host) init = init + 1; host.warn('init-call') end,
+            reset = function(_, host) reset = reset + 1; host.warn('reset-call') end,
             process = function() return { sticks = { aim = { position = { init * 10 + reset, 0 } } } } end,
             shutdown = function() end,
         }
@@ -449,9 +452,21 @@ fn reinit_one_plugin_does_not_reset_another() {
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
     registry.register(manifest).unwrap();
     registry.directories[1] = second.clone();
-    let configs = vec![crate::plugins::PluginInit::default(); 2];
-    let mut runtime = Runtime::new_with_configs(&registry, configs.clone(), Wake::new().unwrap());
-    runtime.input(vec![InputFrame::default(); 2]);
+    let frames = |first: &str, second: &str| {
+        let mut frames = vec![InputFrame::default(); 2];
+        for (frame, source) in frames.iter_mut().zip([first, second]) {
+            frame.binding_config.insert(
+                "aim".into(),
+                padnorm_plugin_api::BindingConfig {
+                    source: source.into(),
+                    values: Default::default(),
+                },
+            );
+        }
+        frames
+    };
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(frames("left_stick", "left_stick"));
     wait(&mut runtime, |runtime| {
         runtime.outputs().iter().all(|output| {
             output
@@ -460,22 +475,52 @@ fn reinit_one_plugin_does_not_reset_another() {
                 .is_some_and(|stick| stick.position[0] == 11.0)
         })
     });
-    let mut changed = configs;
-    changed[0].configuration.fields.push(ConfigField {
-        id: "enabled".into(),
-        name: Default::default(),
-        description: Default::default(),
-        scope: ConfigScope::Global,
-        control: ConfigControl::Toggle { value: true },
+    let inits = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("init-call"))
+        .count();
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    registry.configurations.insert(
+        registry.manifests[0].guid.clone(),
+        padnorm_plugin_api::Configuration {
+            fields: vec![ConfigField {
+                id: "enabled".into(),
+                name: Default::default(),
+                description: Default::default(),
+                scope: ConfigScope::Global,
+                control: ConfigControl::Toggle { value: true },
+            }],
+        },
+    );
+    runtime.configure(&registry);
+    wait(&mut runtime, |runtime| {
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("init-call"))
+            .count()
+            > inits
     });
-    runtime.configure_deferred(&registry);
-    runtime.set_init_configs(changed);
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets,
+        "重新 Init 本身不得触发 Reset"
+    );
     wait(&mut runtime, |runtime| {
         runtime.workers[0]
             .as_ref()
             .is_some_and(|worker| worker.ready)
     });
-    runtime.input(vec![InputFrame::default(); 2]);
+    runtime.input(frames("left_stick", "left_stick"));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
             .sticks
@@ -487,54 +532,207 @@ fn reinit_one_plugin_does_not_reset_another() {
                 .is_some_and(|stick| stick.position[0] == 11.0)
     });
     assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 11.0);
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets + 1,
+        "首次实际输入只应建立一次会话基线"
+    );
+    runtime.input(frames("right_stick", "left_stick"));
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 23.0)
+            && runtime.outputs()[1]
+                .sticks
+                .get("aim")
+                .is_some_and(|stick| stick.position[0] == 11.0)
+    });
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets + 2,
+        "仅来源变化的插件应被 Reset"
+    );
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
 }
 
 #[test]
-fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
+fn curve_changes_update_without_reinit_or_reset() {
+    let script = r#"
+        local curve
+        return {
+            init = function(_, host) curve = host.curves.aim; host.warn('init-call') end,
+            reset = function(_, host) host.warn('reset-call') end,
+            process = function() return { sticks = { aim = { position = { curve(0.25), 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("curve-update", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let mut input = crate::plugins::PluginInput::default();
+    input
+        .frame
+        .controls
+        .sticks
+        .insert("aim".into(), Default::default());
+    let mut deadzone = crate::mapping::StickConfig::default();
+    deadzone.inner_deadzone = 50.0;
+    input
+        .curves
+        .insert("aim".into(), crate::plugins::AxisCurve::Stick(deadzone));
+    runtime.submit_input(vec![input.clone()], true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.0)
+    });
+    let inits = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("init-call"))
+        .count();
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    input.curves.insert(
+        "aim".into(),
+        crate::plugins::AxisCurve::Stick(Default::default()),
+    );
+    runtime.submit_input(vec![input], true);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.25)
+    });
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("init-call"))
+            .count(),
+        inits
+    );
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets
+    );
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn invalidating_axes_clears_cached_contributions_without_reset() {
     let script = r#"
         return {
-            init = function(manifest, host) assert(type(host.config) == "table") end,
+            init = function() end,
+            reset = function(_, host) host.warn('reset-call') end,
+            process = function() return { sticks = { aim = { position = { 0.5, 0 } } } } end,
+            shutdown = function() end,
+        }
+    "#;
+    let (registry, directory) = fixture("invalidate-axes", script);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.5)
+    });
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    let resets = runtime
+        .diagnostics
+        .iter()
+        .filter(|item| item.message.contains("reset-call"))
+        .count();
+    runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
+    assert!(runtime.outputs()[0].sticks.is_empty());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0]
+            .sticks
+            .get("aim")
+            .is_some_and(|stick| stick.position[0] == 0.5)
+    });
+    assert_eq!(
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
+    );
+    assert_eq!(
+        runtime
+            .diagnostics
+            .iter()
+            .filter(|item| item.message.contains("reset-call"))
+            .count(),
+        resets
+    );
+    assert!(
+        runtime
+            .diagnostics
+            .iter()
+            .all(|item| item.message.contains("reset-call"))
+    );
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
+    let script = r#"
+        local curve
+        return {
+            init = function(manifest, host)
+                assert(type(host.config) == "table")
+                curve = host.curves.aim
+            end,
             reset = function(baseline, host, reason) end,
             process = function(input, now)
                 assert(type(input.controls.sticks.aim.config) == "table")
                 assert(input.controls.sticks.aim.binding_source == "left_stick")
-                assert(type(input.controls.sticks.aim.curve) == "function")
+                assert(math.abs(curve(0.5) - 0.5) < 1e-12)
                 return { sticks = { aim = { position = { 0, 0 } } } }
             end,
             shutdown = function() end,
         }
     "#;
     let (registry, directory) = fixture("legacy-fields", script);
-    let init = crate::plugins::PluginInit {
-        curves: [(
-            "aim".into(),
-            std::array::from_fn(|_| {
-                Some(crate::plugins::AxisCurve::Stick(
-                    crate::mapping::StickConfig::default(),
-                ))
-            }),
-        )]
-        .into_iter()
-        .collect(),
-        ..Default::default()
-    };
-    let mut runtime = Runtime::new_with_configs(&registry, vec![init], Wake::new().unwrap());
-    let mut frame = InputFrame::default();
-    frame
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    let mut input = crate::plugins::PluginInput::default();
+    input
+        .frame
         .controls
         .sticks
         .insert("aim".into(), Default::default());
-    frame.binding_config.insert(
+    input.frame.binding_config.insert(
         "aim".into(),
         padnorm_plugin_api::BindingConfig {
             source: "left_stick".into(),
             values: Default::default(),
         },
     );
-    runtime.input(vec![frame]);
+    input.curves.insert(
+        "aim".into(),
+        crate::plugins::AxisCurve::Stick(crate::mapping::StickConfig::default()),
+    );
+    runtime.submit_input(vec![input], true);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
     });
@@ -1311,6 +1509,26 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     assert_eq!(first.mix, StickMix::Replace);
     assert_eq!(first.position, [0.25, 0.0]);
 
+    // 局部配置条目在按住/松开时增删，不得被当作来源切换。
+    input.binding_config.remove("aim");
+    assert!(!runtime.input(vec![input.clone()]));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"], first);
+    input.binding_config.insert(
+        "aim".into(),
+        BindingConfig {
+            source: "left_stick".into(),
+            values: Default::default(),
+        },
+    );
+    assert!(!runtime.input(vec![input.clone()]));
+    wait(&mut runtime, |runtime| {
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"], first);
+
     input.controls.sticks.get_mut("aim").unwrap().position[0] = 0.8;
     let generation = runtime.generation;
     assert!(!runtime.input(vec![input.clone()]));
@@ -1320,19 +1538,26 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
     input.raw.buttons.get_mut(&Button::South).unwrap().pressed = false;
-    assert!(runtime.input(vec![input.clone()]));
+    assert!(!runtime.input(vec![input.clone()]));
     assert_eq!(
         runtime.outputs()[0].sticks["aim"],
         first,
-        "输入边沿不得先撤销连续轴贡献"
+        "普通输入边沿不得撤销连续轴贡献或触发 Reset"
     );
     wait(&mut runtime, |runtime| {
-        runtime.outputs()[0].sticks["aim"].position == [0.25, 0.1]
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
     input.controls.triggers.get_mut("trigger").unwrap().pressed = true;
-    runtime.input(vec![input.clone()]);
+    assert!(!runtime.input(vec![input.clone()]));
     wait(&mut runtime, |runtime| {
-        runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
+        runtime.workers[0].as_ref().unwrap().pending.is_empty()
+    });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
+    input.binding_config.get_mut("aim").unwrap().source = "right_stick".into();
+    assert!(runtime.input(vec![input.clone()]));
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].sticks["aim"].position == [0.25, 0.1]
     });
 
     runtime.reset();
@@ -1392,6 +1617,13 @@ fn process_async_reset_and_complete_frames() {
             value: 255,
         },
     );
+    input.binding_config.insert(
+        "action".into(),
+        padnorm_plugin_api::BindingConfig {
+            source: "button_south".into(),
+            values: Default::default(),
+        },
+    );
     runtime.input(vec![input.clone()]);
     let generation = runtime.generation;
     input.controls.buttons.get_mut("action").unwrap().value = 100;
@@ -1414,6 +1646,7 @@ fn process_async_reset_and_complete_frames() {
         .controls
         .buttons
         .insert("action".into(), ButtonState::default());
+    input.binding_config.get_mut("action").unwrap().source = "button_east".into();
     assert!(runtime.input(vec![input.clone()]));
     assert!(runtime.outputs()[0].buttons.is_empty());
     wait(&mut runtime, |runtime| {

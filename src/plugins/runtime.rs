@@ -71,7 +71,8 @@ struct Worker {
     default_language: Option<String>,
     directory: std::path::PathBuf,
     manifest: super::Manifest,
-    init: super::PluginInit,
+    configuration: padnorm_plugin_api::Configuration,
+    init: padnorm_plugin_api::Configuration,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<Response>,
     warnings: Receiver<String>,
@@ -82,7 +83,9 @@ struct Worker {
     pending: VecDeque<Instant>,
     ready: bool,
     initializing: bool,
+    pending_reset: Option<ResetReason>,
     generation: Option<u64>,
+    output_epoch: u64,
     output: OutputFrame,
 }
 
@@ -90,7 +93,7 @@ impl Worker {
     fn start(
         registry: &Registry,
         index: usize,
-        init: super::PluginInit,
+        configuration: padnorm_plugin_api::Configuration,
         wake: Wake,
         theme: Option<(&str, crate::settings::Language)>,
     ) -> Self {
@@ -105,10 +108,10 @@ impl Worker {
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
         let worker_manifest = manifest.clone();
-        let worker_init = init.clone();
+        let worker_configuration = configuration.clone();
         let start = (
             manifest,
-            init,
+            configuration,
             crate::i18n::language(),
             theme.map(|(id, language)| (id.to_owned(), language)),
         );
@@ -132,7 +135,8 @@ impl Worker {
             default_language,
             directory: worker_directory,
             manifest: worker_manifest,
-            init: worker_init,
+            configuration: worker_configuration.clone(),
+            init: worker_configuration,
             requests,
             responses,
             warnings: notices,
@@ -143,12 +147,14 @@ impl Worker {
             pending: VecDeque::new(),
             ready: false,
             initializing: false,
+            pending_reset: None,
             generation: None,
+            output_epoch: 0,
             output: OutputFrame::default(),
         }
     }
 
-    fn send_init(&mut self, init: super::PluginInit) -> bool {
+    fn send_init(&mut self, init: padnorm_plugin_api::Configuration) -> bool {
         if self
             .requests
             .try_send(Request::Init(
@@ -163,6 +169,7 @@ impl Worker {
         self.init = init;
         self.ready = false;
         self.initializing = true;
+        self.pending_reset = Some(ResetReason::Session);
         self.init_started = Instant::now();
         self.generation = None;
         self.pending.clear();
@@ -171,22 +178,25 @@ impl Worker {
     }
 
     fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
+        let reset = match self.generation {
+            None => Some(ResetReason::Session),
+            Some(previous) if previous != generation => Some(ResetReason::Session),
+            Some(_) => reset,
+        };
+        let epoch = self.output_epoch + 1;
         if self
             .requests
             .try_send(Request::Input {
                 generation,
-                reset: match self.generation {
-                    None => Some(ResetReason::Session),
-                    Some(previous) => {
-                        reset.or_else(|| (previous != generation).then_some(ResetReason::Session))
-                    }
-                },
+                epoch,
+                reset,
                 input,
             })
             .is_err()
         {
             return false;
         }
+        self.output_epoch = epoch;
         self.generation = Some(generation);
         let now = Instant::now();
         self.last_sent = now;
@@ -210,14 +220,11 @@ pub(crate) fn load_theme(
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
     let manifest = &registry.manifests()[index];
-    let init = super::PluginInit {
-        configuration: registry.configuration(&manifest.guid),
-        ..Default::default()
-    };
+    let configuration = registry.configuration(&manifest.guid);
     let worker = Worker::start(
         registry,
         index,
-        init,
+        configuration,
         Wake::new()?,
         Some((&selection.id, language)),
     );
@@ -241,7 +248,7 @@ async fn supervise(
     directory: std::path::PathBuf,
     start: (
         super::Manifest,
-        super::PluginInit,
+        padnorm_plugin_api::Configuration,
         crate::settings::Language,
         Option<(String, crate::settings::Language)>,
     ),
@@ -308,7 +315,7 @@ async fn supervise(
         let mut language = crate::i18n::subscribe();
         let (manifest, init, worker_language, theme) = start;
         if let Some((id, language)) = theme {
-            let request = Request::Theme(manifest, init.configuration, language, id);
+            let request = Request::Theme(manifest, init, language, id);
             tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
                 .await.map_err(io::Error::other)??;
         } else {
@@ -384,7 +391,6 @@ pub(crate) struct Runtime {
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
     previous: Vec<PluginInput>,
-    configs: Vec<super::PluginInit>,
     configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeMap<String, String>,
     dirty: bool,
@@ -393,36 +399,14 @@ pub(crate) struct Runtime {
     retiring: Vec<(std::path::PathBuf, thread::JoinHandle<()>)>,
 }
 
-fn default_init(registry: &Registry, manifest: &super::Manifest) -> super::PluginInit {
-    super::PluginInit {
-        configuration: registry.configuration(&manifest.guid),
-        ..Default::default()
-    }
-}
-
 impl Runtime {
-    #[cfg(test)]
     pub(crate) fn new(registry: &Registry, wake: Wake) -> Self {
-        let configs = registry
-            .manifests()
-            .iter()
-            .map(|manifest| default_init(registry, manifest))
-            .collect();
-        Self::new_with_configs(registry, configs, wake)
-    }
-
-    pub(crate) fn new_with_configs(
-        registry: &Registry,
-        configs: Vec<super::PluginInit>,
-        wake: Wake,
-    ) -> Self {
         let mut runtime = Self {
             wake,
             workers: Vec::new(),
             diagnostics: Vec::new(),
             generation: 0,
             previous: Vec::new(),
-            configs,
             configuration: Vec::new(),
             failures: Default::default(),
             dirty: false,
@@ -434,17 +418,8 @@ impl Runtime {
         runtime
     }
 
-    /// 以 GUID 和目录重用工作进程；配置内容单独通过 `set_init_configs` 比较。
+    /// 以 GUID 和目录重用工作进程；全局配置变化只对实际变化的插件重新 Init。
     pub(crate) fn configure(&mut self, registry: &Registry) {
-        self.configure_inner(registry, true);
-    }
-
-    /// 启停或清单变化时先只调整工作进程，随后由新的静态配置快照统一 Init。
-    pub(crate) fn configure_deferred(&mut self, registry: &Registry) {
-        self.configure_inner(registry, false);
-    }
-
-    fn configure_inner(&mut self, registry: &Registry, initialize: bool) {
         let next: Vec<_> = registry
             .manifests
             .iter()
@@ -462,19 +437,13 @@ impl Runtime {
             })
             .collect();
         if self.configuration == next
-            && self.configs.len() == next.len()
             && self.workers.iter().enumerate().all(|(index, worker)| {
                 worker.is_some()
                     || !next[index].2
                     || self.failures.contains_key(&next[index].0.guid)
             })
         {
-            for (index, init) in self.configs.iter_mut().enumerate() {
-                init.configuration = registry.configuration(&next[index].0.guid);
-            }
-            if initialize {
-                self.reinit_changed();
-            }
+            self.reconcile_configs(registry);
             return;
         }
         let previous_inputs = std::mem::take(&mut self.previous);
@@ -491,22 +460,6 @@ impl Runtime {
                 })
                 .collect()
         };
-        let previous_configs = std::mem::take(&mut self.configs);
-        let supplied = self.configuration.is_empty() && previous_configs.len() == next.len();
-        let mut configs = Vec::with_capacity(next.len());
-        for (index, config) in next.iter().enumerate() {
-            let old = self
-                .configuration
-                .iter()
-                .position(|item| item.0.guid == config.0.guid);
-            let mut init = old
-                .and_then(|old| previous_configs.get(old).cloned())
-                .or_else(|| supplied.then(|| previous_configs[index].clone()))
-                .unwrap_or_else(|| default_init(registry, &config.0));
-            init.configuration = registry.configuration(&config.0.guid);
-            configs.push(init);
-        }
-        self.configs = configs;
         let mut previous = std::mem::take(&mut self.workers);
         self.workers = next
             .iter()
@@ -526,7 +479,7 @@ impl Runtime {
                     Worker::start(
                         registry,
                         index,
-                        self.configs[index].clone(),
+                        registry.configuration(&config.0.guid),
                         self.wake.clone(),
                         None,
                     )
@@ -543,49 +496,57 @@ impl Runtime {
                 .iter()
                 .any(|item| &item.0.guid == id && item.2)
         });
-        if initialize {
-            self.reinit_changed();
-        }
+        self.reconcile_configs(registry);
         self.dirty = true;
         self.needs_input = true;
     }
 
-    /// 静态配置快照变化时按插件比较；只对实际变化的插件在工作进程内重新 Init。
-    pub(crate) fn set_init_configs(&mut self, configs: Vec<super::PluginInit>) {
-        debug_assert_eq!(configs.len(), self.workers.len());
-        if configs.len() != self.workers.len() {
-            return;
-        }
-        self.configs = configs;
-        self.reinit_changed();
-    }
-
-    fn reinit_changed(&mut self) {
+    fn reconcile_configs(&mut self, registry: &Registry) {
         let mut changed = false;
+        let mut failures = Vec::new();
         for index in 0..self.workers.len() {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            let needs_init = if worker.ready {
-                worker.init != self.configs[index]
-            } else {
-                !worker.initializing
-            };
-            if !needs_init {
-                continue;
-            }
-            let init = self.configs[index].clone();
-            if worker.send_init(init) {
-                changed = true;
-            } else {
-                let error = i18n!(err_plugin_input_overload).into();
-                self.fail(index, error);
+            let configuration = registry.configuration(&worker.manifest.guid);
+            if worker.configuration != configuration {
+                worker.configuration = configuration;
                 changed = true;
             }
+            if !worker.ready && !worker.initializing {
+                let init = worker.configuration.clone();
+                if worker.send_init(init) {
+                    changed = true;
+                } else {
+                    failures.push(index);
+                }
+            } else if worker.ready && worker.init != worker.configuration {
+                let init = worker.configuration.clone();
+                if worker.send_init(init) {
+                    changed = true;
+                } else {
+                    failures.push(index);
+                }
+            }
+        }
+        for index in failures {
+            self.fail(index, i18n!(err_plugin_input_overload).into());
+            changed = true;
         }
         if changed {
             self.dirty = true;
             self.needs_input = true;
+        }
+    }
+
+    /// 切层后仅撤销受影响插件的旧贡献，不重置插件会话。
+    pub(crate) fn invalidate_outputs(&mut self, plugins: &std::collections::BTreeSet<usize>) {
+        for &index in plugins {
+            if let Some(worker) = self.workers.get_mut(index).and_then(Option::as_mut) {
+                worker.output_epoch += 1;
+                worker.output = OutputFrame::default();
+                self.dirty = true;
+            }
         }
     }
 
@@ -654,6 +615,7 @@ impl Runtime {
         self.previous.clear();
         for worker in self.workers.iter_mut().flatten() {
             worker.output = OutputFrame::default();
+            worker.pending_reset = Some(ResetReason::Session);
         }
     }
 
@@ -676,62 +638,48 @@ impl Runtime {
             return false;
         }
         self.needs_input = false;
-        // 按键边沿或绑定来源交接会使迟到结果失效，同一来源的连续采样沿用代次。
-        let changed = self.previous.iter().zip(&frames).any(|(a, b)| {
-            let (a, b) = (&a.frame, &b.frame);
-            a.raw.buttons.iter().any(|(key, a)| {
-                b.raw
-                    .buttons
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.controls.buttons.iter().any(|(key, a)| {
-                b.controls
-                    .buttons
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.controls.triggers.iter().any(|(key, a)| {
-                b.controls
-                    .triggers
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || a.raw.triggers.iter().any(|(key, a)| {
-                b.raw
-                    .triggers
-                    .get(key)
-                    .is_some_and(|b| a.pressed != b.pressed)
-            }) || !a
-                .binding_config
-                .iter()
-                .map(|(id, config)| (id, &config.source))
-                .eq(b
-                    .binding_config
-                    .iter()
-                    .map(|(id, config)| (id, &config.source)))
-        });
-        if changed {
-            self.generation += 1;
-        }
-        let reset = if self.previous.is_empty() {
-            Some(ResetReason::Session)
-        } else if changed {
-            Some(ResetReason::InputChanged)
-        } else {
-            None
-        };
+        let first = self.previous.is_empty();
+        let resets: Vec<_> = frames
+            .iter()
+            .enumerate()
+            .map(|(index, frame)| {
+                if first {
+                    Some(ResetReason::Session)
+                } else {
+                    self.previous
+                        .get(index)
+                        .is_some_and(|previous| {
+                            previous.frame.binding_config.iter().any(|(id, previous)| {
+                                frame
+                                    .frame
+                                    .binding_config
+                                    .get(id)
+                                    .is_some_and(|current| current.source != previous.source)
+                            })
+                        })
+                        .then_some(ResetReason::InputChanged)
+                }
+            })
+            .collect();
         self.previous = frames.clone();
-        let mut recompute = changed;
+        let mut recompute = false;
         for (index, input) in frames.into_iter().enumerate() {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            // Init 只由配置入口投递；就绪前只保留最新输入快照。
+            // Init 只由配置入口投递；就绪前保留首帧需要的 Reset。
             if !worker.ready {
+                if worker.pending_reset.is_none() {
+                    worker.pending_reset = resets[index];
+                }
                 continue;
             }
-            if changed {
-                // 输入边沿撤销离散贡献，连续摇杆输出等到新结果后替换。
+            let reset = worker.pending_reset.take().or(resets[index]);
+            if reset == Some(ResetReason::InputChanged) {
+                // 绑定来源交接撤销离散贡献，同一来源的连续采样保留摇杆贡献。
                 worker.output.buttons.clear();
                 worker.output.triggers.clear();
+                recompute = true;
             }
             if !worker.input(self.generation, reset, input) {
                 self.fail(index, i18n!(err_plugin_input_overload).into());
@@ -775,8 +723,8 @@ impl Runtime {
                         break;
                     }
                     Response::Ready => {
-                        if worker.init != self.configs[index] {
-                            let init = self.configs[index].clone();
+                        if worker.init != worker.configuration {
+                            let init = worker.configuration.clone();
                             if !worker.send_init(init) {
                                 failure = Some(i18n!(err_plugin_input_overload).into());
                                 break;
@@ -788,15 +736,29 @@ impl Runtime {
                             changed = true;
                         }
                     }
-                    Response::Output { generation, output } => {
+                    Response::Output {
+                        generation,
+                        epoch,
+                        output,
+                    } => {
                         worker.pending.pop_front();
-                        if worker.ready && generation == self.generation {
+                        if worker.ready
+                            && generation == self.generation
+                            && epoch == worker.output_epoch
+                        {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
                     }
-                    Response::Update { generation, output } => {
-                        if worker.ready && generation == self.generation {
+                    Response::Update {
+                        generation,
+                        epoch,
+                        output,
+                    } => {
+                        if worker.ready
+                            && generation == self.generation
+                            && epoch == worker.output_epoch
+                        {
                             changed |= worker.output != output;
                             worker.output = output;
                         }
@@ -832,16 +794,19 @@ impl Runtime {
                 );
             }
             // 无新样本时，每个插件按各自上次发送时间推进，至多保留一份重复输入。
-            if failure.is_none()
+            let replay = (failure.is_none()
                 && worker.ready
                 && worker.pending.is_empty()
                 && repeat_interval.is_some_and(|interval| {
                     worker.generation.is_none() || worker.last_sent.elapsed() >= interval
-                })
-                && let Some(input) = self.previous.get(index)
-                && !worker.input(self.generation, None, input.clone())
-            {
-                failure = Some(i18n!(err_plugin_input_overload).into());
+                }))
+            .then(|| self.previous.get(index).cloned())
+            .flatten();
+            if let Some(input) = replay {
+                let reset = worker.pending_reset.take();
+                if !worker.input(self.generation, reset, input) {
+                    failure = Some(i18n!(err_plugin_input_overload).into());
+                }
             }
             if let Some(error) = failure {
                 self.fail(index, error);

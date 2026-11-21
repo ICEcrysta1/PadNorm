@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn curve_function_follows_current_layer_without_exposing_it() {
+fn curve_function_is_stable_and_follows_effective_config() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -17,42 +17,38 @@ fn curve_function_follows_current_layer_without_exposing_it() {
         .unwrap();
         let (sender, _) = mpsc::channel(1);
         let mut session = Session::load(&directory, sender).unwrap();
-        let mut init = PluginInit::default();
-        let mut deadzone = crate::mapping::StickConfig::default();
-        deadzone.inner_deadzone = 50.0;
-        init.curves.insert(
-            "aim".into(),
-            [
-                Some(AxisCurve::Stick(deadzone)),
-                Some(AxisCurve::Stick(Default::default())),
-                None,
-                None,
-            ],
-        );
         let manifest: Manifest = serde_saphyr::from_str(
-            "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Test}",
+            "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Test}\nsticks: [{id: aim, name: {en: Aim}}]",
         )
         .unwrap();
         session
-            .init(&manifest, &init, crate::settings::Language::En)
+            .init(
+                &manifest,
+                &Default::default(),
+                crate::settings::Language::En,
+            )
             .await
             .unwrap();
+        let curve: Function = session
+            .host
+            .get::<Table>("curves")
+            .unwrap()
+            .get("aim")
+            .unwrap();
+        let mut deadzone = crate::mapping::StickConfig::default();
+        deadzone.inner_deadzone = 50.0;
         let mut input = PluginInput::default();
-        input.frame.controls.sticks.insert("aim".into(), Default::default());
-        let curve = |session: &Session, input: &PluginInput| {
-            session.input_table(input).unwrap()
-                .get::<Table>("controls").unwrap()
-                .get::<Table>("sticks").unwrap()
-                .get::<Table>("aim").unwrap()
-                .get::<Function>("curve").unwrap()
-        };
-        input.layer = 0;
+        input.curves.insert("aim".into(), AxisCurve::Stick(deadzone));
         session.process(&input, 0).unwrap();
-        assert_eq!(curve(&session, &input).call::<f64>(0.25).unwrap(), 0.0);
-        input.layer = 1;
+        assert_eq!(curve.call::<f64>(0.25).unwrap(), 0.0);
+        input
+            .curves
+            .insert("aim".into(), AxisCurve::Stick(Default::default()));
         session.process(&input, 0).unwrap();
-        assert!((curve(&session, &input).call::<f64>(0.25).unwrap() - 0.25).abs() < 1e-12);
-        assert!(session.input_table(&input).unwrap().get::<Option<u8>>("layer").unwrap().is_none());
+        assert!(
+            (curve.call::<f64>(0.25).unwrap() - 0.25).abs() < 1e-12,
+            "同一曲线函数应使用最新有效曲线"
+        );
         fs::remove_dir_all(directory).unwrap();
     });
 }
@@ -99,7 +95,9 @@ fn external_jit_modules_ffi_async_and_reset() {
             "#).unwrap();
             let (sender, mut updates) = mpsc::channel(1);
             let mut session = Session::load(&directory, sender).unwrap();
-            let manifest = Manifest { id: "test".into(), guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(), name: padnorm_plugin_api::LocalizedText([("en".into(), "测试".into())].into()), default_language: None, version: String::new(), author: String::new(), license: String::new(), description: Default::default(), files: Vec::new(), logo: None, config: None, buttons: vec![], sticks: vec![], triggers: vec![], themes: vec![] };
+            let manifest: Manifest = serde_saphyr::from_str(
+                "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 测试}\nsticks: [{id: aim, name: {en: Aim}}]",
+            ).unwrap();
             session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
             let input = PluginInput::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);
@@ -139,38 +137,25 @@ fn external_jit_modules_ffi_async_and_reset() {
             let config: crate::mapping::StickConfig = serde_saphyr::from_str(
                 "curve: custom\ncurve_parameters:\n  points: [[20, 0], [50, 40]]\nsensitivity: 1.5\n",
             ).unwrap();
-            let mut init = PluginInit::default();
-            init.curves.insert(
-                "aim".into(),
-                std::array::from_fn(|_| Some(AxisCurve::Stick(config.clone()))),
-            );
-            session.init(&manifest, &init, crate::settings::Language::Fr).await.unwrap();
-            let host_curve: Function = session
+            input
+                .curves
+                .insert("aim".into(), AxisCurve::Stick(config.clone()));
+            let curve: Function = session
                 .host
                 .get::<Table>("curves")
                 .unwrap()
                 .get("aim")
                 .unwrap();
-            assert!((host_curve.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
-            let curve = |session: &Session, input: &PluginInput| {
-                session.input_table(input).unwrap()
-                    .get::<Table>("controls").unwrap()
-                    .get::<Table>("sticks").unwrap()
-                    .get::<Table>("aim").unwrap()
-                    .get::<Function>("curve").unwrap()
-            };
-            let original = curve(&session, &input);
-            assert_eq!(original.call::<f64>(0.2).unwrap(), 0.0);
-            assert!((original.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
+            session.process(&input, 0).unwrap();
+            assert_eq!(curve.call::<f64>(0.2).unwrap(), 0.0);
+            assert!((curve.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
             let mut config = config;
             config.sensitivity = 2.0;
-            init.curves.insert(
-                "aim".into(),
-                std::array::from_fn(|_| Some(AxisCurve::Stick(config.clone()))),
-            );
-            session.init(&manifest, &init, crate::settings::Language::Fr).await.unwrap();
-            assert!((curve(&session, &input).call::<f64>(0.5).unwrap() - 0.8).abs() < 1e-12);
-            assert!((original.call::<f64>(0.5).unwrap() - 0.6).abs() < 1e-12);
+            input
+                .curves
+                .insert("aim".into(), AxisCurve::Stick(config));
+            session.process(&input, 0).unwrap();
+            assert!((curve.call::<f64>(0.5).unwrap() - 0.8).abs() < 1e-12);
             fs::remove_dir_all(directory).unwrap();
         });
 }

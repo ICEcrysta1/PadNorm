@@ -66,9 +66,9 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     update = requested.recv(), if last.is_some() => {
                         if update.is_none() { break; }
-                        let (generation, input) = last.as_ref().unwrap();
+                        let (generation, epoch, input) = last.as_ref().unwrap();
                         let output = session.process(input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Update { generation: *generation, output }).await.map_err(mlua::Error::external)?;
+                        send_message(&mut writer, &Response::Update { generation: *generation, epoch: *epoch, output }).await.map_err(mlua::Error::external)?;
                         continue;
                     }
                 };
@@ -90,7 +90,12 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                             session.set_language(language)?;
                         }
                     }
-                    Some(Ok(Request::Input { generation, reset, input })) => {
+                    Some(Ok(Request::Input {
+                        generation,
+                        epoch,
+                        reset,
+                        input,
+                    })) => {
                         if !initialized {
                             return Err(mlua::Error::external(i18n!(err_plugin_missing_start)));
                         }
@@ -99,8 +104,8 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                             while requested.try_recv().is_ok() {}
                         }
                         let output = session.process(&input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Output { generation, output }).await.map_err(mlua::Error::external)?;
-                        last = Some((generation, input));
+                        send_message(&mut writer, &Response::Output { generation, epoch, output }).await.map_err(mlua::Error::external)?;
+                        last = Some((generation, epoch, input));
                     }
                     Some(Ok(Request::Stop)) | None => {
                         if initialized {

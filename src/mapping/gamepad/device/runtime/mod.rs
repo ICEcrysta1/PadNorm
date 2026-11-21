@@ -269,12 +269,10 @@ impl Runtime {
             });
             self.plugin_registry = next_registry;
             if let Some(current) = self.active.as_mut() {
-                current.plugins.configure_deferred(&self.plugin_registry);
+                current.plugins.configure(&self.plugin_registry);
                 current
                     .mapping
                     .set_plugin_registry(self.plugin_registry.clone());
-                let configs = current.mapping.init_configs(&self.plugin_registry);
-                current.plugins.set_init_configs(configs);
             }
             self.status.plugin_diagnostics.retain(|item| {
                 item.plugin.as_ref().is_some_and(|id| {

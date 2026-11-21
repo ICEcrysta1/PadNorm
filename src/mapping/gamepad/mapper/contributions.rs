@@ -7,7 +7,7 @@ use padnorm_plugin_api::{ButtonState, Stick, TriggerContribution};
 use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
 use crate::{
     mapping::{StickConfig, TriggerConfig},
-    plugins::{AxisCurve, PluginInit, PluginInput, Registry},
+    plugins::{AxisCurve, PluginInput, Registry},
     settings::profile::PluginSlot,
 };
 
@@ -181,61 +181,42 @@ impl Mapper {
         self.output.contributions = outputs;
     }
 
-    pub(crate) fn take_plugin_reinit(&mut self) -> bool {
-        std::mem::take(&mut self.plugin_reinit)
+    pub(crate) fn take_invalidated_plugins(&mut self) -> std::collections::BTreeSet<usize> {
+        std::mem::take(&mut self.invalidated_plugins)
     }
 
-    pub(crate) fn init_configs(&self, registry: &Registry) -> Vec<PluginInit> {
-        self.build_plugin_init(registry)
-    }
-
-    fn build_plugin_init(&self, registry: &Registry) -> Vec<PluginInit> {
-        registry
-            .manifests()
-            .iter()
-            .enumerate()
-            .map(|(plugin_index, manifest)| {
-                let mut curves = BTreeMap::<String, [Option<AxisCurve>; 4]>::new();
-                for (layer_index, layer) in self.profiles.iter().enumerate() {
-                    for config in [layer.left_stick(), layer.right_stick()] {
-                        let Some(target) = config.plugin else {
-                            continue;
-                        };
-                        if target.plugin(registry) != Some(plugin_index) {
-                            continue;
-                        }
-                        let key = target.key(registry);
-                        curves
-                            .entry(key.id)
-                            .or_insert_with(|| std::array::from_fn(|_| None))[layer_index] =
-                            Some(AxisCurve::Stick(StickConfig {
-                                plugin: None,
-                                ..config.clone()
-                            }));
-                    }
-                    for config in [layer.left_trigger(), layer.right_trigger()] {
-                        let Some(target) = config.plugin else {
-                            continue;
-                        };
-                        if target.plugin(registry) != Some(plugin_index) {
-                            continue;
-                        }
-                        let key = target.key(registry);
-                        curves
-                            .entry(key.id)
-                            .or_insert_with(|| std::array::from_fn(|_| None))[layer_index] =
-                            Some(AxisCurve::Trigger(TriggerConfig {
-                                plugin: None,
-                                ..config.clone()
-                            }));
-                    }
+    pub(super) fn invalidate_layer_plugins(&mut self, layers: &[usize]) {
+        let registry = self.output.registry.clone();
+        for &index in layers {
+            let layer = &self.profiles[index];
+            for source in 0..SOURCE_COUNT {
+                let Some(binding) = layer.source_binding(source) else {
+                    continue;
+                };
+                let Target::Plugin { plugin } = binding.target else {
+                    continue;
+                };
+                if let Some(plugin) = plugin.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
                 }
-                PluginInit {
-                    configuration: registry.configuration(&manifest.guid),
-                    curves,
+            }
+            for target in [layer.left_stick().plugin, layer.right_stick().plugin]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(plugin) = target.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
                 }
-            })
-            .collect()
+            }
+            for target in [layer.left_trigger().plugin, layer.right_trigger().plugin]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(plugin) = target.plugin(&registry) {
+                    self.invalidated_plugins.insert(plugin);
+                }
+            }
+        }
     }
 
     pub(crate) fn plugin_inputs(&mut self, registry: &Registry) -> Vec<PluginInput> {
@@ -266,7 +247,7 @@ impl Mapper {
                 );
                 PluginInput {
                     frame,
-                    layer: self.shifts.layer as u8,
+                    ..PluginInput::default()
                 }
             })
             .collect();
@@ -329,7 +310,14 @@ impl Mapper {
                     .frame
                     .controls
                     .sticks
-                    .insert(key.id, raw_sticks[index]);
+                    .insert(key.id.clone(), raw_sticks[index]);
+                input.curves.insert(
+                    key.id,
+                    AxisCurve::Stick(StickConfig {
+                        plugin: None,
+                        ..config.clone()
+                    }),
+                );
             }
         }
         for (index, config) in [profile.left_trigger(), profile.right_trigger()]
@@ -349,7 +337,14 @@ impl Mapper {
                         profile.binding_config(PluginSlot::Trigger(index), &key, registry),
                     );
                 }
-                input.frame.controls.triggers.insert(key.id, state);
+                input.frame.controls.triggers.insert(key.id.clone(), state);
+                input.curves.insert(
+                    key.id,
+                    AxisCurve::Trigger(TriggerConfig {
+                        plugin: None,
+                        ..config.clone()
+                    }),
+                );
             }
         }
         frames
