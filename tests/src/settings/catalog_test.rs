@@ -12,7 +12,7 @@ fn ds(profile: &Profile) -> &Layer {
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
     input.encode(
         crate::mapping::gamepad::outputs::buttons(device().kind),
-        &mapper.apply(dualsense_input(input, device().input_buttons)),
+        &mapper.apply(dualsense_input(input, device().input_buttons), &[]),
     )
 }
 

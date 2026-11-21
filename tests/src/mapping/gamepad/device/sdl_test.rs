@@ -86,7 +86,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             let down = input.raw.buttons[GamepadButton::South.index()]
                 .unwrap_or_default()
                 .pressed;
-            let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone()));
+            let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone(), &[]));
             assert_eq!(report.buttons & xbox::mask(GamepadButton::South), 0);
             assert_eq!(report.buttons & xbox::mask(GamepadButton::East) != 0, down);
             if edges.last() != Some(&down) {

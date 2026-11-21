@@ -63,7 +63,7 @@ impl ButtonFixture {
                 },
             );
         }
-        let output = self.0.apply_test_at(frame, now);
+        let output = self.0.apply_test_at(frame, now, &[]);
         (
             input.encode(controls, &output),
             self.0.keyboard_state(),
@@ -88,7 +88,10 @@ fn apply(
     input: &DualSenseInputReport,
     controls: &[GamepadButton],
 ) -> DualSenseInputReport {
-    input.encode(controls, &mapper.apply(dualsense_input(input, controls)))
+    input.encode(
+        controls,
+        &mapper.apply(dualsense_input(input, controls), &[]),
+    )
 }
 
 impl Layer {

@@ -147,6 +147,10 @@ pub struct PluginEntry {
     pub directory: PathBuf,
     pub manifest: Option<Manifest>,
     pub diagnostics: Vec<Diagnostic>,
+    /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
+    pub(crate) manifest_text: Option<String>,
+    /// 图标与配置文件的加载时元数据；任一变化都触发重新解码。
+    pub(crate) assets: Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>,
 }
 
 impl PluginEntry {
@@ -299,7 +303,7 @@ macro_rules! control_target {
                     .cloned()
                     .unwrap_or_else(|| REFERENCES.read().expect("插件引用锁已中毒")[self.0].clone())
             }
-            fn location(self, registry: &Registry) -> Option<(usize, usize)> {
+            pub(crate) fn location(self, registry: &Registry) -> Option<(usize, usize)> {
                 registry.locations.get(&($kind, self.0)).copied()
             }
             pub(crate) fn plugin(self, registry: &Registry) -> Option<usize> {
@@ -393,13 +397,18 @@ impl Registry {
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
         for (source, path) in paths {
-            let manifest = (|| {
-                let content = fs::read_to_string(&path)?;
-                let mut manifest: Manifest =
-                    serde_saphyr::from_str(&content).map_err(|error| invalid(error.to_string()))?;
-                manifest.guid.make_ascii_lowercase();
-                Ok::<_, io::Error>(manifest)
-            })();
+            let (content, manifest) = match fs::read_to_string(&path) {
+                Ok(content) => {
+                    let manifest = serde_saphyr::from_str::<Manifest>(&content)
+                        .map_err(|error| invalid(error.to_string()))
+                        .map(|mut manifest| {
+                            manifest.guid.make_ascii_lowercase();
+                            manifest
+                        });
+                    (Some(content), manifest)
+                }
+                Err(error) => (None, Err(error)),
+            };
             if let Ok(manifest) = &manifest {
                 if origins
                     .get(&manifest.guid)
@@ -409,22 +418,56 @@ impl Registry {
                 }
                 origins.insert(manifest.guid.clone(), source);
             }
-            declarations.push((source, path, manifest));
+            declarations.push((source, path, content, manifest));
         }
         let mut registry = Self::default();
-        for (source, path, manifest) in declarations {
+        for (source, path, content, manifest) in declarations {
             let mut entry = PluginEntry {
                 source,
                 directory: path.parent().unwrap().to_owned(),
                 manifest: None,
                 diagnostics: Vec::new(),
+                manifest_text: None,
+                assets: Vec::new(),
             };
             let result = (|| {
                 let manifest = manifest?;
                 entry.manifest = Some(manifest.clone());
-                #[cfg(windows)]
-                {
-                    entry.diagnostics = registry.load_icons(&manifest, &entry.directory);
+                // 清单原文与图标/配置文件均未变化时，复用已解码结果，
+                // 单插件变更不再重扫全库。
+                let reusable = previous.and_then(|previous| {
+                    previous
+                        .entries
+                        .iter()
+                        .find(|item| {
+                            item.directory == entry.directory
+                                && item.is_registered()
+                                && item.manifest_text.is_some()
+                                && item.manifest_text == content
+                                && item.assets.iter().all(|(path, meta)| {
+                                    fs::metadata(path)
+                                        .ok()
+                                        .and_then(|m| m.modified().ok().map(|t| (t, m.len())))
+                                        == *meta
+                                })
+                        })
+                        .map(|entry| (entry, previous))
+                });
+                if let Some((previous_entry, previous)) = reusable {
+                    entry.diagnostics = previous_entry.diagnostics.clone();
+                    #[cfg(windows)]
+                    for (path, icon) in previous
+                        .icons
+                        .iter()
+                        .filter(|(path, _)| path.starts_with(&entry.directory))
+                    {
+                        registry.icons.insert(path.clone(), icon.clone());
+                    }
+                } else {
+                    #[cfg(windows)]
+                    {
+                        entry.diagnostics = registry.load_icons(&manifest, &entry.directory);
+                    }
                 }
                 if conflicts.contains(&manifest.guid) {
                     let incumbent = previous.and_then(|registry| {
@@ -444,7 +487,16 @@ impl Registry {
                         }
                     }
                 }
-                let configuration = read_configuration(&entry.directory, &manifest)?;
+                let configuration = match reusable {
+                    Some((_, previous)) => previous
+                        .configurations
+                        .get(&manifest.guid)
+                        .cloned()
+                        .unwrap_or_default(),
+                    None => read_configuration(&entry.directory, &manifest)?,
+                };
+                entry.manifest_text = content.clone();
+                entry.assets = asset_metadata(&manifest, &entry.directory);
                 let guid = manifest.guid.clone();
                 registry.register(manifest)?;
                 registry.configurations.insert(guid, configuration);
@@ -665,6 +717,38 @@ pub(crate) fn device(
 ) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
     crate::mapping::gamepad::device::models::find(id)
         .ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
+}
+
+/// 图标与配置文件的加载时元数据；与清单原文一起构成目录复用判据。
+fn asset_metadata(
+    manifest: &Manifest,
+    directory: &Path,
+) -> Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)> {
+    let mut paths: BTreeSet<_> = manifest
+        .logo
+        .iter()
+        .chain(
+            manifest
+                .buttons
+                .iter()
+                .chain(&manifest.sticks)
+                .chain(&manifest.triggers)
+                .filter_map(|control| control.icon.as_ref()),
+        )
+        .map(|path| directory.join(path))
+        .collect();
+    if let Some(config) = &manifest.config {
+        paths.insert(directory.join(config));
+    }
+    paths
+        .into_iter()
+        .map(|path| {
+            let meta = fs::metadata(&path)
+                .ok()
+                .and_then(|m| m.modified().ok().map(|modified| (modified, m.len())));
+            (path, meta)
+        })
+        .collect()
 }
 
 fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {

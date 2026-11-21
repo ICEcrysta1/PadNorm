@@ -106,6 +106,9 @@ pub struct Plugin {
     /// 在线预览只持有声明和 PNG，不进入插件注册表或运行时。
     #[serde(skip)]
     pub manifest: Option<Arc<super::Manifest>>,
+    /// 预览校验过的清单原文；安装时直接落盘，不重复下载。
+    #[serde(skip)]
+    pub manifest_text: Option<Arc<str>>,
     #[cfg(windows)]
     #[serde(skip)]
     pub logo: Option<Arc<super::PngIcon>>,
@@ -183,6 +186,7 @@ impl Catalog {
                                             && cached.download_url == plugin.download_url
                                     }) {
                                         plugin.manifest = cached.manifest.clone();
+                                        plugin.manifest_text = cached.manifest_text.clone();
                                         #[cfg(windows)]
                                         {
                                             plugin.logo = cached.logo.clone();
@@ -345,8 +349,9 @@ impl Plugin {
         if self.manifest.is_some() {
             return Ok(false);
         }
-        let (_, manifest) = self.fetch_manifest(agent)?;
+        let (content, manifest) = self.fetch_manifest(agent)?;
         self.manifest = Some(Arc::new(manifest));
+        self.manifest_text = Some(Arc::from(content));
         Ok(true)
     }
 
@@ -402,7 +407,11 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
         .into();
-    let (content, manifest) = plugin.fetch_manifest(&agent)?;
+    // 预览已下载并校验过清单时直接复用；未预览或预览失败才重新获取。
+    let (content, manifest) = match (&plugin.manifest, &plugin.manifest_text) {
+        (Some(manifest), Some(text)) => (text.to_string(), manifest.as_ref().clone()),
+        _ => plugin.fetch_manifest(&agent)?,
+    };
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(super::invalid(i18n!(err_repository_missing_main)));
     }

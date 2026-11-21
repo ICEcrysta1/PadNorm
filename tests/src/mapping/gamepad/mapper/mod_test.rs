@@ -34,6 +34,7 @@ pub(crate) struct ReportMapper {
     input_buttons: &'static [GamepadButton],
     output_buttons: &'static [GamepadButton],
     last: Option<TestReport>,
+    contributions: Vec<padnorm_plugin_api::OutputFrame>,
 }
 
 impl ReportMapper {
@@ -43,6 +44,7 @@ impl ReportMapper {
             input_buttons: device.input_buttons,
             output_buttons: crate::mapping::gamepad::outputs::buttons(device.kind),
             last: None,
+            contributions: Vec::new(),
         }
     }
 
@@ -52,13 +54,16 @@ impl ReportMapper {
 
     fn apply_input(&mut self, report: TestReport, input: Input) -> TestReport {
         self.last = Some(report);
-        report.encode(self.output_buttons, &self.mapper.apply(input))
+        report.encode(
+            self.output_buttons,
+            &self.mapper.apply(input, &self.contributions),
+        )
     }
 
     pub(crate) fn remix(&mut self) -> TestReport {
         self.last
             .unwrap()
-            .encode(self.output_buttons, &self.mapper.remix())
+            .encode(self.output_buttons, &self.mapper.remix(&self.contributions))
     }
 }
 
@@ -76,10 +81,38 @@ impl std::ops::DerefMut for ReportMapper {
 }
 
 impl Mapper {
-    pub(crate) fn apply_test_at(&mut self, input: Input, now: Duration) -> GamepadOutput {
+    pub(crate) fn apply_test_at(
+        &mut self,
+        input: Input,
+        now: Duration,
+        contributions: &[padnorm_plugin_api::OutputFrame],
+    ) -> GamepadOutput {
         self.last_input = Some(input);
-        self.apply_at(now).unwrap()
+        self.apply_at(now, contributions).unwrap()
     }
+}
+
+#[test]
+#[cfg(windows)]
+fn disabled_plugins_skip_input_frame_construction() {
+    use crate::plugins::Registry;
+    let mut registry = Registry::default();
+    registry
+        .register(serde_saphyr::from_str("id: skip\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 停用}\nbuttons: [{id: action, name: {en: 动作}}]\n").unwrap())
+        .unwrap();
+    let guid = registry.manifests()[0].guid.clone();
+    let mut mapper = Mapper::new(Profile::for_device(
+        crate::mapping::gamepad::device::models::DEVICES[0],
+    ));
+    mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
+    mapper.apply(Input::default(), &[]);
+    let frames = mapper.plugin_inputs();
+    assert!(frames[0].frame.controls.buttons.contains_key("action"));
+    // 停用插件只占位默认帧：不转换原始快照，也不克隆声明按键。
+    registry.preferences.entry(guid).or_default().enabled = false;
+    mapper.set_plugin_registry(std::sync::Arc::new(registry));
+    let frames = mapper.plugin_inputs();
+    assert_eq!(frames[0], crate::plugins::PluginInput::default());
 }
 
 #[test]
@@ -140,7 +173,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         assert!(!frames[0].frame.controls.buttons["action"].pressed);
         assert_eq!(frames[0].frame.controls.sticks.len(), 1);
         assert_eq!(frames[0].frame.controls.triggers.len(), 1);
-        mapper.set_plugin_outputs(vec![OutputFrame {
+        mapper.contributions = vec![OutputFrame {
             buttons: BTreeMap::from([(
                 "action".into(),
                 ButtonState {
@@ -162,7 +195,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
                     ..Default::default()
                 },
             )]),
-        }]);
+        }];
         let mapped = read(&mapper.remix());
         assert!(mapped.buttons[&Button::South].pressed);
         assert!(mapped.buttons[&Button::East].pressed);
@@ -224,37 +257,38 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     };
 
     assert_eq!(
-        mapper.apply(input(64)).button(right),
+        mapper.apply(input(64), &[]).button(right),
         ButtonState::default()
     );
-    mapper.set_plugin_outputs(outputs(false, 0.0));
-    assert_eq!(mapper.remix().button(right), ButtonState::default());
-    mapper.set_plugin_outputs(outputs(true, 0.0));
     assert_eq!(
-        mapper.remix().button(right),
+        mapper.remix(&outputs(false, 0.0)).button(right),
+        ButtonState::default()
+    );
+    assert_eq!(
+        mapper.remix(&outputs(true, 0.0)).button(right),
         ButtonState {
             pressed: true,
             value: 0
         }
     );
-    mapper.set_plugin_outputs(outputs(false, 100.0));
     assert_eq!(
-        mapper.remix().button(right),
+        mapper.remix(&outputs(false, 100.0)).button(right),
         ButtonState {
             pressed: false,
             value: 61
         }
     );
     assert_eq!(
-        mapper.apply(input(180)).button(right),
+        mapper
+            .apply(input(180), &outputs(false, 100.0))
+            .button(right),
         ButtonState {
             pressed: true,
             value: 105
         }
     );
-    mapper.set_plugin_outputs(vec![]);
     assert_eq!(
-        mapper.remix().button(right),
+        mapper.remix(&[]).button(right),
         ButtonState {
             pressed: true,
             value: 105
@@ -304,25 +338,37 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
         }]
     };
 
-    mapper.set_plugin_outputs(outputs(0.0));
-    assert!(mapper.apply(input(150)).button(trigger).pressed);
-    assert!(!mapper.apply(input(130)).button(trigger).pressed);
-    mapper.set_plugin_outputs(outputs(10.0));
+    assert!(
+        mapper
+            .apply(input(150), &outputs(0.0))
+            .button(trigger)
+            .pressed
+    );
+    assert!(
+        !mapper
+            .apply(input(130), &outputs(0.0))
+            .button(trigger)
+            .pressed
+    );
     let adjusted = ButtonState {
         pressed: false,
         value: 140,
     };
-    assert_eq!(mapper.remix().button(trigger), adjusted);
-    assert_eq!(mapper.remix().button(trigger), adjusted);
-    assert!(mapper.apply(input(131)).button(trigger).pressed);
+    assert_eq!(mapper.remix(&outputs(10.0)).button(trigger), adjusted);
+    assert_eq!(mapper.remix(&outputs(10.0)).button(trigger), adjusted);
+    assert!(
+        mapper
+            .apply(input(131), &outputs(10.0))
+            .button(trigger)
+            .pressed
+    );
 
     profile.layers[0].left_trigger_mut().output_mode = crate::mapping::TriggerOutput::Digital;
     let mut mapper = Mapper::new(profile);
     mapper.set_plugin_registry(registry);
-    mapper.apply(input(100));
+    mapper.apply(input(100), &[]);
     for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
-        mapper.set_plugin_outputs(outputs(delta));
-        let actual = mapper.reapply().unwrap().button(trigger);
+        let actual = mapper.reapply(&outputs(delta)).unwrap().button(trigger);
         assert_eq!(actual, ButtonState { pressed, value }, "增量 {delta}");
     }
 }
@@ -423,7 +469,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             );
             std::thread::sleep(Duration::from_millis(1));
         }
-        mapper.set_plugin_outputs(runtime.outputs());
+        mapper.contributions = runtime.outputs().to_vec();
         let output = mapper.remix();
         let cold = cold.elapsed();
         match output {
@@ -481,7 +527,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                     );
                 }
             }
-            mapper.set_plugin_outputs(runtime.outputs());
+            mapper.contributions = runtime.outputs().to_vec();
             mapper.remix();
             samples.push(started.elapsed());
         }
@@ -491,7 +537,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             device.id, cold, samples[64], samples[121]
         );
         // 替换贡献在新实体输入到达、插件尚未回复时仍保持处理后位置。
-        mapper.set_plugin_outputs(vec![padnorm_plugin_api::OutputFrame {
+        mapper.contributions = vec![padnorm_plugin_api::OutputFrame {
             sticks: BTreeMap::from([(
                 "aim".into(),
                 padnorm_plugin_api::StickContribution {
@@ -500,7 +546,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 },
             )]),
             ..Default::default()
-        }]);
+        }];
         let held = mapper.remix();
         let mut moved = input;
         match &mut moved {
@@ -524,10 +570,10 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             "替换结果不得与新输入错位相加"
         );
         assert_eq!(position(mapper.remix()), position(held), "重合不得累积贡献");
-        mapper.set_plugin_outputs(vec![]);
+        mapper.contributions = vec![];
         assert_eq!(mapper.remix(), moved, "撤销替换贡献应立即恢复当前实体输入");
         mapper.apply(&input);
-        mapper.set_plugin_outputs(vec![]);
+        mapper.contributions = vec![];
         assert_eq!(
             mapper.remix(),
             input,
@@ -537,7 +583,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let mut changed = profile;
         changed.layers[0].left_stick.sensitivity = 2.0;
         mapper.replace(changed);
-        assert!(mapper.output.contributions.is_empty());
+        assert!(!mapper.take_invalidated_plugins().is_empty());
     }
     std::fs::remove_dir_all(root).unwrap();
     let config = StickConfig {

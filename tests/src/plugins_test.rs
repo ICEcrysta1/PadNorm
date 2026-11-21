@@ -23,6 +23,48 @@ fn manifest() -> Manifest {
 }
 
 #[test]
+#[cfg(windows)]
+fn reload_reuses_unchanged_entries_and_refreshes_changed_assets() {
+    let root = std::env::temp_dir().join(format!("padnorm-reload-{}", std::process::id()));
+    let directory = root.join("offline/example");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("manifest.yaml"),
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nlogo: icon.png\nconfig: config.yaml\nbuttons: [{id: action, name: {en: 按键}}]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        directory.join("config.yaml"),
+        "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]",
+    )
+    .unwrap();
+    let first = resvg::tiny_skia::Pixmap::new(2, 1)
+        .unwrap()
+        .encode_png()
+        .unwrap();
+    std::fs::write(directory.join("icon.png"), &first).unwrap();
+    let registry = Registry::load(&root).unwrap();
+    let icon = registry.logo(&registry.entries()[0]).unwrap() as *const PngIcon;
+    // 清单原文与图标/配置元数据均未变化：复用已解码结果，不重新解码 PNG。
+    let refreshed = registry.reload(&root).unwrap();
+    let reused = refreshed.logo(&refreshed.entries()[0]).unwrap() as *const PngIcon;
+    assert!(std::ptr::eq(icon, reused));
+    assert_eq!(
+        registry.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
+        refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+    );
+    // 图标文件变化即使清单原文不变也必须重新解码。
+    let second = resvg::tiny_skia::Pixmap::new(3, 1)
+        .unwrap()
+        .encode_png()
+        .unwrap();
+    std::fs::write(directory.join("icon.png"), &second).unwrap();
+    let changed = refreshed.reload(&root).unwrap();
+    assert_eq!(changed.logo(&changed.entries()[0]).unwrap().width, 3);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
     for legacy in ["旧格式名称", "[{en: Old name}]"] {
         assert!(serde_saphyr::from_str::<padnorm_plugin_api::LocalizedText>(legacy).is_err());
