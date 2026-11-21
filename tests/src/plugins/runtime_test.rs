@@ -835,6 +835,42 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
 }
 
 #[test]
+fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
+    let script = "return {init=function() end,reset=function() end,shutdown=function() end,process=function() return {buttons={action={pressed=true,value=255}}} end}";
+    let (registry, directory) = fixture("shift-outputs", script);
+    let (mut inserted, inserted_directory) = fixture("shift-inserted", script);
+    inserted.manifests[0].guid = "00000000-0000-4000-8000-000000000001".into();
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(vec![InputFrame::default()]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].buttons.contains_key("action")
+    });
+    let survivor = runtime.workers[0].as_ref().unwrap().thread.thread().id();
+    // 新插件排在前面，使既有插件索引后移；输出必须随 GUID 迁移而不是留在旧索引。
+    let mut next = Registry::default();
+    next.register(inserted.manifests[0].clone()).unwrap();
+    next.register(registry.manifests[0].clone()).unwrap();
+    next.directories[0] = inserted_directory.clone();
+    next.directories[1] = directory.clone();
+    runtime.configure(&next);
+    assert_eq!(runtime.outputs()[0], OutputFrame::default());
+    assert!(runtime.outputs()[1].buttons["action"].pressed);
+    assert_eq!(
+        runtime.workers[1].as_ref().unwrap().thread.thread().id(),
+        survivor
+    );
+    wait(&mut runtime, |runtime| {
+        runtime
+            .outputs()
+            .iter()
+            .all(|output| output.buttons.contains_key("action"))
+    });
+    drop(runtime);
+    std::fs::remove_dir_all(directory).unwrap();
+    std::fs::remove_dir_all(inserted_directory).unwrap();
+}
+
+#[test]
 fn worker_entry() {
     if let (Some(directory), Some(pipe)) = (
         std::env::var_os("PADNORM_TEST_PLUGIN_DIRECTORY"),
@@ -1355,8 +1391,8 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     wait_with_repeats(&mut runtime, None, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
     });
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
     let worker = runtime.workers[0].as_mut().unwrap();
-    assert_eq!(worker.output.sticks["aim"].position, [0.25, 0.0]);
     assert!(worker.pending.is_empty());
     worker.last_sent = Instant::now() - Duration::from_millis(4);
 

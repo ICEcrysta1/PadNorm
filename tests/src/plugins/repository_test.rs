@@ -360,6 +360,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         default_language: None,
         download_url: String::new(),
         manifest: None,
+        manifest_text: None,
         #[cfg(windows)]
         logo: None,
         preview_error: None,
@@ -387,6 +388,62 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
     assert!(download(&plugin, &root.join("mismatch")).is_err());
     assert!(!root.join("mismatch").exists());
     assert!(!root.join("outside.lua").exists());
+    server.join().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+#[cfg(windows)]
+fn download_reuses_the_previewed_manifest_without_refetching() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua]\n";
+    let responses = [
+        ("/plugin/manifest.yaml", manifest.as_bytes().to_vec()),
+        ("/plugin/main.lua", b"return {}".to_vec()),
+    ];
+    let server = std::thread::spawn(move || {
+        // 预览取一次清单；安装只补脚本，不得重拉清单。
+        for (path, content) in responses {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let length = stream.read(&mut request).unwrap();
+            assert!(
+                String::from_utf8_lossy(&request[..length])
+                    .starts_with(&format!("GET {path} HTTP/1.1"))
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                content.len()
+            )
+            .unwrap();
+            stream.write_all(&content).unwrap();
+        }
+    });
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(2)))
+        .build()
+        .into();
+    let yaml = format!(
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {{en: 示例}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
+    );
+    let mut plugin: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+    plugin.load_preview(&agent).unwrap();
+    assert!(plugin.manifest_text.is_some());
+    let root = std::env::temp_dir().join(format!("padnorm-warm-download-{}", std::process::id()));
+    download(&plugin, &root).unwrap();
+    // 落盘清单与预览原文逐字一致。
+    assert_eq!(
+        fs::read_to_string(root.join("manifest.yaml")).unwrap(),
+        manifest
+    );
+    assert_eq!(fs::read(root.join("main.lua")).unwrap(), b"return {}");
     server.join().unwrap();
     fs::remove_dir_all(root).unwrap();
 }

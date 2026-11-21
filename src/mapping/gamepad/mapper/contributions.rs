@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use padnorm_plugin_api::{ButtonState, TriggerContribution};
+use padnorm_plugin_api::{BindingConfig, ButtonState, ControlId, OutputFrame, TriggerContribution};
 
 use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
 use crate::{
@@ -21,7 +21,6 @@ pub(super) struct Output {
     pub(super) plugins: BTreeMap<crate::plugins::ButtonTarget, ButtonState>,
     plugin_sources: [Option<(crate::plugins::ButtonTarget, ButtonState, bool)>; SOURCE_COUNT],
     pub(super) button_owners: BTreeMap<crate::plugins::ButtonTarget, usize>,
-    pub(super) contributions: Vec<padnorm_plugin_api::OutputFrame>,
     pub(super) triggers: [(u8, bool); 2],
     pub(super) buttons: [ButtonState; GamepadButton::COUNT],
 }
@@ -45,7 +44,6 @@ impl Default for Output {
             plugins: BTreeMap::new(),
             plugin_sources: [None; SOURCE_COUNT],
             button_owners: BTreeMap::new(),
-            contributions: Vec::new(),
             triggers: [(0, false); 2],
             buttons: [ButtonState::default(); GamepadButton::COUNT],
         }
@@ -81,14 +79,19 @@ impl Output {
         &self,
         target: crate::plugins::ButtonTarget,
         source: usize,
+        contributions: &[OutputFrame],
     ) -> ButtonState {
-        target
-            .plugin(&self.registry)
-            .filter(|&plugin| {
-                !self.local_config(plugin) || self.button_owners.get(&target) == Some(&source)
-            })
-            .and_then(|plugin| self.contributions.get(plugin))
-            .and_then(|output| output.buttons.get(&target.key(&self.registry).id))
+        // 查表只需要声明 id 的借用，不克隆整份控件身份。
+        let Some((plugin, control)) = target.location(&self.registry) else {
+            return ButtonState::default();
+        };
+        if self.local_config(plugin) && self.button_owners.get(&target) != Some(&source) {
+            return ButtonState::default();
+        }
+        let id = &self.registry.manifests()[plugin].buttons[control].id;
+        contributions
+            .get(plugin)
+            .and_then(|output| output.buttons.get(id))
             .copied()
             .unwrap_or_default()
     }
@@ -96,16 +99,15 @@ impl Output {
     pub(super) fn stick_contribution(
         &self,
         config: &StickConfig,
+        contributions: &[OutputFrame],
     ) -> padnorm_plugin_api::StickContribution {
         config
             .plugin
             .and_then(|target| {
-                target
-                    .plugin(&self.registry)
-                    .and_then(|plugin| self.contributions.get(plugin))
-                    .and_then(|output| output.sticks.get(&target.key(&self.registry).id))
+                let (plugin, control) = target.location(&self.registry)?;
+                let id = &self.registry.manifests()[plugin].sticks[control].id;
+                contributions.get(plugin)?.sticks.get(id).copied()
             })
-            .copied()
             .unwrap_or_default()
     }
 
@@ -113,20 +115,19 @@ impl Output {
         &self,
         index: usize,
         config: &TriggerConfig,
+        contributions: &[OutputFrame],
     ) -> Option<TriggerContribution> {
-        config
-            .plugin
-            .and_then(|target| {
-                target
-                    .plugin(&self.registry)
-                    .filter(|&plugin| {
-                        let (value, pressed) = self.triggers[index];
-                        !self.local_config(plugin) || pressed || value != 0
-                    })
-                    .and_then(|plugin| self.contributions.get(plugin))
-                    .and_then(|output| output.triggers.get(&target.key(&self.registry).id))
-            })
-            .copied()
+        config.plugin.and_then(|target| {
+            let (plugin, control) = target.location(&self.registry)?;
+            if self.local_config(plugin) {
+                let (value, pressed) = self.triggers[index];
+                if !pressed && value == 0 {
+                    return None;
+                }
+            }
+            let id = &self.registry.manifests()[plugin].triggers[control].id;
+            contributions.get(plugin)?.triggers.get(id).copied()
+        })
     }
 
     pub(super) fn merge(&mut self, target: Target, state: ButtonState) {
@@ -174,6 +175,23 @@ impl PluginOwners {
     }
 }
 
+/// 插件绑定的静态部分：身份、来源、曲线与局部配置只随配置或注册表快照变化，
+/// 替换时解析一次，逐帧只克隆进输入包。
+pub(super) struct PluginBinding {
+    plugin: usize,
+    key: ControlId,
+    source: String,
+    curve: Option<AxisCurve>,
+    config: Option<BindingConfig>,
+}
+
+#[derive(Default)]
+pub(super) struct LayerPlugins {
+    buttons: [Option<PluginBinding>; SOURCE_COUNT],
+    sticks: [Option<PluginBinding>; 2],
+    triggers: [Option<PluginBinding>; 2],
+}
+
 impl Mapper {
     pub(crate) fn set_plugin_registry(
         &mut self,
@@ -181,10 +199,68 @@ impl Mapper {
     ) {
         self.output.local = local_flags(&registry);
         self.output.registry = registry;
+        self.prepare_plugin_bindings();
     }
 
-    pub(crate) fn set_plugin_outputs(&mut self, outputs: Vec<padnorm_plugin_api::OutputFrame>) {
-        self.output.contributions = outputs;
+    pub(super) fn prepare_plugin_bindings(&mut self) {
+        let registry = self.output.registry.clone();
+        for layer in 0..4 {
+            let profile = &self.profiles[layer];
+            let local = &self.output.local;
+            let entry =
+                |slot: PluginSlot, plugin: usize, key: ControlId, curve: Option<AxisCurve>| {
+                    PluginBinding {
+                        plugin,
+                        source: slot.key(),
+                        config: local[plugin]
+                            .then(|| profile.binding_config(slot, &key, &registry)),
+                        key,
+                        curve,
+                    }
+                };
+            self.plugin_bindings[layer] = LayerPlugins {
+                buttons: std::array::from_fn(|index| {
+                    let Target::Plugin { plugin } = self.bindings[layer][index]?.target else {
+                        return None;
+                    };
+                    let index_plugin = plugin.plugin(&registry)?;
+                    Some(entry(
+                        PluginSlot::Button(index),
+                        index_plugin,
+                        plugin.key(&registry),
+                        None,
+                    ))
+                }),
+                sticks: std::array::from_fn(|index| {
+                    let config = [profile.left_stick(), profile.right_stick()][index];
+                    let target = config.plugin?;
+                    let plugin = target.plugin(&registry)?;
+                    Some(entry(
+                        PluginSlot::Stick(index),
+                        plugin,
+                        target.key(&registry),
+                        Some(AxisCurve::Stick(StickConfig {
+                            plugin: None,
+                            ..config.clone()
+                        })),
+                    ))
+                }),
+                triggers: std::array::from_fn(|index| {
+                    let config = [profile.left_trigger(), profile.right_trigger()][index];
+                    let target = config.plugin?;
+                    let plugin = target.plugin(&registry)?;
+                    Some(entry(
+                        PluginSlot::Trigger(index),
+                        plugin,
+                        target.key(&registry),
+                        Some(AxisCurve::Trigger(TriggerConfig {
+                            plugin: None,
+                            ..config.clone()
+                        })),
+                    ))
+                }),
+            };
+        }
     }
 
     pub(crate) fn take_invalidated_plugins(&mut self) -> std::collections::BTreeSet<usize> {
@@ -233,14 +309,25 @@ impl Mapper {
             .as_ref()
             .expect("插件输入前已收到实体状态")
             .raw;
-        // 插件边界每帧只转换一次映射表快照，各插件共享同一份克隆；无插件时不转换。
-        let raw_state = (!registry.manifests().is_empty())
-            .then(|| padnorm_plugin_api::InputState::from(raw))
-            .unwrap_or_default();
+        let bindings = &self.plugin_bindings[self.shifts.layer];
+        // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
+        // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。
+        let mut raw_state = None;
+        let mut active = Vec::with_capacity(registry.manifests().len());
         let mut frames: Vec<_> = registry
             .manifests()
             .iter()
             .map(|manifest| {
+                #[cfg(windows)]
+                let enabled = registry.enabled(&manifest.guid);
+                #[cfg(not(windows))]
+                let enabled = true;
+                active.push(enabled);
+                if !enabled {
+                    return PluginInput::default();
+                }
+                let raw_state =
+                    raw_state.get_or_insert_with(|| padnorm_plugin_api::InputState::from(raw));
                 let mut frame = InputFrame {
                     raw: raw_state.clone(),
                     ..InputFrame::default()
@@ -258,17 +345,14 @@ impl Mapper {
             })
             .collect();
         for (target, state) in &self.output.plugins {
-            if let Some(plugin) = target.plugin(&registry)
+            if let Some((plugin, control)) = target.location(&registry)
+                && active[plugin]
                 && !self.output.local[plugin]
             {
-                frames[plugin]
-                    .frame
-                    .controls
-                    .buttons
-                    .insert(target.key(&registry).id, *state);
+                let id = registry.manifests()[plugin].buttons[control].id.clone();
+                frames[plugin].frame.controls.buttons.insert(id, *state);
             }
         }
-        let profile = &self.profiles[self.shifts.layer];
         self.plugin_owners.report += 1;
         let mut button_owners = BTreeMap::new();
         for (index, source) in self.output.plugin_sources.iter().copied().enumerate() {
@@ -276,7 +360,7 @@ impl Mapper {
                 .plugin_owners
                 .held_since(index, source.is_some_and(|(_, _, held)| held));
             if let (Some((target, state, _)), Some(since)) = (source, held)
-                && target.plugin(&registry).is_some()
+                && bindings.buttons[index].is_some()
             {
                 let candidate = (since, index, state);
                 let owner = button_owners.entry(target).or_insert(candidate);
@@ -287,81 +371,85 @@ impl Mapper {
         }
         self.output.button_owners.clear();
         for (target, (_, index, state)) in button_owners {
-            let plugin = target.plugin(&registry).expect("已解析插件控件");
-            let key = target.key(&registry);
-            let source = PluginSlot::Button(index).key();
-            let input = &mut frames[plugin];
-            input.sources.insert(key.id.clone(), source);
-            if self.output.local[plugin] {
-                input.frame.binding_config.insert(
-                    key.id.clone(),
-                    profile.binding_config(PluginSlot::Button(index), &key, &registry),
-                );
-                input.frame.controls.buttons.insert(key.id, state);
+            let binding = bindings.buttons[index].as_ref().expect("已解析插件控件");
+            if !active[binding.plugin] {
+                continue;
+            }
+            let input = &mut frames[binding.plugin];
+            input
+                .sources
+                .insert(binding.key.id.clone(), binding.source.clone());
+            if let Some(config) = &binding.config {
+                input
+                    .frame
+                    .binding_config
+                    .insert(binding.key.id.clone(), config.clone());
+                input
+                    .frame
+                    .controls
+                    .buttons
+                    .insert(binding.key.id.clone(), state);
                 self.output.button_owners.insert(target, index);
             }
         }
 
-        let sticks = [profile.left_stick(), profile.right_stick()];
         let raw_sticks = [0, 1].map(|index| raw.sticks[index].unwrap_or_default());
-        for (index, config) in sticks.into_iter().enumerate() {
-            if let Some(target) = config.plugin
-                && let Some(plugin) = target.plugin(&registry)
-            {
-                let key = target.key(&registry);
-                let input = &mut frames[plugin];
-                input
-                    .sources
-                    .insert(key.id.clone(), PluginSlot::Stick(index).key());
-                if self.output.local[plugin] {
-                    input.frame.binding_config.insert(
-                        key.id.clone(),
-                        profile.binding_config(PluginSlot::Stick(index), &key, &registry),
-                    );
-                }
+        for (index, binding) in bindings.sticks.iter().enumerate() {
+            let Some(binding) = binding else {
+                continue;
+            };
+            if !active[binding.plugin] {
+                continue;
+            }
+            let input = &mut frames[binding.plugin];
+            input
+                .sources
+                .insert(binding.key.id.clone(), binding.source.clone());
+            if let Some(config) = &binding.config {
                 input
                     .frame
-                    .controls
-                    .sticks
-                    .insert(key.id.clone(), raw_sticks[index]);
-                input.curves.insert(
-                    key.id,
-                    AxisCurve::Stick(StickConfig {
-                        plugin: None,
-                        ..config.clone()
-                    }),
-                );
+                    .binding_config
+                    .insert(binding.key.id.clone(), config.clone());
             }
+            input
+                .frame
+                .controls
+                .sticks
+                .insert(binding.key.id.clone(), raw_sticks[index]);
+            input.curves.insert(
+                binding.key.id.clone(),
+                binding.curve.clone().expect("摇杆绑定携带曲线"),
+            );
         }
-        for (index, config) in [profile.left_trigger(), profile.right_trigger()]
-            .into_iter()
-            .enumerate()
-        {
-            if let Some(target) = config.plugin
-                && let Some(plugin) = target.plugin(&registry)
-            {
-                let (value, pressed) = self.output.triggers[index];
-                let state = ButtonState { value, pressed };
-                let key = target.key(&registry);
-                let input = &mut frames[plugin];
-                input
-                    .sources
-                    .insert(key.id.clone(), PluginSlot::Trigger(index).key());
-                if self.output.local[plugin] && (pressed || value != 0) {
-                    input.frame.binding_config.insert(
-                        key.id.clone(),
-                        profile.binding_config(PluginSlot::Trigger(index), &key, &registry),
-                    );
-                }
-                input.frame.controls.triggers.insert(key.id.clone(), state);
-                input.curves.insert(
-                    key.id,
-                    AxisCurve::Trigger(TriggerConfig {
-                        plugin: None,
-                        ..config.clone()
-                    }),
-                );
+        for (index, binding) in bindings.triggers.iter().enumerate() {
+            let Some(binding) = binding else {
+                continue;
+            };
+            if !active[binding.plugin] {
+                continue;
             }
+            let (value, pressed) = self.output.triggers[index];
+            let input = &mut frames[binding.plugin];
+            input
+                .sources
+                .insert(binding.key.id.clone(), binding.source.clone());
+            if let Some(config) = &binding.config
+                && (pressed || value != 0)
+            {
+                input
+                    .frame
+                    .binding_config
+                    .insert(binding.key.id.clone(), config.clone());
+            }
+            input
+                .frame
+                .controls
+                .triggers
+                .insert(binding.key.id.clone(), ButtonState { value, pressed });
+            input.curves.insert(
+                binding.key.id.clone(),
+                binding.curve.clone().expect("扳机绑定携带曲线"),
+            );
         }
         frames
     }

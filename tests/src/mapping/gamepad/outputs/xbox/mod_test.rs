@@ -9,7 +9,7 @@ use crate::{
 };
 
 fn apply(mapper: &mut Mapper, input: &OutputReport) -> OutputReport {
-    OutputReport::from_mapped(&mapper.apply(xbox_input(input)))
+    OutputReport::from_mapped(&mapper.apply(xbox_input(input), &[]))
 }
 
 fn device() -> &'static DeviceDefinition {

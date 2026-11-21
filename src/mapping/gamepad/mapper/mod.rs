@@ -5,7 +5,7 @@ mod contributions;
 use std::time::{Duration, Instant};
 
 use padnorm_plugin_api::{
-    ButtonState, Control, InputState, Processor, Stick, StickInput, StickOutput,
+    ButtonState, Control, InputState, OutputFrame, Processor, Stick, StickInput, StickOutput,
 };
 
 use super::{
@@ -14,7 +14,7 @@ use super::{
     controls::{axes, buttons::ButtonBehavior, touchpad},
 };
 use crate::settings::profile::{Layer, Profile};
-use contributions::{Output, PluginOwners};
+use contributions::{LayerPlugins, Output, PluginOwners};
 
 // 共享源容量覆盖当前最多的23个实体按键与4个触摸板分区动作。
 pub(in crate::mapping) const SOURCE_COUNT: usize = GamepadButton::COUNT + 4;
@@ -171,6 +171,8 @@ pub(crate) struct Mapper {
     /// 绑定与直通判定只随配置变化，替换时解析一次，逐帧共享。
     bindings: [[Option<ButtonBinding>; SOURCE_COUNT]; 4],
     identity: [bool; 4],
+    /// 插件绑定的身份、来源、曲线与局部配置随配置或注册表快照预计算。
+    plugin_bindings: [LayerPlugins; 4],
     invalidated_plugins: std::collections::BTreeSet<usize>,
     plugin_owners: PluginOwners,
 }
@@ -182,7 +184,7 @@ impl Mapper {
             .each_ref()
             .map(|layer| std::array::from_fn(|index| layer.source_binding(index)));
         let identity = profile.layers.each_ref().map(Self::layer_identity);
-        Self {
+        let mut mapper = Self {
             profiles: profile.layers,
             layers: std::array::from_fn(|_| LayerState::default()),
             shifts: system::State::default(),
@@ -193,9 +195,12 @@ impl Mapper {
             output: Output::default(),
             bindings,
             identity,
+            plugin_bindings: Default::default(),
             invalidated_plugins: std::collections::BTreeSet::new(),
             plugin_owners: PluginOwners::default(),
-        }
+        };
+        mapper.prepare_plugin_bindings();
+        mapper
     }
 
     /// 直通只取决于配置：所有绑定指向自身且无切换/连发，触摸板无绑定。
@@ -251,35 +256,36 @@ impl Mapper {
         }))
     }
 
-    pub(crate) fn apply(&mut self, input: Input) -> GamepadOutput {
+    pub(crate) fn apply(&mut self, input: Input, contributions: &[OutputFrame]) -> GamepadOutput {
         self.last_input = Some(input);
-        self.reapply().expect("映射前已收到输入")
+        self.reapply(contributions).expect("映射前已收到输入")
     }
 
-    pub(crate) fn reapply(&mut self) -> Option<GamepadOutput> {
-        self.apply_at(self.started.elapsed())
+    pub(crate) fn reapply(&mut self, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
+        self.apply_at(self.started.elapsed(), contributions)
     }
 
-    fn apply_at(&mut self, now: Duration) -> Option<GamepadOutput> {
+    fn apply_at(&mut self, now: Duration, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
         let sources = self.prepare()?;
         let previous = self.shifts.layer;
         let baseline = self.shifts.previous;
         self.consumed = self.shifts.update(&sources);
         let layer = self.shifts.layer;
-        if previous != layer {
+        let switched = previous != layer;
+        if switched {
             self.invalidate_layer_plugins(&[previous, layer]);
-            self.output.contributions.clear();
             self.output.button_owners.clear();
             self.plugin_owners = PluginOwners::default();
             self.layers[layer].reset(&baseline[layer]);
         }
         let raw = &self.last_input.as_ref().expect("映射前已收到输入").raw;
         self.layers[layer].process(&sources[layer], &self.consumed, raw, now);
-        Some(self.remix())
+        // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
+        Some(self.remix(if switched { &[] } else { contributions }))
     }
 
     /// 异步插件结果只重做归并，不重复执行切换或连发。
-    pub(crate) fn remix(&mut self) -> GamepadOutput {
+    pub(crate) fn remix(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
         let input = self.last_input.as_ref().expect("映射前已收到输入");
         let profile = &self.profiles[self.shifts.layer];
         let bindings = &self.bindings[self.shifts.layer];
@@ -302,7 +308,10 @@ impl Mapper {
                     state,
                     layer.buttons[index].held(&binding),
                 );
-                (source.into(), output.plugin_button(plugin, index))
+                (
+                    source.into(),
+                    output.plugin_button(plugin, index, contributions),
+                )
             } else {
                 (binding.target, ButtonState::default())
             };
@@ -336,7 +345,7 @@ impl Mapper {
             let source = button.state(&input.raw);
             output.triggers[index] = (source.value, source.pressed);
             let mut mapped = direct_triggers[index].unwrap_or_default();
-            if let Some(contribution) = output.trigger_contribution(index, config) {
+            if let Some(contribution) = output.trigger_contribution(index, config, contributions) {
                 // 其他映射来源已经校准，只对本轴的原始行程叠加附加插件贡献。
                 let base = direct_triggers[index]
                     .map_or(ButtonState::default(), |_| layer.trigger_travel[index]);
@@ -370,7 +379,7 @@ impl Mapper {
             sticks: [(0, &profile.left_stick), (1, &profile.right_stick)].map(|(index, config)| {
                 config.with_plugin(
                     input.raw.sticks[index].unwrap_or_default(),
-                    output.stick_contribution(config),
+                    output.stick_contribution(config, contributions),
                 )
             }),
             suppress_touch: [0, 2].map(|offset| {

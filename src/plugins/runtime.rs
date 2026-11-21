@@ -87,7 +87,6 @@ struct Worker {
     last_sources: std::collections::BTreeMap<String, String>,
     generation: Option<u64>,
     context: u64,
-    output: OutputFrame,
 }
 
 impl Worker {
@@ -155,11 +154,14 @@ impl Worker {
             last_sources: Default::default(),
             generation: None,
             context: 0,
-            output: OutputFrame::default(),
         }
     }
 
-    fn send_init(&mut self, init: padnorm_plugin_api::Configuration) -> bool {
+    fn send_init(
+        &mut self,
+        init: padnorm_plugin_api::Configuration,
+        output: &mut OutputFrame,
+    ) -> bool {
         if self
             .requests
             .try_send(Request::Init(self.manifest.clone(), init.clone()))
@@ -176,7 +178,7 @@ impl Worker {
         self.init_started = Instant::now();
         self.generation = None;
         self.pending.clear();
-        self.output = OutputFrame::default();
+        *output = OutputFrame::default();
         true
     }
 
@@ -389,6 +391,9 @@ pub(crate) enum PluginPhase {
 pub(crate) struct Runtime {
     pub(crate) wake: Wake,
     workers: Vec<Option<Worker>>,
+    /// 输出帧与 workers 同序持有；归并直接借用，不再逐帧克隆。
+    /// 无工作进程的槽位恒为默认值。
+    outputs: Vec<OutputFrame>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
     previous: Vec<PluginInput>,
@@ -408,6 +413,7 @@ impl Runtime {
         let mut runtime = Self {
             wake,
             workers: Vec::new(),
+            outputs: Vec::new(),
             diagnostics: Vec::new(),
             generation: 0,
             previous: Vec::new(),
@@ -497,6 +503,21 @@ impl Runtime {
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
         }
+        let previous_outputs = std::mem::take(&mut self.outputs);
+        self.outputs = next
+            .iter()
+            .enumerate()
+            .map(|(index, config)| {
+                if self.workers[index].is_none() {
+                    return OutputFrame::default();
+                }
+                self.configuration
+                    .iter()
+                    .position(|item| item.0.guid == config.0.guid)
+                    .and_then(|old| previous_outputs.get(old).cloned())
+                    .unwrap_or_default()
+            })
+            .collect();
         self.configuration = next;
         self.failures.retain(|id, _| {
             self.configuration
@@ -522,14 +543,14 @@ impl Runtime {
             }
             if !worker.ready && !worker.initializing {
                 let init = worker.configuration.clone();
-                if worker.send_init(init) {
+                if worker.send_init(init, &mut self.outputs[index]) {
                     changed = true;
                 } else {
                     failures.push(index);
                 }
             } else if worker.ready && worker.init != worker.configuration {
                 let init = worker.configuration.clone();
-                if worker.send_init(init) {
+                if worker.send_init(init, &mut self.outputs[index]) {
                     changed = true;
                 } else {
                     failures.push(index);
@@ -552,7 +573,7 @@ impl Runtime {
         for &index in plugins {
             if let Some(worker) = self.workers.get_mut(index).and_then(Option::as_mut) {
                 worker.context += 1;
-                worker.output = OutputFrame::default();
+                self.outputs[index] = OutputFrame::default();
                 self.dirty = true;
             }
         }
@@ -605,6 +626,7 @@ impl Runtime {
                 .is_some_and(|worker| worker.directory == directory)
         }) {
             let worker = self.workers[index].take().expect("已有工作进程");
+            self.outputs[index] = OutputFrame::default();
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
             self.dirty = true;
@@ -627,8 +649,8 @@ impl Runtime {
     pub(crate) fn reset(&mut self) {
         self.generation += 1;
         self.previous.clear();
+        self.outputs.fill(OutputFrame::default());
         for worker in self.workers.iter_mut().flatten() {
-            worker.output = OutputFrame::default();
             worker.last_sources.clear();
             worker.pending_reset = Some(ResetReason::Session);
         }
@@ -654,12 +676,14 @@ impl Runtime {
         }
         self.needs_input = false;
         let first = self.previous.is_empty();
-        self.previous = frames.clone();
+        // 新帧直接成为下一轮比较的基准；只有就绪插件在发送时才克隆一份。
+        self.previous = frames;
         let mut recompute = false;
-        for (index, input) in frames.into_iter().enumerate() {
+        for index in 0..self.workers.len() {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
+            let input = &self.previous[index];
             // 未绑定帧不擦除来源；重新绑定时仍能按最后一次有效来源判断交接。
             let source_changed = !first
                 && worker.last_sources.iter().any(|(id, previous)| {
@@ -668,7 +692,12 @@ impl Runtime {
                         .get(id)
                         .is_some_and(|current| current != previous)
                 });
-            worker.last_sources.extend(input.sources.clone());
+            worker.last_sources.extend(
+                input
+                    .sources
+                    .iter()
+                    .map(|(id, source)| (id.clone(), source.clone())),
+            );
             let reset = if first {
                 Some(ResetReason::Session)
             } else {
@@ -685,11 +714,11 @@ impl Runtime {
             if reset == Some(ResetReason::InputChanged) {
                 // 绑定来源交接撤销离散贡献，并让更早的在途结果失效。
                 worker.context += 1;
-                worker.output.buttons.clear();
-                worker.output.triggers.clear();
+                self.outputs[index].buttons.clear();
+                self.outputs[index].triggers.clear();
                 recompute = true;
             }
-            if !worker.input(self.generation, reset, input) {
+            if !worker.input(self.generation, reset, input.clone()) {
                 self.fail(index, i18n!(err_plugin_input_overload).into());
                 recompute = true;
             }
@@ -734,7 +763,7 @@ impl Runtime {
                         self.phases_dirty = true;
                         if worker.init != worker.configuration {
                             let init = worker.configuration.clone();
-                            if !worker.send_init(init) {
+                            if !worker.send_init(init, &mut self.outputs[index]) {
                                 failure = Some(i18n!(err_plugin_input_overload).into());
                                 break;
                             }
@@ -755,8 +784,8 @@ impl Runtime {
                             && generation == self.generation
                             && context == worker.context
                         {
-                            changed |= worker.output != output;
-                            worker.output = output;
+                            changed |= self.outputs[index] != output;
+                            self.outputs[index] = output;
                         }
                     }
                     Response::Update {
@@ -768,8 +797,8 @@ impl Runtime {
                             && generation == self.generation
                             && context == worker.context
                         {
-                            changed |= worker.output != output;
-                            worker.output = output;
+                            changed |= self.outputs[index] != output;
+                            self.outputs[index] = output;
                         }
                     }
                     Response::Error(error) => {
@@ -830,6 +859,7 @@ impl Runtime {
 
     fn fail(&mut self, index: usize, error: String) {
         if let Some(worker) = self.workers[index].take() {
+            self.outputs[index] = OutputFrame::default();
             self.phases_dirty = true;
             self.failures.insert(worker.guid.clone(), error.clone());
             self.diagnostics.push(Diagnostic {
@@ -845,16 +875,8 @@ impl Runtime {
         }
     }
 
-    pub(crate) fn outputs(&self) -> Vec<OutputFrame> {
-        self.workers
-            .iter()
-            .map(|worker| {
-                worker
-                    .as_ref()
-                    .map(|worker| worker.output.clone())
-                    .unwrap_or_default()
-            })
-            .collect()
+    pub(crate) fn outputs(&self) -> &[OutputFrame] {
+        &self.outputs
     }
 
     pub(crate) fn stop(&mut self) -> Vec<thread::JoinHandle<()>> {

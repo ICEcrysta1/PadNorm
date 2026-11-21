@@ -64,11 +64,10 @@ impl Active {
         self.plugins.poll((!received).then_some(repeat_interval));
         // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
-        self.mapping.set_plugin_outputs(self.plugins.outputs());
         let mut mapped = if let Some(input) = next {
-            self.mapping.apply(input)
+            self.mapping.apply(input, self.plugins.outputs())
         } else {
-            let Some(mapped) = self.mapping.reapply() else {
+            let Some(mapped) = self.mapping.reapply(self.plugins.outputs()) else {
                 return Ok(());
             };
             mapped
@@ -76,13 +75,11 @@ impl Active {
         let invalidated = self.mapping.take_invalidated_plugins();
         if !invalidated.is_empty() {
             self.plugins.invalidate_outputs(&invalidated);
-            self.mapping.set_plugin_outputs(self.plugins.outputs());
-            mapped = self.mapping.remix();
+            mapped = self.mapping.remix(self.plugins.outputs());
         }
         let frames = self.mapping.plugin_inputs();
         if self.plugins.submit_input(frames, received) {
-            self.mapping.set_plugin_outputs(self.plugins.outputs());
-            mapped = self.mapping.remix();
+            mapped = self.mapping.remix(self.plugins.outputs());
         }
         if received || self.previous.as_ref() != Some(&mapped) {
             self.device.submit(&mapped)?;
