@@ -150,3 +150,7 @@ impl Status {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/mapping/gamepad/device/runtime/status_test.rs"]
+mod tests;

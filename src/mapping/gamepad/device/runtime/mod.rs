@@ -68,8 +68,9 @@ pub(crate) fn run(
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
         .collect();
-    let plugin_registry = crate::plugins::registry()?;
+    // 先读代数再取快照：记录的代数不超前于实际持有的快照，期间的发布不会丢失。
     let registry_version = crate::plugins::registry_version();
+    let plugin_registry = crate::plugins::registry()?;
     let mut status = Status::default();
     let settings = match persistent {
         Ok(settings) => settings,
@@ -99,10 +100,7 @@ pub(crate) fn run(
         metrics_started: Instant::now(),
         report_count: 0,
         submission_time: Duration::ZERO,
-        inventory: Vec::new(),
-        inventory_revisions: (0, 0),
-        refreshed_active: None,
-        refreshed_error: false,
+        inventory: Inventory::default(),
     };
     let timer = unsafe {
         CreateWaitableTimerExW(
@@ -173,11 +171,28 @@ struct Runtime {
     metrics_started: Instant,
     report_count: u32,
     submission_time: Duration,
-    /// 设备清单只在拓扑代数变化时重建；刷新门控记录上次刷新时的边界。
-    inventory: Vec<DeviceInfo>,
-    inventory_revisions: (u64, u64),
+    inventory: Inventory,
+}
+
+/// 设备清单缓存：代数只标记实际完成重建的清单，错误期间到达的拓扑变化留到恢复后重建。
+#[derive(Default)]
+struct Inventory {
+    devices: Vec<DeviceInfo>,
+    revisions: (u64, u64),
     refreshed_active: Option<String>,
-    refreshed_error: bool,
+}
+
+impl Inventory {
+    /// 错误态一律刷新，由状态层按错误文本去重；稳态只在拓扑或会话边界变化时刷新。
+    fn needs_refresh(&self, revisions: (u64, u64), error: bool, active_id: Option<&str>) -> bool {
+        revisions != self.revisions || error || active_id != self.refreshed_active.as_deref()
+    }
+
+    /// 重建清单并推进代数；只在成功取得清单时调用，错误分支不得推进代数。
+    fn rebuild(&mut self, revisions: (u64, u64), devices: Vec<DeviceInfo>) {
+        self.devices = devices;
+        self.revisions = revisions;
+    }
 }
 
 impl Runtime {
@@ -479,7 +494,6 @@ impl Runtime {
         }
         let (dualsense, hid_revision) = self.hid.devices();
         let revisions = (self.sdl.revision(), hid_revision);
-        let inventory_changed = revisions != self.inventory_revisions;
         let inventory = result.and_then(|()| {
             if let Some(error) = self.sdl.discovery_error()
                 && self.sdl.devices().next().is_none()
@@ -490,26 +504,24 @@ impl Runtime {
             Ok(())
         });
         let active_id = self.active.as_ref().map(|current| current.id.as_str());
-        // 拓扑、错误与会话边界都没有变化时，跳过整份状态快照的重建与比较。
-        let needs_refresh = inventory_changed
-            || inventory.is_err() != self.refreshed_error
-            || active_id != self.refreshed_active.as_deref();
-        if needs_refresh {
-            self.inventory_revisions = revisions;
-            self.refreshed_error = inventory.is_err();
-            self.refreshed_active = active_id.map(str::to_owned);
+        if self
+            .inventory
+            .needs_refresh(revisions, inventory.is_err(), active_id)
+        {
+            self.inventory.refreshed_active = active_id.map(str::to_owned);
             let devices = match inventory {
                 Err(error) => Err(error),
                 Ok(()) => {
-                    if inventory_changed {
-                        self.inventory = self
+                    if revisions != self.inventory.revisions {
+                        let devices = self
                             .sdl
                             .devices()
                             .chain(dualsense.iter())
                             .cloned()
                             .collect();
+                        self.inventory.rebuild(revisions, devices);
                     }
-                    Ok(self.inventory.as_slice())
+                    Ok(self.inventory.devices.as_slice())
                 }
             };
             if self
@@ -626,3 +638,7 @@ impl Runtime {
         result
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/mapping/gamepad/device/runtime/mod_test.rs"]
+mod tests;

@@ -228,6 +228,7 @@ static REGISTRY: OnceLock<Result<RwLock<Arc<Registry>>, String>> = OnceLock::new
 #[cfg(windows)]
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
 
+/// 调用方必须先读代数再取快照，保证记录的代数不超前于实际持有的快照。
 #[cfg(windows)]
 pub(crate) fn registry_version() -> u64 {
     REGISTRY_VERSION.load(Ordering::Acquire)

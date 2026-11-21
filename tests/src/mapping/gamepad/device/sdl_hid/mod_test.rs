@@ -35,16 +35,17 @@ fn startup_uses_the_first_fresh_report_after_draining_stale_edges() {
     let mut fresh_release = Report::from_bytes(bytes).unwrap();
     fresh_release.as_bytes_mut()[7] = 42;
 
+    // 等待在锁外进行，锁内读取始终非阻塞。
     let mut reads = [
-        (false, stale_press.as_bytes().as_slice()),
-        (false, &[0xff][..]),
-        (false, &[][..]),
-        (true, fresh_release.as_bytes().as_slice()),
+        stale_press.as_bytes().as_slice(),
+        &[0xff][..],
+        &[][..],
+        fresh_release.as_bytes().as_slice(),
     ]
     .into_iter();
     let initial = fresh_report(Duration::from_secs(2), false, |buffer, wait| {
-        let (waits, report) = reads.next().unwrap();
-        assert_eq!(wait > 0, waits);
+        assert_eq!(wait, 0);
+        let report = reads.next().unwrap();
         buffer[..report.len()].copy_from_slice(report);
         Ok(report.len())
     })
@@ -52,4 +53,17 @@ fn startup_uses_the_first_fresh_report_after_draining_stale_edges() {
 
     assert_eq!(initial, Some(fresh_release));
     assert!(reads.next().is_none());
+}
+
+#[test]
+fn unchanged_enumeration_keeps_the_inventory_generation() {
+    let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
+    let mut hid = HidBackend::load(&path).unwrap();
+    let (first, generation) = hid.devices();
+    let first = first.to_vec();
+    // 强制节流到期触发重枚举；清单内容不变时代数不得递增。
+    hid.next_scan = Instant::now();
+    let (second, next_generation) = hid.devices();
+    assert_eq!(first, second);
+    assert_eq!(generation, next_generation);
 }
