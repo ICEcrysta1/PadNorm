@@ -26,12 +26,36 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     };
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
-    status.refresh(Ok(vec![detected(20)]), None, &mut attempts);
+    status.refresh(Ok(&[detected(20)]), None, &mut attempts);
     assert_eq!(status.devices[0].phase, failed.phase);
-    status.refresh(Ok(Vec::new()), None, &mut attempts);
+    status.refresh(Ok(&[]), None, &mut attempts);
     assert!(status.devices.is_empty());
     assert!(attempts.contains_key(&device.id));
-    status.refresh(Ok(vec![detected(40)]), None, &mut attempts);
+    status.refresh(Ok(&[detected(40)]), None, &mut attempts);
     assert!(!attempts.contains_key(&device.id));
     assert_eq!(status.devices[0].phase, Phase::Released);
+}
+
+#[test]
+fn discovery_error_updates_when_its_text_changes() {
+    let mut status = Status::default();
+    let mut attempts = BTreeMap::new();
+    assert!(status.refresh(
+        Err(std::io::Error::other("第一次失败")),
+        None,
+        &mut attempts
+    ));
+    assert!(!status.refresh(
+        Err(std::io::Error::other("第一次失败")),
+        None,
+        &mut attempts
+    ));
+    assert!(status.refresh(
+        Err(std::io::Error::other("第二次失败")),
+        None,
+        &mut attempts
+    ));
+    assert_eq!(status.discovery_error.as_deref(), Some("第二次失败"));
+    assert!(status.refresh(Ok(&[]), None, &mut attempts));
+    assert!(status.discovery_error.is_none());
 }

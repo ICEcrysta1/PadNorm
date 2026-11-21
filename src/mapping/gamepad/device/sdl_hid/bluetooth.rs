@@ -9,6 +9,8 @@ pub(super) struct Control {
     feature_lengths: BTreeMap<u8, usize>,
     output_length: usize,
     sequence: u8,
+    /// 输出缓冲按最大输出长度复用，不在每份报告写出时重新分配。
+    output: Vec<u8>,
 }
 
 impl Control {
@@ -18,15 +20,17 @@ impl Control {
             feature_lengths,
             output_length,
             sequence: 0,
+            output: Vec::new(),
         })
     }
 
     pub(super) fn write(&mut self, io: &HidDevice, bytes: &[u8]) -> io::Result<usize> {
         let frame = encode_output(bytes, self.sequence)?;
         // Windows HID 输出缓冲按集合的最大输出长度填充，CRC 仍位于 78 字节帧末尾。
-        let mut output = vec![0; self.output_length.max(frame.len())];
-        output[..frame.len()].copy_from_slice(&frame);
-        if io.write(&output)? != output.len() {
+        self.output.clear();
+        self.output.resize(self.output_length.max(frame.len()), 0);
+        self.output[..frame.len()].copy_from_slice(&frame);
+        if io.write(&self.output)? != self.output.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
                 i18n!(err_device_bluetooth_report),
@@ -115,13 +119,27 @@ pub(super) fn encode_output(bytes: &[u8], sequence: u8) -> io::Result<[u8; 78]> 
     Ok(report)
 }
 
+/// 反射多项式 0xEDB88320 的逐字节查表；千赫兹级报告率下避免逐位迭代。
+const CRC_TABLE: [u32; 256] = {
+    let mut table = [0; 256];
+    let mut index = 0;
+    while index < 256 {
+        let mut crc = index as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & 0_u32.wrapping_sub(crc & 1));
+            bit += 1;
+        }
+        table[index] = crc;
+        index += 1;
+    }
+    table
+};
+
 fn crc32(seed: u8, bytes: &[u8]) -> u32 {
     let mut crc = u32::MAX;
     for byte in std::iter::once(&seed).chain(bytes) {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb8_8320 & 0_u32.wrapping_sub(crc & 1));
-        }
+        crc = (crc >> 8) ^ CRC_TABLE[((crc ^ u32::from(*byte)) & 0xff) as usize];
     }
     !crc
 }

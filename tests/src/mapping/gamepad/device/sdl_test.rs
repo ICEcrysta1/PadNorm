@@ -4,14 +4,13 @@ use crate::{
     mapping::gamepad::{GamepadButton, Mapper, outputs::xbox},
     settings::profile::Profile,
 };
-use padnorm_plugin_api::{Button, Stick, Trigger};
 
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut sdl = Sdl::open(&path).unwrap();
     let mut hid = super::super::sdl_hid::HidBackend::load(&path).unwrap();
-    assert!(hid.devices().iter().all(|device| device.can_takeover));
+    assert!(hid.devices().0.iter().all(|device| device.can_takeover));
     let library = &sdl.api._library;
     let attach = unsafe {
         *library
@@ -84,7 +83,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let mut mapper = Mapper::new(profile);
     sdl.poll(|pad, input| {
         if pad.id == format!("sdl:{}", id.0) {
-            let down = input.raw.buttons[&Button::South].pressed;
+            let down = input.raw.buttons[GamepadButton::South.index()]
+                .unwrap_or_default()
+                .pressed;
             let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone()));
             assert_eq!(report.buttons & xbox::mask(GamepadButton::South), 0);
             assert_eq!(report.buttons & xbox::mask(GamepadButton::East) != 0, down);
@@ -114,9 +115,19 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     }
     sdl.poll(|_, _| {}).unwrap();
     let state = &sdl.pads[&id.0].input.raw;
-    assert_eq!(state.sticks[&Stick::Left].position[1], 1.0);
-    assert_eq!(state.triggers[&Trigger::Left].value, 255);
-    assert_eq!(state.triggers[&Trigger::Right].value, 0);
+    assert_eq!(state.sticks[0].unwrap().position[1], 1.0);
+    assert_eq!(
+        state.buttons[GamepadButton::LeftTrigger.index()]
+            .unwrap()
+            .value,
+        255
+    );
+    assert_eq!(
+        state.buttons[GamepadButton::RightTrigger.index()]
+            .unwrap()
+            .value,
+        0
+    );
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();

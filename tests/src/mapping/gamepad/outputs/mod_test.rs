@@ -1,13 +1,15 @@
 //! 将测试内合成的协议帧和控件值组合成映射测试输入。
 
 use super::xbox::{BUTTONS, OutputReport, decode_i16, mask};
-use crate::mapping::gamepad::{GamepadButton, Input, device::models::XBOX_TRIGGER_THRESHOLD};
-use padnorm_plugin_api::{ButtonState, InputState, Stick, StickInput};
+use crate::mapping::gamepad::{
+    GamepadButton, Input, RawInput, device::models::XBOX_TRIGGER_THRESHOLD,
+};
+use padnorm_plugin_api::{ButtonState, StickInput};
 
 pub(crate) use crate::mapping::gamepad::inputs::dualsense as dualsense_input;
 
 pub(crate) fn xbox_input(report: &OutputReport) -> Input {
-    let mut raw = InputState::default();
+    let mut raw = RawInput::default();
     for &button in BUTTONS {
         let value = match button {
             GamepadButton::LeftTrigger => report.left_trigger,
@@ -28,17 +30,11 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
             },
         );
     }
-    for (id, position) in [
-        (Stick::Left, report.left_stick),
-        (Stick::Right, report.right_stick),
-    ] {
-        raw.sticks.insert(
-            id,
-            StickInput {
-                position: position.map(decode_i16),
-            },
-        );
-    }
+    raw.sticks = [report.left_stick, report.right_stick].map(|position| {
+        Some(StickInput {
+            position: position.map(decode_i16),
+        })
+    });
     Input {
         raw,
         touched: [false; 2],

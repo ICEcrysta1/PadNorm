@@ -60,6 +60,7 @@ pub(super) struct HidBackend {
     devices: Vec<DeviceInfo>,
     changes: u32,
     next_scan: Instant,
+    revision: u64,
 }
 
 impl HidBackend {
@@ -73,18 +74,24 @@ impl HidBackend {
             devices: Vec::new(),
             changes: 0,
             next_scan: Instant::now(),
+            revision: 0,
         })
     }
 
-    pub(super) fn devices(&mut self) -> &[DeviceInfo] {
+    /// 返回当前清单及其代数；清单内容变化时代数递增，调用方据此跳过无变化时的重建。
+    pub(super) fn devices(&mut self) -> (&[DeviceInfo], u64) {
         let now = Instant::now();
         let changes = unsafe { (self.api.changes)() };
         if now >= self.next_scan && (changes == 0 || changes != self.changes) {
-            self.devices = self.enumerate();
+            let devices = self.enumerate();
+            if devices != self.devices {
+                self.devices = devices;
+                self.revision += 1;
+            }
             self.changes = changes;
             self.next_scan = now + Duration::from_millis(300);
         }
-        &self.devices
+        (&self.devices, self.revision)
     }
 
     fn enumerate(&self) -> Vec<DeviceInfo> {
@@ -256,7 +263,7 @@ impl Control {
                 .map_err(|_| io::Error::other(i18n!(err_device_dualsense_report)))
         };
         let bluetooth = lock()?.bluetooth.is_some();
-        // 虚拟端已经可以请求反馈，逐次读取只持锁到本次 SDL 调用结束。
+        // 虚拟端已经可以请求反馈；锁内只做非阻塞读，等待在锁外进行，回调不被饿死。
         fresh_report(timeout, bluetooth, |bytes, wait| {
             lock()?.read_bytes(bytes, wait)
         })
@@ -280,7 +287,11 @@ fn fresh_report(
         }
     }
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        let length = read(&mut bytes, remaining.as_millis().clamp(1, 50) as i32)?;
+        let length = read(&mut bytes, 0)?;
+        if length == 0 {
+            std::thread::sleep(remaining.min(Duration::from_millis(1)));
+            continue;
+        }
         if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
             return Ok(Some(report));
         }

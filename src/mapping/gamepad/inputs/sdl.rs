@@ -63,7 +63,9 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
         _ => return,
     };
     let value = f64::from(value) / if value < 0 { 32768.0 } else { 32767.0 };
-    input.raw.sticks.entry(stick).or_default().position[index] = if index == 1 && value != 0.0 {
+    let stick = usize::from(stick == Stick::Right);
+    input.raw.sticks[stick].get_or_insert_default().position[index] = if index == 1 && value != 0.0
+    {
         -value
     } else {
         value

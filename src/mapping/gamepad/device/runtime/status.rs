@@ -92,7 +92,7 @@ impl Status {
 
     pub(super) fn refresh(
         &mut self,
-        devices: std::io::Result<Vec<DeviceInfo>>,
+        devices: std::io::Result<&[DeviceInfo]>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
     ) -> bool {
@@ -116,7 +116,8 @@ impl Status {
                 .is_none_or(|device| device.arrival <= *completed)
         });
         let mut devices: Vec<_> = devices
-            .into_iter()
+            .iter()
+            .cloned()
             .map(|info| DeviceStatus {
                 info,
                 phase: Phase::Released,
@@ -149,3 +150,7 @@ impl Status {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/mapping/gamepad/device/runtime/status_test.rs"]
+mod tests;
