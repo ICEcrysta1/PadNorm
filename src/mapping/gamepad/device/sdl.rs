@@ -80,6 +80,8 @@ pub(super) struct Sdl {
     pads: BTreeMap<u32, Pad>,
     // 打开失败的设备仍在 SDL 清单中。其它设备照常读入，热插拔时重新尝试。
     open_errors: BTreeMap<u32, String>,
+    // 清单或错误变化时递增，设备线程据此跳过无变化时的快照重建。
+    revision: u64,
 }
 
 #[cfg(test)]
@@ -123,9 +125,14 @@ impl Sdl {
             api,
             pads: BTreeMap::new(),
             open_errors: BTreeMap::new(),
+            revision: 0,
         };
         sdl.scan()?;
         Ok(sdl)
+    }
+
+    pub(super) fn revision(&self) -> u64 {
+        self.revision
     }
 
     fn scan(&mut self) -> io::Result<()> {
@@ -162,7 +169,7 @@ impl Sdl {
             self.poll(|_, _| {})?;
             self.scan()?;
             if let Some(input) = self.input(id) {
-                return Ok(Some(input.clone()));
+                return Ok(Some(*input));
             }
             if Instant::now() >= deadline {
                 return Ok(None);
@@ -179,6 +186,7 @@ impl Sdl {
             && let Some(pad) = self.pads.remove(&key)
         {
             unsafe { (self.api.close)(pad.handle.as_ptr()) };
+            self.revision += 1;
         }
     }
 
@@ -216,6 +224,7 @@ impl Sdl {
                 Interface::Physical(arrival) => Some((path.into_owned(), arrival)),
                 Interface::Virtual => {
                     self.open_errors.remove(&id.0);
+                    self.revision += 1;
                     return;
                 }
                 Interface::Unknown => None,
@@ -223,6 +232,7 @@ impl Sdl {
         };
         let Some(handle) = NonNull::new(unsafe { (self.api.open)(id) }) else {
             self.open_errors.insert(id.0, self.api.error().to_string());
+            self.revision += 1;
             return;
         };
         let mut pad = Pad {
@@ -254,6 +264,7 @@ impl Sdl {
                     .any(|other| other.info.id.eq_ignore_ascii_case(&path))
                 {
                     unsafe { (self.api.close)(handle.as_ptr()) };
+                    self.revision += 1;
                     return;
                 }
                 pad.info.id = path;
@@ -262,6 +273,7 @@ impl Sdl {
             }
         }
         self.pads.insert(id.0, pad);
+        self.revision += 1;
     }
 
     pub(super) fn poll(&mut self, mut on_input: impl FnMut(&DeviceInfo, &Input)) -> io::Result<()> {
@@ -300,11 +312,13 @@ impl Sdl {
                 if let Some(pad) = self.pads.remove(&id) {
                     unsafe { (self.api.close)(pad.handle.as_ptr()) };
                 }
+                self.revision += 1;
             }
             SDL_EVENT_GAMEPAD_REMAPPED => {
                 let id = unsafe { event.gdevice.which };
                 if let Some(pad) = self.pads.get_mut(&id.0) {
                     pad.read_state(&self.api);
+                    self.revision += 1;
                     on_input(&pad.info, &pad.input);
                 } else {
                     self.connect(id);

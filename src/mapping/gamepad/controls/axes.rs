@@ -35,6 +35,9 @@ pub(crate) struct CurveParameters {
     /// 控制点在一次编辑中保持固定身份，配置只保存排序后的坐标。
     #[serde(skip, default = "point_order")]
     order: [usize; 5],
+    /// 段切线只随控制点变化，编辑时失效，采样时按需重建。
+    #[serde(skip)]
+    prepared: std::sync::OnceLock<PreparedCurve>,
 }
 
 impl Default for CurveParameters {
@@ -43,6 +46,7 @@ impl Default for CurveParameters {
             strength: 1.0,
             points: DEFAULT_POINTS.to_vec(),
             order: point_order(),
+            prepared: std::sync::OnceLock::new(),
         }
     }
 }
@@ -70,6 +74,7 @@ impl CurveParameters {
         let Some(index) = self.point_ids().iter().position(|&key| key == id) else {
             return;
         };
+        self.prepared.take();
         if let Some(y) = y {
             self.points[index][1] = round_coordinate(y).clamp(0.0, 100.0);
         }
@@ -102,6 +107,7 @@ impl CurveParameters {
         };
         if self.points.len() == 1 {
             self.points[0] = DEFAULT_POINTS[0];
+            self.prepared.take();
             return true;
         }
         self.remove_at(index);
@@ -111,6 +117,7 @@ impl CurveParameters {
     fn remove_at(&mut self, index: usize) {
         self.order[index..self.points.len()].rotate_left(1);
         self.points.remove(index);
+        self.prepared.take();
     }
 
     pub(crate) fn set_point_count(&mut self, count: usize) {
@@ -124,6 +131,7 @@ impl CurveParameters {
                 round_coordinate(self.edit_knot(index)[0].midpoint(self.edit_knot(index + 1)[0]));
             self.order[index..=self.points.len()].rotate_right(1);
             self.points.insert(index, [x, self.interpolate(x)]);
+            self.prepared.take();
         }
         while self.points.len() > count {
             let error = |i| {
@@ -152,10 +160,33 @@ impl CurveParameters {
     }
 
     fn interpolate(&self, x: f64) -> f64 {
-        let knots = self.knots();
-        let index = knots.interior.partition_point(|point| point[0] < x);
-        let segment = knots.segment(index);
+        let prepared = self.prepared();
+        let index = prepared.interior[..prepared.len].partition_point(|&point| point < x);
+        let segment = &prepared.segments[index];
         segment.output((x - segment.left[0]) / segment.span)
+    }
+
+    /// 控制点数量上限固定，预计算结果按值复制，克隆配置不引入堆分配。
+    fn prepared(&self) -> &PreparedCurve {
+        self.prepared.get_or_init(|| {
+            let knots = self.knots();
+            let len = knots.interior.len();
+            let mut interior = [0.0; 5];
+            for (slot, point) in interior.iter_mut().zip(knots.interior) {
+                *slot = point[0];
+            }
+            PreparedCurve {
+                interior,
+                len,
+                segments: std::array::from_fn(|index| {
+                    if index <= len {
+                        knots.segment(index)
+                    } else {
+                        CurveSegment::default()
+                    }
+                }),
+            }
+        })
     }
 
     fn knots(&self) -> CurveKnots<'_> {
@@ -198,10 +229,9 @@ impl CurveParameters {
             .copied()
             .zip(self.points.iter().copied().map(project))
             .collect();
-        let knots = self.knots();
+        let prepared = self.prepared();
         let mut samples = vec![sample(0.0), sample(inner)];
-        for index in 0..=knots.interior.len() {
-            let segment = knots.segment(index);
+        for segment in &prepared.segments[..=prepared.len] {
             // 短区间也保留足够的采样，避免相邻控制点靠近时丢掉弯曲细节。
             let steps = (segment.span * 2.55).ceil().max(32.0) as u32;
             for step in 0..steps {
@@ -305,6 +335,15 @@ impl CurveKnots<'_> {
     }
 }
 
+/// 预计算的段切线与内部节点横坐标；段数至多为控制点上限加一。
+#[derive(Clone, Copy, Debug)]
+struct PreparedCurve {
+    interior: [f64; 5],
+    len: usize,
+    segments: [CurveSegment; 6],
+}
+
+#[derive(Clone, Copy, Debug, Default)]
 struct CurveSegment {
     left: [f64; 2],
     right: [f64; 2],

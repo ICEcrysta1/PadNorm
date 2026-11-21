@@ -22,6 +22,7 @@ use windows_sys::Win32::System::Threading::{
 
 use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
 use crate::{
+    mapping::gamepad::discovery::DeviceInfo,
     plugins::{Registry, runtime::Wake},
     settings::{
         Settings,
@@ -68,6 +69,7 @@ pub(crate) fn run(
         .map(|entry| (entry.device.id, entry.profile))
         .collect();
     let plugin_registry = crate::plugins::registry()?;
+    let registry_version = crate::plugins::registry_version();
     let mut status = Status::default();
     let settings = match persistent {
         Ok(settings) => settings,
@@ -84,6 +86,7 @@ pub(crate) fn run(
     let mut runtime = Runtime {
         profiles,
         plugin_registry,
+        registry_version,
         status,
         settings,
         settings_path,
@@ -96,6 +99,10 @@ pub(crate) fn run(
         metrics_started: Instant::now(),
         report_count: 0,
         submission_time: Duration::ZERO,
+        inventory: Vec::new(),
+        inventory_revisions: (0, 0),
+        refreshed_active: None,
+        refreshed_error: false,
     };
     let timer = unsafe {
         CreateWaitableTimerExW(
@@ -153,6 +160,7 @@ pub(crate) fn run(
 struct Runtime {
     profiles: BTreeMap<&'static str, Profile>,
     plugin_registry: Arc<Registry>,
+    registry_version: u64,
     status: Status,
     active: Option<Active>,
     hid: HidBackend,
@@ -165,6 +173,11 @@ struct Runtime {
     metrics_started: Instant,
     report_count: u32,
     submission_time: Duration,
+    /// 设备清单只在拓扑代数变化时重建；刷新门控记录上次刷新时的边界。
+    inventory: Vec<DeviceInfo>,
+    inventory_revisions: (u64, u64),
+    refreshed_active: Option<String>,
+    refreshed_error: bool,
 }
 
 impl Runtime {
@@ -259,6 +272,11 @@ impl Runtime {
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
+        let version = crate::plugins::registry_version();
+        if version == self.registry_version {
+            return Ok(());
+        }
+        self.registry_version = version;
         let next_registry = crate::plugins::registry()?;
         if !std::sync::Arc::ptr_eq(&self.plugin_registry, &next_registry) {
             self.status.plugin_diagnostics.retain(|diagnostic| {
@@ -441,7 +459,7 @@ impl Runtime {
                 && device.id == current.id
                 && failure.is_none()
             {
-                match current.forward(Some(input.clone())) {
+                match current.forward(Some(*input)) {
                     Ok(_) => {
                         received = true;
                         self.report_count += 1;
@@ -459,7 +477,9 @@ impl Runtime {
         {
             failure.get_or_insert_with(|| io::Error::other(error.to_string()));
         }
-        let dualsense = self.hid.devices();
+        let (dualsense, hid_revision) = self.hid.devices();
+        let revisions = (self.sdl.revision(), hid_revision);
+        let inventory_changed = revisions != self.inventory_revisions;
         let inventory = result.and_then(|()| {
             if let Some(error) = self.sdl.discovery_error()
                 && self.sdl.devices().next().is_none()
@@ -467,19 +487,37 @@ impl Runtime {
             {
                 return Err(io::Error::other(error.to_owned()));
             }
-            Ok(self
-                .sdl
-                .devices()
-                .chain(dualsense.iter())
-                .cloned()
-                .collect())
+            Ok(())
         });
-        if self.status.refresh(
-            inventory,
-            self.active.as_ref().map(|current| current.id.as_str()),
-            &mut self.auto_attempted,
-        ) {
-            let _ = self.updates.send(self.status.clone());
+        let active_id = self.active.as_ref().map(|current| current.id.as_str());
+        // 拓扑、错误与会话边界都没有变化时，跳过整份状态快照的重建与比较。
+        let needs_refresh = inventory_changed
+            || inventory.is_err() != self.refreshed_error
+            || active_id != self.refreshed_active.as_deref();
+        if needs_refresh {
+            self.inventory_revisions = revisions;
+            self.refreshed_error = inventory.is_err();
+            self.refreshed_active = active_id.map(str::to_owned);
+            let devices = match inventory {
+                Err(error) => Err(error),
+                Ok(()) => {
+                    if inventory_changed {
+                        self.inventory = self
+                            .sdl
+                            .devices()
+                            .chain(dualsense.iter())
+                            .cloned()
+                            .collect();
+                    }
+                    Ok(self.inventory.as_slice())
+                }
+            };
+            if self
+                .status
+                .refresh(devices, active_id, &mut self.auto_attempted)
+            {
+                let _ = self.updates.send(self.status.clone());
+            }
         }
         if let Some(current) = self.active.as_ref()
             && current.model.is_xbox()
@@ -520,8 +558,10 @@ impl Runtime {
             match result {
                 Ok(()) => {
                     let phases = current.plugins.phases();
-                    let phases_changed = self.status.plugin_phases != phases;
-                    self.status.plugin_phases = phases;
+                    let phases_changed = self.status.plugin_phases != *phases;
+                    if phases_changed {
+                        self.status.plugin_phases = phases.clone();
+                    }
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();

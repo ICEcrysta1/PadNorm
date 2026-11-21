@@ -128,12 +128,14 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
                 crate::mapping::gamepad::outputs::dualsense::Report::from_bytes(bytes).unwrap(),
             )
         };
-        let read = |report: &TestReport| report.input(device.input_buttons).raw;
+        let read = |report: &TestReport| {
+            padnorm_plugin_api::InputState::from(report.input(device.input_buttons).raw)
+        };
         let raw = read(&input);
         let mut mapper = ReportMapper::new(profile, device);
-        mapper.output.registry = std::sync::Arc::new(registry.clone());
+        mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
         mapper.apply(&input);
-        let frames = mapper.plugin_inputs(registry);
+        let frames = mapper.plugin_inputs();
         assert_eq!(frames.len(), 1);
         assert!(!frames[0].frame.controls.buttons["action"].pressed);
         assert_eq!(frames[0].frame.controls.sticks.len(), 1);
@@ -393,20 +395,20 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             )
         };
         let mut mapper = ReportMapper::new(profile.clone(), device);
-        mapper.output.registry = std::sync::Arc::new(registry.clone());
+        mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
         mapper.invalidate_layer_plugins(&[0, 1]);
         assert_eq!(
             mapper.take_invalidated_plugins(),
             std::collections::BTreeSet::from([0])
         );
         mapper.apply(&input);
-        let raw = input.input(device.input_buttons).raw;
+        let raw = padnorm_plugin_api::InputState::from(input.input(device.input_buttons).raw);
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
             &registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
-        runtime.submit_input(mapper.plugin_inputs(&registry), true);
+        runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -445,7 +447,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 device.id
             );
         }
-        let frames = mapper.plugin_inputs(registry);
+        let frames = mapper.plugin_inputs();
         assert_eq!(frames[0].frame.raw, raw);
         assert_eq!(frames[0].frame.controls.triggers["fire"].value, 50);
         assert!(
@@ -463,7 +465,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             }
             let started = std::time::Instant::now();
             mapper.apply(&report);
-            runtime.submit_input(mapper.plugin_inputs(registry), true);
+            runtime.submit_input(mapper.plugin_inputs(), true);
             loop {
                 runtime.wake.clear();
                 runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
@@ -509,9 +511,11 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         }
         let pending = mapper.apply(&moved);
         let position = |report: TestReport| match report {
-            TestReport::Xbox(report) => xbox_input(&report).raw.sticks[&Stick::Left].position,
+            TestReport::Xbox(report) => xbox_input(&report).raw.sticks[0].unwrap().position,
             TestReport::DualSense(report) => {
-                dualsense_input(&report, device.input_buttons).raw.sticks[&Stick::Left].position
+                dualsense_input(&report, device.input_buttons).raw.sticks[0]
+                    .unwrap()
+                    .position
             }
         };
         assert_eq!(
@@ -553,7 +557,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 #[test]
 fn plugin_local_values_follow_input_arbitration() {
     use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
-    use padnorm_plugin_api::{ConfigValue, InputFrame, Stick, StickInput};
+    use padnorm_plugin_api::{ConfigValue, InputFrame, StickInput};
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
     let root = std::env::temp_dir().join(format!("padnorm-local-bindings-{}", std::process::id()));
@@ -652,22 +656,15 @@ fn plugin_local_values_follow_input_arbitration() {
             let report = report(pressed, 0, 0);
             let mut input = report.input(device.input_buttons);
             input.raw.sticks = [
-                (
-                    Stick::Left,
-                    StickInput {
-                        position: [left, 0.0],
-                    },
-                ),
-                (
-                    Stick::Right,
-                    StickInput {
-                        position: [-right, 0.0],
-                    },
-                ),
-            ]
-            .into();
+                Some(StickInput {
+                    position: [left, 0.0],
+                }),
+                Some(StickInput {
+                    position: [-right, 0.0],
+                }),
+            ];
             mapper.apply_input(report, input);
-            let frames = mapper.plugin_inputs(&registry);
+            let frames = mapper.plugin_inputs();
             let frame = &frames[0].frame;
             assert_eq!(frame.controls.sticks["axis"].position, [left, 0.0]);
             assert_eq!(
@@ -695,9 +692,9 @@ fn plugin_local_values_follow_input_arbitration() {
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
             let report = report(0, 0, value);
-            let raw = report.input(device.input_buttons).raw;
+            let raw = padnorm_plugin_api::InputState::from(report.input(device.input_buttons).raw);
             mapper.apply(&report);
-            let frames = mapper.plugin_inputs(&registry);
+            let frames = mapper.plugin_inputs();
             let frame = &frames[0].frame;
             assert_eq!(
                 frame.controls.triggers["pedal"],
@@ -986,6 +983,7 @@ mod shift_tests {
                 profile.layers[1].left_trigger_mut().plugin = Some(registry.triggers()[side]);
                 profile.layers[1].right_trigger_mut().plugin = Some(registry.triggers()[1 - side]);
                 let mut mapper = ReportMapper::new(profile, device);
+                mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
                 for (travel, layer) in [(255, 1), (128, 1), (100, 1), (0, 0)] {
                     let mut input = input(device, [false, false, true]);
                     let mut values = [17; 2];
@@ -1015,8 +1013,10 @@ mod shift_tests {
                     assert_eq!(values[side], 0);
                     assert_eq!(values[1 - side], 17);
                     if layer == 1 {
-                        let raw = input.input(device.input_buttons).raw;
-                        let frames = mapper.plugin_inputs(&registry);
+                        let raw = padnorm_plugin_api::InputState::from(
+                            input.input(device.input_buttons).raw,
+                        );
+                        let frames = mapper.plugin_inputs();
                         let frame = &frames[0].frame;
                         assert_eq!(frame.raw, raw);
                         assert_eq!(

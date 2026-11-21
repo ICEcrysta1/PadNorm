@@ -21,6 +21,6 @@ pub(crate) use controls::{
     buttons::ButtonBinding,
     touchpad::{TouchpadAction, TouchpadSide},
 };
-pub(crate) use mapper::{GamepadOutput, Input, Mapper};
+pub(crate) use mapper::{GamepadOutput, Input, Mapper, RawInput};
 pub(super) use mapper::{SOURCE_COUNT, Sources};
 pub(crate) use target::{GamepadButton, Target};

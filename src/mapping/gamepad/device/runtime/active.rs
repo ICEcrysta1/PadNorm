@@ -79,8 +79,7 @@ impl Active {
             self.mapping.set_plugin_outputs(self.plugins.outputs());
             mapped = self.mapping.remix();
         }
-        let registry = self.mapping.plugin_registry().clone();
-        let frames = self.mapping.plugin_inputs(&registry);
+        let frames = self.mapping.plugin_inputs();
         if self.plugins.submit_input(frames, received) {
             self.mapping.set_plugin_outputs(self.plugins.outputs());
             mapped = self.mapping.remix();

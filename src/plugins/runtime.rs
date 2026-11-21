@@ -398,6 +398,9 @@ pub(crate) struct Runtime {
     started: Vec<String>,
     needs_input: bool,
     retiring: Vec<(std::path::PathBuf, thread::JoinHandle<()>)>,
+    /// 相位只在会话状态变化时重建，设备循环逐帧取引用比较。
+    phases: std::collections::BTreeMap<String, PluginPhase>,
+    phases_dirty: bool,
 }
 
 impl Runtime {
@@ -414,6 +417,8 @@ impl Runtime {
             started: Vec::new(),
             needs_input: false,
             retiring: Vec::new(),
+            phases: Default::default(),
+            phases_dirty: true,
         };
         runtime.configure(registry);
         runtime
@@ -421,6 +426,7 @@ impl Runtime {
 
     /// 以 GUID 和目录重用工作进程；全局配置变化只对实际变化的插件重新 Init。
     pub(crate) fn configure(&mut self, registry: &Registry) {
+        self.phases_dirty = true;
         let next: Vec<_> = registry
             .manifests
             .iter()
@@ -537,6 +543,7 @@ impl Runtime {
         if changed {
             self.dirty = true;
             self.needs_input = true;
+            self.phases_dirty = true;
         }
     }
 
@@ -555,28 +562,33 @@ impl Runtime {
         self.needs_input
     }
 
-    pub(crate) fn phases(&self) -> std::collections::BTreeMap<String, PluginPhase> {
-        self.configuration
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (manifest, _, enabled))| {
-                let id = &manifest.guid;
-                if !enabled {
-                    return None;
-                }
-                let phase = if let Some(error) = self.failures.get(id) {
-                    PluginPhase::Failed(error.clone())
-                } else if self.workers[index]
-                    .as_ref()
-                    .is_some_and(|worker| worker.ready)
-                {
-                    PluginPhase::Running
-                } else {
-                    PluginPhase::Starting
-                };
-                Some((id.clone(), phase))
-            })
-            .collect()
+    pub(crate) fn phases(&mut self) -> &std::collections::BTreeMap<String, PluginPhase> {
+        if self.phases_dirty {
+            self.phases = self
+                .configuration
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (manifest, _, enabled))| {
+                    let id = &manifest.guid;
+                    if !enabled {
+                        return None;
+                    }
+                    let phase = if let Some(error) = self.failures.get(id) {
+                        PluginPhase::Failed(error.clone())
+                    } else if self.workers[index]
+                        .as_ref()
+                        .is_some_and(|worker| worker.ready)
+                    {
+                        PluginPhase::Running
+                    } else {
+                        PluginPhase::Starting
+                    };
+                    Some((id.clone(), phase))
+                })
+                .collect();
+            self.phases_dirty = false;
+        }
+        &self.phases
     }
 
     pub(crate) fn take_started(&mut self) -> Vec<String> {
@@ -596,6 +608,7 @@ impl Runtime {
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
             self.dirty = true;
+            self.phases_dirty = true;
         }
         let mut pending = Vec::new();
         let mut waiting = Vec::new();
@@ -718,6 +731,7 @@ impl Runtime {
                         break;
                     }
                     Response::Ready => {
+                        self.phases_dirty = true;
                         if worker.init != worker.configuration {
                             let init = worker.configuration.clone();
                             if !worker.send_init(init) {
@@ -816,6 +830,7 @@ impl Runtime {
 
     fn fail(&mut self, index: usize, error: String) {
         if let Some(worker) = self.workers[index].take() {
+            self.phases_dirty = true;
             self.failures.insert(worker.guid.clone(), error.clone());
             self.diagnostics.push(Diagnostic {
                 plugin: Some(worker.guid.clone()),

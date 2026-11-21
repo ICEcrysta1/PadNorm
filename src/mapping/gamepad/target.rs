@@ -2,13 +2,14 @@
 
 use std::io;
 
-use padnorm_plugin_api::{Button, ButtonState, Control, InputState, Trigger};
+use padnorm_plugin_api::{Button, ButtonState, Control, Trigger};
 use serde::{Deserialize, Serialize};
 
 use super::{
     super::{
         keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
     },
+    RawInput,
     device::models::DeviceDefinition,
     outputs,
 };
@@ -143,26 +144,12 @@ impl GamepadButton {
         }
     }
 
-    pub(super) fn state(self, input: &InputState) -> ButtonState {
-        match self.control() {
-            Control::Button(button) => input.buttons.get(&button),
-            Control::Trigger(trigger) => input.triggers.get(&trigger),
-            Control::Stick(_) => unreachable!("绑定来源只能是按键或扳机"),
-        }
-        .copied()
-        .unwrap_or_default()
+    pub(super) fn state(self, input: &RawInput) -> ButtonState {
+        input.buttons[self.index()].unwrap_or_default()
     }
 
-    pub(crate) fn insert(self, input: &mut InputState, state: ButtonState) {
-        match self.control() {
-            Control::Button(button) => {
-                input.buttons.insert(button, state);
-            }
-            Control::Trigger(trigger) => {
-                input.triggers.insert(trigger, state);
-            }
-            Control::Stick(_) => unreachable!("绑定来源只能是按键或扳机"),
-        }
+    pub(crate) fn insert(self, input: &mut RawInput, state: ButtonState) {
+        input.buttons[self.index()] = Some(state);
     }
 }
 

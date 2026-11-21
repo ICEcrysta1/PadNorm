@@ -1,5 +1,7 @@
 //! 声明式插件注册与控件枚举；协议适配由各设备所属模块实现。
 
+#[cfg(windows)]
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
@@ -222,6 +224,14 @@ impl PngIcon {
 // 进程内按插件 GUID 和控件 ID 分配轻量引用，刷新不改变已有草稿的身份。
 static REFERENCES: RwLock<Vec<ControlId>> = RwLock::new(Vec::new());
 static REGISTRY: OnceLock<Result<RwLock<Arc<Registry>>, String>> = OnceLock::new();
+// 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
+#[cfg(windows)]
+static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(windows)]
+pub(crate) fn registry_version() -> u64 {
+    REGISTRY_VERSION.load(Ordering::Acquire)
+}
 
 fn retain_reference(mut key: ControlId) -> usize {
     if validate_guid(&key.plugin).is_ok() {
@@ -270,6 +280,7 @@ pub(crate) fn publish(registry: Registry) -> io::Result<()> {
         .map_err(|error| invalid(error.clone()))?
         .write()
         .expect("插件注册表锁已中毒") = Arc::new(registry);
+    REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     Ok(())
 }
 
