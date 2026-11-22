@@ -227,7 +227,9 @@ impl PngIcon {
 
 // 进程内按插件 GUID 和控件 ID 分配轻量引用，刷新不改变已有草稿的身份。
 static REFERENCES: RwLock<Vec<ControlId>> = RwLock::new(Vec::new());
-static REGISTRY: OnceLock<Result<RwLock<Arc<Registry>>, String>> = OnceLock::new();
+static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
+// 首次扫描失败不缓存错误；初始化串行，后续调用可重试。
+static REGISTRY_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
 #[cfg(windows)]
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -260,18 +262,19 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 
 /// 不可变快照可供设备与界面各自持有；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
-    let slot = REGISTRY
-        .get_or_init(|| {
-            let result = (|| {
-                let registry = Registry::load(&directory()?)?;
-                #[cfg(windows)]
-                let registry = manager::with_preferences(registry)?;
-                Ok::<_, io::Error>(RwLock::new(Arc::new(registry)))
-            })();
-            result.map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(|error| invalid(error.clone()))?;
+    if let Some(slot) = REGISTRY.get() {
+        return Ok(slot.read().expect("插件注册表锁已中毒").clone());
+    }
+    let _init = REGISTRY_INIT
+        .lock()
+        .map_err(|error| invalid(error.to_string()))?;
+    if let Some(slot) = REGISTRY.get() {
+        return Ok(slot.read().expect("插件注册表锁已中毒").clone());
+    }
+    let registry = Registry::load(&directory()?)?;
+    #[cfg(windows)]
+    let registry = manager::with_preferences(registry)?;
+    let slot = REGISTRY.get_or_init(|| RwLock::new(Arc::new(registry)));
     Ok(slot.read().expect("插件注册表锁已中毒").clone())
 }
 
@@ -281,8 +284,6 @@ pub(crate) fn publish(registry: Registry) -> io::Result<()> {
     *REGISTRY
         .get()
         .expect("注册表已初始化")
-        .as_ref()
-        .map_err(|error| invalid(error.clone()))?
         .write()
         .expect("插件注册表锁已中毒") = Arc::new(registry);
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);

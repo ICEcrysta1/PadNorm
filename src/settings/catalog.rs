@@ -15,17 +15,30 @@ use super::{
 };
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
+/// 启动加载结果携带原文与路径，热加载监视器据此种子化，首轮不再重解析。
+pub(crate) struct LoadedProfile {
+    pub(crate) device: &'static DeviceDefinition,
+    pub(crate) path: PathBuf,
+    pub(crate) text: String,
+    pub(crate) profile: Profile,
+}
+
 pub(crate) fn load_active(
     directory: &Path,
     settings: &Settings,
     device: &'static DeviceDefinition,
-) -> io::Result<(PathBuf, Profile)> {
+) -> io::Result<LoadedProfile> {
     let path = settings.active_profile_path(directory, device.id)?;
     if settings.devices[device.id].active == "default.yaml" {
         create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
     }
-    let (_, profile) = read_at(&path, device)?;
-    Ok((path, profile))
+    let (text, profile) = read_at(&path, device)?;
+    Ok(LoadedProfile {
+        device,
+        path,
+        text,
+        profile,
+    })
 }
 
 pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
@@ -83,19 +96,24 @@ impl Snapshot {
             WriteMode::IfUnchanged(&current.profile_text),
         )?;
         Ok(Self {
+            device: self.device,
+            settings: current.settings,
+            path: current.path,
             profile,
             profile_text,
-            ..current
         })
     }
 
     pub(crate) fn activate(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        let current = self.check_current(directory)?;
-        current.set_active(directory, name, &self.settings.devices[self.device.id])
+        self.check_current(directory)?.set_active(
+            directory,
+            name,
+            &self.settings.devices[self.device.id],
+        )
     }
 
     pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        self.create_profile(
+        self.check_current(directory)?.create_profile(
             directory,
             name,
             &Profile::for_device(self.device).to_yaml()?,
@@ -112,55 +130,6 @@ impl Snapshot {
         current.create_profile(directory, &name, &content, false)
     }
 
-    pub(super) fn available_profile_name(&self, directory: &Path, base: &str) -> String {
-        let catalog = &self.settings.devices[self.device.id];
-        let mut name = format!("{base}.yaml");
-        let mut number = 2;
-        while catalog
-            .profiles
-            .iter()
-            .any(|item| item.eq_ignore_ascii_case(&name))
-            || directory.join(self.device.id).join(&name).exists()
-        {
-            name = format!("{base} ({number}).yaml");
-            number += 1;
-        }
-        name
-    }
-
-    pub(super) fn create_profile(
-        &self,
-        directory: &Path,
-        name: &str,
-        content: &str,
-        activate: bool,
-    ) -> io::Result<Self> {
-        let mut current = self.check_current(directory)?;
-        let name = profile_filename(name)?;
-        current
-            .settings
-            .devices
-            .get_mut(self.device.id)
-            .unwrap()
-            .profiles
-            .push(name.clone());
-        // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
-        Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
-        let path = directory.join(self.device.id).join(&name);
-        save_file(&path, content, WriteMode::CreateNew)?;
-        let active = if activate {
-            name
-        } else {
-            current.settings.devices[self.device.id].active.clone()
-        };
-        let result = current.set_active(directory, &active, &self.settings.devices[self.device.id]);
-        if result.is_err() {
-            // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
-            let _ = fs::remove_file(&path);
-        }
-        result
-    }
-
     pub(crate) fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let source_path = current.profile_path(directory, source)?;
@@ -172,7 +141,7 @@ impl Snapshot {
         }
         let name = profile_filename(name)?;
         if source == name {
-            return Ok(current);
+            return Self::read(directory, self.device);
         }
         let previous = current.settings.devices[self.device.id].clone();
         let catalog = current.settings.devices.get_mut(self.device.id).unwrap();
@@ -185,7 +154,7 @@ impl Snapshot {
             catalog.active = name.clone();
         }
         let active = catalog.active.clone();
-        Settings::parse(&serde_saphyr::to_string(&current.settings).map_err(io::Error::other)?)?;
+        current.settings.validate()?;
         let (content, _) = read_at(&source_path, self.device)?;
         let path = directory.join(self.device.id).join(&name);
         // Windows 的仅大小写改名仍指向同一文件，不经过排他新建。
@@ -256,20 +225,6 @@ impl Snapshot {
         Self::read(directory, self.device)
     }
 
-    pub(super) fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
-        if !self.settings.devices[self.device.id]
-            .profiles
-            .iter()
-            .any(|item| item == name)
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_registered),
-            ));
-        }
-        Ok(directory.join(self.device.id).join(name))
-    }
-
     pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let previous_catalog = current.settings.devices[self.device.id].clone();
@@ -321,12 +276,105 @@ impl Snapshot {
         Ok(updated)
     }
 
-    fn set_active(
+    /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
+    /// 操作别的文件时不再全量重解析激活配置。
+    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline> {
+        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
+        let path = settings.active_profile_path(directory, self.device.id)?;
+        let profile_text = read_text(&path)?;
+        if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
+            || path != self.path
+            || profile_text != self.profile_text
+        {
+            return Err(io::Error::other(i18n!(err_mapping_external_change)));
+        }
+        Ok(Baseline {
+            device: self.device,
+            settings,
+            path,
+            profile_text,
+        })
+    }
+}
+
+/// 目录操作的已检查基线；提交激活项时才解析目标文件。
+#[derive(Clone)]
+pub(super) struct Baseline {
+    device: &'static DeviceDefinition,
+    settings: Settings,
+    path: PathBuf,
+    profile_text: String,
+}
+
+impl Baseline {
+    pub(super) fn available_profile_name(&self, directory: &Path, base: &str) -> String {
+        let catalog = &self.settings.devices[self.device.id];
+        let mut name = format!("{base}.yaml");
+        let mut number = 2;
+        while catalog
+            .profiles
+            .iter()
+            .any(|item| item.eq_ignore_ascii_case(&name))
+            || directory.join(self.device.id).join(&name).exists()
+        {
+            name = format!("{base} ({number}).yaml");
+            number += 1;
+        }
+        name
+    }
+
+    pub(super) fn create_profile(
+        mut self,
+        directory: &Path,
+        name: &str,
+        content: &str,
+        activate: bool,
+    ) -> io::Result<Snapshot> {
+        let name = profile_filename(name)?;
+        let expected = self.settings.devices[self.device.id].clone();
+        self.settings
+            .devices
+            .get_mut(self.device.id)
+            .unwrap()
+            .profiles
+            .push(name.clone());
+        // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
+        self.settings.validate()?;
+        let path = directory.join(self.device.id).join(&name);
+        save_file(&path, content, WriteMode::CreateNew)?;
+        let active = if activate {
+            name
+        } else {
+            self.settings.devices[self.device.id].active.clone()
+        };
+        let result = self.set_active(directory, &active, &expected);
+        if result.is_err() {
+            // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
+            let _ = fs::remove_file(&path);
+        }
+        result
+    }
+
+    pub(super) fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
+        if !self.settings.devices[self.device.id]
+            .profiles
+            .iter()
+            .any(|item| item == name)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                i18n!(err_mapping_registered),
+            ));
+        }
+        Ok(directory.join(self.device.id).join(name))
+    }
+
+    pub(super) fn set_active(
         self,
         directory: &Path,
         name: &str,
         expected: &DeviceProfiles,
-    ) -> io::Result<Self> {
+    ) -> io::Result<Snapshot> {
         let mut settings = self.settings;
         let catalog = settings.devices.get_mut(self.device.id).unwrap();
         if !catalog.profiles.iter().any(|profile| profile == name) {
@@ -346,24 +394,13 @@ impl Snapshot {
             expected,
             catalog,
         )?;
-        Ok(Self {
+        Ok(Snapshot {
             device: self.device,
             settings,
             path,
             profile,
             profile_text,
         })
-    }
-
-    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Self> {
-        let current = Self::read(directory, self.device)?;
-        if current.settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
-            || current.path != self.path
-            || current.profile_text != self.profile_text
-        {
-            return Err(io::Error::other(i18n!(err_mapping_external_change)));
-        }
-        Ok(current)
     }
 }
 
@@ -433,10 +470,133 @@ impl ProfileWatch {
     }
 }
 
+/// 配置目录的系统变更通知；事件等待带超时兜底，通知不可用时退回纯轮询。
+#[cfg(windows)]
+struct ChangeWatch {
+    directory: std::os::windows::io::OwnedHandle,
+    event: std::os::windows::io::OwnedHandle,
+    buffer: Vec<u32>,
+    overlapped: windows_sys::Win32::System::IO::OVERLAPPED,
+}
+
+#[cfg(windows)]
+impl ChangeWatch {
+    fn new(directory: &Path) -> io::Result<Self> {
+        use std::os::windows::{
+            ffi::OsStrExt,
+            io::{AsRawHandle, FromRawHandle},
+        };
+        use windows_sys::Win32::{
+            Foundation::INVALID_HANDLE_VALUE,
+            Storage::FileSystem::{
+                CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
+                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            },
+            System::Threading::CreateEventW,
+        };
+
+        let wide: Vec<u16> = directory
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_LIST_DIRECTORY,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                std::ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let directory = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle) };
+        let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+        if event.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let event = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(event) };
+        let mut overlapped: windows_sys::Win32::System::IO::OVERLAPPED =
+            unsafe { std::mem::zeroed() };
+        overlapped.hEvent = event.as_raw_handle();
+        Ok(Self {
+            directory,
+            event,
+            buffer: vec![0; 1024],
+            overlapped,
+        })
+    }
+
+    /// 武装一次通知并等待变更或超时；返回前完成或取消本次 I/O，可立即重新武装。
+    fn wait(&mut self, timeout: Duration) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+            Storage::FileSystem::{
+                FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
+                FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, ReadDirectoryChangesW,
+            },
+            System::IO::{CancelIoEx, GetOverlappedResult},
+            System::Threading::{ResetEvent, WaitForSingleObject},
+        };
+
+        unsafe {
+            ResetEvent(self.event.as_raw_handle());
+            let armed = ReadDirectoryChangesW(
+                self.directory.as_raw_handle(),
+                self.buffer.as_mut_ptr().cast(),
+                (self.buffer.len() * std::mem::size_of::<u32>()) as u32,
+                1,
+                FILE_NOTIFY_CHANGE_FILE_NAME
+                    | FILE_NOTIFY_CHANGE_DIR_NAME
+                    | FILE_NOTIFY_CHANGE_SIZE
+                    | FILE_NOTIFY_CHANGE_LAST_WRITE,
+                std::ptr::null_mut(),
+                &mut self.overlapped,
+                None,
+            );
+            if armed == 0 {
+                // 武装失败时退回超时轮询语义。
+                std::thread::sleep(timeout);
+                return;
+            }
+            let wait = WaitForSingleObject(
+                self.event.as_raw_handle(),
+                timeout.as_millis().min(u32::MAX as u128) as u32,
+            );
+            let mut returned = 0;
+            if wait == WAIT_OBJECT_0 {
+                // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
+                GetOverlappedResult(
+                    self.directory.as_raw_handle(),
+                    &self.overlapped,
+                    &mut returned,
+                    0,
+                );
+            } else {
+                if wait != WAIT_TIMEOUT {
+                    std::thread::sleep(timeout);
+                }
+                CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);
+                GetOverlappedResult(
+                    self.directory.as_raw_handle(),
+                    &self.overlapped,
+                    &mut returned,
+                    1,
+                );
+            }
+        }
+    }
+}
+
 /// 文件 I/O 和 YAML 解析只在本线程执行；各型号独立保留上次有效配置。
 pub(crate) fn watch(
     directory: PathBuf,
-    initial: Vec<DeviceProfile>,
+    initial: Vec<LoadedProfile>,
     updates: Sender<Update>,
     should_stop: fn() -> bool,
 ) {
@@ -445,16 +605,21 @@ pub(crate) fn watch(
     let mut settings_error = None;
     let mut profiles: Vec<_> = crate::mapping::gamepad::device::models::DEVICES
         .iter()
-        .map(|&device| ProfileWatch {
-            device,
-            current: initial
+        .map(|&device| {
+            let loaded = initial
                 .iter()
-                .find(|profile| profile.device.id == device.id)
-                .map(|profile| profile.profile.clone()),
-            previous: None,
-            error: None,
+                .find(|profile| profile.device.id == device.id);
+            ProfileWatch {
+                device,
+                current: loaded.map(|profile| profile.profile.clone()),
+                // 启动已解析的原文直接作为比较基线，首轮不再重解析。
+                previous: loaded.map(|profile| (profile.path.clone(), profile.text.clone())),
+                error: None,
+            }
         })
         .collect();
+    #[cfg(windows)]
+    let mut change = ChangeWatch::new(&directory).ok();
     while !should_stop() {
         let result = Settings::current_at(&settings_path)
             .map(|settings| {
@@ -506,6 +671,13 @@ pub(crate) fn watch(
             }
             Err(error) => report_reload_error(&mut settings_error, Some(error), None, &updates),
         }
+        // 系统通知即时唤醒；超时兜底覆盖通知间隙与内存设置先于磁盘可见的竞态。
+        #[cfg(windows)]
+        match &mut change {
+            Some(change) => change.wait(Duration::from_millis(250)),
+            None => thread::sleep(Duration::from_millis(250)),
+        }
+        #[cfg(not(windows))]
         thread::sleep(Duration::from_millis(250));
     }
 }

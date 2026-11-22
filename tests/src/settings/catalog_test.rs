@@ -32,7 +32,11 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
     ));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
-    let (path, initial) = load_active(&directory, &settings, xbox).unwrap();
+    let LoadedProfile {
+        path,
+        profile: initial,
+        ..
+    } = load_active(&directory, &settings, xbox).unwrap();
     let mut source = Profile::for_device(device());
     source.layers[0]
         .binding_mut(GamepadButton::South)
@@ -40,7 +44,7 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
         .target = GamepadButton::East.into();
     let yaml = format!("future_field: true\n{}", source.to_yaml().unwrap());
     fs::write(&path, &yaml).unwrap();
-    let loaded = load_active(&directory, &settings, xbox).unwrap().1;
+    let loaded = load_active(&directory, &settings, xbox).unwrap().profile;
     assert_eq!(Snapshot::read(&directory, xbox).unwrap().profile, loaded);
     assert_eq!(
         loaded.layers[0]
@@ -440,8 +444,13 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
     load_active(&root, &settings, device()).unwrap();
     let baseline = Snapshot::read(&root, device()).unwrap();
     let expected = baseline.settings.devices[device().id].clone();
-    let mut first = baseline.clone();
-    let mut second = baseline.clone();
+    let mut first = Baseline {
+        device: baseline.device,
+        settings: baseline.settings.clone(),
+        path: baseline.path.clone(),
+        profile_text: baseline.profile_text.clone(),
+    };
+    let mut second = first.clone();
     for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
         snapshot
             .settings
@@ -497,7 +506,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     let edge = device();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     for model in [edge, standard] {
-        let (_, profile) = load_active(&directory, &settings, model).unwrap();
+        let profile = load_active(&directory, &settings, model).unwrap().profile;
         settings
             .devices
             .get_mut(model.id)
@@ -592,14 +601,15 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         std::env::temp_dir().join(format!("padnorm-mapping-{}-{unique}", std::process::id()));
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
-    let (path, initial) = load_active(&directory, &settings, device()).unwrap();
+    let initial = load_active(&directory, &settings, device()).unwrap();
+    let path = initial.path.clone();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
-    assert_eq!(initial, Profile::for_device(device()));
+    assert_eq!(initial.profile, Profile::for_device(device()));
     let original = fs::read_to_string(&path).unwrap();
     load_active(&directory, &settings, device()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     let other = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
-    let (other_path, _) = load_active(&directory, &settings, other).unwrap();
+    let other_path = load_active(&directory, &settings, other).unwrap().path;
     // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
     fs::write(&other_path, "buttons: [").unwrap();
     STOP.store(false, Ordering::Relaxed);
@@ -621,15 +631,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         };
         let watched = directory.clone();
         scope.spawn(move || {
-            watch(
-                watched,
-                vec![DeviceProfile {
-                    device: device(),
-                    profile: initial,
-                }],
-                sender,
-                || STOP.load(Ordering::Relaxed),
-            )
+            watch(watched, vec![initial], sender, || {
+                STOP.load(Ordering::Relaxed)
+            })
         });
         // 一种型号的损坏配置不能阻止另一种型号继续更新。
         let mut changed = Profile::for_device(device());
@@ -785,7 +789,9 @@ fn active_profiles_and_device_directories_stay_separate() {
     catalog.profiles.push("custom.yaml".into());
     catalog.active = "custom.yaml".into();
     assert_eq!(
-        load_active(&directory, &settings, device()).unwrap().1,
+        load_active(&directory, &settings, device())
+            .unwrap()
+            .profile,
         custom
     );
     assert!(!directory.join("dualsense_edge/default.yaml").exists());
@@ -799,14 +805,20 @@ fn active_profiles_and_device_directories_stay_separate() {
         .devices
         .insert("dualsense_5".into(), Default::default());
     assert_eq!(
-        load_active(&directory, &settings, device()).unwrap().1,
+        load_active(&directory, &settings, device())
+            .unwrap()
+            .profile,
         custom
     );
     assert_eq!(fs::read_to_string(&xbox).unwrap(), "xbox: independent");
     assert!(!directory.join("dualsense_5").exists());
 
     settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
-    let (path, default) = load_active(&directory, &settings, device()).unwrap();
+    let LoadedProfile {
+        path,
+        profile: default,
+        ..
+    } = load_active(&directory, &settings, device()).unwrap();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
     assert_eq!(default, Profile::for_device(device()));
     assert_eq!(fs::read_to_string(&alternate).unwrap(), yaml);
@@ -816,7 +828,11 @@ fn active_profiles_and_device_directories_stay_separate() {
     )
     .unwrap();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
-    let (standard_path, standard_profile) = load_active(&directory, &settings, standard).unwrap();
+    let LoadedProfile {
+        path: standard_path,
+        profile: standard_profile,
+        ..
+    } = load_active(&directory, &settings, standard).unwrap();
     assert_eq!(standard_path, directory.join("dualsense_5/default.yaml"));
     assert_eq!(ds(&standard_profile).buttons.len(), 18);
     let edge_before = fs::read_to_string(&path).unwrap();

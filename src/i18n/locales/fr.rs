@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Le thread du périphérique s'est arrêté de façon inattendue" };
+    (err_plugin_scan_panicked) => { "Le thread d'analyse des plugins s'est arrêté de façon inattendue" };
     (err_windows_usb_required) => { "Ce moteur de périphérique nécessite Windows USB" };
     (err_program_directory) => { "Impossible de localiser le dossier du programme" };
     (err_settings_finite_width) => { "window.{name} doit être une valeur finie" };

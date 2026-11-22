@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "裝置執行緒異常退出" };
+    (err_plugin_scan_panicked) => { "插件掃描執行緒異常退出" };
     (err_windows_usb_required) => { "目前裝置後端僅支援 Windows USB" };
     (err_program_directory) => { "無法確定程式所在目錄" };
     (err_settings_finite_width) => { "window.{name} 必須是有限數值" };

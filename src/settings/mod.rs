@@ -18,6 +18,9 @@ use serde::{Deserialize, Serialize};
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
+// 读改写与写盘整条链由此锁串行；内存映射锁只保护短暂读写，
+// 读设置的线程不再排在序列化与 fsync 后面。
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn enabled_by_default() -> bool {
     true
 }
@@ -236,16 +239,30 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
-        let mut loaded = SETTINGS
+        let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
         let settings = Self::read_disk(path)?;
-        loaded.insert(path.to_owned(), settings.clone());
+        SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .insert(path.to_owned(), settings.clone());
         Ok(settings)
     }
 
     /// 运行期间只读取已应用的内存设置，外部编辑在下次启动时处理。
     pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
+        {
+            let loaded = SETTINGS
+                .lock()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            if let Some(settings) = loaded.get(path) {
+                return Ok(settings.clone());
+            }
+        }
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
         let mut loaded = SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -291,8 +308,8 @@ impl Settings {
             }
         }
         if rewritten {
+            settings.validate()?;
             let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            Self::parse(&updated)?;
             save_file(path, &updated, WriteMode::Overwrite)?;
         }
         Ok(settings)
@@ -399,18 +416,26 @@ impl Settings {
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        let mut loaded = SETTINGS
+        let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let mut settings = match loaded.get(path) {
-            Some(settings) => settings.clone(),
-            None => Self::read_disk(path)?,
+        let mut settings = {
+            let loaded = SETTINGS
+                .lock()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            match loaded.get(path) {
+                Some(settings) => settings.clone(),
+                None => Self::read_disk(path)?,
+            }
         };
         update(&mut settings)?;
+        settings.validate()?;
         let content = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        Self::parse(&content)?;
         save_file(path, &content, WriteMode::Overwrite)?;
-        loaded.insert(path.to_owned(), settings.clone());
+        SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .insert(path.to_owned(), settings.clone());
         Ok(settings)
     }
 
@@ -418,11 +443,17 @@ impl Settings {
     pub(crate) fn parse(content: &str) -> io::Result<Self> {
         let mut settings: Self = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        settings.repositories.validate()?;
+        settings.validate()?;
+        Ok(settings)
+    }
+
+    /// 直接校验内存结构；保存与目录索引提交不再经过序列化往返。
+    pub(crate) fn validate(&mut self) -> io::Result<()> {
+        self.repositories.validate()?;
         for (name, value) in [
-            ("left_width", settings.window.left_width),
-            ("main_width", settings.window.main_width),
-            ("right_width", settings.window.right_width),
+            ("left_width", self.window.left_width),
+            ("main_width", self.window.main_width),
+            ("right_width", self.window.right_width),
         ] {
             if !value.is_finite() {
                 return Err(io::Error::new(
@@ -431,20 +462,20 @@ impl Settings {
                 ));
             }
         }
-        if !settings.window.height.is_finite() || settings.window.height <= 0.0 {
+        if !self.window.height.is_finite() || self.window.height <= 0.0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 i18n!(err_settings_positive_height),
             ));
         }
-        if settings.devices.is_empty() {
+        if self.devices.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 i18n!(err_settings_empty_devices),
             ));
         }
         let mut device_names = BTreeSet::new();
-        for (device, catalog) in &settings.devices {
+        for (device, catalog) in &self.devices {
             validate_component(device)?;
             if !device_names.insert(device.to_lowercase()) {
                 return Err(io::Error::new(
@@ -480,7 +511,7 @@ impl Settings {
                 ));
             }
         }
-        Ok(settings)
+        Ok(())
     }
 
     /// 合并内存中的设置并覆盖保存窗口布局。

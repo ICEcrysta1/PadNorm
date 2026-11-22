@@ -112,7 +112,7 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
     ));
     let settings = Settings::load_at(&root.join("settings.yaml")).unwrap();
     let device = models::find("dualsense_edge").unwrap();
-    let (path, _) = load_active(&root, &settings, device).unwrap();
+    let path = load_active(&root, &settings, device).unwrap().path;
     let legacy = fs::read_to_string(&path)
         .unwrap()
         .replace("device: dualsense_edge\n", "");
