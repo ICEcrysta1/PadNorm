@@ -900,6 +900,13 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
         mpsc,
     };
     static STOP: AtomicBool = AtomicBool::new(false);
+    // 守卫在 panic 展开时也置停止位：断言失败后监视线程随即退出，不会挂住测试进程。
+    struct StopOnDrop;
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            STOP.store(true, Ordering::Relaxed);
+        }
+    }
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -910,68 +917,68 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     let initial = load_active(&directory, &settings, device()).unwrap();
     let path = initial.path.clone();
     STOP.store(false, Ordering::Relaxed);
-    thread::scope(|scope| {
-        let (sender, receiver) = mpsc::channel();
-        let watched = directory.clone();
-        let handle = scope.spawn(move || {
-            watch(watched, vec![initial], sender, || {
-                STOP.load(Ordering::Relaxed)
-            })
-        });
-        let targets = [
-            GamepadButton::East,
-            GamepadButton::West,
-            GamepadButton::North,
-            GamepadButton::South,
-        ];
-        for i in 0..24 {
-            let mut profile = Profile::for_device(device());
-            profile.layers[0]
-                .binding_mut(GamepadButton::South)
-                .unwrap()
-                .target = targets[i % 4].into();
-            save_file(&path, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
-        }
-        // 最终配置与循环中任何份都不同，确保必然触发一次更新。
-        let mut final_profile = Profile::for_device(device());
-        final_profile.layers[0]
+    let _stop = StopOnDrop;
+    let (sender, receiver) = mpsc::channel();
+    let watched = directory.clone();
+    let handle = thread::spawn(move || {
+        watch(watched, vec![initial], sender, || {
+            STOP.load(Ordering::Relaxed)
+        })
+    });
+    let targets = [
+        GamepadButton::East,
+        GamepadButton::West,
+        GamepadButton::North,
+        GamepadButton::South,
+    ];
+    for i in 0..24 {
+        let mut profile = Profile::for_device(device());
+        profile.layers[0]
             .binding_mut(GamepadButton::South)
             .unwrap()
-            .target = crate::mapping::Target::Keyboard {
-            keyboard: crate::mapping::keyboard::Key::N,
-        };
-        final_profile.layers[0]
-            .binding_mut(GamepadButton::East)
-            .unwrap()
-            .target = crate::mapping::Target::Keyboard {
-            keyboard: crate::mapping::keyboard::Key::Y,
-        };
-        save_file(
-            &path,
-            &final_profile.to_yaml().unwrap(),
-            WriteMode::Overwrite,
-        )
-        .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let mut converged = false;
-        while std::time::Instant::now() < deadline {
-            match receiver.recv_timeout(Duration::from_millis(250)) {
-                Ok(Update::Profile(profile)) if profile.profile == final_profile => {
-                    converged = true;
-                    break;
-                }
-                Ok(_) => continue,
-                Err(_) => break,
+            .target = targets[i % 4].into();
+        save_file(&path, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
+    }
+    // 最终配置与循环中任何份都不同，确保必然触发一次更新。
+    let mut final_profile = Profile::for_device(device());
+    final_profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = crate::mapping::Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    };
+    final_profile.layers[0]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .target = crate::mapping::Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::Y,
+    };
+    save_file(
+        &path,
+        &final_profile.to_yaml().unwrap(),
+        WriteMode::Overwrite,
+    )
+    .unwrap();
+    // 尊重完整截止：单次等待用剩余时间，超时不提前退出，降低偶发失败概率。
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut converged = false;
+    while std::time::Instant::now() < deadline {
+        match receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+            Ok(Update::Profile(profile)) if profile.profile == final_profile => {
+                converged = true;
+                break;
             }
+            Ok(_) => continue,
+            Err(_) => break,
         }
-        assert!(converged, "密集原子替换后未收敛到最终配置");
-        STOP.store(true, Ordering::Relaxed);
-        let start = std::time::Instant::now();
-        handle.join().unwrap();
-        assert!(
-            start.elapsed() < Duration::from_secs(2),
-            "挂起的目录通知未在兜底周期内退出"
-        );
-    });
+    }
+    assert!(converged, "密集原子替换后未收敛到最终配置");
+    STOP.store(true, Ordering::Relaxed);
+    let start = std::time::Instant::now();
+    handle.join().unwrap();
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "挂起的目录通知未在兜底周期内退出"
+    );
     fs::remove_dir_all(directory).unwrap();
 }
