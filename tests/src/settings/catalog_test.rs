@@ -919,11 +919,13 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     STOP.store(false, Ordering::Relaxed);
     let _stop = StopOnDrop;
     let (sender, receiver) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
     let watched = directory.clone();
     let handle = thread::spawn(move || {
         watch(watched, vec![initial], sender, || {
             STOP.load(Ordering::Relaxed)
-        })
+        });
+        let _ = done_tx.send(());
     });
     let targets = [
         GamepadButton::East,
@@ -974,11 +976,12 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     }
     assert!(converged, "密集原子替换后未收敛到最终配置");
     STOP.store(true, Ordering::Relaxed);
-    let start = std::time::Instant::now();
-    handle.join().unwrap();
+    // join 无超时；以监视线程返回后的完成信号界定 2s 等待，真正卡死时按失败而非挂起。
     assert!(
-        start.elapsed() < Duration::from_secs(2),
-        "挂起的目录通知未在兜底周期内退出"
+        done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "挂起的目录通知下监视线程未在 2s 内终止"
     );
+    // 完成信号已到达，线程必然已返回，此处 join 即刻完成。
+    handle.join().unwrap();
     fs::remove_dir_all(directory).unwrap();
 }
