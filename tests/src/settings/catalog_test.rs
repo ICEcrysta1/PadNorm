@@ -32,7 +32,11 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
     ));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
-    let (path, initial) = load_active(&directory, &settings, xbox).unwrap();
+    let LoadedProfile {
+        path,
+        profile: initial,
+        ..
+    } = load_active(&directory, &settings, xbox).unwrap();
     let mut source = Profile::for_device(device());
     source.layers[0]
         .binding_mut(GamepadButton::South)
@@ -40,7 +44,7 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
         .target = GamepadButton::East.into();
     let yaml = format!("future_field: true\n{}", source.to_yaml().unwrap());
     fs::write(&path, &yaml).unwrap();
-    let loaded = load_active(&directory, &settings, xbox).unwrap().1;
+    let loaded = load_active(&directory, &settings, xbox).unwrap().profile;
     assert_eq!(Snapshot::read(&directory, xbox).unwrap().profile, loaded);
     assert_eq!(
         loaded.layers[0]
@@ -440,8 +444,13 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
     load_active(&root, &settings, device()).unwrap();
     let baseline = Snapshot::read(&root, device()).unwrap();
     let expected = baseline.settings.devices[device().id].clone();
-    let mut first = baseline.clone();
-    let mut second = baseline.clone();
+    let mut first = Baseline {
+        device: baseline.device,
+        settings: baseline.settings.clone(),
+        path: baseline.path.clone(),
+        profile_text: baseline.profile_text.clone(),
+    };
+    let mut second = first.clone();
     for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
         snapshot
             .settings
@@ -497,7 +506,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     let edge = device();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     for model in [edge, standard] {
-        let (_, profile) = load_active(&directory, &settings, model).unwrap();
+        let profile = load_active(&directory, &settings, model).unwrap().profile;
         settings
             .devices
             .get_mut(model.id)
@@ -592,14 +601,15 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         std::env::temp_dir().join(format!("padnorm-mapping-{}-{unique}", std::process::id()));
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
-    let (path, initial) = load_active(&directory, &settings, device()).unwrap();
+    let initial = load_active(&directory, &settings, device()).unwrap();
+    let path = initial.path.clone();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
-    assert_eq!(initial, Profile::for_device(device()));
+    assert_eq!(initial.profile, Profile::for_device(device()));
     let original = fs::read_to_string(&path).unwrap();
     load_active(&directory, &settings, device()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     let other = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
-    let (other_path, _) = load_active(&directory, &settings, other).unwrap();
+    let other_path = load_active(&directory, &settings, other).unwrap().path;
     // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
     fs::write(&other_path, "buttons: [").unwrap();
     STOP.store(false, Ordering::Relaxed);
@@ -621,15 +631,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         };
         let watched = directory.clone();
         scope.spawn(move || {
-            watch(
-                watched,
-                vec![DeviceProfile {
-                    device: device(),
-                    profile: initial,
-                }],
-                sender,
-                || STOP.load(Ordering::Relaxed),
-            )
+            watch(watched, vec![initial], sender, || {
+                STOP.load(Ordering::Relaxed)
+            })
         });
         // 一种型号的损坏配置不能阻止另一种型号继续更新。
         let mut changed = Profile::for_device(device());
@@ -785,7 +789,9 @@ fn active_profiles_and_device_directories_stay_separate() {
     catalog.profiles.push("custom.yaml".into());
     catalog.active = "custom.yaml".into();
     assert_eq!(
-        load_active(&directory, &settings, device()).unwrap().1,
+        load_active(&directory, &settings, device())
+            .unwrap()
+            .profile,
         custom
     );
     assert!(!directory.join("dualsense_edge/default.yaml").exists());
@@ -799,14 +805,20 @@ fn active_profiles_and_device_directories_stay_separate() {
         .devices
         .insert("dualsense_5".into(), Default::default());
     assert_eq!(
-        load_active(&directory, &settings, device()).unwrap().1,
+        load_active(&directory, &settings, device())
+            .unwrap()
+            .profile,
         custom
     );
     assert_eq!(fs::read_to_string(&xbox).unwrap(), "xbox: independent");
     assert!(!directory.join("dualsense_5").exists());
 
     settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
-    let (path, default) = load_active(&directory, &settings, device()).unwrap();
+    let LoadedProfile {
+        path,
+        profile: default,
+        ..
+    } = load_active(&directory, &settings, device()).unwrap();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
     assert_eq!(default, Profile::for_device(device()));
     assert_eq!(fs::read_to_string(&alternate).unwrap(), yaml);
@@ -816,7 +828,11 @@ fn active_profiles_and_device_directories_stay_separate() {
     )
     .unwrap();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
-    let (standard_path, standard_profile) = load_active(&directory, &settings, standard).unwrap();
+    let LoadedProfile {
+        path: standard_path,
+        profile: standard_profile,
+        ..
+    } = load_active(&directory, &settings, standard).unwrap();
     assert_eq!(standard_path, directory.join("dualsense_5/default.yaml"));
     assert_eq!(ds(&standard_profile).buttons.len(), 18);
     let edge_before = fs::read_to_string(&path).unwrap();
@@ -832,5 +848,140 @@ fn active_profiles_and_device_directories_stay_separate() {
         standard_edited
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), edge_before);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// 手动编辑的外部 YAML 经保存 canonical 化与再次导入后仍保持等价。
+#[test]
+fn hand_edited_yaml_is_stable_through_save_and_reimport() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-hand-edit-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let path = directory.join(device().id).join("default.yaml");
+    let edited = r#"# 手动编辑
+layers:
+  - buttons:
+      south: {target: {keyboard: n}, turbo: yes}
+      east: {target: {plugin: {plugin: 001, id: 1e3}}}
+    touchpad:
+      left: {touch: {target: {keyboard: y}}}
+      right: {}
+  - {}
+  - {}
+  - {}
+"#;
+    fs::write(&path, edited).unwrap();
+    let snapshot = Snapshot::read(&directory, device()).unwrap();
+    let parsed = snapshot.profile.clone();
+    let saved = snapshot.save(&directory, &parsed).unwrap();
+    assert_eq!(saved.profile, parsed);
+    assert_eq!(
+        Snapshot::read(&directory, device()).unwrap().profile,
+        parsed
+    );
+    let source = directory.join("external.yaml");
+    fs::write(&source, edited).unwrap();
+    let imported = saved.import(&directory, &source).unwrap();
+    assert_eq!(imported.profile, parsed);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// 密集原子替换（临时文件 + rename）下热加载必须收敛到最终配置；
+/// 停止时即使目录通知仍挂起，监视线程也须在兜底周期内干净退出。
+#[test]
+fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notification() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    static STOP: AtomicBool = AtomicBool::new(false);
+    // 守卫在 panic 展开时也置停止位：断言失败后监视线程随即退出，不会挂住测试进程。
+    struct StopOnDrop;
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            STOP.store(true, Ordering::Relaxed);
+        }
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-stress-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let initial = load_active(&directory, &settings, device()).unwrap();
+    let path = initial.path.clone();
+    STOP.store(false, Ordering::Relaxed);
+    let _stop = StopOnDrop;
+    let (sender, receiver) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    let watched = directory.clone();
+    let handle = thread::spawn(move || {
+        watch(watched, vec![initial], sender, || {
+            STOP.load(Ordering::Relaxed)
+        });
+        let _ = done_tx.send(());
+    });
+    let targets = [
+        GamepadButton::East,
+        GamepadButton::West,
+        GamepadButton::North,
+        GamepadButton::South,
+    ];
+    for i in 0..24 {
+        let mut profile = Profile::for_device(device());
+        profile.layers[0]
+            .binding_mut(GamepadButton::South)
+            .unwrap()
+            .target = targets[i % 4].into();
+        save_file(&path, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
+    }
+    // 最终配置与循环中任何份都不同，确保必然触发一次更新。
+    let mut final_profile = Profile::for_device(device());
+    final_profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = crate::mapping::Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    };
+    final_profile.layers[0]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .target = crate::mapping::Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::Y,
+    };
+    save_file(
+        &path,
+        &final_profile.to_yaml().unwrap(),
+        WriteMode::Overwrite,
+    )
+    .unwrap();
+    // 尊重完整截止：单次等待用剩余时间，超时不提前退出，降低偶发失败概率。
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut converged = false;
+    while std::time::Instant::now() < deadline {
+        match receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+            Ok(Update::Profile(profile)) if profile.profile == final_profile => {
+                converged = true;
+                break;
+            }
+            Ok(_) => continue,
+            Err(_) => break,
+        }
+    }
+    assert!(converged, "密集原子替换后未收敛到最终配置");
+    STOP.store(true, Ordering::Relaxed);
+    // join 无超时；以监视线程返回后的完成信号界定 2s 等待，真正卡死时按失败而非挂起。
+    assert!(
+        done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "挂起的目录通知下监视线程未在 2s 内终止"
+    );
+    // 完成信号已到达，线程必然已返回，此处 join 即刻完成。
+    handle.join().unwrap();
     fs::remove_dir_all(directory).unwrap();
 }

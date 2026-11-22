@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Device thread terminated unexpectedly" };
+    (err_plugin_scan_panicked) => { "Plugin scan thread terminated unexpectedly" };
     (err_windows_usb_required) => { "This device backend requires Windows USB" };
     (err_program_directory) => { "Cannot locate the program directory" };
     (err_settings_finite_width) => { "window.{name} must be finite" };

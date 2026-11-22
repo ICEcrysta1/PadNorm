@@ -344,25 +344,15 @@ impl Profile {
     }
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
-        let mut value: serde_json::Value =
-            serde_saphyr::from_str(content).map_err(io::Error::other)?;
-        // 中间值会丢失标量的原始类型提示，记录来源以便按字符串类型读取。
-        let mut source: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
-        source.mark_tagged(content);
-        if let Some(layers) = value
-            .get_mut("layers")
-            .and_then(serde_json::Value::as_array_mut)
-        {
-            for (index, layer) in layers.iter_mut().enumerate() {
-                filter_layer(
-                    layer,
-                    source.get("layers").and_then(|v| v.index(index)),
-                    content,
-                    device,
-                );
+        // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
+        let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
+            for layer in layers {
+                filter_layer(layer, content, device);
             }
         }
-        let mut profile: Self = serde_json::from_value(value).map_err(io::Error::other)?;
+        let mut profile: Self =
+            serde_json::from_value(root.into_value()).map_err(io::Error::other)?;
         profile.identify_device(device);
         for layer in &mut profile.layers {
             for button in device.input_buttons {
@@ -465,18 +455,19 @@ struct SourceValue {
 }
 
 enum SourceKind {
-    Scalar,
+    Scalar(serde_json::Value),
     Sequence(Vec<SourceValue>),
     Mapping(BTreeMap<String, SourceValue>),
 }
 
 impl<'de> Deserialize<'de> for SourceValue {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_saphyr::Spanned::<SourceKind>::deserialize(deserializer)?;
+        let spanned =
+            serde_saphyr::Spanned::<serde_saphyr::Tagged<SourceKind>>::deserialize(deserializer)?;
         Ok(Self {
-            value: value.value,
-            defined: value.defined,
-            tagged: false,
+            value: spanned.value.0,
+            defined: spanned.defined,
+            tagged: spanned.value.1.is_some(),
         })
     }
 }
@@ -490,22 +481,25 @@ impl<'de> Deserialize<'de> for SourceKind {
                 f.write_str("YAML 值")
             }
             fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+                Ok(SourceKind::Scalar(serde_json::Value::Null))
             }
-            fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+            fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
             }
-            fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+            fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
             }
-            fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+            fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
             }
-            fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+            fn visit_f64<E: serde::de::Error>(self, value: f64) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
             }
-            fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
-                Ok(SourceKind::Scalar)
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
+            }
+            fn visit_string<E: serde::de::Error>(self, value: String) -> Result<Self::Value, E> {
+                Ok(SourceKind::Scalar(value.into()))
             }
             fn visit_seq<A: serde::de::SeqAccess<'de>>(
                 self,
@@ -533,95 +527,74 @@ impl<'de> Deserialize<'de> for SourceKind {
 }
 
 impl SourceValue {
-    fn mark_tagged(&mut self, content: &str) {
-        let tagged: std::collections::BTreeSet<_> =
-            serde_saphyr::granit_parser::Parser::new_from_str(content)
-                .filter_map(|event| match event.ok()? {
-                    (serde_saphyr::granit_parser::Event::Scalar(_, _, _, Some(_)), span) => {
-                        span.start.byte_offset()
-                    }
-                    _ => None,
-                })
-                .collect();
-        self.set_tagged(&tagged);
-    }
-
-    fn set_tagged(&mut self, tagged: &std::collections::BTreeSet<usize>) {
-        self.tagged = self
-            .defined
-            .span()
-            .byte_offset()
-            .and_then(|v| usize::try_from(v).ok())
-            .is_some_and(|v| tagged.contains(&v));
+    fn get_mut(&mut self, key: &str) -> Option<&mut Self> {
         match &mut self.value {
-            SourceKind::Sequence(values) => {
-                for value in values {
-                    value.set_tagged(tagged);
-                }
-            }
-            SourceKind::Mapping(values) => {
-                for value in values.values_mut() {
-                    value.set_tagged(tagged);
-                }
-            }
-            SourceKind::Scalar => {}
-        }
-    }
-
-    fn get(&self, key: &str) -> Option<&Self> {
-        match &self.value {
-            SourceKind::Mapping(values) => values.get(key),
+            SourceKind::Mapping(values) => values.get_mut(key),
             _ => None,
         }
     }
 
-    fn index(&self, index: usize) -> Option<&Self> {
-        match &self.value {
-            SourceKind::Sequence(values) => values.get(index),
+    fn sequence_mut(&mut self) -> Option<&mut Vec<SourceValue>> {
+        match &mut self.value {
+            SourceKind::Sequence(values) => Some(values),
             _ => None,
         }
     }
 
+    fn mapping_mut(&mut self) -> Option<&mut BTreeMap<String, SourceValue>> {
+        match &mut self.value {
+            SourceKind::Mapping(values) => Some(values),
+            _ => None,
+        }
+    }
+
+    fn scalar(&self) -> Option<&serde_json::Value> {
+        match &self.value {
+            SourceKind::Scalar(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// 未显式标记的标量按来源跨度取原文；布尔与数字的原文即其字符串拼写。
     fn string(&self, content: &str) -> Option<String> {
-        if self.tagged || !matches!(self.value, SourceKind::Scalar) {
+        if self.tagged || !matches!(self.value, SourceKind::Scalar(_)) {
             return None;
         }
         let span = self.defined.span();
         let start = usize::try_from(span.byte_offset()?).ok()?;
         let end = start.checked_add(usize::try_from(span.byte_len()?).ok()?)?;
-        serde_saphyr::from_str(content.get(start..end)?).ok()
+        Some(content.get(start..end)?.to_owned())
+    }
+
+    fn into_value(self) -> serde_json::Value {
+        match self.value {
+            SourceKind::Scalar(value) => value,
+            SourceKind::Sequence(values) => {
+                serde_json::Value::Array(values.into_iter().map(Self::into_value).collect())
+            }
+            SourceKind::Mapping(values) => serde_json::Value::Object(
+                values
+                    .into_iter()
+                    .map(|(key, value)| (key, value.into_value()))
+                    .collect(),
+            ),
+        }
     }
 }
 
 /// 按目标设备过滤输入和输出，再交给现有类型及能力校验。
-fn filter_layer(
-    value: &mut serde_json::Value,
-    source: Option<&SourceValue>,
-    content: &str,
-    device: &DeviceDefinition,
-) {
-    let Some(layer) = value.as_object_mut() else {
+fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinition) {
+    let Some(fields) = layer.mapping_mut() else {
         return;
     };
     let mut discarded = Vec::new();
-    if let Some(buttons) = layer
-        .get_mut("buttons")
-        .and_then(serde_json::Value::as_object_mut)
-    {
+    if let Some(buttons) = fields.get_mut("buttons").and_then(SourceValue::mapping_mut) {
         buttons.retain(|name, binding| {
             let supported = device
                 .input_buttons
                 .iter()
                 .any(|button| *button != GamepadButton::TouchpadClick && button.name() == name);
-            let keep = supported
-                && filter_binding(
-                    binding,
-                    source
-                        .and_then(|v| v.get("buttons"))
-                        .and_then(|v| v.get(name)),
-                    content,
-                    device,
-                );
+            let keep = supported && filter_binding(binding, content, device);
             if !keep {
                 discarded.push(format!("button_{name}"));
             }
@@ -630,30 +603,19 @@ fn filter_layer(
     }
     let has_touchpad = device.input_buttons.contains(&GamepadButton::TouchpadClick);
     if !has_touchpad {
-        layer.remove("touchpad");
-    } else if let Some(touchpad) = layer
+        fields.remove("touchpad");
+    } else if let Some(touchpad) = fields
         .get_mut("touchpad")
-        .and_then(serde_json::Value::as_object_mut)
+        .and_then(SourceValue::mapping_mut)
     {
         for side in ["left", "right"] {
-            if let Some(region) = touchpad
-                .get_mut(side)
-                .and_then(serde_json::Value::as_object_mut)
-            {
+            if let Some(region) = touchpad.get_mut(side).and_then(SourceValue::mapping_mut) {
                 for action in ["touch", "press"] {
                     if let Some(binding) = region.get_mut(action)
-                        && !binding.is_null()
-                        && !filter_binding(
-                            binding,
-                            source
-                                .and_then(|v| v.get("touchpad"))
-                                .and_then(|v| v.get(side))
-                                .and_then(|v| v.get(action)),
-                            content,
-                            device,
-                        )
+                        && !binding.scalar().is_some_and(serde_json::Value::is_null)
+                        && !filter_binding(binding, content, device)
                     {
-                        *binding = serde_json::Value::Null;
+                        binding.value = SourceKind::Scalar(serde_json::Value::Null);
                         discarded.push(format!("touchpad_{side}_{action}"));
                     }
                 }
@@ -661,19 +623,13 @@ fn filter_layer(
         }
     }
     for axis in ["left_stick", "right_stick", "left_trigger", "right_trigger"] {
-        if let Some(plugin) = layer.get_mut(axis).and_then(|axis| axis.get_mut("plugin")) {
-            filter_control_id(
-                plugin,
-                source
-                    .and_then(|v| v.get(axis))
-                    .and_then(|v| v.get("plugin")),
-                content,
-            );
+        if let Some(plugin) = fields.get_mut(axis).and_then(|axis| axis.get_mut("plugin")) {
+            filter_control_id(plugin, content);
         }
     }
-    if let Some(config) = layer
+    if let Some(config) = fields
         .get_mut("plugin_config")
-        .and_then(serde_json::Value::as_object_mut)
+        .and_then(SourceValue::mapping_mut)
     {
         config.retain(|slot, entry| {
             let supported = ["left_stick", "right_stick", "left_trigger", "right_trigger"]
@@ -691,14 +647,7 @@ fn filter_layer(
                     .contains(&slot.as_str()));
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
-                    filter_control_id(
-                        target,
-                        source
-                            .and_then(|v| v.get("plugin_config"))
-                            .and_then(|v| v.get(slot))
-                            .and_then(|v| v.get("target")),
-                        content,
-                    );
+                    filter_control_id(target, content);
                 }
                 true
             } else {
@@ -708,26 +657,11 @@ fn filter_layer(
     }
 }
 
-fn filter_binding(
-    value: &mut serde_json::Value,
-    source: Option<&SourceValue>,
-    content: &str,
-    device: &DeviceDefinition,
-) -> bool {
-    let Some(target) = value
-        .get_mut("target")
-        .and_then(serde_json::Value::as_object_mut)
-    else {
+fn filter_binding(value: &mut SourceValue, content: &str, device: &DeviceDefinition) -> bool {
+    let Some(target) = value.get_mut("target").and_then(SourceValue::mapping_mut) else {
         return true;
     };
-    restore_string(
-        target.get_mut("keyboard"),
-        source
-            .and_then(|v| v.get("target"))
-            .and_then(|v| v.get("keyboard")),
-        content,
-        true,
-    );
+    restore_string(target.get_mut("keyboard"), content, true);
     let recognized = ["gamepad", "keyboard", "mouse", "system", "plugin"];
     if !target.is_empty() && !target.keys().any(|key| recognized.contains(&key.as_str())) {
         return false;
@@ -737,16 +671,11 @@ fn filter_binding(
         return true;
     }
     if let Some(plugin) = target.get_mut("plugin") {
-        filter_control_id(
-            plugin,
-            source
-                .and_then(|v| v.get("target"))
-                .and_then(|v| v.get("plugin")),
-            content,
-        );
+        filter_control_id(plugin, content);
     }
     !target
         .get("gamepad")
+        .and_then(SourceValue::scalar)
         .and_then(serde_json::Value::as_str)
         .is_some_and(|name| {
             !outputs::buttons(device.kind)
@@ -755,35 +684,30 @@ fn filter_binding(
         })
 }
 
-fn filter_control_id(value: &mut serde_json::Value, source: Option<&SourceValue>, content: &str) {
-    if let Some(id) = value.as_object_mut() {
+fn filter_control_id(value: &mut SourceValue, content: &str) {
+    if let Some(id) = value.mapping_mut() {
         id.retain(|key, _| key == "plugin" || key == "id");
         for key in ["plugin", "id"] {
-            restore_string(
-                id.get_mut(key),
-                source.and_then(|v| v.get(key)),
-                content,
-                false,
-            );
+            restore_string(id.get_mut(key), content, false);
         }
     }
 }
 
-fn restore_string(
-    value: Option<&mut serde_json::Value>,
-    source: Option<&SourceValue>,
-    content: &str,
-    boolean_only: bool,
-) {
-    if let Some(value) = value
-        && if boolean_only {
-            value.is_boolean()
+/// YAML 会把未加引号的键名解析成布尔或数字；按来源原文恢复为字符串。
+/// null 与显式标签保持原类型，不参与恢复。
+fn restore_string(value: Option<&mut SourceValue>, content: &str, boolean_only: bool) {
+    let Some(value) = value else {
+        return;
+    };
+    let eligible = value.scalar().is_some_and(|scalar| {
+        if boolean_only {
+            scalar.is_boolean()
         } else {
-            !value.is_string()
+            scalar.is_boolean() || scalar.is_number()
         }
-        && let Some(text) = source.and_then(|source| source.string(content))
-    {
-        *value = text.into();
+    });
+    if eligible && let Some(text) = value.string(content) {
+        value.value = SourceKind::Scalar(text.into());
     }
 }
 

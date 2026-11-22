@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Der Geräte-Thread wurde unerwartet beendet" };
+    (err_plugin_scan_panicked) => { "Der Plugin-Scan-Thread wurde unerwartet beendet" };
     (err_windows_usb_required) => { "Dieses Geräte-Backend erfordert Windows USB" };
     (err_program_directory) => { "Das Programmverzeichnis wurde nicht gefunden" };
     (err_settings_finite_width) => { "window.{name} muss endlich sein" };

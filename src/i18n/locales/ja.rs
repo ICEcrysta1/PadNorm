@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "デバイススレッドが異常終了しました" };
+    (err_plugin_scan_panicked) => { "プラグインスキャンスレッドが異常終了しました" };
     (err_windows_usb_required) => { "このデバイスバックエンドは Windows USB のみ対応しています" };
     (err_program_directory) => { "プログラムのディレクトリを特定できません" };
     (err_settings_finite_width) => { "window.{name} は有限値にしてください" };

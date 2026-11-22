@@ -45,14 +45,15 @@ fn run_window() -> std::io::Result<()> {
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
     crate::i18n::set_language(settings.language);
-    crate::plugins::registry()?;
+    // 插件扫描与逐设备加载互不依赖，并行推进，首屏不再串行等待两者。
+    let scan = thread::spawn(|| crate::plugins::registry().map(|_| ()));
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
-    let profiles: Vec<_> = mapping::gamepad::device::models::DEVICES
+    let loaded: Vec<_> = mapping::gamepad::device::models::DEVICES
         .iter()
         .filter_map(|device| {
             match load_active(&config_directory, &settings, device) {
-                Ok((_, profile)) => Some(DeviceProfile { device, profile }),
+                Ok(loaded) => Some(loaded),
                 Err(error) => {
                     // 某型号的错误不妨碍其它设备；修复后由配置监视线程恢复。
                     let _ = mapping_sender.send(Update::Error {
@@ -62,6 +63,15 @@ fn run_window() -> std::io::Result<()> {
                     None
                 }
             }
+        })
+        .collect();
+    scan.join()
+        .map_err(|_| io::Error::other(i18n!(err_plugin_scan_panicked)))??;
+    let profiles: Vec<_> = loaded
+        .iter()
+        .map(|entry| DeviceProfile {
+            device: entry.device,
+            profile: entry.profile.clone(),
         })
         .collect();
     static STOP: AtomicBool = AtomicBool::new(false);
@@ -76,9 +86,8 @@ fn run_window() -> std::io::Result<()> {
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
         let (status_sender, statuses) = mpsc::channel();
-        let watched_profiles = profiles.clone();
         scope.spawn(move || {
-            watch(config_directory, watched_profiles, mapping_sender, || {
+            watch(config_directory, loaded, mapping_sender, || {
                 STOP.load(Ordering::Relaxed)
             })
         });

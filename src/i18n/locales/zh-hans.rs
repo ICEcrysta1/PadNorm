@@ -343,6 +343,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "设备线程异常退出" };
+    (err_plugin_scan_panicked) => { "插件扫描线程异常退出" };
     (err_windows_usb_required) => { "当前设备后端仅支持 Windows USB" };
     (err_program_directory) => { "无法确定程序所在目录" };
     (err_settings_finite_width) => { "window.{name} 必须是有限数值" };
