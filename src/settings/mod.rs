@@ -263,14 +263,20 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let mut loaded = SETTINGS
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
-        if let Some(settings) = loaded.get(path) {
-            return Ok(settings.clone());
+        // 等待写锁期间可能已被其他线程加载；磁盘修复不持有内存锁，读线程不被 fsync 阻塞。
+        {
+            let loaded = SETTINGS
+                .lock()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            if let Some(settings) = loaded.get(path) {
+                return Ok(settings.clone());
+            }
         }
         let settings = Self::read_disk(path)?;
-        loaded.insert(path.to_owned(), settings.clone());
+        SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .insert(path.to_owned(), settings.clone());
         Ok(settings)
     }
 
@@ -419,14 +425,15 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let mut settings = {
-            let loaded = SETTINGS
-                .lock()
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            match loaded.get(path) {
-                Some(settings) => settings.clone(),
-                None => Self::read_disk(path)?,
-            }
+        let cached = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .get(path)
+            .cloned();
+        // 首次未命中时磁盘读取同样不持有内存锁；写链锁已保证读改写串行。
+        let mut settings = match cached {
+            Some(settings) => settings,
+            None => Self::read_disk(path)?,
         };
         update(&mut settings)?;
         settings.validate()?;

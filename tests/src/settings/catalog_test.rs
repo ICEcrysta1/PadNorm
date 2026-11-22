@@ -850,3 +850,128 @@ fn active_profiles_and_device_directories_stay_separate() {
     assert_eq!(fs::read_to_string(&path).unwrap(), edge_before);
     fs::remove_dir_all(directory).unwrap();
 }
+
+/// 手动编辑的外部 YAML 经保存 canonical 化与再次导入后仍保持等价。
+#[test]
+fn hand_edited_yaml_is_stable_through_save_and_reimport() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-hand-edit-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let path = directory.join(device().id).join("default.yaml");
+    let edited = r#"# 手动编辑
+layers:
+  - buttons:
+      south: {target: {keyboard: n}, turbo: yes}
+      east: {target: {plugin: {plugin: 001, id: 1e3}}}
+    touchpad:
+      left: {touch: {target: {keyboard: y}}}
+      right: {}
+  - {}
+  - {}
+  - {}
+"#;
+    fs::write(&path, edited).unwrap();
+    let snapshot = Snapshot::read(&directory, device()).unwrap();
+    let parsed = snapshot.profile.clone();
+    let saved = snapshot.save(&directory, &parsed).unwrap();
+    assert_eq!(saved.profile, parsed);
+    assert_eq!(
+        Snapshot::read(&directory, device()).unwrap().profile,
+        parsed
+    );
+    let source = directory.join("external.yaml");
+    fs::write(&source, edited).unwrap();
+    let imported = saved.import(&directory, &source).unwrap();
+    assert_eq!(imported.profile, parsed);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// 密集原子替换（临时文件 + rename）下热加载必须收敛到最终配置；
+/// 停止时即使目录通知仍挂起，监视线程也须在兜底周期内干净退出。
+#[test]
+fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notification() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    static STOP: AtomicBool = AtomicBool::new(false);
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-stress-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let initial = load_active(&directory, &settings, device()).unwrap();
+    let path = initial.path.clone();
+    STOP.store(false, Ordering::Relaxed);
+    thread::scope(|scope| {
+        let (sender, receiver) = mpsc::channel();
+        let watched = directory.clone();
+        let handle = scope.spawn(move || {
+            watch(watched, vec![initial], sender, || {
+                STOP.load(Ordering::Relaxed)
+            })
+        });
+        let targets = [
+            GamepadButton::East,
+            GamepadButton::West,
+            GamepadButton::North,
+            GamepadButton::South,
+        ];
+        for i in 0..24 {
+            let mut profile = Profile::for_device(device());
+            profile.layers[0]
+                .binding_mut(GamepadButton::South)
+                .unwrap()
+                .target = targets[i % 4].into();
+            save_file(&path, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
+        }
+        // 最终配置与循环中任何份都不同，确保必然触发一次更新。
+        let mut final_profile = Profile::for_device(device());
+        final_profile.layers[0]
+            .binding_mut(GamepadButton::South)
+            .unwrap()
+            .target = crate::mapping::Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N,
+        };
+        final_profile.layers[0]
+            .binding_mut(GamepadButton::East)
+            .unwrap()
+            .target = crate::mapping::Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::Y,
+        };
+        save_file(
+            &path,
+            &final_profile.to_yaml().unwrap(),
+            WriteMode::Overwrite,
+        )
+        .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut converged = false;
+        while std::time::Instant::now() < deadline {
+            match receiver.recv_timeout(Duration::from_millis(250)) {
+                Ok(Update::Profile(profile)) if profile.profile == final_profile => {
+                    converged = true;
+                    break;
+                }
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+        assert!(converged, "密集原子替换后未收敛到最终配置");
+        STOP.store(true, Ordering::Relaxed);
+        let start = std::time::Instant::now();
+        handle.join().unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "挂起的目录通知未在兜底周期内退出"
+        );
+    });
+    fs::remove_dir_all(directory).unwrap();
+}

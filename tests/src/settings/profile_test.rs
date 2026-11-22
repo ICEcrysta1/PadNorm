@@ -537,3 +537,133 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     });
     assert!(invalid.validate_for_device(standard).is_err());
 }
+
+/// 固定的外部手动编辑样本（流式映射、注释、未加引号标量），期望 Profile 独立构造，
+/// 不经过被测解析器的序列化，用以核对单遍解析与旧三遍实现的兼容性。
+#[test]
+fn fixed_external_yaml_parses_to_independent_expected_profile() {
+    use crate::mapping::{keyboard::Key, mouse::Action};
+
+    let yaml = r#"# 外部手动编辑样本
+layers:
+  - buttons:
+      south: {target: {plugin: {plugin: 001, id: 1e3}}}
+      east: {target: {keyboard: n}, turbo: yes}
+      west: {target: {keyboard: y}}
+    left_stick: {invert_y: on, plugin: {plugin: yes, id: no}}
+    left_trigger: {plugin: {plugin: n, id: 0x10}}
+    touchpad:
+      left: {touch: {target: {keyboard: n}}, press: {target: {gamepad: south}}}
+      right: {touch: null, press: {target: {mouse: left}}}
+    plugin_config:
+      button_south: {target: {plugin: 001, id: 1e3}, values: {speed: 42, enabled: yes}}
+  - buttons:
+      south: {target: {keyboard: n}}
+  - {}
+  - {}
+"#;
+
+    let device = device();
+    let button: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: '001', id: '1e3'}").unwrap();
+    let stick: crate::plugins::StickTarget =
+        serde_saphyr::from_str("{plugin: 'yes', id: 'no'}").unwrap();
+    let trigger: crate::plugins::TriggerTarget =
+        serde_saphyr::from_str("{plugin: 'n', id: '0x10'}").unwrap();
+    let mut expected = Profile::for_device(device);
+    let layer = &mut expected.layers[0];
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin: button };
+    let east = layer.binding_mut(GamepadButton::East).unwrap();
+    east.target = Target::Keyboard { keyboard: Key::N };
+    east.turbo = true;
+    layer.binding_mut(GamepadButton::West).unwrap().target = Target::Keyboard { keyboard: Key::Y };
+    layer.left_stick_mut().invert_y = true;
+    layer.left_stick_mut().plugin = Some(stick);
+    layer.left_trigger_mut().plugin = Some(trigger);
+    let touchpad = layer.touchpad_mut().unwrap();
+    touchpad.left.touch = Some(ButtonBinding::identity(Target::Keyboard {
+        keyboard: Key::N,
+    }));
+    touchpad.left.press = Some(ButtonBinding::identity(GamepadButton::South));
+    touchpad.right.touch = None;
+    touchpad.right.press = Some(ButtonBinding::identity(Target::Mouse {
+        mouse: Action::Left,
+    }));
+    layer.plugin_config_mut().insert(
+        GamepadButton::South.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "001".into(),
+                id: "1e3".into(),
+            },
+            values: [
+                ("speed".into(), ConfigValue::Slider(42.0)),
+                ("enabled".into(), ConfigValue::Toggle(true)),
+            ]
+            .into(),
+        },
+    );
+    expected.layers[1]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Keyboard { keyboard: Key::N };
+
+    assert_eq!(Profile::parse_for_device(yaml, device).unwrap(), expected);
+}
+
+/// 显式标签保持原类型：!!str 数字仍是字符串，!!bool 不被恢复成字符串而按类型报错或读取。
+#[test]
+fn explicit_tags_preserve_type_and_block_string_restore() {
+    let device = device();
+    let tagged_str = r#"layers:
+  - buttons:
+      south:
+        target: {plugin: {plugin: !!str 123, id: !!str 456}}
+  - {}
+  - {}
+  - {}
+"#;
+    let expected: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: '123', id: '456'}").unwrap();
+    assert_eq!(
+        Profile::parse_for_device(tagged_str, device)
+            .unwrap()
+            .layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        Target::Plugin { plugin: expected }
+    );
+    // 显式布尔标签不恢复为字符串：键盘目标与插件 ID 均按原类型校验失败。
+    let keyboard_bool = r#"layers:
+  - buttons:
+      south:
+        target: {keyboard: !!bool yes}
+  - {}
+  - {}
+  - {}
+"#;
+    assert!(Profile::parse_for_device(keyboard_bool, device).is_err());
+    let id_bool = r#"layers:
+  - buttons:
+      south:
+        target: {plugin: {plugin: p, id: !!bool true}}
+  - {}
+  - {}
+  - {}
+"#;
+    assert!(Profile::parse_for_device(id_bool, device).is_err());
+    // 配置值上的显式布尔标签仍按布尔读取。
+    let value_bool = r#"layers:
+  - plugin_config:
+      button_south: {target: {plugin: p, id: a}, values: {enabled: !!bool yes}}
+  - {}
+  - {}
+  - {}
+"#;
+    let profile = Profile::parse_for_device(value_bool, device).unwrap();
+    assert_eq!(
+        profile.layers[0].plugin_config()[&GamepadButton::South.plugin_slot().key()].values["enabled"],
+        ConfigValue::Toggle(true)
+    );
+}
