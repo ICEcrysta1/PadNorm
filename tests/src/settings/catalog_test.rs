@@ -985,3 +985,145 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     handle.join().unwrap();
     fs::remove_dir_all(directory).unwrap();
 }
+
+/// Snapshot 指纹暴露比对所需的路径、原文与目录索引，供后台同步精确判断变化。
+#[test]
+fn fingerprint_tracks_path_text_and_device_catalog_for_background_sync() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-fingerprint-{}-{unique}",
+        std::process::id()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let snapshot = Snapshot::read(&directory, device()).unwrap();
+    let (path, text, catalog) = snapshot.fingerprint();
+    assert_eq!(path, snapshot.path);
+    assert_eq!(text, fs::read_to_string(&path).unwrap());
+    assert_eq!(catalog, snapshot.settings.devices[device().id]);
+    // 仅改注释：路径与索引不变，原文变化必须可比对。
+    fs::write(&path, format!("# 外部注释\n{text}")).unwrap();
+    let commented = Snapshot::read(&directory, device()).unwrap();
+    let (comment_path, comment_text, comment_catalog) = commented.fingerprint();
+    assert_eq!(comment_path, path);
+    assert_ne!(comment_text, text);
+    assert_eq!(comment_catalog, catalog);
+    assert_eq!(commented.profile, snapshot.profile);
+    // 激活另一文件：路径与索引同时变化。
+    let created = commented.create(&directory, "副本").unwrap();
+    let (created_path, _, created_catalog) = created.fingerprint();
+    assert_ne!(created_path, path);
+    assert_ne!(created_catalog, catalog);
+    assert_eq!(created_catalog.active, "副本.yaml");
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// UI 基线同步与映射热加载共用循环助手：外部修改经指纹比对即时送达，
+/// 无变化不发消息；停止位置位后即使目录通知挂起，线程也须及时退出。
+#[test]
+fn watch_directory_syncs_external_changes_and_stops_promptly() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    static STOP: AtomicBool = AtomicBool::new(false);
+    // 守卫在 panic 展开时也置停止位，避免断言失败后挂住测试进程。
+    struct StopOnDrop;
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            STOP.store(true, Ordering::Relaxed);
+        }
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-ui-sync-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let path = directory.join(device().id).join("default.yaml");
+    STOP.store(false, Ordering::Relaxed);
+    let _stop = StopOnDrop;
+    let (sender, receiver) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    let watched = directory.clone();
+    let handle = thread::spawn(move || {
+        // 与 Catalog 订阅相同的刷新策略：读快照、比指纹、仅变化时通知。
+        let mut previous: Option<(PathBuf, String, DeviceProfiles)> = None;
+        watch_directory(
+            &watched,
+            Duration::from_millis(250),
+            || STOP.load(Ordering::Relaxed),
+            || {
+                let Ok(snapshot) = Snapshot::read(&watched, device()) else {
+                    // 读取失败保留上次基线，等待下次刷新。
+                    return true;
+                };
+                let fingerprint = snapshot.fingerprint();
+                if previous.as_ref() == Some(&fingerprint) {
+                    return true;
+                }
+                previous = Some(fingerprint);
+                sender.send(snapshot).is_ok()
+            },
+        );
+        let _ = done_tx.send(());
+    });
+    let baseline = receiver.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(baseline.profile, Profile::for_device(device()));
+    // 无变化不发消息，避免无谓重建界面。
+    assert!(receiver.recv_timeout(Duration::from_millis(600)).is_err());
+    let mut changed = Profile::for_device(device());
+    changed.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    fs::write(&path, changed.to_yaml().unwrap()).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let synced = loop {
+        match receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+            Ok(snapshot) if snapshot.profile == changed => break snapshot,
+            Ok(_) => continue,
+            Err(error) => panic!("外部修改未同步到基线：{error}"),
+        }
+    };
+    assert_eq!(synced.path, path);
+    STOP.store(true, Ordering::Relaxed);
+    assert!(
+        done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "挂起的目录通知下监视线程未在 2s 内终止"
+    );
+    handle.join().unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// refresh 返回 false 时循环立即结束；30s 兜底不得延迟首轮刷新或退出。
+#[test]
+fn watch_directory_returns_when_refresh_declines() {
+    use std::sync::mpsc;
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-watch-decline-{}-{unique}",
+        std::process::id()
+    ));
+    Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let (done_tx, done_rx) = mpsc::channel();
+    let watched = directory.clone();
+    let handle = thread::spawn(move || {
+        watch_directory(&watched, Duration::from_secs(30), || false, || false);
+        let _ = done_tx.send(());
+    });
+    assert!(
+        done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "refresh 拒绝后循环未立即返回"
+    );
+    handle.join().unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}

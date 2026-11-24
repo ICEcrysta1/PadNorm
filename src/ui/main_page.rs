@@ -1,11 +1,15 @@
-//! 切换主页面，并将映射页面的任务与视图交回所属模块。
+//! 切换主页面，协调共享 Catalog（配置基线权威）与映射草稿工作区。
 
 use std::path::PathBuf;
 
 use iced::widget::Space;
 use iced::{Element, Subscription, Task};
 
-use super::pages::{button_mapping::workspace, plugin, setting};
+use super::catalog::{self, Catalog};
+use super::pages::{
+    button_mapping::{self, workspace},
+    plugin, setting,
+};
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +22,7 @@ pub(super) enum Page {
 #[derive(Clone)]
 pub(super) struct MainPage {
     pub(super) active: Page,
+    catalog: Catalog,
     mapping: workspace::Workspace,
     plugin: plugin::Page,
     setting: setting::Page,
@@ -25,6 +30,7 @@ pub(super) struct MainPage {
 
 #[derive(Debug, Clone)]
 pub(super) enum Message {
+    Catalog(catalog::Message),
     Mapping(workspace::Message),
     Plugin(plugin::Message),
     Setting(setting::Message),
@@ -41,13 +47,14 @@ impl MainPage {
     ) -> Self {
         Self {
             active: Page::Mapping,
+            catalog: Catalog::new(directory.clone()),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
                 repositories,
                 restore_mapping,
                 selected_theme,
             ),
-            mapping: workspace::Workspace::new(directory),
+            mapping: workspace::Workspace::new(),
             plugin: plugin::Page::new(commands, wake),
         }
     }
@@ -61,7 +68,8 @@ impl MainPage {
         if matches!(page, Page::Setting | Page::Plugin) {
             self.setting.enter().map(Message::Setting)
         } else {
-            self.mapping.refresh().map(Message::Mapping)
+            // 映射基线刷新归 Catalog 订阅，切回映射页无需额外读盘。
+            Task::none()
         }
     }
 
@@ -78,7 +86,20 @@ impl MainPage {
         self.plugin.select_device(device);
         self.mapping
             .show_unconfigured(connected && device.is_none());
-        self.mapping.select(device).map(Message::Mapping)
+        self.mapping.select(device, &self.catalog);
+        self.catalog.select(device).map(Message::Catalog)
+    }
+
+    /// 选中映射页相对 Catalog 基线是否有未保存草稿。
+    fn mapping_dirty(&self) -> bool {
+        self.catalog
+            .selected()
+            .and_then(|device| {
+                self.catalog
+                    .snapshot(device)
+                    .map(|baseline| self.mapping.dirty(device, baseline))
+            })
+            .unwrap_or(false)
     }
 
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
@@ -95,7 +116,67 @@ impl MainPage {
                     task
                 }
             }
-            Message::Mapping(message) => self.mapping.update(message).map(Message::Mapping),
+            Message::Mapping(message) => {
+                // 映射保存成功后把新基线交回 Catalog，刷新内存权威并同步草稿。
+                if let workspace::Message::ButtonMapping(
+                    _,
+                    button_mapping::Message::Saved(Ok(ref snapshot)),
+                ) = message
+                {
+                    // 保存成功：Page.Saved 已把草稿同步为新基线，这里仅刷新内存权威。
+                    let snapshot = snapshot.clone();
+                    let mapping = self
+                        .mapping
+                        .update(message, &self.catalog)
+                        .map(Message::Mapping);
+                    let task = self
+                        .catalog
+                        .update(catalog::Message::Written(Ok(snapshot)))
+                        .map(Message::Catalog);
+                    return Task::batch([mapping, task]);
+                }
+                self.mapping
+                    .update(message, &self.catalog)
+                    .map(Message::Mapping)
+            }
+            Message::Catalog(message) => {
+                // 配置操作在草稿脏时忽略，避免覆盖未保存修改（沿用原映射页守卫）。
+                let config_op = matches!(
+                    &message,
+                    catalog::Message::Activate(_)
+                        | catalog::Message::ProfileAction(..)
+                        | catalog::Message::NewProfile
+                        | catalog::Message::ImportProfile
+                        | catalog::Message::SubmitProfileName
+                );
+                if config_op && self.mapping_dirty() {
+                    return Task::none();
+                }
+                // 任何成功基线到达（Loaded/Synced/Written）都幂等补建草稿页：
+                // 首次 Loaded 失败后由 Synced 恢复时同样建页，避免主区卡在加载中。
+                let affected = match &message {
+                    catalog::Message::Loaded(device, _, Ok(_)) => Some(*device),
+                    catalog::Message::Synced(device, _) => Some(*device),
+                    catalog::Message::Written(Ok(saved)) => Some(saved.device.id),
+                    // 导入成功内部递归 Written 激活导入配置，同样需同步草稿基线。
+                    catalog::Message::Imported(Ok(Some(saved))) => Some(saved.device.id),
+                    _ => None,
+                };
+                // 更新前快照旧基线，供草稿相对旧基线判脏与冲突比较。
+                let old = affected.and_then(|device| self.catalog.snapshot(device).cloned());
+                let task = self.catalog.update(message).map(Message::Catalog);
+                if let Some(device) = affected
+                    && let Some(baseline) = self.catalog.snapshot(device)
+                {
+                    self.mapping
+                        .ensure_page(device, baseline, self.catalog.directory());
+                    // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
+                    if let Some(old) = old {
+                        self.mapping.sync_baseline(device, &old, baseline);
+                    }
+                }
+                task
+            }
             Message::Setting(message) => {
                 let refreshed = matches!(
                     &message,
@@ -112,8 +193,8 @@ impl MainPage {
 
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            // 映射订阅刷新的是左侧跨页可见的配置列表（saved 基线），不能按活动页门控。
-            self.mapping.subscription().map(Message::Mapping),
+            // 配置列表与基线刷新归 Catalog 订阅，跨页可见，不按活动页门控。
+            self.catalog.subscription().map(Message::Catalog),
             if self.active == Page::Plugin {
                 self.plugin.subscription().map(Message::Plugin)
             } else {
@@ -129,7 +210,7 @@ impl MainPage {
 
     pub(super) fn view(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.view().map(Message::Mapping),
+            Page::Mapping => self.mapping.view(&self.catalog).map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .view(self.setting.catalog(), self.setting.refreshing())
@@ -140,7 +221,7 @@ impl MainPage {
 
     pub(super) fn properties(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.properties().map(Message::Mapping),
+            Page::Mapping => self.mapping.properties(&self.catalog).map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .properties(self.setting.catalog())
@@ -150,6 +231,13 @@ impl MainPage {
     }
 
     pub(super) fn profiles(&self) -> Element<'_, Message> {
-        self.mapping.profiles().map(Message::Mapping)
+        let Some(selected) = self.catalog.selected() else {
+            return Space::new().into();
+        };
+        let dirty = self.mapping_dirty();
+        let enabled = !self.catalog.busy() && !dirty && !self.catalog.profile_edit_active();
+        self.catalog
+            .profiles(selected, enabled, dirty)
+            .map(Message::Catalog)
     }
 }

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc::Sender,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::{
@@ -295,6 +295,15 @@ impl Snapshot {
             profile_text,
         })
     }
+
+    /// 供 watch 比对内存基线是否变化；经此方法暴露比较所需，不直接公开私有原文字段。
+    pub(crate) fn fingerprint(&self) -> (PathBuf, String, DeviceProfiles) {
+        (
+            self.path.clone(),
+            self.profile_text.clone(),
+            self.settings.devices[self.device.id].clone(),
+        )
+    }
 }
 
 /// 目录操作的已检查基线；提交激活项时才解析目标文件。
@@ -532,7 +541,8 @@ impl ChangeWatch {
     }
 
     /// 武装一次通知并等待变更或超时；返回前完成或取消本次 I/O，可立即重新武装。
-    fn wait(&mut self, timeout: Duration) {
+    /// 等待按短周期切片并轮询停止标志，兜底拉长后仍能及时退出；通知到达仍即时唤醒。
+    fn wait(&mut self, timeout: Duration, should_stop: &impl Fn() -> bool) {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
             Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
@@ -561,13 +571,24 @@ impl ChangeWatch {
             );
             if armed == 0 {
                 // 武装失败时退回超时轮询语义。
-                std::thread::sleep(timeout);
+                sleep_until_stop(timeout, should_stop);
                 return;
             }
-            let wait = WaitForSingleObject(
-                self.event.as_raw_handle(),
-                timeout.as_millis().min(u32::MAX as u128) as u32,
-            );
+            let deadline = Instant::now() + timeout;
+            let wait = loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break WAIT_TIMEOUT;
+                }
+                let slice = remaining.min(Duration::from_millis(250));
+                let result = WaitForSingleObject(
+                    self.event.as_raw_handle(),
+                    slice.as_millis().min(u32::MAX as u128) as u32,
+                );
+                if result != WAIT_TIMEOUT || should_stop() {
+                    break result;
+                }
+            };
             let mut returned = 0;
             if wait == WAIT_OBJECT_0 {
                 // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
@@ -578,8 +599,9 @@ impl ChangeWatch {
                     0,
                 );
             } else {
+                // 仅正常超时才睡满兜底间隔；等待失败短睡即重试，避免空转又不至于延迟恢复。
                 if wait != WAIT_TIMEOUT {
-                    std::thread::sleep(timeout);
+                    sleep_until_stop(Duration::from_millis(250), should_stop);
                 }
                 CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);
                 GetOverlappedResult(
@@ -590,6 +612,43 @@ impl ChangeWatch {
                 );
             }
         }
+    }
+}
+
+/// 目录监视循环：通知即时唤醒，兜底间隔仅覆盖通知间隙；refresh 返回 false 或停止标志置位时退出。
+/// 映射管线与界面 Catalog 共用此通知机制。
+pub(crate) fn watch_directory(
+    directory: &Path,
+    fallback: Duration,
+    should_stop: impl Fn() -> bool,
+    mut refresh: impl FnMut() -> bool,
+) {
+    #[cfg(windows)]
+    let mut change = ChangeWatch::new(directory).ok();
+    while !should_stop() {
+        if !refresh() {
+            return;
+        }
+        // 系统通知即时唤醒；超时兜底覆盖通知间隙与内存设置先于磁盘可见的竞态。
+        #[cfg(windows)]
+        match &mut change {
+            Some(change) => change.wait(fallback, &should_stop),
+            None => sleep_until_stop(fallback, &should_stop),
+        }
+        #[cfg(not(windows))]
+        sleep_until_stop(fallback, &should_stop);
+    }
+}
+
+/// 兜底等待按短周期切片并轮询停止标志，避免拉长的兜底间隔延迟监视线程退出。
+fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while !should_stop() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return;
+        }
+        thread::sleep(remaining.min(Duration::from_millis(250)));
     }
 }
 
@@ -618,9 +677,7 @@ pub(crate) fn watch(
             }
         })
         .collect();
-    #[cfg(windows)]
-    let mut change = ChangeWatch::new(&directory).ok();
-    while !should_stop() {
+    watch_directory(&directory, Duration::from_secs(30), should_stop, || {
         let result = Settings::current_at(&settings_path)
             .map(|settings| {
                 if previous_settings.as_ref().is_some_and(|previous| {
@@ -657,7 +714,7 @@ pub(crate) fn watch(
                             if let Some(changed) = changed
                                 && updates.send(Update::Profile(Box::new(changed))).is_err()
                             {
-                                return;
+                                return false;
                             }
                         }
                         Err(error) => report_reload_error(
@@ -671,15 +728,8 @@ pub(crate) fn watch(
             }
             Err(error) => report_reload_error(&mut settings_error, Some(error), None, &updates),
         }
-        // 系统通知即时唤醒；超时兜底覆盖通知间隙与内存设置先于磁盘可见的竞态。
-        #[cfg(windows)]
-        match &mut change {
-            Some(change) => change.wait(Duration::from_millis(250)),
-            None => thread::sleep(Duration::from_millis(250)),
-        }
-        #[cfg(not(windows))]
-        thread::sleep(Duration::from_millis(250));
-    }
+        true
+    });
 }
 
 fn report_reload_error(

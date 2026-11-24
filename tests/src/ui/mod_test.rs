@@ -269,17 +269,14 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::button_mapping::Page::new(directory.clone(), snapshot.clone());
-    let mut saved = mapping.clone();
-    drop(
-        saved.update(pages::button_mapping::Message::Written(Ok(Box::new(
-            snapshot,
-        )))),
-    );
+    let mapping = pages::button_mapping::Page::new(directory.clone(), device, &snapshot);
+    // 保存后基线即当前快照，视图与初始一致。
+    let saved = mapping.clone();
     let mut dirty = mapping.clone();
-    drop(dirty.update(pages::button_mapping::Message::Binding(
-        pages::button_mapping::BindingEdit::Turbo(true),
-    )));
+    drop(dirty.update(
+        pages::button_mapping::Message::Binding(pages::button_mapping::BindingEdit::Turbo(true)),
+        &snapshot,
+    ));
     let previous_registry = crate::plugins::registry().unwrap();
     let plugins_directory = directory.join("plugins");
     for (name, guid) in [
@@ -329,15 +326,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             ])),
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
-            check(mapping.view(), &mut renderer, Size::new(width, 720.0));
+            check(
+                mapping.view(&snapshot),
+                &mut renderer,
+                Size::new(width, 720.0),
+            );
         }
         check(
-            saved.view(),
+            saved.view(&snapshot),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(),
+            dirty.view(&snapshot),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
@@ -352,7 +353,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             check(plugins.view(&catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(),
+            mapping.properties(&snapshot),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -363,9 +364,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Selection::Button(crate::mapping::GamepadButton::LeftTrigger),
             Selection::Touchpad(crate::mapping::TouchpadSide::Left),
         ] {
-            drop(properties.update(pages::button_mapping::Message::Select(selection)));
+            drop(properties.update(pages::button_mapping::Message::Select(selection), &snapshot));
             check(
-                properties.properties(),
+                properties.properties(&snapshot),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );
