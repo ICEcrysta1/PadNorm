@@ -10,7 +10,7 @@ use std::{
 
 use super::{
     DeviceProfiles, Settings,
-    file::{WriteMode, create_if_missing, save_file},
+    file::{WriteMode, create_if_missing, repair_file, save_config, save_file},
     profile::Profile,
 };
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -40,7 +40,7 @@ pub(crate) fn load_active(
             // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
             let profile = Profile::repair(&text, device)?;
             let salvaged = profile.to_yaml()?;
-            let _ = save_file(&path, &salvaged, WriteMode::IfUnchanged(&text));
+            let _ = repair_file(&path, Some(&text), &salvaged);
             return Ok(LoadedProfile {
                 device,
                 path,
@@ -79,14 +79,29 @@ fn profile_error(path: &Path, error: io::Error) -> io::Error {
 /// 合法保存（文件已被改写则放弃修复，交由下一轮），修复后原文稳定不会循环触发通知。
 /// 内容未变却写盘失败（权限/磁盘等真实 I/O 故障）须报错，避免磁盘未修好却静默清错。
 fn restore_profile(path: &Path, corrupt: &str, last_good: &str) -> io::Result<()> {
-    if let Err(error) = save_file(path, last_good, WriteMode::IfUnchanged(corrupt))
-        && fs::read_to_string(path)
-            .map(|current| current == corrupt)
-            .unwrap_or(true)
-    {
-        return Err(error);
-    }
+    repair_file(path, Some(corrupt), last_good)?;
     Ok(())
+}
+
+/// 损坏 profile 的修复内容（启动/热加载各路径共用）：同路径上次原文→当前已应用配置→
+/// 抢救可识别字段→设备默认，与 settings 的修复兜底一视同仁。
+fn repair_content(
+    device: &DeviceDefinition,
+    path: &Path,
+    text: &str,
+    previous: Option<(&Path, &str)>,
+    current: Option<&Profile>,
+) -> String {
+    previous
+        .filter(|(previous_path, _)| *previous_path == path)
+        .map(|(_, text)| text.to_owned())
+        .or_else(|| current.and_then(|profile| profile.to_yaml().ok()))
+        .or_else(|| {
+            Profile::repair(text, device)
+                .ok()
+                .and_then(|p| p.to_yaml().ok())
+        })
+        .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default())
 }
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
@@ -127,32 +142,27 @@ impl Snapshot {
             return Err(io::Error::other(i18n!(err_mapping_external_change)));
         }
         let path = self.path.clone();
-        // 缺失才重建；其它读取失败（权限/共享冲突）不得退化成无条件覆盖，避免覆盖并发合法文件。
-        let (disk_text, mut profile, absent) = match read_text(&path) {
-            Ok(text) => match parse_at(&path, &text, self.device) {
-                Ok(theirs) if text != self.profile_text => (
-                    text,
-                    Profile::merge_three_way(&self.profile, edited, &theirs)?,
-                    false,
-                ),
-                Ok(_) => (text, edited.clone(), false),
-                Err(_) => (text, edited.clone(), false),
+        let device = self.device;
+        let base = self.profile.clone();
+        // 唯一保存流程 save_config：读盘→解析/抢救（彻底乱码或缺失退基线）→与草稿三方
+        // 合并（草稿改过优先、保留外部改动）→校验→IfUnchanged 原子写（缺失 CreateNew）。
+        // 读取失败（权限/共享冲突）由 save_config 报错，不退化成无条件覆盖。
+        let (profile, profile_text) = save_config(
+            &path,
+            |text| match text {
+                Some(text) => parse_at(&path, text, device)
+                    .or_else(|_| Profile::repair(text, device))
+                    .or_else(|_| Ok(base.clone())),
+                None => Ok(base.clone()),
             },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                (String::new(), edited.clone(), true)
-            }
-            Err(error) => return Err(error),
-        };
-        profile.identify_device(self.device);
-        profile.validate_for_device(self.device)?;
-        let profile_text = profile.to_yaml()?;
-        // 缺失用 CreateNew（不覆盖刚出现的文件）；存在则 IfUnchanged 守住并发写入。
-        let mode = if absent {
-            WriteMode::CreateNew
-        } else {
-            WriteMode::IfUnchanged(&disk_text)
-        };
-        save_file(&path, &profile_text, mode)?;
+            |profile| {
+                *profile = Profile::merge_three_way(&base, edited, profile)?;
+                profile.identify_device(device);
+                Ok(())
+            },
+            |profile| profile.validate_for_device(device),
+            |profile| profile.to_yaml(),
+        )?;
         Ok(Self {
             device: self.device,
             settings,
@@ -175,16 +185,7 @@ impl Snapshot {
         let (profile_text, profile) = match parse_at(&path, &text, device) {
             Ok(profile) => (text, profile),
             Err(_) => {
-                let last_good = previous
-                    .filter(|(previous_path, _)| *previous_path == path)
-                    .map(|(_, text)| text.to_owned())
-                    // 无好版本时先抢救可识别字段（与 settings 一视同仁），再退默认。
-                    .or_else(|| {
-                        Profile::repair(&text, device)
-                            .ok()
-                            .and_then(|p| p.to_yaml().ok())
-                    })
-                    .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
+                let last_good = repair_content(device, &path, &text, previous, None);
                 restore_profile(&path, &text, &last_good)?;
                 read_at(&path, device)?
             }
@@ -564,23 +565,15 @@ impl ProfileWatch {
             Err(_) => {
                 // 损坏：用最后好版本（同路径上次原文，否则当前已应用配置，再否则默认）修复，
                 // 保持当前有效配置不通知变更；修复后原文稳定，下一轮指纹相同不再触发。
-                let last_good = self
-                    .previous
-                    .as_ref()
-                    .filter(|(previous_path, _)| previous_path == &path)
-                    .map(|(_, text)| text.clone())
-                    .or_else(|| {
-                        self.current
-                            .as_ref()
-                            .and_then(|profile| profile.to_yaml().ok())
-                    })
-                    // 无好版本时先抢救可识别字段（与 settings 一视同仁），再退默认。
-                    .or_else(|| {
-                        Profile::repair(&text, device)
-                            .ok()
-                            .and_then(|p| p.to_yaml().ok())
-                    })
-                    .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
+                let last_good = repair_content(
+                    device,
+                    &path,
+                    &text,
+                    self.previous
+                        .as_ref()
+                        .map(|(path, text)| (path.as_path(), text.as_str())),
+                    self.current.as_ref(),
+                );
                 restore_profile(&path, &text, &last_good)?;
                 return Ok(None);
             }

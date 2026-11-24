@@ -429,18 +429,13 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             let palette = theme::load(selected_theme.as_ref(), language)
                                 .map_err(|error| error.to_string())?;
-                            // 保存窗口内外部可能改了其它仓库：以原始基线三方合并草稿与
-                            // 磁盘当前仓库，保留外部改动，避免整份覆盖撤销（标量以草稿为准）。
-                            let current =
-                                Settings::current_at(&path).map_err(|error| error.to_string())?;
-                            let merged = Sources::merge_three_way(
-                                &base_sources,
-                                &sources,
-                                &current.repositories,
-                            );
+                            // 仓库三方合并在 save_preferences_at→update_at 读得的磁盘基准上
+                            // 进行（一次读盘→锁内合并→IfUnchanged 落盘，与 profile 同流程），
+                            // 保留外部对其它仓库的改动（标量以草稿为准）。
                             Settings::save_preferences_at(
                                 &path,
-                                &merged,
+                                &base_sources,
+                                &sources,
                                 language,
                                 selected_theme,
                                 restore_mapping,

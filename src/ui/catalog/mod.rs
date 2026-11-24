@@ -33,6 +33,8 @@ pub(super) struct Catalog {
     busy: bool,
     error: Option<String>,
     revision: u64,
+    /// 首载失败重试的退避间隔，指数增长封顶，避免持续损坏时无限每秒空转重绘。
+    retry_delay: Duration,
 }
 
 #[derive(Clone)]
@@ -71,6 +73,7 @@ impl Catalog {
             busy: false,
             error: None,
             revision: 0,
+            retry_delay: Duration::from_secs(1),
         }
     }
 
@@ -193,17 +196,20 @@ impl Catalog {
                 match result {
                     Ok(snapshot) => {
                         self.snapshots.insert(id, *snapshot);
+                        self.retry_delay = Duration::from_secs(1);
                         if self.selected == Some(id) {
                             self.error = None;
                         }
                     }
                     Err(error) if self.selected == Some(id) => {
                         self.error = Some(error);
-                        // 瞬时读失败（独占锁定/同步盘等）低频重试：即便没有目录事件也能
-                        // 恢复，避免永久卡在加载中；成功建立快照后 Select 自动不再重读。
+                        // 瞬时读失败（独占锁定/同步盘等）退避重试：即便没有目录事件也能
+                        // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
+                        let delay = self.retry_delay;
+                        self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(30));
                         return Task::perform(
-                            async {
-                                tokio::time::sleep(Duration::from_secs(1)).await;
+                            async move {
+                                tokio::time::sleep(delay).await;
                             },
                             move |_| Message::Select(id),
                         );
@@ -215,6 +221,7 @@ impl Catalog {
                 // 外部修改刷新内存基线；草稿是否覆盖由 main_page 的 sync_baseline 协调。
                 // 取消该设备尚在途的首载，避免随后到达的旧 Loaded 覆盖此更新基线。
                 self.loading.remove(id);
+                self.retry_delay = Duration::from_secs(1);
                 let had_snapshot = self.snapshots.contains_key(id);
                 let snapshot = *snapshot;
                 // 正在重命名的目标若已不存在，关闭编辑器（迁自 Page 的加载逻辑）。
@@ -419,6 +426,7 @@ impl Catalog {
         if self.selected != selected {
             self.selected = selected;
             self.error = None;
+            self.retry_delay = Duration::from_secs(1);
             // 名称编辑归属旧设备，切换设备即取消，避免提交到错误设备或残留禁用态。
             self.profile_edit = None;
         }

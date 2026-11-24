@@ -7,7 +7,7 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{WriteMode, create_if_missing, save_file};
+use file::{WriteMode, create_if_missing, repair_file, save_config, save_file};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -310,16 +310,10 @@ impl Settings {
                 .insert(path.to_owned(), settings.clone());
             return Ok(settings);
         }
-        // 读到损坏内容或缺失：用最后成功校验的内存版本恢复物理文件。
+        // 读到损坏内容或缺失：用最后好版本经 repair_file 修复（并发修改采纳、I/O 故障报错）。
         if let Some(good) = cached {
             let content = serde_saphyr::to_string(&good).map_err(io::Error::other)?;
-            // 损坏用 IfUnchanged 条件恢复（不覆盖并发合法写入）；缺失用 CreateNew 重建。
-            let mode = match &text {
-                Some(corrupt) => WriteMode::IfUnchanged(corrupt),
-                None => WriteMode::CreateNew,
-            };
-            // 修复失败（权限/占用等）须报错而非谎报成功，调用者据此保留旧基线并提示。
-            save_file(path, &content, mode)?;
+            repair_file(path, text.as_deref(), &content)?;
             return Ok(good);
         }
         // 启动尚无好版本：read_disk 修复可解析部分或创建默认；仍不可解析则用校验过的默认修复。
@@ -348,6 +342,14 @@ impl Settings {
         ))
     }
 
+    /// 严格解析失败则松散抢救可识别字段（启动与保存共用），返回是否经过抢救。
+    fn parse_or_repair(content: &str) -> io::Result<(Self, bool)> {
+        match Self::parse(content) {
+            Ok(settings) => Ok((settings, false)),
+            Err(_) => Ok((Self::repair(content)?, true)),
+        }
+    }
+
     fn read_disk(path: &Path) -> io::Result<Self> {
         let content = match fs::read_to_string(path) {
             Ok(content) => content,
@@ -357,15 +359,9 @@ impl Settings {
             }
             Err(error) => return Err(error),
         };
-        let (mut settings, repaired) = match Self::parse(&content) {
-            Ok(settings) => (settings, false),
-            Err(_) => (
-                Self::repair(&content).map_err(|error| {
-                    io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-                })?,
-                true,
-            ),
-        };
+        let (mut settings, repaired) = Self::parse_or_repair(&content).map_err(|error| {
+            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+        })?;
         settings.normalize(path, &content, repaired)?;
         Ok(settings)
     }
@@ -496,7 +492,9 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 在内存中合并应用各模块的修改，验证成功后原子覆盖磁盘，不采纳外部文件内容。
+    /// 与 profile/plugins 同一套保存方法：读磁盘原文→合并应用修改→IfUnchanged 原子写。
+    /// 以磁盘当前内容为合并基准，保留外部对其它字段的改动；IfUnchanged 守住读后写前的
+    /// 并发外部修改，不静默覆盖。写成功后刷新内存缓存供 current_at 日常读取。
     pub(crate) fn update_at(
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
@@ -509,15 +507,23 @@ impl Settings {
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
             .cloned();
-        // 首次未命中时磁盘读取同样不持有内存锁；写链锁已保证读改写串行。
-        let mut settings = match cached {
-            Some(settings) => settings,
-            None => Self::read_disk(path)?,
-        };
-        update(&mut settings)?;
-        settings.validate()?;
-        let content = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        save_file(path, &content, WriteMode::Overwrite)?;
+        // 唯一保存流程 save_config：读盘→解析抢救（彻底乱码退缓存/默认）→修改→校验→
+        // IfUnchanged 原子写。合并基准取磁盘当前内容，保留外部改动。
+        let (settings, _) = save_config(
+            path,
+            |text| match text {
+                Some(text) => Self::parse_or_repair(text)
+                    .map(|(settings, _)| settings)
+                    .or_else(|_| match cached.clone() {
+                        Some(settings) => Ok(settings),
+                        None => Self::parse(&Self::default_content()?),
+                    }),
+                None => Self::parse(&Self::default_content()?),
+            },
+            update,
+            |settings| settings.validate(),
+            |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
+        )?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -611,8 +617,11 @@ impl Settings {
     }
 
     /// 合并最新设置，只移除草稿明确删除的映射记录，保留后台刚记住的设备及隐藏清理信息。
+    /// 仓库在 update_at 读得的磁盘基准上按 base 三方合并（与 profile 保存同一流程：
+    /// 一次读盘→锁内合并→IfUnchanged 落盘），保留外部对其它仓库的改动。
     pub(crate) fn save_preferences_at(
         path: &Path,
+        base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
         language: Language,
         theme: Option<padnorm_plugin_api::ControlId>,
@@ -620,7 +629,11 @@ impl Settings {
         removed_mappings: &BTreeSet<String>,
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
-            settings.repositories = repositories.clone();
+            settings.repositories = crate::plugins::repository::Sources::merge_three_way(
+                base,
+                repositories,
+                &settings.repositories,
+            );
             settings.language = language;
             settings.theme = theme;
             #[cfg(windows)]

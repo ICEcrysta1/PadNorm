@@ -27,6 +27,7 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
+        &settings.repositories,
         Language::En,
         None,
         false,
@@ -56,6 +57,7 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
     let removed = BTreeSet::from(["controller-path".into()]);
     let saved = Settings::save_preferences_at(
         &path,
+        &saved.repositories,
         &saved.repositories,
         saved.language,
         saved.theme.clone(),
@@ -132,6 +134,7 @@ fn window_layout_uses_memory_and_overwrites_external_edits() {
     assert!(content.contains("language: zh-hant"));
     Settings::save_preferences_at(
         &path,
+        &saved.repositories,
         &saved.repositories,
         Language::De,
         None,

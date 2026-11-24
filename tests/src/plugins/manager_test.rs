@@ -211,6 +211,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let mut selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &settings.repositories,
+            &settings.repositories,
             crate::settings::Language::Fr,
             Some(theme.clone()),
             false,
@@ -237,6 +238,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let saved = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &selected.repositories,
+            &selected.repositories,
             selected.language,
             Some(theme.clone()),
             selected.restore_mapping,
@@ -253,6 +255,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
+            &selected.repositories,
             &selected.repositories,
             selected.language,
             Some(theme.clone()),

@@ -489,6 +489,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     .unwrap();
     crate::settings::Settings::save_preferences_at(
         &path,
+        &settings.repositories,
         &sources,
         settings.language,
         None,
@@ -519,6 +520,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     std::fs::write(&path, "debug: [").unwrap();
     let repaired = crate::settings::Settings::save_preferences_at(
         &path,
+        &saved.repositories,
         &sources,
         settings.language,
         None,

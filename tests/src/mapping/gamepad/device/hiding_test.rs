@@ -70,6 +70,7 @@ fn lease_restoration_is_independent_of_settings_recovery() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
+        &settings.repositories,
         crate::settings::Language::Ja,
         None,
         true,
@@ -139,6 +140,7 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
                 let _ = Settings::save_preferences_at(
                     &self.0,
                     &settings.repositories,
+                    &settings.repositories,
                     settings.language,
                     None,
                     false,
@@ -176,6 +178,7 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
+        &settings.repositories,
         settings.language,
         None,
         false,
@@ -200,6 +203,7 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
     assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
     Settings::save_preferences_at(
         &path,
+        &settings.repositories,
         &settings.repositories,
         settings.language,
         None,

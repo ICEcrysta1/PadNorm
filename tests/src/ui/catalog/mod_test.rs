@@ -344,3 +344,28 @@ fn loaded_failure_sets_error_and_schedules_retry() {
     assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// 首载失败重试指数退避封顶，持续损坏不再每秒空转；成功或切换设备重置。
+#[test]
+fn loaded_failure_retry_backs_off_and_resets() {
+    let (directory, device, snapshot) = setup();
+    let mut catalog = Catalog::new(directory.clone());
+    drop(catalog.select(Some(device)));
+    assert_eq!(catalog.retry_delay, std::time::Duration::from_secs(1));
+    for expected in [2u64, 4, 8] {
+        drop(catalog.update(Message::Select(device.id)));
+        drop(catalog.update(Message::Loaded(
+            device.id,
+            catalog.revision,
+            Err("损坏".into()),
+        )));
+        assert_eq!(
+            catalog.retry_delay,
+            std::time::Duration::from_secs(expected)
+        );
+    }
+    // 成功建立基线后重置退避。
+    drop(catalog.update(Message::Synced(device.id, Box::new(snapshot))));
+    assert_eq!(catalog.retry_delay, std::time::Duration::from_secs(1));
+    std::fs::remove_dir_all(directory).unwrap();
+}

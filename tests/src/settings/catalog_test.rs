@@ -575,7 +575,8 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
         Snapshot::read(&directory, standard).unwrap().path,
         other.path
     );
-    // 外部修改 settings.yaml 不改变应用内存；保存时覆盖未应用的索引。
+    // 外部修改设备索引：统一为磁盘权威+冲突检测（与 profile 结构性冲突一致），
+    // 激活被拒绝而非静默覆盖外部索引，外部添加的条目保留在磁盘。
     let mut settings = activated.settings.clone();
     settings
         .devices
@@ -592,9 +593,10 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     )
     .unwrap();
     let saved = activated.save(&directory, &edited).unwrap();
-    let saved = saved.activate(&directory, "default.yaml").unwrap();
+    assert!(saved.activate(&directory, "default.yaml").is_err());
+    let disk = Settings::parse(&fs::read_to_string(&settings_path).unwrap()).unwrap();
     assert!(
-        !saved.settings.devices[edge.id]
+        disk.devices[edge.id]
             .profiles
             .contains(&"another.yaml".to_owned())
     );
@@ -1221,5 +1223,53 @@ fn startup_load_salvages_partially_corrupt_profile() {
     );
     assert_eq!(loaded.profile.layers[0].left_stick().inner_deadzone, 0.0);
     assert!(Profile::parse_for_device(&fs::read_to_string(&path).unwrap(), device()).is_ok());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+/// 保存遇磁盘损坏：先抢救可识别字段再与草稿三方合并，保留用户手改内容，而非草稿整份覆盖。
+#[test]
+fn save_salvages_corrupt_disk_and_merges_with_draft() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-save-salvage-{}-{unique}",
+        std::process::id()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let snapshot = Snapshot::read(&directory, device()).unwrap();
+    // 用户草稿：South→East。
+    let mut draft = snapshot.profile.clone();
+    draft.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    // 外部手改损坏文件：West→North 可识别 + 非法轴值使严格解析失败。
+    let mut hand = snapshot.profile.clone();
+    hand.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    let corrupt =
+        hand.to_yaml()
+            .unwrap()
+            .replacen("inner_deadzone: 0.0", "inner_deadzone: 100.0", 1);
+    fs::write(&snapshot.path, &corrupt).unwrap();
+    assert!(Profile::parse_for_device(&corrupt, device()).is_err());
+
+    // 保存：草稿 South→East 与手改 West→North 都保留，非法轴退默认。
+    let saved = snapshot.save(&directory, &draft).unwrap();
+    let layer = &saved.profile.layers[0];
+    assert_eq!(
+        layer.binding(GamepadButton::South).unwrap().target,
+        GamepadButton::East.into()
+    );
+    assert_eq!(
+        layer.binding(GamepadButton::West).unwrap().target,
+        GamepadButton::North.into()
+    );
+    assert_eq!(layer.left_stick().inner_deadzone, 0.0);
     fs::remove_dir_all(directory).unwrap();
 }

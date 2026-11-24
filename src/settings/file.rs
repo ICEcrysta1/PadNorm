@@ -19,6 +19,54 @@ pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
     }
 }
 
+/// 三类配置（profile/settings/plugins）共用的唯一保存流程：读磁盘原文→解析（含抢救/
+/// 兜底，由 parse 闭包决定）→应用修改→校验→IfUnchanged 原子写（缺失 CreateNew）。
+/// 返回新值与落盘原文。各配置只提供类型相关的解析/修改闭包，不再各自实现读改写。
+pub(crate) fn save_config<T>(
+    path: &Path,
+    parse: impl FnOnce(Option<&str>) -> io::Result<T>,
+    mutate: impl FnOnce(&mut T) -> io::Result<()>,
+    validate: impl FnOnce(&mut T) -> io::Result<()>,
+    serialize: impl FnOnce(&T) -> io::Result<String>,
+) -> io::Result<(T, String)> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let mut value = parse(text.as_deref())?;
+    mutate(&mut value)?;
+    validate(&mut value)?;
+    let content = serialize(&value)?;
+    let mode = match text.as_deref() {
+        Some(text) => WriteMode::IfUnchanged(text),
+        None => WriteMode::CreateNew,
+    };
+    save_file(path, &content, mode)?;
+    Ok((value, content))
+}
+
+/// 三类配置共用的损坏/缺失修复写盘：IfUnchanged 条件写（缺失 CreateNew），失败重读
+/// 区分并发修改（采纳磁盘新内容）与真 I/O 故障（报错），不静默覆盖也不谎报成功。
+/// 返回修复后磁盘真实内容（成功为 last_good，并发修改为新内容）。
+pub(crate) fn repair_file(
+    path: &Path,
+    corrupt: Option<&str>,
+    last_good: &str,
+) -> io::Result<String> {
+    let mode = match corrupt {
+        Some(corrupt) => WriteMode::IfUnchanged(corrupt),
+        None => WriteMode::CreateNew,
+    };
+    if let Err(error) = save_file(path, last_good, mode) {
+        return match fs::read_to_string(path) {
+            Ok(current) if corrupt != Some(current.as_str()) => Ok(current),
+            _ => Err(error),
+        };
+    }
+    Ok(last_good.to_owned())
+}
+
 /// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
 pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};

@@ -42,33 +42,22 @@ fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
     match fs::read_to_string(path) {
         Ok(text) => match serde_saphyr::from_str::<Preferences>(&text) {
             Ok(preferences) => Ok((Some(text), preferences)),
-            // 与 settings/profile 一视同仁：抢救可识别条目并修复落盘，而非直接报错。
+            // 与 settings/profile 一视同仁：抢救可识别条目并经 repair_file 修复落盘。
             Err(_) => {
                 let salvaged = repair_preferences(&text);
                 let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
-                if let Err(error) = crate::settings::file::save_file(
-                    path,
-                    &yaml,
-                    crate::settings::file::WriteMode::IfUnchanged(&text),
-                ) {
-                    // 与 restore_profile 一致：重读区分并发修改与真 I/O 故障，
-                    // 并以磁盘真实内容为后续 IfUnchanged 基线，避免永久“外部修改”冲突。
-                    match fs::read_to_string(path) {
-                        Ok(current) if current != text => {
-                            let preferences = serde_saphyr::from_str::<Preferences>(&current)
-                                .unwrap_or_else(|_| repair_preferences(&current));
-                            return Ok((Some(current), preferences));
-                        }
-                        // 内容未变却写失败或重读失败：真 I/O 故障，磁盘仍是损坏原文。
-                        _ => return Err(error),
-                    }
-                }
-                Ok((Some(yaml), salvaged))
+                let current = crate::settings::file::repair_file(path, Some(&text), &yaml)?;
+                Ok((Some(current.clone()), parse_preferences(&current)))
             }
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((None, Preferences::new())),
         Err(error) => Err(error),
     }
+}
+
+/// 严格解析偏好，损坏则抢救可识别条目（read_preferences 与 save 共用）。
+fn parse_preferences(text: &str) -> Preferences {
+    serde_saphyr::from_str(text).unwrap_or_else(|_| repair_preferences(text))
 }
 
 /// 松散解析损坏的 plugins.yaml，捡回能识别的偏好条目，认不出的丢弃（整体乱码则空默认）。
@@ -105,19 +94,21 @@ fn save(
     wake: &Wake,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use crate::settings::file::{WriteMode, save_file};
+    use crate::settings::file::save_config;
 
     let path = preferences_path()?;
-    let (original, preferences) = read_preferences(&path)?;
-    registry.preferences = preferences;
-    edit(&mut registry)?;
-    let text = serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other)?;
-    save_file(
+    // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
+    save_config(
         &path,
-        &text,
-        original
-            .as_deref()
-            .map_or(WriteMode::CreateNew, WriteMode::IfUnchanged),
+        |text| Ok(text.map_or_else(Preferences::new, parse_preferences)),
+        |preferences| {
+            registry.preferences = std::mem::take(preferences);
+            edit(&mut registry)?;
+            *preferences = registry.preferences.clone();
+            Ok(())
+        },
+        |_| Ok(()),
+        |preferences| serde_saphyr::to_string(preferences).map_err(io::Error::other),
     )?;
     super::publish(registry)?;
     wake.signal();
