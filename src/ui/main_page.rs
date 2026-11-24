@@ -61,7 +61,7 @@ impl MainPage {
         if matches!(page, Page::Setting | Page::Plugin) {
             self.setting.enter().map(Message::Setting)
         } else {
-            Task::none()
+            self.mapping.refresh().map(Message::Mapping)
         }
     }
 
@@ -112,6 +112,7 @@ impl MainPage {
 
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
+            // 映射订阅刷新的是左侧跨页可见的配置列表（saved 基线），不能按活动页门控。
             self.mapping.subscription().map(Message::Mapping),
             if self.active == Page::Plugin {
                 self.plugin.subscription().map(Message::Plugin)

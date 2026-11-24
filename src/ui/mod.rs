@@ -8,8 +8,17 @@ mod right_sidebar;
 mod theme;
 mod titlebar;
 
-use std::{io, path::PathBuf, sync::mpsc, time::Duration};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 
+use iced::futures::SinkExt;
 use iced::widget::{column, container, pane_grid, responsive, sensor};
 use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme, window};
 
@@ -21,6 +30,25 @@ const MIN_WINDOW_SIZE: Size = Size::new(
     MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
     720.0,
 );
+
+// 后台态（最小化或前台全屏）由轮询更新，流光据此停表；并排可见失焦不算后台。
+// 奇偶即后台态（偶前台/奇后台），数值本身是翻转代数；标志与代数同在一个原子量，
+// 绘制线程一次读取即得一致快照，不会撞上「标志已翻转、代数尚未递增」的中间态。
+static BACKGROUND: AtomicU64 = AtomicU64::new(0);
+
+/// 一次读取返回（翻转代数, 是否后台），两者来自同一原子快照。
+pub(crate) fn background_state() -> (u64, bool) {
+    let value = BACKGROUND.load(Ordering::Relaxed);
+    (value, value & 1 == 1)
+}
+
+pub(crate) fn set_background(paused: bool) {
+    // 单写者（轮询）；仅实际翻转时递增，奇偶随之切到目标态。
+    let current = BACKGROUND.load(Ordering::Relaxed) & 1 == 1;
+    if current != paused {
+        BACKGROUND.fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Panel {
@@ -171,6 +199,7 @@ enum Message {
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
     WindowSizeChanged(Size),
+    BackgroundChanged,
 }
 
 pub(crate) fn run(
@@ -247,6 +276,25 @@ pub(crate) fn run(
     receiver.try_recv().map_or(Ok(()), Err)
 }
 
+/// 轮询后台态，仅在翻转时发消息触发重绘，空转不重建 view（与插件页代数轮询一致）。
+fn background_subscription() -> Subscription<Message> {
+    Subscription::run(|| {
+        iced::stream::channel(1, async move |mut output| {
+            let mut paused = titlebar::background();
+            set_background(paused);
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                let current = titlebar::background();
+                if current != paused {
+                    paused = current;
+                    set_background(current);
+                    let _ = output.send(Message::BackgroundChanged).await;
+                }
+            }
+        })
+    })
+}
+
 impl Window {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
@@ -288,6 +336,8 @@ impl Window {
                 self.height = size.height;
                 Task::none()
             }
+            // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
+            Message::BackgroundChanged => Task::none(),
             Message::LeftSidebar(message) => {
                 let navigation = if let left_sidebar::Message::Navigate(page) = &message {
                     self.main_page.navigate(*page).map(Message::MainPage)
@@ -329,6 +379,7 @@ impl Window {
             iced::time::every(Duration::from_millis(100))
                 .with(self.should_stop)
                 .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
+            background_subscription(),
         ])
     }
 

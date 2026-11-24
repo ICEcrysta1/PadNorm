@@ -13,6 +13,7 @@ use crate::{
     ui::{controls, theme},
 };
 use controls::operation_icon;
+use iced::futures::SinkExt;
 use iced::widget::{Column, Space, button, column, container, image, row, scrollable};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
@@ -215,7 +216,22 @@ impl Page {
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced::time::every(Duration::from_millis(250)).map(|_| Message::Tick)
+        // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
+        // 未变化代数的做法一致）；订阅建立时先发一次，保证切回本页即拿到最新快照。
+        Subscription::run(|| {
+            iced::stream::channel(1, async move |mut output| {
+                let mut version = crate::plugins::registry_version();
+                let _ = output.send(Message::Tick).await;
+                loop {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    let current = crate::plugins::registry_version();
+                    if current != version {
+                        version = current;
+                        let _ = output.send(Message::Tick).await;
+                    }
+                }
+            })
+        })
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {

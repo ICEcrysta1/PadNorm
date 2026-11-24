@@ -72,6 +72,16 @@ impl Workspace {
         )
     }
 
+    /// 切回映射页时立即刷新选中型号，避免订阅门控重启前短暂落后于磁盘状态。
+    pub(in crate::ui) fn refresh(&self) -> Task<Message> {
+        match self.selected {
+            Some(id) if self.pages.contains_key(id) => {
+                Task::done(Message::ButtonMapping(id, button_mapping::Message::Tick))
+            }
+            _ => Task::none(),
+        }
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::RetryLoad => self.select(

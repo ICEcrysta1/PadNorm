@@ -2,6 +2,105 @@ use super::*;
 use crate::ui::controls::svg_geometry::glow::{render_outer_glow, silhouette};
 use resvg::tiny_skia;
 
+// 后台态是全局量，两个相关测试须串行，避免并行翻转代数互相干扰。
+static BACKGROUND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 后台（最小化或前台全屏）冻结当前帧、不推进相位也不请求新帧；恢复可见后从
+/// 冻结相位续播。重点覆盖最小化期间无重绘投递的边界：恢复首帧不得把整段后台
+/// 时长计入相位。仅失焦但并排可见不属于后台，动画继续。
+#[test]
+fn flow_freezes_in_background_and_resumes_when_visible() {
+    use iced::widget::shader::Program;
+    let _guard = BACKGROUND_LOCK.lock().unwrap();
+    let program = FlowProgram(
+        Arc::new(FlowMap {
+            width: 1,
+            height: 1,
+            pixels: vec![[0, 0, 0, 0]],
+        }),
+        Arc::new(GlowMask {
+            width: 1,
+            height: 1,
+            pixels: vec![0],
+        }),
+        image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
+    );
+    crate::ui::set_background(false);
+    let mut state = FlowAnimation::default();
+    let bounds = Rectangle::default();
+    let cursor = mouse::Cursor::Unavailable;
+    let now = Instant::now();
+    let redraw = |at: Instant| Event::Window(window::Event::RedrawRequested(at));
+    let act = |state: &mut FlowAnimation, event: &Event| {
+        Program::<()>::update(&program, state, event, bounds, cursor)
+    };
+
+    // 正常播放一帧，记录冻结相位。
+    assert!(act(&mut state, &redraw(now)).is_some());
+    let frozen = state.elapsed;
+
+    // 进入后台后完全不投递重绘（模拟最小化），期间不调用 update；恢复时相位须
+    // 从冻结处续播，而不是跳变整个后台时长。
+    crate::ui::set_background(true);
+    crate::ui::set_background(false);
+    let restored = now + Duration::from_secs(10);
+    assert!(act(&mut state, &redraw(restored)).is_some());
+    assert!(
+        (state.elapsed - frozen).abs() < 0.05,
+        "恢复后相位跳变：{frozen} -> {}",
+        state.elapsed
+    );
+
+    // 恢复后继续逐帧推进。
+    assert!(act(&mut state, &redraw(restored + Duration::from_millis(16))).is_some());
+    assert!(state.elapsed > frozen);
+
+    // 后台期间若有重绘投递，冻结且不推进相位、不请求新帧。
+    let before = state.elapsed;
+    crate::ui::set_background(true);
+    assert!(act(&mut state, &redraw(restored + Duration::from_millis(100))).is_none());
+    assert_eq!(state.elapsed, before);
+    crate::ui::set_background(false);
+}
+
+/// 前台高负载导致帧间隔很大（如 5FPS）时，只要没经历过后台，相位须照常按墙钟
+/// 推进，不能被当成后台恢复而冻结。
+#[test]
+fn flow_advances_under_foreground_load() {
+    use iced::widget::shader::Program;
+    let _guard = BACKGROUND_LOCK.lock().unwrap();
+    let program = FlowProgram(
+        Arc::new(FlowMap {
+            width: 1,
+            height: 1,
+            pixels: vec![[0, 0, 0, 0]],
+        }),
+        Arc::new(GlowMask {
+            width: 1,
+            height: 1,
+            pixels: vec![0],
+        }),
+        image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
+    );
+    crate::ui::set_background(false);
+    let mut state = FlowAnimation::default();
+    let bounds = Rectangle::default();
+    let cursor = mouse::Cursor::Unavailable;
+    let now = Instant::now();
+    let redraw = |at: Instant| Event::Window(window::Event::RedrawRequested(at));
+    let act = |state: &mut FlowAnimation, event: &Event| {
+        Program::<()>::update(&program, state, event, bounds, cursor)
+    };
+    assert!(act(&mut state, &redraw(now)).is_some());
+    let first = state.elapsed;
+    // 200ms 一帧（5FPS），远超正常帧间隔，但无后台翻转，动画继续推进。
+    assert!(act(&mut state, &redraw(now + Duration::from_millis(200))).is_some());
+    assert!(state.elapsed > first, "前台慢帧不应冻结动画");
+    assert!(act(&mut state, &redraw(now + Duration::from_millis(400))).is_some());
+    assert!(state.elapsed > first + 0.1);
+    crate::ui::set_background(false);
+}
+
 #[test]
 #[ignore = "需要GPU的卷积数值回归"]
 fn gpu_blur_matches_the_cpu_reference() {
