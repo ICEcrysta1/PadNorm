@@ -207,13 +207,9 @@ impl Page {
         let draft = self.draft.clone();
         let directory = self.directory.clone();
         Some(Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || saved.save(&directory, &draft))
-                    .await
-                    .map_err(|error| error.to_string())?
-                    .map(Box::new)
-                    .map_err(|error| error.to_string())
-            },
+            crate::settings::file::save_in_background(move || {
+                saved.save(&directory, &draft).map(Box::new)
+            }),
             Message::Saved,
         ))
     }

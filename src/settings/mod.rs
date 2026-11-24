@@ -7,11 +7,11 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{repair_file, save_config};
+use file::{read_if_present, repair_file, save_config};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -243,7 +243,7 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let settings = Self::read_disk(path, None, |text| Self::repair(text).map(Some))?;
+        let settings = Self::read_disk(path, None)?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -273,7 +273,7 @@ impl Settings {
                 return Ok(settings.clone());
             }
         }
-        let settings = Self::read_disk(path, None, |text| Self::repair(text).map(Some))?;
+        let settings = Self::read_disk(path, None)?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -284,7 +284,7 @@ impl Settings {
     /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
     /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
-    /// 启动尚无好版本则退回磁盘修复/默认。日常读取仍走 current_at 内存。
+    /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
     pub(crate) fn reload_at(path: &Path) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
@@ -294,7 +294,7 @@ impl Settings {
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
             .cloned();
-        let settings = Self::read_disk(path, cached, |text| Ok(Self::repair(text).ok()))?;
+        let settings = Self::read_disk(path, cached)?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -311,39 +311,33 @@ impl Settings {
         ))
     }
 
-    fn read_disk(
-        path: &Path,
-        cached: Option<Self>,
-        recover: impl FnOnce(&str) -> io::Result<Option<Self>>,
-    ) -> io::Result<Self> {
-        let original = match fs::read_to_string(path) {
-            Ok(content) => Some(content),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error),
+    /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
+    fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
+        if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
+            return Ok((settings, false));
+        }
+        let settings = match (cached, original) {
+            (Some(settings), _) => settings,
+            (None, Some(content)) => Self::repair(content)?,
+            (None, None) => Self::parse(&Self::default_content()?)?,
         };
+        Ok((settings, true))
+    }
+
+    fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
+        let original = read_if_present(path)?;
         let original = original.as_deref();
-        let (settings, repaired) = match original.and_then(|content| Self::parse(content).ok()) {
-            Some(settings) => (Some(settings), false),
-            None => (
-                match (cached, original) {
-                    (Some(settings), _) => Some(settings),
-                    (None, Some(content)) => recover(content).map_err(|error| {
-                        io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-                    })?,
-                    (None, None) => None,
-                },
-                true,
-            ),
-        };
-        let Some(mut settings) = settings else {
-            let actual = repair_file(path, original, &Self::default_content()?)?;
-            let mut settings = Self::parse(&actual)?;
-            settings.normalize();
-            return Ok(settings);
-        };
+        let initializing = original.is_none() && cached.is_none();
+        let (mut settings, repaired) = Self::decode(original, cached).map_err(|error| {
+            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+        })?;
         if settings.normalize() || repaired {
             settings.validate()?;
-            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+            let updated = if initializing {
+                Self::default_content()?
+            } else {
+                serde_saphyr::to_string(&settings).map_err(io::Error::other)?
+            };
             let actual = repair_file(path, original, &updated)?;
             if actual != updated {
                 settings = Self::parse(&actual)?;
@@ -478,18 +472,12 @@ impl Settings {
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
             .cloned();
-        // 唯一保存流程 save_config：读盘→解析抢救（彻底乱码退缓存/默认）→修改→校验→
-        // IfUnchanged 原子写。合并基准取磁盘当前内容，保留外部改动。
         let (settings, _) = save_config(
             path,
-            |text| match text {
-                Some(text) => Self::parse(text)
-                    .or_else(|_| Self::repair(text))
-                    .or_else(|_| match cached.clone() {
-                        Some(settings) => Ok(settings),
-                        None => Self::parse(&Self::default_content()?),
-                    }),
-                None => Self::parse(&Self::default_content()?),
+            |text| {
+                let (mut settings, _) = Self::decode(text, cached)?;
+                settings.normalize();
+                Ok(settings)
             },
             update,
             |settings| settings.validate(),

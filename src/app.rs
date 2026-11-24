@@ -84,23 +84,27 @@ fn run_window() -> std::io::Result<()> {
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
         let (status_sender, statuses) = mpsc::channel();
-        scope.spawn(move || {
-            watch(config_directory, loaded, mapping_sender, || {
-                STOP.load(Ordering::Relaxed)
-            })
-        });
+        let (running, finished) = tokio::sync::watch::channel(());
         let device_wake = wake.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
-            let _stop_on_exit = StopOnDrop(device_wake.clone());
-            // 设备会话的创建、转发与释放均在此线程完成。
-            mapping::gamepad::run(
-                command_receiver,
-                status_sender,
-                profiles,
-                mapping_updates,
-                || STOP.load(Ordering::Relaxed),
-                device_wake,
-            )
+            let _running = running;
+            thread::scope(|scope| {
+                scope.spawn(move || {
+                    watch(config_directory, loaded, mapping_sender, || {
+                        STOP.load(Ordering::Relaxed)
+                    })
+                });
+                let _stop_on_exit = StopOnDrop(device_wake.clone());
+                // 设备会话的创建、转发与释放均在此线程完成。
+                mapping::gamepad::run(
+                    command_receiver,
+                    status_sender,
+                    profiles,
+                    mapping_updates,
+                    || STOP.load(Ordering::Relaxed),
+                    device_wake,
+                )
+            })
         });
         // 异常退出也先通知设备停止，再由作用域等待线程释放资源。
         let stop_on_exit = StopOnDrop(wake.clone());
@@ -109,7 +113,11 @@ fn run_window() -> std::io::Result<()> {
             commands,
             statuses,
             &settings,
-            wake,
+            ui::Shutdown {
+                request: || STOP.store(true, Ordering::Relaxed),
+                wake,
+                finished,
+            },
         );
         drop(stop_on_exit);
         let device_result = worker

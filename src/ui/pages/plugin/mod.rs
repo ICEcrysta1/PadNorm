@@ -310,26 +310,21 @@ impl Page {
         let wake = self.wake.clone();
         let commands = self.commands.clone();
         Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || match message {
-                    Message::Toggle(id, enabled) => {
-                        manager::set_enabled(&id, enabled, &commands, &wake)
-                    }
-                    Message::Install => match manager::choose_manifest()? {
-                        Some(path) => manager::install(&path, &wake),
-                        None => Ok(()),
-                    },
-                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
-                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
-                    Message::SaveConfiguration(path, expected, configuration) => {
-                        manager::save_configuration(&path, &expected, configuration, &wake)
-                    }
-                    _ => unreachable!("仅文件和启停操作进入后台"),
-                })
-                .await
-                .map_err(|error| error.to_string())?
-                .map_err(|error| error.to_string())
-            },
+            crate::settings::file::save_in_background(move || match message {
+                Message::Toggle(id, enabled) => {
+                    manager::set_enabled(&id, enabled, &commands, &wake)
+                }
+                Message::Install => match manager::choose_manifest()? {
+                    Some(path) => manager::install(&path, &wake),
+                    None => Ok(()),
+                },
+                Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
+                Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                Message::SaveConfiguration(path, expected, configuration) => {
+                    manager::save_configuration(&path, &expected, configuration, &wake)
+                }
+                _ => unreachable!("仅文件和启停操作进入后台"),
+            }),
             Message::Finished,
         )
     }

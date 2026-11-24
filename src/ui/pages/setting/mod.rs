@@ -3,7 +3,10 @@
 use crate::{
     assets::{action, navigation, status},
     plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{Language, Settings},
+    settings::{
+        Language, Settings,
+        file::{PendingSave, save_in_background},
+    },
     ui::{controls, theme},
 };
 use controls::operation_icon;
@@ -135,20 +138,12 @@ impl Page {
         }
         let path = self.path.clone();
         Task::perform(
-            async move {
-                let result = tokio::task::spawn_blocking(move || {
-                    let settings =
-                        Settings::reconcile_theme_at(&path).map_err(|error| error.to_string())?;
-                    let palette = theme::load(settings.theme.as_ref(), settings.language)
-                        .map_err(|error| error.to_string())?;
-                    Ok((settings.theme, Box::new(palette)))
-                })
-                .await
-                .map_err(|error| error.to_string())
-                .and_then(|result| result);
-                (request, result)
-            },
-            |(request, result)| Message::ThemeLoaded(request, result),
+            save_in_background(move || {
+                let settings = Settings::reconcile_theme_at(&path)?;
+                let palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                Ok((settings.theme, Box::new(palette)))
+            }),
+            move |result| Message::ThemeLoaded(request, result),
         )
     }
 
@@ -232,10 +227,13 @@ impl Page {
                 if !delay.is_zero() {
                     tokio::time::sleep(delay).await;
                 }
-                tokio::task::spawn_blocking(move || Settings::reload_at(&path).map(Box::new))
-                    .await
-                    .map_err(|error| error.to_string())?
-                    .map_err(|error| error.to_string())
+                tokio::task::spawn_blocking(move || {
+                    let _pending = PendingSave::refresh().ok_or(std::io::ErrorKind::Interrupted)?;
+                    Settings::reload_at(&path).map(Box::new)
+                })
+                .await
+                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())
             },
             move |result| Message::ExternalSynced(delay, result),
         )
@@ -475,35 +473,29 @@ impl Page {
                     .cloned()
                     .collect();
                 return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let palette = theme::load(selected_theme.as_ref(), language)
-                                .map_err(|error| error.to_string())?;
-                            // 仓库三方合并在 save_preferences_at→update_at 读得的磁盘基准上
-                            // 进行（一次读盘→锁内合并→IfUnchanged 落盘，与 profile 同流程），
-                            // 保留外部对其它仓库的改动（标量以草稿为准）。
-                            Settings::save_preferences_at(
-                                &path,
-                                &base_sources,
-                                &sources,
-                                language,
-                                selected_theme,
-                                restore_mapping,
-                                &removed_mappings,
-                            )
-                            .map(|settings| {
-                                let palette = if settings.theme.is_none() {
-                                    theme::Palette::default()
-                                } else {
-                                    palette
-                                };
-                                (settings, Box::new(palette))
-                            })
-                            .map_err(|error| error.to_string())
+                    save_in_background(move || {
+                        let palette = theme::load(selected_theme.as_ref(), language)?;
+                        // 仓库三方合并在 save_preferences_at→update_at 读得的磁盘基准上
+                        // 进行（一次读盘→锁内合并→IfUnchanged 落盘，与 profile 同流程），
+                        // 保留外部对其它仓库的改动（标量以草稿为准）。
+                        Settings::save_preferences_at(
+                            &path,
+                            &base_sources,
+                            &sources,
+                            language,
+                            selected_theme,
+                            restore_mapping,
+                            &removed_mappings,
+                        )
+                        .map(|settings| {
+                            let palette = if settings.theme.is_none() {
+                                theme::Palette::default()
+                            } else {
+                                palette
+                            };
+                            (settings, Box::new(palette))
                         })
-                        .await
-                        .map_err(|error| error.to_string())?
-                    },
+                    }),
                     Message::Saved,
                 );
             }
@@ -513,18 +505,12 @@ impl Page {
                 self.work = Some(Work::Reload);
                 let path = self.path.clone();
                 return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let settings = Settings::reload_at(&path)
-                                .and_then(|_| Settings::reconcile_theme_at(&path))
-                                .map_err(|error| error.to_string())?;
-                            let palette = theme::load(settings.theme.as_ref(), settings.language)
-                                .map_err(|error| error.to_string())?;
-                            Ok((settings, Box::new(palette)))
-                        })
-                        .await
-                        .map_err(|error| error.to_string())?
-                    },
+                    save_in_background(move || {
+                        Settings::reload_at(&path)?;
+                        let settings = Settings::reconcile_theme_at(&path)?;
+                        let palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                        Ok((settings, Box::new(palette)))
+                    }),
                     Message::Reloaded,
                 );
             }

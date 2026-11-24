@@ -1,14 +1,90 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
-use std::{fs, io, io::Write, path::Path};
+use std::{fs, future::Future, io, io::Write, path::Path, sync::LazyLock};
+use tokio::sync::watch;
 
 static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Clone, Copy, Default)]
+struct SaveState {
+    pending: usize,
+    closing: bool,
+}
+
+static SAVES: LazyLock<watch::Sender<SaveState>> =
+    LazyLock::new(|| watch::channel(SaveState::default()).0);
+
+pub(crate) struct PendingSave(());
+
+impl PendingSave {
+    pub(crate) fn start() -> Self {
+        SAVES.send_modify(|state| state.pending += 1);
+        Self(())
+    }
+
+    /// 刷新读盘也可能修复文件，关闭后停止开始新的刷新。
+    pub(crate) fn refresh() -> Option<Self> {
+        SAVES
+            .send_if_modified(|state| {
+                if state.closing {
+                    return false;
+                }
+                state.pending += 1;
+                true
+            })
+            .then(|| Self(()))
+    }
+}
+
+impl Drop for PendingSave {
+    fn drop(&mut self) {
+        SAVES.send_modify(|state| state.pending -= 1);
+    }
+}
+
+/// 任务交给执行器之前即登记，等待期间不会漏掉已经入队、尚未开始的保存。
+pub(crate) fn save_in_background<T: Send + 'static>(
+    save: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> {
+    let pending = PendingSave::start();
+    async move {
+        tokio::task::spawn_blocking(move || {
+            let _pending = pending;
+            save()
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+    }
+}
+
+pub(crate) fn stop_refreshes() {
+    SAVES.send_modify(|state| state.closing = true);
+}
+
+pub(crate) async fn wait_for_saves() {
+    let _ = SAVES.subscribe().wait_for(|state| state.pending == 0).await;
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum WriteMode<'a> {
     CreateNew,
     Overwrite,
     IfUnchanged(&'a str),
+}
+
+impl<'a> WriteMode<'a> {
+    fn from_original(original: Option<&'a str>) -> Self {
+        original.map_or(Self::CreateNew, Self::IfUnchanged)
+    }
+}
+
+pub(crate) fn read_if_present(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
@@ -29,20 +105,12 @@ pub(crate) fn save_config<T>(
     validate: impl FnOnce(&mut T) -> io::Result<()>,
     serialize: impl FnOnce(&T) -> io::Result<String>,
 ) -> io::Result<(T, String)> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
+    let text = read_if_present(path)?;
     let mut value = parse(text.as_deref())?;
     mutate(&mut value)?;
     validate(&mut value)?;
     let content = serialize(&value)?;
-    let mode = match text.as_deref() {
-        Some(text) => WriteMode::IfUnchanged(text),
-        None => WriteMode::CreateNew,
-    };
-    save_file(path, &content, mode)?;
+    save_file(path, &content, WriteMode::from_original(text.as_deref()))?;
     Ok((value, content))
 }
 
@@ -54,11 +122,7 @@ pub(crate) fn repair_file(
     corrupt: Option<&str>,
     last_good: &str,
 ) -> io::Result<String> {
-    let mode = match corrupt {
-        Some(corrupt) => WriteMode::IfUnchanged(corrupt),
-        None => WriteMode::CreateNew,
-    };
-    if let Err(error) = save_file(path, last_good, mode) {
+    if let Err(error) = save_file(path, last_good, WriteMode::from_original(corrupt)) {
         return match fs::read_to_string(path) {
             Ok(current) if corrupt != Some(current.as_str()) => Ok(current),
             _ => Err(error),

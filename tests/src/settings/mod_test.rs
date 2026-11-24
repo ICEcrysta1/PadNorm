@@ -1,5 +1,6 @@
 use super::*;
 use crate::settings::file::create_if_missing;
+use std::fs;
 
 #[test]
 fn remembered_mapping_survives_preferences_and_window_saves() {
@@ -25,18 +26,30 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
         activated: true,
     };
     Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
+    let mut repositories = settings.repositories.clone();
+    repositories
+        .add("https://example.com/online_repo.yaml")
+        .unwrap();
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
-        &settings.repositories,
+        &repositories,
         Language::En,
         None,
         false,
         &BTreeSet::new(),
     )
     .unwrap();
-    Settings::save_window_at(&path, settings.window).unwrap();
+    // 退出布局保存先于热加载补救时，也会用最后好版本恢复整个文件。
+    fs::remove_file(&path).unwrap();
+    let window = WindowLayout {
+        right_width: settings.window.right_width + 40.0,
+        ..settings.window
+    };
+    Settings::save_window_at(&path, window).unwrap();
     let saved = Settings::load_at(&path).unwrap();
+    assert_eq!(saved.window, window);
+    assert_eq!(saved.repositories, repositories);
     assert!(!saved.restore_mapping);
     assert_eq!(saved.controller_state, state);
     assert_eq!(saved.language, Language::En);
@@ -461,7 +474,7 @@ fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
     }
 }
 
-/// 热加载以磁盘为准（含 window）；损坏/缺失用最后好版本原子修复；启动无好版本退回默认。
+/// 热加载以磁盘为准（含 window）；损坏/缺失用最后好版本原子修复。
 #[test]
 fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     let unique = std::time::SystemTime::now()
@@ -521,12 +534,11 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     assert!(path.is_dir());
     fs::remove_dir(&path).unwrap();
 
-    // 启动尚无好版本（新路径）且磁盘不可解析：退回校验过的默认配置并修复物理文件。
+    // 没有最后好版本且磁盘不可抢救时，和启动一样保留原文件。
     let fresh = directory.join("fresh/settings.yaml");
     fs::create_dir_all(fresh.parent().unwrap()).unwrap();
     fs::write(&fresh, "debug: [").unwrap();
-    let defaulted = Settings::reload_at(&fresh).unwrap();
-    assert!(Settings::parse(&fs::read_to_string(&fresh).unwrap()).is_ok());
-    assert_eq!(defaulted.devices["dualsense_edge"].active, "default.yaml");
+    assert!(Settings::reload_at(&fresh).is_err());
+    assert_eq!(fs::read_to_string(&fresh).unwrap(), "debug: [");
     fs::remove_dir_all(directory).unwrap();
 }

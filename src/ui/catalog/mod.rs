@@ -22,6 +22,7 @@ use crate::mapping::gamepad::device::models;
 use crate::settings::{
     DeviceProfiles, Settings,
     catalog::{Snapshot, WatchRefresh},
+    file::{PendingSave, save_in_background},
 };
 use crate::ui::{controls, theme};
 use controls::{caption, label};
@@ -139,6 +140,9 @@ impl Catalog {
                         &directory,
                         move || thread_stop.load(Ordering::Relaxed),
                         || {
+                            let Some(_pending) = PendingSave::refresh() else {
+                                return WatchRefresh::Stop;
+                            };
                             // 读盘前读基线代际给本轮 Synced 打标：读盘后若发生配置操作
                             // （发起/完成各递增代际），晚到的本轮快照即过期，须丢弃。
                             let rev = revision.load(Ordering::Relaxed);
@@ -354,12 +358,7 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    async move {
-                        saved
-                            .activate(&directory, &name)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
-                    },
+                    save_in_background(move || saved.activate(&directory, &name).map(Box::new)),
                     Message::Written,
                 );
             }
@@ -389,23 +388,18 @@ impl Catalog {
                 let directory = self.directory.clone();
                 if matches!(action, profile_menu::Action::Export) {
                     return Task::perform(
-                        async move {
-                            tokio::task::spawn_blocking(move || {
-                                let Some(path) = profile_menu::export_path(&name)? else {
-                                    return Ok(None);
-                                };
-                                saved.export(&directory, &name, &path)?;
-                                Ok(Some(()))
-                            })
-                            .await
-                            .map_err(|error| error.to_string())?
-                            .map_err(|error: std::io::Error| error.to_string())
-                        },
+                        save_in_background(move || {
+                            let Some(path) = profile_menu::export_path(&name)? else {
+                                return Ok(None);
+                            };
+                            saved.export(&directory, &name, &path)?;
+                            Ok(Some(()))
+                        }),
                         Message::Exported,
                     );
                 }
                 return Task::perform(
-                    async move {
+                    save_in_background(move || {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
                             profile_menu::Action::Reset => saved.reset(&directory, &name),
@@ -415,8 +409,7 @@ impl Catalog {
                             }
                         }
                         .map(Box::new)
-                        .map_err(|error| error.to_string())
-                    },
+                    }),
                     Message::Written,
                 );
             }
@@ -435,19 +428,14 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let Some(path) = profile_menu::import_path()? else {
-                                return Ok(None);
-                            };
-                            saved
-                                .import(&directory, &path)
-                                .map(|snapshot| Some(Box::new(snapshot)))
-                        })
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .map_err(|error: std::io::Error| error.to_string())
-                    },
+                    save_in_background(move || {
+                        let Some(path) = profile_menu::import_path()? else {
+                            return Ok(None);
+                        };
+                        saved
+                            .import(&directory, &path)
+                            .map(|snapshot| Some(Box::new(snapshot)))
+                    }),
                     Message::Imported,
                 );
             }
@@ -470,14 +458,13 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    async move {
+                    save_in_background(move || {
                         match edit.original {
                             Some(original) => saved.rename(&directory, &original, &edit.name),
                             None => saved.create(&directory, &edit.name),
                         }
                         .map(Box::new)
-                        .map_err(|error| error.to_string())
-                    },
+                    }),
                     Message::Written,
                 );
             }
@@ -638,6 +625,7 @@ impl Catalog {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
                 let snapshot = tokio::task::spawn_blocking(move || {
+                    let _pending = PendingSave::refresh().ok_or(std::io::ErrorKind::Interrupted)?;
                     Settings::reload_at(&directory.join("settings.yaml"))?;
                     Snapshot::read(&directory, device)
                 })
@@ -649,7 +637,7 @@ impl Catalog {
             move |(revision, started, snapshot)| match snapshot {
                 Ok(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
                 Err(error) => {
-                    if delay.is_zero() {
+                    if delay.is_zero() && error.kind() != std::io::ErrorKind::Interrupted {
                         crate::messages::error(
                             crate::messages::Category::Mapping,
                             error.to_string(),

@@ -571,7 +571,9 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
+                        let pending = crate::settings::file::PendingSave::start();
                         std::thread::spawn(move || {
+                            let _pending = pending;
                             crate::plugins::manager::record_usage(started, worker_wake)
                         });
                     }

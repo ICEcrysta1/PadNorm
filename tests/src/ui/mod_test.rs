@@ -551,6 +551,12 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     let wake = crate::plugins::runtime::Wake::new().unwrap();
     let mut window = Window {
         should_stop: || false,
+        shutdown: Shutdown {
+            request: || {},
+            wake: wake.clone(),
+            finished: tokio::sync::watch::channel(()).1,
+        },
+        closing: false,
         titlebar: titlebar::Titlebar::default(),
         left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, true, wake.clone()),
         main_page: main_page::MainPage::new(

@@ -60,6 +60,14 @@ fn read_text(path: &Path) -> io::Result<String> {
     fs::read_to_string(path).map_err(|error| profile_error(path, error))
 }
 
+fn read_settings(directory: &Path) -> io::Result<Settings> {
+    let path = directory.join("settings.yaml");
+    let mut settings =
+        Settings::parse(&read_text(&path)?).map_err(|error| profile_error(&path, error))?;
+    settings.normalize();
+    Ok(settings)
+}
+
 fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
     Profile::parse_for_device(text, device).map_err(|error| profile_error(path, error))
 }
@@ -136,7 +144,6 @@ impl Snapshot {
         let _write = super::SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let settings_path = directory.join("settings.yaml");
         let mut settings = self.settings.clone();
         let path = self.path.clone();
         let device = self.device;
@@ -160,9 +167,7 @@ impl Snapshot {
             |profile| profile.validate_for_device(device),
             |profile| {
                 let content = profile.to_yaml()?;
-                settings = Settings::parse(&read_text(&settings_path)?)
-                    .map_err(|error| profile_error(&settings_path, error))?;
-                settings.normalize();
+                settings = read_settings(directory)?;
                 // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
                 if settings.devices.get(device.id) != self.settings.devices.get(device.id)
                     || settings.active_profile_path(directory, device.id)? != path
@@ -382,7 +387,7 @@ impl Snapshot {
     /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
     /// 操作别的文件时不再全量重解析激活配置。
     pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline> {
-        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
+        let settings = read_settings(directory)?;
         let path = settings.active_profile_path(directory, self.device.id)?;
         let profile_text = read_text(&path)?;
         if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)

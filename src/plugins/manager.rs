@@ -39,20 +39,19 @@ fn preferences_path() -> io::Result<PathBuf> {
 }
 
 fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
-    match fs::read_to_string(path) {
-        Ok(text) => match serde_saphyr::from_str::<Preferences>(&text) {
-            Ok(preferences) => Ok((Some(text), preferences)),
-            // 与 settings/profile 一视同仁：抢救可识别条目并经 repair_file 修复落盘。
-            Err(_) => {
-                let salvaged = repair_preferences(&text);
-                let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
-                let current = crate::settings::file::repair_file(path, Some(&text), &yaml)?;
-                Ok((Some(current.clone()), parse_preferences(&current)))
-            }
-        },
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((None, Preferences::new())),
-        Err(error) => Err(error),
+    use crate::settings::file::{read_if_present, repair_file};
+
+    let Some(text) = read_if_present(path)? else {
+        return Ok((None, Preferences::new()));
+    };
+    if let Ok(preferences) = serde_saphyr::from_str::<Preferences>(&text) {
+        return Ok((Some(text), preferences));
     }
+    let salvaged = repair_preferences(&text);
+    let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
+    let current = repair_file(path, Some(&text), &yaml)?;
+    let preferences = parse_preferences(&current);
+    Ok((Some(current), preferences))
 }
 
 /// 严格解析偏好，损坏则抢救可识别条目（read_preferences 与 save 共用）。
