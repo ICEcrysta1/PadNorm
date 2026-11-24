@@ -34,10 +34,6 @@ pub(super) struct Catalog {
     pending: BTreeSet<&'static str>,
     profile_edit: Option<ProfileNameEdit>,
     busy: bool,
-    error: Option<String>,
-    /// 最近一次由监视读错误（SyncError）设置的 error 原文；恢复清错时只清它，
-    /// 不误清配置操作错误（回滚失败等须由用户主动操作或成功结果清除）。
-    sync_error: Option<String>,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
     /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
     revision: Arc<AtomicU64>,
@@ -72,8 +68,6 @@ pub(super) enum Message {
     /// 监视同步快照，携带读盘前读到的基线代际；代际落后即丢弃，busy 时记入 pending
     /// 待操作完成后重读补同步（不丢外部修改）。
     Synced(&'static str, u64, Box<Snapshot>),
-    /// 监视读盘失败/恢复：设备 id（None 为 settings 级）与错误（None 为恢复）。
-    SyncError(Option<&'static str>, Option<String>),
     Activate(String),
     ProfileAction(String, profile_menu::Action),
     NewProfile,
@@ -98,8 +92,6 @@ impl Catalog {
             pending: BTreeSet::new(),
             profile_edit: None,
             busy: false,
-            error: None,
-            sync_error: None,
             revision: Arc::new(AtomicU64::new(0)),
             retry_delay: Duration::from_secs(1),
         }
@@ -137,21 +129,6 @@ impl Catalog {
                     let mut previous: BTreeMap<&'static str, (PathBuf, String, DeviceProfiles)> =
                         BTreeMap::new();
                     let mut previous_settings: Option<Settings> = None;
-                    // 读错误去重：仅状态变化（含恢复）时上报，避免持续故障刷屏。
-                    let mut settings_error: Option<String> = None;
-                    let mut device_errors: BTreeMap<&'static str, Option<String>> = BTreeMap::new();
-                    let report = |previous: &mut Option<String>,
-                                  error: Option<String>,
-                                  device: Option<&'static str>|
-                     -> bool {
-                        if *previous == error {
-                            return true;
-                        }
-                        *previous = error.clone();
-                        sender
-                            .blocking_send(Message::SyncError(device, error))
-                            .is_ok()
-                    };
                     crate::settings::catalog::watch_directory(
                         &directory,
                         move || thread_stop.load(Ordering::Relaxed),
@@ -160,26 +137,12 @@ impl Catalog {
                             // （发起/完成各递增代际），晚到的本轮快照即过期，须丢弃。
                             let rev = revision.load(Ordering::Relaxed);
                             // 事件触发才读盘：合法新设置以磁盘为准，损坏由 reload_at 修复；
-                            // 读取失败上报错误并保留上次基线，等待下一轮重试。
-                            let settings =
-                                match Settings::reload_at(&directory.join("settings.yaml")) {
-                                    Ok(settings) => {
-                                        if !report(&mut settings_error, None, None) {
-                                            return false;
-                                        }
-                                        settings
-                                    }
-                                    Err(error) => {
-                                        if !report(
-                                            &mut settings_error,
-                                            Some(error.to_string()),
-                                            None,
-                                        ) {
-                                            return false;
-                                        }
-                                        return true;
-                                    }
-                                };
+                            // 读取失败保留上次基线等待下一轮，报错统一由映射管线监视投递。
+                            let Ok(settings) =
+                                Settings::reload_at(&directory.join("settings.yaml"))
+                            else {
+                                return true;
+                            };
                             // 全局设置（语言/主题/仓库/恢复映射）变化通知设置页应用；
                             // 设备索引与配置原文变化走下方各型号指纹同步。
                             if previous_settings.as_ref().is_some_and(|previous| {
@@ -200,37 +163,21 @@ impl Catalog {
                                     .get(device.id)
                                     .map(|(path, text, _)| (path.as_path(), text.as_str()));
                                 // 损坏由 read_or_restore 用最后好版本修复后重读；读取失败
-                                // （权限/共享冲突/路径被目录占据）上报错误，不再静默吞掉。
-                                match Snapshot::read_or_restore(&directory, device, last_good) {
-                                    Ok(snapshot) => {
-                                        if !report(
-                                            device_errors.entry(device.id).or_insert(None),
-                                            None,
-                                            Some(device.id),
-                                        ) {
-                                            return false;
-                                        }
-                                        let fingerprint = snapshot.fingerprint();
-                                        if previous.get(device.id) != Some(&fingerprint) {
-                                            previous.insert(device.id, fingerprint);
-                                            if sender
-                                                .blocking_send(Message::Synced(
-                                                    device.id,
-                                                    rev,
-                                                    Box::new(snapshot),
-                                                ))
-                                                .is_err()
-                                            {
-                                                return false;
-                                            }
-                                        }
-                                    }
-                                    Err(error) => {
-                                        if !report(
-                                            device_errors.entry(device.id).or_insert(None),
-                                            Some(error.to_string()),
-                                            Some(device.id),
-                                        ) {
+                                // 跳过本设备，报错统一由映射管线监视投递，避免重复弹窗。
+                                if let Ok(snapshot) =
+                                    Snapshot::read_or_restore(&directory, device, last_good)
+                                {
+                                    let fingerprint = snapshot.fingerprint();
+                                    if previous.get(device.id) != Some(&fingerprint) {
+                                        previous.insert(device.id, fingerprint);
+                                        if sender
+                                            .blocking_send(Message::Synced(
+                                                device.id,
+                                                rev,
+                                                Box::new(snapshot),
+                                            ))
+                                            .is_err()
+                                        {
                                             return false;
                                         }
                                     }
@@ -280,12 +227,9 @@ impl Catalog {
                     Ok(snapshot) => {
                         self.snapshots.insert(id, *snapshot);
                         self.retry_delay = Duration::from_secs(1);
-                        if self.selected == Some(id) {
-                            self.error = None;
-                        }
                     }
                     Err(error) if self.selected == Some(id) => {
-                        self.error = Some(error);
+                        crate::messages::error(crate::messages::Category::Mapping, error);
                         // 瞬时读失败（独占锁定/同步盘等）退避重试：即便没有目录事件也能
                         // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
                         let delay = self.retry_delay;
@@ -319,7 +263,6 @@ impl Catalog {
                 // 取消该设备尚在途的首载，避免随后到达的旧 Loaded 覆盖此更新基线。
                 self.loading.remove(id);
                 self.retry_delay = Duration::from_secs(1);
-                let had_snapshot = self.snapshots.contains_key(id);
                 let snapshot = *snapshot;
                 // 正在重命名的目标若已不存在，关闭编辑器（迁自 Page 的加载逻辑）。
                 if self.selected == Some(id)
@@ -332,31 +275,6 @@ impl Catalog {
                     self.profile_edit = None;
                 }
                 self.snapshots.insert(id, snapshot);
-                // 仅首载恢复（此前无快照）清错；已有基线时的操作错误（如回滚失败）
-                // 不被外部事件清掉，须由用户主动操作或成功结果清除。
-                if self.selected == Some(id) && !had_snapshot {
-                    self.error = None;
-                }
-            }
-            Message::SyncError(device, error) => {
-                // 只处理影响当前选中设备的读错误（settings 级影响全部设备）；
-                // 操作在途时不干扰，Written 会带回权威结果。
-                if self.busy || !device.is_none_or(|id| self.selected == Some(id)) {
-                    return Task::none();
-                }
-                match error {
-                    Some(error) => {
-                        self.sync_error = Some(error.clone());
-                        self.error = Some(error);
-                    }
-                    // 恢复只清监视读错误本身；已被操作错误替换时不误清。
-                    None => {
-                        if self.error == self.sync_error {
-                            self.error = None;
-                        }
-                        self.sync_error = None;
-                    }
-                }
             }
             Message::Written(result) => {
                 self.busy = false;
@@ -367,19 +285,18 @@ impl Catalog {
                     Ok(saved) => {
                         // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
                         self.snapshots.insert(saved.device.id, *saved);
-                        self.error = None;
                         self.profile_edit = None;
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Mapping, error);
+                    }
                 }
                 return self.flush_pending();
             }
             Message::Exported(result) => {
                 self.busy = false;
-                match result {
-                    Ok(Some(())) => self.error = None,
-                    Ok(None) => {}
-                    Err(error) => self.error = Some(error),
+                if let Err(error) = result {
+                    crate::messages::error(crate::messages::Category::Mapping, error);
                 }
                 return self.flush_pending();
             }
@@ -388,7 +305,9 @@ impl Catalog {
                 match result {
                     Ok(Some(saved)) => return self.update(Message::Written(Ok(saved))),
                     Ok(None) => {}
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Mapping, error);
+                    }
                 }
                 return self.flush_pending();
             }
@@ -540,7 +459,7 @@ impl Catalog {
         Task::none()
     }
 
-    /// 选中设备并加载其基线；切换设备清空错误，已加载或正在加载则不重复读盘。
+    /// 选中设备并加载其基线；已加载或正在加载则不重复读盘。
     pub(super) fn select(
         &mut self,
         device: Option<&'static models::DeviceDefinition>,
@@ -548,7 +467,6 @@ impl Catalog {
         let selected = device.map(|device| device.id);
         if self.selected != selected {
             self.selected = selected;
-            self.error = None;
             self.retry_delay = Duration::from_secs(1);
             // 名称编辑归属旧设备，切换设备即取消，避免提交到错误设备或残留禁用态。
             self.profile_edit = None;
@@ -567,11 +485,6 @@ impl Catalog {
         &self.directory
     }
 
-    /// 当前错误（加载失败或配置操作失败），供主区在无快照时展示，避免误显加载中。
-    pub(super) fn error(&self) -> Option<&str> {
-        self.error.as_deref()
-    }
-
     /// 配置列表视图。enabled 由 main_page 综合 busy/dirty/profile_edit 计算传入；
     /// dirty 单独传入用于脏草稿提示，编辑器交互另需排除 busy。
     pub(super) fn profiles(
@@ -581,10 +494,7 @@ impl Catalog {
         dirty: bool,
     ) -> Element<'_, Message> {
         let Some(snapshot) = self.snapshots.get(device) else {
-            // 首载失败（无快照）也要显示错误，避免隐藏失败原因且主区卡在加载中。
-            if let Some(error) = &self.error {
-                return caption(error).color(theme::warning()).into();
-            }
+            // 无快照（首载在途/失败）不内联报错，错误经 messages 原生弹窗投递。
             return Space::new().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];
@@ -642,10 +552,6 @@ impl Catalog {
         if dirty {
             content = content.push(caption(i18n!(profile_actions_hint)));
         }
-        // 配置操作错误就近显示在列表处（迁自原映射主区的错误提示）。
-        if let Some(error) = &self.error {
-            content = content.push(caption(error).color(theme::warning()));
-        }
         content.into()
     }
 
@@ -668,7 +574,7 @@ impl Catalog {
     }
 
     /// busy 结束后补同步 pending 设备：重新读盘（读操作完成后的磁盘，天然含 busy 期间
-    /// 的外部修改），以当前代际投递 Synced 走正常基线刷新；读失败转 SyncError。不重放
+    /// 的外部修改），以当前代际投递 Synced 走正常基线刷新；读失败经 messages 报错。不重放
     /// busy 期间暂存的旧快照本身，避免把操作中间态/写盘前状态回退到已完成的操作结果上。
     fn flush_pending(&mut self) -> Task<Message> {
         let mut tasks = Vec::new();
@@ -686,7 +592,11 @@ impl Catalog {
                 },
                 move |result| match result {
                     Ok(snapshot) => Message::Synced(id, revision, snapshot),
-                    Err(error) => Message::SyncError(Some(id), Some(error)),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Mapping, error);
+                        // 已有基线的设备 Select 为幂等空操作，仅作无副作用的消息占位。
+                        Message::Select(id)
+                    }
                 },
             ));
         }

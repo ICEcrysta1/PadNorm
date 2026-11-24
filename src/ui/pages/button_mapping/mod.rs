@@ -44,7 +44,9 @@ pub(in crate::ui) struct Page {
     selected: Selection,
     diagram: diagram::Diagram,
     busy: bool,
-    error: Option<String>,
+    /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
+    /// messages 原生弹窗通知，不再内联报错。
+    conflict: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -162,7 +164,7 @@ impl Page {
             selected: Selection::Button(device.input_buttons[0]),
             diagram: diagram::Diagram::new(device),
             busy: false,
-            error: None,
+            conflict: false,
         }
     }
 
@@ -182,10 +184,17 @@ impl Page {
             self.draft = new.profile.clone();
             self.saved = new.clone();
             self.busy = false;
-            self.error = None;
+            self.conflict = false;
         } else if new.path != old.path || new.profile != old.profile {
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
-            self.error = Some(i18n!(profile_external_change).into());
+            // 冲突经 messages 通知一次，避免每次基线刷新重复弹窗。
+            if !self.conflict {
+                crate::messages::warning(
+                    crate::messages::Category::Mapping,
+                    i18n!(profile_external_change),
+                );
+            }
+            self.conflict = true;
         }
     }
 
@@ -197,9 +206,11 @@ impl Page {
                     Ok(saved) => {
                         self.draft = saved.profile.clone();
                         self.saved = *saved;
-                        self.error = None;
+                        self.conflict = false;
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Mapping, error);
+                    }
                 }
             }
             Message::Select(selected) => {
@@ -232,7 +243,7 @@ impl Page {
             Message::Discard => {
                 self.draft = baseline.profile.clone();
                 self.saved = baseline.clone();
-                self.error = None;
+                self.conflict = false;
             }
             Message::ResetSelected => {
                 for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
@@ -404,7 +415,7 @@ impl Page {
                     .line_height(Pixels(35.0))
                     .color(theme::text_bright())
             };
-            let can_discard = !self.busy && (self.dirty(baseline) || self.error.is_some());
+            let can_discard = !self.busy && (self.dirty(baseline) || self.conflict);
             let can_save = !self.busy && self.dirty(baseline);
             let discard = controls::button(
                 row![
@@ -489,9 +500,6 @@ impl Page {
             ..Default::default()
         });
         let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
-        if let Some(error) = self.error.as_ref() {
-            body = body.push(caption(error).color(theme::warning()));
-        }
         body = body.push(self.diagram.view(
             self.selected,
             &self.draft.layers[self.layer],

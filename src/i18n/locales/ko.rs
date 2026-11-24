@@ -559,6 +559,7 @@ macro_rules! message {
     (message_plugin) => { "플러그인" };
     (message_device) => { "장치" };
     (message_app) => { "앱" };
+    (device_failed) => { "실패" };
 }
 
 pub(crate) use message;

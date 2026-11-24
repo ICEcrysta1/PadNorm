@@ -11,6 +11,7 @@ fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> S
 
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
+    let _guard = crate::messages::serial_guard();
     use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_THEME_SAVE_RACE";
     if std::env::var_os(ISOLATED).is_none() {
@@ -74,7 +75,6 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
             assert_eq!(page.saved_theme, Some(selections[1].clone()));
             assert_eq!(page.draft_theme, page.saved_theme);
             assert!(page.work.is_none());
-            assert!(page.error.is_none());
         }
     }
     std::fs::remove_dir_all(root).unwrap();
@@ -129,6 +129,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
 
 #[test]
 fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
+    let _guard = crate::messages::serial_guard();
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
@@ -212,12 +213,20 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     assert_eq!(crate::i18n::language(), saved_language);
     drop(page.update(Message::Save));
     drop(page.update(Message::Saved(Err("写入失败".into()))));
-    assert_eq!(page.error.as_deref(), Some("写入失败"));
+    assert!(
+        crate::messages::drain()
+            .iter()
+            .any(|n| n.message == "写入失败")
+    );
     assert_eq!(page.draft, draft);
     assert_eq!(page.saved, Sources::default());
     drop(page.update(Message::Reload));
     drop(page.update(Message::Reloaded(Err("读取失败".into()))));
-    assert_eq!(page.error.as_deref(), Some("读取失败"));
+    assert!(
+        crate::messages::drain()
+            .iter()
+            .any(|n| n.message == "读取失败")
+    );
     assert_eq!(page.draft, draft);
     assert_eq!(page.saved, Sources::default());
     assert_eq!(page.draft_language, language);
@@ -230,7 +239,8 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         page.theme_request - 1,
         Err("旧主题结果".into()),
     )));
-    assert_eq!(page.error.as_deref(), Some("读取失败"));
+    // 过期主题结果被忽略，不产生新报错。
+    assert!(crate::messages::drain().is_empty());
     for message in [
         Message::Saved(Ok((
             preferences(page.saved.clone(), saved_language, true),

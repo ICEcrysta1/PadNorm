@@ -605,6 +605,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
 
 #[test]
 fn file_creation_reload_recovery_and_no_overwrite() {
+    let _guard = crate::messages::serial_guard();
     use std::sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -624,6 +625,10 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         std::env::temp_dir().join(format!("padnorm-mapping-{}-{unique}", std::process::id()));
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
+    // 与正式应用一致：启动为所有型号建立配置，避免监视对未建立文件报路径不存在。
+    for model in crate::mapping::gamepad::device::models::DEVICES {
+        load_active(&directory, &settings, model).unwrap();
+    }
     let initial = load_active(&directory, &settings, device()).unwrap();
     let path = initial.path.clone();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
@@ -639,7 +644,6 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     thread::scope(|scope| {
         let _stop = StopOnDrop;
         let (sender, receiver) = mpsc::channel();
-        let errors = std::cell::RefCell::new(Vec::new());
         // 按型号过滤接收：损坏修复会引入其它型号的更新，不能假定首个更新即目标型号。
         let receive_device = |id: &'static str,
                               timeout: Duration|
@@ -652,7 +656,6 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                     Update::Profile(profile) if profile.device.id == id => return Ok(*profile),
                     Update::Profile(_) => continue,
                     Update::Persistence => continue,
-                    Update::Error { device, error } => errors.borrow_mut().push((device, error)),
                 }
             }
         };
@@ -711,11 +714,13 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert!(receive_device(device().id, Duration::from_millis(600)).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
         assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        // 损坏修复成功不报错：按本测试目录隔离，messages 无映射类报错。
+        let batch = crate::messages::drain_matching(&directory.display().to_string());
         assert!(
-            !errors
-                .borrow()
+            !batch
                 .iter()
-                .any(|(id, error)| *id == Some(device().id) && error.is_some())
+                .any(|item| item.category == crate::messages::Category::Mapping),
+            "batch: {batch:?}"
         );
         // 仅改注释：解析内容不变，不通知 Profile 更新。
         fs::write(&path, format!("# 只改注释\n{yaml}")).unwrap();
@@ -749,11 +754,11 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         fs::write(&alternate, &original).unwrap();
         // 外部损坏的全局设置由 reload_at 修复为最后好版本，不阻断仍有效的映射配置恢复。
         let restored = receive_device(device().id, Duration::from_secs(3)).unwrap();
+        // 全局设置损坏修复成功不报错：按本测试目录隔离，messages 无设置类报错。
         assert!(
-            !errors
-                .borrow()
+            !crate::messages::drain_matching(&directory.display().to_string())
                 .iter()
-                .any(|(id, error)| id.is_none() && error.is_some())
+                .any(|item| item.category == crate::messages::Category::Settings)
         );
         assert_eq!(restored.device.id, device().id);
         mapper.replace(restored.profile);

@@ -7,6 +7,7 @@ use crate::ui::catalog::{self, Catalog};
 
 #[test]
 fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
+    let _guard = crate::messages::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -92,13 +93,14 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     workspace.sync_baseline(first.id, &old_first, &first_baseline);
     assert_eq!(workspace.pages[first.id].draft, draft);
     assert!(workspace.dirty(first.id, &first_baseline));
-    assert!(workspace.pages[first.id].error.is_some());
+    assert!(workspace.pages[first.id].conflict);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
+    let _guard = crate::messages::serial_guard();
     use button_mapping::{BindingEdit, Message, Page, selection::Selection};
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -124,7 +126,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     page.sync_baseline(&baseline, &changed);
     assert_eq!(page.draft, external);
     assert!(!page.dirty(&changed));
-    assert!(page.error.is_none());
+    assert!(!page.conflict);
 
     // 草稿脏：外部修改不得覆盖草稿，且必须报冲突。
     drop(page.update(
@@ -144,7 +146,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     page.sync_baseline(&changed, &conflict);
     assert_eq!(page.draft, draft);
     assert!(page.dirty(&conflict));
-    assert!(page.error.is_some());
+    assert!(page.conflict);
     // 草稿原始基线不被外部刷新覆盖；保存以原始基线为 base 三方合并，
     // 草稿改过的字段（East）与外部改动（West）都保留，不再整份覆盖或拒绝。
     assert_eq!(page.saved.profile, changed.profile);
@@ -185,10 +187,10 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     })
     .unwrap();
     let index_only = Snapshot::read(&directory, device).unwrap();
-    page.error = None;
+    page.conflict = false;
     page.sync_baseline(&conflict, &index_only);
     assert_eq!(page.draft, draft);
-    assert!(page.error.is_none());
+    assert!(!page.conflict);
 
     // 放弃草稿回到基线：内存权威，不再读盘。
     drop(page.update(Message::Discard, &index_only));
@@ -228,6 +230,7 @@ fn ensure_page_builds_on_first_baseline_and_is_idempotent() {
 /// 修改恰好等于草稿内容，第二次修改也不能把草稿误判未脏而跟随走。
 #[test]
 fn consecutive_external_changes_preserve_dirty_draft() {
+    let _guard = crate::messages::serial_guard();
     use button_mapping::Page;
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

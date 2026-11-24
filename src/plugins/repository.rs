@@ -241,7 +241,14 @@ impl Catalog {
                                 );
                                 index.error = None;
                             }
-                            Err(error) => index.error = Some(error.to_string()),
+                            Err(error) => {
+                                let error = error.to_string();
+                                crate::messages::error(
+                                    crate::messages::Category::Plugin,
+                                    format!("{}：{error}", index.source.url),
+                                );
+                                index.error = Some(error);
+                            }
                         }
                         publish(Update::Index(index.clone()));
                         index
@@ -285,7 +292,14 @@ impl Catalog {
                             PreviewStage::Logo => plugin.load_logo(agent),
                         };
                         if !matches!(result, Ok(false)) {
-                            plugin.preview_error = result.err().map(|error| error.to_string());
+                            let error = result.err().map(|error| error.to_string());
+                            if let Some(error) = &error {
+                                crate::messages::error(
+                                    crate::messages::Category::Plugin,
+                                    format!("{}：{error}", source),
+                                );
+                            }
+                            plugin.preview_error = error;
                             publish(Update::Plugin(source.clone(), Box::new(plugin.clone())));
                         }
                         #[cfg(windows)]

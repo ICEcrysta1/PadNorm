@@ -526,15 +526,11 @@ pub(crate) struct DeviceProfile {
     pub(crate) profile: Profile,
 }
 
-/// 配置更新与错误恢复共用同一条通道，错误不会替换正在使用的有效配置。
+/// 配置更新通道；读错误改经 messages 原生弹窗投递，不再占用此通道。
 #[derive(Clone, Debug)]
 pub(crate) enum Update {
     Persistence,
     Profile(Box<DeviceProfile>),
-    Error {
-        device: Option<&'static str>,
-        error: Option<String>,
-    },
 }
 
 struct ProfileWatch {
@@ -833,50 +829,50 @@ pub(crate) fn watch(
             });
         match result {
             Ok(()) => {
-                report_reload_error(&mut settings_error, None, None, &updates);
+                report_reload_error(&mut settings_error, None, None);
                 let settings = previous_settings.as_ref().unwrap();
                 for profile in &mut profiles {
                     let result = profile.refresh(&directory, settings);
                     let device = profile.device;
                     match result {
                         Ok(changed) => {
-                            report_reload_error(
-                                &mut profile.error,
-                                None,
-                                Some(device.id),
-                                &updates,
-                            );
+                            report_reload_error(&mut profile.error, None, Some(device.id));
                             if let Some(changed) = changed
                                 && updates.send(Update::Profile(Box::new(changed))).is_err()
                             {
                                 return false;
                             }
                         }
-                        Err(error) => report_reload_error(
-                            &mut profile.error,
-                            Some(error),
-                            Some(device.id),
-                            &updates,
-                        ),
+                        Err(error) => {
+                            report_reload_error(&mut profile.error, Some(error), Some(device.id));
+                        }
                     }
                 }
             }
-            Err(error) => report_reload_error(&mut settings_error, Some(error), None, &updates),
+            Err(error) => report_reload_error(&mut settings_error, Some(error), None),
         }
         true
     });
 }
 
+/// 读错误去重后经 messages 原生弹窗投递（设备级归映射、settings 级归设置）；
+/// 恢复（None）只更新去重基线，不弹窗。错误不再经 UI 通道，忙/守门吞不掉。
 fn report_reload_error(
     previous: &mut Option<String>,
     error: Option<io::Error>,
     device: Option<&'static str>,
-    updates: &Sender<Update>,
 ) {
     let error = error.map(|error| error.to_string());
     if *previous != error {
         *previous = error.clone();
-        let _ = updates.send(Update::Error { device, error });
+        if let Some(error) = error {
+            let category = if device.is_some() {
+                crate::messages::Category::Mapping
+            } else {
+                crate::messages::Category::Settings
+            };
+            crate::messages::error(category, error);
+        }
     }
 }
 

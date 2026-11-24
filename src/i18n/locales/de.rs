@@ -559,6 +559,7 @@ macro_rules! message {
     (message_plugin) => { "Plugin" };
     (message_device) => { "Gerät" };
     (message_app) => { "Anwendung" };
+    (device_failed) => { "Fehlgeschlagen" };
 }
 
 pub(crate) use message;

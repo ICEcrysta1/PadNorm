@@ -102,6 +102,32 @@ pub fn drain() -> Vec<Notification> {
     queue().drain(..).collect()
 }
 
+/// 测试串行守卫：队列为全局静态，断言通知的测试须互斥并先清空，避免并行互相取走。
+#[cfg(test)]
+pub fn serial_guard() -> MutexGuard<'static, ()> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    let guard = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
+    drain();
+    guard
+}
+
+/// 测试按文案子串取走匹配通知（如按唯一临时目录隔离本测试的报错），保留其余通知，
+/// 避免并行测试互相取走对方的断言目标。
+#[cfg(test)]
+pub fn drain_matching(needle: &str) -> Vec<Notification> {
+    let mut queue = queue();
+    let mut matched = Vec::new();
+    queue.retain(|item| {
+        if item.message.contains(needle) {
+            matched.push(item.clone());
+            false
+        } else {
+            true
+        }
+    });
+    matched
+}
+
 /// 首次推送时启动唯一消费线程，循环等待并聚合投递。
 #[cfg(not(test))]
 fn start_consumer() {

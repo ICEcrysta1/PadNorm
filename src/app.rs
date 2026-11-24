@@ -39,7 +39,7 @@ fn run_window() -> std::io::Result<()> {
         thread,
     };
 
-    use crate::settings::catalog::{DeviceProfile, Update, load_active, watch};
+    use crate::settings::catalog::{DeviceProfile, load_active, watch};
     use crate::{mapping, settings, ui};
 
     let settings =
@@ -55,11 +55,8 @@ fn run_window() -> std::io::Result<()> {
             match load_active(&config_directory, &settings, device) {
                 Ok(loaded) => Some(loaded),
                 Err(error) => {
-                    // 某型号的错误不妨碍其它设备；修复后由配置监视线程恢复。
-                    let _ = mapping_sender.send(Update::Error {
-                        device: Some(device.id),
-                        error: Some(error.to_string()),
-                    });
+                    // 某型号的错误不妨碍其它设备；经 messages 报错，修复后由配置监视线程恢复。
+                    crate::messages::error(crate::messages::Category::Mapping, error.to_string());
                     None
                 }
             }

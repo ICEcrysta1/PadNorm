@@ -52,7 +52,6 @@ pub(in crate::ui) struct Page {
     catalog: Catalog,
     work: Option<Work>,
     refreshing: bool,
-    error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -117,7 +116,6 @@ impl Page {
             catalog: Catalog::default(),
             work: None,
             refreshing: false,
-            error: None,
         }
     }
 
@@ -235,7 +233,7 @@ impl Page {
                         }
                         Err(error) => {
                             theme::apply(theme::Palette::default());
-                            self.error = Some(error);
+                            crate::messages::error(crate::messages::Category::Settings, error);
                         }
                     }
                 }
@@ -258,7 +256,9 @@ impl Page {
                         self.draft_mappings = mappings;
                         self.draft_mappings.retain(|id, _| !removed.contains(id));
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Settings, error);
+                    }
                 }
                 return Task::none();
             }
@@ -270,7 +270,9 @@ impl Page {
                 }
                 match result {
                     Ok(catalog) => self.catalog = catalog,
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Settings, error);
+                    }
                 }
                 return Task::none();
             }
@@ -309,7 +311,6 @@ impl Page {
                             theme::apply(*palette);
                         }
                         self.address.clear();
-                        self.error = None;
                         let load_theme = if available {
                             Task::none()
                         } else {
@@ -323,7 +324,9 @@ impl Page {
                         }
                         return load_theme;
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Settings, error);
+                    }
                 }
                 return Task::none();
             }
@@ -364,24 +367,24 @@ impl Page {
             }
             Message::Address(value) => {
                 self.address = value;
-                self.error = None;
             }
             Message::Add => match self.draft.add(&self.address) {
                 Ok(()) => {
                     self.address.clear();
-                    self.error = None;
                 }
-                Err(error) => self.error = Some(error.to_string()),
+                Err(error) => {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             },
             Message::Remove(url) => {
-                self.error = self.draft.remove(&url).err().map(|error| error.to_string());
+                if let Err(error) = self.draft.remove(&url) {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             }
             Message::Toggle(url, enabled) => {
-                self.error = self
-                    .draft
-                    .set_enabled(&url, enabled)
-                    .err()
-                    .map(|error| error.to_string());
+                if let Err(error) = self.draft.set_enabled(&url, enabled) {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             }
             Message::Defaults => {
                 self.draft = Sources::default();
@@ -390,28 +393,22 @@ impl Page {
                 self.draft_restore_mapping = true;
                 self.draft_mappings = self.saved_mappings.clone();
                 self.address.clear();
-                self.error = None;
             }
             Message::Language(language) => {
                 self.draft_language = language;
-                self.error = None;
             }
             Message::Theme(selection) => {
                 self.draft_theme = selection.filter(|selection| theme::available(Some(selection)));
-                self.error = None;
             }
             Message::RestoreMapping(enabled) => {
                 self.draft_restore_mapping = enabled;
-                self.error = None;
             }
             Message::RemoveMapping(id) => {
                 self.draft_mappings.remove(&id);
-                self.error = None;
             }
             Message::Save => {
                 self.theme_request += 1;
                 self.work = Some(Work::Save);
-                self.error = None;
                 let path = self.path.clone();
                 let sources = self.draft.clone();
                 let base_sources = self.saved.clone();
@@ -460,7 +457,6 @@ impl Page {
             Message::Reload => {
                 self.theme_request += 1;
                 self.work = Some(Work::Reload);
-                self.error = None;
                 let path = self.path.clone();
                 return Task::perform(
                     async move {
@@ -530,7 +526,6 @@ impl Page {
             {
                 (i18n!(settings_status_dirty), theme::warning())
             }
-            None if self.error.is_some() => (i18n!(settings_status_failed), theme::danger()),
             None if self.refreshing => (i18n!(settings_status_loading_sources), theme::curve()),
             None => (i18n!(settings_status_synced), theme::success_outline()),
         };
@@ -794,10 +789,7 @@ impl Page {
             controls::divider(),
         ];
         let list = column![list, mapping, other].spacing(20);
-        let mut content = column![header, status].spacing(20);
-        if let Some(error) = &self.error {
-            content = content.push(controls::caption(error).color(theme::danger()));
-        }
+        let content = column![header, status].spacing(20);
         let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
         let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         controls::panel(
@@ -865,18 +857,12 @@ impl Page {
                 .and_then(|uri| uri.host().map(str::to_owned))
                 .unwrap_or_else(|| i18n!(plugin_third_party_repository).into())
         };
-        let mut description = column![
+        let description = column![
             controls::label(name).line_height(Pixels(19.0)),
             controls::caption(format!("{} · {detail}", source.url)).line_height(Pixels(16.0)),
         ]
         .spacing(3)
         .width(Fill);
-        if applied
-            && source.enabled
-            && let Some(error) = index.and_then(|index| index.error.as_ref())
-        {
-            description = description.push(controls::caption(error).color(theme::danger()));
-        }
         let actions: Element<'_, Message> = if official {
             container(
                 row![

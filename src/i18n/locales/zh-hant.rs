@@ -559,6 +559,7 @@ macro_rules! message {
     (message_plugin) => { "插件" };
     (message_device) => { "設備" };
     (message_app) => { "應用" };
+    (device_failed) => { "失敗" };
 }
 
 pub(crate) use message;

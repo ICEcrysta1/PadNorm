@@ -40,8 +40,18 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
     )));
 }
 
+/// 报错已迁至 messages 原生通道：取走队列并断言含指定文案的通知。
+fn assert_error(message: &str) {
+    let batch = crate::messages::drain();
+    assert!(
+        batch.iter().any(|item| item.message == message),
+        "期望报错 {message}，实际 {batch:?}"
+    );
+}
+
 #[test]
 fn select_and_loaded_publish_baselines_and_errors_per_device() {
+    let _guard = crate::messages::serial_guard();
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense_5").unwrap();
     let mut catalog = Catalog::new(directory.clone());
@@ -52,20 +62,19 @@ fn select_and_loaded_publish_baselines_and_errors_per_device() {
     assert_eq!(catalog.selected(), Some(device.id));
     drop(catalog.update(Message::Select(device.id)));
     assert!(catalog.loading.contains(device.id));
-    // 加载失败只展示错误，不产出基线。
+    // 加载失败经 messages 报错，不产出基线。
     drop(catalog.update(Message::Loaded(
         device.id,
         revision(&catalog),
         Err("配置损坏".into()),
     )));
-    assert_eq!(catalog.error.as_deref(), Some("配置损坏"));
+    assert_error("配置损坏");
     assert!(catalog.snapshot(device.id).is_none());
     assert!(catalog.loading.is_empty());
-    // 无快照时配置列表仍须渲染加载错误（而非隐藏错误返回空元素）。
+    // 无快照时配置列表返回空元素（错误经原生弹窗，不再内联）。
     drop(catalog.profiles(device.id, false, false));
 
     loaded(&mut catalog, device, snapshot.clone());
-    assert!(catalog.error.is_none());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
     // 各型号基线独立保留，切换选中不丢基线。
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
@@ -113,6 +122,7 @@ fn synced_refreshes_baseline_without_mapping_page() {
 /// 配置操作语义回归：busy/profile_edit 守卫与写回基线语义与原映射页一致。
 #[test]
 fn profile_operations_keep_busy_guards_and_baseline_semantics() {
+    let _guard = crate::messages::serial_guard();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -133,7 +143,6 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
     assert!(!catalog.busy());
     assert!(!catalog.profile_edit_active());
-    assert!(catalog.error.is_none());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
 
     // 激活：已是激活项不重复写入；切换后置忙，忙期间拒绝其他操作。
@@ -164,33 +173,29 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(catalog.busy());
     drop(catalog.update(Message::Written(Err("删除失败".into()))));
     assert!(!catalog.busy());
-    assert_eq!(catalog.error.as_deref(), Some("删除失败"));
+    assert_error("删除失败");
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
-    // 导入：取消不清错误；失败报错误；成功写回基线并清错误。
+    // 导入：取消不写入；失败经 messages 报错；成功写回基线。
     drop(catalog.update(Message::ImportProfile));
     assert!(catalog.busy());
     drop(catalog.update(Message::Imported(Ok(None))));
     assert!(!catalog.busy());
-    assert_eq!(catalog.error.as_deref(), Some("删除失败"));
     drop(catalog.update(Message::ImportProfile));
     drop(catalog.update(Message::Imported(Err("导入失败".into()))));
     assert!(!catalog.busy());
-    assert_eq!(catalog.error.as_deref(), Some("导入失败"));
+    assert_error("导入失败");
     let imported = activated.import(&directory, &activated.path).unwrap();
     drop(catalog.update(Message::ImportProfile));
     drop(catalog.update(Message::Imported(Ok(Some(Box::new(imported.clone()))))));
     assert!(!catalog.busy());
-    assert!(catalog.error.is_none());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
 
-    // 导出：失败报错误，成功与取消均按原语义处理。
+    // 导出：失败经 messages 报错，成功与取消不写入。
     drop(catalog.update(Message::Exported(Err("导出失败".into()))));
-    assert_eq!(catalog.error.as_deref(), Some("导出失败"));
+    assert_error("导出失败");
     drop(catalog.update(Message::Exported(Ok(Some(())))));
-    assert!(catalog.error.is_none());
     drop(catalog.update(Message::Exported(Ok(None))));
-    assert!(catalog.error.is_none());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -317,41 +322,10 @@ fn synced_baseline_not_overwritten_by_stale_loaded() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// Synced 仅首载恢复清错：已有基线时的操作错误（如回滚失败）不被外部事件清掉。
+/// 首载失败经 messages 报错并安排低频重试，避免瞬时读失败永久卡在加载中。
 #[test]
-fn synced_preserves_operation_error_but_clears_first_load_error() {
-    let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    loaded(&mut catalog, device, snapshot.clone());
-    // 操作错误（已有基线）：Synced 不得清掉。
-    catalog.error = Some("改名回滚失败".into());
-    drop(catalog.update(Message::Synced(
-        device.id,
-        revision(&catalog),
-        Box::new(snapshot.clone()),
-    )));
-    assert_eq!(catalog.error.as_deref(), Some("改名回滚失败"));
-
-    // 首载错误（新设备无快照）：Synced 恢复时清错。
-    let other = models::find("dualsense_5").unwrap();
-    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    load_active(&directory, &settings, other).unwrap();
-    let other_snapshot = Snapshot::read(&directory, other).unwrap();
-    drop(catalog.select(Some(other)));
-    catalog.error = Some("加载失败".into());
-    assert!(catalog.snapshot(other.id).is_none());
-    drop(catalog.update(Message::Synced(
-        other.id,
-        revision(&catalog),
-        Box::new(other_snapshot),
-    )));
-    assert!(catalog.error.is_none());
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-/// 首载失败设置错误并安排低频重试，避免瞬时读失败永久卡在加载中。
-#[test]
-fn loaded_failure_sets_error_and_schedules_retry() {
+fn loaded_failure_reports_and_schedules_retry() {
+    let _guard = crate::messages::serial_guard();
     let (directory, device, _snapshot) = setup();
     let mut catalog = Catalog::new(directory.clone());
     drop(catalog.select(Some(device)));
@@ -361,7 +335,7 @@ fn loaded_failure_sets_error_and_schedules_retry() {
         revision(&catalog),
         Err("独占锁定".into()),
     ));
-    assert_eq!(catalog.error.as_deref(), Some("独占锁定"));
+    assert_error("独占锁定");
     assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -539,39 +513,5 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
         Box::new(snapshot.clone()),
     ));
     assert!(task.units() > 0);
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-/// P2#2：监视读失败上报错误、恢复清错；只清监视错误本身，不误清配置操作错误，
-/// 非选中设备错误不影响当前展示，settings 级错误影响选中设备。
-#[test]
-fn sync_error_surfaces_recovers_and_preserves_operation_error() {
-    let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    loaded(&mut catalog, device, snapshot.clone());
-
-    // 读失败上报，恢复清错。
-    drop(catalog.update(Message::SyncError(Some(device.id), Some("读取失败".into()))));
-    assert_eq!(catalog.error.as_deref(), Some("读取失败"));
-    drop(catalog.update(Message::SyncError(Some(device.id), None)));
-    assert!(catalog.error.is_none());
-
-    // 监视错误在途时操作失败：恢复只清监视错误，操作错误保留。
-    drop(catalog.update(Message::SyncError(Some(device.id), Some("读错误".into()))));
-    drop(catalog.update(Message::Written(Err("操作失败".into()))));
-    drop(catalog.update(Message::SyncError(Some(device.id), None)));
-    assert_eq!(catalog.error.as_deref(), Some("操作失败"));
-
-    // 非选中设备的读错误不影响当前展示。
-    let other = models::find("dualsense_5").unwrap();
-    drop(catalog.update(Message::SyncError(
-        Some(other.id),
-        Some("其它设备错误".into()),
-    )));
-    assert_eq!(catalog.error.as_deref(), Some("操作失败"));
-
-    // settings 级读错误影响选中设备；操作在途时不干扰。
-    drop(catalog.update(Message::SyncError(None, Some("设置读取失败".into()))));
-    assert_eq!(catalog.error.as_deref(), Some("设置读取失败"));
     std::fs::remove_dir_all(directory).unwrap();
 }

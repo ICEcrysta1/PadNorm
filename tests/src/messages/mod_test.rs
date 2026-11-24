@@ -1,20 +1,10 @@
 //! 统一通知管线回归：分类、级别、去重、顺序与取走。
 
-use super::{Category, Level, drain, error, info, push, warning};
-use std::sync::{Mutex, MutexGuard};
-
-/// 队列为全局静态；串行化测试，避免并行取走互相的通知。
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn guard() -> MutexGuard<'static, ()> {
-    let guard = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
-    drain();
-    guard
-}
+use super::{Category, Level, drain, error, info, push, serial_guard, warning};
 
 #[test]
 fn push_categorizes_levels_and_drains_in_order() {
-    let _guard = guard();
+    let _guard = serial_guard();
     error(Category::Mapping, "映射错误");
     warning(Category::Settings, "设置警告");
     info(Category::Hidhide, "隐藏通知");
@@ -34,7 +24,7 @@ fn push_categorizes_levels_and_drains_in_order() {
 
 #[test]
 fn identical_pending_notification_is_deduplicated() {
-    let _guard = guard();
+    let _guard = serial_guard();
     error(Category::Device, "同一错误");
     error(Category::Device, "同一错误");
     push(Category::Device, Level::Error, "同一错误");
@@ -47,7 +37,7 @@ fn identical_pending_notification_is_deduplicated() {
 
 #[test]
 fn category_labels_are_localized_and_nonempty() {
-    let _guard = guard();
+    let _guard = serial_guard();
     for category in [
         Category::Mapping,
         Category::Settings,

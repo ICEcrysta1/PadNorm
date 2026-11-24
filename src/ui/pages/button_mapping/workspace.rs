@@ -108,22 +108,16 @@ impl Workspace {
                 .view(baseline)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
-        // 选中但无快照时优先显示错误（加载失败），避免把失败误显为“加载中”。
-        let error = self.selected.and_then(|_| catalog.error());
+        // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {
-            error.unwrap_or(i18n!(mapping_loading))
+            i18n!(mapping_loading)
         } else if self.unconfigured {
             i18n!(device_sdl_unconfigured)
         } else {
             i18n!(device_connect_hint)
         };
         controls::panel(
-            container(controls::label(text).color(if error.is_some() {
-                theme::warning()
-            } else {
-                theme::text()
-            }))
-            .center(Fill),
+            container(controls::label(text).color(theme::text())).center(Fill),
             theme::background(),
         )
         .into()
