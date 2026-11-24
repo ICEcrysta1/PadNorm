@@ -160,7 +160,7 @@ impl Snapshot {
                 None => Ok(base.clone()),
             },
             |profile| {
-                *profile = Profile::merge_three_way(&base, edited, profile)?;
+                *profile = Profile::merge_three_way(&base, edited, profile);
                 profile.identify_device(device);
                 Ok(())
             },

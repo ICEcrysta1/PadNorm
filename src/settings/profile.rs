@@ -2,7 +2,10 @@
 
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    controls::{axes::CurveParameters, touchpad::TouchpadConfig},
+    controls::{
+        axes::CurveParameters,
+        touchpad::{TouchpadConfig, TouchpadRegionConfig},
+    },
     device::models::DeviceDefinition,
     outputs,
 };
@@ -71,7 +74,6 @@ pub(crate) struct Layer {
     pub(crate) right_trigger: TriggerConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) touchpad: Option<TouchpadConfig>,
-    // 保留空映射，让三方合并能识别首项新增和末项删除。
     #[serde(default)]
     plugin_config: PluginOverrides,
 }
@@ -504,28 +506,18 @@ impl Profile {
 
     /// 三方字段合并：以 base 为草稿起始基线，把 ours（草稿）相对 base 改过的字段
     /// 叠加到 theirs（磁盘当前版）上，草稿未触碰的字段保留磁盘值；双方改同一字段时草稿赢。
-    /// 保存时按归一化 Profile 的结构递归合并外部修改。
-    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> io::Result<Self> {
-        let default_curve =
-            serde_json::to_value(CurveParameters::default()).map_err(io::Error::other)?;
-        let encode = |profile: &Self| -> io::Result<serde_json::Value> {
-            let mut value = serde_json::to_value(profile).map_err(io::Error::other)?;
-            // 配置文件和插件帧省略默认曲线参数，字段比较仍需看到完整的强度和控制点。
-            for index in 0..profile.layers.len() {
-                for axis in ["left_stick", "right_stick", "left_trigger", "right_trigger"] {
-                    let config = &mut value["layers"][index][axis];
-                    if config.get("curve_parameters").is_none() {
-                        config["curve_parameters"] = default_curve.clone();
-                    }
-                }
-            }
-            Ok(value)
-        };
-        let base = encode(base)?;
-        let ours = encode(ours)?;
-        let mut merged = encode(theirs)?;
-        apply_draft_diff(&base, &ours, &mut merged);
-        serde_json::from_value(merged).map_err(io::Error::other)
+    /// 按配置类型选择最小的独立修改单位，包括整个目标、单个配置值及整组控制点。
+    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
+        Self {
+            device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
+            layers: std::array::from_fn(|index| {
+                merge_layer(
+                    &base.layers[index],
+                    &ours.layers[index],
+                    &theirs.layers[index],
+                )
+            }),
+        }
     }
 
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
@@ -557,66 +549,162 @@ impl Profile {
     }
 }
 
-/// 把草稿相对基线的改动叠加到目标（磁盘当前版）：仅改草稿动过的字段，
-/// 草稿未动的字段保留目标值；新增插入、删除移除、叶子或类型冲突时草稿整体替换该处。
-fn apply_draft_diff(
-    base: &serde_json::Value,
-    ours: &serde_json::Value,
-    target: &mut serde_json::Value,
-) {
-    use serde_json::Value;
-    if ours == base {
-        return;
+/// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
+fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
+    if base == ours {
+        theirs.clone()
+    } else {
+        ours.clone()
     }
-    match (base, ours) {
-        (Value::Object(b), Value::Object(o)) => {
-            let Value::Object(t) = target else {
-                *target = ours.clone();
-                return;
-            };
-            for (key, ov) in o {
-                match b.get(key) {
-                    // 草稿未改此键：保留磁盘值（含外部修改）。
-                    Some(bv) if bv == ov => {}
-                    // 按键和触摸板绑定的目标是单个协议变体，冲突时采用整个草稿目标。
-                    Some(bv)
-                        if key == "target"
-                            && bv.as_object().is_some_and(|fields| fields.len() == 1) =>
-                    {
-                        t.insert(key.clone(), ov.clone());
-                    }
-                    Some(bv) => match t.get_mut(key) {
-                        Some(tv) => apply_draft_diff(bv, ov, tv),
-                        None => {
-                            t.insert(key.clone(), ov.clone());
-                        }
-                    },
-                    None => {
-                        t.insert(key.clone(), ov.clone());
-                    }
-                }
-            }
-            // 草稿删除的键（基线有、草稿无）从磁盘版移除。
-            for key in b.keys() {
-                if !o.contains_key(key) {
-                    t.remove(key);
-                }
-            }
+}
+
+/// 字段默认按完整值比较，独立的子字段可指定合并方法。结构体新增字段时须明确其规则。
+macro_rules! merge_fields {
+    ($kind:ident, $base:ident, $ours:ident, $theirs:ident; $($field:ident $(=> $merge:expr)?),+ $(,)?) => {
+        $kind {
+            $($field: merge_fields!(@value &$base.$field, &$ours.$field, &$theirs.$field $(, $merge)?),)+
         }
-        (Value::Array(b), Value::Array(o)) => {
-            let Value::Array(t) = target else {
-                *target = ours.clone();
-                return;
+    };
+    (@value $base:expr, $ours:expr, $theirs:expr, $merge:expr) => {
+        ($merge)($base, $ours, $theirs)
+    };
+    (@value $base:expr, $ours:expr, $theirs:expr) => {
+        apply_draft_diff($base, $ours, $theirs)
+    };
+}
+
+fn merge_entries<K: Ord + Clone, V: Clone + PartialEq>(
+    base: &BTreeMap<K, V>,
+    ours: &BTreeMap<K, V>,
+    theirs: &BTreeMap<K, V>,
+    merge: impl Fn(Option<&V>, &V, &V) -> V,
+) -> BTreeMap<K, V> {
+    let mut merged = theirs.clone();
+    for key in base.keys().filter(|key| !ours.contains_key(*key)) {
+        merged.remove(key);
+    }
+    for (key, ours) in ours {
+        let base = base.get(key);
+        if base != Some(ours) {
+            let value = match theirs.get(key) {
+                Some(theirs) => merge(base, ours, theirs),
+                None => ours.clone(),
             };
-            if b.len() == o.len() && o.len() == t.len() {
-                for ((bv, ov), tv) in b.iter().zip(o).zip(t.iter_mut()) {
-                    apply_draft_diff(bv, ov, tv);
-                }
-            } else {
-                *target = ours.clone();
-            }
+            merged.insert(key.clone(), value);
         }
-        _ => *target = ours.clone(),
+    }
+    merged
+}
+
+fn merge_optional<T: Clone + PartialEq>(
+    base: &Option<T>,
+    ours: &Option<T>,
+    theirs: &Option<T>,
+    merge: impl FnOnce(&T, &T, &T) -> T,
+) -> Option<T> {
+    match (base, ours, theirs) {
+        (Some(base), Some(ours), Some(theirs)) => Some(merge(base, ours, theirs)),
+        _ => apply_draft_diff(base, ours, theirs),
+    }
+}
+
+fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
+    merge_fields!(Layer, base, ours, theirs;
+        buttons => |base, ours, theirs| {
+            merge_entries(base, ours, theirs, |base, ours, theirs| {
+                base.map_or(*ours, |base| merge_button(base, ours, theirs))
+            })
+        },
+        left_stick => merge_stick,
+        right_stick => merge_stick,
+        left_trigger => merge_trigger,
+        right_trigger => merge_trigger,
+        touchpad => |base, ours, theirs| merge_optional(base, ours, theirs, merge_touchpad),
+        plugin_config => |base, ours, theirs| merge_entries(base, ours, theirs, merge_override),
+    )
+}
+
+fn merge_button(
+    base: &ButtonBinding,
+    ours: &ButtonBinding,
+    theirs: &ButtonBinding,
+) -> ButtonBinding {
+    merge_fields!(ButtonBinding, base, ours, theirs;
+        target, turbo, turbo_interval_ms, turbo_jitter_ms, toggle, pass_through_shift,
+    )
+}
+
+fn merge_stick(base: &StickConfig, ours: &StickConfig, theirs: &StickConfig) -> StickConfig {
+    merge_fields!(StickConfig, base, ours, theirs;
+        plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
+        sensitivity, invert_y, circular,
+    )
+}
+
+fn merge_trigger(
+    base: &TriggerConfig,
+    ours: &TriggerConfig,
+    theirs: &TriggerConfig,
+) -> TriggerConfig {
+    merge_fields!(TriggerConfig, base, ours, theirs;
+        plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
+        actuation, quick_trigger, output_mode,
+    )
+}
+
+fn merge_curve(
+    base: &CurveParameters,
+    ours: &CurveParameters,
+    theirs: &CurveParameters,
+) -> CurveParameters {
+    // 控制点可按 X 重排，持久化后没有稳定身份，整组采用同一版本的坐标。
+    let mut merged = if base.points() == ours.points() {
+        theirs
+    } else {
+        ours
+    }
+    .clone();
+    merged.strength = apply_draft_diff(&base.strength, &ours.strength, &theirs.strength);
+    merged
+}
+
+fn merge_touchpad(
+    base: &TouchpadConfig,
+    ours: &TouchpadConfig,
+    theirs: &TouchpadConfig,
+) -> TouchpadConfig {
+    merge_fields!(TouchpadConfig, base, ours, theirs; left => merge_region, right => merge_region)
+}
+
+fn merge_region(
+    base: &TouchpadRegionConfig,
+    ours: &TouchpadRegionConfig,
+    theirs: &TouchpadRegionConfig,
+) -> TouchpadRegionConfig {
+    let binding = |base, ours, theirs| merge_optional(base, ours, theirs, merge_button);
+    merge_fields!(TouchpadRegionConfig, base, ours, theirs; touch => binding, press => binding)
+}
+
+fn merge_override(
+    base: Option<&PluginOverride>,
+    ours: &PluginOverride,
+    theirs: &PluginOverride,
+) -> PluginOverride {
+    // 值归属于完整控件标识，只合并指向同一控件的条目。
+    if ours.target != theirs.target {
+        return ours.clone();
+    }
+    let empty = BTreeMap::new();
+    let base = base.filter(|base| base.target == ours.target);
+    let values = merge_entries(
+        base.map_or(&empty, |base| &base.values),
+        &ours.values,
+        &theirs.values,
+        |_, ours, _| ours.clone(),
+    );
+    PluginOverride {
+        target: ours.target.clone(),
+        values,
     }
 }
 

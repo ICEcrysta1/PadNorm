@@ -689,7 +689,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         .binding_mut(GamepadButton::South)
         .unwrap()
         .target = GamepadButton::East.into();
-    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
     let layer = &merged.layers[0];
     assert_eq!(
         layer.binding(GamepadButton::North).unwrap().target,
@@ -718,7 +718,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         .binding_mut(GamepadButton::South)
         .unwrap()
         .target = GamepadButton::East.into();
-    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
     assert_eq!(
         merged.layers[0]
             .binding(GamepadButton::South)
@@ -735,7 +735,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         .binding_mut(GamepadButton::North)
         .unwrap()
         .target = GamepadButton::West.into();
-    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
     let layer = &merged.layers[0];
     assert_eq!(
         layer.binding(GamepadButton::South).unwrap().target,
@@ -752,7 +752,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     theirs.layers[0].left_stick_mut().inner_deadzone = 10.0;
     let mut ours = base.clone();
     ours.layers[0].right_stick_mut().inner_deadzone = 20.0;
-    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
     assert_eq!(merged.layers[0].left_stick().inner_deadzone, 10.0);
     assert_eq!(merged.layers[0].right_stick().inner_deadzone, 20.0);
 
@@ -779,13 +779,13 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
             values: [("enabled".into(), ConfigValue::Toggle(false))].into(),
         },
     );
-    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
     let mut expected = ours.layers[0].plugin_config().clone();
     expected.extend(theirs.layers[0].plugin_config().clone());
     assert_eq!(merged.layers[0].plugin_config(), &expected);
 
     // 草稿删掉最后一个旧条目时，磁盘新增的另一个条目仍保留。
-    let removed = Profile::merge_three_way(&ours, &base, &merged).unwrap();
+    let removed = Profile::merge_three_way(&ours, &base, &merged);
     assert_eq!(
         removed.layers[0].plugin_config(),
         theirs.layers[0].plugin_config()
@@ -813,7 +813,7 @@ fn merge_three_way_preserves_independent_curve_edits() {
         .curve_parameters
         .set_point(0, [None, Some(25.0)], 1.0);
 
-    let merged = Profile::merge_three_way(&base, &draft, &disk).unwrap();
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
     let mut expected = disk.clone();
     let layer = &mut expected.layers[0];
     layer.left_stick_mut().curve_parameters.strength = 1.5;
@@ -821,9 +821,128 @@ fn merge_three_way_preserves_independent_curve_edits() {
     assert_eq!(merged, expected);
 
     // 草稿把强度恢复默认时，也应保留磁盘上的自定义曲线和控制点。
+    assert_eq!(Profile::merge_three_way(&draft, &base, &merged), disk);
+
+    // 控制点没有可持久化的身份，两边编辑时整组取草稿，强度仍可独立合并。
+    let mut draft = disk.clone();
+    draft.layers[0]
+        .left_stick_mut()
+        .curve_parameters
+        .set_point(0, [Some(30.0), None], 1.0);
+    let mut external = disk.clone();
+    let curve = &mut external.layers[0].left_stick_mut().curve_parameters;
+    curve.set_point(0, [None, Some(65.0)], 1.0);
+    curve.strength = 2.0;
+    let merged = Profile::merge_three_way(&disk, &draft, &external);
+    let curve = &merged.layers[0].left_stick().curve_parameters;
+    assert_eq!(curve.points(), &[[30.0, 75.0]]);
+    assert_eq!(curve.strength, 2.0);
+}
+
+#[test]
+fn merge_three_way_keeps_complete_plugin_references() {
+    let configured = |plugin, stick, trigger| {
+        parse(&format!(
+            "
+layers:
+  - left_stick:
+      plugin: {{plugin: {plugin}, id: {stick}}}
+    right_trigger:
+      plugin: {{plugin: {plugin}, id: {trigger}}}
+    plugin_config:
+      left_stick:
+        target: {{plugin: {plugin}, id: {stick}}}
+        values: {{enabled: true}}
+  - {{}}
+  - {{}}
+  - {{}}
+"
+        ))
+        .unwrap()
+    };
+    let base = configured("alpha", "stick1", "trigger1");
+    let mut draft = configured("alpha", "stick2", "trigger2");
+    let mut disk = configured("beta", "stick1", "trigger1");
+    disk.layers[0].left_stick_mut().inner_deadzone = 10.0;
+    disk.layers[0].right_trigger_mut().quick_trigger = true;
+    disk.layers[0]
+        .plugin_config_mut()
+        .get_mut("left_stick")
+        .unwrap()
+        .values
+        .insert("foreign".into(), ConfigValue::Slider(1.0));
+    draft.layers[0]
+        .plugin_config_mut()
+        .get_mut("left_stick")
+        .unwrap()
+        .values
+        .insert("enabled".into(), ConfigValue::Toggle(false));
+
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    let layer = &merged.layers[0];
     assert_eq!(
-        Profile::merge_three_way(&draft, &base, &merged).unwrap(),
-        disk
+        layer.left_stick().plugin,
+        draft.layers[0].left_stick().plugin
+    );
+    assert_eq!(
+        layer.right_trigger().plugin,
+        draft.layers[0].right_trigger().plugin
+    );
+    assert_eq!(layer.left_stick().inner_deadzone, 10.0);
+    assert!(layer.right_trigger().quick_trigger);
+    assert_eq!(layer.plugin_config(), draft.layers[0].plugin_config());
+    merged.validate_for_device(device()).unwrap();
+}
+
+#[test]
+fn merge_three_way_preserves_independent_values_for_the_same_plugin_target() {
+    use padnorm_plugin_api::{Button, Control, Stick, Trigger};
+
+    let base = Profile::for_device(device());
+    let target = ControlId {
+        plugin: "alpha".into(),
+        id: "stick1".into(),
+    };
+    let with_value = |key: &str, value| {
+        let mut profile = base.clone();
+        profile.layers[0].plugin_config_mut().insert(
+            "left_stick".into(),
+            PluginOverride {
+                target: target.clone(),
+                values: [(key.into(), value)].into(),
+            },
+        );
+        profile
+    };
+    let draft = with_value(
+        "source",
+        ConfigValue::Button(Some(Control::Button(Button::South))),
+    );
+    let disk = with_value("enabled", ConfigValue::Toggle(true));
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    let values = &merged.layers[0].plugin_config()["left_stick"].values;
+    assert_eq!(values.len(), 2);
+    assert_eq!(values["enabled"], ConfigValue::Toggle(true));
+    assert_eq!(
+        values["source"],
+        draft.layers[0].plugin_config()["left_stick"].values["source"]
+    );
+
+    let draft_source = ConfigValue::Button(Some(Control::Stick(Stick::Left)));
+    let disk_source = ConfigValue::Button(Some(Control::Trigger(Trigger::Right)));
+    let draft = with_value("source", draft_source.clone());
+    let disk = with_value("source", disk_source);
+    let merged = Profile::merge_three_way(
+        &with_value(
+            "source",
+            ConfigValue::Button(Some(Control::Button(Button::South))),
+        ),
+        &draft,
+        &disk,
+    );
+    assert_eq!(
+        merged.layers[0].plugin_config()["left_stick"].values["source"],
+        draft_source
     );
 }
 
