@@ -206,7 +206,7 @@ pub(crate) struct Shutdown {
 #[derive(Debug, Clone)]
 enum Message {
     Exit,
-    ExitReady,
+    ExitReady(Result<(), String>),
     Titlebar(titlebar::Message),
     LeftSidebar(left_sidebar::Message),
     MainPage(main_page::Message),
@@ -339,14 +339,20 @@ impl Window {
                         let _ = shutdown.finished.changed().await;
                         // 设备线程结束前还可能投递插件使用记录。
                         wait_for_saves().await;
-                        let _ = save_in_background(move || Settings::save_window_at(&path, window))
-                            .await;
+                        save_in_background(move || Settings::save_window_at(&path, window)).await
                     },
-                    |_| Message::ExitReady,
+                    Message::ExitReady,
                 )
             }
             Message::Exit => Task::none(),
-            Message::ExitReady => iced::exit(),
+            Message::ExitReady(result) => {
+                if let Err(error) = result {
+                    let _ = self
+                        .errors
+                        .send(io::Error::other(i18n!(err_ui_save_layout, error = error)));
+                }
+                iced::exit()
+            }
             Message::MainPage(_) | Message::LeftSidebar(_) if self.closing => Task::none(),
             Message::MainPage(message) => {
                 // 全局设置外部变更同步左侧栏 debug 预览开关（设置页应用由 main_page 处理）。

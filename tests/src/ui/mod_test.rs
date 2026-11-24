@@ -533,23 +533,19 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
 
-/// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
-#[test]
-fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
+fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let directory = std::env::temp_dir().join(format!(
-        "padnorm-window-debug-{}-{unique}",
-        std::process::id()
-    ));
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
     let (_status_tx, statuses) = std::sync::mpsc::channel();
-    let (errors, _errors_rx) = std::sync::mpsc::channel();
+    let (errors, errors_rx) = mpsc::channel();
     let wake = crate::plugins::runtime::Wake::new().unwrap();
-    let mut window = Window {
+    let window = Window {
         should_stop: || false,
         shutdown: Shutdown {
             request: || {},
@@ -558,7 +554,7 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
         },
         closing: false,
         titlebar: titlebar::Titlebar::default(),
-        left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, true, wake.clone()),
+        left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
         main_page: main_page::MainPage::new(
             directory.clone(),
             commands,
@@ -573,6 +569,13 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
         settings_path: directory.join("settings.yaml"),
         errors,
     };
+    (window, errors_rx)
+}
+
+/// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
+#[test]
+fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
+    let (mut window, _) = test_window(true);
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.left_sidebar.selected_model();
     assert!(preview.is_some());
@@ -580,7 +583,7 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
 
     // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
-    let mut external = settings.clone();
+    let mut external = Settings::current_at(&window.settings_path).unwrap();
     external.debug = false;
     drop(window.update(Message::MainPage(main_page::Message::Catalog(
         catalog::Message::SettingsChanged(Box::new(external)),
@@ -590,5 +593,24 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
         window.main_page.selected(),
         window.left_sidebar.selected_model().map(|model| model.id)
     );
-    std::fs::remove_dir_all(directory).unwrap();
+    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn exit_reports_layout_write_failure_to_application() {
+    let (mut window, errors) = test_window(false);
+    window.closing = true;
+    drop(window.update(Message::ExitReady(Ok(()))));
+    assert!(matches!(errors.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    // 以同名目录阻断 settings.yaml 的读取和写入。
+    std::fs::remove_file(&window.settings_path).unwrap();
+    std::fs::create_dir(&window.settings_path).unwrap();
+    let error = Settings::save_window_at(&window.settings_path, WindowLayout::default())
+        .unwrap_err()
+        .to_string();
+    drop(window.update(Message::ExitReady(Err(error.clone()))));
+    assert!(errors.try_recv().unwrap().to_string().contains(&error));
+
+    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

@@ -756,9 +756,9 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     assert_eq!(merged.layers[0].left_stick().inner_deadzone, 10.0);
     assert_eq!(merged.layers[0].right_stick().inner_deadzone, 20.0);
 
-    // 草稿删除插件配置（基线有、草稿无）：合并结果移除该项，即便外部保留。
-    let mut base_with_plugin = base.clone();
-    base_with_plugin.layers[0].plugin_config_mut().insert(
+    // 基线为空时，草稿和磁盘分别新增不同条目。
+    let mut ours = base.clone();
+    ours.layers[0].plugin_config_mut().insert(
         GamepadButton::South.plugin_slot().key(),
         PluginOverride {
             target: ControlId {
@@ -768,10 +768,28 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
             values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
         },
     );
-    let theirs = base_with_plugin.clone();
-    let ours = base.clone();
-    let merged = Profile::merge_three_way(&base_with_plugin, &ours, &theirs).unwrap();
-    assert!(merged.layers[0].plugin_config().is_empty());
+    let mut theirs = base.clone();
+    theirs.layers[0].plugin_config_mut().insert(
+        GamepadButton::East.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "p".into(),
+                id: "b".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(false))].into(),
+        },
+    );
+    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let mut expected = ours.layers[0].plugin_config().clone();
+    expected.extend(theirs.layers[0].plugin_config().clone());
+    assert_eq!(merged.layers[0].plugin_config(), &expected);
+
+    // 草稿删掉最后一个旧条目时，磁盘新增的另一个条目仍保留。
+    let removed = Profile::merge_three_way(&ours, &base, &merged).unwrap();
+    assert_eq!(
+        removed.layers[0].plugin_config(),
+        theirs.layers[0].plugin_config()
+    );
 }
 
 /// 与 settings 一视同仁：损坏但部分可识别的 profile 抢救保留有效字段，非法字段退默认；
