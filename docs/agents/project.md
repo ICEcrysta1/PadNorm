@@ -49,7 +49,7 @@ Vision_output/
 │   │   ├── main_page.rs                映射、全局插件与设置页面切换，协调共享Catalog与映射草稿工作区（配置操作脏守卫、基线刷新后按旧新基线同步草稿、仅为选中设备建页避免启动即为所有型号栅格化SVG），分发任务和仓库及已记忆设备列表刷新与属性栏，持续显示当前型号配置列表及启动和插件变更后的主题重载
 │   │   ├── right_sidebar.rs            当前页面属性栏的公共面板外壳
 │   │   ├── catalog/                    共享配置目录，独立于页面生命周期
-│   │   │   ├── mod.rs                  持各设备Snapshot内存基线、watch_directory纯事件驱动后台同步（先武装通知再刷新、reload_at采纳磁盘设置、损坏用最后好版本修复、仅指纹变化发Synced、全局设置语言主题仓库恢复映射debug变化发SettingsChanged交设置页并由Window同步侧栏debug、首载失败指数退避重试封顶、Synced仅首载恢复清错保留操作错误）、配置列表视图与新建导入切换重命名复制导出重置删除操作、busy与profile_edit守卫（草稿脏守卫由main_page协调）
+│   │   │   ├── mod.rs                  持各设备Snapshot内存基线、watch_directory纯事件驱动后台同步（先武装通知再刷新、reload_at采纳磁盘设置、损坏用最后好版本修复、仅指纹变化发Synced（带读盘前基线代际，代际落后不应用并立即重读补同步（防过期快照回退基线、pending已取空时不丢外部修改）、busy记入pending待操作完成后重读补同步以免文件对话框期间丢失外部修改，配置操作发起与完成各递增代际）、监视读失败经SyncError去重上报、恢复清错且不误清操作错误、全局设置语言主题仓库恢复映射debug变化发SettingsChanged交设置页并由Window同步侧栏debug、首载失败指数退避重试封顶、Synced仅首载恢复清错保留操作错误）、配置列表视图与新建导入切换重命名复制导出重置删除操作、busy与profile_edit守卫（草稿脏守卫由main_page协调）
 │   │   │   └── profile_menu.rs         左侧配置的新增导入菜单、重命名复制导出与分隔线及重置删除菜单、导入导出路径选择、默认配置保护及新建重命名共用输入勾叉行，复用面板四周及按钮左右10px内边距与公共按钮圆角
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面入口
@@ -224,7 +224,7 @@ Vision_output/
 │       │   │   ├── leader_test.rs                 折角路径、共享行及出发方向
 │       │   │   └── select_test.rs                 图标菜单滚动穿透
 │       │   ├── catalog/
-│       │   │   ├── mod_test.rs                    基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消
+│       │   │   ├── mod_test.rs                    基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、监视读错误上报恢复及操作错误保留
 │       │   │   └── profile_menu_test.rs           菜单目标与关闭时机
 │       │   ├── pages/
 │       │   │   ├── button_mapping/

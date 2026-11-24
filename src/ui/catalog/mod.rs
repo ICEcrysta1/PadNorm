@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -29,10 +29,18 @@ pub(super) struct Catalog {
     selected: Option<&'static str>,
     snapshots: BTreeMap<&'static str, Snapshot>,
     loading: BTreeSet<&'static str>,
+    /// busy 期间到达的 Synced 不丢弃而是记入此集合：监视线程已推进指纹不会重发，
+    /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
+    pending: BTreeSet<&'static str>,
     profile_edit: Option<ProfileNameEdit>,
     busy: bool,
     error: Option<String>,
-    revision: u64,
+    /// 最近一次由监视读错误（SyncError）设置的 error 原文；恢复清错时只清它，
+    /// 不误清配置操作错误（回滚失败等须由用户主动操作或成功结果清除）。
+    sync_error: Option<String>,
+    /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
+    /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
+    revision: Arc<AtomicU64>,
     /// 首载失败重试的退避间隔，指数增长封顶，避免持续损坏时无限每秒空转重绘。
     retry_delay: Duration,
 }
@@ -43,11 +51,29 @@ struct ProfileNameEdit {
     name: String,
 }
 
+/// 订阅 key：目录 + 与 Catalog 共享的基线代际。run_with 的 builder 须为非捕获
+/// fn 指针，共享计数器只能经 key 传入；AtomicU64 无 Hash，按 Arc 指针身份哈希。
+struct WatchKey {
+    directory: PathBuf,
+    revision: Arc<AtomicU64>,
+}
+
+impl std::hash::Hash for WatchKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.directory.hash(state);
+        Arc::as_ptr(&self.revision).hash(state);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) enum Message {
     Select(&'static str),
     Loaded(&'static str, u64, Result<Box<Snapshot>, String>),
-    Synced(&'static str, Box<Snapshot>),
+    /// 监视同步快照，携带读盘前读到的基线代际；代际落后即丢弃，busy 时记入 pending
+    /// 待操作完成后重读补同步（不丢外部修改）。
+    Synced(&'static str, u64, Box<Snapshot>),
+    /// 监视读盘失败/恢复：设备 id（None 为 settings 级）与错误（None 为恢复）。
+    SyncError(Option<&'static str>, Option<String>),
     Activate(String),
     ProfileAction(String, profile_menu::Action),
     NewProfile,
@@ -69,10 +95,12 @@ impl Catalog {
             selected: None,
             snapshots: BTreeMap::new(),
             loading: BTreeSet::new(),
+            pending: BTreeSet::new(),
             profile_edit: None,
             busy: false,
             error: None,
-            revision: 0,
+            sync_error: None,
+            revision: Arc::new(AtomicU64::new(0)),
             retry_delay: Duration::from_secs(1),
         }
     }
@@ -81,9 +109,14 @@ impl Catalog {
     /// 损坏用最后好版本修复，仅指纹变化时发 Synced，无变化不发消息因而不重建 UI。
     /// 接收端经阻塞线程桥接到异步订阅流。
     pub(super) fn subscription(&self) -> Subscription<Message> {
-        Subscription::run_with(self.directory.clone(), |directory| {
+        let key = WatchKey {
+            directory: self.directory.clone(),
+            revision: self.revision.clone(),
+        };
+        Subscription::run_with(key, |key| {
             // 先克隆为 owned，异步流据此满足 'static，不借用闭包入参。
-            let directory = directory.clone();
+            let directory = key.directory.clone();
+            let revision = key.revision.clone();
             iced::stream::channel(1, async move |mut output| {
                 use iced::futures::SinkExt;
 
@@ -104,17 +137,49 @@ impl Catalog {
                     let mut previous: BTreeMap<&'static str, (PathBuf, String, DeviceProfiles)> =
                         BTreeMap::new();
                     let mut previous_settings: Option<Settings> = None;
+                    // 读错误去重：仅状态变化（含恢复）时上报，避免持续故障刷屏。
+                    let mut settings_error: Option<String> = None;
+                    let mut device_errors: BTreeMap<&'static str, Option<String>> = BTreeMap::new();
+                    let report = |previous: &mut Option<String>,
+                                  error: Option<String>,
+                                  device: Option<&'static str>|
+                     -> bool {
+                        if *previous == error {
+                            return true;
+                        }
+                        *previous = error.clone();
+                        sender
+                            .blocking_send(Message::SyncError(device, error))
+                            .is_ok()
+                    };
                     crate::settings::catalog::watch_directory(
                         &directory,
                         move || thread_stop.load(Ordering::Relaxed),
                         || {
+                            // 读盘前读基线代际给本轮 Synced 打标：读盘后若发生配置操作
+                            // （发起/完成各递增代际），晚到的本轮快照即过期，须丢弃。
+                            let rev = revision.load(Ordering::Relaxed);
                             // 事件触发才读盘：合法新设置以磁盘为准，损坏由 reload_at 修复；
-                            // 读取失败保留上次基线，等待下一轮重试。
-                            let Ok(settings) =
-                                Settings::reload_at(&directory.join("settings.yaml"))
-                            else {
-                                return true;
-                            };
+                            // 读取失败上报错误并保留上次基线，等待下一轮重试。
+                            let settings =
+                                match Settings::reload_at(&directory.join("settings.yaml")) {
+                                    Ok(settings) => {
+                                        if !report(&mut settings_error, None, None) {
+                                            return false;
+                                        }
+                                        settings
+                                    }
+                                    Err(error) => {
+                                        if !report(
+                                            &mut settings_error,
+                                            Some(error.to_string()),
+                                            None,
+                                        ) {
+                                            return false;
+                                        }
+                                        return true;
+                                    }
+                                };
                             // 全局设置（语言/主题/仓库/恢复映射）变化通知设置页应用；
                             // 设备索引与配置原文变化走下方各型号指纹同步。
                             if previous_settings.as_ref().is_some_and(|previous| {
@@ -134,20 +199,38 @@ impl Catalog {
                                 let last_good = previous
                                     .get(device.id)
                                     .map(|(path, text, _)| (path.as_path(), text.as_str()));
-                                // 损坏由 read_or_restore 用最后好版本修复后重读。
-                                if let Ok(snapshot) =
-                                    Snapshot::read_or_restore(&directory, device, last_good)
-                                {
-                                    let fingerprint = snapshot.fingerprint();
-                                    if previous.get(device.id) != Some(&fingerprint) {
-                                        previous.insert(device.id, fingerprint);
-                                        if sender
-                                            .blocking_send(Message::Synced(
-                                                device.id,
-                                                Box::new(snapshot),
-                                            ))
-                                            .is_err()
-                                        {
+                                // 损坏由 read_or_restore 用最后好版本修复后重读；读取失败
+                                // （权限/共享冲突/路径被目录占据）上报错误，不再静默吞掉。
+                                match Snapshot::read_or_restore(&directory, device, last_good) {
+                                    Ok(snapshot) => {
+                                        if !report(
+                                            device_errors.entry(device.id).or_insert(None),
+                                            None,
+                                            Some(device.id),
+                                        ) {
+                                            return false;
+                                        }
+                                        let fingerprint = snapshot.fingerprint();
+                                        if previous.get(device.id) != Some(&fingerprint) {
+                                            previous.insert(device.id, fingerprint);
+                                            if sender
+                                                .blocking_send(Message::Synced(
+                                                    device.id,
+                                                    rev,
+                                                    Box::new(snapshot),
+                                                ))
+                                                .is_err()
+                                            {
+                                                return false;
+                                            }
+                                        }
+                                    }
+                                    Err(error) => {
+                                        if !report(
+                                            device_errors.entry(device.id).or_insert(None),
+                                            Some(error.to_string()),
+                                            Some(device.id),
+                                        ) {
                                             return false;
                                         }
                                     }
@@ -175,7 +258,7 @@ impl Catalog {
                     return Task::none();
                 };
                 let directory = self.directory.clone();
-                let revision = self.revision;
+                let revision = self.revision.load(Ordering::Relaxed);
                 return Task::perform(
                     async move {
                         Snapshot::read(&directory, device)
@@ -190,7 +273,7 @@ impl Catalog {
                 if !self.loading.remove(id) {
                     return Task::none();
                 }
-                if self.busy || revision != self.revision {
+                if self.busy || revision != self.revision.load(Ordering::Relaxed) {
                     return Task::none();
                 }
                 match result {
@@ -217,7 +300,21 @@ impl Catalog {
                     Err(_) => {}
                 }
             }
-            Message::Synced(id, snapshot) => {
+            Message::Synced(id, revision, snapshot) => {
+                // busy 期间基线以即将到达的 Written 为权威，此刻不应用；但监视线程已推进
+                // 指纹不会重发，故记入 pending，操作完成后重读补同步，避免外部修改丢失。
+                // 先于代际判断：重读结果在途时若又发起新操作，同样记 pending 待下次完成补同步。
+                if self.busy {
+                    self.pending.insert(id);
+                    return Task::none();
+                }
+                // 代际落后说明快照读盘早于最近一次操作发起/完成，属过期快照，不得应用
+                // 回退基线。但不能一丢了之：pending 可能已被取空、监视指纹已推进不再重发，
+                // 若只丢弃则外部修改无自愈地丢失。此刻非 busy，记入 pending 并立即重读补同步。
+                if revision < self.revision.load(Ordering::Relaxed) {
+                    self.pending.insert(id);
+                    return self.flush_pending();
+                }
                 // 外部修改刷新内存基线；草稿是否覆盖由 main_page 的 sync_baseline 协调。
                 // 取消该设备尚在途的首载，避免随后到达的旧 Loaded 覆盖此更新基线。
                 self.loading.remove(id);
@@ -241,8 +338,31 @@ impl Catalog {
                     self.error = None;
                 }
             }
+            Message::SyncError(device, error) => {
+                // 只处理影响当前选中设备的读错误（settings 级影响全部设备）；
+                // 操作在途时不干扰，Written 会带回权威结果。
+                if self.busy || !device.is_none_or(|id| self.selected == Some(id)) {
+                    return Task::none();
+                }
+                match error {
+                    Some(error) => {
+                        self.sync_error = Some(error.clone());
+                        self.error = Some(error);
+                    }
+                    // 恢复只清监视读错误本身；已被操作错误替换时不误清。
+                    None => {
+                        if self.error == self.sync_error {
+                            self.error = None;
+                        }
+                        self.sync_error = None;
+                    }
+                }
+            }
             Message::Written(result) => {
                 self.busy = false;
+                // 完成再递增代际：读盘早于本次写盘、送达却晚于 Written 的过期 Synced
+                // 据此丢弃，不得把基线回退到写盘前（失败回滚后的中间态同样丢弃）。
+                self.revision.fetch_add(1, Ordering::Relaxed);
                 match result {
                     Ok(saved) => {
                         // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
@@ -252,6 +372,7 @@ impl Catalog {
                     }
                     Err(error) => self.error = Some(error),
                 }
+                return self.flush_pending();
             }
             Message::Exported(result) => {
                 self.busy = false;
@@ -260,6 +381,7 @@ impl Catalog {
                     Ok(None) => {}
                     Err(error) => self.error = Some(error),
                 }
+                return self.flush_pending();
             }
             Message::Imported(result) => {
                 self.busy = false;
@@ -268,6 +390,7 @@ impl Catalog {
                     Ok(None) => {}
                     Err(error) => self.error = Some(error),
                 }
+                return self.flush_pending();
             }
             _ if self.busy => {}
             Message::Activate(name) => {
@@ -279,7 +402,7 @@ impl Catalog {
                     return Task::none();
                 }
                 self.busy = true;
-                self.revision += 1;
+                self.revision.fetch_add(1, Ordering::Relaxed);
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -314,7 +437,7 @@ impl Catalog {
                     return Task::none();
                 }
                 self.busy = true;
-                self.revision += 1;
+                self.revision.fetch_add(1, Ordering::Relaxed);
                 let directory = self.directory.clone();
                 if matches!(action, profile_menu::Action::Export) {
                     return Task::perform(
@@ -362,7 +485,7 @@ impl Catalog {
                 };
                 let saved = saved.clone();
                 self.busy = true;
-                self.revision += 1;
+                self.revision.fetch_add(1, Ordering::Relaxed);
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -398,7 +521,7 @@ impl Catalog {
                 };
                 let saved = saved.clone();
                 self.busy = true;
-                self.revision += 1;
+                self.revision.fetch_add(1, Ordering::Relaxed);
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -534,8 +657,40 @@ impl Catalog {
         self.busy
     }
 
+    /// 当前基线代际，供跨模块测试构造与监视线程同代际的 Synced。
+    #[cfg(test)]
+    pub(super) fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
+    }
+
     pub(super) fn profile_edit_active(&self) -> bool {
         self.profile_edit.is_some()
+    }
+
+    /// busy 结束后补同步 pending 设备：重新读盘（读操作完成后的磁盘，天然含 busy 期间
+    /// 的外部修改），以当前代际投递 Synced 走正常基线刷新；读失败转 SyncError。不重放
+    /// busy 期间暂存的旧快照本身，避免把操作中间态/写盘前状态回退到已完成的操作结果上。
+    fn flush_pending(&mut self) -> Task<Message> {
+        let mut tasks = Vec::new();
+        for id in std::mem::take(&mut self.pending) {
+            let Some(device) = models::find(id) else {
+                continue;
+            };
+            let directory = self.directory.clone();
+            let revision = self.revision.load(Ordering::Relaxed);
+            tasks.push(Task::perform(
+                async move {
+                    Snapshot::read(&directory, device)
+                        .map(Box::new)
+                        .map_err(|error| error.to_string())
+                },
+                move |result| match result {
+                    Ok(snapshot) => Message::Synced(id, revision, snapshot),
+                    Err(error) => Message::SyncError(Some(id), Some(error)),
+                },
+            ));
+        }
+        Task::batch(tasks)
     }
 
     fn selected_snapshot(&self) -> Option<(&'static str, &Snapshot)> {

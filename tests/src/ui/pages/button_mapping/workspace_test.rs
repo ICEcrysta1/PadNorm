@@ -21,7 +21,11 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     for device in [first, second] {
         crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
         let snapshot = Snapshot::read(&directory, device).unwrap();
-        drop(catalog.update(catalog::Message::Synced(device.id, Box::new(snapshot))));
+        drop(catalog.update(catalog::Message::Synced(
+            device.id,
+            catalog.revision(),
+            Box::new(snapshot),
+        )));
     }
     let mut workspace = Workspace::new();
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
@@ -66,6 +70,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let old_second = catalog.snapshot(second.id).unwrap().clone();
     drop(catalog.update(catalog::Message::Synced(
         second.id,
+        catalog.revision(),
         Box::new(new_baseline.clone()),
     )));
     workspace.sync_baseline(second.id, &old_second, &new_baseline);
