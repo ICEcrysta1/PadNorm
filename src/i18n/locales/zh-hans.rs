@@ -551,6 +551,14 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "内置布局的普通控件缺少连接点或范围" };
     (err_ui_layout_incomplete) => { "内置布局未完整覆盖型号按键、摇杆和触摸板分区" };
     (err_hidhide_persistence) => { "持久映射状态处理失败：{error}" };
+    // 统一通知管线：标题与来源分类。
+    (message_title) => { "PadNorm 通知" };
+    (message_mapping) => { "映射" };
+    (message_settings) => { "设置" };
+    (message_hidhide) => { "设备隐藏" };
+    (message_plugin) => { "插件" };
+    (message_device) => { "设备" };
+    (message_app) => { "应用" };
 }
 
 pub(crate) use message;

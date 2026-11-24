@@ -551,6 +551,14 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "内蔵レイアウトのコントロールに接続点または判定領域がありません" };
     (err_ui_layout_incomplete) => { "内蔵レイアウトがモデルの全ボタン、スティック、タッチパッド領域を網羅していません" };
     (err_hidhide_persistence) => { "永続マッピング状態の処理に失敗しました：{error}" };
+    // 統一通知パイプライン：タイトルと来源分類。
+    (message_title) => { "PadNorm 通知" };
+    (message_mapping) => { "マッピング" };
+    (message_settings) => { "設定" };
+    (message_hidhide) => { "デバイス非表示" };
+    (message_plugin) => { "プラグイン" };
+    (message_device) => { "デバイス" };
+    (message_app) => { "アプリ" };
 }
 
 pub(crate) use message;

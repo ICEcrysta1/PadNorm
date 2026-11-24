@@ -551,6 +551,14 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "Une commande de la disposition intégrée n'a pas de point d'ancrage ou de zone de détection" };
     (err_ui_layout_incomplete) => { "La disposition intégrée ne couvre pas tous les boutons, joysticks et zones du pavé tactile du modèle" };
     (err_hidhide_persistence) => { "Échec du traitement de l’état du mappage persistant : {error}" };
+    // Pipeline de notification unifié : titre et catégories de source.
+    (message_title) => { "Notification PadNorm" };
+    (message_mapping) => { "Mappage" };
+    (message_settings) => { "Paramètres" };
+    (message_hidhide) => { "Masquage HID" };
+    (message_plugin) => { "Extension" };
+    (message_device) => { "Appareil" };
+    (message_app) => { "Application" };
 }
 
 pub(crate) use message;

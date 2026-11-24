@@ -551,6 +551,14 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "내장 레이아웃 컨트롤에 연결점 또는 적중 영역이 없습니다" };
     (err_ui_layout_incomplete) => { "내장 레이아웃이 모델의 모든 버튼, 스틱 및 터치패드 영역을 포함하지 않습니다" };
     (err_hidhide_persistence) => { "매핑 유지 상태 처리 실패: {error}" };
+    // 통합 알림 파이프라인: 제목 및 출처 분류.
+    (message_title) => { "PadNorm 알림" };
+    (message_mapping) => { "매핑" };
+    (message_settings) => { "설정" };
+    (message_hidhide) => { "장치 숨기기" };
+    (message_plugin) => { "플러그인" };
+    (message_device) => { "장치" };
+    (message_app) => { "앱" };
 }
 
 pub(crate) use message;

@@ -24,7 +24,7 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
-│   ├── lib.rs                          导出app、mapping、plugins与settings，内部声明i18n、共享素材入口与Windows ui
+│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明i18n、共享素材入口与Windows ui
 │   ├── i18n/
 │   │   ├── i18n.rs                     编译期文案引用与格式化，原子读取统一配置路径应用的语言并通知插件，不读写配置
 │   │   └── locales/
@@ -42,6 +42,8 @@ Vision_output/
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  非阻塞会话及运行状态、按GUID和静态配置差异重用与原地重新Init、独立启停、宿主显示语言订阅与推送、独立主题求值、分级诊断、有界通信及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话、显示及诊断语言更新与回调分派、独立主题求值与异步重算
+│   ├── messages/
+│   │   └── mod.rs                      统一通知与报错管线：按来源分类（映射/设置/Hidhide/插件/设备/应用）与级别，唯一push入口去重入队，专门消费端聚合投递（当前为独立原生Windows窗口，界面订阅接入后续实现复用drain），生产端不再各自决定如何报错
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、配置语言应用后校验插件声明、窗口及设备线程、退出唤醒与回收
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      Iced三栏布局与设置页合并主区、保留侧栏宽度、关闭保存、设备唤醒及插件运行状态传递、拦截全局设置变更同步侧栏debug预览并联动主页面选区
