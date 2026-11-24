@@ -7,6 +7,7 @@ pub fn run() -> std::io::Result<()> {
         MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
     };
 
+    crate::messages::init();
     crate::i18n::set_language(crate::settings::Language::default());
     if crate::plugins::run_if_requested()? || crate::mapping::gamepad::run_guardian_if_requested()?
     {

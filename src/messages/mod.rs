@@ -78,8 +78,6 @@ pub fn push(category: Category, level: Level, message: impl Into<String>) {
     }
     drop(queue);
     READY.notify_one();
-    #[cfg(not(test))]
-    start_consumer();
 }
 
 /// 报错便捷入口。
@@ -128,25 +126,28 @@ pub fn drain_matching(needle: &str) -> Vec<Notification> {
     matched
 }
 
-/// 首次推送时启动唯一消费线程，循环等待并聚合投递。
-#[cfg(not(test))]
-fn start_consumer() {
-    use std::sync::OnceLock;
+/// 应用入口调用一次，启动唯一消费线程循环等待并聚合投递。消费端启动与推送解耦，
+/// push 热路径不再做启动检查；测试构建不启动（不弹窗）。
+pub fn init() {
+    #[cfg(not(test))]
+    {
+        use std::sync::OnceLock;
 
-    static CONSUMER: OnceLock<()> = OnceLock::new();
-    CONSUMER.get_or_init(|| {
-        std::thread::spawn(|| {
-            loop {
-                let mut guard = queue();
-                while guard.is_empty() {
-                    guard = READY.wait(guard).unwrap_or_else(|error| error.into_inner());
+        static CONSUMER: OnceLock<()> = OnceLock::new();
+        CONSUMER.get_or_init(|| {
+            std::thread::spawn(|| {
+                loop {
+                    let mut guard = queue();
+                    while guard.is_empty() {
+                        guard = READY.wait(guard).unwrap_or_else(|error| error.into_inner());
+                    }
+                    let batch: Vec<Notification> = guard.drain(..).collect();
+                    drop(guard);
+                    display(&batch);
                 }
-                let batch: Vec<Notification> = guard.drain(..).collect();
-                drop(guard);
-                display(&batch);
-            }
+            });
         });
-    });
+    }
 }
 
 /// 聚合一批通知为一条弹窗，按最高级别选图标，避免逐条弹窗刷屏。
