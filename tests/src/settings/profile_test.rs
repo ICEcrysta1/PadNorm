@@ -792,6 +792,41 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     );
 }
 
+#[test]
+fn merge_three_way_preserves_independent_curve_edits() {
+    use crate::mapping::gamepad::controls::axes::Curve;
+
+    // 旧配置未写曲线参数，加载时应补齐默认值。
+    let base = parse("layers: [{}, {}, {}, {}]").unwrap();
+    let mut draft = base.clone();
+    let layer = &mut draft.layers[0];
+    layer.left_stick_mut().curve_parameters.strength = 1.5;
+    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+
+    let mut disk = base.clone();
+    let stick = disk.layers[0].left_stick_mut();
+    stick.curve = Curve::Custom;
+    stick.curve_parameters.set_point(0, [None, Some(75.0)], 1.0);
+    let trigger = disk.layers[0].right_trigger_mut();
+    trigger.curve = Curve::Custom;
+    trigger
+        .curve_parameters
+        .set_point(0, [None, Some(25.0)], 1.0);
+
+    let merged = Profile::merge_three_way(&base, &draft, &disk).unwrap();
+    let mut expected = disk.clone();
+    let layer = &mut expected.layers[0];
+    layer.left_stick_mut().curve_parameters.strength = 1.5;
+    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+    assert_eq!(merged, expected);
+
+    // 草稿把强度恢复默认时，也应保留磁盘上的自定义曲线和控制点。
+    assert_eq!(
+        Profile::merge_three_way(&draft, &base, &merged).unwrap(),
+        disk
+    );
+}
+
 /// 与 settings 一视同仁：损坏但部分可识别的 profile 抢救保留有效字段，非法字段退默认；
 /// 彻底乱码抢救失败。
 #[test]

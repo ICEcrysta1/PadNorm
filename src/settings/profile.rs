@@ -2,7 +2,9 @@
 
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    controls::touchpad::TouchpadConfig, device::models::DeviceDefinition, outputs,
+    controls::{axes::CurveParameters, touchpad::TouchpadConfig},
+    device::models::DeviceDefinition,
+    outputs,
 };
 use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
@@ -504,9 +506,24 @@ impl Profile {
     /// 叠加到 theirs（磁盘当前版）上，草稿未触碰的字段保留磁盘值；双方改同一字段时草稿赢。
     /// 保存时按归一化 Profile 的结构递归合并外部修改。
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> io::Result<Self> {
-        let base = serde_json::to_value(base).map_err(io::Error::other)?;
-        let ours = serde_json::to_value(ours).map_err(io::Error::other)?;
-        let mut merged = serde_json::to_value(theirs).map_err(io::Error::other)?;
+        let default_curve =
+            serde_json::to_value(CurveParameters::default()).map_err(io::Error::other)?;
+        let encode = |profile: &Self| -> io::Result<serde_json::Value> {
+            let mut value = serde_json::to_value(profile).map_err(io::Error::other)?;
+            // 配置文件和插件帧省略默认曲线参数，字段比较仍需看到完整的强度和控制点。
+            for index in 0..profile.layers.len() {
+                for axis in ["left_stick", "right_stick", "left_trigger", "right_trigger"] {
+                    let config = &mut value["layers"][index][axis];
+                    if config.get("curve_parameters").is_none() {
+                        config["curve_parameters"] = default_curve.clone();
+                    }
+                }
+            }
+            Ok(value)
+        };
+        let base = encode(base)?;
+        let ours = encode(ours)?;
+        let mut merged = encode(theirs)?;
         apply_draft_diff(&base, &ours, &mut merged);
         serde_json::from_value(merged).map_err(io::Error::other)
     }
