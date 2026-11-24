@@ -170,20 +170,21 @@ impl Page {
         self.draft != baseline.profile
     }
 
-    /// 基线刷新：相对旧基线判脏。未脏则跟随新基线；脏草稿期间仅当新基线的路径或
-    /// 内容变化才报外部修改冲突（仅目录索引变化不报），草稿始终不被覆盖。
+    /// 基线刷新：按草稿原始基线 saved 判脏（而非 Catalog 旧快照，避免连续外部修改
+    /// 恰好等于草稿时误判未脏）。未脏则跟随新基线；脏草稿保留，仅当本次同步改变路径或
+    /// 内容才报外部修改冲突（仅目录索引变化不报），草稿始终不被覆盖。
     pub(in crate::ui) fn sync_baseline(&mut self, old: &Snapshot, new: &Snapshot) {
         // 保存/激活在途时忽略自身写盘引发的刷新，完成由 Saved 消息处理。
         if self.busy {
             return;
         }
-        if self.draft == old.profile {
+        if self.draft == self.saved.profile {
             self.draft = new.profile.clone();
             self.saved = new.clone();
             self.busy = false;
             self.error = None;
         } else if new.path != old.path || new.profile != old.profile {
-            // 保留草稿原始基线（saved 不动），保存时据此拒绝覆盖外部修改。
+            // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
             self.error = Some(i18n!(profile_external_change).into());
         }
     }
@@ -212,7 +213,7 @@ impl Page {
             Message::Layer(_) => {}
             Message::Save if self.dirty(baseline) => {
                 self.busy = true;
-                // 用草稿原始基线做冲突检查：外部修改后磁盘已变，check_current 会拒绝覆盖。
+                // 以草稿原始基线为 base：内容冲突三方字段合并（草稿优先），结构性冲突拒绝。
                 let saved = self.saved.clone();
                 let draft = self.draft.clone();
                 let directory = self.directory.clone();

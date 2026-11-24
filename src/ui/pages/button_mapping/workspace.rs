@@ -78,6 +78,12 @@ impl Workspace {
         // 异步保存携带型号标识；切换设备后仍交回原页面，避免串配置。
         match message {
             Message::ButtonMapping(device, message) => {
+                // 配置操作在途时禁用映射编辑（Saved 完成除外），沿用拆分前的共享 busy 守卫：
+                // 配置操作不能在草稿脏时发起，编辑又在此期间被禁，草稿遂保持干净，
+                // sync_baseline 跟随新基线而不会把应用内激活/导入误判为外部冲突。
+                if catalog.busy() && !matches!(message, button_mapping::Message::Saved(_)) {
+                    return Task::none();
+                }
                 let Some(baseline) = catalog.snapshot(device) else {
                     return Task::none();
                 };
@@ -102,17 +108,21 @@ impl Workspace {
                 .view(baseline)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
+        // 选中但无快照时优先显示错误（加载失败），避免把失败误显为“加载中”。
+        let error = self.selected.and_then(|_| catalog.error());
+        let text = if self.selected.is_some() {
+            error.unwrap_or(i18n!(mapping_loading))
+        } else if self.unconfigured {
+            i18n!(device_sdl_unconfigured)
+        } else {
+            i18n!(device_connect_hint)
+        };
         controls::panel(
-            container(
-                controls::label(if self.selected.is_some() {
-                    i18n!(mapping_loading)
-                } else if self.unconfigured {
-                    i18n!(device_sdl_unconfigured)
-                } else {
-                    i18n!(device_connect_hint)
-                })
-                .color(theme::text()),
-            )
+            container(controls::label(text).color(if error.is_some() {
+                theme::warning()
+            } else {
+                theme::text()
+            }))
             .center(Fill),
             theme::background(),
         )

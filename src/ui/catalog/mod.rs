@@ -19,7 +19,7 @@ use iced::{Element, Fill, Subscription, Task};
 
 use crate::assets::{action, navigation, status};
 use crate::mapping::gamepad::device::models;
-use crate::settings::{DeviceProfiles, catalog::Snapshot};
+use crate::settings::{DeviceProfiles, Settings, catalog::Snapshot};
 use crate::ui::{controls, theme};
 use controls::{caption, label};
 
@@ -56,6 +56,8 @@ pub(super) enum Message {
     Written(Result<Box<Snapshot>, String>),
     Exported(Result<Option<()>, String>),
     Imported(Result<Option<Box<Snapshot>>, String>),
+    /// 全局设置（语言/主题/仓库/恢复映射）外部变更，交设置页应用并保留其草稿。
+    SettingsChanged(Box<Settings>),
 }
 
 impl Catalog {
@@ -72,8 +74,9 @@ impl Catalog {
         }
     }
 
-    /// 后台监视配置目录：通知即时唤醒、30s 兜底，仅指纹变化时发 Synced，
-    /// 无变化不发消息因而不重建 UI。接收端经阻塞线程桥接到异步订阅流。
+    /// 后台监视配置目录：纯事件驱动（先武装通知再刷新），reload_at 采纳磁盘设置、
+    /// 损坏用最后好版本修复，仅指纹变化时发 Synced，无变化不发消息因而不重建 UI。
+    /// 接收端经阻塞线程桥接到异步订阅流。
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::run_with(self.directory.clone(), |directory| {
             // 先克隆为 owned，异步流据此满足 'static，不借用闭包入参。
@@ -97,14 +100,41 @@ impl Catalog {
                 std::thread::spawn(move || {
                     let mut previous: BTreeMap<&'static str, (PathBuf, String, DeviceProfiles)> =
                         BTreeMap::new();
+                    let mut previous_settings: Option<Settings> = None;
                     crate::settings::catalog::watch_directory(
                         &directory,
-                        Duration::from_secs(30),
                         move || thread_stop.load(Ordering::Relaxed),
                         || {
+                            // 事件触发才读盘：合法新设置以磁盘为准，损坏由 reload_at 修复；
+                            // 读取失败保留上次基线，等待下一轮重试。
+                            let Ok(settings) =
+                                Settings::reload_at(&directory.join("settings.yaml"))
+                            else {
+                                return true;
+                            };
+                            // 全局设置（语言/主题/仓库/恢复映射）变化通知设置页应用；
+                            // 设备索引与配置原文变化走下方各型号指纹同步。
+                            if previous_settings.as_ref().is_some_and(|previous| {
+                                previous.language != settings.language
+                                    || previous.theme != settings.theme
+                                    || previous.repositories != settings.repositories
+                                    || previous.restore_mapping != settings.restore_mapping
+                                    || previous.debug != settings.debug
+                            }) && sender
+                                .blocking_send(Message::SettingsChanged(Box::new(settings.clone())))
+                                .is_err()
+                            {
+                                return false;
+                            }
+                            previous_settings = Some(settings);
                             for &device in models::DEVICES {
-                                // 读取失败保留上次基线，等待下一轮重试。
-                                if let Ok(snapshot) = Snapshot::read(&directory, device) {
+                                let last_good = previous
+                                    .get(device.id)
+                                    .map(|(path, text, _)| (path.as_path(), text.as_str()));
+                                // 损坏由 read_or_restore 用最后好版本修复后重读。
+                                if let Ok(snapshot) =
+                                    Snapshot::read_or_restore(&directory, device, last_good)
+                                {
                                     let fingerprint = snapshot.fingerprint();
                                     if previous.get(device.id) != Some(&fingerprint) {
                                         previous.insert(device.id, fingerprint);
@@ -153,7 +183,10 @@ impl Catalog {
                 );
             }
             Message::Loaded(id, revision, result) => {
-                self.loading.remove(id);
+                // Synced 可能已先送达更新基线并取消加载，过期 Loaded 不得覆盖较新快照。
+                if !self.loading.remove(id) {
+                    return Task::none();
+                }
                 if self.busy || revision != self.revision {
                     return Task::none();
                 }
@@ -164,12 +197,25 @@ impl Catalog {
                             self.error = None;
                         }
                     }
-                    Err(error) if self.selected == Some(id) => self.error = Some(error),
+                    Err(error) if self.selected == Some(id) => {
+                        self.error = Some(error);
+                        // 瞬时读失败（独占锁定/同步盘等）低频重试：即便没有目录事件也能
+                        // 恢复，避免永久卡在加载中；成功建立快照后 Select 自动不再重读。
+                        return Task::perform(
+                            async {
+                                tokio::time::sleep(Duration::from_secs(1)).await;
+                            },
+                            move |_| Message::Select(id),
+                        );
+                    }
                     Err(_) => {}
                 }
             }
             Message::Synced(id, snapshot) => {
                 // 外部修改刷新内存基线；草稿是否覆盖由 main_page 的 sync_baseline 协调。
+                // 取消该设备尚在途的首载，避免随后到达的旧 Loaded 覆盖此更新基线。
+                self.loading.remove(id);
+                let had_snapshot = self.snapshots.contains_key(id);
                 let snapshot = *snapshot;
                 // 正在重命名的目标若已不存在，关闭编辑器（迁自 Page 的加载逻辑）。
                 if self.selected == Some(id)
@@ -182,7 +228,9 @@ impl Catalog {
                     self.profile_edit = None;
                 }
                 self.snapshots.insert(id, snapshot);
-                if self.selected == Some(id) {
+                // 仅首载恢复（此前无快照）清错；已有基线时的操作错误（如回滚失败）
+                // 不被外部事件清掉，须由用户主动操作或成功结果清除。
+                if self.selected == Some(id) && !had_snapshot {
                     self.error = None;
                 }
             }
@@ -388,6 +436,11 @@ impl Catalog {
         &self.directory
     }
 
+    /// 当前错误（加载失败或配置操作失败），供主区在无快照时展示，避免误显加载中。
+    pub(super) fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
     /// 配置列表视图。enabled 由 main_page 综合 busy/dirty/profile_edit 计算传入；
     /// dirty 单独传入用于脏草稿提示，编辑器交互另需排除 busy。
     pub(super) fn profiles(
@@ -397,6 +450,10 @@ impl Catalog {
         dirty: bool,
     ) -> Element<'_, Message> {
         let Some(snapshot) = self.snapshots.get(device) else {
+            // 首载失败（无快照）也要显示错误，避免隐藏失败原因且主区卡在加载中。
+            if let Some(error) = &self.error {
+                return caption(error).color(theme::warning()).into();
+            }
             return Space::new().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];

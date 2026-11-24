@@ -1,4 +1,5 @@
-//! 启动时加载并修复 YAML；运行期间以内存设置为权威，保存时原子覆盖磁盘。
+//! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
+//! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
 pub(crate) mod catalog;
 pub(crate) mod export;
@@ -250,7 +251,7 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 运行期间只读取已应用的内存设置，外部编辑在下次启动时处理。
+    /// 日常读取只走已应用的内存设置，不读盘；外部编辑由监视事件经 reload_at 热加载进内存。
     pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
         {
             let loaded = SETTINGS
@@ -280,22 +281,83 @@ impl Settings {
         Ok(settings)
     }
 
+    /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
+    /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
+    /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
+    /// 启动尚无好版本则退回磁盘修复/默认。日常读取仍走 current_at 内存。
+    pub(crate) fn reload_at(path: &Path) -> io::Result<Self> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let cached = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .get(path)
+            .cloned();
+        // 缺失视为待重建；其它读取失败不得触发覆盖恢复，保留内存权威。
+        let text = match fs::read_to_string(path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return cached.ok_or(error),
+        };
+        if let Some(original) = text.as_deref()
+            && let Ok(mut settings) = Self::parse(original)
+        {
+            settings.normalize(path, original, false)?;
+            SETTINGS
+                .lock()
+                .map_err(|error| io::Error::other(error.to_string()))?
+                .insert(path.to_owned(), settings.clone());
+            return Ok(settings);
+        }
+        // 读到损坏内容或缺失：用最后成功校验的内存版本恢复物理文件。
+        if let Some(good) = cached {
+            let content = serde_saphyr::to_string(&good).map_err(io::Error::other)?;
+            // 损坏用 IfUnchanged 条件恢复（不覆盖并发合法写入）；缺失用 CreateNew 重建。
+            let mode = match &text {
+                Some(corrupt) => WriteMode::IfUnchanged(corrupt),
+                None => WriteMode::CreateNew,
+            };
+            // 修复失败（权限/占用等）须报错而非谎报成功，调用者据此保留旧基线并提示。
+            save_file(path, &content, mode)?;
+            return Ok(good);
+        }
+        // 启动尚无好版本：read_disk 修复可解析部分或创建默认；仍不可解析则用校验过的默认修复。
+        let settings = match Self::read_disk(path) {
+            Ok(settings) => settings,
+            Err(_) => {
+                let defaults = Self::default_content()?;
+                let settings = Self::parse(&defaults)?;
+                save_file(path, &defaults, WriteMode::Overwrite)?;
+                settings
+            }
+        };
+        SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .insert(path.to_owned(), settings.clone());
+        Ok(settings)
+    }
+
+    /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
+    fn default_content() -> io::Result<String> {
+        let language = serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+        Ok(format!(
+            "language: {language}\n{}",
+            include_str!("../../config/settings.yaml")
+        ))
+    }
+
     fn read_disk(path: &Path) -> io::Result<Self> {
         let content = match fs::read_to_string(path) {
             Ok(content) => content,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let language =
-                    serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
-                let defaults = format!(
-                    "language: {language}\n{}",
-                    include_str!("../../config/settings.yaml")
-                );
-                create_if_missing(path, &defaults)?;
+                create_if_missing(path, &Self::default_content()?)?;
                 fs::read_to_string(path)?
             }
             Err(error) => return Err(error),
         };
-        let (mut settings, mut rewritten) = match Self::parse(&content) {
+        let (mut settings, repaired) = match Self::parse(&content) {
             Ok(settings) => (settings, false),
             Err(_) => (
                 Self::repair(&content).map_err(|error| {
@@ -304,21 +366,38 @@ impl Settings {
                 true,
             ),
         };
-        rewritten |= settings.window.clamp_widths();
+        settings.normalize(path, &content, repaired)?;
+        Ok(settings)
+    }
+
+    /// 启动与热加载共用的完整性规则：修正过小的分区宽度、补齐缺失设备条目，
+    /// 有改动（含修复标志）则校验后以原始内容作 IfUnchanged 条件落盘，
+    /// 避免覆盖读取之后并发提交的外部修改（落盘失败不阻断内存采纳，下一轮事件再补齐）。
+    fn normalize(&mut self, path: &Path, original: &str, force: bool) -> io::Result<()> {
+        let mut rewritten = force || self.window.clamp_widths();
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
-                settings.devices.entry(device.id.into())
+                self.devices.entry(device.id.into())
             {
                 entry.insert(DeviceProfiles::default());
                 rewritten = true;
             }
         }
         if rewritten {
-            settings.validate()?;
-            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            save_file(path, &updated, WriteMode::Overwrite)?;
+            self.validate()?;
+            let updated = serde_saphyr::to_string(self).map_err(io::Error::other)?;
+            if let Err(error) = save_file(path, &updated, WriteMode::IfUnchanged(original)) {
+                // 内容已被外部并发修改则放弃本次规范化（下一轮事件再补齐）；
+                // 内容未变却是权限/磁盘等真实 I/O 故障须报错，避免内存补齐而磁盘未写仍静默成功。
+                if fs::read_to_string(path)
+                    .map(|current| current == original)
+                    .unwrap_or(true)
+                {
+                    return Err(error);
+                }
+            }
         }
-        Ok(settings)
+        Ok(())
     }
 
     /// 只修复可解析的 YAML：保留有效字段，忽略未知字段，损坏部分使用默认值。

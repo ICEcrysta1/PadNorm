@@ -90,6 +90,12 @@ impl MainPage {
         self.catalog.select(device).map(Message::Catalog)
     }
 
+    /// 当前选中型号（与左侧栏选区联动），供回归观察 Window 同步。
+    #[cfg(test)]
+    pub(super) fn selected(&self) -> Option<&'static str> {
+        self.catalog.selected()
+    }
+
     /// 选中映射页相对 Catalog 基线是否有未保存草稿。
     fn mapping_dirty(&self) -> bool {
         self.catalog
@@ -139,6 +145,12 @@ impl MainPage {
                     .update(message, &self.catalog)
                     .map(Message::Mapping)
             }
+            Message::Catalog(catalog::Message::SettingsChanged(settings)) => {
+                // 全局设置外部变更交设置页应用语言主题并保留其草稿，不走配置基线同步。
+                self.setting
+                    .update(setting::Message::ExternalChanged(settings))
+                    .map(Message::Setting)
+            }
             Message::Catalog(message) => {
                 // 配置操作在草稿脏时忽略，避免覆盖未保存修改（沿用原映射页守卫）。
                 let config_op = matches!(
@@ -168,8 +180,12 @@ impl MainPage {
                 if let Some(device) = affected
                     && let Some(baseline) = self.catalog.snapshot(device)
                 {
-                    self.mapping
-                        .ensure_page(device, baseline, self.catalog.directory());
+                    // 仅为选中设备建页，避免启动即为所有型号栅格化 SVG 阻塞 UI 线程；
+                    // 切换到其它设备时 Workspace::select 会在有基线时补建。
+                    if self.catalog.selected() == Some(device) {
+                        self.mapping
+                            .ensure_page(device, baseline, self.catalog.directory());
+                    }
                     // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
                     if let Some(old) = old {
                         self.mapping.sync_baseline(device, &old, baseline);

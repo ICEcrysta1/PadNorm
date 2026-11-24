@@ -59,6 +59,20 @@ fn profile_error(path: &Path, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{}：{error}", path.display()))
 }
 
+/// 热加载读到损坏配置时，用最后好版本原子修复物理文件；IfUnchanged 确保不覆盖并发
+/// 合法保存（文件已被改写则放弃修复，交由下一轮），修复后原文稳定不会循环触发通知。
+/// 内容未变却写盘失败（权限/磁盘等真实 I/O 故障）须报错，避免磁盘未修好却静默清错。
+fn restore_profile(path: &Path, corrupt: &str, last_good: &str) -> io::Result<()> {
+    if let Err(error) = save_file(path, last_good, WriteMode::IfUnchanged(corrupt))
+        && fs::read_to_string(path)
+            .map(|current| current == corrupt)
+            .unwrap_or(true)
+    {
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
 pub(crate) struct Snapshot {
@@ -84,21 +98,79 @@ impl Snapshot {
         })
     }
 
+    /// 保存草稿到其基线文件：磁盘内容合法且被外部改过时三方字段合并（草稿改过的字段优先，
+    /// 保留草稿未触碰的外部改动）；磁盘损坏/无法解析或缺失时用草稿整体覆盖。
+    /// IfUnchanged 守住保存瞬间的并发写入，不覆盖正在进行的合法保存。
     pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
-        let current = self.check_current(directory)?;
-        let mut profile = edited.clone();
+        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
+        // 结构性冲突（激活项或目录索引被外部改变）仍拒绝保存；仅文件内容冲突走字段合并。
+        if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
+            || settings.active_profile_path(directory, self.device.id)? != self.path
+        {
+            return Err(io::Error::other(i18n!(err_mapping_external_change)));
+        }
+        let path = self.path.clone();
+        // 缺失才重建；其它读取失败（权限/共享冲突）不得退化成无条件覆盖，避免覆盖并发合法文件。
+        let (disk_text, mut profile, absent) = match read_text(&path) {
+            Ok(text) => match parse_at(&path, &text, self.device) {
+                Ok(theirs) if text != self.profile_text => (
+                    text,
+                    Profile::merge_three_way(&self.profile, edited, &theirs)?,
+                    false,
+                ),
+                Ok(_) => (text, edited.clone(), false),
+                Err(_) => (text, edited.clone(), false),
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                (String::new(), edited.clone(), true)
+            }
+            Err(error) => return Err(error),
+        };
         profile.identify_device(self.device);
+        profile.validate_for_device(self.device)?;
         let profile_text = profile.to_yaml()?;
-        save_file(
-            &current.path,
-            &profile_text,
-            WriteMode::IfUnchanged(&current.profile_text),
-        )?;
+        // 缺失用 CreateNew（不覆盖刚出现的文件）；存在则 IfUnchanged 守住并发写入。
+        let mode = if absent {
+            WriteMode::CreateNew
+        } else {
+            WriteMode::IfUnchanged(&disk_text)
+        };
+        save_file(&path, &profile_text, mode)?;
         Ok(Self {
             device: self.device,
-            settings: current.settings,
-            path: current.path,
+            settings,
+            path,
+            profile,
+            profile_text,
+        })
+    }
+
+    /// 监视热加载专用：读取激活配置，损坏时用最后好版本（同路径上次原文，否则设备默认）
+    /// 原子修复后重读；常规编辑入口仍用 read，不自动重建损坏配置。
+    pub(crate) fn read_or_restore(
+        directory: &Path,
+        device: &'static DeviceDefinition,
+        previous: Option<(&Path, &str)>,
+    ) -> io::Result<Self> {
+        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
+        let path = settings.active_profile_path(directory, device.id)?;
+        let text = read_text(&path)?;
+        let (profile_text, profile) = match parse_at(&path, &text, device) {
+            Ok(profile) => (text, profile),
+            Err(_) => {
+                let last_good = previous
+                    .filter(|(previous_path, _)| *previous_path == path)
+                    .map(|(_, text)| text.to_owned())
+                    .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
+                restore_profile(&path, &text, &last_good)?;
+                read_at(&path, device)?
+            }
+        };
+        Ok(Self {
+            device,
+            settings,
+            path,
             profile,
             profile_text,
         })
@@ -291,8 +363,6 @@ impl Snapshot {
         Ok(Baseline {
             device: self.device,
             settings,
-            path,
-            profile_text,
         })
     }
 
@@ -311,8 +381,6 @@ impl Snapshot {
 pub(super) struct Baseline {
     device: &'static DeviceDefinition,
     settings: Settings,
-    path: PathBuf,
-    profile_text: String,
 }
 
 impl Baseline {
@@ -469,7 +537,26 @@ impl ProfileWatch {
         {
             return Ok(None);
         }
-        let profile = parse_at(&path, &text, device)?;
+        let profile = match parse_at(&path, &text, device) {
+            Ok(profile) => profile,
+            Err(_) => {
+                // 损坏：用最后好版本（同路径上次原文，否则当前已应用配置，再否则默认）修复，
+                // 保持当前有效配置不通知变更；修复后原文稳定，下一轮指纹相同不再触发。
+                let last_good = self
+                    .previous
+                    .as_ref()
+                    .filter(|(previous_path, _)| previous_path == &path)
+                    .map(|(_, text)| text.clone())
+                    .or_else(|| {
+                        self.current
+                            .as_ref()
+                            .and_then(|profile| profile.to_yaml().ok())
+                    })
+                    .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
+                restore_profile(&path, &text, &last_good)?;
+                return Ok(None);
+            }
+        };
         self.previous = Some((path, text));
         if self.current.as_ref() == Some(&profile) {
             return Ok(None);
@@ -479,7 +566,7 @@ impl ProfileWatch {
     }
 }
 
-/// 配置目录的系统变更通知；事件等待带超时兜底，通知不可用时退回纯轮询。
+/// 配置目录的系统变更通知；纯事件驱动无兜底超时，通知不可用时短睡退避重试。
 #[cfg(windows)]
 struct ChangeWatch {
     directory: std::os::windows::io::OwnedHandle,
@@ -540,23 +627,21 @@ impl ChangeWatch {
         })
     }
 
-    /// 武装一次通知并等待变更或超时；返回前完成或取消本次 I/O，可立即重新武装。
-    /// 等待按短周期切片并轮询停止标志，兜底拉长后仍能及时退出；通知到达仍即时唤醒。
-    fn wait(&mut self, timeout: Duration, should_stop: &impl Fn() -> bool) {
+    /// 武装一次目录变更通知，返回是否成功。先于刷新调用，使刷新读盘期间的变更也被捕获，
+    /// 避免“读盘—重新武装”间隙漏事件（纯事件驱动无兜底超时）。
+    fn arm(&mut self) -> bool {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
-            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
             Storage::FileSystem::{
                 FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
                 FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, ReadDirectoryChangesW,
             },
-            System::IO::{CancelIoEx, GetOverlappedResult},
-            System::Threading::{ResetEvent, WaitForSingleObject},
+            System::Threading::ResetEvent,
         };
 
         unsafe {
             ResetEvent(self.event.as_raw_handle());
-            let armed = ReadDirectoryChangesW(
+            ReadDirectoryChangesW(
                 self.directory.as_raw_handle(),
                 self.buffer.as_mut_ptr().cast(),
                 (self.buffer.len() * std::mem::size_of::<u32>()) as u32,
@@ -568,30 +653,30 @@ impl ChangeWatch {
                 std::ptr::null_mut(),
                 &mut self.overlapped,
                 None,
-            );
-            if armed == 0 {
-                // 武装失败时退回超时轮询语义。
-                sleep_until_stop(timeout, should_stop);
-                return;
-            }
-            let deadline = Instant::now() + timeout;
+            ) != 0
+        }
+    }
+
+    /// 等待已武装的通知到达；按 250ms 切片轮询停止标志以便及时退出，通知到达即时唤醒。
+    /// 返回前完成或取消本次 I/O，可立即重新武装。
+    fn wait(&mut self, should_stop: &impl Fn() -> bool) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+            System::IO::GetOverlappedResult,
+            System::Threading::WaitForSingleObject,
+        };
+
+        unsafe {
             let wait = loop {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    break WAIT_TIMEOUT;
-                }
-                let slice = remaining.min(Duration::from_millis(250));
-                let result = WaitForSingleObject(
-                    self.event.as_raw_handle(),
-                    slice.as_millis().min(u32::MAX as u128) as u32,
-                );
+                let result = WaitForSingleObject(self.event.as_raw_handle(), 250);
                 if result != WAIT_TIMEOUT || should_stop() {
                     break result;
                 }
             };
-            let mut returned = 0;
             if wait == WAIT_OBJECT_0 {
                 // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
+                let mut returned = 0;
                 GetOverlappedResult(
                     self.directory.as_raw_handle(),
                     &self.overlapped,
@@ -599,48 +684,76 @@ impl ChangeWatch {
                     0,
                 );
             } else {
-                // 仅正常超时才睡满兜底间隔；等待失败短睡即重试，避免空转又不至于延迟恢复。
-                if wait != WAIT_TIMEOUT {
-                    sleep_until_stop(Duration::from_millis(250), should_stop);
+                // 停止或等待失败：非停止的失败短睡退避避免空转，再取消并等待完成。
+                if !should_stop() {
+                    thread::sleep(Duration::from_millis(250));
                 }
-                CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);
-                GetOverlappedResult(
-                    self.directory.as_raw_handle(),
-                    &self.overlapped,
-                    &mut returned,
-                    1,
-                );
+                self.cancel();
             }
+        }
+    }
+
+    /// 取消并等待已武装的异步通知完成，确保内核停止写入缓冲区后才释放缓冲区与 OVERLAPPED。
+    /// 关闭目录句柄不能替代等待异步取消完成，提前退出路径必须先调用本方法再销毁监视器。
+    fn cancel(&mut self) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult};
+
+        unsafe {
+            CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);
+            let mut returned = 0;
+            GetOverlappedResult(
+                self.directory.as_raw_handle(),
+                &self.overlapped,
+                &mut returned,
+                1,
+            );
         }
     }
 }
 
-/// 目录监视循环：通知即时唤醒，兜底间隔仅覆盖通知间隙；refresh 返回 false 或停止标志置位时退出。
-/// 映射管线与界面 Catalog 共用此通知机制。
+/// 目录监视循环：纯事件驱动，系统变更通知即时唤醒；refresh 返回 false 或停止标志置位时退出。
+/// 映射管线与界面 Catalog 共用此通知机制，不做周期性全量读盘。
 pub(crate) fn watch_directory(
     directory: &Path,
-    fallback: Duration,
     should_stop: impl Fn() -> bool,
     mut refresh: impl FnMut() -> bool,
 ) {
     #[cfg(windows)]
     let mut change = ChangeWatch::new(directory).ok();
     while !should_stop() {
+        // 初始化失败后每轮重试建立监听，目录恢复即回到事件驱动，而非永久退化为轮询。
+        #[cfg(windows)]
+        if change.is_none() {
+            change = ChangeWatch::new(directory).ok();
+        }
+        // 先武装通知再刷新：刷新读盘期间的磁盘变更也被捕获，纯事件驱动不漏事件。
+        #[cfg(windows)]
+        let armed = match &mut change {
+            Some(change) => change.arm(),
+            None => false,
+        };
         if !refresh() {
+            // 接收端关闭等致刷新拒绝时，已武装的异步通知仍须取消并等待完成，
+            // 再销毁监视器，避免缓冲区与 OVERLAPPED 在内核停止写入前被释放。
+            #[cfg(windows)]
+            if armed && let Some(change) = &mut change {
+                change.cancel();
+            }
             return;
         }
-        // 系统通知即时唤醒；超时兜底覆盖通知间隙与内存设置先于磁盘可见的竞态。
         #[cfg(windows)]
         match &mut change {
-            Some(change) => change.wait(fallback, &should_stop),
-            None => sleep_until_stop(fallback, &should_stop),
+            Some(change) if armed => change.wait(&should_stop),
+            // 武装失败或通知不可用：1s 退避后重试，降低故障时读盘频率（仍切片轮询停止）。
+            _ => sleep_until_stop(Duration::from_secs(1), &should_stop),
         }
         #[cfg(not(windows))]
-        sleep_until_stop(fallback, &should_stop);
+        sleep_until_stop(Duration::from_secs(1), &should_stop);
     }
 }
 
-/// 兜底等待按短周期切片并轮询停止标志，避免拉长的兜底间隔延迟监视线程退出。
+/// 退避等待按 250ms 切片轮询停止标志，兼顾及时退出与减少通知故障时的读盘频率。
 fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
     let deadline = Instant::now() + timeout;
     while !should_stop() {
@@ -677,8 +790,9 @@ pub(crate) fn watch(
             }
         })
         .collect();
-    watch_directory(&directory, Duration::from_secs(30), should_stop, || {
-        let result = Settings::current_at(&settings_path)
+    watch_directory(&directory, should_stop, || {
+        // 事件触发才读盘：合法新配置以磁盘为准（含 window），损坏由 reload_at 修复。
+        let result = Settings::reload_at(&settings_path)
             .map(|settings| {
                 if previous_settings.as_ref().is_some_and(|previous| {
                     previous.restore_mapping != settings.restore_mapping

@@ -85,6 +85,45 @@ impl Sources {
         }
         Ok(())
     }
+
+    /// 按 url 三方合并第三方仓库：草稿改过的仓库（启停/新增/删除）优先，草稿未触碰的
+    /// 仓库采纳外部值，外部其它改动得以保留。顺序先随外部、再补草稿独有的新增。
+    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
+        let find = |sources: &Self, url: &str| {
+            sources
+                .third_party
+                .iter()
+                .find(|source| source.url == url)
+                .cloned()
+        };
+        let mut third_party = Vec::new();
+        let mut seen = BTreeSet::new();
+        for external in &theirs.third_party {
+            let base_source = find(base, &external.url);
+            let draft_source = find(ours, &external.url);
+            // 草稿未改（含双方均无）采纳外部；草稿改过则草稿赢。
+            let merged = if draft_source == base_source {
+                Some(external.clone())
+            } else {
+                draft_source
+            };
+            if let Some(source) = merged {
+                third_party.push(source);
+            }
+            seen.insert(external.url.clone());
+        }
+        for draft in &ours.third_party {
+            if seen.contains(&draft.url) {
+                continue;
+            }
+            // 外部已无此仓库：草稿未改则采纳外部删除，草稿改过/新增则保留草稿。
+            if find(base, &draft.url).as_ref() != Some(draft) {
+                third_party.push(draft.clone());
+            }
+            seen.insert(draft.url.clone());
+        }
+        Self { third_party }
+    }
 }
 
 /// 对应 online_repo.yaml 的每项；download_url 是能力声明地址，不是压缩包。

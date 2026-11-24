@@ -667,3 +667,89 @@ fn explicit_tags_preserve_type_and_block_string_restore() {
         ConfigValue::Toggle(true)
     );
 }
+
+/// 三方字段合并：草稿改过的字段优先，外部其它改动保留，双方改同一字段草稿赢，逐层隔离。
+#[test]
+fn merge_three_way_prefers_draft_and_preserves_external_changes() {
+    let device = device();
+    let base = Profile::for_device(device);
+
+    // 外部改 North→West；草稿改 West→North 与 South→East（不同字段），两者都保留。
+    let mut theirs = base.clone();
+    theirs.layers[0]
+        .binding_mut(GamepadButton::North)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let mut ours = base.clone();
+    ours.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    ours.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let layer = &merged.layers[0];
+    assert_eq!(
+        layer.binding(GamepadButton::North).unwrap().target,
+        GamepadButton::West.into()
+    );
+    assert_eq!(
+        layer.binding(GamepadButton::West).unwrap().target,
+        GamepadButton::North.into()
+    );
+    assert_eq!(
+        layer.binding(GamepadButton::South).unwrap().target,
+        GamepadButton::East.into()
+    );
+    // 草稿与外部都只动 0 层，其它层保持基线。
+    assert_eq!(merged.layers[1], base.layers[1]);
+    merged.validate_for_device(device).unwrap();
+
+    // 双方改同一字段：草稿赢。
+    let mut theirs = base.clone();
+    theirs.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let mut ours = base.clone();
+    ours.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    assert_eq!(
+        merged.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        GamepadButton::East.into()
+    );
+
+    // 嵌套轴字段：草稿未动的左摇杆保留外部值，草稿改过的右摇杆用草稿值。
+    let mut theirs = base.clone();
+    theirs.layers[0].left_stick_mut().inner_deadzone = 10.0;
+    let mut ours = base.clone();
+    ours.layers[0].right_stick_mut().inner_deadzone = 20.0;
+    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    assert_eq!(merged.layers[0].left_stick().inner_deadzone, 10.0);
+    assert_eq!(merged.layers[0].right_stick().inner_deadzone, 20.0);
+
+    // 草稿删除插件配置（基线有、草稿无）：合并结果移除该项，即便外部保留。
+    let mut base_with_plugin = base.clone();
+    base_with_plugin.layers[0].plugin_config_mut().insert(
+        GamepadButton::South.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "p".into(),
+                id: "a".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+        },
+    );
+    let theirs = base_with_plugin.clone();
+    let ours = base.clone();
+    let merged = Profile::merge_three_way(&base_with_plugin, &ours, &theirs).unwrap();
+    assert!(merged.layers[0].plugin_config().is_empty());
+}

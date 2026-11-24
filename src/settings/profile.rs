@@ -419,6 +419,17 @@ impl Profile {
         Ok(())
     }
 
+    /// 三方字段合并：以 base 为草稿起始基线，把 ours（草稿）相对 base 改过的字段
+    /// 叠加到 theirs（磁盘当前版）上，草稿未触碰的字段保留磁盘值；双方改同一字段时草稿赢。
+    /// 保存时据此合并外部修改，而非整份覆盖；按归一化 Profile 的 YAML 值递归，不逐字段手写。
+    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> io::Result<Self> {
+        let base = serde_json::to_value(base).map_err(io::Error::other)?;
+        let ours = serde_json::to_value(ours).map_err(io::Error::other)?;
+        let mut merged = serde_json::to_value(theirs).map_err(io::Error::other)?;
+        apply_draft_diff(&base, &ours, &mut merged);
+        serde_json::from_value(merged).map_err(io::Error::other)
+    }
+
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
         let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
         Ok(format!(
@@ -445,6 +456,62 @@ impl Profile {
 # output_mode: analog保留连续行程，digital按触发状态输出0/255。\n\
 # 切换模式扳机锁存首次按下行程；相反十字方向互相抵消。\n{yaml}"
         ))
+    }
+}
+
+/// 把草稿相对基线的改动叠加到目标（磁盘当前版）：仅改草稿动过的字段，
+/// 草稿未动的字段保留目标值；新增插入、删除移除、叶子或类型冲突时草稿整体替换该处。
+fn apply_draft_diff(
+    base: &serde_json::Value,
+    ours: &serde_json::Value,
+    target: &mut serde_json::Value,
+) {
+    use serde_json::Value;
+    if ours == base {
+        return;
+    }
+    match (base, ours) {
+        (Value::Object(b), Value::Object(o)) => {
+            let Value::Object(t) = target else {
+                *target = ours.clone();
+                return;
+            };
+            for (key, ov) in o {
+                match b.get(key) {
+                    // 草稿未改此键：保留磁盘值（含外部修改）。
+                    Some(bv) if bv == ov => {}
+                    Some(bv) => match t.get_mut(key) {
+                        Some(tv) => apply_draft_diff(bv, ov, tv),
+                        None => {
+                            t.insert(key.clone(), ov.clone());
+                        }
+                    },
+                    None => {
+                        t.insert(key.clone(), ov.clone());
+                    }
+                }
+            }
+            // 草稿删除的键（基线有、草稿无）从磁盘版移除。
+            for key in b.keys() {
+                if !o.contains_key(key) {
+                    t.remove(key);
+                }
+            }
+        }
+        (Value::Array(b), Value::Array(o)) => {
+            let Value::Array(t) = target else {
+                *target = ours.clone();
+                return;
+            };
+            if b.len() == o.len() && o.len() == t.len() {
+                for ((bv, ov), tv) in b.iter().zip(o).zip(t.iter_mut()) {
+                    apply_draft_diff(bv, ov, tv);
+                }
+            } else {
+                *target = ours.clone();
+            }
+        }
+        _ => *target = ours.clone(),
     }
 }
 

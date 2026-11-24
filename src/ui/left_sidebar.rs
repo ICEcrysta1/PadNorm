@@ -77,6 +77,18 @@ impl Sidebar {
         }
     }
 
+    /// 热加载全局 debug：同步预览开关；关闭时清除已失效的预览选区，回退首个已连接设备。
+    pub(super) fn set_debug(&mut self, debug: bool) {
+        self.debug = debug;
+        if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
+            self.selected = self
+                .status
+                .devices
+                .first()
+                .map(|device| Selection::Device(device.info.id.clone()));
+        }
+    }
+
     pub(super) fn update(&mut self, message: Message) {
         match message {
             Message::SetEnabled(id, enabled) => {

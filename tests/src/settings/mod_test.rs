@@ -456,3 +456,73 @@ fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
         assert!(Settings::parse(&serde_saphyr::to_string(&settings).unwrap()).is_err());
     }
 }
+
+/// 热加载以磁盘为准（含 window）；损坏/缺失用最后好版本原子修复；启动无好版本退回默认。
+#[test]
+fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-reload-{}-{unique}", std::process::id()));
+    let path = directory.join("settings.yaml");
+    let loaded = Settings::load_at(&path).unwrap();
+
+    // 外部合法修改（含 window 与语言）：reload 采纳磁盘，内存缓存==磁盘。
+    let mut external = loaded.clone();
+    external.language = Language::Ja;
+    external.debug = true;
+    external.window.left_width = 350.0;
+    fs::write(&path, serde_saphyr::to_string(&external).unwrap()).unwrap();
+    let reloaded = Settings::reload_at(&path).unwrap();
+    assert_eq!(reloaded.language, Language::Ja);
+    assert!(reloaded.debug);
+    assert_eq!(reloaded.window.left_width, 350.0);
+    assert_eq!(Settings::current_at(&path).unwrap(), reloaded);
+
+    // 损坏：用最后好版本（内存缓存）原子修复物理文件，内存保持不变。
+    fs::write(&path, "devices: [").unwrap();
+    let repaired = Settings::reload_at(&path).unwrap();
+    assert_eq!(repaired, reloaded);
+    assert_eq!(
+        Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap(),
+        reloaded
+    );
+
+    // 缺失：同样用最后好版本重建物理文件。
+    fs::remove_file(&path).unwrap();
+    let restored = Settings::reload_at(&path).unwrap();
+    assert_eq!(restored, reloaded);
+    assert!(path.exists());
+
+    // 完整性规则与启动一致：外部删除设备条目，热加载补齐而非视为合法残缺。
+    let mut partial = reloaded.clone();
+    partial.devices.remove("dualsense_5");
+    fs::write(&path, serde_saphyr::to_string(&partial).unwrap()).unwrap();
+    let filled = Settings::reload_at(&path).unwrap();
+    assert!(filled.devices.contains_key("dualsense_5"));
+    assert!(
+        Settings::parse(&fs::read_to_string(&path).unwrap())
+            .unwrap()
+            .devices
+            .contains_key("dualsense_5")
+    );
+
+    // 读取失败（路径被目录占据，模拟访问拒绝/共享冲突）：不得覆盖，保留内存权威。
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let kept = Settings::reload_at(&path).unwrap();
+    assert_eq!(kept, filled);
+    assert!(path.is_dir());
+    fs::remove_dir(&path).unwrap();
+
+    // 启动尚无好版本（新路径）且磁盘不可解析：退回校验过的默认配置并修复物理文件。
+    let fresh = directory.join("fresh/settings.yaml");
+    fs::create_dir_all(fresh.parent().unwrap()).unwrap();
+    fs::write(&fresh, "debug: [").unwrap();
+    let defaulted = Settings::reload_at(&fresh).unwrap();
+    assert!(Settings::parse(&fs::read_to_string(&fresh).unwrap()).is_ok());
+    assert_eq!(defaulted.devices["dualsense_edge"].active, "default.yaml");
+    fs::remove_dir_all(directory).unwrap();
+}

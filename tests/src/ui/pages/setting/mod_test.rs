@@ -258,3 +258,100 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     );
     assert!(page.refreshing);
 }
+
+/// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。
+#[test]
+fn external_settings_change_applies_language_and_preserves_dirty_draft() {
+    let original_language = crate::i18n::language();
+    let mut page = Page::new(
+        PathBuf::from("unused/settings.yaml"),
+        Sources::default(),
+        true,
+        None,
+    );
+    page.saved_language = Language::En;
+    page.draft_language = Language::En;
+
+    // 脏草稿：用户改了语言未保存；外部变更全局应用新语言但保留草稿。
+    page.draft_language = Language::ZhHans;
+    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+        Sources::default(),
+        Language::Ja,
+        true,
+    )))));
+    assert_eq!(page.saved_language, Language::Ja);
+    assert_eq!(page.draft_language, Language::ZhHans);
+    assert_eq!(crate::i18n::language(), Language::Ja);
+
+    // 未脏草稿：跟随外部新语言。
+    page.draft_language = page.saved_language;
+    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+        Sources::default(),
+        Language::Ko,
+        true,
+    )))));
+    assert_eq!(page.saved_language, Language::Ko);
+    assert_eq!(page.draft_language, Language::Ko);
+    assert_eq!(crate::i18n::language(), Language::Ko);
+
+    crate::i18n::set_language(original_language);
+}
+
+/// 仓库外部变更按 url 三方合并：草稿改过的仓库优先，外部对其它仓库的修改保留，
+/// 避免整份保留脏草稿导致保存时撤销外部修改。
+#[test]
+fn external_repository_change_merges_with_dirty_draft() {
+    let mut page = Page::new(
+        PathBuf::from("unused/settings.yaml"),
+        Sources::default(),
+        true,
+        None,
+    );
+    let mut base = Sources::default();
+    base.add("https://a.example/online_repo.yaml").unwrap();
+    base.add("https://b.example/online_repo.yaml").unwrap();
+    page.saved = base.clone();
+    page.draft = base.clone();
+    // 用户草稿：停用仓库 A（未保存）。
+    page.draft
+        .set_enabled("https://a.example/online_repo.yaml", false)
+        .unwrap();
+    // 外部修改：停用仓库 B。
+    let mut external = base.clone();
+    external
+        .set_enabled("https://b.example/online_repo.yaml", false)
+        .unwrap();
+    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+        external.clone(),
+        Language::En,
+        true,
+    )))));
+    // 合并结果：A 保留草稿停用，B 采纳外部停用，两者都不丢。
+    let draft = page.draft.list();
+    let a = draft.iter().find(|s| s.url.contains("a.example")).unwrap();
+    let b = draft.iter().find(|s| s.url.contains("b.example")).unwrap();
+    assert!(!a.enabled);
+    assert!(!b.enabled);
+    assert_eq!(page.saved, external);
+}
+
+/// 保存/重载在途时外部变更被忽略，避免先应用又被 Saved 用保存时草稿值反盖回去。
+#[test]
+fn external_change_ignored_while_working() {
+    let mut page = Page::new(
+        PathBuf::from("unused/settings.yaml"),
+        Sources::default(),
+        true,
+        None,
+    );
+    page.saved_language = Language::En;
+    page.draft_language = Language::En;
+    page.work = Some(Work::Save);
+    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+        Sources::default(),
+        Language::Ja,
+        true,
+    )))));
+    assert_eq!(page.saved_language, Language::En);
+    assert_eq!(page.draft_language, Language::En);
+}

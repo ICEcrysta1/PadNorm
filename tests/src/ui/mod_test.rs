@@ -532,3 +532,57 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     panels.constrain(size);
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
+
+/// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
+#[test]
+fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-window-debug-{}-{unique}",
+        std::process::id()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let (commands, _commands_rx) = std::sync::mpsc::channel();
+    let (_status_tx, statuses) = std::sync::mpsc::channel();
+    let (errors, _errors_rx) = std::sync::mpsc::channel();
+    let wake = crate::plugins::runtime::Wake::new().unwrap();
+    let mut window = Window {
+        should_stop: || false,
+        titlebar: titlebar::Titlebar::default(),
+        left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, true, wake.clone()),
+        main_page: main_page::MainPage::new(
+            directory.clone(),
+            commands,
+            wake,
+            settings.repositories.clone(),
+            settings.restore_mapping,
+            settings.theme.clone(),
+        ),
+        panels: Panels::new(settings.window),
+        panels_size: Size::new(800.0, 600.0),
+        height: 600.0,
+        settings_path: directory.join("settings.yaml"),
+        errors,
+    };
+    // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
+    let preview = window.left_sidebar.selected_model();
+    assert!(preview.is_some());
+    drop(window.main_page.select(preview, false));
+    assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
+
+    // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
+    let mut external = settings.clone();
+    external.debug = false;
+    drop(window.update(Message::MainPage(main_page::Message::Catalog(
+        catalog::Message::SettingsChanged(Box::new(external)),
+    ))));
+    assert!(window.left_sidebar.selected_model().is_none());
+    assert_eq!(
+        window.main_page.selected(),
+        window.left_sidebar.selected_model().map(|model| model.id)
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}

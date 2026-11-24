@@ -74,6 +74,8 @@ pub(in crate::ui) enum Message {
     Defaults,
     Saved(Result<(Settings, Box<theme::Palette>), String>),
     Reloaded(Result<(Settings, Box<theme::Palette>), String>),
+    /// 全局设置外部变更（由 Catalog 监视送达）：应用语言主题并保留未保存草稿。
+    ExternalChanged(Box<Settings>),
     MappingsLoaded(
         BTreeMap<String, String>,
         Result<BTreeMap<String, String>, String>,
@@ -325,7 +327,41 @@ impl Page {
                 }
                 return Task::none();
             }
+            // 保存/重载在途时忽略外部变更，与 Saved/Reloaded 的过期结果丢弃一致，
+            // 避免外部改动先应用又被随后到达的 Saved 用保存时草稿值反盖回去。
             _ if self.work.is_some() => return Task::none(),
+            Message::ExternalChanged(settings) => {
+                let settings = *settings;
+                // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
+                if self.draft_language == self.saved_language {
+                    self.draft_language = settings.language;
+                }
+                self.saved_language = settings.language;
+                if self.draft_theme == self.saved_theme {
+                    self.draft_theme = settings.theme.clone();
+                }
+                self.saved_theme = settings.theme;
+                if self.draft_restore_mapping == self.saved_restore_mapping {
+                    self.draft_restore_mapping = settings.restore_mapping;
+                }
+                self.saved_restore_mapping = settings.restore_mapping;
+                let sources_changed = settings.repositories != self.saved;
+                // 仓库按 url 三方合并：草稿改过的仓库优先，外部其它仓库改动保留，
+                // 避免整份保留脏草稿导致保存时撤销外部对其它仓库的修改。
+                self.draft =
+                    Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
+                self.saved = settings.repositories;
+                // 全局应用语言；主题经 load_theme 异步加载应用（与 Saved/Reloaded 一致）。
+                crate::i18n::set_language(self.saved_language);
+                let load_theme = self.load_theme();
+                if sources_changed {
+                    self.catalog.indexes.retain(|index| {
+                        self.saved.list().contains(&index.source) && index.source.enabled
+                    });
+                    return Task::batch([self.refresh(), load_theme]);
+                }
+                return load_theme;
+            }
             Message::Address(value) => {
                 self.address = value;
                 self.error = None;

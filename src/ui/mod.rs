@@ -316,13 +316,35 @@ impl Window {
                 iced::exit()
             }
             Message::MainPage(message) => {
+                // 全局设置外部变更同步左侧栏 debug 预览开关（设置页应用由 main_page 处理）。
+                let settings_changed = if let main_page::Message::Catalog(
+                    catalog::Message::SettingsChanged(settings),
+                ) = &message
+                {
+                    self.left_sidebar.set_debug(settings.debug);
+                    true
+                } else {
+                    false
+                };
                 let revision = theme::revision();
                 let task = self.main_page.update(message).map(Message::MainPage);
-                if revision != theme::revision() {
-                    Task::batch([task, self.titlebar.refresh_theme().map(Message::Titlebar)])
+                let theme_task = if revision != theme::revision() {
+                    self.titlebar.refresh_theme().map(Message::Titlebar)
                 } else {
-                    task
-                }
+                    Task::none()
+                };
+                // set_debug 可能改变侧栏选区，同步主页面避免左右指向不同设备。
+                let selection = if settings_changed {
+                    self.main_page
+                        .select(
+                            self.left_sidebar.selected_model(),
+                            self.left_sidebar.selected_device().is_some(),
+                        )
+                        .map(Message::MainPage)
+                } else {
+                    Task::none()
+                };
+                Task::batch([task, theme_task, selection])
             }
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);

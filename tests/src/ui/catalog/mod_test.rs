@@ -56,6 +56,8 @@ fn select_and_loaded_publish_baselines_and_errors_per_device() {
     assert_eq!(catalog.error.as_deref(), Some("配置损坏"));
     assert!(catalog.snapshot(device.id).is_none());
     assert!(catalog.loading.is_empty());
+    // 无快照时配置列表仍须渲染加载错误（而非隐藏错误返回空元素）。
+    drop(catalog.profiles(device.id, false, false));
 
     loaded(&mut catalog, device, snapshot.clone());
     assert!(catalog.error.is_none());
@@ -244,5 +246,101 @@ fn switching_device_cancels_profile_name_edit() {
     assert!(catalog.profile_edit_active());
     drop(catalog.select(Some(other)));
     assert!(!catalog.profile_edit_active());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 配置操作在途（Catalog.busy）时映射编辑被禁、草稿保持干净，避免激活/导入被误判外部冲突。
+#[test]
+fn mapping_edits_blocked_while_catalog_busy() {
+    use crate::ui::pages::button_mapping::{self, BindingEdit, workspace};
+    let (directory, device, snapshot) = setup();
+    let mut catalog = Catalog::new(directory.clone());
+    loaded(&mut catalog, device, snapshot.clone());
+    let mut workspace = workspace::Workspace::new();
+    workspace.ensure_page(device.id, &snapshot, &directory);
+    assert!(!workspace.dirty(device.id, &snapshot));
+
+    let edit = workspace::Message::ButtonMapping(
+        device.id,
+        button_mapping::Message::Binding(BindingEdit::Turbo(true)),
+    );
+    // 置忙：编辑被禁，草稿不变。
+    catalog.busy = true;
+    drop(workspace.update(edit.clone(), &catalog));
+    assert!(!workspace.dirty(device.id, &snapshot));
+    // 解除忙：编辑生效。
+    catalog.busy = false;
+    drop(workspace.update(edit, &catalog));
+    assert!(workspace.dirty(device.id, &snapshot));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// Select 首载在途时 Synced 先送达更新基线，随后到达的旧 Loaded 不得覆盖较新快照。
+#[test]
+fn synced_baseline_not_overwritten_by_stale_loaded() {
+    let (directory, device, snapshot) = setup();
+    let mut catalog = Catalog::new(directory.clone());
+    drop(catalog.select(Some(device)));
+    drop(catalog.update(Message::Select(device.id)));
+    assert!(catalog.loading.contains(device.id));
+
+    // Synced 送达更新基线并取消在途首载。
+    let mut newer = snapshot.clone();
+    newer.profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    drop(catalog.update(Message::Synced(device.id, Box::new(newer.clone()))));
+    assert!(!catalog.loading.contains(device.id));
+    assert_eq!(catalog.snapshot(device.id).unwrap().profile, newer.profile);
+
+    // 旧 Loaded（首载结果）到达：不得覆盖较新 Synced 基线。
+    drop(catalog.update(Message::Loaded(
+        device.id,
+        catalog.revision,
+        Ok(Box::new(snapshot)),
+    )));
+    assert_eq!(catalog.snapshot(device.id).unwrap().profile, newer.profile);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// Synced 仅首载恢复清错：已有基线时的操作错误（如回滚失败）不被外部事件清掉。
+#[test]
+fn synced_preserves_operation_error_but_clears_first_load_error() {
+    let (directory, device, snapshot) = setup();
+    let mut catalog = Catalog::new(directory.clone());
+    loaded(&mut catalog, device, snapshot.clone());
+    // 操作错误（已有基线）：Synced 不得清掉。
+    catalog.error = Some("改名回滚失败".into());
+    drop(catalog.update(Message::Synced(device.id, Box::new(snapshot.clone()))));
+    assert_eq!(catalog.error.as_deref(), Some("改名回滚失败"));
+
+    // 首载错误（新设备无快照）：Synced 恢复时清错。
+    let other = models::find("dualsense_5").unwrap();
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, other).unwrap();
+    let other_snapshot = Snapshot::read(&directory, other).unwrap();
+    drop(catalog.select(Some(other)));
+    catalog.error = Some("加载失败".into());
+    assert!(catalog.snapshot(other.id).is_none());
+    drop(catalog.update(Message::Synced(other.id, Box::new(other_snapshot))));
+    assert!(catalog.error.is_none());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 首载失败设置错误并安排低频重试，避免瞬时读失败永久卡在加载中。
+#[test]
+fn loaded_failure_sets_error_and_schedules_retry() {
+    let (directory, device, _snapshot) = setup();
+    let mut catalog = Catalog::new(directory.clone());
+    drop(catalog.select(Some(device)));
+    drop(catalog.update(Message::Select(device.id)));
+    let task = catalog.update(Message::Loaded(
+        device.id,
+        catalog.revision,
+        Err("独占锁定".into()),
+    ));
+    assert_eq!(catalog.error.as_deref(), Some("独占锁定"));
+    assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();
 }
