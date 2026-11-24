@@ -1278,3 +1278,65 @@ fn save_salvages_corrupt_disk_and_merges_with_draft() {
     assert_eq!(layer.left_stick().inner_deadzone, 0.0);
     fs::remove_dir_all(directory).unwrap();
 }
+
+/// 契约护栏：映射管线监视必须把读错误投递到 messages。Catalog 监视对读错误刻意静默，
+/// 完全依赖本监视上报；若本监视被移除或改静默，此测试变红，防止错误无声丢失。
+#[test]
+fn mapping_watch_reports_read_errors_to_messages() {
+    let _guard = crate::messages::serial_guard();
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    static STOP: AtomicBool = AtomicBool::new(false);
+    struct StopOnDrop;
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            STOP.store(true, Ordering::Relaxed);
+        }
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-watch-report-{}-{unique}",
+        std::process::id()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    // 与正式应用一致：启动为所有型号建立配置，避免路径不存在的误报。
+    for model in crate::mapping::gamepad::device::models::DEVICES {
+        load_active(&directory, &settings, model).unwrap();
+    }
+    let initial = load_active(&directory, &settings, device()).unwrap();
+    let path = initial.path.clone();
+    STOP.store(false, Ordering::Relaxed);
+    thread::scope(|scope| {
+        let _stop = StopOnDrop;
+        let (sender, _receiver) = mpsc::channel();
+        let watched = directory.clone();
+        scope.spawn(move || {
+            watch(watched, vec![initial], sender, || {
+                STOP.load(Ordering::Relaxed)
+            });
+        });
+        // 激活配置文件换成同名目录：读取必然失败，触发读错误上报。
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut reported = false;
+        while std::time::Instant::now() < deadline {
+            if crate::messages::drain_matching(&directory.display().to_string())
+                .iter()
+                .any(|item| item.category == crate::messages::Category::Mapping)
+            {
+                reported = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(reported, "映射监视未把读错误投递到 messages");
+    });
+    fs::remove_dir(&path).unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}

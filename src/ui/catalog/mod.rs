@@ -137,7 +137,10 @@ impl Catalog {
                             // （发起/完成各递增代际），晚到的本轮快照即过期，须丢弃。
                             let rev = revision.load(Ordering::Relaxed);
                             // 事件触发才读盘：合法新设置以磁盘为准，损坏由 reload_at 修复；
-                            // 读取失败保留上次基线等待下一轮，报错统一由映射管线监视投递。
+                            // 读取失败保留上次基线等待下一轮。此处刻意静默：settings 读错误由
+                            // settings::catalog::watch 的 report_reload_error 统一投递 messages，
+                            // 避免双弹窗。契约护栏见 catalog_test 的读错误上报断言——若那条监视
+                            // 被移除或改静默，必须在此补报错，否则错误会无声丢失。
                             let Ok(settings) =
                                 Settings::reload_at(&directory.join("settings.yaml"))
                             else {
@@ -163,7 +166,9 @@ impl Catalog {
                                     .get(device.id)
                                     .map(|(path, text, _)| (path.as_path(), text.as_str()));
                                 // 损坏由 read_or_restore 用最后好版本修复后重读；读取失败
-                                // 跳过本设备，报错统一由映射管线监视投递，避免重复弹窗。
+                                // 跳过本设备。此处刻意静默：profile 读错误由 settings::catalog::watch
+                                // 的 report_reload_error 统一投递 messages，避免双弹窗。契约护栏见
+                                // catalog_test 的读错误上报断言——那条监视改静默时必须在此补报错。
                                 if let Ok(snapshot) =
                                     Snapshot::read_or_restore(&directory, device, last_good)
                                 {
