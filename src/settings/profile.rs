@@ -343,6 +343,86 @@ impl Profile {
         self.device = Some(device.id.to_owned());
     }
 
+    /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
+    /// 配置捡回到设备默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
+    pub(crate) fn repair(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+        use serde_json::Value;
+        // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
+        // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤不兼容字段，
+        // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
+        let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
+            for layer in layers {
+                filter_layer(layer, content, device);
+            }
+        }
+        let root = root.into_value();
+        let mut profile = Self::for_device(device);
+        if let Some(layers) = root.get("layers").and_then(Value::as_array) {
+            for (index, layer_value) in layers.iter().enumerate().take(4) {
+                let layer = &mut profile.layers[index];
+                if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
+                    for (name, binding_value) in buttons {
+                        if let Some(button) = GamepadButton::ALL
+                            .iter()
+                            .copied()
+                            .find(|button| button.name() == name)
+                            && button != GamepadButton::TouchpadClick
+                            && device.input_buttons.contains(&button)
+                            && let Ok(binding) =
+                                serde_json::from_value::<ButtonBinding>(binding_value.clone())
+                            && binding.validate().is_ok()
+                            && binding
+                                .target
+                                .validate_for_device(device, i18n!(err_mapping_target_button))
+                                .is_ok()
+                        {
+                            layer.buttons.insert(button, binding);
+                        }
+                    }
+                }
+                if let Some(value) = layer_value.get("left_stick")
+                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
+                    && stick.validate().is_ok()
+                {
+                    layer.left_stick = stick;
+                }
+                if let Some(value) = layer_value.get("right_stick")
+                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
+                    && stick.validate().is_ok()
+                {
+                    layer.right_stick = stick;
+                }
+                if let Some(value) = layer_value.get("left_trigger")
+                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
+                    && trigger.validate().is_ok()
+                {
+                    layer.left_trigger = trigger;
+                }
+                if let Some(value) = layer_value.get("right_trigger")
+                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
+                    && trigger.validate().is_ok()
+                {
+                    layer.right_trigger = trigger;
+                }
+                if device.input_buttons.contains(&GamepadButton::TouchpadClick)
+                    && let Some(value) = layer_value.get("touchpad")
+                    && let Ok(touchpad) = serde_json::from_value::<TouchpadConfig>(value.clone())
+                {
+                    layer.touchpad = Some(touchpad);
+                }
+                if let Some(value) = layer_value.get("plugin_config")
+                    && let Ok(config) = serde_json::from_value::<PluginOverrides>(value.clone())
+                {
+                    *layer.plugin_config_mut() = config;
+                }
+            }
+        }
+        profile.identify_device(device);
+        profile.validate_for_device(device)?;
+        Ok(profile)
+    }
+
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
         let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;

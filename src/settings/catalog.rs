@@ -32,7 +32,23 @@ pub(crate) fn load_active(
     if settings.devices[device.id].active == "default.yaml" {
         create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
     }
-    let (text, profile) = read_at(&path, device)?;
+    let text = read_text(&path)?;
+    let profile = match parse_at(&path, &text, device) {
+        Ok(profile) => profile,
+        Err(_) => {
+            // 与 settings 启动一视同仁：抢救可识别字段并修复落盘；抢救不出则报错，
+            // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
+            let profile = Profile::repair(&text, device)?;
+            let salvaged = profile.to_yaml()?;
+            let _ = save_file(&path, &salvaged, WriteMode::IfUnchanged(&text));
+            return Ok(LoadedProfile {
+                device,
+                path,
+                text: salvaged,
+                profile,
+            });
+        }
+    };
     Ok(LoadedProfile {
         device,
         path,
@@ -162,6 +178,12 @@ impl Snapshot {
                 let last_good = previous
                     .filter(|(previous_path, _)| *previous_path == path)
                     .map(|(_, text)| text.to_owned())
+                    // 无好版本时先抢救可识别字段（与 settings 一视同仁），再退默认。
+                    .or_else(|| {
+                        Profile::repair(&text, device)
+                            .ok()
+                            .and_then(|p| p.to_yaml().ok())
+                    })
                     .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
                 restore_profile(&path, &text, &last_good)?;
                 read_at(&path, device)?
@@ -551,6 +573,12 @@ impl ProfileWatch {
                         self.current
                             .as_ref()
                             .and_then(|profile| profile.to_yaml().ok())
+                    })
+                    // 无好版本时先抢救可识别字段（与 settings 一视同仁），再退默认。
+                    .or_else(|| {
+                        Profile::repair(&text, device)
+                            .ok()
+                            .and_then(|p| p.to_yaml().ok())
                     })
                     .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default());
                 restore_profile(&path, &text, &last_good)?;

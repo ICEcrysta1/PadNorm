@@ -1182,3 +1182,44 @@ fn save_recreates_missing_file_but_never_overwrites_on_read_failure() {
     fs::remove_dir(&saved.path).unwrap();
     fs::remove_dir_all(directory).unwrap();
 }
+
+/// 启动加载与 settings 一视同仁：部分损坏的 profile 抢救保留有效字段并修复落盘。
+#[test]
+fn startup_load_salvages_partially_corrupt_profile() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-startup-salvage-{}-{unique}",
+        std::process::id()
+    ));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    load_active(&directory, &settings, device()).unwrap();
+    let path = directory.join(device().id).join("default.yaml");
+    let mut profile = Profile::for_device(device());
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let corrupt =
+        profile
+            .to_yaml()
+            .unwrap()
+            .replacen("inner_deadzone: 0.0", "inner_deadzone: 100.0", 1);
+    fs::write(&path, &corrupt).unwrap();
+    assert!(Profile::parse_for_device(&corrupt, device()).is_err());
+
+    // 启动抢救：South→East 保留，非法轴退默认，磁盘修复为合法配置。
+    let loaded = load_active(&directory, &settings, device()).unwrap();
+    assert_eq!(
+        loaded.profile.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        GamepadButton::East.into()
+    );
+    assert_eq!(loaded.profile.layers[0].left_stick().inner_deadzone, 0.0);
+    assert!(Profile::parse_for_device(&fs::read_to_string(&path).unwrap(), device()).is_ok());
+    fs::remove_dir_all(directory).unwrap();
+}

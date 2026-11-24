@@ -414,6 +414,7 @@ impl Page {
                 self.error = None;
                 let path = self.path.clone();
                 let sources = self.draft.clone();
+                let base_sources = self.saved.clone();
                 let language = self.draft_language;
                 let selected_theme = self.draft_theme.clone();
                 let restore_mapping = self.draft_restore_mapping;
@@ -428,9 +429,18 @@ impl Page {
                         tokio::task::spawn_blocking(move || {
                             let palette = theme::load(selected_theme.as_ref(), language)
                                 .map_err(|error| error.to_string())?;
+                            // 保存窗口内外部可能改了其它仓库：以原始基线三方合并草稿与
+                            // 磁盘当前仓库，保留外部改动，避免整份覆盖撤销（标量以草稿为准）。
+                            let current =
+                                Settings::current_at(&path).map_err(|error| error.to_string())?;
+                            let merged = Sources::merge_three_way(
+                                &base_sources,
+                                &sources,
+                                &current.repositories,
+                            );
                             Settings::save_preferences_at(
                                 &path,
-                                &sources,
+                                &merged,
                                 language,
                                 selected_theme,
                                 restore_mapping,

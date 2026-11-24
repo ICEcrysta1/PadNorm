@@ -753,3 +753,54 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     let merged = Profile::merge_three_way(&base_with_plugin, &ours, &theirs).unwrap();
     assert!(merged.layers[0].plugin_config().is_empty());
 }
+
+/// 与 settings 一视同仁：损坏但部分可识别的 profile 抢救保留有效字段，非法字段退默认；
+/// 彻底乱码抢救失败。
+#[test]
+fn repair_salvages_recognizable_fields_and_defaults_the_rest() {
+    let device = device();
+    let mut profile = Profile::for_device(device);
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    };
+    let yaml = profile.to_yaml().unwrap();
+    // 注入非法轴值（内死区>=外死区）使严格解析失败，但 South 绑定仍可识别。
+    let corrupt = yaml.replacen("inner_deadzone: 0.0", "inner_deadzone: 100.0", 1);
+    assert!(Profile::parse_for_device(&corrupt, device).is_err());
+    let repaired = Profile::repair(&corrupt, device).unwrap();
+    assert_eq!(
+        repaired.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N
+        }
+    );
+    // 非法左摇杆被跳过，回退默认内死区。
+    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+    // 彻底乱码：松散解析也失败，抢救不出。
+    assert!(Profile::repair("buttons: [", device).is_err());
+}
+
+/// 抢救复用 parse_for_device 的标量恢复：手改常见的无引号 keyboard: n、turbo: yes
+/// 不被整条打回默认（即便同文件含非法轴值使严格解析失败）。
+#[test]
+fn repair_recovers_unquoted_yaml_scalars() {
+    let device = device();
+    let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    left_stick: {inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
+    assert!(Profile::parse_for_device(yaml, device).is_err());
+    let repaired = Profile::repair(yaml, device).unwrap();
+    let south = repaired.layers[0].binding(GamepadButton::South).unwrap();
+    assert_eq!(
+        south.target,
+        Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N
+        }
+    );
+    assert!(south.turbo);
+    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+}

@@ -40,13 +40,50 @@ fn preferences_path() -> io::Result<PathBuf> {
 
 fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
     match fs::read_to_string(path) {
-        Ok(text) => {
-            let preferences = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-            Ok((Some(text), preferences))
-        }
+        Ok(text) => match serde_saphyr::from_str::<Preferences>(&text) {
+            Ok(preferences) => Ok((Some(text), preferences)),
+            // 与 settings/profile 一视同仁：抢救可识别条目并修复落盘，而非直接报错。
+            Err(_) => {
+                let salvaged = repair_preferences(&text);
+                let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
+                if let Err(error) = crate::settings::file::save_file(
+                    path,
+                    &yaml,
+                    crate::settings::file::WriteMode::IfUnchanged(&text),
+                ) {
+                    // 与 restore_profile 一致：重读区分并发修改与真 I/O 故障，
+                    // 并以磁盘真实内容为后续 IfUnchanged 基线，避免永久“外部修改”冲突。
+                    match fs::read_to_string(path) {
+                        Ok(current) if current != text => {
+                            let preferences = serde_saphyr::from_str::<Preferences>(&current)
+                                .unwrap_or_else(|_| repair_preferences(&current));
+                            return Ok((Some(current), preferences));
+                        }
+                        // 内容未变却写失败或重读失败：真 I/O 故障，磁盘仍是损坏原文。
+                        _ => return Err(error),
+                    }
+                }
+                Ok((Some(yaml), salvaged))
+            }
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((None, Preferences::new())),
         Err(error) => Err(error),
     }
+}
+
+/// 松散解析损坏的 plugins.yaml，捡回能识别的偏好条目，认不出的丢弃（整体乱码则空默认）。
+fn repair_preferences(content: &str) -> Preferences {
+    use serde_json::Value;
+    let Ok(root) = serde_saphyr::from_str::<BTreeMap<String, Value>>(content) else {
+        return Preferences::new();
+    };
+    root.into_iter()
+        .filter_map(|(guid, value)| {
+            serde_json::from_value::<Preference>(value)
+                .ok()
+                .map(|preference| (guid, preference))
+        })
+        .collect()
 }
 
 pub(super) fn with_preferences(mut registry: Registry) -> io::Result<Registry> {
