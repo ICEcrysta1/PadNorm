@@ -437,6 +437,22 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
         serde_saphyr::to_string(&Profile::for_device(device())).unwrap(),
     )
     .unwrap();
+    // 外部先切换激活项，刻意保持应用内缓存为旧值。
+    let mut external = Settings::parse(&settings_text).unwrap();
+    external.devices.get_mut(device().id).unwrap().active = "自定义.yaml".into();
+    fs::write(&settings_path, serde_saphyr::to_string(&external).unwrap()).unwrap();
+    assert_eq!(
+        Settings::current_at(&settings_path).unwrap().devices[device().id].active,
+        "default.yaml"
+    );
+    assert!(
+        current
+            .save(&directory, &Profile::for_device(device()))
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), merged_text);
+    fs::write(&settings_path, &settings_text).unwrap();
+
     let active = current.activate(&directory, "自定义.yaml").unwrap();
     assert_eq!(active.path, custom);
     assert!(active.settings.debug);
@@ -592,8 +608,8 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
         ),
     )
     .unwrap();
-    let saved = activated.save(&directory, &edited).unwrap();
-    assert!(saved.activate(&directory, "default.yaml").is_err());
+    assert!(activated.save(&directory, &edited).is_err());
+    assert!(activated.activate(&directory, "default.yaml").is_err());
     let disk = Settings::parse(&fs::read_to_string(&settings_path).unwrap()).unwrap();
     assert!(
         disk.devices[edge.id]
@@ -673,10 +689,21 @@ fn file_creation_reload_recovery_and_no_overwrite() {
             .target = GamepadButton::East.into();
         let yaml = serde_saphyr::to_string(&changed).unwrap();
         fs::write(&path, &yaml).unwrap();
-        let applied = receive_device(device().id, Duration::from_secs(3)).unwrap();
+        // 修复结果和外部写入都可能先到，两个型号的首个结果都要保留。
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut first_profiles = std::collections::BTreeMap::new();
+        while !first_profiles.contains_key(device().id) || !first_profiles.contains_key(other.id) {
+            if let Update::Profile(profile) = receiver
+                .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                .unwrap()
+            {
+                first_profiles.insert(profile.device.id, *profile);
+            }
+        }
+        let applied = first_profiles.remove(device().id).unwrap();
         assert_eq!(applied.profile, changed);
         // 启动时损坏的未连接型号被修复为默认配置并参与热加载。
-        let other_applied = receive_device(other.id, Duration::from_secs(3)).unwrap();
+        let other_applied = first_profiles.remove(other.id).unwrap();
         assert_eq!(other_applied.profile, Profile::for_device(other));
         assert_ne!(fs::read_to_string(&other_path).unwrap(), "buttons: [");
         // 持久列表的新增和移除都必须通知设备线程，不能只观察全局开关。
@@ -1089,15 +1116,18 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
             || STOP.load(Ordering::Relaxed),
             || {
                 let Ok(snapshot) = Snapshot::read(&watched, device()) else {
-                    // 读取失败保留上次基线，等待下次刷新。
-                    return true;
+                    return WatchRefresh::Retry;
                 };
                 let fingerprint = snapshot.fingerprint();
                 if previous.as_ref() == Some(&fingerprint) {
-                    return true;
+                    return WatchRefresh::Ready;
                 }
                 previous = Some(fingerprint);
-                sender.send(snapshot).is_ok()
+                if sender.send(snapshot).is_ok() {
+                    WatchRefresh::Ready
+                } else {
+                    WatchRefresh::Stop
+                }
             },
         );
         let _ = done_tx.send(());
@@ -1130,7 +1160,7 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     fs::remove_dir_all(directory).unwrap();
 }
 
-/// refresh 返回 false 时循环立即结束，不得延迟首轮刷新或退出。
+/// refresh 要求退出时循环立即结束，不得延迟首轮刷新或退出。
 #[test]
 fn watch_directory_returns_when_refresh_declines() {
     use std::sync::mpsc;
@@ -1146,7 +1176,7 @@ fn watch_directory_returns_when_refresh_declines() {
     let (done_tx, done_rx) = mpsc::channel();
     let watched = directory.clone();
     let handle = thread::spawn(move || {
-        watch_directory(&watched, || false, || false);
+        watch_directory(&watched, || false, || WatchRefresh::Stop);
         let _ = done_tx.send(());
     });
     assert!(
@@ -1155,6 +1185,44 @@ fn watch_directory_returns_when_refresh_declines() {
     );
     handle.join().unwrap();
     fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn watch_directory_retries_without_another_notification() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-watch-retry-{}", std::process::id()));
+    fs::create_dir_all(&directory).unwrap();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let watching = stopped.clone();
+    let (sent, result) = mpsc::channel();
+    let watched = directory.clone();
+    let handle = thread::spawn(move || {
+        let mut failed = false;
+        watch_directory(
+            &watched,
+            || watching.load(Ordering::Relaxed),
+            || {
+                if failed {
+                    sent.send(()).unwrap();
+                    WatchRefresh::Stop
+                } else {
+                    failed = true;
+                    WatchRefresh::Retry
+                }
+            },
+        );
+    });
+    let retried = result.recv_timeout(Duration::from_secs(4));
+    stopped.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    fs::remove_dir_all(directory).unwrap();
+    retried.expect("读取失败后未主动补读");
 }
 
 /// 保存区分缺失与读取失败：缺失 CreateNew 安全重建；读取失败不得退化成无条件覆盖。

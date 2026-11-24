@@ -727,6 +727,26 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         GamepadButton::East.into()
     );
 
+    // 外部将同一个目标换成另一协议时，草稿覆盖整个目标，其他外部编辑仍保留。
+    let south = theirs.layers[0].binding_mut(GamepadButton::South).unwrap();
+    south.target = serde_saphyr::from_str("{keyboard: w}").unwrap();
+    south.turbo = true;
+    theirs.layers[0]
+        .binding_mut(GamepadButton::North)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs).unwrap();
+    let layer = &merged.layers[0];
+    assert_eq!(
+        layer.binding(GamepadButton::South).unwrap().target,
+        GamepadButton::East.into()
+    );
+    assert!(layer.binding(GamepadButton::South).unwrap().turbo);
+    assert_eq!(
+        layer.binding(GamepadButton::North).unwrap().target,
+        GamepadButton::West.into()
+    );
+
     // 嵌套轴字段：草稿未动的左摇杆保留外部值，草稿改过的右摇杆用草稿值。
     let mut theirs = base.clone();
     theirs.layers[0].left_stick_mut().inner_deadzone = 10.0;

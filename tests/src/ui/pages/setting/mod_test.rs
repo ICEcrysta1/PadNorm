@@ -9,6 +9,10 @@ fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> S
     settings
 }
 
+fn external_synced(settings: Settings) -> Message {
+    Message::ExternalSynced(Duration::ZERO, Ok(Box::new(settings)))
+}
+
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
     let _guard = crate::messages::serial_guard();
@@ -284,22 +288,22 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
 
     // 脏草稿：用户改了语言未保存；外部变更全局应用新语言但保留草稿。
     page.draft_language = Language::ZhHans;
-    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+    drop(page.update(external_synced(preferences(
         Sources::default(),
         Language::Ja,
         true,
-    )))));
+    ))));
     assert_eq!(page.saved_language, Language::Ja);
     assert_eq!(page.draft_language, Language::ZhHans);
     assert_eq!(crate::i18n::language(), Language::Ja);
 
     // 未脏草稿：跟随外部新语言。
     page.draft_language = page.saved_language;
-    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+    drop(page.update(external_synced(preferences(
         Sources::default(),
         Language::Ko,
         true,
-    )))));
+    ))));
     assert_eq!(page.saved_language, Language::Ko);
     assert_eq!(page.draft_language, Language::Ko);
     assert_eq!(crate::i18n::language(), Language::Ko);
@@ -331,11 +335,11 @@ fn external_repository_change_merges_with_dirty_draft() {
     external
         .set_enabled("https://b.example/online_repo.yaml", false)
         .unwrap();
-    drop(page.update(Message::ExternalChanged(Box::new(preferences(
+    drop(page.update(external_synced(preferences(
         external.clone(),
         Language::En,
         true,
-    )))));
+    ))));
     // 合并结果：A 保留草稿停用，B 采纳外部停用，两者都不丢。
     let draft = page.draft.list();
     let a = draft.iter().find(|s| s.url.contains("a.example")).unwrap();
@@ -345,23 +349,38 @@ fn external_repository_change_merges_with_dirty_draft() {
     assert_eq!(page.saved, external);
 }
 
-/// 保存/重载在途时外部变更被忽略，避免先应用又被 Saved 用保存时草稿值反盖回去。
 #[test]
-fn external_change_ignored_while_working() {
+fn external_change_is_resynced_after_save_or_reload() {
+    let original_language = crate::i18n::language();
     let mut page = Page::new(
         PathBuf::from("unused/settings.yaml"),
         Sources::default(),
         true,
         None,
     );
-    page.saved_language = Language::En;
-    page.draft_language = Language::En;
-    page.work = Some(Work::Save);
-    drop(page.update(Message::ExternalChanged(Box::new(preferences(
-        Sources::default(),
-        Language::Ja,
-        true,
-    )))));
-    assert_eq!(page.saved_language, Language::En);
-    assert_eq!(page.draft_language, Language::En);
+    for work in [Work::Save, Work::Reload] {
+        page.saved_language = Language::En;
+        page.draft_language = Language::En;
+        page.work = Some(work);
+        assert_eq!(page.update(Message::ExternalChanged).units(), 0);
+        assert!(page.pending_external);
+        let stale = Ok((
+            preferences(Sources::default(), Language::En, true),
+            Default::default(),
+        ));
+        let completed = match work {
+            Work::Save => Message::Saved(stale),
+            Work::Reload => Message::Reloaded(stale),
+        };
+        assert!(page.update(completed).units() > 0);
+        assert!(page.syncing_external);
+        drop(page.update(external_synced(preferences(
+            Sources::default(),
+            Language::Ja,
+            true,
+        ))));
+        assert_eq!(page.saved_language, Language::Ja);
+        assert_eq!(page.draft_language, Language::Ja);
+    }
+    crate::i18n::set_language(original_language);
 }

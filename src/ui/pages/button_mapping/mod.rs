@@ -198,19 +198,34 @@ impl Page {
         }
     }
 
+    pub(super) fn save(&mut self, baseline: &Snapshot) -> Option<Task<Message>> {
+        if self.busy || !self.dirty(baseline) {
+            return None;
+        }
+        self.busy = true;
+        let saved = self.saved.clone();
+        let draft = self.draft.clone();
+        let directory = self.directory.clone();
+        Some(Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || saved.save(&directory, &draft))
+                    .await
+                    .map_err(|error| error.to_string())?
+                    .map(Box::new)
+                    .map_err(|error| error.to_string())
+            },
+            Message::Saved,
+        ))
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message, baseline: &Snapshot) -> Task<Message> {
         match message {
             Message::Saved(result) => {
                 self.busy = false;
-                match result {
-                    Ok(saved) => {
-                        self.draft = saved.profile.clone();
-                        self.saved = *saved;
-                        self.conflict = false;
-                    }
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Mapping, error);
-                    }
+                if let Ok(saved) = result {
+                    self.draft = saved.profile.clone();
+                    self.saved = *saved;
+                    self.conflict = false;
                 }
             }
             Message::Select(selected) => {
@@ -222,22 +237,6 @@ impl Page {
             _ if self.busy => {}
             Message::Layer(layer) if layer < self.draft.layers.len() => self.layer = layer,
             Message::Layer(_) => {}
-            Message::Save if self.dirty(baseline) => {
-                self.busy = true;
-                // 以草稿原始基线为 base：内容冲突三方字段合并（草稿优先），结构性冲突拒绝。
-                let saved = self.saved.clone();
-                let draft = self.draft.clone();
-                let directory = self.directory.clone();
-                return Task::perform(
-                    async move {
-                        saved
-                            .save(&directory, &draft)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
-                    },
-                    Message::Saved,
-                );
-            }
             Message::Save => {}
             // 放弃草稿直接回到内存基线，零读盘；基线由 Catalog 监视保持新鲜。
             Message::Discard => {

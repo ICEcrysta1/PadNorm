@@ -25,6 +25,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         drop(catalog.update(catalog::Message::Synced(
             device.id,
             catalog.revision(),
+            std::time::Instant::now(),
             Box::new(snapshot),
         )));
     }
@@ -72,6 +73,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     drop(catalog.update(catalog::Message::Synced(
         second.id,
         catalog.revision(),
+        std::time::Instant::now(),
         Box::new(new_baseline.clone()),
     )));
     workspace.sync_baseline(second.id, &old_second, &new_baseline);

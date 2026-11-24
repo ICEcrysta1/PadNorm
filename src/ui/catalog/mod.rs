@@ -11,7 +11,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use iced::widget::{Space, column, row};
@@ -19,7 +19,10 @@ use iced::{Element, Fill, Subscription, Task};
 
 use crate::assets::{action, navigation, status};
 use crate::mapping::gamepad::device::models;
-use crate::settings::{DeviceProfiles, Settings, catalog::Snapshot};
+use crate::settings::{
+    DeviceProfiles, Settings,
+    catalog::{Snapshot, WatchRefresh},
+};
 use crate::ui::{controls, theme};
 use controls::{caption, label};
 
@@ -32,6 +35,7 @@ pub(super) struct Catalog {
     /// busy 期间到达的 Synced 不丢弃而是记入此集合：监视线程已推进指纹不会重发，
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
+    synced_at: BTreeMap<&'static str, Instant>,
     profile_edit: Option<ProfileNameEdit>,
     busy: bool,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
@@ -67,7 +71,8 @@ pub(super) enum Message {
     Loaded(&'static str, u64, Result<Box<Snapshot>, String>),
     /// 监视同步快照，携带读盘前读到的基线代际；代际落后即丢弃，busy 时记入 pending
     /// 待操作完成后重读补同步（不丢外部修改）。
-    Synced(&'static str, u64, Box<Snapshot>),
+    Synced(&'static str, u64, Instant, Box<Snapshot>),
+    RetrySync(&'static str, Duration),
     Activate(String),
     ProfileAction(String, profile_menu::Action),
     NewProfile,
@@ -90,6 +95,7 @@ impl Catalog {
             snapshots: BTreeMap::new(),
             loading: BTreeSet::new(),
             pending: BTreeSet::new(),
+            synced_at: BTreeMap::new(),
             profile_edit: None,
             busy: false,
             revision: Arc::new(AtomicU64::new(0)),
@@ -136,6 +142,7 @@ impl Catalog {
                             // 读盘前读基线代际给本轮 Synced 打标：读盘后若发生配置操作
                             // （发起/完成各递增代际），晚到的本轮快照即过期，须丢弃。
                             let rev = revision.load(Ordering::Relaxed);
+                            let started = Instant::now();
                             // 事件触发才读盘：合法新设置以磁盘为准，损坏由 reload_at 修复；
                             // 读取失败保留上次基线等待下一轮。此处刻意静默：settings 读错误由
                             // settings::catalog::watch 的 report_reload_error 统一投递 messages，
@@ -144,7 +151,7 @@ impl Catalog {
                             let Ok(settings) =
                                 Settings::reload_at(&directory.join("settings.yaml"))
                             else {
-                                return true;
+                                return WatchRefresh::Retry;
                             };
                             // 全局设置（语言/主题/仓库/恢复映射）变化通知设置页应用；
                             // 设备索引与配置原文变化走下方各型号指纹同步。
@@ -158,9 +165,10 @@ impl Catalog {
                                 .blocking_send(Message::SettingsChanged(Box::new(settings.clone())))
                                 .is_err()
                             {
-                                return false;
+                                return WatchRefresh::Stop;
                             }
                             previous_settings = Some(settings);
+                            let mut retry = false;
                             for &device in models::DEVICES {
                                 let last_good = previous
                                     .get(device.id)
@@ -179,16 +187,23 @@ impl Catalog {
                                             .blocking_send(Message::Synced(
                                                 device.id,
                                                 rev,
+                                                started,
                                                 Box::new(snapshot),
                                             ))
                                             .is_err()
                                         {
-                                            return false;
+                                            return WatchRefresh::Stop;
                                         }
                                     }
+                                } else {
+                                    retry = true;
                                 }
                             }
-                            true
+                            if retry {
+                                WatchRefresh::Retry
+                            } else {
+                                WatchRefresh::Ready
+                            }
                         },
                     );
                 });
@@ -226,7 +241,8 @@ impl Catalog {
                     return Task::none();
                 }
                 if self.busy || revision != self.revision.load(Ordering::Relaxed) {
-                    return Task::none();
+                    self.pending.insert(id);
+                    return self.flush_pending();
                 }
                 match result {
                     Ok(snapshot) => {
@@ -249,7 +265,7 @@ impl Catalog {
                     Err(_) => {}
                 }
             }
-            Message::Synced(id, revision, snapshot) => {
+            Message::Synced(id, revision, started, snapshot) => {
                 // busy 期间基线以即将到达的 Written 为权威，此刻不应用；但监视线程已推进
                 // 指纹不会重发，故记入 pending，操作完成后重读补同步，避免外部修改丢失。
                 // 先于代际判断：重读结果在途时若又发起新操作，同样记 pending 待下次完成补同步。
@@ -260,13 +276,16 @@ impl Catalog {
                 // 代际落后说明快照读盘早于最近一次操作发起/完成，属过期快照，不得应用
                 // 回退基线。但不能一丢了之：pending 可能已被取空、监视指纹已推进不再重发，
                 // 若只丢弃则外部修改无自愈地丢失。此刻非 busy，记入 pending 并立即重读补同步。
-                if revision < self.revision.load(Ordering::Relaxed) {
+                if revision < self.revision.load(Ordering::Relaxed)
+                    || self.synced_at.get(id).is_some_and(|last| started < *last)
+                {
                     self.pending.insert(id);
                     return self.flush_pending();
                 }
                 // 外部修改刷新内存基线；草稿是否覆盖由 main_page 的 sync_baseline 协调。
                 // 取消该设备尚在途的首载，避免随后到达的旧 Loaded 覆盖此更新基线。
                 self.loading.remove(id);
+                self.synced_at.insert(id, started);
                 self.retry_delay = Duration::from_secs(1);
                 let snapshot = *snapshot;
                 // 正在重命名的目标若已不存在，关闭编辑器（迁自 Page 的加载逻辑）。
@@ -280,6 +299,13 @@ impl Catalog {
                     self.profile_edit = None;
                 }
                 self.snapshots.insert(id, snapshot);
+            }
+            Message::RetrySync(id, delay) => {
+                if self.busy {
+                    self.pending.insert(id);
+                } else {
+                    return self.read_pending(id, delay);
+                }
             }
             Message::Written(result) => {
                 self.busy = false;
@@ -325,8 +351,7 @@ impl Catalog {
                 if name == saved.settings.devices[saved.device.id].active {
                     return Task::none();
                 }
-                self.busy = true;
-                self.revision.fetch_add(1, Ordering::Relaxed);
+                self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -360,8 +385,7 @@ impl Catalog {
                     }
                     return Task::none();
                 }
-                self.busy = true;
-                self.revision.fetch_add(1, Ordering::Relaxed);
+                self.begin_operation();
                 let directory = self.directory.clone();
                 if matches!(action, profile_menu::Action::Export) {
                     return Task::perform(
@@ -408,8 +432,7 @@ impl Catalog {
                     return Task::none();
                 };
                 let saved = saved.clone();
-                self.busy = true;
-                self.revision.fetch_add(1, Ordering::Relaxed);
+                self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -444,8 +467,7 @@ impl Catalog {
                     return Task::none();
                 };
                 let saved = saved.clone();
-                self.busy = true;
-                self.revision.fetch_add(1, Ordering::Relaxed);
+                self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
                     async move {
@@ -568,6 +590,17 @@ impl Catalog {
         self.busy
     }
 
+    fn begin_operation(&mut self) {
+        self.busy = true;
+        self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn begin_mapping_save(&mut self, id: &'static str) {
+        self.begin_operation();
+        // 写入通知可能与外部编辑合并，完成后总是核对该型号的最终磁盘状态。
+        self.pending.insert(id);
+    }
+
     /// 当前基线代际，供跨模块测试构造与监视线程同代际的 Synced。
     #[cfg(test)]
     pub(super) fn revision(&self) -> u64 {
@@ -579,33 +612,54 @@ impl Catalog {
     }
 
     /// busy 结束后补同步 pending 设备：重新读盘（读操作完成后的磁盘，天然含 busy 期间
-    /// 的外部修改），以当前代际投递 Synced 走正常基线刷新；读失败经 messages 报错。不重放
-    /// busy 期间暂存的旧快照本身，避免把操作中间态/写盘前状态回退到已完成的操作结果上。
+    /// 的外部修改），以当前代际投递 Synced 走正常基线刷新。
     fn flush_pending(&mut self) -> Task<Message> {
-        let mut tasks = Vec::new();
-        for id in std::mem::take(&mut self.pending) {
-            let Some(device) = models::find(id) else {
-                continue;
-            };
-            let directory = self.directory.clone();
-            let revision = self.revision.load(Ordering::Relaxed);
-            tasks.push(Task::perform(
-                async move {
-                    Snapshot::read(&directory, device)
-                        .map(Box::new)
-                        .map_err(|error| error.to_string())
-                },
-                move |result| match result {
-                    Ok(snapshot) => Message::Synced(id, revision, snapshot),
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Mapping, error);
-                        // 已有基线的设备 Select 为幂等空操作，仅作无副作用的消息占位。
-                        Message::Select(id)
-                    }
-                },
-            ));
+        if self.busy {
+            return Task::none();
         }
-        Task::batch(tasks)
+        Task::batch(
+            std::mem::take(&mut self.pending)
+                .into_iter()
+                .map(|id| self.read_pending(id, Duration::ZERO)),
+        )
+    }
+
+    fn read_pending(&self, id: &'static str, delay: Duration) -> Task<Message> {
+        let Some(device) = models::find(id) else {
+            return Task::none();
+        };
+        let directory = self.directory.clone();
+        let revision = self.revision.clone();
+        Task::perform(
+            async move {
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                let revision = revision.load(Ordering::Relaxed);
+                let started = Instant::now();
+                let snapshot = tokio::task::spawn_blocking(move || {
+                    Settings::reload_at(&directory.join("settings.yaml"))?;
+                    Snapshot::read(&directory, device)
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|result| result);
+                (revision, started, snapshot)
+            },
+            move |(revision, started, snapshot)| match snapshot {
+                Ok(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
+                Err(error) => {
+                    if delay.is_zero() {
+                        crate::messages::error(
+                            crate::messages::Category::Mapping,
+                            error.to_string(),
+                        );
+                    }
+                    let delay = (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
+                    Message::RetrySync(id, delay)
+                }
+            },
+        )
     }
 
     fn selected_snapshot(&self) -> Option<(&'static str, &Snapshot)> {

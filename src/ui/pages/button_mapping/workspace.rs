@@ -74,6 +74,24 @@ impl Workspace {
             .is_some_and(|page| page.dirty(baseline))
     }
 
+    pub(in crate::ui) fn save(
+        &mut self,
+        device: &'static str,
+        catalog: &mut Catalog,
+    ) -> Task<Message> {
+        if catalog.busy() {
+            return Task::none();
+        }
+        if let Some(baseline) = catalog.snapshot(device)
+            && let Some(page) = self.pages.get_mut(device)
+            && let Some(task) = page.save(baseline)
+        {
+            catalog.begin_mapping_save(device);
+            return task.map(move |message| Message::ButtonMapping(device, message));
+        }
+        Task::none()
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message, catalog: &Catalog) -> Task<Message> {
         // 异步保存携带型号标识；切换设备后仍交回原页面，避免串配置。
         match message {

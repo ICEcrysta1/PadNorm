@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings::file::create_if_missing;
 
 #[test]
 fn remembered_mapping_survives_preferences_and_window_saves() {
@@ -515,8 +516,8 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     // 读取失败（路径被目录占据，模拟访问拒绝/共享冲突）：不得覆盖，保留内存权威。
     fs::remove_file(&path).unwrap();
     fs::create_dir(&path).unwrap();
-    let kept = Settings::reload_at(&path).unwrap();
-    assert_eq!(kept, filled);
+    assert!(Settings::reload_at(&path).is_err());
+    assert_eq!(Settings::current_at(&path).unwrap(), filled);
     assert!(path.is_dir());
     fs::remove_dir(&path).unwrap();
 

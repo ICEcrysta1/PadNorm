@@ -110,6 +110,7 @@ fn synced_refreshes_baseline_without_mapping_page() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
@@ -286,6 +287,35 @@ fn mapping_edits_blocked_while_catalog_busy() {
     catalog.busy = false;
     drop(workspace.update(edit, &catalog));
     assert!(workspace.dirty(device.id, &snapshot));
+
+    // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
+    let initial_revision = revision(&catalog);
+    assert!(workspace.save(device.id, &mut catalog).units() > 0);
+    assert!(catalog.busy());
+    assert!(revision(&catalog) > initial_revision);
+    drop(catalog.select(models::find("dualsense_5")));
+    drop(catalog.update(Message::Synced(
+        device.id,
+        revision(&catalog),
+        std::time::Instant::now(),
+        Box::new(snapshot.clone()),
+    )));
+    assert!(catalog.pending.contains(device.id));
+    drop(workspace.update(
+        workspace::Message::ButtonMapping(
+            device.id,
+            button_mapping::Message::Saved(Err("模拟保存失败".into())),
+        ),
+        &catalog,
+    ));
+    assert!(
+        catalog
+            .update(Message::Written(Err("模拟保存失败".into())))
+            .units()
+            > 0
+    );
+    assert!(!catalog.busy());
+    assert!(workspace.dirty(device.id, &snapshot));
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -307,6 +337,7 @@ fn synced_baseline_not_overwritten_by_stale_loaded() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(newer.clone()),
     )));
     assert!(!catalog.loading.contains(device.id));
@@ -363,6 +394,7 @@ fn loaded_failure_retry_backs_off_and_resets() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(snapshot),
     )));
     assert_eq!(catalog.retry_delay, std::time::Duration::from_secs(1));
@@ -393,6 +425,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
     drop(catalog.update(Message::Synced(
         device.id,
         read_rev,
+        std::time::Instant::now(),
         Box::new(snapshot.clone()),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
@@ -415,6 +448,7 @@ fn synced_during_busy_is_deferred_then_resynced() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(snapshot.clone()),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
@@ -455,6 +489,7 @@ fn external_change_during_busy_applied_after_resync() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(refreshed.clone()),
     )));
     assert_eq!(
@@ -468,6 +503,7 @@ fn external_change_during_busy_applied_after_resync() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, external);
@@ -491,6 +527,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
+        std::time::Instant::now(),
         Box::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
@@ -510,6 +547,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
     let task = catalog.update(Message::Synced(
         device.id,
         resync_rev,
+        std::time::Instant::now(),
         Box::new(snapshot.clone()),
     ));
     assert!(task.units() > 0);

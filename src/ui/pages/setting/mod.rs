@@ -51,6 +51,8 @@ pub(in crate::ui) struct Page {
     address: String,
     catalog: Catalog,
     work: Option<Work>,
+    pending_external: bool,
+    syncing_external: bool,
     refreshing: bool,
 }
 
@@ -73,8 +75,8 @@ pub(in crate::ui) enum Message {
     Defaults,
     Saved(Result<(Settings, Box<theme::Palette>), String>),
     Reloaded(Result<(Settings, Box<theme::Palette>), String>),
-    /// 全局设置外部变更（由 Catalog 监视送达）：应用语言主题并保留未保存草稿。
-    ExternalChanged(Box<Settings>),
+    ExternalChanged,
+    ExternalSynced(Duration, Result<Box<Settings>, String>),
     MappingsLoaded(
         BTreeMap<String, String>,
         Result<BTreeMap<String, String>, String>,
@@ -115,6 +117,8 @@ impl Page {
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
+            pending_external: false,
+            syncing_external: false,
             refreshing: false,
         }
     }
@@ -216,6 +220,27 @@ impl Page {
         )
     }
 
+    fn sync_external(&mut self, delay: Duration) -> Task<Message> {
+        if self.work.is_some() || self.syncing_external || !self.pending_external {
+            return Task::none();
+        }
+        self.pending_external = false;
+        self.syncing_external = true;
+        let path = self.path.clone();
+        Task::perform(
+            async move {
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                tokio::task::spawn_blocking(move || Settings::reload_at(&path).map(Box::new))
+                    .await
+                    .map_err(|error| error.to_string())?
+                    .map_err(|error| error.to_string())
+            },
+            move |result| Message::ExternalSynced(delay, result),
+        )
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ThemeLoaded(request, result) => {
@@ -288,6 +313,7 @@ impl Page {
             }
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
+                let sync = self.sync_external(Duration::ZERO);
                 match result {
                     Ok((settings, palette)) => {
                         self.theme_request += 1;
@@ -320,21 +346,42 @@ impl Page {
                             self.catalog.indexes.retain(|index| {
                                 self.saved.list().contains(&index.source) && index.source.enabled
                             });
-                            return Task::batch([self.refresh(), load_theme]);
+                            return Task::batch([self.refresh(), load_theme, sync]);
                         }
-                        return load_theme;
+                        return Task::batch([load_theme, sync]);
                     }
                     Err(error) => {
                         crate::messages::error(crate::messages::Category::Settings, error);
                     }
                 }
-                return Task::none();
+                return sync;
             }
-            // 保存/重载在途时忽略外部变更，与 Saved/Reloaded 的过期结果丢弃一致，
-            // 避免外部改动先应用又被随后到达的 Saved 用保存时草稿值反盖回去。
-            _ if self.work.is_some() => return Task::none(),
-            Message::ExternalChanged(settings) => {
+            Message::ExternalChanged => {
+                // 通知可能晚于保存完成才送达，重读当前磁盘，不重放通知携带的旧快照。
+                self.pending_external = true;
+                return self.sync_external(Duration::ZERO);
+            }
+            Message::ExternalSynced(delay, result) => {
+                self.syncing_external = false;
+                if self.work.is_some() || self.pending_external {
+                    self.pending_external = true;
+                    return self.sync_external(Duration::ZERO);
+                }
+                let settings = match result {
+                    Ok(settings) => settings,
+                    Err(error) => {
+                        if delay.is_zero() {
+                            crate::messages::error(crate::messages::Category::Settings, error);
+                        }
+                        self.pending_external = true;
+                        let delay =
+                            (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
+                        return self.sync_external(delay);
+                    }
+                };
                 let settings = *settings;
+                let theme_changed =
+                    settings.language != self.saved_language || settings.theme != self.saved_theme;
                 // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
                 if self.draft_language == self.saved_language {
                     self.draft_language = settings.language;
@@ -356,7 +403,11 @@ impl Page {
                 self.saved = settings.repositories;
                 // 全局应用语言；主题经 load_theme 异步加载应用（与 Saved/Reloaded 一致）。
                 crate::i18n::set_language(self.saved_language);
-                let load_theme = self.load_theme();
+                let load_theme = if theme_changed {
+                    self.load_theme()
+                } else {
+                    Task::none()
+                };
                 if sources_changed {
                     self.catalog.indexes.retain(|index| {
                         self.saved.list().contains(&index.source) && index.source.enabled
@@ -365,6 +416,7 @@ impl Page {
                 }
                 return load_theme;
             }
+            _ if self.work.is_some() => return Task::none(),
             Message::Address(value) => {
                 self.address = value;
             }
@@ -408,6 +460,7 @@ impl Page {
             }
             Message::Save => {
                 self.theme_request += 1;
+                self.pending_external |= self.syncing_external;
                 self.work = Some(Work::Save);
                 let path = self.path.clone();
                 let sources = self.draft.clone();
@@ -456,12 +509,14 @@ impl Page {
             }
             Message::Reload => {
                 self.theme_request += 1;
+                self.pending_external |= self.syncing_external;
                 self.work = Some(Work::Reload);
                 let path = self.path.clone();
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            let settings = Settings::reconcile_theme_at(&path)
+                            let settings = Settings::reload_at(&path)
+                                .and_then(|_| Settings::reconcile_theme_at(&path))
                                 .map_err(|error| error.to_string())?;
                             let palette = theme::load(settings.theme.as_ref(), settings.language)
                                 .map_err(|error| error.to_string())?;

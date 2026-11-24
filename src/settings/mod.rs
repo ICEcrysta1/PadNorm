@@ -7,7 +7,7 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{WriteMode, create_if_missing, repair_file, save_config, save_file};
+use file::{repair_file, save_config};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -243,7 +243,7 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let settings = Self::read_disk(path)?;
+        let settings = Self::read_disk(path, None, |text| Self::repair(text).map(Some))?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -273,7 +273,7 @@ impl Settings {
                 return Ok(settings.clone());
             }
         }
-        let settings = Self::read_disk(path)?;
+        let settings = Self::read_disk(path, None, |text| Self::repair(text).map(Some))?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -294,38 +294,7 @@ impl Settings {
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
             .cloned();
-        // 缺失视为待重建；其它读取失败不得触发覆盖恢复，保留内存权威。
-        let text = match fs::read_to_string(path) {
-            Ok(text) => Some(text),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return cached.ok_or(error),
-        };
-        if let Some(original) = text.as_deref()
-            && let Ok(mut settings) = Self::parse(original)
-        {
-            settings.normalize(path, original, false)?;
-            SETTINGS
-                .lock()
-                .map_err(|error| io::Error::other(error.to_string()))?
-                .insert(path.to_owned(), settings.clone());
-            return Ok(settings);
-        }
-        // 读到损坏内容或缺失：用最后好版本经 repair_file 修复（并发修改采纳、I/O 故障报错）。
-        if let Some(good) = cached {
-            let content = serde_saphyr::to_string(&good).map_err(io::Error::other)?;
-            repair_file(path, text.as_deref(), &content)?;
-            return Ok(good);
-        }
-        // 启动尚无好版本：read_disk 修复可解析部分或创建默认；仍不可解析则用校验过的默认修复。
-        let settings = match Self::read_disk(path) {
-            Ok(settings) => settings,
-            Err(_) => {
-                let defaults = Self::default_content()?;
-                let settings = Self::parse(&defaults)?;
-                save_file(path, &defaults, WriteMode::Overwrite)?;
-                settings
-            }
-        };
+        let settings = Self::read_disk(path, cached, |text| Ok(Self::repair(text).ok()))?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -342,35 +311,51 @@ impl Settings {
         ))
     }
 
-    /// 严格解析失败则松散抢救可识别字段（启动与保存共用），返回是否经过抢救。
-    fn parse_or_repair(content: &str) -> io::Result<(Self, bool)> {
-        match Self::parse(content) {
-            Ok(settings) => Ok((settings, false)),
-            Err(_) => Ok((Self::repair(content)?, true)),
-        }
-    }
-
-    fn read_disk(path: &Path) -> io::Result<Self> {
-        let content = match fs::read_to_string(path) {
-            Ok(content) => content,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                create_if_missing(path, &Self::default_content()?)?;
-                fs::read_to_string(path)?
-            }
+    fn read_disk(
+        path: &Path,
+        cached: Option<Self>,
+        recover: impl FnOnce(&str) -> io::Result<Option<Self>>,
+    ) -> io::Result<Self> {
+        let original = match fs::read_to_string(path) {
+            Ok(content) => Some(content),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
-        let (mut settings, repaired) = Self::parse_or_repair(&content).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })?;
-        settings.normalize(path, &content, repaired)?;
+        let original = original.as_deref();
+        let (settings, repaired) = match original.and_then(|content| Self::parse(content).ok()) {
+            Some(settings) => (Some(settings), false),
+            None => (
+                match (cached, original) {
+                    (Some(settings), _) => Some(settings),
+                    (None, Some(content)) => recover(content).map_err(|error| {
+                        io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+                    })?,
+                    (None, None) => None,
+                },
+                true,
+            ),
+        };
+        let Some(mut settings) = settings else {
+            let actual = repair_file(path, original, &Self::default_content()?)?;
+            let mut settings = Self::parse(&actual)?;
+            settings.normalize();
+            return Ok(settings);
+        };
+        if settings.normalize() || repaired {
+            settings.validate()?;
+            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
+            let actual = repair_file(path, original, &updated)?;
+            if actual != updated {
+                settings = Self::parse(&actual)?;
+                settings.normalize();
+            }
+        }
         Ok(settings)
     }
 
-    /// 启动与热加载共用的完整性规则：修正过小的分区宽度、补齐缺失设备条目，
-    /// 有改动（含修复标志）则校验后以原始内容作 IfUnchanged 条件落盘，
-    /// 避免覆盖读取之后并发提交的外部修改（落盘失败不阻断内存采纳，下一轮事件再补齐）。
-    fn normalize(&mut self, path: &Path, original: &str, force: bool) -> io::Result<()> {
-        let mut rewritten = force || self.window.clamp_widths();
+    /// 修正过小的分区宽度并补齐缺失设备条目，返回是否需要写回。
+    fn normalize(&mut self) -> bool {
+        let mut rewritten = self.window.clamp_widths();
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())
@@ -379,21 +364,7 @@ impl Settings {
                 rewritten = true;
             }
         }
-        if rewritten {
-            self.validate()?;
-            let updated = serde_saphyr::to_string(self).map_err(io::Error::other)?;
-            if let Err(error) = save_file(path, &updated, WriteMode::IfUnchanged(original)) {
-                // 内容已被外部并发修改则放弃本次规范化（下一轮事件再补齐）；
-                // 内容未变却是权限/磁盘等真实 I/O 故障须报错，避免内存补齐而磁盘未写仍静默成功。
-                if fs::read_to_string(path)
-                    .map(|current| current == original)
-                    .unwrap_or(true)
-                {
-                    return Err(error);
-                }
-            }
-        }
-        Ok(())
+        rewritten
     }
 
     /// 只修复可解析的 YAML：保留有效字段，忽略未知字段，损坏部分使用默认值。
@@ -512,8 +483,8 @@ impl Settings {
         let (settings, _) = save_config(
             path,
             |text| match text {
-                Some(text) => Self::parse_or_repair(text)
-                    .map(|(settings, _)| settings)
+                Some(text) => Self::parse(text)
+                    .or_else(|_| Self::repair(text))
                     .or_else(|_| match cached.clone() {
                         Some(settings) => Ok(settings),
                         None => Self::parse(&Self::default_content()?),

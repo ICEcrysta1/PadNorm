@@ -33,20 +33,13 @@ pub(crate) fn load_active(
         create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
     }
     let text = read_text(&path)?;
-    let profile = match parse_at(&path, &text, device) {
-        Ok(profile) => profile,
+    let (text, profile) = match parse_at(&path, &text, device) {
+        Ok(profile) => (text, profile),
         Err(_) => {
             // 与 settings 启动一视同仁：抢救可识别字段并修复落盘；抢救不出则报错，
             // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
             let profile = Profile::repair(&text, device)?;
-            let salvaged = profile.to_yaml()?;
-            let _ = repair_file(&path, Some(&text), &salvaged);
-            return Ok(LoadedProfile {
-                device,
-                path,
-                text: salvaged,
-                profile,
-            });
+            repair_profile(&path, &text, &profile.to_yaml()?, device)?
         }
     };
     Ok(LoadedProfile {
@@ -75,12 +68,17 @@ fn profile_error(path: &Path, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{}：{error}", path.display()))
 }
 
-/// 热加载读到损坏配置时，用最后好版本原子修复物理文件；IfUnchanged 确保不覆盖并发
-/// 合法保存（文件已被改写则放弃修复，交由下一轮），修复后原文稳定不会循环触发通知。
-/// 内容未变却写盘失败（权限/磁盘等真实 I/O 故障）须报错，避免磁盘未修好却静默清错。
-fn restore_profile(path: &Path, corrupt: &str, last_good: &str) -> io::Result<()> {
-    repair_file(path, Some(corrupt), last_good)?;
-    Ok(())
+/// 启动与热加载都以修复后的实际磁盘内容为准，并保留真实的写入错误。
+fn repair_profile(
+    path: &Path,
+    corrupt: &str,
+    replacement: &str,
+    device: &DeviceDefinition,
+) -> io::Result<(String, Profile)> {
+    let actual = repair_file(path, Some(corrupt), replacement)
+        .map_err(|error| profile_error(path, error))?;
+    let profile = parse_at(path, &actual, device)?;
+    Ok((actual, profile))
 }
 
 /// 损坏 profile 的修复内容（启动/热加载各路径共用）：同路径上次原文→当前已应用配置→
@@ -134,13 +132,12 @@ impl Snapshot {
     /// IfUnchanged 守住保存瞬间的并发写入，不覆盖正在进行的合法保存。
     pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
-        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
-        // 结构性冲突（激活项或目录索引被外部改变）仍拒绝保存；仅文件内容冲突走字段合并。
-        if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
-            || settings.active_profile_path(directory, self.device.id)? != self.path
-        {
-            return Err(io::Error::other(i18n!(err_mapping_external_change)));
-        }
+        // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
+        let _write = super::SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let settings_path = directory.join("settings.yaml");
+        let mut settings = self.settings.clone();
         let path = self.path.clone();
         let device = self.device;
         let base = self.profile.clone();
@@ -161,7 +158,19 @@ impl Snapshot {
                 Ok(())
             },
             |profile| profile.validate_for_device(device),
-            |profile| profile.to_yaml(),
+            |profile| {
+                let content = profile.to_yaml()?;
+                settings = Settings::parse(&read_text(&settings_path)?)
+                    .map_err(|error| profile_error(&settings_path, error))?;
+                settings.normalize();
+                // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
+                if settings.devices.get(device.id) != self.settings.devices.get(device.id)
+                    || settings.active_profile_path(directory, device.id)? != path
+                {
+                    return Err(io::Error::other(i18n!(err_mapping_external_change)));
+                }
+                Ok(content)
+            },
         )?;
         Ok(Self {
             device: self.device,
@@ -186,8 +195,7 @@ impl Snapshot {
             Ok(profile) => (text, profile),
             Err(_) => {
                 let last_good = repair_content(device, &path, &text, previous, None);
-                restore_profile(&path, &text, &last_good)?;
-                read_at(&path, device)?
+                repair_profile(&path, &text, &last_good, device)?
             }
         };
         Ok(Self {
@@ -556,8 +564,8 @@ impl ProfileWatch {
         {
             return Ok(None);
         }
-        let profile = match parse_at(&path, &text, device) {
-            Ok(profile) => profile,
+        let (text, profile) = match parse_at(&path, &text, device) {
+            Ok(profile) => (text, profile),
             Err(_) => {
                 // 损坏：用最后好版本（同路径上次原文，否则当前已应用配置，再否则默认）修复，
                 // 保持当前有效配置不通知变更；修复后原文稳定，下一轮指纹相同不再触发。
@@ -570,8 +578,7 @@ impl ProfileWatch {
                         .map(|(path, text)| (path.as_path(), text.as_str())),
                     self.current.as_ref(),
                 );
-                restore_profile(&path, &text, &last_good)?;
-                return Ok(None);
+                repair_profile(&path, &text, &last_good, device)?
             }
         };
         self.previous = Some((path, text));
@@ -583,7 +590,7 @@ impl ProfileWatch {
     }
 }
 
-/// 配置目录的系统变更通知；纯事件驱动无兜底超时，通知不可用时短睡退避重试。
+/// 配置目录的系统变更通知，刷新失败时允许按退避期限唤醒。
 #[cfg(windows)]
 struct ChangeWatch {
     directory: std::os::windows::io::OwnedHandle,
@@ -645,7 +652,7 @@ impl ChangeWatch {
     }
 
     /// 武装一次目录变更通知，返回是否成功。先于刷新调用，使刷新读盘期间的变更也被捕获，
-    /// 避免“读盘—重新武装”间隙漏事件（纯事件驱动无兜底超时）。
+    /// 避免“读盘—重新武装”间隙漏事件。
     fn arm(&mut self) -> bool {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
@@ -676,7 +683,7 @@ impl ChangeWatch {
 
     /// 等待已武装的通知到达；按 250ms 切片轮询停止标志以便及时退出，通知到达即时唤醒。
     /// 返回前完成或取消本次 I/O，可立即重新武装。
-    fn wait(&mut self, should_stop: &impl Fn() -> bool) {
+    fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
             Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
@@ -684,10 +691,20 @@ impl ChangeWatch {
             System::Threading::WaitForSingleObject,
         };
 
+        let deadline = retry.map(|delay| Instant::now() + delay);
         unsafe {
             let wait = loop {
-                let result = WaitForSingleObject(self.event.as_raw_handle(), 250);
-                if result != WAIT_TIMEOUT || should_stop() {
+                let timeout = deadline.map_or(250, |deadline| {
+                    deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_millis()
+                        .clamp(1, 250) as u32
+                });
+                let result = WaitForSingleObject(self.event.as_raw_handle(), timeout);
+                if result != WAIT_TIMEOUT
+                    || should_stop()
+                    || deadline.is_some_and(|deadline| Instant::now() >= deadline)
+                {
                     break result;
                 }
             };
@@ -701,8 +718,8 @@ impl ChangeWatch {
                     0,
                 );
             } else {
-                // 停止或等待失败：非停止的失败短睡退避避免空转，再取消并等待完成。
-                if !should_stop() {
+                // 停止或重试到期时直接取消。通知等待本身失败时短睡避免空转。
+                if wait != WAIT_TIMEOUT && !should_stop() {
                     thread::sleep(Duration::from_millis(250));
                 }
                 self.cancel();
@@ -729,15 +746,21 @@ impl ChangeWatch {
     }
 }
 
-/// 目录监视循环：纯事件驱动，系统变更通知即时唤醒；refresh 返回 false 或停止标志置位时退出。
-/// 映射管线与界面 Catalog 共用此通知机制，不做周期性全量读盘。
+pub(crate) enum WatchRefresh {
+    Ready,
+    Retry,
+    Stop,
+}
+
+/// 正常时等待目录通知，刷新出错时退避重试，处理文件解锁未产生新通知的情况。
 pub(crate) fn watch_directory(
     directory: &Path,
     should_stop: impl Fn() -> bool,
-    mut refresh: impl FnMut() -> bool,
+    mut refresh: impl FnMut() -> WatchRefresh,
 ) {
     #[cfg(windows)]
     let mut change = ChangeWatch::new(directory).ok();
+    let mut delay = Duration::from_secs(1);
     while !should_stop() {
         // 初始化失败后每轮重试建立监听，目录恢复即回到事件驱动，而非永久退化为轮询。
         #[cfg(windows)]
@@ -750,7 +773,8 @@ pub(crate) fn watch_directory(
             Some(change) => change.arm(),
             None => false,
         };
-        if !refresh() {
+        let result = refresh();
+        if matches!(result, WatchRefresh::Stop) {
             // 接收端关闭等致刷新拒绝时，已武装的异步通知仍须取消并等待完成，
             // 再销毁监视器，避免缓冲区与 OVERLAPPED 在内核停止写入前被释放。
             #[cfg(windows)]
@@ -759,14 +783,22 @@ pub(crate) fn watch_directory(
             }
             return;
         }
+        let retry = if matches!(result, WatchRefresh::Retry) {
+            let retry = delay;
+            delay = (delay * 2).min(Duration::from_secs(30));
+            Some(retry)
+        } else {
+            delay = Duration::from_secs(1);
+            None
+        };
         #[cfg(windows)]
         match &mut change {
-            Some(change) if armed => change.wait(&should_stop),
+            Some(change) if armed => change.wait(&should_stop, retry),
             // 武装失败或通知不可用：1s 退避后重试，降低故障时读盘频率（仍切片轮询停止）。
-            _ => sleep_until_stop(Duration::from_secs(1), &should_stop),
+            _ => sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop),
         }
         #[cfg(not(windows))]
-        sleep_until_stop(Duration::from_secs(1), &should_stop);
+        sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop);
     }
 }
 
@@ -827,6 +859,7 @@ pub(crate) fn watch(
                     format!("{}：{error}", settings_path.display()),
                 )
             });
+        let mut retry = false;
         match result {
             Ok(()) => {
                 report_reload_error(&mut settings_error, None, None);
@@ -840,18 +873,26 @@ pub(crate) fn watch(
                             if let Some(changed) = changed
                                 && updates.send(Update::Profile(Box::new(changed))).is_err()
                             {
-                                return false;
+                                return WatchRefresh::Stop;
                             }
                         }
                         Err(error) => {
                             report_reload_error(&mut profile.error, Some(error), Some(device.id));
+                            retry = true;
                         }
                     }
                 }
             }
-            Err(error) => report_reload_error(&mut settings_error, Some(error), None),
+            Err(error) => {
+                report_reload_error(&mut settings_error, Some(error), None);
+                retry = true;
+            }
         }
-        true
+        if retry {
+            WatchRefresh::Retry
+        } else {
+            WatchRefresh::Ready
+        }
     });
 }
 

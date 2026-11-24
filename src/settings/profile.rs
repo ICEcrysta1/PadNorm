@@ -560,6 +560,13 @@ fn apply_draft_diff(
                 match b.get(key) {
                     // 草稿未改此键：保留磁盘值（含外部修改）。
                     Some(bv) if bv == ov => {}
+                    // 按键和触摸板绑定的目标是单个协议变体，冲突时采用整个草稿目标。
+                    Some(bv)
+                        if key == "target"
+                            && bv.as_object().is_some_and(|fields| fields.len() == 1) =>
+                    {
+                        t.insert(key.clone(), ov.clone());
+                    }
                     Some(bv) => match t.get_mut(key) {
                         Some(tv) => apply_draft_diff(bv, ov, tv),
                         None => {

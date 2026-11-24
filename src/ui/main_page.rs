@@ -122,33 +122,38 @@ impl MainPage {
                     task
                 }
             }
-            Message::Mapping(message) => {
-                // 映射保存成功后把新基线交回 Catalog，刷新内存权威并同步草稿。
-                if let workspace::Message::ButtonMapping(
-                    _,
-                    button_mapping::Message::Saved(Ok(ref snapshot)),
-                ) = message
-                {
-                    // 保存成功：Page.Saved 已把草稿同步为新基线，这里仅刷新内存权威。
-                    let snapshot = snapshot.clone();
-                    let mapping = self
-                        .mapping
-                        .update(message, &self.catalog)
-                        .map(Message::Mapping);
-                    let task = self
-                        .catalog
-                        .update(catalog::Message::Written(Ok(snapshot)))
-                        .map(Message::Catalog);
-                    return Task::batch([mapping, task]);
-                }
-                self.mapping
-                    .update(message, &self.catalog)
-                    .map(Message::Mapping)
+            Message::Mapping(workspace::Message::ButtonMapping(
+                device,
+                button_mapping::Message::Save,
+            )) => self
+                .mapping
+                .save(device, &mut self.catalog)
+                .map(Message::Mapping),
+            Message::Mapping(workspace::Message::ButtonMapping(
+                device,
+                button_mapping::Message::Saved(result),
+            )) => {
+                let mapping = self
+                    .mapping
+                    .update(
+                        workspace::Message::ButtonMapping(
+                            device,
+                            button_mapping::Message::Saved(result.clone()),
+                        ),
+                        &self.catalog,
+                    )
+                    .map(Message::Mapping);
+                let catalog = self.update(Message::Catalog(catalog::Message::Written(result)));
+                Task::batch([mapping, catalog])
             }
-            Message::Catalog(catalog::Message::SettingsChanged(settings)) => {
+            Message::Mapping(message) => self
+                .mapping
+                .update(message, &self.catalog)
+                .map(Message::Mapping),
+            Message::Catalog(catalog::Message::SettingsChanged(_)) => {
                 // 全局设置外部变更交设置页应用语言主题并保留其草稿，不走配置基线同步。
                 self.setting
-                    .update(setting::Message::ExternalChanged(settings))
+                    .update(setting::Message::ExternalChanged)
                     .map(Message::Setting)
             }
             Message::Catalog(message) => {
@@ -168,7 +173,7 @@ impl MainPage {
                 // 首次 Loaded 失败后由 Synced 恢复时同样建页，避免主区卡在加载中。
                 let affected = match &message {
                     catalog::Message::Loaded(device, _, Ok(_)) => Some(*device),
-                    catalog::Message::Synced(device, _, _) => Some(*device),
+                    catalog::Message::Synced(device, _, _, _) => Some(*device),
                     catalog::Message::Written(Ok(saved)) => Some(saved.device.id),
                     // 导入成功内部递归 Written 激活导入配置，同样需同步草稿基线。
                     catalog::Message::Imported(Ok(Some(saved))) => Some(saved.device.id),
