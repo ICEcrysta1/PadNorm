@@ -2,7 +2,7 @@
 
 use crate::mapping::gamepad::{
     GamepadButton,
-    outputs::{dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
+    outputs::{self, dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
 };
 
 pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
@@ -24,6 +24,24 @@ pub(crate) struct DeviceDefinition {
 }
 
 impl DeviceDefinition {
+    /// 触摸板点击由独立区域配置，不作为普通按键源。
+    pub(crate) fn mapping_buttons(&self) -> impl Iterator<Item = GamepadButton> + '_ {
+        self.input_buttons
+            .iter()
+            .copied()
+            .filter(|&button| button != GamepadButton::TouchpadClick)
+    }
+
+    pub(crate) fn has_touchpad(&self) -> bool {
+        self.input_buttons.contains(&GamepadButton::TouchpadClick)
+    }
+
+    pub(crate) fn supports_output_button(&self, name: &str) -> bool {
+        outputs::buttons(self.kind)
+            .iter()
+            .any(|button| button.name() == name)
+    }
+
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
     pub(crate) fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
         use padnorm_plugin_api::{Control, Stick};

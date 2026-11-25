@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "La prise de contrôle physique n'est pas disponible pour ce modèle" };
     (err_device_release_first) => { "Libérez la manette actuellement affectée avant de prendre le contrôle de ce périphérique" };
     (err_device_no_profile) => { "Aucun profil d'affectation valide pour ce modèle" };
-    (err_device_restore_after_error) => { "{error} ; restauration de la manette physique impossible : {release_error}" };
     (err_device_thread_stopped) => { "Le thread du périphérique s'est arrêté" };
     (err_hidhide_busy) => { "Un autre processus de manette prend le contrôle ou restaure les paramètres HidHide" };
     (err_hidhide_list_length) => { "HidHide a renvoyé une longueur de liste invalide" };

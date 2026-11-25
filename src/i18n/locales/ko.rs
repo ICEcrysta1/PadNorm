@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
-    (err_device_restore_after_error) => { "{error}; 실제 컨트롤러 복원 실패: {release_error}" };
     (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };
     (err_hidhide_busy) => { "다른 컨트롤러 프로세스가 제어를 가져오거나 HidHide 설정을 복원 중입니다" };
     (err_hidhide_list_length) => { "HidHide가 반환한 목록 길이가 잘못되었습니다" };

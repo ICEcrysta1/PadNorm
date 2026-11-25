@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "このモデルの実機制御は未対応です" };
     (err_device_release_first) => { "現在マッピング中のコントローラーを解放してから、このデバイスを制御してください" };
     (err_device_no_profile) => { "このモデルに有効なマッピングプロファイルがありません" };
-    (err_device_restore_after_error) => { "{error}；実機コントローラーの復元に失敗しました：{release_error}" };
     (err_device_thread_stopped) => { "デバイススレッドが終了しました" };
     (err_hidhide_busy) => { "別のコントローラープロセスが制御の取得または HidHide 設定の復元中です" };
     (err_hidhide_list_length) => { "HidHide が返した一覧の長さが無効です" };

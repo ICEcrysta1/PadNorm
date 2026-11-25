@@ -115,7 +115,7 @@ fn stop_usbip_reconnect(port: u16, bus: u32) {
     use std::{
         os::windows::process::CommandExt,
         process::{Command, Stdio},
-        time::{Duration, Instant},
+        time::Duration,
     };
     let program_files =
         std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles"));
@@ -137,28 +137,21 @@ fn stop_usbip_reconnect(port: u16, bus: u32) {
                 .stderr(Stdio::null())
                 .spawn();
         match &mut child {
-            Ok(child) => {
-                let deadline = Instant::now() + Duration::from_secs(2);
-                loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            if !status.success() {
-                                eprintln!("{}", i18n!(err_device_usbip_cancel, status = status));
-                            }
-                            break;
-                        }
-                        Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(Duration::from_millis(10))
-                        }
-                        _ => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            eprintln!("{}", i18n!(err_device_usbip_cancel_timeout));
-                            break;
-                        }
-                    }
+            Ok(child) => match crate::mapping::gamepad::device::wait_for(
+                Duration::from_secs(2),
+                Duration::from_millis(10),
+                || child.try_wait(),
+            ) {
+                Ok(Some(status)) if !status.success() => {
+                    eprintln!("{}", i18n!(err_device_usbip_cancel, status = status));
                 }
-            }
+                Ok(Some(_)) => {}
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    eprintln!("{}", i18n!(err_device_usbip_cancel_timeout));
+                }
+            },
             Err(error) => eprintln!("{}", i18n!(err_device_usbip_cleanup, error = error)),
         }
     }

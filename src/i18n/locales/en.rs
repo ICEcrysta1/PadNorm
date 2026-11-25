@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
-    (err_device_restore_after_error) => { "{error}; failed to restore physical controller: {release_error}" };
     (err_device_thread_stopped) => { "Device thread has stopped" };
     (err_hidhide_busy) => { "Another controller process is taking control or restoring HidHide settings" };
     (err_hidhide_list_length) => { "HidHide returned an invalid list length" };

@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
-    (err_device_restore_after_error) => { "{error}；恢復實體控制器失敗：{release_error}" };
     (err_device_thread_stopped) => { "裝置執行緒已退出" };
     (err_hidhide_busy) => { "已有控制器處理程序正在接管或恢復 HidHide 設定" };
     (err_hidhide_list_length) => { "HidHide 返回的名單長度無效" };

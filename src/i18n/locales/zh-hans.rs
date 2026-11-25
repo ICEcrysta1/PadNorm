@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "当前型号尚未实现实体接管" };
     (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
     (err_device_no_profile) => { "当前型号尚无有效映射配置" };
-    (err_device_restore_after_error) => { "{error}；恢复实体手柄失败：{release_error}" };
     (err_device_thread_stopped) => { "设备线程已退出" };
     (err_hidhide_busy) => { "已有手柄进程正在接管或恢复 HidHide 配置" };
     (err_hidhide_list_length) => { "HidHide 返回的名单长度无效" };

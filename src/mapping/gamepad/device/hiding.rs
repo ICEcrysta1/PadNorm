@@ -6,7 +6,7 @@ use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
 use std::process::{Child, Command, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::mapping::gamepad::discovery::windows::{
     check_config, device_instance_id, device_instances, device_property, interface_instance,
@@ -288,35 +288,21 @@ impl HidingLease {
             }
         }
         self.stop.signal()?;
-        let deadline = Instant::now() + GUARDIAN_TIMEOUT;
-        loop {
-            match self.guardian.try_wait()? {
-                Some(status) => {
-                    return if status.success() {
-                        // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
-                        crate::settings::directory().and_then(|directory| {
-                            sync_persistent(&directory.join("settings.yaml"), None)
-                        })?;
-                        self.released = true;
-                        Ok(())
-                    } else {
-                        Err(io::Error::other(i18n!(
-                            err_hidhide_guardian_restore,
-                            status = status
-                        )))
-                    };
-                }
-                None if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                None => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        i18n!(err_hidhide_restoring),
-                    ));
-                }
-            }
+        let status = super::wait_for(GUARDIAN_TIMEOUT, Duration::from_millis(20), || {
+            self.guardian.try_wait()
+        })?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, i18n!(err_hidhide_restoring)))?;
+        if !status.success() {
+            return Err(io::Error::other(i18n!(
+                err_hidhide_guardian_restore,
+                status = status
+            )));
         }
+        // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
+        crate::settings::directory()
+            .and_then(|directory| sync_persistent(&directory.join("settings.yaml"), None))?;
+        self.released = true;
+        Ok(())
     }
 }
 
@@ -427,16 +413,7 @@ pub(crate) fn activate<T>(
     })();
     match activated {
         Ok(prepared) => Ok((lease, prepared)),
-        Err(error) => {
-            if let Err(release_error) = lease.release() {
-                return Err(io::Error::other(i18n!(
-                    err_device_restore_after_error,
-                    error = error,
-                    release_error = release_error
-                )));
-            }
-            Err(error)
-        }
+        Err(error) => super::with_cleanup(Err(error), lease.release(), i18n!(err_device_restore)),
     }
 }
 
@@ -819,14 +796,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
             &[]
         }
     };
-    let deadline = Instant::now() + GUARDIAN_TIMEOUT;
-    let driver = loop {
-        match Driver::open() {
-            Ok(driver) => break driver,
-            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            Err(error) => return Err(error),
-        }
-    };
+    let driver = super::retry(GUARDIAN_TIMEOUT, Duration::from_millis(20), Driver::open)?;
     let current = driver.snapshot()?;
     let restored = restored_snapshot(plan, current.clone(), retained);
     if !same_set(&restored.blacklist, &current.blacklist) {
@@ -929,9 +899,8 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
         )));
     }
     // 端口请求完成后 PnP 仍可能正在拆除旧栈；必须等新一轮到达并启动后才能打开输入。
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let ready = (|| -> io::Result<bool> {
+    super::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+        let ready = (|| -> io::Result<Option<()>> {
             let mut node = 0;
             check_config(unsafe { CM_Locate_DevNodeW(&mut node, root.as_ptr(), 0) })?;
             let next_arrival =
@@ -941,24 +910,20 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
                 &DEVPKEY_Device_DevNodeStatus,
                 DEVPROP_TYPE_UINT32,
             )?);
-            Ok(next_arrival != arrival && state & DN_STARTED != 0)
+            Ok((next_arrival != arrival && state & DN_STARTED != 0).then_some(()))
         })();
         match ready {
-            Ok(true) => return Ok(()),
             // 移除与属性重建并非原子完成；只等待同一实例及其属性重新就绪。
-            Err(error) if !matches!(error.raw_os_error(), Some(433 | 1167 | 1168)) => {
-                return Err(error);
-            }
-            _ => {}
+            Err(error) if matches!(error.raw_os_error(), Some(433 | 1167 | 1168)) => Ok(None),
+            result => result,
         }
-        if Instant::now() >= deadline {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                i18n!(err_device_reenumeration_timeout),
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    })?
+    .ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            i18n!(err_device_reenumeration_timeout),
+        )
+    })
 }
 
 /// 复用同一升权入口执行单设备任务，不接受外部指定的集线器或端口号。

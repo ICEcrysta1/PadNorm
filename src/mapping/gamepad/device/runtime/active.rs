@@ -109,24 +109,14 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        let mut failure = None;
-        for (context, result) in [
+        [
             (i18n!(err_device_release_keyboard), keyboard_result),
             (i18n!(err_device_release_mouse), mouse_result),
             (i18n!(err_device_restore), device_result),
-        ] {
-            if let Err(error) = result {
-                failure = Some(match failure {
-                    Some(previous) => io::Error::other(i18n!(
-                        err_device_cleanup,
-                        previous = previous,
-                        context = context,
-                        error = error
-                    )),
-                    None => error,
-                });
-            }
-        }
-        failure.map_or(Ok(()), Err)
+        ]
+        .into_iter()
+        .fold(Ok(()), |previous, (context, result)| {
+            super::super::with_cleanup(previous, result, context)
+        })
     }
 }

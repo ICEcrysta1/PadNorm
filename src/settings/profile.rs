@@ -7,7 +7,6 @@ use crate::mapping::gamepad::{
         touchpad::{TouchpadConfig, TouchpadRegionConfig},
     },
     device::models::DeviceDefinition,
-    outputs,
 };
 use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
@@ -24,6 +23,14 @@ pub(crate) enum PluginSlot {
     Trigger(usize),
 }
 
+const AXIS_SLOTS: [&str; 4] = ["left_stick", "right_stick", "left_trigger", "right_trigger"];
+const TOUCHPAD_SLOTS: [&str; 4] = [
+    "touchpad_left_touch",
+    "touchpad_left_press",
+    "touchpad_right_touch",
+    "touchpad_right_press",
+];
+
 impl PluginSlot {
     pub(crate) fn touchpad(side: TouchpadSide, action: TouchpadAction) -> Self {
         Self::Button(
@@ -36,15 +43,7 @@ impl PluginSlot {
     pub(crate) fn key(self) -> String {
         match self {
             Self::Button(index) => GamepadButton::ALL.get(index).map_or_else(
-                || {
-                    [
-                        "touchpad_left_touch",
-                        "touchpad_left_press",
-                        "touchpad_right_touch",
-                        "touchpad_right_press",
-                    ][index - GamepadButton::COUNT]
-                        .into()
-                },
+                || TOUCHPAD_SLOTS[index - GamepadButton::COUNT].into(),
                 |button| format!("button_{}", button.name()),
             ),
             Self::Stick(0) => "left_stick".into(),
@@ -63,7 +62,7 @@ pub(crate) struct PluginOverride {
 
 pub(crate) type PluginOverrides = BTreeMap<String, PluginOverride>;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Layer {
     #[serde(default)]
     pub(crate) buttons: BTreeMap<GamepadButton, ButtonBinding>,
@@ -199,40 +198,31 @@ impl Layer {
     }
 
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        Self {
-            buttons: device
-                .input_buttons
-                .iter()
-                .copied()
-                .filter(|button| *button != GamepadButton::TouchpadClick)
-                .map(|button| (button, ButtonBinding::identity(button)))
-                .collect(),
-            left_stick: StickConfig::default(),
-            right_stick: StickConfig::default(),
-            left_trigger: TriggerConfig::default(),
-            right_trigger: TriggerConfig::default(),
-            touchpad: device
-                .input_buttons
-                .contains(&GamepadButton::TouchpadClick)
-                .then(TouchpadConfig::default),
-            plugin_config: BTreeMap::new(),
+        let mut layer = Self::default();
+        layer.fill_device_defaults(device);
+        layer
+    }
+
+    fn fill_device_defaults(&mut self, device: &DeviceDefinition) {
+        for button in device.mapping_buttons() {
+            self.buttons
+                .entry(button)
+                .or_insert_with(|| ButtonBinding::identity(button));
+        }
+        if device.has_touchpad() {
+            self.touchpad.get_or_insert_with(TouchpadConfig::default);
         }
     }
 
     fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
-        let has_touchpad = device.input_buttons.contains(&GamepadButton::TouchpadClick);
-        if self.touchpad.is_some() != has_touchpad {
+        if self.touchpad.is_some() != device.has_touchpad() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 i18n!(err_mapping_touchpad_capability),
             ));
         }
-        for button in device
-            .input_buttons
-            .iter()
-            .filter(|&&button| button != GamepadButton::TouchpadClick)
-        {
-            let binding = self.buttons.get(button).ok_or_else(|| {
+        for button in device.mapping_buttons() {
+            let binding = self.buttons.get(&button).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
                     i18n!(err_mapping_missing_button, button = button),
@@ -244,7 +234,7 @@ impl Layer {
                 .validate_for_device(device, i18n!(err_mapping_target_button))?;
         }
         for button in self.buttons.keys() {
-            if *button == GamepadButton::TouchpadClick || !device.input_buttons.contains(button) {
+            if !device.mapping_buttons().any(|source| source == *button) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     i18n!(err_mapping_source_button, device.name, button = button),
@@ -378,22 +368,13 @@ impl Profile {
             for (index, layer_value) in layers.iter().enumerate().take(4) {
                 let layer = &mut profile.layers[index];
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
-                    for (name, binding_value) in buttons {
-                        if let Some(button) = GamepadButton::ALL
-                            .iter()
-                            .copied()
-                            .find(|button| button.name() == name)
-                            && button != GamepadButton::TouchpadClick
-                            && device.input_buttons.contains(&button)
+                    for (button, current) in &mut layer.buttons {
+                        if let Some(binding_value) = buttons.get(button.name())
                             && let Ok(binding) =
                                 serde_json::from_value::<ButtonBinding>(binding_value.clone())
                             && binding.validate().is_ok()
-                            && binding
-                                .target
-                                .validate_for_device(device, i18n!(err_mapping_target_button))
-                                .is_ok()
                         {
-                            layer.buttons.insert(button, binding);
+                            *current = binding;
                         }
                     }
                 }
@@ -421,8 +402,7 @@ impl Profile {
                 {
                     layer.right_trigger = trigger;
                 }
-                if device.input_buttons.contains(&GamepadButton::TouchpadClick)
-                    && let Some(value) = layer_value.get("touchpad")
+                if let Some(value) = layer_value.get("touchpad")
                     && let Ok(touchpad) = serde_json::from_value::<TouchpadConfig>(value.clone())
                 {
                     layer.touchpad = Some(touchpad);
@@ -451,19 +431,7 @@ impl Profile {
             serde_json::from_value(root.into_value()).map_err(io::Error::other)?;
         profile.identify_device(device);
         for layer in &mut profile.layers {
-            for button in device.input_buttons {
-                if *button != GamepadButton::TouchpadClick {
-                    layer
-                        .buttons
-                        .entry(*button)
-                        .or_insert_with(|| ButtonBinding::identity(*button));
-                }
-            }
-            if device.input_buttons.contains(&GamepadButton::TouchpadClick)
-                && layer.touchpad.is_none()
-            {
-                layer.touchpad = Some(TouchpadConfig::default());
-            }
+            layer.fill_device_defaults(device);
         }
         profile.validate_for_device(device)?;
         Ok(profile)
@@ -494,9 +462,8 @@ impl Profile {
                 ));
             }
             let bindings = device
-                .input_buttons
-                .iter()
-                .filter_map(|button| layer.binding(*button).copied())
+                .mapping_buttons()
+                .filter_map(|button| layer.binding(button).copied())
                 .chain(
                     layer
                         .touchpad()
@@ -962,10 +929,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
     let mut discarded = Vec::new();
     if let Some(buttons) = fields.get_mut("buttons").and_then(SourceValue::mapping_mut) {
         buttons.retain(|name, binding| {
-            let supported = device
-                .input_buttons
-                .iter()
-                .any(|button| *button != GamepadButton::TouchpadClick && button.name() == name);
+            let supported = device.mapping_buttons().any(|button| button.name() == name);
             let keep = supported && filter_binding(binding, content, device);
             if !keep {
                 discarded.push(format!("button_{name}"));
@@ -973,7 +937,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
             keep
         });
     }
-    let has_touchpad = device.input_buttons.contains(&GamepadButton::TouchpadClick);
+    let has_touchpad = device.has_touchpad();
     if !has_touchpad {
         fields.remove("touchpad");
     } else if let Some(touchpad) = fields
@@ -994,7 +958,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
             }
         }
     }
-    for axis in ["left_stick", "right_stick", "left_trigger", "right_trigger"] {
+    for axis in AXIS_SLOTS {
         if let Some(plugin) = fields.get_mut(axis).and_then(|axis| axis.get_mut("plugin")) {
             filter_control_id(plugin, content);
         }
@@ -1004,19 +968,11 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
         .and_then(SourceValue::mapping_mut)
     {
         config.retain(|slot, entry| {
-            let supported = ["left_stick", "right_stick", "left_trigger", "right_trigger"]
-                .contains(&slot.as_str())
-                || device.input_buttons.iter().any(|button| {
-                    *button != GamepadButton::TouchpadClick && slot == &button.plugin_slot().key()
-                })
-                || (has_touchpad
-                    && [
-                        "touchpad_left_touch",
-                        "touchpad_left_press",
-                        "touchpad_right_touch",
-                        "touchpad_right_press",
-                    ]
-                    .contains(&slot.as_str()));
+            let supported = AXIS_SLOTS.contains(&slot.as_str())
+                || device
+                    .mapping_buttons()
+                    .any(|button| slot == &button.plugin_slot().key())
+                || (has_touchpad && TOUCHPAD_SLOTS.contains(&slot.as_str()));
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
                     filter_control_id(target, content);
@@ -1049,11 +1005,7 @@ fn filter_binding(value: &mut SourceValue, content: &str, device: &DeviceDefinit
         .get("gamepad")
         .and_then(SourceValue::scalar)
         .and_then(serde_json::Value::as_str)
-        .is_some_and(|name| {
-            !outputs::buttons(device.kind)
-                .iter()
-                .any(|button| button.name() == name)
-        })
+        .is_some_and(|name| !device.supports_output_button(name))
 }
 
 fn filter_control_id(value: &mut SourceValue, content: &str) {

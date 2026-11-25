@@ -464,7 +464,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
-    (err_device_restore_after_error) => { "{error}; physischer Controller konnte nicht wiederhergestellt werden: {release_error}" };
     (err_device_thread_stopped) => { "Der Geräte-Thread wurde beendet" };
     (err_hidhide_busy) => { "Ein anderer Controller-Prozess übernimmt die Steuerung oder stellt HidHide-Einstellungen wieder her" };
     (err_hidhide_list_length) => { "HidHide hat eine ungültige Listenlänge zurückgegeben" };

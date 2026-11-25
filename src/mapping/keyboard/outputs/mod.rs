@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 use super::{Key as KeyboardKey, State as KeyboardState};
-use crate::mapping::send_input::{INPUT_TAG, send_input};
+use crate::mapping::send_input::{INPUT_TAG, send_input, sync_buttons};
 
 #[derive(Default)]
 pub(crate) struct KeyboardOutput {
@@ -16,45 +16,25 @@ pub(crate) struct KeyboardOutput {
 
 impl KeyboardOutput {
     pub(crate) fn sync(&mut self, desired: KeyboardState) -> io::Result<()> {
-        if desired == self.held {
-            return Ok(());
-        }
-        // 先释放旧键，再按下新键；修饰键先按后松，避免同帧组合按键顺序错误。
-        for pressed in [false, true] {
-            let mut failure = None;
-            for index in 0..KeyboardKey::ALL.len() {
-                let key = KeyboardKey::ALL[if pressed {
-                    index
-                } else {
-                    KeyboardKey::ALL.len() - 1 - index
-                }];
-                if desired.pressed(key) != pressed || self.held.pressed(key) == pressed {
-                    continue;
-                }
-                let input = keyboard_input(key, pressed);
-                if let Err(error) = send_input(&input, || {
+        // 逆序释放，修饰键先按后松。
+        sync_buttons(
+            &mut self.held,
+            desired,
+            KeyboardKey::ALL,
+            true,
+            KeyboardState::pressed,
+            KeyboardState::set,
+            |key, pressed| {
+                send_input(&keyboard_input(key, pressed), || {
                     let action = if pressed {
                         i18n!(err_input_press)
                     } else {
                         i18n!(err_input_release)
                     };
                     i18n!(err_input_keyboard, key = key, action = action)
-                }) {
-                    // 按下失败后立即停止，避免修饰键失败却继续输出普通键。
-                    if pressed {
-                        return Err(error);
-                    }
-                    failure.get_or_insert(error);
-                    continue;
-                }
-                // 逐键记录成功事件；某键失败也继续释放其它键，未释放键由关闭路径重试。
-                self.held.set(key, pressed);
-            }
-            if let Some(error) = failure {
-                return Err(error);
-            }
-        }
-        Ok(())
+                })
+            },
+        )
     }
 
     pub(crate) fn release(&mut self) -> io::Result<()> {
