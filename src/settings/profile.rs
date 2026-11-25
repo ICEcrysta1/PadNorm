@@ -3,7 +3,7 @@
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
     controls::{
-        axes::CurveParameters,
+        axes::{CurveParameters, validate_deadzones},
         touchpad::{TouchpadConfig, TouchpadRegionConfig},
     },
     device::models::DeviceDefinition,
@@ -88,17 +88,25 @@ impl Layer {
     }
 
     pub(crate) fn plugin_target(&self, slot: PluginSlot, registry: &Registry) -> Option<ControlId> {
+        self.plugin_target_with_registry(slot, Some(registry))
+    }
+
+    fn plugin_target_with_registry(
+        &self,
+        slot: PluginSlot,
+        registry: Option<&Registry>,
+    ) -> Option<ControlId> {
         Some(match slot {
-            PluginSlot::Stick(0) => self.left_stick().plugin?.key(registry),
-            PluginSlot::Stick(_) => self.right_stick().plugin?.key(registry),
-            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key(registry),
-            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key(registry),
+            PluginSlot::Stick(0) => self.left_stick().plugin?.key_with_registry(registry),
+            PluginSlot::Stick(_) => self.right_stick().plugin?.key_with_registry(registry),
+            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key_with_registry(registry),
+            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key_with_registry(registry),
             PluginSlot::Button(index) => {
                 let target = self.explicit_binding(index)?.target;
                 let Target::Plugin { plugin } = target else {
                     return None;
                 };
-                plugin.key(registry)
+                plugin.key_with_registry(registry)
             }
         })
     }
@@ -461,15 +469,17 @@ impl Profile {
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
         for (index, layer) in self.layers.iter().enumerate() {
             layer.validate_for_device(device)?;
-            let left_stick = layer.left_stick().plugin;
-            let left_trigger = layer.left_trigger().plugin;
-            let duplicate = if left_stick.is_some() && left_stick == layer.right_stick().plugin {
-                Some(i18n!(ui_stick))
-            } else if left_trigger.is_some() && left_trigger == layer.right_trigger().plugin {
-                Some(i18n!(ui_trigger))
-            } else {
-                None
-            };
+            let duplicate =
+                if !distinct_axis_plugins(layer.left_stick.plugin, layer.right_stick.plugin) {
+                    Some(i18n!(ui_stick))
+                } else if !distinct_axis_plugins(
+                    layer.left_trigger.plugin,
+                    layer.right_trigger.plugin,
+                ) {
+                    Some(i18n!(ui_trigger))
+                } else {
+                    None
+                };
             if let Some(axis) = duplicate {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -558,6 +568,23 @@ fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
     }
 }
 
+/// 仅在合并破坏同组约束时退回合法草稿，其他修改单位不受影响。
+fn valid_pair<A: Copy, B: Copy>(
+    merged: (A, B),
+    ours: (A, B),
+    valid: impl Fn(A, B) -> bool,
+) -> (A, B) {
+    if !valid(merged.0, merged.1) && valid(ours.0, ours.1) {
+        ours
+    } else {
+        merged
+    }
+}
+
+fn distinct_axis_plugins<T: Eq>(left: Option<T>, right: Option<T>) -> bool {
+    left.is_none() || left != right
+}
+
 /// 字段默认按完整值比较，独立的子字段可指定合并方法。结构体新增字段时须明确其规则。
 macro_rules! merge_fields {
     ($kind:ident, $base:ident, $ours:ident, $theirs:ident; $($field:ident $(=> $merge:expr)?),+ $(,)?) => {
@@ -609,7 +636,7 @@ fn merge_optional<T: Clone + PartialEq>(
 }
 
 fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
-    merge_fields!(Layer, base, ours, theirs;
+    let mut merged = merge_fields!(Layer, base, ours, theirs;
         buttons => |base, ours, theirs| {
             merge_entries(base, ours, theirs, |base, ours, theirs| {
                 base.map_or(*ours, |base| merge_button(base, ours, theirs))
@@ -621,7 +648,75 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
         right_trigger => merge_trigger,
         touchpad => |base, ours, theirs| merge_optional(base, ours, theirs, merge_touchpad),
         plugin_config => |base, ours, theirs| merge_entries(base, ours, theirs, merge_override),
-    )
+    );
+    (merged.left_stick.plugin, merged.right_stick.plugin) = valid_pair(
+        (merged.left_stick.plugin, merged.right_stick.plugin),
+        (ours.left_stick.plugin, ours.right_stick.plugin),
+        distinct_axis_plugins,
+    );
+    (merged.left_trigger.plugin, merged.right_trigger.plugin) = valid_pair(
+        (merged.left_trigger.plugin, merged.right_trigger.plugin),
+        (ours.left_trigger.plugin, ours.right_trigger.plugin),
+        distinct_axis_plugins,
+    );
+    merge_linked_overrides(base, ours, theirs, &mut merged);
+    merged
+}
+
+fn merge_linked_overrides(base: &Layer, ours: &Layer, theirs: &Layer, merged: &mut Layer) {
+    if base.plugin_config.is_empty()
+        && ours.plugin_config.is_empty()
+        && theirs.plugin_config.is_empty()
+    {
+        return;
+    }
+    let slots = (0..GamepadButton::COUNT + 4)
+        .map(PluginSlot::Button)
+        .chain([
+            PluginSlot::Stick(0),
+            PluginSlot::Stick(1),
+            PluginSlot::Trigger(0),
+            PluginSlot::Trigger(1),
+        ]);
+    for slot in slots {
+        let key = slot.key();
+        let old = base.plugin_config.get(&key);
+        let draft = ours.plugin_config.get(&key);
+        let disk = theirs.plugin_config.get(&key);
+        if old.is_none() && draft.is_none() && disk.is_none() {
+            continue;
+        }
+        let target = merged.plugin_target_with_registry(slot, None);
+        let ours_target = ours.plugin_target_with_registry(slot, None);
+        let theirs_target = theirs.plugin_target_with_registry(slot, None);
+        if ours_target == target
+            && theirs_target == target
+            && base.plugin_target_with_registry(slot, None) == target
+        {
+            continue;
+        }
+
+        // 另一个目标上的配置变更不属于最终控件；切换到其它目标也不算清空此控件的值。
+        let matching = |entry: &&PluginOverride| Some(&entry.target) == target.as_ref();
+        let old = old.filter(matching);
+        let draft = draft
+            .filter(matching)
+            .or(if ours_target == target { None } else { old });
+        let disk = disk
+            .filter(matching)
+            .or(if theirs_target == target { None } else { old });
+        let entry = match (draft, disk) {
+            (Some(draft), Some(disk)) if Some(draft) != old => {
+                Some(merge_override(old, draft, disk))
+            }
+            _ => apply_draft_diff(&old, &draft, &disk).cloned(),
+        };
+        if let Some(entry) = entry {
+            merged.plugin_config.insert(key, entry);
+        } else {
+            merged.plugin_config.remove(&key);
+        }
+    }
 }
 
 fn merge_button(
@@ -629,16 +724,33 @@ fn merge_button(
     ours: &ButtonBinding,
     theirs: &ButtonBinding,
 ) -> ButtonBinding {
-    merge_fields!(ButtonBinding, base, ours, theirs;
+    let mut merged = merge_fields!(ButtonBinding, base, ours, theirs;
         target, turbo, turbo_interval_ms, turbo_jitter_ms, toggle, pass_through_shift,
-    )
+    );
+    (merged.target, merged.turbo) = valid_pair(
+        (merged.target, merged.turbo),
+        (ours.target, ours.turbo),
+        |target, turbo| ButtonBinding::validate_turbo_target(target, turbo).is_ok(),
+    );
+    (merged.turbo_interval_ms, merged.turbo_jitter_ms) = valid_pair(
+        (merged.turbo_interval_ms, merged.turbo_jitter_ms),
+        (ours.turbo_interval_ms, ours.turbo_jitter_ms),
+        |interval, jitter| ButtonBinding::validate_turbo_timing(interval, jitter).is_ok(),
+    );
+    merged
 }
 
 fn merge_stick(base: &StickConfig, ours: &StickConfig, theirs: &StickConfig) -> StickConfig {
-    merge_fields!(StickConfig, base, ours, theirs;
+    let mut merged = merge_fields!(StickConfig, base, ours, theirs;
         plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
         sensitivity, invert_y, circular,
-    )
+    );
+    (merged.inner_deadzone, merged.outer_deadzone) = valid_pair(
+        (merged.inner_deadzone, merged.outer_deadzone),
+        (ours.inner_deadzone, ours.outer_deadzone),
+        |inner, outer| validate_deadzones(inner, outer).is_ok(),
+    );
+    merged
 }
 
 fn merge_trigger(
@@ -646,10 +758,16 @@ fn merge_trigger(
     ours: &TriggerConfig,
     theirs: &TriggerConfig,
 ) -> TriggerConfig {
-    merge_fields!(TriggerConfig, base, ours, theirs;
+    let mut merged = merge_fields!(TriggerConfig, base, ours, theirs;
         plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
         actuation, quick_trigger, output_mode,
-    )
+    );
+    (merged.inner_deadzone, merged.outer_deadzone) = valid_pair(
+        (merged.inner_deadzone, merged.outer_deadzone),
+        (ours.inner_deadzone, ours.outer_deadzone),
+        |inner, outer| validate_deadzones(inner, outer).is_ok(),
+    );
+    merged
 }
 
 fn merge_curve(

@@ -152,6 +152,14 @@ pub struct Settings {
     pub devices: BTreeMap<String, DeviceProfiles>,
 }
 
+/// 设置页提交的标量改动。空选项表示沿用当前磁盘值。
+#[derive(Default)]
+pub(crate) struct PreferenceChanges {
+    pub(crate) language: Option<Language>,
+    pub(crate) theme: Option<Option<padnorm_plugin_api::ControlId>>,
+    pub(crate) restore_mapping: Option<bool>,
+}
+
 fn serialize_theme<S: serde::Serializer>(
     theme: &Option<padnorm_plugin_api::ControlId>,
     serializer: S,
@@ -575,17 +583,15 @@ impl Settings {
         .map(|_| ())
     }
 
-    /// 合并最新设置，只移除草稿明确删除的映射记录，保留后台刚记住的设备及隐藏清理信息。
-    /// 仓库在 update_at 读得的磁盘基准上按 base 三方合并（与 profile 保存同一流程：
-    /// 一次读盘→锁内合并→IfUnchanged 落盘），保留外部对其它仓库的改动。
+    /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
+    /// 调用方在写盘前校验合并后的设置，例如校验最终语言和主题对应的配色。
     pub(crate) fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
-        language: Language,
-        theme: Option<padnorm_plugin_api::ControlId>,
-        restore_mapping: bool,
+        changes: PreferenceChanges,
         removed_mappings: &BTreeSet<String>,
+        prepare: impl FnOnce(&Self) -> io::Result<()>,
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
             settings.repositories = crate::plugins::repository::Sources::merge_three_way(
@@ -593,18 +599,24 @@ impl Settings {
                 repositories,
                 &settings.repositories,
             );
-            settings.language = language;
-            settings.theme = theme;
+            if let Some(language) = changes.language {
+                settings.language = language;
+            }
+            if let Some(theme) = changes.theme {
+                settings.theme = theme;
+            }
             #[cfg(windows)]
             if settings.theme.is_some() {
                 settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
             }
-            settings.restore_mapping = restore_mapping;
+            if let Some(restore_mapping) = changes.restore_mapping {
+                settings.restore_mapping = restore_mapping;
+            }
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
                 settings.controller_state.device_names.remove(id);
             }
-            Ok(())
+            prepare(settings)
         })
     }
 

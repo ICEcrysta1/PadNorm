@@ -34,10 +34,13 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
         &path,
         &settings.repositories,
         &repositories,
-        Language::En,
-        None,
-        false,
+        crate::settings::PreferenceChanges {
+            language: Some(Language::En),
+            theme: Some(None),
+            restore_mapping: Some(false),
+        },
         &BTreeSet::new(),
+        |_| Ok(()),
     )
     .unwrap();
     // 退出布局保存先于热加载补救时，也会用最后好版本恢复整个文件。
@@ -73,10 +76,13 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
         &path,
         &saved.repositories,
         &saved.repositories,
-        saved.language,
-        saved.theme.clone(),
-        true,
+        crate::settings::PreferenceChanges {
+            language: Some(saved.language),
+            theme: Some(saved.theme.clone()),
+            restore_mapping: Some(true),
+        },
         &removed,
+        |_| Ok(()),
     )
     .unwrap();
     assert_eq!(saved.theme, None);
@@ -150,10 +156,13 @@ fn window_layout_uses_memory_and_overwrites_external_edits() {
         &path,
         &saved.repositories,
         &saved.repositories,
-        Language::De,
-        None,
-        saved.restore_mapping,
+        crate::settings::PreferenceChanges {
+            language: Some(Language::De),
+            theme: Some(None),
+            restore_mapping: Some(saved.restore_mapping),
+        },
         &BTreeSet::new(),
+        |_| Ok(()),
     )
     .unwrap();
     assert_eq!(

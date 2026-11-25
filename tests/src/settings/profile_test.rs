@@ -840,6 +840,157 @@ fn merge_three_way_preserves_independent_curve_edits() {
 }
 
 #[test]
+fn merge_three_way_resolves_constrained_button_and_axis_fields() {
+    let device = device();
+    let mut base = Profile::for_device(device);
+    base.layers[0].touchpad_mut().unwrap().left.touch =
+        Some(ButtonBinding::identity(GamepadButton::South));
+    let mut draft = base.clone();
+    let mut disk = base.clone();
+    let shift = Target::System {
+        system: SystemButton::Shift1,
+    };
+    let ours = &mut draft.layers[0];
+    let theirs = &mut disk.layers[0];
+
+    ours.binding_mut(GamepadButton::South).unwrap().target = shift;
+    ours.binding_mut(GamepadButton::West)
+        .unwrap()
+        .turbo_interval_ms = 20;
+    ours.binding_mut(GamepadButton::East)
+        .unwrap()
+        .turbo_jitter_ms = 50;
+    ours.touchpad_mut()
+        .unwrap()
+        .left
+        .touch
+        .as_mut()
+        .unwrap()
+        .target = shift;
+    ours.left_stick_mut().inner_deadzone = 70.0;
+    ours.right_stick_mut().inner_deadzone = 10.0;
+    ours.left_trigger_mut().outer_deadzone = 40.0;
+
+    theirs.binding_mut(GamepadButton::South).unwrap().turbo = true;
+    theirs
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .turbo_jitter_ms = 50;
+    theirs
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .turbo_interval_ms = 20;
+    theirs.binding_mut(GamepadButton::North).unwrap().toggle = true;
+    theirs
+        .touchpad_mut()
+        .unwrap()
+        .left
+        .touch
+        .as_mut()
+        .unwrap()
+        .turbo = true;
+    theirs.left_stick_mut().outer_deadzone = 50.0;
+    theirs.left_stick_mut().invert_y = true;
+    theirs.right_stick_mut().outer_deadzone = 90.0;
+    theirs.left_trigger_mut().inner_deadzone = 60.0;
+    theirs.left_trigger_mut().quick_trigger = true;
+
+    draft.validate_for_device(device).unwrap();
+    disk.validate_for_device(device).unwrap();
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    merged.validate_for_device(device).unwrap();
+    let merged = &merged.layers[0];
+    let ours = &draft.layers[0];
+    for button in [
+        GamepadButton::South,
+        GamepadButton::West,
+        GamepadButton::East,
+    ] {
+        assert_eq!(merged.binding(button), ours.binding(button));
+    }
+    assert!(merged.binding(GamepadButton::North).unwrap().toggle);
+    assert_eq!(merged.touchpad(), ours.touchpad());
+    let stick = merged.left_stick();
+    assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (70.0, 100.0));
+    assert!(stick.invert_y);
+    let stick = merged.right_stick();
+    assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (10.0, 90.0));
+    let trigger = merged.left_trigger();
+    assert_eq!(
+        (trigger.inner_deadzone, trigger.outer_deadzone),
+        (0.0, 40.0)
+    );
+    assert!(trigger.quick_trigger);
+}
+
+#[test]
+fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
+    let device = device();
+    let target = |id: &str| ControlId {
+        plugin: "alpha".into(),
+        id: id.into(),
+    };
+    let initial = |id: &str| PluginOverride {
+        target: target(id),
+        values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+    };
+    let mut base = Profile::for_device(device);
+    let layer = &mut base.layers[0];
+    layer.right_stick_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: old_stick}").unwrap());
+    layer.right_trigger_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: old_trigger}").unwrap());
+    layer
+        .plugin_config_mut()
+        .insert("right_stick".into(), initial("old_stick"));
+    layer
+        .plugin_config_mut()
+        .insert("right_trigger".into(), initial("old_trigger"));
+    let mut draft = base.clone();
+    let mut disk = base.clone();
+    let ours = &mut draft.layers[0];
+    let theirs = &mut disk.layers[0];
+    ours.left_stick_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: new_stick}").unwrap());
+    ours.left_trigger_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: new_trigger}").unwrap());
+    theirs.right_stick_mut().plugin = ours.left_stick().plugin;
+    theirs.right_trigger_mut().plugin = ours.left_trigger().plugin;
+    theirs.right_stick_mut().sensitivity = 1.5;
+    theirs.right_trigger_mut().quick_trigger = true;
+    theirs
+        .plugin_config_mut()
+        .insert("right_stick".into(), initial("new_stick"));
+    theirs
+        .plugin_config_mut()
+        .insert("right_trigger".into(), initial("new_trigger"));
+    theirs
+        .plugin_config_mut()
+        .insert("button_north".into(), initial("button"));
+
+    draft.validate_for_device(device).unwrap();
+    disk.validate_for_device(device).unwrap();
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    merged.validate_for_device(device).unwrap();
+    let merged = &merged.layers[0];
+    let ours = &draft.layers[0];
+    let theirs = &disk.layers[0];
+    assert_eq!(merged.left_stick().plugin, ours.left_stick().plugin);
+    assert_eq!(merged.right_stick().plugin, ours.right_stick().plugin);
+    assert_eq!(merged.left_trigger().plugin, ours.left_trigger().plugin);
+    assert_eq!(merged.right_trigger().plugin, ours.right_trigger().plugin);
+    assert_eq!(merged.right_stick().sensitivity, 1.5);
+    assert!(merged.right_trigger().quick_trigger);
+    for slot in ["right_stick", "right_trigger"] {
+        assert_eq!(merged.plugin_config()[slot], ours.plugin_config()[slot]);
+    }
+    assert_eq!(
+        merged.plugin_config()["button_north"],
+        theirs.plugin_config()["button_north"]
+    );
+}
+
+#[test]
 fn merge_three_way_keeps_complete_plugin_references() {
     let configured = |plugin, stick, trigger| {
         parse(&format!(

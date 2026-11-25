@@ -298,9 +298,11 @@ macro_rules! control_target {
 
         impl $name {
             pub(crate) fn key(self, registry: &Registry) -> ControlId {
+                self.key_with_registry(Some(registry))
+            }
+            pub(crate) fn key_with_registry(self, registry: Option<&Registry>) -> ControlId {
                 registry
-                    .keys
-                    .get(&self.0)
+                    .and_then(|registry| registry.keys.get(&self.0))
                     .cloned()
                     .unwrap_or_else(|| REFERENCES.read().expect("插件引用锁已中毒")[self.0].clone())
             }

@@ -212,13 +212,30 @@ fn local_install_preferences_refresh_and_uninstall() {
             &settings_path,
             &settings.repositories,
             &settings.repositories,
-            crate::settings::Language::Fr,
-            Some(theme.clone()),
-            false,
+            crate::settings::PreferenceChanges {
+                language: Some(crate::settings::Language::Fr),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(false),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         assert_eq!(selected.theme, Some(theme.clone()));
+        // 仓库等其它偏好保存时，保留磁盘上已经选中的主题。
+        assert_eq!(
+            crate::settings::Settings::save_preferences_at(
+                &settings_path,
+                &settings.repositories,
+                &settings.repositories,
+                crate::settings::PreferenceChanges::default(),
+                &Default::default(),
+                |_| Ok(()),
+            )
+            .unwrap()
+            .theme,
+            Some(theme.clone()),
+        );
         assert_eq!(registry().unwrap().themes().count(), 1);
         set_enabled(GUID, false, &commands, &wake).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
@@ -239,10 +256,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             &settings_path,
             &selected.repositories,
             &selected.repositories,
-            selected.language,
-            Some(theme.clone()),
-            selected.restore_mapping,
+            crate::settings::PreferenceChanges {
+                language: Some(selected.language),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(selected.restore_mapping),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         assert_eq!(saved, selected);
@@ -257,10 +277,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             &settings_path,
             &selected.repositories,
             &selected.repositories,
-            selected.language,
-            Some(theme.clone()),
-            selected.restore_mapping,
+            crate::settings::PreferenceChanges {
+                language: Some(selected.language),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(selected.restore_mapping),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         record_usage(vec![GUID.into()], wake.clone());

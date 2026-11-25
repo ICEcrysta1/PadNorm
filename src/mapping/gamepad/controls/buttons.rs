@@ -43,7 +43,9 @@ impl ButtonBinding {
             range: |binding| 2.0..=f64::from(binding.turbo_interval_ms.max(1000)),
             write: |binding, value| {
                 binding.turbo_interval_ms = value.round() as u32;
-                binding.turbo_jitter_ms = binding.turbo_jitter_ms.min(binding.max_turbo_jitter());
+                binding.turbo_jitter_ms = binding
+                    .turbo_jitter_ms
+                    .min(Self::max_turbo_jitter(binding.turbo_interval_ms));
             },
         },
         NumberParameter {
@@ -51,7 +53,7 @@ impl ButtonBinding {
             step: 1.0,
             display: |value| format!("{value} ms"),
             value: |binding| Some(f64::from(binding.turbo_jitter_ms)),
-            range: |binding| 0.0..=f64::from(binding.max_turbo_jitter()),
+            range: |binding| 0.0..=f64::from(Self::max_turbo_jitter(binding.turbo_interval_ms)),
             write: |binding, value| binding.turbo_jitter_ms = value.round() as u32,
         },
     ];
@@ -67,20 +69,39 @@ impl ButtonBinding {
         }
     }
 
-    fn max_turbo_jitter(&self) -> u32 {
-        self.turbo_interval_ms
-            .saturating_sub(2)
-            .min(u32::MAX - self.turbo_interval_ms)
+    fn max_turbo_jitter(interval: u32) -> u32 {
+        interval.saturating_sub(2).min(u32::MAX - interval)
     }
 
     pub(crate) fn validate(&self) -> io::Result<()> {
-        if matches!(self.target, Target::System { .. }) && self.turbo {
+        Self::validate_turbo_target(self.target, self.turbo)?;
+        Self::validate_turbo_timing(self.turbo_interval_ms, self.turbo_jitter_ms)
+    }
+
+    pub(crate) fn validate_turbo_target(target: Target, turbo: bool) -> io::Result<()> {
+        if matches!(target, Target::System { .. }) && turbo {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 i18n!(err_mapping_shift_turbo),
             ));
         }
-        ButtonBehavior::validate_config(self)
+        Ok(())
+    }
+
+    pub(crate) fn validate_turbo_timing(interval: u32, jitter: u32) -> io::Result<()> {
+        if interval < 2 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                i18n!(err_mapping_turbo_interval),
+            ));
+        }
+        if jitter > Self::max_turbo_jitter(interval) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                i18n!(err_mapping_turbo_jitter),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -103,19 +124,7 @@ impl Processor for ButtonBehavior {
     type Output = ButtonState;
 
     fn validate_config(binding: &ButtonBinding) -> io::Result<()> {
-        if binding.turbo_interval_ms < 2 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_mapping_turbo_interval),
-            ));
-        }
-        if binding.turbo_jitter_ms > binding.max_turbo_jitter() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_mapping_turbo_jitter),
-            ));
-        }
-        Ok(())
+        ButtonBinding::validate_turbo_timing(binding.turbo_interval_ms, binding.turbo_jitter_ms)
     }
 
     fn reset(&mut self, baseline: ButtonState) {

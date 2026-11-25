@@ -71,10 +71,13 @@ fn lease_restoration_is_independent_of_settings_recovery() {
         &path,
         &settings.repositories,
         &settings.repositories,
-        crate::settings::Language::Ja,
-        None,
-        true,
+        crate::settings::PreferenceChanges {
+            language: Some(crate::settings::Language::Ja),
+            theme: Some(None),
+            restore_mapping: Some(true),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     let latest = std::fs::read_to_string(&path).unwrap();
@@ -141,10 +144,13 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
                     &self.0,
                     &settings.repositories,
                     &settings.repositories,
-                    settings.language,
-                    None,
-                    false,
+                    crate::settings::PreferenceChanges {
+                        language: Some(settings.language),
+                        theme: Some(None),
+                        restore_mapping: Some(false),
+                    },
                     &Default::default(),
+                    |_| Ok(()),
                 );
                 let _ = sync_persistent(&self.0, None);
             }
@@ -179,10 +185,13 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
         &path,
         &settings.repositories,
         &settings.repositories,
-        settings.language,
-        None,
-        false,
+        crate::settings::PreferenceChanges {
+            language: Some(settings.language),
+            theme: Some(None),
+            restore_mapping: Some(false),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     assert_eq!(
@@ -205,10 +214,13 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
         &path,
         &settings.repositories,
         &settings.repositories,
-        settings.language,
-        None,
-        true,
+        crate::settings::PreferenceChanges {
+            language: Some(settings.language),
+            theme: Some(None),
+            restore_mapping: Some(true),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     sync_persistent(&path, None).unwrap();

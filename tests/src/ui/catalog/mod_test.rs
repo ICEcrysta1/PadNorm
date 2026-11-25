@@ -49,6 +49,40 @@ fn assert_error(message: &str) {
     );
 }
 
+#[tokio::test]
+async fn subscription_publishes_settings_from_its_first_read() {
+    use iced::{
+        advanced::subscription::into_recipes,
+        futures::{StreamExt, stream},
+    };
+    use std::time::Duration;
+
+    let (directory, _, snapshot) = setup();
+    let mut external = snapshot.settings;
+    external.language = if external.language == crate::settings::Language::De {
+        crate::settings::Language::En
+    } else {
+        crate::settings::Language::De
+    };
+    external.debug = !external.debug;
+    std::fs::write(
+        directory.join("settings.yaml"),
+        serde_saphyr::to_string(&external).unwrap(),
+    )
+    .unwrap();
+    let catalog = Catalog::new(directory.clone());
+    let recipe = into_recipes(catalog.subscription()).pop().unwrap();
+    let mut updates = recipe.stream(Box::pin(stream::empty()));
+    let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(message, Message::SettingsChanged(settings) if *settings == external));
+
+    drop(updates);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn select_and_loaded_publish_baselines_and_errors_per_device() {
     let _guard = crate::messages::serial_guard();

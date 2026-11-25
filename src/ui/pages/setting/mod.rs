@@ -4,7 +4,7 @@ use crate::{
     assets::{action, navigation, status},
     plugins::repository::{Catalog, Source, Sources, Update},
     settings::{
-        Language, Settings,
+        Language, PreferenceChanges, Settings,
         file::{PendingSave, save_in_background},
     },
     ui::{controls, theme},
@@ -463,9 +463,13 @@ impl Page {
                 let path = self.path.clone();
                 let sources = self.draft.clone();
                 let base_sources = self.saved.clone();
-                let language = self.draft_language;
-                let selected_theme = self.draft_theme.clone();
-                let restore_mapping = self.draft_restore_mapping;
+                let changes = PreferenceChanges {
+                    language: (self.draft_language != self.saved_language)
+                        .then_some(self.draft_language),
+                    theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+                    restore_mapping: (self.draft_restore_mapping != self.saved_restore_mapping)
+                        .then_some(self.draft_restore_mapping),
+                };
                 let removed_mappings: BTreeSet<_> = self
                     .saved_mappings
                     .keys()
@@ -474,27 +478,19 @@ impl Page {
                     .collect();
                 return Task::perform(
                     save_in_background(move || {
-                        let palette = theme::load(selected_theme.as_ref(), language)?;
-                        // 仓库三方合并在 save_preferences_at→update_at 读得的磁盘基准上
-                        // 进行（一次读盘→锁内合并→IfUnchanged 落盘，与 profile 同流程），
-                        // 保留外部对其它仓库的改动（标量以草稿为准）。
+                        let mut palette = theme::Palette::default();
                         Settings::save_preferences_at(
                             &path,
                             &base_sources,
                             &sources,
-                            language,
-                            selected_theme,
-                            restore_mapping,
+                            changes,
                             &removed_mappings,
+                            |settings| {
+                                palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                                Ok(())
+                            },
                         )
-                        .map(|settings| {
-                            let palette = if settings.theme.is_none() {
-                                theme::Palette::default()
-                            } else {
-                                palette
-                            };
-                            (settings, Box::new(palette))
-                        })
+                        .map(|settings| (settings, Box::new(palette)))
                     }),
                     Message::Saved,
                 );

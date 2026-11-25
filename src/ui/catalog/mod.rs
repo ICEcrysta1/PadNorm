@@ -157,9 +157,10 @@ impl Catalog {
                             else {
                                 return WatchRefresh::Retry;
                             };
+                            // 首次读取也要通知，覆盖应用启动到监视就绪之间的外部修改。
                             // 全局设置（语言/主题/仓库/恢复映射）变化通知设置页应用；
                             // 设备索引与配置原文变化走下方各型号指纹同步。
-                            if previous_settings.as_ref().is_some_and(|previous| {
+                            if previous_settings.as_ref().is_none_or(|previous| {
                                 previous.language != settings.language
                                     || previous.theme != settings.theme
                                     || previous.repositories != settings.repositories
