@@ -106,8 +106,21 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
+    let selected = geometry.image(100.0, Some(&shape));
+    let warning_only = Palette {
+        warning: Color::BLACK,
+        ..DEFAULT
+    };
+    apply(warning_only);
+    assert_eq!(selected.id(), geometry.image(100.0, Some(&shape)).id());
     let original = geometry.image(100.0, None);
-    let original_highlight = shape.handle(1.0);
+    apply(DEFAULT);
+    assert_eq!(original.id(), geometry.image(100.0, None).id());
+    let outline = || {
+        let [r, g, b, _] = blue().into_rgba8();
+        [r, g, b]
+    };
+    let original_highlight = shape.handle(1.0, outline());
     let dpad_icon = || {
         crate::ui::pages::button_mapping::selection::button_icon(
             crate::mapping::GamepadButton::DpadUp,
@@ -159,7 +172,7 @@ themes: [{id: sample, name: {en: Sample}}]
     assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
     let changed = geometry.image(100.0, None);
     assert_ne!(original.id(), changed.id());
-    let changed_highlight = shape.handle(1.0);
+    let changed_highlight = shape.handle(1.0, outline());
     assert_ne!(original_highlight.id(), changed_highlight.id());
     let inner_geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,

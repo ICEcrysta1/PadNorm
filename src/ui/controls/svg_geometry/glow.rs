@@ -449,7 +449,11 @@ pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
 }
 
 /// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
-pub(super) fn render_inner_glow(mask: &tiny_skia::Mask) -> tiny_skia::Pixmap {
+pub(super) fn render_inner_glow(
+    mask: &tiny_skia::Mask,
+    background: iced::Color,
+    color: iced::Color,
+) -> tiny_skia::Pixmap {
     let mut field: Vec<f32> = mask.data().iter().map(|&alpha| alpha as f32).collect();
     let mut scratch = vec![0.0; field.len()];
     blur_field(
@@ -459,13 +463,7 @@ pub(super) fn render_inner_glow(mask: &tiny_skia::Mask) -> tiny_skia::Pixmap {
         mask.height() as usize,
         INNER_BLUR_RADII,
     );
-    let color = crate::ui::theme::controller_inner_glow();
-    let falloff = glow_falloff(
-        crate::ui::theme::background(),
-        color,
-        INNER_BLUR_RADII,
-        INNER_GLOW_OPACITY,
-    );
+    let falloff = glow_falloff(background, color, INNER_BLUR_RADII, INNER_GLOW_OPACITY);
     let [red, green, blue, _] = color.into_rgba8();
     let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height()).unwrap();
     for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {

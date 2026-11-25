@@ -8,9 +8,11 @@ use std::{
 
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer, widget::Tree};
 use iced::widget::Shader;
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
+use iced::{Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
+
+use crate::ui::theme;
 
 use super::super::graphic::{TEXTURE_SCALE, raster_handle};
 use super::{
@@ -53,22 +55,41 @@ pub(in crate::ui) struct SvgGeometry {
 
 struct RenderedGlow {
     width: f32,
-    revision: u64,
+    foreground: [u8; 3],
     pixmap: tiny_skia::Pixmap,
     flow: Arc<FlowMap>,
     mask: Arc<GlowMask>,
 }
 
 struct RenderedImage {
-    revision: u64,
     width: f32,
+    foreground: [u8; 3],
     selected: Option<Arc<SvgShape>>,
+    highlight: Option<HighlightColors>,
     handle: iced::advanced::image::Handle,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct HighlightColors {
+    outline: [u8; 3],
+    background: Color,
+    glow: Color,
+}
+
+impl HighlightColors {
+    fn current() -> Self {
+        let [r, g, b, _] = theme::blue().into_rgba8();
+        Self {
+            outline: [r, g, b],
+            background: theme::background(),
+            glow: theme::controller_inner_glow(),
+        }
+    }
 }
 
 /// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
 pub(in crate::ui) struct SvgShape {
-    handle: Mutex<Option<(f32, u64, iced::widget::svg::Handle)>>,
+    handle: Mutex<Option<(f32, [u8; 3], iced::widget::svg::Handle)>>,
     paths: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
@@ -151,10 +172,13 @@ impl SvgGeometry {
         selected: Option<&Arc<SvgShape>>,
     ) -> iced::advanced::image::Handle {
         let mut cached = self.image.lock().unwrap();
-        let revision = crate::ui::theme::revision();
+        let [r, g, b, _] = theme::controller_foreground().into_rgba8();
+        let foreground = [r, g, b];
+        let highlight = selected.map(|_| HighlightColors::current());
         if cached.as_ref().is_none_or(|previous| {
-            previous.revision != revision
-                || previous.width != width
+            previous.width != width
+                || previous.foreground != foreground
+                || previous.highlight != highlight
                 || previous.selected.as_ref().map(Arc::as_ptr) != selected.map(Arc::as_ptr)
         }) {
             // 双倍尺寸栅格化保留抗锯齿，留白容纳手柄外侧的光晕。
@@ -173,12 +197,19 @@ impl SvgGeometry {
             let mut glow = self.glow.lock().unwrap();
             if glow
                 .as_ref()
-                .is_none_or(|previous| previous.width != width || previous.revision != revision)
+                .is_none_or(|previous| previous.width != width || previous.foreground != foreground)
             {
                 let mut linework =
                     tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
-                render_fixed_strokes(self.tree.root(), transform, &mut linework);
-                let mask = Arc::new(silhouette(&linework));
+                render_fixed_strokes(self.tree.root(), transform, &mut linework, foreground);
+                // 剪影只读取线稿的透明度，前景换色时继续复用。
+                let mask = glow
+                    .as_ref()
+                    .filter(|previous| previous.width == width)
+                    .map_or_else(
+                        || Arc::new(silhouette(&linework)),
+                        |previous| previous.mask.clone(),
+                    );
                 let flow = self
                     .flow
                     .get_or_init(|| {
@@ -200,6 +231,7 @@ impl SvgGeometry {
                                 (IMAGE_PADDING - self.bounds.y * scale) * 2.0,
                             ),
                             &mut reference,
+                            [255; 3],
                         );
                         let reference_mask = silhouette(&reference);
                         let field = outer_blur_field(&reference_mask);
@@ -211,7 +243,7 @@ impl SvgGeometry {
                     .clone();
                 *glow = Some(RenderedGlow {
                     width,
-                    revision,
+                    foreground,
                     pixmap: linework,
                     flow,
                     mask,
@@ -219,9 +251,9 @@ impl SvgGeometry {
             }
             let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
             drop(glow);
-            if let Some(shape) = selected {
-                shape.draw_inner_glow(scale, transform, &mut pixmap);
-                let handle = shape.handle(scale);
+            if let (Some(shape), Some(colors)) = (selected, highlight) {
+                shape.draw_inner_glow(scale, transform, &mut pixmap, colors);
+                let handle = shape.handle(scale, colors.outline);
                 let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
                     unreachable!("高亮始终来自内存")
                 };
@@ -243,9 +275,10 @@ impl SvgGeometry {
                 );
             }
             *cached = Some(RenderedImage {
-                revision,
                 width,
+                foreground,
                 selected: selected.cloned(),
+                highlight,
                 handle: raster_handle(pixmap, None),
             });
         }
@@ -362,11 +395,12 @@ fn render_fixed_strokes(
     group: &usvg::Group,
     transform: tiny_skia::Transform,
     pixmap: &mut tiny_skia::Pixmap,
+    foreground: [u8; 3],
 ) {
-    let [red, green, blue, _] = crate::ui::theme::controller_foreground().into_rgba8();
+    let [red, green, blue] = foreground;
     for node in group.children() {
         match node {
-            usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap),
+            usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap, foreground),
             usvg::Node::Path(path) if path.is_visible() => {
                 let transformed = path
                     .data()
@@ -433,6 +467,7 @@ impl SvgShape {
         scale: f32,
         transform: tiny_skia::Transform,
         target: &mut tiny_skia::Pixmap,
+        colors: HighlightColors,
     ) {
         let bounds = self.display_bounds(scale);
         // 跨过裁剪中线保留完整卷积邻域，不能先裁掉相邻轮廓再模糊。
@@ -456,7 +491,7 @@ impl SvgShape {
         for path in &self.paths {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
         }
-        let mut glow = render_inner_glow(&mask);
+        let mut glow = render_inner_glow(&mask, colors.background, colors.glow);
         if self.half.is_some() || self.sector.is_some() {
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height()).unwrap();
             let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
@@ -512,17 +547,16 @@ impl SvgShape {
     }
 
     /// 选中时才生成高亮；局部视口避免为小按键分配整张手柄大小的纹理。
-    pub fn handle(&self, scale: f32) -> iced::widget::svg::Handle {
+    pub(in crate::ui) fn handle(&self, scale: f32, outline: [u8; 3]) -> iced::widget::svg::Handle {
         let mut cached = self.handle.lock().unwrap();
-        let revision = crate::ui::theme::revision();
         if cached
             .as_ref()
-            .is_none_or(|(previous, previous_revision, _)| {
-                *previous != scale || *previous_revision != revision
+            .is_none_or(|(previous, previous_outline, _)| {
+                *previous != scale || *previous_outline != outline
             })
         {
             let bounds = self.display_bounds(scale);
-            let [red, green, blue, _] = crate::ui::theme::blue().into_rgba8();
+            let [red, green, blue] = outline;
             let color = format!("#{red:02x}{green:02x}{blue:02x}");
             let mut svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}">"#,
@@ -570,7 +604,7 @@ impl SvgShape {
             svg.push_str("</svg>");
             *cached = Some((
                 scale,
-                revision,
+                outline,
                 iced::widget::svg::Handle::from_memory(svg.into_bytes()),
             ));
         }

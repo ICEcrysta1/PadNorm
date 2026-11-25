@@ -1,6 +1,6 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
-use std::cell::RefCell;
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use iced::advanced::{
     Layout, Widget, image, layout, renderer, svg,
@@ -9,13 +9,43 @@ use iced::advanced::{
 use iced::{Color, ContentFit, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 use resvg::{tiny_skia, usvg};
 
+use crate::plugins::PngIcon;
+
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
 pub(super) const TEXTURE_SCALE: f32 = 2.0;
 
 pub(in crate::ui) fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
-    Graphic::square(svg::Handle::from_memory(data), size)
-        .color(color)
-        .opacity(color.a)
+    thread_local! {
+        static HANDLES: RefCell<HashMap<(*const u8, usize), svg::Handle>> = RefCell::default();
+    }
+    // 内置素材在进程内地址固定，按地址和长度查找时无需再次哈希 SVG 内容。
+    let handle = HANDLES.with(|handles| {
+        handles
+            .borrow_mut()
+            .entry((data.as_ptr(), data.len()))
+            .or_insert_with(|| svg::Handle::from_memory(data))
+            .clone()
+    });
+    Graphic::square(handle, size).color(color).opacity(color.a)
+}
+
+/// 注册表和在线预览快照可共享解码后的素材，句柄跟随该素材的身份。
+#[derive(Clone)]
+pub(in crate::ui) struct PngHandle {
+    asset: Arc<PngIcon>,
+    pub(in crate::ui) handle: image::Handle,
+}
+
+impl PngHandle {
+    pub(in crate::ui) fn reuse(asset: &Arc<PngIcon>, previous: Option<&Self>) -> Self {
+        previous
+            .filter(|cached| Arc::ptr_eq(&cached.asset, asset))
+            .cloned()
+            .unwrap_or_else(|| Self {
+                asset: asset.clone(),
+                handle: image::Handle::from_rgba(asset.width, asset.height, asset.rgba.clone()),
+            })
+    }
 }
 
 #[derive(Clone)]

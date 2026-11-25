@@ -287,9 +287,7 @@ impl Page {
             self.logo(entry, 40)
         } else {
             plugin_logo(
-                self.online_logos
-                    .get(&plugin.download_url)
-                    .map(|(_, handle)| handle),
+                self.online_logos.get(&plugin.download_url),
                 40,
                 theme::curve(),
             )
@@ -417,9 +415,7 @@ impl Page {
             .align_y(iced::Center),
             controls::selection_summary(
                 plugin_logo(
-                    self.online_logos
-                        .get(&plugin.download_url)
-                        .map(|(_, handle)| handle),
+                    self.online_logos.get(&plugin.download_url),
                     42,
                     theme::curve()
                 ),

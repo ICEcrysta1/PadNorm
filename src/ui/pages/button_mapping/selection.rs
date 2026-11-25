@@ -10,8 +10,11 @@ use crate::assets::{
     keys::{keyboard_mouse, playstation, system, xbox},
     navigation,
 };
-use crate::ui::{controls::Icon, theme};
-use iced::widget::{image, svg};
+use crate::ui::{
+    controls::{Icon, PngHandle},
+    theme,
+};
+use iced::widget::svg;
 use serde::{Deserialize, de::IntoDeserializer};
 
 use crate::mapping::{
@@ -21,33 +24,31 @@ use crate::mapping::{
 
 macro_rules! icon {
     ($source:path) => {{
-        static ICON: OnceLock<Mutex<(u64, svg::Handle)>> = OnceLock::new();
+        static ICON: Mutex<Option<([u8; 3], svg::Handle)>> = Mutex::new(None);
         themed_icon($source, &ICON)
     }};
 }
 
 /// 只替换内置素材的中性前景，彩色按键和方向提示保持原色。
-fn themed_icon(source: &'static str, cache: &OnceLock<Mutex<(u64, svg::Handle)>>) -> svg::Handle {
-    let revision = theme::revision();
-    let render = || {
-        let [red, green, blue, _] = theme::mapping_icon_foreground().into_rgba8();
+fn themed_icon(source: &'static str, cache: &Mutex<Option<([u8; 3], svg::Handle)>>) -> svg::Handle {
+    let [red, green, blue, _] = theme::mapping_icon_foreground().into_rgba8();
+    let foreground = [red, green, blue];
+    let mut cached = cache.lock().expect(i18n!(err_theme_access));
+    if cached
+        .as_ref()
+        .is_none_or(|(previous, _)| *previous != foreground)
+    {
         let color = format!("#{red:02x}{green:02x}{blue:02x}");
-        svg::Handle::from_memory(
+        let handle = svg::Handle::from_memory(
             source
                 .replace("#FFFFFF", &color)
                 .replace("#ffffff", &color)
                 .replace("#EEF2F6", &color)
                 .into_bytes(),
-        )
-    };
-    let mut icon = cache
-        .get_or_init(|| Mutex::new((revision, render())))
-        .lock()
-        .expect(i18n!(err_theme_access));
-    if icon.0 != revision {
-        *icon = (revision, render());
+        );
+        *cached = Some((foreground, handle));
     }
-    icon.1.clone()
+    cached.as_ref().unwrap().1.clone()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -197,7 +198,7 @@ pub(super) fn target_icon(
         #[derive(Default)]
         struct Cache {
             registry: Weak<crate::plugins::Registry>,
-            icons: BTreeMap<crate::plugins::ButtonTarget, image::Handle>,
+            icons: BTreeMap<crate::plugins::ButtonTarget, PngHandle>,
         }
         static ICONS: OnceLock<Mutex<Cache>> = OnceLock::new();
         let mut cache = ICONS
@@ -206,22 +207,20 @@ pub(super) fn target_icon(
             .expect("插件图标缓存锁已中毒");
         let current = Arc::downgrade(&registry);
         if !cache.registry.ptr_eq(&current) {
+            let previous = std::mem::take(&mut cache.icons);
             cache.icons = registry
                 .button_targets()
                 .iter()
                 .filter_map(|&target| {
-                    registry.button_icon(target).map(|icon| {
-                        (
-                            target,
-                            image::Handle::from_rgba(icon.width, icon.height, icon.rgba.clone()),
-                        )
-                    })
+                    registry
+                        .button_icon(target)
+                        .map(|icon| (target, PngHandle::reuse(icon, previous.get(&target))))
                 })
                 .collect();
             cache.registry = current;
         }
         if let Some(icon) = cache.icons.get(&plugin) {
-            return Icon::Png(icon.clone());
+            return Icon::Png(icon.handle.clone());
         }
     }
     builtin_icon(target, device).into()

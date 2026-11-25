@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use iced::{Event, Rectangle, mouse, wgpu, window};
+use iced::{Color, Event, Rectangle, mouse, wgpu, window};
 use iced::{
     advanced::{graphics::color, image},
     widget::shader,
@@ -96,7 +96,10 @@ impl<Message> shader::Program<Message> for FlowProgram {
             mask: self.1.clone(),
             image: self.2.clone(),
             color: color::pack(crate::ui::theme::controller_flow()).components(),
-            glow_color: color::pack(crate::ui::theme::controller_glow()).components(),
+            falloff_colors: [
+                crate::ui::theme::background(),
+                crate::ui::theme::controller_glow(),
+            ],
             phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
             breath: BREATH_BASE
                 + BREATH_AMPLITUDE
@@ -111,7 +114,7 @@ pub(super) struct FlowPrimitive {
     mask: Arc<GlowMask>,
     image: image::Handle,
     color: [f32; 4],
-    glow_color: [f32; 4],
+    falloff_colors: [Color; 2],
     phase: f32,
     breath: f32,
 }
@@ -122,6 +125,7 @@ pub(super) struct FlowPipeline {
     uniform: wgpu::Buffer,
     phase: Option<(Arc<FlowMap>, wgpu::TextureView)>,
     loaded: Option<LoadedGlow>,
+    falloff: Option<([Color; 2], wgpu::TextureView)>,
     image: Option<(image::Id, wgpu::TextureView)>,
     bind: Option<wgpu::BindGroup>,
     sampler: wgpu::Sampler,
@@ -130,10 +134,8 @@ pub(super) struct FlowPipeline {
 
 struct LoadedGlow {
     mask: Arc<GlowMask>,
-    revision: u64,
     mask_view: wgpu::TextureView,
     blurred: wgpu::TextureView,
-    falloff: wgpu::TextureView,
 }
 
 impl shader::Pipeline for FlowPipeline {
@@ -286,6 +288,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
             layout,
             uniform,
             loaded: None,
+            falloff: None,
             image: None,
             bind: None,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -325,13 +328,13 @@ impl shader::Primitive for FlowPrimitive {
                 4,
             );
             pipeline.phase = Some((self.map.clone(), view));
-            pipeline.loaded = None;
             pipeline.bind = None;
         }
-        let revision = crate::ui::theme::revision();
-        if pipeline.loaded.as_ref().is_none_or(|loaded| {
-            !Arc::ptr_eq(&loaded.mask, &self.mask) || loaded.revision != revision
-        }) {
+        if pipeline
+            .loaded
+            .as_ref()
+            .is_none_or(|loaded| !Arc::ptr_eq(&loaded.mask, &self.mask))
+        {
             let size = [self.mask.width, self.mask.height];
             let mask = upload_texture(
                 device,
@@ -343,34 +346,40 @@ impl shader::Primitive for FlowPrimitive {
                 1,
             );
             let blurred = pipeline.blur.render(device, queue, &mask, size);
-            let falloff = glow_falloff(
-                crate::ui::theme::background(),
-                crate::ui::theme::controller_glow(),
-                OUTER_BLUR_RADII,
-                OUTER_GLOW_OPACITY,
-            );
+            pipeline.loaded = Some(LoadedGlow {
+                mask: self.mask.clone(),
+                mask_view: mask,
+                blurred,
+            });
+            pipeline.bind = None;
+        }
+        let colors = self.falloff_colors;
+        if pipeline
+            .falloff
+            .as_ref()
+            .is_none_or(|(cached, _)| *cached != colors)
+        {
+            let falloff = glow_falloff(colors[0], colors[1], OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
             let bytes: Vec<u8> = falloff
                 .iter()
                 .flatten()
                 .flat_map(|value| value.to_le_bytes())
                 .collect();
-            let falloff = upload_texture(
-                device,
-                queue,
-                "光晕衰减表",
-                [256, 1],
-                wgpu::TextureFormat::Rg32Float,
-                &bytes,
-                8,
-            );
-            pipeline.loaded = Some(LoadedGlow {
-                mask: self.mask.clone(),
-                revision,
-                mask_view: mask,
-                blurred,
-                falloff,
-            });
-            pipeline.bind = None;
+            if let Some((cached, texture)) = &mut pipeline.falloff {
+                write_texture(queue, texture.texture(), &bytes, 8);
+                *cached = colors;
+            } else {
+                let texture = upload_texture(
+                    device,
+                    queue,
+                    "光晕衰减表",
+                    [256, 1],
+                    wgpu::TextureFormat::Rg32Float,
+                    &bytes,
+                    8,
+                );
+                pipeline.falloff = Some((colors, texture));
+            }
         }
         if pipeline
             .image
@@ -430,7 +439,9 @@ impl shader::Primitive for FlowPrimitive {
                     },
                     wgpu::BindGroupEntry {
                         binding: 4,
-                        resource: wgpu::BindingResource::TextureView(&loaded.falloff),
+                        resource: wgpu::BindingResource::TextureView(
+                            &pipeline.falloff.as_ref().unwrap().1,
+                        ),
                     },
                     wgpu::BindGroupEntry {
                         binding: 5,
@@ -450,15 +461,16 @@ impl shader::Primitive for FlowPrimitive {
             });
             pipeline.bind = Some(bind);
         }
+        let glow_color = color::pack(colors[1]).components();
         let values = [
             self.color[0],
             self.color[1],
             self.color[2],
             self.color[3],
-            self.glow_color[0],
-            self.glow_color[1],
-            self.glow_color[2],
-            self.glow_color[3],
+            glow_color[0],
+            glow_color[1],
+            glow_color[2],
+            glow_color[3],
             self.phase,
             self.breath,
             (self.map.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
@@ -542,7 +554,7 @@ fn write_texture(
     );
 }
 
-/// 六次分离卷积只在剪影尺寸变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。
+/// 六次分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。
 struct GlowBlur {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,

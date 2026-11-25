@@ -11,7 +11,8 @@ use iced::advanced::{
 use iced::advanced::{Renderer as _, graphics::mesh::Renderer as _};
 use iced::widget::{Stack, pin, responsive};
 use iced::{
-    Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Transformation, Vector, mouse,
+    Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Transformation, Vector,
+    mouse,
 };
 use serde::Deserialize;
 
@@ -185,7 +186,7 @@ struct Layout {
     image: Rectangle,
     targets: Vec<Target>,
     routes: Vec<Vec<Point>>,
-    links: Option<(Selection, u64, mesh::Cache)>,
+    links: Option<(Selection, [Color; 2], mesh::Cache)>,
 }
 
 impl Diagram {
@@ -210,14 +211,13 @@ impl Diagram {
                 *cached = Some(route_layout(size, &self.builtin));
             }
             let layout = cached.as_mut().unwrap();
+            let colors = [theme::blue(), theme::mapping_line()];
             if layout
                 .links
                 .as_ref()
-                .is_none_or(|(selection, revision, _)| {
-                    *selection != selected || *revision != theme::revision()
-                })
+                .is_none_or(|(selection, cached, _)| *selection != selected || *cached != colors)
             {
-                layout.links = Some((selected, theme::revision(), link_mesh(layout, selected)));
+                layout.links = Some((selected, colors, link_mesh(layout, selected, colors)));
             }
             let Layout {
                 image,
@@ -374,7 +374,7 @@ fn route_layout(size: Size, builtin: &Builtin) -> Layout {
 }
 
 /// 引线直接绘制少量三角形；尺寸或选择变化时更新，状态刷新复用 GPU 缓存。
-fn link_mesh(layout: &Layout, selected: Selection) -> mesh::Cache {
+fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -> mesh::Cache {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     for (target, route) in layout.targets.iter().zip(&layout.routes) {
@@ -382,11 +382,7 @@ fn link_mesh(layout: &Layout, selected: Selection) -> mesh::Cache {
             continue;
         }
         let active = target.selection == selected;
-        let tint = if active {
-            theme::blue()
-        } else {
-            theme::mapping_line()
-        };
+        let tint = if active { accent } else { line };
         let half_width = if active { 1.0 } else { 0.5 };
         let base = vertices.len() as u32;
         let normal = |a: Point, b: Point| {

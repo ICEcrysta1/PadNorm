@@ -119,19 +119,36 @@ fn gpu_blur_matches_the_cpu_reference() {
         tiny_skia::Transform::identity(),
         None,
     );
-    let mask = silhouette(&linework);
+    let mask = Arc::new(silhouette(&linework));
     let expected = outer_blur_field(&mask);
-    let view = upload_texture(
-        &device,
-        &queue,
-        "卷积回归剪影",
-        [mask.width, mask.height],
-        wgpu::TextureFormat::R8Unorm,
-        &mask.pixels,
-        1,
+    let mut pipeline =
+        <FlowPipeline as shader::Pipeline>::new(&device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+    let mut primitive = FlowPrimitive {
+        map: Arc::new(FlowMap::new(&expected, (mask.width, mask.height))),
+        mask: mask.clone(),
+        image: image::Handle::from_rgba(1, 1, vec![0; 4]),
+        color: [1.0; 4],
+        falloff_colors: [Color::BLACK, Color::WHITE],
+        phase: 0.0,
+        breath: 1.0,
+    };
+    let size = iced::Size::new(mask.width, mask.height);
+    let viewport = shader::Viewport::with_physical_size(size, 1.0);
+    let bounds = Rectangle::with_size(iced::Size::new(mask.width as f32, mask.height as f32));
+    use shader::Primitive as _;
+    primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
+    let loaded = pipeline.loaded.as_ref().unwrap();
+    let uploaded_mask = loaded.mask_view.texture().clone();
+    let blurred = loaded.blurred.texture().clone();
+    primitive.falloff_colors[1] = Color::from_rgb8(0x21, 0x43, 0x65);
+    primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
+    let loaded = pipeline.loaded.as_ref().unwrap();
+    assert_eq!(loaded.mask_view.texture(), &uploaded_mask);
+    assert_eq!(loaded.blurred.texture(), &blurred);
+    assert_eq!(
+        pipeline.falloff.as_ref().unwrap().0,
+        primitive.falloff_colors
     );
-    let blurred =
-        GlowBlur::new(&device, &queue).render(&device, &queue, &view, [mask.width, mask.height]);
     let row_bytes = (mask.width * 4).div_ceil(256) * 256;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
@@ -142,7 +159,7 @@ fn gpu_blur_matches_the_cpu_reference() {
     let mut encoder = device.create_command_encoder(&Default::default());
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
-            texture: blurred.texture(),
+            texture: &blurred,
             mip_level: 0,
             origin: wgpu::Origin3d::ZERO,
             aspect: wgpu::TextureAspect::All,
