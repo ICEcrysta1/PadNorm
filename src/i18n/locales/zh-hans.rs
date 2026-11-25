@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "尚未检查" };
     (plugin_last_check) => { "上次检查 · {age}" };
     (plugin_online_counts) => { "•  {enabled_count} 个已启用 · {updates} 个待更新" };
-    (plugin_online_loading) => { "正在读取在线插件…" };
     (plugin_online_empty) => { "暂无在线插件，可点击“检查更新”重试。" };
     (plugin_install) => { "安装插件" };
     (plugin_previous_count) => { "{} 个插件 · 上次结果" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "插件已不在本地列表中" };
     (err_plugin_uninstall_directory) => { "只能卸载插件库内的直属插件目录" };
     (err_plugin_pipe_timeout) => { "插件管道连接超时" };
-    (err_plugin_communication_closed) => { "插件通信关闭" };
     (err_plugin_output_overload) => { "插件结果过载" };
     (err_plugin_input_overload) => { "插件输入过载或通信中断" };
     (err_plugin_worker_exited) => { "插件工作进程退出" };

@@ -26,7 +26,7 @@ impl Snapshot {
         }
         let (_, profile) = read_at(source, self.device)?;
         let name = current.available_profile_name(directory, name);
-        current.create_profile(directory, &name, &profile.to_yaml()?, true)
+        current.create_profile(directory, &name, &profile.to_yaml()?, Some(profile))
     }
 }
 

@@ -280,7 +280,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let saved = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
     let page = crate::ui::pages::button_mapping::Page::new(directory.clone(), device, &saved);
-    let mut properties = page.properties(&saved);
+    let mut properties = page.properties(&saved, false);
     let mut properties_tree = widget::Tree::new(&properties);
     let viewport = Rectangle::with_size(Size::new(280.0, 480.0));
     let properties_node = properties.as_widget_mut().layout(

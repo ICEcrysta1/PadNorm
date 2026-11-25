@@ -318,9 +318,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     );
     runtime.input(vec![InputFrame::default(); 2]);
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     assert_eq!(
         runtime.workers[1].as_ref().unwrap().thread.thread().id(),
@@ -402,9 +400,7 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
     );
     runtime.configure(&registry);
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
@@ -455,9 +451,7 @@ fn continuous_input_accepts_slow_plugin_results() {
     let (registry, directory) = fixture("slow-stream", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     let mut seen = false;
     for _ in 0..120 {
@@ -548,9 +542,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         "重新 Init 本身不得触发 Reset"
     );
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     runtime.submit_input(frames("left_stick", "left_stick"), true);
     wait(&mut runtime, |runtime| {
@@ -1029,9 +1021,7 @@ fn job_owner_entry() {
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     std::fs::write(directory.join("owner-ready"), "ready").unwrap();
     loop {
@@ -1274,7 +1264,7 @@ fn slow_initialization_uses_latest_input_without_filling_queues() {
         assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
     }
     let worker = runtime.workers[0].as_ref().unwrap();
-    assert!(!worker.ready);
+    assert!(!worker.ready());
     assert!(worker.pending.is_empty());
     assert!(worker.generation.is_none());
     wait(&mut runtime, |runtime| {
@@ -1378,7 +1368,7 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     );
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
-        runtime.workers[0].as_ref().unwrap().ready
+        runtime.workers[0].as_ref().unwrap().ready()
     });
     let mut frame = InputFrame::default();
     frame.controls.sticks.insert(
@@ -1469,7 +1459,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
         runtime
             .workers
             .iter()
-            .all(|worker| worker.as_ref().is_some_and(|worker| worker.ready))
+            .all(|worker| worker.as_ref().is_some_and(Worker::ready))
     });
     runtime.input(vec![InputFrame::default(); 2]);
     wait(&mut runtime, |runtime| {
@@ -1701,9 +1691,7 @@ fn process_async_reset_and_complete_frames() {
     );
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     let submit = |runtime: &mut Runtime, input: InputFrame, source: &str| {
         runtime.submit_input(
@@ -1794,9 +1782,7 @@ fn jit_infinite_loop_and_overload_revoke_without_blocking_host() {
     );
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     let started = Instant::now();
     runtime.input(vec![InputFrame::default()]);
@@ -1814,9 +1800,7 @@ fn jit_infinite_loop_and_overload_revoke_without_blocking_host() {
     drop(runtime);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
-        runtime.workers[0]
-            .as_ref()
-            .is_some_and(|worker| worker.ready)
+        runtime.workers[0].as_ref().is_some_and(Worker::ready)
     });
     for _ in 0..2048 {
         let recompute = runtime.input(vec![InputFrame::default()]);

@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Noch nicht geprüft" };
     (plugin_last_check) => { "Zuletzt geprüft · {age}" };
     (plugin_online_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
-    (plugin_online_loading) => { "Online-Plugins werden geladen…" };
     (plugin_online_empty) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
     (plugin_install) => { "Plugin installieren" };
     (plugin_previous_count) => { "Plugins: {} · Vorherige Ergebnisse" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "Das Plugin steht nicht mehr in der lokalen Liste" };
     (err_plugin_uninstall_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können deinstalliert werden" };
     (err_plugin_pipe_timeout) => { "Zeitüberschreitung beim Verbinden der Plugin-Pipe" };
-    (err_plugin_communication_closed) => { "Plugin-Kommunikation geschlossen" };
     (err_plugin_output_overload) => { "Plugin-Ausgabewarteschlange überlastet" };
     (err_plugin_input_overload) => { "Plugin-Eingabewarteschlange überlastet oder Kommunikation unterbrochen" };
     (err_plugin_worker_exited) => { "Der Plugin-Arbeitsprozess wurde beendet" };

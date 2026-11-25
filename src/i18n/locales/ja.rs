@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "未確認" };
     (plugin_last_check) => { "前回の確認 · {age}" };
     (plugin_online_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
-    (plugin_online_loading) => { "オンラインプラグインを読み込んでいます…" };
     (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます。" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "プラグインはローカル一覧に存在しません" };
     (err_plugin_uninstall_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ削除できます" };
     (err_plugin_pipe_timeout) => { "プラグインのパイプ接続がタイムアウトしました" };
-    (err_plugin_communication_closed) => { "プラグインとの通信が終了しました" };
     (err_plugin_output_overload) => { "プラグインの出力キューが過負荷です" };
     (err_plugin_input_overload) => { "プラグインの入力キューが過負荷、または通信が切断されました" };
     (err_plugin_worker_exited) => { "プラグインのワーカープロセスが終了しました" };

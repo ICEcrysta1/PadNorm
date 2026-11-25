@@ -501,31 +501,7 @@ impl Profile {
     }
 
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
-        let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
-        Ok(format!(
-            "# device 标识配置所属的手柄型号。\n\
-# layers 按顺序配置0、1、2、3层，默认使用0层。\n\
-# target 使用 {{gamepad: south}}、{{keyboard: w}}、{{mouse: left}} 或 {{system: shift1}}。\n\
-# 插件按钮使用 {{plugin: {{plugin: 插件GUID, id: 按钮ID}}}}，只能引用能力声明中已注册的buttons项。\n\
-# 手柄目标必须属于当前型号；各层禁止映射到自身的Shift。\n\
-# Shift复用toggle：false按住生效，true再次按下解除；后激活的Shift优先，解除后返回仍生效的上一层。\n\
-# Shift不支持连发；保存后自动加载，无效修改不会替换当前配置。\n\
-# pass_through_shift: true 时，Shift生效期间也将触发Shift的输入交给目标层映射。\n\
-# buttons 管理触摸板以外的普通源键；多个源键可指向同一目标。\n\
-# 同层左右摇杆或左右扳机轴不能引用同一个插件控件。\n\
-# touchpad.left / right 分别设置touch（轻触）与press（按压），null保留原始输入。\n\
-# 轻触映射保持到手指离开，按压期间仅执行press。\n\
-# turbo_interval_ms 是连发完整周期（毫秒），按下/释放各占一半。\n\
-# turbo_jitter_ms 默认为0；每周期在基础周期±偏移内独立采样，例如100±10为90–110ms。\n\
-# toggle 为按一下保持、再次按下释放；普通输出可与turbo同时启用。\n\
-# inner_deadzone / outer_deadzone 是0..100的百分比边界，内界必须小于外界。\n\
-# 曲线：linear（线性）、ease_in（平方）、ease_out（平方根）。\n\
-# 摇杆按径向距离处理；circular可将输出约束到单位圆。\n\
-# actuation: null 使用DS原始扳机按下位或Xbox标准阈值30；数字为处理后行程百分比。\n\
-# quick_trigger首次触发后回松即释放、再次压下即触发，回到内死区重置。\n\
-# output_mode: analog保留连续行程，digital按触发状态输出0/255。\n\
-# 切换模式扳机锁存首次按下行程；相反十字方向互相抵消。\n{yaml}"
-        ))
+        serde_saphyr::to_string(self).map_err(io::Error::other)
     }
 }
 

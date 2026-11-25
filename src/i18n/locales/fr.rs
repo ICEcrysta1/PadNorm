@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Pas encore vérifié" };
     (plugin_last_check) => { "Dernière vérification · {age}" };
     (plugin_online_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
-    (plugin_online_loading) => { "Chargement des plugins en ligne…" };
     (plugin_online_empty) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »." };
     (plugin_install) => { "Installer le plugin" };
     (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "Le plugin ne figure plus dans la liste locale" };
     (err_plugin_uninstall_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être désinstallés" };
     (err_plugin_pipe_timeout) => { "Délai de connexion au canal du plugin dépassé" };
-    (err_plugin_communication_closed) => { "Communication avec le plugin fermée" };
     (err_plugin_output_overload) => { "File de sortie du plugin saturée" };
     (err_plugin_input_overload) => { "File d'entrée du plugin saturée ou communication interrompue" };
     (err_plugin_worker_exited) => { "Le processus de travail du plugin s'est arrêté" };

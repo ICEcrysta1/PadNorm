@@ -28,6 +28,14 @@ use crate::settings::{
     file::{save_in_background, stop_refreshes, wait_for_saves},
 };
 
+fn save_task<T: Send + 'static, Message: Send + 'static>(
+    category: crate::messages::Category,
+    save: impl FnOnce() -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(save_in_background(category, save), done)
+}
+
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
 const MIN_WINDOW_SIZE: Size = Size::new(

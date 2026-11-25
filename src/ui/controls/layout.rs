@@ -1,6 +1,9 @@
 //! 重复的面板、字段与提示布局；内容与业务含义由页面传入。
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use iced::widget::{
     Column, Container, Rule, Space, Text, column, container, row, rule, scrollable, text,
@@ -25,6 +28,20 @@ pub(in crate::ui) fn caption<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
         .size(theme::CAPTION_SIZE)
         .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
         .color(theme::text())
+}
+
+pub(in crate::ui) fn elapsed(timestamp: u64) -> String {
+    let age = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .saturating_sub(timestamp);
+    match age {
+        0..60 => i18n!(ui_just_now).to_owned(),
+        60..3600 => i18n!(ui_minutes_ago, age / 60),
+        3600..86400 => i18n!(ui_hours_ago, age / 3600),
+        _ => i18n!(ui_days_ago, age / 86400),
+    }
 }
 
 /// 三个区域共用的面板，页面继续设置自身的内边距和内容。
@@ -96,37 +113,73 @@ pub(in crate::ui) fn scrollable_style(
     style
 }
 
-/// 右栏内容随同留白滚动，页脚固定；沿用映射页的滚动条预留与20px内容边距。
-pub(in crate::ui) fn property_panel<'a, Message: 'a>(
+pub(in crate::ui) const PANEL_SCROLL_INSET: f32 =
+    theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
+const PANEL_SCROLL_SPACE: f32 = theme::SCROLLBAR_WIDTH + 2.0 * PANEL_SCROLL_INSET;
+
+pub(in crate::ui) fn panel_scroll<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
-    footer: impl Into<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
-    let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
-    let editor = scrollable(container(content).width(Fill).padding(Padding {
-        top: PROPERTY_PADDING - scrollbar_inset,
-        left: PROPERTY_PADDING,
-        right: scrollbar_space,
-        bottom: 0.0,
-    }))
+    padding: Padding,
+) -> scrollable::Scrollable<'a, Message> {
+    scrollable(
+        container(content)
+            .width(Fill)
+            .padding(padding.right(PANEL_SCROLL_SPACE)),
+    )
     .style(scrollable_style)
     .direction(scrollable::Direction::Vertical(
         scrollable::Scrollbar::default()
             .width(theme::SCROLLBAR_WIDTH)
             .scroller_width(theme::SCROLLBAR_WIDTH)
-            .margin(scrollbar_inset),
+            .margin(PANEL_SCROLL_INSET),
     ))
-    .width(Fill)
-    .height(Fill);
+    .height(Fill)
+}
+
+pub(in crate::ui) fn list_panel<'a, Message: 'a>(
+    header: impl Into<Element<'a, Message>>,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    panel(
+        column![
+            container(header).padding([0, 20]),
+            panel_scroll(
+                content,
+                Padding::ZERO.bottom(20.0 - PANEL_SCROLL_INSET).left(20.0)
+            ),
+        ]
+        .spacing(16)
+        .padding(Padding::ZERO.top(20.0).bottom(PANEL_SCROLL_INSET)),
+        theme::background(),
+    )
+    .into()
+}
+
+/// 右栏内容随同留白滚动，页脚固定；沿用映射页的滚动条预留与20px内容边距。
+pub(in crate::ui) fn property_panel<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    footer: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let editor = panel_scroll(
+        content,
+        Padding::ZERO
+            .top(PROPERTY_PADDING - PANEL_SCROLL_INSET)
+            .left(PROPERTY_PADDING),
+    )
+    .width(Fill);
     column![
         editor,
         container(footer)
-            .padding(Padding::ZERO.left(PROPERTY_PADDING).right(scrollbar_space))
+            .padding(
+                Padding::ZERO
+                    .left(PROPERTY_PADDING)
+                    .right(PANEL_SCROLL_SPACE)
+            )
             .width(Fill)
     ]
     .spacing(14)
     .padding(Padding {
-        top: scrollbar_inset,
+        top: PANEL_SCROLL_INSET,
         right: 0.0,
         bottom: PROPERTY_PADDING,
         left: 0.0,

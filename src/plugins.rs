@@ -60,19 +60,20 @@ enum Request {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Response {
+    Warning(String),
+    Event(WorkerEvent),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+enum WorkerEvent {
     Theme(padnorm_plugin_api::ThemeColors),
     Ready,
     Output {
         generation: u64,
         context: u64,
+        acknowledges_input: bool,
         output: padnorm_plugin_api::OutputFrame,
     },
-    Update {
-        generation: u64,
-        context: u64,
-        output: padnorm_plugin_api::OutputFrame,
-    },
-    Warning(String),
     Error(String),
 }
 

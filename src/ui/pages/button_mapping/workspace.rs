@@ -83,7 +83,7 @@ impl Workspace {
             return Task::none();
         }
         if let Some(baseline) = catalog.snapshot(device)
-            && let Some(page) = self.pages.get_mut(device)
+            && let Some(page) = self.pages.get(device)
             && let Some(task) = page.save(baseline)
         {
             catalog.begin_mapping_save(device);
@@ -123,7 +123,7 @@ impl Workspace {
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .view(baseline)
+                .view(baseline, catalog.busy())
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
@@ -148,7 +148,7 @@ impl Workspace {
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .properties(baseline)
+                .properties(baseline, catalog.busy())
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

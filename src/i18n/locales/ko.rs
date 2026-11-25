@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "아직 확인하지 않음" };
     (plugin_last_check) => { "마지막 확인 · {age}" };
     (plugin_online_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
-    (plugin_online_loading) => { "온라인 플러그인을 불러오는 중…" };
     (plugin_online_empty) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
     (plugin_install) => { "플러그인 설치" };
     (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "플러그인이 로컬 목록에 없습니다" };
     (err_plugin_uninstall_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 제거할 수 있습니다" };
     (err_plugin_pipe_timeout) => { "플러그인 파이프 연결 시간이 초과되었습니다" };
-    (err_plugin_communication_closed) => { "플러그인 통신이 종료되었습니다" };
     (err_plugin_output_overload) => { "플러그인 출력 큐가 과부하 상태입니다" };
     (err_plugin_input_overload) => { "플러그인 입력 큐가 과부하 상태이거나 통신이 끊겼습니다" };
     (err_plugin_worker_exited) => { "플러그인 작업 프로세스가 종료되었습니다" };

@@ -1,6 +1,6 @@
 //! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
 
-use super::{PluginInput, Registry, Request, Response, receive_message, send_message};
+use super::{PluginInput, Registry, Request, Response, WorkerEvent, receive_message, send_message};
 #[cfg(test)]
 use padnorm_plugin_api::InputFrame;
 use padnorm_plugin_api::{Diagnostic, DiagnosticLevel, OutputFrame, ResetReason};
@@ -65,6 +65,12 @@ impl Wake {
     }
 }
 
+enum Initialization {
+    NotSent,
+    Pending(Instant),
+    Ready,
+}
+
 struct Worker {
     guid: String,
     name: padnorm_plugin_api::LocalizedText,
@@ -74,15 +80,13 @@ struct Worker {
     configuration: padnorm_plugin_api::Configuration,
     init: padnorm_plugin_api::Configuration,
     requests: async_mpsc::Sender<Request>,
-    responses: Receiver<Response>,
+    responses: Receiver<WorkerEvent>,
     warnings: Receiver<String>,
     stop: oneshot::Sender<()>,
     thread: thread::JoinHandle<()>,
-    init_started: Instant,
+    initialization: Initialization,
     last_sent: Instant,
     pending: VecDeque<Instant>,
-    ready: bool,
-    initializing: bool,
     pending_reset: Option<ResetReason>,
     last_sources: std::collections::BTreeMap<String, String>,
     generation: Option<u64>,
@@ -107,28 +111,28 @@ impl Worker {
         let (warnings, notices) = mpsc::sync_channel(64);
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
-        let worker_manifest = manifest.clone();
-        let worker_configuration = configuration.clone();
         // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
         let mut language = crate::i18n::subscribe();
         let worker_language = *language.borrow_and_update();
-        let start = (
-            manifest,
-            configuration,
-            worker_language,
-            theme.map(|(id, language)| (id.to_owned(), language)),
-        );
+        let start = theme.map_or(Request::Load(worker_language), |(id, language)| {
+            Request::Theme(
+                manifest.clone(),
+                configuration.clone(),
+                language,
+                id.to_owned(),
+            )
+        });
         let thread = thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory, start, language, receiver, &sender, &warnings, &wake, stopping,
+                        directory, start, language, receiver, &sender, warnings, &wake, stopping,
                     ))
                 });
             if let Err(error) = result {
-                let _ = sender.try_send(Response::Error(error.to_string()));
+                let _ = sender.try_send(WorkerEvent::Error(error.to_string()));
                 wake.signal();
             }
         });
@@ -137,19 +141,17 @@ impl Worker {
             name,
             default_language,
             directory: worker_directory,
-            manifest: worker_manifest,
-            configuration: worker_configuration.clone(),
-            init: worker_configuration,
+            manifest,
+            configuration,
+            init: Default::default(),
             requests,
             responses,
             warnings: notices,
             stop,
             thread,
-            init_started: Instant::now(),
+            initialization: Initialization::NotSent,
             last_sent: Instant::now(),
             pending: VecDeque::new(),
-            ready: false,
-            initializing: false,
             pending_reset: None,
             last_sources: Default::default(),
             generation: None,
@@ -157,11 +159,12 @@ impl Worker {
         }
     }
 
-    fn send_init(
-        &mut self,
-        init: padnorm_plugin_api::Configuration,
-        output: &mut OutputFrame,
-    ) -> bool {
+    fn ready(&self) -> bool {
+        matches!(self.initialization, Initialization::Ready)
+    }
+
+    fn send_init(&mut self, output: &mut OutputFrame) -> bool {
+        let init = self.configuration.clone();
         if self
             .requests
             .try_send(Request::Init(self.manifest.clone(), init.clone()))
@@ -170,16 +173,25 @@ impl Worker {
             return false;
         }
         self.init = init;
-        self.ready = false;
-        self.initializing = true;
+        self.initialization = Initialization::Pending(Instant::now());
         self.pending_reset = Some(ResetReason::Session);
         self.last_sources.clear();
         self.context += 1;
-        self.init_started = Instant::now();
         self.generation = None;
         self.pending.clear();
         *output = OutputFrame::default();
         true
+    }
+
+    fn diagnostic(&self, level: DiagnosticLevel, message: String) -> Diagnostic {
+        Diagnostic {
+            plugin: Some(self.guid.clone()),
+            level,
+            message: format!(
+                "{}：{message}",
+                super::localized_text(&self.name, self.default_language.as_deref())
+            ),
+        }
     }
 
     fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
@@ -233,8 +245,8 @@ pub(crate) fn load_theme(
         Some((&selection.id, language)),
     );
     let result = match worker.responses.recv_timeout(INITIALIZATION_TIMEOUT) {
-        Ok(Response::Theme(colors)) => Ok(colors),
-        Ok(Response::Error(error)) => Err(io::Error::other(error)),
+        Ok(WorkerEvent::Theme(colors)) => Ok(colors),
+        Ok(WorkerEvent::Error(error)) => Err(io::Error::other(error)),
         Err(mpsc::RecvTimeoutError::Timeout) => {
             Err(io::Error::other(i18n!(err_plugin_initialization_timeout)))
         }
@@ -250,16 +262,11 @@ pub(crate) fn load_theme(
 // Job 的关闭仅回收本会话；宿主异常退出时 Windows 同样关闭句柄并终止工作进程。
 async fn supervise(
     directory: std::path::PathBuf,
-    start: (
-        super::Manifest,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-        Option<(String, crate::settings::Language)>,
-    ),
+    start: Request,
     mut language: tokio::sync::watch::Receiver<crate::settings::Language>,
     mut requests: async_mpsc::Receiver<Request>,
-    sender: &SyncSender<Response>,
-    warnings: &SyncSender<String>,
+    sender: &SyncSender<WorkerEvent>,
+    warnings: SyncSender<String>,
     wake: &Wake,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
@@ -316,28 +323,30 @@ async fn supervise(
             _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
-        let (manifest, init, worker_language, theme) = start;
-        if let Some((id, language)) = theme {
-            let request = Request::Theme(manifest, init, language, id);
-            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
-                .await.map_err(io::Error::other)??;
-        } else {
-            let request = Request::Load(worker_language);
-            tokio::time::timeout(TIMEOUT, send_message(&mut writer, &request))
-                .await.map_err(io::Error::other)??;
-        }
-        let (incoming, mut messages) = async_mpsc::channel(256);
-        let reading = tokio::spawn(async move {
+        tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
+            .await.map_err(io::Error::other)??;
+        let sender = sender.clone();
+        let wake = wake.clone();
+        // 独立读取避免写入或语言事件取消半包，并把警告直接送到专用队列。
+        let mut reading = tokio::spawn(async move {
             loop {
-                let response = receive_message::<Response>(&mut reader).await;
-                let failed = response.is_err();
-                if incoming.send(response).await.is_err() || failed { break; }
+                match receive_message::<Response>(&mut reader).await? {
+                    Response::Warning(message) => {
+                        if warnings.try_send(message).is_ok() { wake.signal(); }
+                    }
+                    Response::Event(event) => {
+                        sender.try_send(event)
+                            .map_err(|_| io::Error::other(i18n!(err_plugin_output_overload)))?;
+                        wake.signal();
+                    }
+                }
             }
         });
         let result = async {
             loop {
                 let request = tokio::select! {
                     _ = &mut stop => break,
+                    result = &mut reading => return result.map_err(io::Error::other)?,
                     request = requests.recv() => {
                         let Some(request) = request else { break; };
                         request
@@ -345,17 +354,6 @@ async fn supervise(
                     changed = language.changed() => {
                         changed.map_err(io::Error::other)?;
                         Request::Language(*language.borrow_and_update())
-                    }
-                    response = messages.recv() => {
-                        let response = response.ok_or_else(|| io::Error::other(i18n!(err_plugin_communication_closed)))??;
-                        if let Response::Warning(message) = response {
-                            // 警告不占用贡献结果队列，过量提示不能挤掉有效输出。
-                            if warnings.try_send(message).is_ok() { wake.signal(); }
-                        } else {
-                            if sender.try_send(response).is_err() { return Err(io::Error::other(i18n!(err_plugin_output_overload))); }
-                            wake.signal();
-                        }
-                        continue;
                     }
                 };
                 tokio::select! {
@@ -541,16 +539,13 @@ impl Runtime {
                 worker.configuration = configuration;
                 changed = true;
             }
-            if !worker.ready && !worker.initializing {
-                let init = worker.configuration.clone();
-                if worker.send_init(init, &mut self.outputs[index]) {
-                    changed = true;
-                } else {
-                    failures.push(index);
-                }
-            } else if worker.ready && worker.init != worker.configuration {
-                let init = worker.configuration.clone();
-                if worker.send_init(init, &mut self.outputs[index]) {
+            let needs_init = match worker.initialization {
+                Initialization::NotSent => true,
+                Initialization::Pending(_) => false,
+                Initialization::Ready => worker.init != worker.configuration,
+            };
+            if needs_init {
+                if worker.send_init(&mut self.outputs[index]) {
                     changed = true;
                 } else {
                     failures.push(index);
@@ -596,10 +591,7 @@ impl Runtime {
                     }
                     let phase = if let Some(error) = self.failures.get(id) {
                         PluginPhase::Failed(error.clone())
-                    } else if self.workers[index]
-                        .as_ref()
-                        .is_some_and(|worker| worker.ready)
-                    {
+                    } else if self.workers[index].as_ref().is_some_and(Worker::ready) {
                         PluginPhase::Running
                     } else {
                         PluginPhase::Starting
@@ -704,7 +696,7 @@ impl Runtime {
                 source_changed.then_some(ResetReason::InputChanged)
             };
             // Init 只由配置入口投递；就绪前保留首帧需要的 Reset。
-            if !worker.ready {
+            if !worker.ready() {
                 if worker.pending_reset.is_none() {
                     worker.pending_reset = reset;
                 }
@@ -734,16 +726,13 @@ impl Runtime {
                 continue;
             };
             let mut failure = None;
-            for message in worker.warnings.try_iter().take(64) {
-                self.diagnostics.push(Diagnostic {
-                    plugin: Some(worker.guid.clone()),
-                    level: DiagnosticLevel::Warning,
-                    message: format!(
-                        "{}：{message}",
-                        super::localized_text(&worker.name, worker.default_language.as_deref())
-                    ),
-                });
-            }
+            self.diagnostics.extend(
+                worker
+                    .warnings
+                    .try_iter()
+                    .take(64)
+                    .map(|message| worker.diagnostic(DiagnosticLevel::Warning, message)),
+            );
             // 每轮最多消费一个队列容量，连续补入的结果不能饿死实体输入和停止命令。
             for _ in 0..256 {
                 let response = match worker.responses.try_recv() {
@@ -755,32 +744,33 @@ impl Runtime {
                     }
                 };
                 match response {
-                    Response::Theme(_) => {
+                    WorkerEvent::Theme(_) => {
                         failure = Some(i18n!(err_plugin_unexpected_theme).into());
                         break;
                     }
-                    Response::Ready => {
+                    WorkerEvent::Ready => {
                         self.phases_dirty = true;
                         if worker.init != worker.configuration {
-                            let init = worker.configuration.clone();
-                            if !worker.send_init(init, &mut self.outputs[index]) {
+                            if !worker.send_init(&mut self.outputs[index]) {
                                 failure = Some(i18n!(err_plugin_input_overload).into());
                                 break;
                             }
                         } else {
-                            worker.ready = true;
-                            worker.initializing = false;
+                            worker.initialization = Initialization::Ready;
                             self.started.push(worker.guid.clone());
                             changed = true;
                         }
                     }
-                    Response::Output {
+                    WorkerEvent::Output {
                         generation,
                         context,
+                        acknowledges_input,
                         output,
                     } => {
-                        worker.pending.pop_front();
-                        if worker.ready
+                        if acknowledges_input {
+                            worker.pending.pop_front();
+                        }
+                        if worker.ready()
                             && generation == self.generation
                             && context == worker.context
                         {
@@ -788,42 +778,21 @@ impl Runtime {
                             self.outputs[index] = output;
                         }
                     }
-                    Response::Update {
-                        generation,
-                        context,
-                        output,
-                    } => {
-                        if worker.ready
-                            && generation == self.generation
-                            && context == worker.context
-                        {
-                            changed |= self.outputs[index] != output;
-                            self.outputs[index] = output;
-                        }
-                    }
-                    Response::Error(error) => {
+                    WorkerEvent::Error(error) => {
                         failure = Some(error);
                         break;
                     }
-                    Response::Warning(message) => self.diagnostics.push(Diagnostic {
-                        plugin: Some(worker.guid.clone()),
-                        level: DiagnosticLevel::Warning,
-                        message: format!(
-                            "{}：{message}",
-                            super::localized_text(&worker.name, worker.default_language.as_deref())
-                        ),
-                    }),
                 }
             }
             if failure.is_none()
-                && ((worker.initializing && worker.init_started.elapsed() > INITIALIZATION_TIMEOUT)
+                && (matches!(worker.initialization, Initialization::Pending(started) if started.elapsed() > INITIALIZATION_TIMEOUT)
                     || worker
                         .pending
                         .front()
                         .is_some_and(|started| started.elapsed() > TIMEOUT))
             {
                 failure = Some(
-                    if worker.ready {
+                    if worker.ready() {
                         i18n!(err_plugin_execution_timeout)
                     } else {
                         i18n!(err_plugin_initialization_timeout)
@@ -833,7 +802,7 @@ impl Runtime {
             }
             // 无新样本时，每个插件按各自上次发送时间推进，至多保留一份重复输入。
             let replay = (failure.is_none()
-                && worker.ready
+                && worker.ready()
                 && worker.pending.is_empty()
                 && repeat_interval.is_some_and(|interval| {
                     worker.generation.is_none() || worker.last_sent.elapsed() >= interval
@@ -862,14 +831,8 @@ impl Runtime {
             self.outputs[index] = OutputFrame::default();
             self.phases_dirty = true;
             self.failures.insert(worker.guid.clone(), error.clone());
-            self.diagnostics.push(Diagnostic {
-                plugin: Some(worker.guid.clone()),
-                level: DiagnosticLevel::Error,
-                message: format!(
-                    "{}：{error}",
-                    super::localized_text(&worker.name, worker.default_language.as_deref())
-                ),
-            });
+            self.diagnostics
+                .push(worker.diagnostic(DiagnosticLevel::Error, error));
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
         }

@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "尚未檢查" };
     (plugin_last_check) => { "上次檢查 · {age}" };
     (plugin_online_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
-    (plugin_online_loading) => { "正在讀取線上外掛…" };
     (plugin_online_empty) => { "暫無線上外掛，可點選「檢查更新」重試。" };
     (plugin_install) => { "安裝外掛" };
     (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "外掛已不在本機清單中" };
     (err_plugin_uninstall_directory) => { "只能解除安裝外掛庫內的直屬外掛目錄" };
     (err_plugin_pipe_timeout) => { "外掛管道連接超時" };
-    (err_plugin_communication_closed) => { "外掛通訊關閉" };
     (err_plugin_output_overload) => { "外掛結果過載" };
     (err_plugin_input_overload) => { "外掛輸入過載或通訊中斷" };
     (err_plugin_worker_exited) => { "外掛工作處理程序退出" };

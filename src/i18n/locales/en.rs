@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Not checked yet" };
     (plugin_last_check) => { "Last checked · {age}" };
     (plugin_online_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
-    (plugin_online_loading) => { "Loading online plugins…" };
     (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again." };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
@@ -427,7 +426,6 @@ macro_rules! message {
     (err_plugin_not_listed) => { "Plugin is no longer in the local list" };
     (err_plugin_uninstall_directory) => { "Only direct plugin directories inside the plugin library can be uninstalled" };
     (err_plugin_pipe_timeout) => { "Plugin pipe connection timed out" };
-    (err_plugin_communication_closed) => { "Plugin communication closed" };
     (err_plugin_output_overload) => { "Plugin output queue overloaded" };
     (err_plugin_input_overload) => { "Plugin input queue overloaded or communication interrupted" };
     (err_plugin_worker_exited) => { "Plugin worker process exited" };
