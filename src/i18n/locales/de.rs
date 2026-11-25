@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Symbol von {} unter {} kann nicht gelesen werden. Standardsymbol wird verwendet: {error}" };
     (err_plugin_preview_png) => { "Plugin-Vorschausymbole müssen gültige PNG-Dateien mit höchstens 4096 Pixeln Breite und Höhe sein" };
     (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
-    (err_plugin_config_outside) => { "Die Konfigurationsdatei muss im Plugin-Verzeichnis liegen" };
     (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };
     (err_plugin_slider) => { "Ungültiger Bereich, Schritt oder Wert des Plugin-Schiebereglers: {}" };
     (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur physische Controller-Tasten oder Trigger: {}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "Ein Plugin mit dieser GUID ist installiert. Zuerst deinstallieren" };
     (err_plugin_contains_library) => { "Ein Verzeichnis mit der Plugin-Bibliothek der Anwendung kann nicht installiert werden" };
     (err_plugin_regular_file) => { "Der deklarierte Plugin-Eintrag muss eine reguläre Datei sein: {file}" };
-    (err_plugin_file_outside) => { "Die deklarierte Datei muss im Plugin-Verzeichnis liegen: {file}" };
     (err_plugin_install_registration) => { "Die installierte Plugin-Deklaration konnte nicht registriert werden. Vorhandene Plugins prüfen" };
     (err_plugin_not_listed) => { "Das Plugin steht nicht mehr in der lokalen Liste" };
     (err_plugin_uninstall_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können deinstalliert werden" };

@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} 圖示 {} 無法讀取，將使用通用圖示：{error}" };
     (err_plugin_preview_png) => { "外掛預覽圖示必須為有效 PNG，寬高均不超過 4096 像素" };
     (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
-    (err_plugin_config_outside) => { "外掛設定檔不能位於外掛目錄之外" };
     (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };
     (err_plugin_slider) => { "外掛滑桿範圍、刻度或目前值無效：{}" };
     (err_plugin_physical_control) => { "外掛設定只允許實體控制器按鈕或扳機：{}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "已安裝相同 GUID 的外掛，請先解除安裝" };
     (err_plugin_contains_library) => { "不能安裝包含程式外掛庫的目錄" };
     (err_plugin_regular_file) => { "外掛聲明項必須是普通檔案：{file}" };
-    (err_plugin_file_outside) => { "外掛聲明檔案不能位於外掛目錄之外：{file}" };
     (err_plugin_install_registration) => { "安裝後的能力聲明未通過註冊，請檢查現有外掛" };
     (err_plugin_not_listed) => { "外掛已不在本機清單中" };
     (err_plugin_uninstall_directory) => { "只能解除安裝外掛庫內的直屬外掛目錄" };

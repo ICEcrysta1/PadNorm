@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} のアイコン {} を読み取れないため、標準アイコンを使用します：{error}" };
     (err_plugin_preview_png) => { "プラグインのプレビューアイコンには、幅と高さがそれぞれ4096ピクセル以下の有効なPNGファイルを指定してください" };
     (err_plugin_config_path) => { "プラグイン設定には、プラグインディレクトリ内の独立したファイルへの相対パスを指定してください" };
-    (err_plugin_config_outside) => { "プラグイン設定ファイルはプラグインディレクトリ内に配置してください" };
     (err_plugin_duplicate_field) => { "プラグイン設定フィールドID が重複しています：{}" };
     (err_plugin_slider) => { "プラグインのスライダーの範囲、刻み幅、または値が無効です：{}" };
     (err_plugin_physical_control) => { "プラグイン設定には実機のボタンまたはトリガーのみ指定できます：{}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "同じ GUID のプラグインがインストール済みです。先に削除してください" };
     (err_plugin_contains_library) => { "アプリのプラグインライブラリを含むディレクトリはインストールできません" };
     (err_plugin_regular_file) => { "プラグインの宣言項目は通常のファイルにしてください：{file}" };
-    (err_plugin_file_outside) => { "宣言されたファイルはプラグインディレクトリ内に配置してください：{file}" };
     (err_plugin_install_registration) => { "インストールしたプラグインを登録できません。既存のプラグインを確認してください" };
     (err_plugin_not_listed) => { "プラグインはローカル一覧に存在しません" };
     (err_plugin_uninstall_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ削除できます" };

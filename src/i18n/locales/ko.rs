@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} 아이콘 {} 읽기 실패. 기본 아이콘을 사용합니다: {error}" };
     (err_plugin_preview_png) => { "플러그인 미리 보기 아이콘은 너비와 높이가 각각 4096픽셀 이하인 유효한 PNG 파일이어야 합니다" };
     (err_plugin_config_path) => { "플러그인 설정은 플러그인 디렉터리 내부의 별도 파일에 대한 상대 경로여야 합니다" };
-    (err_plugin_config_outside) => { "플러그인 설정 파일은 플러그인 디렉터리 내부에 있어야 합니다" };
     (err_plugin_duplicate_field) => { "중복된 플러그인 설정 필드 ID: {}" };
     (err_plugin_slider) => { "플러그인 슬라이더 범위, 간격 또는 값이 잘못되었습니다: {}" };
     (err_plugin_physical_control) => { "플러그인 설정에는 실제 컨트롤러 버튼이나 트리거만 지정할 수 있습니다: {}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "같은 GUID의 플러그인이 설치되어 있습니다. 먼저 제거하세요" };
     (err_plugin_contains_library) => { "앱의 플러그인 라이브러리를 포함한 디렉터리는 설치할 수 없습니다" };
     (err_plugin_regular_file) => { "선언된 플러그인 항목은 일반 파일이어야 합니다: {file}" };
-    (err_plugin_file_outside) => { "선언된 파일은 플러그인 디렉터리 내부에 있어야 합니다: {file}" };
     (err_plugin_install_registration) => { "설치한 플러그인 선언을 등록할 수 없습니다. 기존 플러그인을 확인하세요" };
     (err_plugin_not_listed) => { "플러그인이 로컬 목록에 없습니다" };
     (err_plugin_uninstall_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 제거할 수 있습니다" };

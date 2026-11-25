@@ -15,7 +15,7 @@ Vision_output/
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
-├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，向Cargo成品与测试目录增量同步运行资源和许可证
+├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，通过共享路径检查向Cargo成品与测试目录增量同步运行资源和许可证
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
@@ -25,6 +25,7 @@ Vision_output/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
 │   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明i18n、共享素材入口与Windows ui
+│   ├── paths.rs                        构建资源与插件共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
 │   ├── i18n/
 │   │   ├── i18n.rs                     编译期文案引用与格式化，原子读取统一配置路径应用的语言并通知插件，不读写配置
 │   │   └── locales/

@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Impossible de lire l'icône de {} à {}. Icône par défaut utilisée : {error}" };
     (err_plugin_preview_png) => { "Les icônes d'aperçu des plugins doivent être des fichiers PNG valides dont la largeur et la hauteur ne dépassent pas 4096 pixels" };
     (err_plugin_config_path) => { "La configuration doit désigner un fichier distinct par un chemin relatif interne au plugin" };
-    (err_plugin_config_outside) => { "Le fichier de configuration doit rester dans le dossier du plugin" };
     (err_plugin_duplicate_field) => { "ID de champ de configuration en double : {}" };
     (err_plugin_slider) => { "Plage, pas ou valeur du curseur de plugin invalide : {}" };
     (err_plugin_physical_control) => { "La configuration n'accepte que les boutons ou gâchettes physiques : {}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "Un plugin avec ce GUID est installé. Désinstallez-le d'abord" };
     (err_plugin_contains_library) => { "Impossible d'installer un dossier contenant la bibliothèque de plugins de l'application" };
     (err_plugin_regular_file) => { "L'élément déclaré doit être un fichier ordinaire : {file}" };
-    (err_plugin_file_outside) => { "Le fichier déclaré doit rester dans le dossier du plugin : {file}" };
     (err_plugin_install_registration) => { "La déclaration installée n'a pas pu être enregistrée. Vérifiez les plugins existants" };
     (err_plugin_not_listed) => { "Le plugin ne figure plus dans la liste locale" };
     (err_plugin_uninstall_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être désinstallés" };

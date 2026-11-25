@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} 图标 {} 无法读取，将使用通用图标：{error}" };
     (err_plugin_preview_png) => { "插件预览图标必须为有效 PNG，宽高均不超过 4096 像素" };
     (err_plugin_config_path) => { "插件配置必须是插件目录内独立文件的相对路径" };
-    (err_plugin_config_outside) => { "插件配置文件不能位于插件目录之外" };
     (err_plugin_duplicate_field) => { "插件配置字段 ID 重复：{}" };
     (err_plugin_slider) => { "插件滑块范围、步长或当前值无效：{}" };
     (err_plugin_physical_control) => { "插件配置只允许实体手柄按钮或扳机：{}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "已安装相同 GUID 的插件，请先卸载" };
     (err_plugin_contains_library) => { "不能安装包含程序插件库的目录" };
     (err_plugin_regular_file) => { "插件声明项必须是普通文件：{file}" };
-    (err_plugin_file_outside) => { "插件声明文件不能位于插件目录之外：{file}" };
     (err_plugin_install_registration) => { "安装后的能力声明未通过注册，请检查现有插件" };
     (err_plugin_not_listed) => { "插件已不在本地列表中" };
     (err_plugin_uninstall_directory) => { "只能卸载插件库内的直属插件目录" };

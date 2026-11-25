@@ -45,11 +45,17 @@ fn replaces_resources_and_only_removes_manifest_entries() {
     fs::write(output.join("old.dll"), b"old").unwrap();
     fs::write(output.join("user.dll"), b"user").unwrap();
     fs::write(output.join("padnorm.exe"), b"program").unwrap();
+    fs::create_dir(root.join("source/licenses")).unwrap();
+    fs::write(root.join("source/licenses/text.txt"), b"license").unwrap();
     fs::create_dir(output.join("config")).unwrap();
     fs::write(output.join("config/settings.yaml"), b"user").unwrap();
     fs::write(output.join(MANIFEST), "old.dll\nmissing.dll\npadnorm.exe\n").unwrap();
     sync_runtime(&root.join("source"), &output).unwrap();
     assert_eq!(fs::read(output.join("current.dll")).unwrap(), b"new");
+    assert_eq!(
+        fs::read(output.join("licenses/text.txt")).unwrap(),
+        b"license"
+    );
     assert!(!output.join("old.dll").exists());
     assert_eq!(fs::read(output.join("user.dll")).unwrap(), b"user");
     assert_eq!(fs::read(output.join("padnorm.exe")).unwrap(), b"program");
@@ -154,6 +160,9 @@ fn rejects_escaping_manifest_before_changing_any_files() {
         "C:/outside.dll",
         "config/settings.yaml",
         "file.dll:stream",
+        "nested/./file.dll",
+        "nested//file.dll",
+        "nested\\file.dll",
     ] {
         fs::write(output.join(MANIFEST), invalid).unwrap();
         assert!(sync_runtime(&root.join("source"), &output).is_err());

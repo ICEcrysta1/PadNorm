@@ -397,7 +397,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Cannot read icon for {} at {}. Using the default icon: {error}" };
     (err_plugin_preview_png) => { "Plugin preview icons must be valid PNG files with width and height at most 4096 pixels" };
     (err_plugin_config_path) => { "Plugin configuration must be a relative path to a separate file inside the plugin directory" };
-    (err_plugin_config_outside) => { "Plugin configuration file must stay inside the plugin directory" };
     (err_plugin_duplicate_field) => { "Duplicate plugin configuration field ID: {}" };
     (err_plugin_slider) => { "Invalid plugin slider range, step, or value: {}" };
     (err_plugin_physical_control) => { "Plugin configuration only accepts physical controller buttons or triggers: {}" };
@@ -424,7 +423,6 @@ macro_rules! message {
     (err_plugin_already_installed) => { "A plugin with this GUID is installed. Uninstall it first" };
     (err_plugin_contains_library) => { "Cannot install a directory containing the application's plugin library" };
     (err_plugin_regular_file) => { "Declared plugin entry must be a regular file: {file}" };
-    (err_plugin_file_outside) => { "Declared plugin file must stay inside the plugin directory: {file}" };
     (err_plugin_install_registration) => { "Installed plugin declaration could not be registered. Check existing plugins" };
     (err_plugin_not_listed) => { "Plugin is no longer in the local list" };
     (err_plugin_uninstall_directory) => { "Only direct plugin directories inside the plugin library can be uninstalled" };
