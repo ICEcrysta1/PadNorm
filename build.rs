@@ -1,9 +1,12 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    env,
+    fmt::Write as _,
+    fs,
     io::{self, Read},
     path::{Component, Path, PathBuf},
     process::Command,
+    thread,
 };
 
 const MANIFEST: &str = "padnorm.runtime-files";
@@ -18,47 +21,9 @@ fn main() -> io::Result<()> {
     }
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"));
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo 提供输出目录"));
-    // LuaJIT 的窄字符文件接口使用 UTF-8，资源文件随每个 Windows 程序链接。
-    fs::write(
-        out.join("windows-utf8.manifest"),
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings>
-  </application>
-</assembly>
-"#,
-    )?;
-    fs::write(
-        out.join("windows-utf8.rc"),
-        "1 24 \"windows-utf8.manifest\"\n",
-    )?;
-    let status = Command::new("x86_64-w64-mingw32-windres")
-        .current_dir(&out)
-        .args([
-            "-i",
-            "windows-utf8.rc",
-            "-o",
-            "windows-utf8.o",
-            "-O",
-            "coff",
-        ])
-        .status()
-        .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!(
-                    "无法执行 x86_64-w64-mingw32-windres，请确认 LLVM-MinGW 的 bin 已加入 PATH；安装后需刷新终端环境：{error}"
-                ),
-            )
-        })?;
-    if !status.success() {
-        return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
-    }
-    println!(
-        "cargo:rustc-link-arg={}",
-        out.join("windows-utf8.o").display()
-    );
+    println!("cargo:rerun-if-env-changed=PATH");
+    let compiler = find_llvm_tool("x86_64-w64-mingw32-clang.exe")?;
+    let windres = find_llvm_tool("x86_64-w64-mingw32-windres.exe")?;
     let destination = out.ancestors().nth(4).expect("Cargo 提供 profile 目录");
     println!(
         "cargo:rustc-env=PADNORM_RUNTIME_DIR={}",
@@ -77,50 +42,40 @@ fn main() -> io::Result<()> {
         .write(true)
         .open(raw.join("build.lock"))?;
     lock.lock()?;
-    let script = root.join("scripts/build_viiper_raw.ps1");
-    for path in [
-        &script,
-        &root.join("src/mapping/gamepad/outputs/dualsense/viiper/raw.patch"),
-        &root.join("third_party/viiper/LICENSE.txt"),
-    ] {
-        println!("cargo:rerun-if-changed={}", path.display());
-    }
-    let status = Command::new("powershell.exe")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(script)
-        .arg("-OutputDirectory")
-        .arg(&raw)
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other("构建原始 HID 运行库失败"));
-    }
     let runtime = raw.join("runtime");
+    let sdl = raw.with_file_name("sdl3");
+    let sdl_library = sdl.join("SDL3.dll");
+    let sdl_license = sdl.join("LICENSE.txt");
+    thread::scope(|scope| {
+        let viiper = scope.spawn(|| prepare_viiper(&root, &raw, &runtime, &compiler));
+        let prepare_sdl = scope.spawn(|| {
+            let script = root.join("scripts/prepare_sdl.ps1");
+            prepare_cached(
+                &sdl.join("prepared.inputs"),
+                &[&script],
+                &[&sdl_library, &sdl_license],
+                || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
+            )
+        });
+        prepare_manifest(&out, &windres)?;
+        viiper.join().expect("原始 HID 构建线程异常")?;
+        prepare_sdl.join().expect("SDL3 准备线程异常")
+    })?;
+
     let mut files = BTreeMap::new();
     collect_files(&runtime, &runtime, &mut files)?;
-    let sdl = raw.with_file_name("sdl3");
-    let prepare_sdl = root.join("scripts/prepare_sdl.ps1");
-    println!("cargo:rerun-if-changed={}", prepare_sdl.display());
-    let status = Command::new("powershell.exe")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&prepare_sdl)
-        .arg("-OutputDirectory")
-        .arg(&sdl)
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other("准备 SDL3 运行库失败"));
+    files.insert(PathBuf::from("SDL3.dll"), sdl_library);
+    files.insert(PathBuf::from("licenses/SDL3/LICENSE.txt"), sdl_license);
+    let mut unwind = compiler.with_file_name("../x86_64-w64-mingw32/bin/libunwind.dll");
+    if !unwind.try_exists()? {
+        let output = Command::new(&compiler)
+            .arg("--print-file-name=../bin/libunwind.dll")
+            .output()?;
+        if !output.status.success() {
+            return Err(io::Error::other("查找 LLVM 运行库失败"));
+        }
+        unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     }
-    files.insert(PathBuf::from("SDL3.dll"), sdl.join("SDL3.dll"));
-    files.insert(
-        PathBuf::from("licenses/SDL3/LICENSE.txt"),
-        sdl.join("LICENSE.txt"),
-    );
-    let unwind = Command::new("x86_64-w64-mingw32-clang")
-        .arg("--print-file-name=../bin/libunwind.dll")
-        .output()?;
-    if !unwind.status.success() {
-        return Err(io::Error::other("查找 LLVM 运行库失败"));
-    }
-    let unwind = PathBuf::from(String::from_utf8_lossy(&unwind.stdout).trim());
     reject_link(&fs::symlink_metadata(&unwind)?, &unwind)?;
     println!("cargo:rerun-if-changed={}", unwind.display());
     files.insert(PathBuf::from("libunwind.dll"), unwind);
@@ -149,16 +104,190 @@ fn main() -> io::Result<()> {
         println!("cargo:rerun-if-changed={}", source.display());
         files.insert(PathBuf::from(relative), source);
     }
-    sync_files(&files, destination, true)?;
+    sync_files(
+        &files,
+        destination,
+        &out.join("runtime-profile.inputs"),
+        true,
+    )?;
     let profile = destination.file_name().expect("Cargo 提供 profile 名称");
     let artifacts = root.join("target").join(profile);
     fs::create_dir_all(&artifacts)?;
-    sync_files(&files, &artifacts, true)
+    sync_files(
+        &files,
+        &artifacts,
+        &out.join("runtime-artifacts.inputs"),
+        true,
+    )
+}
+
+fn find_llvm_tool(name: &str) -> io::Result<PathBuf> {
+    env::var_os("PATH")
+        .iter()
+        .flat_map(env::split_paths)
+        .map(|directory| directory.join(name))
+        .find(|path| path.is_file())
+        .map(std::path::absolute)
+        .transpose()?
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("找不到 {name}，请确认 LLVM-MinGW 的 bin 已加入 PATH"),
+            )
+        })
+}
+
+fn prepare_manifest(out: &Path, windres: &Path) -> io::Result<()> {
+    // LuaJIT 的窄字符文件接口使用 UTF-8，资源文件随每个 Windows 程序链接。
+    let manifest = out.join("windows-utf8.manifest");
+    let rc = out.join("windows-utf8.rc");
+    let object = out.join("windows-utf8.o");
+    write_if_changed(
+        &manifest,
+        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings>
+  </application>
+</assembly>
+"#,
+    )?;
+    write_if_changed(&rc, b"1 24 \"windows-utf8.manifest\"\n")?;
+    prepare_cached(
+        &out.join("windows-utf8.inputs"),
+        &[windres, &manifest, &rc],
+        &[&object],
+        || {
+            let status = Command::new(windres)
+                .current_dir(out)
+                .args([
+                    "-i",
+                    "windows-utf8.rc",
+                    "-o",
+                    "windows-utf8.o",
+                    "-O",
+                    "coff",
+                ])
+                .status()?;
+            if !status.success() {
+                return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
+            }
+            Ok(())
+        },
+    )?;
+    println!("cargo:rustc-link-arg={}", object.display());
+    Ok(())
+}
+
+fn prepare_viiper(root: &Path, raw: &Path, runtime: &Path, compiler: &Path) -> io::Result<()> {
+    let script = root.join("scripts/build_viiper_raw.ps1");
+    let inputs: &[&Path] = &[
+        &script,
+        &root.join("src/mapping/gamepad/outputs/dualsense/viiper/raw.patch"),
+        &root.join("third_party/viiper/LICENSE.txt"),
+        compiler,
+    ];
+    let outputs: &[&Path] = &[
+        &raw.join("build.sha256"),
+        &raw.join("libVIIPER_raw.dll"),
+        &runtime.join("libVIIPER_raw.dll"),
+        &runtime.join("licenses/VIIPER/LICENSE.txt"),
+        &runtime.join("licenses/VIIPER/raw.patch"),
+    ];
+    prepare_cached(&raw.join("prepared.inputs"), inputs, outputs, || {
+        run_powershell(&script, raw, "构建原始 HID 运行库失败")
+    })
+}
+
+fn run_powershell(script: &Path, destination: &Path, error: &str) -> io::Result<()> {
+    let status = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .arg("-OutputDirectory")
+        .arg(destination)
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(error));
+    }
+    Ok(())
+}
+
+fn prepare_cached(
+    stamp: &Path,
+    inputs: &[&Path],
+    outputs: &[&Path],
+    prepare: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    for path in inputs.iter().chain(outputs) {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    let mut input = fingerprint(inputs.iter().copied())?
+        .ok_or_else(|| io::Error::other(format!("原生构建输入不完整：{}", stamp.display())))?;
+    let previous = read_optional(stamp)?;
+    if fingerprint(outputs.iter().copied())?.is_some_and(|value| {
+        previous
+            .strip_prefix(input.as_bytes())
+            .is_some_and(|rest| rest == value.as_bytes())
+    }) {
+        return Ok(());
+    }
+    prepare()?;
+    let output = fingerprint(outputs.iter().copied())?
+        .ok_or_else(|| io::Error::other(format!("原生构建产物不完整：{}", stamp.display())))?;
+    // 保留执行前的输入指纹，构建期间又被编辑的输入会在下次重跑时失效。
+    input.push_str(&output);
+    fs::write(stamp, input)
+}
+
+fn fingerprint<'a>(paths: impl IntoIterator<Item = &'a Path>) -> io::Result<Option<String>> {
+    let mut stamp = String::new();
+    for path in paths {
+        let metadata = match fs::symlink_metadata(path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        reject_link(&metadata, path)?;
+        if !metadata.is_file() {
+            return Err(io::Error::other(format!(
+                "运行资源必须是普通文件：{}",
+                path.display()
+            )));
+        }
+        write!(
+            stamp,
+            "{path:?} {} {:?} {:?};",
+            metadata.len(),
+            metadata.modified()?,
+            metadata.created().ok()
+        )
+        .expect("写入字符串不会失败");
+    }
+    Ok(Some(stamp))
+}
+
+fn read_optional(path: &Path) -> io::Result<Vec<u8>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            reject_link(&metadata, path)?;
+            fs::read(path)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+fn write_if_changed(path: &Path, content: &[u8]) -> io::Result<()> {
+    if read_optional(path)? != content {
+        fs::write(path, content)?;
+    }
+    Ok(())
 }
 
 fn sync_files(
     files: &BTreeMap<PathBuf, PathBuf>,
     destination: &Path,
+    stamp: &Path,
     track: bool,
 ) -> io::Result<()> {
     reject_link(&fs::symlink_metadata(destination)?, destination)?;
@@ -192,15 +321,33 @@ fn sync_files(
     for relative in files.keys() {
         checked_target(&destination, relative)?;
     }
+    let previous_stamp = read_optional(stamp)?;
+    let cached = String::from_utf8_lossy(&previous_stamp);
+    let cached: BTreeSet<_> = cached.lines().collect();
+    let mut signatures = String::new();
     let mut manifest = String::new();
     for (relative, source) in files {
         let target = checked_target(&destination, relative)?;
         if track {
             println!("cargo:rerun-if-changed={}", target.display());
         }
-        if !files_equal(source, &target)? {
+        let source_stamp = fingerprint([source.as_path()])?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("缺少运行资源：{}", source.display()),
+            )
+        })?;
+        let mut target_stamp = fingerprint([target.as_path()])?;
+        let unchanged = target_stamp
+            .as_ref()
+            .is_some_and(|value| cached.contains(format!("{source_stamp}{value}").as_str()));
+        if !unchanged && !files_equal(source, &target)? {
             fs::create_dir_all(target.parent().expect("资源文件有父目录"))?;
             fs::copy(source, &target)?;
+            target_stamp = fingerprint([target.as_path()])?;
+        }
+        if let Some(target_stamp) = target_stamp {
+            writeln!(signatures, "{source_stamp}{target_stamp}").expect("写入字符串不会失败");
         }
         manifest.push_str(&relative.to_string_lossy().replace('\\', "/"));
         manifest.push('\n');
@@ -210,6 +357,9 @@ fn sync_files(
     }
     if previous != manifest {
         fs::write(checked_target(&destination, Path::new(MANIFEST))?, manifest)?;
+    }
+    if signatures.as_bytes() != previous_stamp {
+        fs::write(stamp, signatures)?;
     }
     Ok(())
 }

@@ -15,7 +15,7 @@ Vision_output/
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
-├── build.rs                            构建raw后端、嵌入UTF-8清单及向Cargo成品与测试目录同步运行资源和许可证
+├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，向Cargo成品与测试目录增量同步运行资源和许可证
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  接口包版本与Serde依赖
@@ -187,7 +187,7 @@ Vision_output/
 │       ├── profile.rs                 四层映射配置模型、设备身份标识、YAML、默认绑定、局部插件值与能力校验、保存时按配置类型三方合并（独立改动逐项保留、约束冲突时采用合法草稿组合、局部参数跟随最终控件、写盘前完整校验）、损坏松散抢救repair（与settings一视同仁捡回可识别字段、复用SourceValue恢复无引号标量）
 │       └── catalog.rs                 按型号加载、编辑与管理配置、快照结构性冲突检查、保存内容冲突三方字段合并（草稿优先、缺失CreateNew重建、读取失败不覆盖、磁盘损坏先抢救再与草稿合并）、损坏先抢救可识别字段再退最后好版本/默认（启动与热加载一致、真实I/O故障报错不静默）、指纹比对及watch_directory共用目录监视循环（先武装通知再刷新，读取失败退避重试，初始化失败重建监听，停止标志切片轮询）供热加载与界面Catalog共用
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
-│   ├── build_test.rs                          直接包含build.rs，验证资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
+│   ├── build_test.rs                          直接包含build.rs，验证原生准备缓存、资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/

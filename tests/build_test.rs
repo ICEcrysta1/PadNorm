@@ -5,7 +5,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 fn sync_runtime(source: &Path, destination: &Path) -> io::Result<()> {
     let mut files = BTreeMap::new();
     collect_files(source, source, &mut files)?;
-    sync_files(&files, destination, false)
+    sync_files(
+        &files,
+        destination,
+        &destination.with_extension("inputs"),
+        false,
+    )
 }
 
 fn fixture() -> PathBuf {
@@ -64,6 +69,38 @@ fn replaces_resources_and_only_removes_manifest_entries() {
             .unwrap(),
         modified
     );
+    // 等长覆盖仍需按内容修复，丢失的资源也应由源文件恢复。
+    let library = output.join("current.dll");
+    fs::write(&library, b"bad").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&library)
+        .unwrap()
+        .set_modified(modified + std::time::Duration::from_secs(1))
+        .unwrap();
+    sync_runtime(&root.join("source"), &output).unwrap();
+    assert_eq!(fs::read(&library).unwrap(), b"new");
+    fs::remove_file(&library).unwrap();
+    sync_runtime(&root.join("source"), &output).unwrap();
+    assert_eq!(fs::read(&library).unwrap(), b"new");
+    cleanup(&root);
+}
+
+#[test]
+fn native_preparation_reuses_outputs_and_recovers_stale_or_missing_files() {
+    let root = fixture();
+    let input = root.join("source/current.dll");
+    let output = root.join("output/current.dll");
+    let stamp = root.join("prepare.inputs");
+    let prepare = || fs::copy(&input, &output).map(drop);
+    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
+    prepare_cached(&stamp, &[&input], &[&output], || panic!("已有产物无需重建")).unwrap();
+    fs::write(&input, b"updated").unwrap();
+    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
+    assert_eq!(fs::read(&output).unwrap(), b"updated");
+    fs::remove_file(&output).unwrap();
+    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
+    assert_eq!(fs::read(&output).unwrap(), b"updated");
     cleanup(&root);
 }
 
