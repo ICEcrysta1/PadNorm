@@ -29,8 +29,10 @@ try {
     foreach ($name in 'SDL3.dll', 'LICENSE.txt') {
         $entry = $zip.GetEntry($name)
         if ($null -eq $entry) { throw "SDL $version 归档缺少 $name" }
-        [System.IO.Compression.ZipFileExtensions]::ExtractToFile(
-            $entry, (Join-Path $OutputDirectory $name), $true)
+        $target = Join-Path $OutputDirectory $name
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+        # 使下游同步能够识别重新提取，即使新归档保留了条目时间。
+        [IO.File]::SetLastWriteTimeUtc($target, [DateTime]::UtcNow)
     }
 } finally {
     $zip.Dispose()
