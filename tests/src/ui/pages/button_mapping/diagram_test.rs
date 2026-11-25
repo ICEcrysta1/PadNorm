@@ -257,7 +257,11 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             Size::ZERO,
         ] {
             let layout = route_layout(size, &builtin);
-            let cache = link_mesh(&layout, builtin.selections[0]);
+            let cache = link_mesh(
+                &layout,
+                builtin.selections[0],
+                [theme::blue(), theme::mapping_line()],
+            );
             empty |= cache.is_empty();
             for mesh in cache.batch() {
                 assert!(!mesh.indices().is_empty(), "{} at {size:?}", device.id);

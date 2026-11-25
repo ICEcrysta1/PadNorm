@@ -1,5 +1,7 @@
 //! 锚定弹层的公共状态、事件委托与鼠标隔离；调用方提供内容、定位和自身快捷操作。
 
+use std::cell::LazyCell;
+
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer, widget};
 use iced::widget::Button;
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, keyboard, touch};
@@ -19,6 +21,8 @@ type ContentLayout<Message> = fn(
 ) -> layout::Node;
 type Shortcut<'a, Message> = dyn Fn(&Event, keyboard::Modifiers, Rectangle, mouse::Cursor, &mut Shell<'_, Message>) -> bool
     + 'a;
+type Content<'a, Message> =
+    LazyCell<Element<'a, Message>, Box<dyn FnOnce() -> Element<'a, Message> + 'a>>;
 
 #[derive(Default)]
 struct State {
@@ -28,19 +32,19 @@ struct State {
 
 pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
-    content: Element<'a, Message>,
+    content: Content<'a, Message>,
     position: ContentLayout<Message>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
 }
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
         trigger: Button<'a, ()>,
-        content: impl Into<Element<'a, Message>>,
+        content: impl FnOnce() -> Element<'a, Message> + 'a,
         position: ContentLayout<Message>,
     ) -> Self {
         Self {
             trigger: trigger.into(),
-            content: content.into(),
+            content: LazyCell::new(Box::new(content)),
             position,
             on_shortcut: None,
         }
@@ -74,13 +78,15 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     fn children(&self) -> Vec<widget::Tree> {
         vec![
             widget::Tree::new(&self.trigger),
-            widget::Tree::new(&self.content),
+            LazyCell::get(&self.content).map_or_else(widget::Tree::empty, widget::Tree::new),
         ]
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
         tree.children[0].diff(&self.trigger);
-        tree.children[1].diff(&self.content);
+        if let Some(content) = LazyCell::get(&self.content) {
+            tree.children[1].diff(content);
+        }
     }
 
     fn size(&self) -> Size<Length> {
@@ -200,9 +206,15 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
         let open = &mut tree.state.downcast_mut::<State>().open;
         (*open).then(|| {
+            let pending = LazyCell::get(&self.content).is_none();
+            let content = LazyCell::force_mut(&mut self.content);
+            let tree = &mut tree.children[1];
+            if pending {
+                tree.diff(&*content);
+            }
             overlay::Element::new(Box::new(Panel {
-                content: &mut self.content,
-                tree: &mut tree.children[1],
+                content,
+                tree,
                 open,
                 anchor: Anchor {
                     bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),

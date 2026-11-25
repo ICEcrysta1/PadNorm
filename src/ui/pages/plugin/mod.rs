@@ -14,9 +14,9 @@ use crate::{
     settings::file::save_in_background,
     ui::{controls, theme},
 };
-use controls::operation_icon;
+use controls::{PngHandle, operation_icon};
 use iced::futures::SinkExt;
-use iced::widget::{Column, Space, button, column, container, image, row, scrollable};
+use iced::widget::{Column, Space, button, column, container, row, scrollable};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
 use std::{
@@ -55,8 +55,9 @@ pub(in crate::ui) struct Page {
     phases: BTreeMap<String, PluginPhase>,
     diagnostics: Vec<Diagnostic>,
     busy: bool,
-    logos: BTreeMap<PathBuf, image::Handle>,
-    online_logos: BTreeMap<String, (Arc<crate::plugins::PngIcon>, image::Handle)>,
+    logos: BTreeMap<PathBuf, PngHandle>,
+    online_logos: BTreeMap<String, PngHandle>,
+    online_entry_indices: BTreeMap<String, usize>,
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
@@ -99,6 +100,7 @@ impl Page {
             busy: false,
             logos: BTreeMap::new(),
             online_logos: BTreeMap::new(),
+            online_entry_indices: BTreeMap::new(),
             online_filter: Filter::All,
             search: String::new(),
             online_selected: None,
@@ -123,14 +125,26 @@ impl Page {
 
     fn refresh_registry(&mut self, registry: Arc<Registry>) {
         if !Arc::ptr_eq(&self.registry, &registry) || self.logos.is_empty() {
+            self.online_entry_indices.clear();
+            for (index, entry) in registry.entries().iter().enumerate() {
+                if entry.source == PluginSource::Online
+                    && let Some(manifest) = &entry.manifest
+                {
+                    // 保留目录顺序中的首个条目，包括有声明的注册失败项。
+                    self.online_entry_indices
+                        .entry(manifest.guid.clone())
+                        .or_insert(index);
+                }
+            }
+            let previous = std::mem::take(&mut self.logos);
             self.logos = registry
                 .entries()
                 .iter()
                 .filter_map(|entry| {
-                    registry.logo(entry).map(|icon| {
+                    registry.logo_asset(entry).map(|icon| {
                         (
                             entry.directory.clone(),
-                            image::Handle::from_rgba(icon.width, icon.height, icon.rgba.clone()),
+                            PngHandle::reuse(icon, previous.get(&entry.directory)),
                         )
                     })
                 })
@@ -195,14 +209,8 @@ impl Page {
             .flat_map(|index| &index.plugins)
             .filter_map(|plugin| {
                 plugin.logo.as_ref().map(|icon| {
-                    let handle = previous
-                        .get(&plugin.download_url)
-                        .filter(|(cached, _)| Arc::ptr_eq(cached, icon))
-                        .map_or_else(
-                            || image::Handle::from_rgba(icon.width, icon.height, icon.rgba.clone()),
-                            |(_, handle)| handle.clone(),
-                        );
-                    (plugin.download_url.clone(), (icon.clone(), handle))
+                    let handle = PngHandle::reuse(icon, previous.get(&plugin.download_url));
+                    (plugin.download_url.clone(), handle)
                 })
             })
             .collect();
@@ -921,12 +929,12 @@ impl Page {
 }
 
 fn plugin_logo(
-    handle: Option<&image::Handle>,
+    handle: Option<&PngHandle>,
     size: u32,
     color: iced::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
-        controls::Graphic::square(controls::Icon::Png(handle.clone()), size).into()
+        controls::Graphic::square(controls::Icon::Png(handle.handle.clone()), size).into()
     } else {
         operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
     }

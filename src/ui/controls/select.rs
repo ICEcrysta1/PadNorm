@@ -147,8 +147,7 @@ where
             ..Default::default()
         }
     });
-    let rows = options.iter().enumerate().map(|(index, option)| {
-        let is_selected = selected.as_ref() == Some(option);
+    let row = move |index, option: &T, is_selected| {
         button(
             super::label(option.to_string())
                 .size(text_size)
@@ -177,9 +176,8 @@ where
             ..Default::default()
         })
         .into()
-    });
-    let rows = rows.collect();
-    dropdown(options, selected, on_select, header, rows)
+    };
+    dropdown(options, selected, on_select, header, row)
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
@@ -187,7 +185,7 @@ pub(in crate::ui) fn with_icon<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: impl Fn(T) -> Message + 'a,
-    label: impl Fn(&T) -> String,
+    label: impl Fn(&T) -> String + 'a,
     icon: impl Fn(T) -> super::Icon + 'a,
 ) -> Element<'a, Message>
 where
@@ -231,8 +229,7 @@ where
             ..button::Style::default()
         }
     });
-    let rows = options.iter().enumerate().map(|(index, option)| {
-        let is_selected = selected.as_ref() == Some(option);
+    let row = move |index, option: &T, is_selected| {
         button(
             row![
                 icon(option.clone()).view(32, 1.0),
@@ -268,9 +265,8 @@ where
             ..button::Style::default()
         })
         .into()
-    });
-    let rows = rows.collect();
-    dropdown(options, selected, on_select, header, rows)
+    };
+    dropdown(options, selected, on_select, header, row)
 }
 
 fn dropdown<'a, T, Message>(
@@ -278,41 +274,47 @@ fn dropdown<'a, T, Message>(
     selected: Option<T>,
     on_select: impl Fn(T) -> Message + 'a,
     header: iced::widget::Button<'a, ()>,
-    rows: Vec<Element<'a, usize>>,
+    row: impl Fn(usize, &T, bool) -> Element<'a, usize> + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
     Message: 'a,
 {
-    let menu = container(
-        scrollable(Column::with_children(rows).width(Fill))
-            .width(Fill)
-            .style(super::scrollable_style)
-            .direction(scrollable::Direction::Vertical(
-                scrollable::Scrollbar::default()
-                    .width(4)
-                    .scroller_width(4)
-                    .spacing(4),
-            )),
-    )
-    .width(Fill)
-    .padding(1)
-    .style(|_| container::Style {
-        background: Some(theme::background().into()),
-        border: Border {
-            color: theme::control_outline(),
-            width: 1.0,
-            radius: 6.0.into(),
-        },
-        ..container::Style::default()
-    });
-
-    let options_for_menu = options.to_vec();
+    let options: Rc<[T]> = Rc::from(options);
+    let menu_options = Rc::clone(&options);
+    let menu_selection = selected.clone();
     let on_select = Rc::new(on_select);
-    let on_menu_select = Rc::clone(&on_select);
-    let menu: Element<'a, usize> = menu.into();
-    let menu = menu.map(move |index| (on_menu_select)(options_for_menu[index].clone()));
-    let options = options.to_vec();
+    let menu_select = Rc::clone(&on_select);
+    let menu = move || {
+        let rows = menu_options
+            .iter()
+            .enumerate()
+            .map(|(index, option)| row(index, option, menu_selection.as_ref() == Some(option)));
+        let content: Element<'a, usize> = container(
+            scrollable(Column::with_children(rows).width(Fill))
+                .width(Fill)
+                .style(super::scrollable_style)
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::default()
+                        .width(4)
+                        .scroller_width(4)
+                        .spacing(4),
+                )),
+        )
+        .width(Fill)
+        .padding(1)
+        .style(|_| container::Style {
+            background: Some(theme::background().into()),
+            border: Border {
+                color: theme::control_outline(),
+                width: 1.0,
+                radius: 6.0.into(),
+            },
+            ..container::Style::default()
+        })
+        .into();
+        content.map(move |index| (menu_select)(menu_options[index].clone()))
+    };
     Element::new(Anchored::new(header, menu, position).on_shortcut(
         move |event, modifiers, bounds, cursor, shell| {
             if let Event::Mouse(mouse::Event::WheelScrolled {

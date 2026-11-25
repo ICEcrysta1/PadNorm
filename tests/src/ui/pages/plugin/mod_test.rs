@@ -5,13 +5,32 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     let root = std::env::temp_dir().join(format!("padnorm-plugin-drafts-{}", std::process::id()));
     let directory = root.join("online/example");
     std::fs::create_dir_all(&directory).unwrap();
-    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\n";
+    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\nlogo: icon.png\n";
     let original = "fields: [{id: strength, name: {en: 强度}, type: slider, min: 0, max: 100, step: 1, value: 5}]\n";
     std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
     std::fs::write(directory.join("config.yaml"), original).unwrap();
+    let logo = directory.join("icon.png");
+    resvg::tiny_skia::Pixmap::new(2, 1)
+        .unwrap()
+        .save_png(&logo)
+        .unwrap();
     let (commands, _receiver) = mpsc::channel();
     let mut page = Page::new(commands, Wake::new().unwrap());
     page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+    let first_logo = page.logos[&directory].handle.id();
+    page.refresh_registry(Arc::new((*page.registry).clone()));
+    assert_eq!(page.logos[&directory].handle.id(), first_logo);
+    resvg::tiny_skia::Pixmap::new(3, 1)
+        .unwrap()
+        .save_png(logo)
+        .unwrap();
+    page.refresh_registry(Arc::new(page.registry.reload(&root).unwrap()));
+    assert_ne!(page.logos[&directory].handle.id(), first_logo);
+    assert_eq!(
+        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+            .map(|entry| &entry.directory),
+        Some(&directory)
+    );
     let edit = || {
         Message::Configure(
             directory.clone(),
@@ -76,5 +95,14 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
         assert!(page.configurations.is_empty());
     }
+    assert!(
+        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+            .is_none()
+    );
+    assert_eq!(
+        page.installed("00000000-0000-4000-8000-000000000001")
+            .map(|entry| &entry.directory),
+        Some(&directory)
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

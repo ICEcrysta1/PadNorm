@@ -400,6 +400,8 @@ impl Page {
     }
 
     pub(in crate::ui) fn view<'a>(&'a self, baseline: &'a Snapshot) -> Element<'a, Message> {
+        let can_save = !self.busy && self.dirty(baseline);
+        let can_discard = !self.busy && (can_save || self.conflict);
         let header = responsive(move |size| {
             let breadcrumb = || caption(i18n!(mapping_breadcrumb, self.device.name));
             let title = || {
@@ -412,8 +414,6 @@ impl Page {
                     .line_height(Pixels(35.0))
                     .color(theme::text_bright())
             };
-            let can_discard = !self.busy && (self.dirty(baseline) || self.conflict);
-            let can_save = !self.busy && self.dirty(baseline);
             let discard = controls::button(
                 row![
                     undo_icon(theme::text_primary()).opacity(if can_discard {

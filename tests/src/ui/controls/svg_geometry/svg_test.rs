@@ -14,6 +14,7 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
         (bounds.height * scale * 2.0).ceil() as u32,
     )
     .unwrap();
+    let colors = HighlightColors::current();
     shape.draw_inner_glow(
         scale,
         tiny_skia::Transform::from_row(
@@ -25,8 +26,9 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
             -bounds.y * scale * 2.0,
         ),
         &mut pixmap,
+        colors,
     );
-    let handle = shape.handle(scale);
+    let handle = shape.handle(scale, colors.outline);
     let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
         panic!("预期 SVG");
     };
@@ -237,7 +239,7 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 }
 
 #[test]
-fn controller_glow_stays_outside_each_model_silhouette() {
+fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
@@ -255,10 +257,14 @@ fn controller_glow_stays_outside_each_model_silhouette() {
                 (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
             );
             let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
-            render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
-            let (glow, _, _) = render_outer_glow(&linework);
+            render_fixed_strokes(geometry.tree.root(), transform, &mut linework, [255; 3]);
+            let mask = silhouette(&linework);
+            let field = outer_blur_field(&mask);
             assert!(
-                glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
+                mask.pixels
+                    .iter()
+                    .zip(&field)
+                    .any(|(&coverage, &value)| coverage == 0 && value >= 1.0),
                 "{} 应有外发光",
                 device.id
             );
@@ -274,9 +280,8 @@ fn controller_glow_stays_outside_each_model_silhouette() {
                 let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
                 let index = (y * pixels + x) as usize;
                 assert_eq!(
-                    glow.pixels()[index].alpha(),
-                    0,
-                    "{} 宽度{width} 在 ({x}, {y}) 内部发光",
+                    mask.pixels[index], 255,
+                    "{} 宽度{width} 在 ({x}, {y}) 未覆盖手柄内部",
                     device.id
                 );
             }
@@ -285,12 +290,15 @@ fn controller_glow_stays_outside_each_model_silhouette() {
                     for (y, expected_inside) in [(475.0, true), (500.0, false)] {
                         let px = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
                         let py = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
-                        let alpha = glow.pixels()[(py * pixels + px) as usize].alpha();
+                        let index = (py * pixels + px) as usize;
                         assert_eq!(
-                            alpha == 0,
+                            mask.pixels[index] != 0,
                             expected_inside,
-                            "FN ({x}, {y}) 宽度{width} alpha={alpha}"
+                            "FN ({x}, {y}) 宽度{width} 剪影覆盖错误"
                         );
+                        if !expected_inside {
+                            assert!(field[index] >= 1.0, "FN ({x}, {y}) 宽度{width} 无外发光");
+                        }
                     }
                 }
             }
@@ -405,6 +413,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
                 (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
             ),
             &mut linework,
+            [255; 3],
         );
         let pixels = linework.data();
         let x = ((IMAGE_PADDING + (60.0 - geometry.bounds.x) * scale) * 2.0) as u32;
@@ -421,7 +430,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
                 "显示宽度{width}时描边应为{expected}px，实际{coverage}px"
             );
         }
-        let handle = shape.handle(scale);
+        let handle = shape.handle(scale, HighlightColors::current().outline);
         let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
             panic!("高亮必须来自内存")
         };
@@ -677,8 +686,13 @@ fn shape_hit_testing_respects_transforms_cutouts_and_holes() {
         shape.handle.lock().unwrap().is_none(),
         "未选中的形状不生成高亮 SVG"
     );
-    let handle = shape.handle(1.0);
-    assert_eq!(handle.id(), shape.handle(1.0).id(), "重复选中复用高亮");
+    let outline = HighlightColors::current().outline;
+    let handle = shape.handle(1.0, outline);
+    assert_eq!(
+        handle.id(),
+        shape.handle(1.0, outline).id(),
+        "重复选中复用高亮"
+    );
     let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
         panic!("内置高亮必须来自内存");
     };
@@ -723,7 +737,7 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
             !shape.contains(Point::new(70.0, 110.0)),
             "裁剪仍保留原轮廓缺口"
         );
-        let handle = shape.handle(1.0);
+        let handle = shape.handle(1.0, HighlightColors::current().outline);
         let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
             panic!("内置高亮必须来自内存");
         };

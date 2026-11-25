@@ -666,17 +666,20 @@ impl Registry {
 
     #[cfg(windows)]
     pub fn logo(&self, entry: &PluginEntry) -> Option<&PngIcon> {
-        let path = entry.manifest.as_ref()?.logo.as_ref()?;
-        self.icons.get(&entry.directory.join(path)).map(Arc::as_ref)
+        self.logo_asset(entry).map(Arc::as_ref)
     }
 
     #[cfg(windows)]
-    pub(crate) fn button_icon(&self, target: ButtonTarget) -> Option<&PngIcon> {
+    pub(crate) fn logo_asset(&self, entry: &PluginEntry) -> Option<&Arc<PngIcon>> {
+        let path = entry.manifest.as_ref()?.logo.as_ref()?;
+        self.icons.get(&entry.directory.join(path))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn button_icon(&self, target: ButtonTarget) -> Option<&Arc<PngIcon>> {
         let (plugin, control) = target.location(self)?;
         let path = self.manifests[plugin].buttons[control].icon.as_ref()?;
-        self.icons
-            .get(&self.directories[plugin].join(path))
-            .map(Arc::as_ref)
+        self.icons.get(&self.directories[plugin].join(path))
     }
 
     /// 自动枚举各插件表，保留每张表内的声明顺序和显示名称。

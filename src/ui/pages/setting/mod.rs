@@ -675,19 +675,16 @@ impl Page {
                     left: 12.0,
                 }),
             );
-        let mut languages = [
-            Language::ZhHans,
-            Language::ZhHant,
+        // 按配置中的语言代码排列。
+        let languages = [
+            Language::De,
             Language::En,
+            Language::Fr,
             Language::Ja,
             Language::Ko,
-            Language::Fr,
-            Language::De,
+            Language::ZhHans,
+            Language::ZhHant,
         ];
-        // 直接使用配置中的语言代码作为排序键，保持本地语言名称的显示方式。
-        languages.sort_by_cached_key(|language| {
-            serde_json::to_string(language).expect("语言代码必须可序列化")
-        });
         let mut mapping = column![
             container(controls::caption(i18n!(settings_persistent_mapping))).padding(Padding {
                 bottom: 10.0,
