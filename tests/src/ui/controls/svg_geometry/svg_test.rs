@@ -237,7 +237,7 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 }
 
 #[test]
-fn controller_glow_stays_outside_each_model_silhouette() {
+fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
@@ -256,9 +256,13 @@ fn controller_glow_stays_outside_each_model_silhouette() {
             );
             let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
             render_fixed_strokes(geometry.tree.root(), transform, &mut linework);
-            let (glow, _, _) = render_outer_glow(&linework);
+            let mask = silhouette(&linework);
+            let field = outer_blur_field(&mask);
             assert!(
-                glow.pixels().iter().any(|pixel| pixel.alpha() > 0),
+                mask.pixels
+                    .iter()
+                    .zip(&field)
+                    .any(|(&coverage, &value)| coverage == 0 && value >= 1.0),
                 "{} 应有外发光",
                 device.id
             );
@@ -274,9 +278,8 @@ fn controller_glow_stays_outside_each_model_silhouette() {
                 let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
                 let index = (y * pixels + x) as usize;
                 assert_eq!(
-                    glow.pixels()[index].alpha(),
-                    0,
-                    "{} 宽度{width} 在 ({x}, {y}) 内部发光",
+                    mask.pixels[index], 255,
+                    "{} 宽度{width} 在 ({x}, {y}) 未覆盖手柄内部",
                     device.id
                 );
             }
@@ -285,12 +288,15 @@ fn controller_glow_stays_outside_each_model_silhouette() {
                     for (y, expected_inside) in [(475.0, true), (500.0, false)] {
                         let px = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
                         let py = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
-                        let alpha = glow.pixels()[(py * pixels + px) as usize].alpha();
+                        let index = (py * pixels + px) as usize;
                         assert_eq!(
-                            alpha == 0,
+                            mask.pixels[index] != 0,
                             expected_inside,
-                            "FN ({x}, {y}) 宽度{width} alpha={alpha}"
+                            "FN ({x}, {y}) 宽度{width} 剪影覆盖错误"
                         );
+                        if !expected_inside {
+                            assert!(field[index] >= 1.0, "FN ({x}, {y}) 宽度{width} 无外发光");
+                        }
                     }
                 }
             }

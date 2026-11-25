@@ -15,7 +15,7 @@ use serde::Deserialize;
 use super::super::graphic::{TEXTURE_SCALE, raster_handle};
 use super::{
     flow::FlowProgram,
-    glow::{FlowMap, GlowMask, INNER_BLUR_RADII, render_inner_glow, render_outer_glow, silhouette},
+    glow::{FlowMap, GlowMask, INNER_BLUR_RADII, outer_blur_field, render_inner_glow, silhouette},
 };
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
@@ -201,10 +201,11 @@ impl SvgGeometry {
                             ),
                             &mut reference,
                         );
-                        let (_, field, _) = render_outer_glow(&reference);
+                        let reference_mask = silhouette(&reference);
+                        let field = outer_blur_field(&reference_mask);
                         Arc::new(FlowMap::new(
                             &field,
-                            (reference.width(), reference.height()),
+                            (reference_mask.width, reference_mask.height),
                         ))
                     })
                     .clone();

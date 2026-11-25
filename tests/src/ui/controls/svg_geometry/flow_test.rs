@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::controls::svg_geometry::glow::{render_outer_glow, silhouette};
+use crate::ui::controls::svg_geometry::glow::{outer_blur_field, silhouette};
 use resvg::tiny_skia;
 
 // 后台态是全局量，两个相关测试须串行，避免并行翻转代数互相干扰。
@@ -119,8 +119,8 @@ fn gpu_blur_matches_the_cpu_reference() {
         tiny_skia::Transform::identity(),
         None,
     );
-    let (_, expected, _) = render_outer_glow(&linework);
     let mask = silhouette(&linework);
+    let expected = outer_blur_field(&mask);
     let view = upload_texture(
         &device,
         &queue,

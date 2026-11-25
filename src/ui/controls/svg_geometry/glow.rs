@@ -434,36 +434,18 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
     }
 }
 
-pub(super) fn render_outer_glow(
-    linework: &tiny_skia::Pixmap,
-) -> (tiny_skia::Pixmap, Vec<f32>, Vec<f32>) {
-    let width = linework.width() as usize;
-    let height = linework.height() as usize;
-    let mask = silhouette(linework);
-    let mut pixmap = tiny_skia::Pixmap::new(linework.width(), linework.height()).unwrap();
-    let mut blurred: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();
-    let mut scratch = vec![0.0; width * height];
-    blur_field(&mut blurred, &mut scratch, width, height, OUTER_BLUR_RADII);
-    let falloff = glow_falloff(
-        crate::ui::theme::background(),
-        crate::ui::theme::controller_glow(),
+/// 生成流光等高线需要的模糊场，与 GPU 外发光卷积使用相同的半径。
+pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
+    let mut field: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();
+    let mut scratch = vec![0.0; field.len()];
+    blur_field(
+        &mut field,
+        &mut scratch,
+        mask.width as usize,
+        mask.height as usize,
         OUTER_BLUR_RADII,
-        OUTER_GLOW_OPACITY,
     );
-    let mut flow_alpha = scratch;
-    let [red, green, blue, _] = crate::ui::theme::controller_glow().into_rgba8();
-    for (index, (pixel, value)) in pixmap.pixels_mut().iter_mut().zip(&blurred).enumerate() {
-        let alpha = if mask.pixels[index] == 0 {
-            let [alpha, flow] = sample_falloff(&falloff, *value);
-            flow_alpha[index] = flow;
-            (alpha * 255.0).round() as u8
-        } else {
-            flow_alpha[index] = 0.0;
-            0
-        };
-        *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
-    }
-    (pixmap, blurred, flow_alpha)
+    field
 }
 
 /// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
