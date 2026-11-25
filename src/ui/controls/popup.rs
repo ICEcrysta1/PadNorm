@@ -13,12 +13,16 @@ pub(in crate::ui) fn popup_panel<'a, Message: 'a>(
     trigger: Button<'a, ()>,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    let content = content.into();
     Element::new(Anchored::new(
         trigger,
-        super::panel(content, theme::panel())
-            .width(Length::Shrink)
-            .height(Length::Shrink)
-            .padding(CONTENT_PADDING),
+        move || {
+            super::panel(content, theme::panel())
+                .width(Length::Shrink)
+                .height(Length::Shrink)
+                .padding(CONTENT_PADDING)
+                .into()
+        },
         position,
     ))
 }

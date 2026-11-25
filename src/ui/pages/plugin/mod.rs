@@ -57,6 +57,7 @@ pub(in crate::ui) struct Page {
     busy: bool,
     logos: BTreeMap<PathBuf, image::Handle>,
     online_logos: BTreeMap<String, (Arc<crate::plugins::PngIcon>, image::Handle)>,
+    online_entry_indices: BTreeMap<String, usize>,
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
@@ -99,6 +100,7 @@ impl Page {
             busy: false,
             logos: BTreeMap::new(),
             online_logos: BTreeMap::new(),
+            online_entry_indices: BTreeMap::new(),
             online_filter: Filter::All,
             search: String::new(),
             online_selected: None,
@@ -123,6 +125,17 @@ impl Page {
 
     fn refresh_registry(&mut self, registry: Arc<Registry>) {
         if !Arc::ptr_eq(&self.registry, &registry) || self.logos.is_empty() {
+            self.online_entry_indices.clear();
+            for (index, entry) in registry.entries().iter().enumerate() {
+                if entry.source == PluginSource::Online
+                    && let Some(manifest) = &entry.manifest
+                {
+                    // 保留目录顺序中的首个条目，包括有声明的注册失败项。
+                    self.online_entry_indices
+                        .entry(manifest.guid.clone())
+                        .or_insert(index);
+                }
+            }
             self.logos = registry
                 .entries()
                 .iter()

@@ -3,7 +3,10 @@
 use super::*;
 use iced::widget::column;
 use repository::{Catalog, Plugin, Source};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::BTreeSet,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[derive(Clone, Copy)]
 enum Entry<'a> {
@@ -43,13 +46,9 @@ impl<'a> Entry<'a> {
 
 impl Page {
     pub(super) fn installed(&self, guid: &str) -> Option<&PluginEntry> {
-        self.registry.entries().iter().find(|entry| {
-            entry.source == PluginSource::Online
-                && entry
-                    .manifest
-                    .as_ref()
-                    .is_some_and(|manifest| manifest.guid == guid)
-        })
+        self.online_entry_indices
+            .get(guid)
+            .map(|&index| &self.registry.entries()[index])
     }
 
     pub(super) fn has_update(&self, plugin: &Plugin) -> bool {
@@ -74,23 +73,15 @@ impl Page {
                     .map(|plugin| Entry::Available(&index.source, plugin))
             })
             .collect();
-        for entry in self
-            .registry
-            .entries()
-            .iter()
-            .filter(|entry| entry.source == PluginSource::Online)
-        {
-            if !plugins.iter().any(|item| {
-                item.guid().is_some()
-                    && item.guid()
-                        == entry
-                            .manifest
-                            .as_ref()
-                            .map(|manifest| manifest.guid.as_str())
-            }) {
-                plugins.push(Entry::Installed(entry));
-            }
-        }
+        let mut listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid()).collect();
+        plugins.extend(
+            self.registry
+                .entries()
+                .iter()
+                .filter(|entry| entry.source == PluginSource::Online)
+                .map(Entry::Installed)
+                .filter(|item| item.guid().is_none_or(|guid| listed.insert(guid))),
+        );
         plugins.sort_by(|a, b| {
             self.registry
                 .last_used(b.guid().unwrap_or_default())
@@ -109,13 +100,13 @@ impl Page {
             .iter()
             .filter(|item| enabled(**item))
             .filter_map(|item| item.guid())
-            .collect::<std::collections::BTreeSet<_>>()
+            .collect::<BTreeSet<_>>()
             .len();
         let updates = plugins
             .iter()
             .filter(|item| has_update(**item))
             .filter_map(|item| item.guid())
-            .collect::<std::collections::BTreeSet<_>>()
+            .collect::<BTreeSet<_>>()
             .len();
         let last_check = catalog
             .indexes

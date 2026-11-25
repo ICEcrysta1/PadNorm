@@ -12,6 +12,11 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     let (commands, _receiver) = mpsc::channel();
     let mut page = Page::new(commands, Wake::new().unwrap());
     page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+    assert_eq!(
+        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+            .map(|entry| &entry.directory),
+        Some(&directory)
+    );
     let edit = || {
         Message::Configure(
             directory.clone(),
@@ -76,5 +81,14 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
         assert!(page.configurations.is_empty());
     }
+    assert!(
+        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+            .is_none()
+    );
+    assert_eq!(
+        page.installed("00000000-0000-4000-8000-000000000001")
+            .map(|entry| &entry.directory),
+        Some(&directory)
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

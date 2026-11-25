@@ -3,13 +3,14 @@ use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
 use iced::{Rectangle, Vector, keyboard};
 
 #[test]
-fn icon_menu_uses_supplied_labels_for_header_and_rows() {
+fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     use crate::mapping::GamepadButton;
     use crate::ui::pages::button_mapping::selection::button_icon;
 
     let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
     let labels = std::cell::RefCell::new(Vec::new());
-    let _menu = super::with_icon(
+    let icons = std::cell::RefCell::new(Vec::new());
+    let menu = super::with_icon(
         &[GamepadButton::South, GamepadButton::North],
         Some(GamepadButton::North),
         |button| button,
@@ -22,12 +23,15 @@ fn icon_menu_uses_supplied_labels_for_header_and_rows() {
             labels.borrow_mut().push(label);
             label.to_owned()
         },
-        |button| button_icon(button, device).into(),
+        |button| {
+            icons.borrow_mut().push(button);
+            button_icon(button, device).into()
+        },
     );
-    assert_eq!(
-        labels.into_inner(),
-        ["三角形 / Triangle", "叉键 / Cross", "三角形 / Triangle"]
-    );
+    let mut tree = widget::Tree::new(&menu);
+    tree.diff(&menu);
+    assert_eq!(*labels.borrow(), ["三角形 / Triangle"]);
+    assert_eq!(*icons.borrow(), [GamepadButton::North]);
 }
 
 #[test]
@@ -134,13 +138,16 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             );
         }
     }
-    let mut selector = super::settings_select(
-        &[0, 1],
-        Some(0),
-        Some(|value| value),
-        7,
-        (theme::CAPTION_SIZE, 16.0),
-    );
+    let make_selector = || {
+        super::settings_select(
+            &[0, 1],
+            Some(0),
+            Some(|value| value),
+            7,
+            (theme::CAPTION_SIZE, 16.0),
+        )
+    };
+    let mut selector = make_selector();
     let mut selector_tree = widget::Tree::new(&selector);
     let selector_viewport = Rectangle::with_size(Size::new(200.0, 400.0));
     let selector_node = selector.as_widget_mut().layout(
@@ -172,6 +179,8 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             &selector_viewport,
         );
     }
+    selector = make_selector();
+    selector_tree.diff(&selector);
     {
         let mut overlay = selector
             .as_widget_mut()
@@ -329,7 +338,15 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let trigger = button(Space::new().width(200).height(40))
         .padding(0)
         .on_press(());
-    let mut control: Element<'_, usize> = Element::new(Anchored::new(trigger, content, position));
+    let builds = std::cell::Cell::new(0);
+    let mut control: Element<'_, usize> = Element::new(Anchored::new(
+        trigger,
+        || {
+            builds.set(builds.get() + 1);
+            content
+        },
+        position,
+    ));
     let mut control_tree = widget::Tree::new(&control);
     let trigger_node = control
         .as_widget_mut()
@@ -357,6 +374,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
         }
     };
     open_control(&mut control, &mut control_tree);
+    assert_eq!(builds.get(), 0);
     let mut menu_overlay = control
         .as_widget_mut()
         .overlay(
@@ -367,6 +385,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             Vector::ZERO,
         )
         .unwrap();
+    assert_eq!(builds.get(), 1);
     let menu = menu_overlay.as_overlay_mut();
     let node = menu.layout(&renderer, Size::new(640.0, 480.0));
     let inside = Point::new(100.0, 100.0);
@@ -471,6 +490,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
                 .is_none()
         );
     }
+    assert_eq!(builds.get(), 1);
     let cleanup = directory.canonicalize().unwrap();
     assert!(cleanup.starts_with(&temporary_root) && cleanup != temporary_root);
     std::fs::remove_dir_all(cleanup).unwrap();
