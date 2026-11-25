@@ -12,7 +12,10 @@ use crate::mapping::gamepad::{
 use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
@@ -600,27 +603,19 @@ macro_rules! merge_fields {
     };
 }
 
-fn merge_entries<K: Ord + Clone, V: Clone + PartialEq>(
+fn merge_entries<K: Ord + Clone, V>(
     base: &BTreeMap<K, V>,
     ours: &BTreeMap<K, V>,
     theirs: &BTreeMap<K, V>,
-    merge: impl Fn(Option<&V>, &V, &V) -> V,
+    merge: impl Fn(&K, Option<&V>, Option<&V>, Option<&V>) -> Option<V>,
 ) -> BTreeMap<K, V> {
-    let mut merged = theirs.clone();
-    for key in base.keys().filter(|key| !ours.contains_key(*key)) {
-        merged.remove(key);
-    }
-    for (key, ours) in ours {
-        let base = base.get(key);
-        if base != Some(ours) {
-            let value = match theirs.get(key) {
-                Some(theirs) => merge(base, ours, theirs),
-                None => ours.clone(),
-            };
-            merged.insert(key.clone(), value);
-        }
-    }
-    merged
+    let keys: BTreeSet<_> = ours.keys().chain(theirs.keys()).collect();
+    keys.into_iter()
+        .filter_map(|key| {
+            merge(key, base.get(key), ours.get(key), theirs.get(key))
+                .map(|value| (key.clone(), value))
+        })
+        .collect()
 }
 
 fn merge_optional<T: Clone + PartialEq>(
@@ -638,8 +633,11 @@ fn merge_optional<T: Clone + PartialEq>(
 fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
     let mut merged = merge_fields!(Layer, base, ours, theirs;
         buttons => |base, ours, theirs| {
-            merge_entries(base, ours, theirs, |base, ours, theirs| {
-                base.map_or(*ours, |base| merge_button(base, ours, theirs))
+            merge_entries(base, ours, theirs, |_, base, ours, theirs| {
+                match (base, ours, theirs) {
+                    (Some(base), Some(ours), Some(theirs)) => Some(merge_button(base, ours, theirs)),
+                    _ => apply_draft_diff(&base, &ours, &theirs).copied(),
+                }
             })
         },
         left_stick => merge_stick,
@@ -647,7 +645,7 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
         left_trigger => merge_trigger,
         right_trigger => merge_trigger,
         touchpad => |base, ours, theirs| merge_optional(base, ours, theirs, merge_touchpad),
-        plugin_config => |base, ours, theirs| merge_entries(base, ours, theirs, merge_override),
+        plugin_config => |_, _, _| PluginOverrides::new(),
     );
     (merged.left_stick.plugin, merged.right_stick.plugin) = valid_pair(
         (merged.left_stick.plugin, merged.right_stick.plugin),
@@ -659,16 +657,18 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
         (ours.left_trigger.plugin, ours.right_trigger.plugin),
         distinct_axis_plugins,
     );
-    merge_linked_overrides(base, ours, theirs, &mut merged);
+    merged.plugin_config = merge_plugin_config(base, ours, theirs, &merged);
     merged
 }
 
-fn merge_linked_overrides(base: &Layer, ours: &Layer, theirs: &Layer, merged: &mut Layer) {
-    if base.plugin_config.is_empty()
-        && ours.plugin_config.is_empty()
-        && theirs.plugin_config.is_empty()
-    {
-        return;
+fn merge_plugin_config(
+    base: &Layer,
+    ours: &Layer,
+    theirs: &Layer,
+    merged: &Layer,
+) -> PluginOverrides {
+    if ours.plugin_config.is_empty() && theirs.plugin_config.is_empty() {
+        return PluginOverrides::new();
     }
     let slots = (0..GamepadButton::COUNT + 4)
         .map(PluginSlot::Button)
@@ -677,46 +677,41 @@ fn merge_linked_overrides(base: &Layer, ours: &Layer, theirs: &Layer, merged: &m
             PluginSlot::Stick(1),
             PluginSlot::Trigger(0),
             PluginSlot::Trigger(1),
-        ]);
-    for slot in slots {
-        let key = slot.key();
-        let old = base.plugin_config.get(&key);
-        let draft = ours.plugin_config.get(&key);
-        let disk = theirs.plugin_config.get(&key);
-        if old.is_none() && draft.is_none() && disk.is_none() {
-            continue;
-        }
-        let target = merged.plugin_target_with_registry(slot, None);
-        let ours_target = ours.plugin_target_with_registry(slot, None);
-        let theirs_target = theirs.plugin_target_with_registry(slot, None);
-        if ours_target == target
-            && theirs_target == target
-            && base.plugin_target_with_registry(slot, None) == target
-        {
-            continue;
-        }
-
-        // 另一个目标上的配置变更不属于最终控件；切换到其它目标也不算清空此控件的值。
-        let matching = |entry: &&PluginOverride| Some(&entry.target) == target.as_ref();
-        let old = old.filter(matching);
-        let draft = draft
-            .filter(matching)
-            .or(if ours_target == target { None } else { old });
-        let disk = disk
-            .filter(matching)
-            .or(if theirs_target == target { None } else { old });
-        let entry = match (draft, disk) {
-            (Some(draft), Some(disk)) if Some(draft) != old => {
-                Some(merge_override(old, draft, disk))
+        ])
+        .map(|slot| (slot.key(), slot))
+        .collect::<BTreeMap<_, _>>();
+    merge_entries(
+        &base.plugin_config,
+        &ours.plugin_config,
+        &theirs.plugin_config,
+        |key, old, draft, disk| {
+            // 省略槽位和显式空映射都表示没有覆盖值。
+            let [old, draft, disk] =
+                [old, draft, disk].map(|entry| entry.filter(|entry| !entry.values.is_empty()));
+            if let Some(&slot) = slots.get(key) {
+                let [before, edited, external, target] = [base, ours, theirs, merged]
+                    .map(|layer| layer.plugin_target_with_registry(slot, None));
+                if before != target || edited != target || external != target {
+                    let target = target?;
+                    // 切换到别的控件表示离开原控件，原控件的字段并未被清空。
+                    let [draft, disk] =
+                        [(draft, edited), (disk, external)].map(|(entry, binding)| {
+                            entry.filter(|entry| entry.target == target).or(
+                                if binding.as_ref() == Some(&target) {
+                                    None
+                                } else {
+                                    old
+                                },
+                            )
+                        });
+                    return merge_override(&target, old, draft, disk);
+                }
             }
-            _ => apply_draft_diff(&old, &draft, &disk).cloned(),
-        };
-        if let Some(entry) = entry {
-            merged.plugin_config.insert(key, entry);
-        } else {
-            merged.plugin_config.remove(&key);
-        }
-    }
+            // 绑定未切换时也保留休眠的覆盖配置，以完整控件标识区分配置归属。
+            let target = if draft == old { disk } else { draft.or(disk) }?;
+            merge_override(&target.target, old, draft, disk)
+        },
+    )
 }
 
 fn merge_button(
@@ -804,26 +799,25 @@ fn merge_region(
 }
 
 fn merge_override(
+    target: &ControlId,
     base: Option<&PluginOverride>,
-    ours: &PluginOverride,
-    theirs: &PluginOverride,
-) -> PluginOverride {
-    // 值归属于完整控件标识，只合并指向同一控件的条目。
-    if ours.target != theirs.target {
-        return ours.clone();
-    }
+    ours: Option<&PluginOverride>,
+    theirs: Option<&PluginOverride>,
+) -> Option<PluginOverride> {
+    // 同一控件的缺省条目等价于空值表；计算完字段差异才移除空的外层条目。
     let empty = BTreeMap::new();
-    let base = base.filter(|base| base.target == ours.target);
-    let values = merge_entries(
-        base.map_or(&empty, |base| &base.values),
-        &ours.values,
-        &theirs.values,
-        |_, ours, _| ours.clone(),
-    );
-    PluginOverride {
-        target: ours.target.clone(),
+    let [base, ours, theirs] = [base, ours, theirs].map(|entry| {
+        entry
+            .filter(|entry| &entry.target == target)
+            .map_or(&empty, |entry| &entry.values)
+    });
+    let values = merge_entries(base, ours, theirs, |_, base, ours, theirs| {
+        apply_draft_diff(&base, &ours, &theirs).cloned()
+    });
+    (!values.is_empty()).then(|| PluginOverride {
+        target: target.clone(),
         values,
-    }
+    })
 }
 
 struct SourceValue {

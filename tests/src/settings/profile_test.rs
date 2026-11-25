@@ -1097,6 +1097,69 @@ fn merge_three_way_preserves_independent_values_for_the_same_plugin_target() {
     );
 }
 
+#[test]
+fn merge_three_way_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
+    let reference = "{plugin: alpha, id: action}";
+    let button = Target::Plugin {
+        plugin: serde_saphyr::from_str(reference).unwrap(),
+    };
+    let mut base = Profile::for_device(device());
+    let layer = &mut base.layers[0];
+    layer.binding_mut(GamepadButton::South).unwrap().target = button;
+    layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(button));
+    layer.left_stick_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    layer.right_trigger_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    let slots = [
+        GamepadButton::South.plugin_slot(),
+        PluginSlot::touchpad(TouchpadSide::Left, TouchpadAction::Touch),
+        PluginSlot::Stick(0),
+        PluginSlot::Trigger(1),
+    ];
+    for slot in slots {
+        layer.plugin_config_mut().insert(
+            slot.key(),
+            PluginOverride {
+                target: ControlId {
+                    plugin: "alpha".into(),
+                    id: "action".into(),
+                },
+                values: [("x".into(), ConfigValue::Slider(2.0))].into(),
+            },
+        );
+    }
+    let mut added = base.clone();
+    for entry in added.layers[0].plugin_config_mut().values_mut() {
+        entry.values.insert("y".into(), ConfigValue::Slider(3.0));
+    }
+
+    for omit_slot in [false, true] {
+        let mut cleared = base.clone();
+        let config = cleared.layers[0].plugin_config_mut();
+        if omit_slot {
+            config.clear();
+        } else {
+            for entry in config.values_mut() {
+                entry.values.clear();
+            }
+        }
+        for (draft, disk) in [(&cleared, &added), (&added, &cleared)] {
+            let merged = Profile::merge_three_way(&base, draft, disk);
+            for slot in slots {
+                assert_eq!(
+                    merged.layers[0].plugin_config()[&slot.key()].values,
+                    [("y".into(), ConfigValue::Slider(3.0))].into()
+                );
+            }
+            assert_eq!(parse(&merged.to_yaml().unwrap()).unwrap(), merged);
+        }
+        assert!(
+            Profile::merge_three_way(&base, &cleared, &base).layers[0]
+                .plugin_config()
+                .is_empty()
+        );
+    }
+}
+
 /// 与 settings 一视同仁：损坏但部分可识别的 profile 抢救保留有效字段，非法字段退默认；
 /// 彻底乱码抢救失败。
 #[test]
