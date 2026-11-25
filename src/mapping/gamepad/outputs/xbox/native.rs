@@ -1,5 +1,6 @@
 //! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
 
+use crate::mapping::gamepad::DeviceError;
 use std::{collections::BTreeMap, io, path::Path, sync::Mutex, time::Duration};
 
 use super::OutputReport;
@@ -50,7 +51,7 @@ impl NativeDevice {
         };
         let available = (0..4)
             .find(|&slot| unsafe { capabilities(slot, 0, &mut [0; 5]) } == 1167)
-            .ok_or_else(|| io::Error::other(i18n!(err_device_xinput_slots)))?;
+            .ok_or_else(|| io::Error::other(DeviceError::XInputSlots))?;
         let server = UsbIpServer::load(path)?;
         let library = &server.library;
         let create: Create = unsafe {
@@ -91,10 +92,10 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(i18n!(err_device_xbox_attach)));
+            return Err(io::Error::other(DeviceError::XboxAttach));
         }
         if unsafe { set_rumble(device.device, Some(rumble)) } == 0 {
-            return Err(io::Error::other(i18n!(err_device_xbox_feedback)));
+            return Err(io::Error::other(DeviceError::XboxFeedback));
         }
         device.submit(&OutputReport::default())?;
         // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
@@ -103,7 +104,7 @@ impl NativeDevice {
             Duration::from_millis(20),
             || Ok((unsafe { capabilities(available, 0, &mut [0; 5]) } == 0).then_some(())),
         )?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, i18n!(err_device_xinput_ready)))?;
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, DeviceError::XInputReady))?;
         Ok(device)
     }
 
@@ -113,7 +114,7 @@ impl NativeDevice {
     ) -> io::Result<()> {
         RUMBLE_TARGETS
             .lock()
-            .map_err(|_| io::Error::other(i18n!(err_device_xbox_feedback_lock)))?
+            .map_err(|_| io::Error::other(DeviceError::XboxFeedbackLock))?
             .insert(self.device, Box::new(feedback));
         Ok(())
     }
@@ -130,7 +131,7 @@ impl NativeDevice {
             reserved: [0; 6],
         };
         if unsafe { (self.submit)(self.device, state) } == 0 {
-            return Err(io::Error::other(i18n!(err_device_xbox_submit)));
+            return Err(io::Error::other(DeviceError::XboxSubmit));
         }
         Ok(())
     }

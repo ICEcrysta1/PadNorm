@@ -46,4 +46,4 @@ impl From<ValidationError> for std::io::Error {
 }
 
 #[cfg(windows)]
-mod send_input;
+pub(crate) mod send_input;

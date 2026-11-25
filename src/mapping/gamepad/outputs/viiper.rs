@@ -1,6 +1,9 @@
 //! 共享的 VIIPER USB/IP 服务创建、挂接和清理。
 
 #[cfg(windows)]
+use crate::mapping::gamepad::DeviceError;
+
+#[cfg(windows)]
 pub(crate) struct UsbIpServer {
     // Go runtime 会创建线程，不按普通 DLL 卸载；所有协议共用同一资源归属。
     pub(super) library: std::mem::ManuallyDrop<libloading::Library>,
@@ -32,11 +35,11 @@ impl UsbIpServer {
 
     pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         if port != 0 && port < 1024 {
-            return Err(std::io::Error::other(i18n!(err_device_usbip_port)));
+            return Err(std::io::Error::other(DeviceError::UsbIpPort));
         }
         self.bind(port)?;
         if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
-            return Err(std::io::Error::other(i18n!(err_device_bus_create)));
+            return Err(std::io::Error::other(DeviceError::BusCreate));
         }
         Ok(())
     }
@@ -79,9 +82,8 @@ impl UsbIpServer {
             write_batch_flush_interval_ms: 0,
         };
         if unsafe { new_server(&mut config, &mut self.handle, None) } == 0 {
-            return Err(io::Error::other(i18n!(
-                err_device_usbip_start,
-                address.to_string_lossy()
+            return Err(io::Error::other(DeviceError::UsbIpStart(
+                address.to_string_lossy().into_owned(),
             )));
         }
         // 端口0由原生服务原子绑定；挂接和退出清理使用同一个实际端口。

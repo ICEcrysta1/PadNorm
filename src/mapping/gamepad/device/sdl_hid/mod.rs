@@ -6,6 +6,7 @@ mod bluetooth;
 #[path = "../../../../../tests/src/mapping/gamepad/device/sdl_hid/mod_test.rs"]
 mod tests;
 
+use crate::mapping::gamepad::DeviceError;
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     io,
@@ -162,7 +163,7 @@ impl HidBackend {
         };
         let size = hid.count(size)?;
         if size == 0 || size >= descriptor.len() {
-            return Err(io::Error::other(i18n!(err_device_hid_descriptor)));
+            return Err(io::Error::other(DeviceError::HidDescriptor));
         }
         descriptor.truncate(size);
         let bluetooth = if transport == Transport::Bluetooth {

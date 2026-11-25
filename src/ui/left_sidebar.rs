@@ -320,10 +320,16 @@ impl Sidebar {
             Connection::Wireless => i18n!(device_sdl_wireless),
             Connection::Unknown => i18n!(device_sdl_connected),
         };
-        let name = device
-            .info
-            .model
-            .map_or(device.info.name.as_str(), |model| model.name);
+        let name = device.info.model.map_or_else(
+            || {
+                if device.info.name.is_empty() {
+                    i18n!(device_sdl_unknown_model)
+                } else {
+                    device.info.name.as_str()
+                }
+            },
+            |model| model.name,
+        );
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
                 && self.status.remembered_devices.contains_key(&device.info.id));

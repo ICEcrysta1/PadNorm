@@ -1,5 +1,6 @@
 //! DualSense 共用虚拟 USB 输出：raw HID 扩展 ABI、输入提交及实体控制回调。
 
+use crate::mapping::gamepad::DeviceError;
 use std::{ffi::c_void, io, path::Path};
 
 use crate::mapping::gamepad::{
@@ -52,7 +53,7 @@ impl NativeDevice {
             DeviceKind::Xbox360 => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    i18n!(err_device_dualsense_backend),
+                    DeviceError::DualSenseBackend,
                 ));
             }
         };
@@ -97,7 +98,7 @@ impl NativeDevice {
             )
         } == 0
         {
-            return Err(io::Error::other(i18n!(err_device_raw_attach, model.name)));
+            return Err(io::Error::other(DeviceError::RawAttach(model.name)));
         }
         Ok(device)
     }
@@ -105,7 +106,7 @@ impl NativeDevice {
     pub fn submit(&self, report: &Report) -> io::Result<()> {
         let bytes = report.as_bytes();
         if unsafe { (self.submit)(self.device, bytes.as_ptr(), bytes.len() as u32) } == 0 {
-            return Err(io::Error::other(i18n!(err_device_raw_queue)));
+            return Err(io::Error::other(DeviceError::RawQueue));
         }
         Ok(())
     }

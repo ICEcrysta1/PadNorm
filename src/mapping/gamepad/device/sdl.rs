@@ -91,7 +91,10 @@ mod tests;
 impl Sdl {
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         let api = Api::load(path).map_err(|error| {
-            io::Error::other(i18n!(err_device_sdl_load, path.display(), error = error))
+            io::Error::other(crate::mapping::gamepad::DeviceError::SdlLoad(
+                path.to_owned(),
+                error,
+            ))
         })?;
         unsafe {
             // PadNorm 的窗口使用 Iced。此线程负责 SDL 的初始化、消息泵和清理。
@@ -385,7 +388,7 @@ impl Pad {
             )
         };
         self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
-            || i18n!(device_sdl_unknown_model).to_owned(),
+            String::new,
             |name| {
                 unsafe { CStr::from_ptr(name.as_ptr()) }
                     .to_string_lossy()

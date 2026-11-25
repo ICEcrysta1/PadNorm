@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 use super::{Key as KeyboardKey, State as KeyboardState};
-use crate::mapping::send_input::{INPUT_TAG, send_input, sync_buttons};
+use crate::mapping::send_input::{INPUT_TAG, InputAction, send_input, sync_buttons};
 
 #[derive(Default)]
 pub(crate) struct KeyboardOutput {
@@ -25,14 +25,10 @@ impl KeyboardOutput {
             KeyboardState::pressed,
             KeyboardState::set,
             |key, pressed| {
-                send_input(&keyboard_input(key, pressed), || {
-                    let action = if pressed {
-                        i18n!(err_input_press)
-                    } else {
-                        i18n!(err_input_release)
-                    };
-                    i18n!(err_input_keyboard, key = key, action = action)
-                })
+                send_input(
+                    &keyboard_input(key, pressed),
+                    InputAction::Keyboard(key, pressed),
+                )
             },
         )
     }

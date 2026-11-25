@@ -123,6 +123,95 @@ impl std::fmt::Display for crate::mapping::gamepad::inputs::ReportError {
 }
 
 #[cfg(windows)]
+impl std::fmt::Display for crate::mapping::send_input::InputAction {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&match self {
+            Self::Keyboard(key, pressed) => {
+                let action = if *pressed {
+                    i18n!(err_input_press)
+                } else {
+                    i18n!(err_input_release)
+                };
+                i18n!(err_input_keyboard, key = key, action = action)
+            }
+            Self::Mouse(action, pressed) => {
+                let verb = if *pressed {
+                    i18n!(err_input_output)
+                } else {
+                    i18n!(err_input_release)
+                };
+                i18n!(err_input_mouse, action = action, verb = verb)
+            }
+        })
+    }
+}
+
+#[cfg(windows)]
+impl std::fmt::Display for crate::mapping::send_input::SendInputError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&match self {
+            Self::Failed(context, error) => {
+                i18n!(err_input_send_failed, context = context, error = error)
+            }
+            Self::Rejected(context, sent) => {
+                i18n!(err_input_rejected, context = context, sent = sent)
+            }
+        })
+    }
+}
+
+#[cfg(windows)]
+impl std::fmt::Display for crate::mapping::gamepad::DeviceError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::mapping::gamepad::DeviceError::*;
+
+        formatter.write_str(match self {
+            BluetoothReport => i18n!(err_device_bluetooth_report),
+            ReportId => i18n!(err_device_report_id),
+            HidDescriptor => i18n!(err_device_hid_descriptor),
+            HidPath => i18n!(err_device_hid_path),
+            Property => i18n!(err_device_property),
+            InstanceKind => i18n!(err_device_instance_kind),
+            UsbPort => i18n!(err_device_usb_port),
+            UsbIpPort => i18n!(err_device_usbip_port),
+            BusCreate => i18n!(err_device_bus_create),
+            XInputSlots => i18n!(err_device_xinput_slots),
+            XboxAttach => i18n!(err_device_xbox_attach),
+            XboxFeedback => i18n!(err_device_xbox_feedback),
+            XInputReady => i18n!(err_device_xinput_ready),
+            XboxFeedbackLock => i18n!(err_device_xbox_feedback_lock),
+            XboxSubmit => i18n!(err_device_xbox_submit),
+            DualSenseBackend => i18n!(err_device_dualsense_backend),
+            RawQueue => i18n!(err_device_raw_queue),
+            PluginReaperPanicked => i18n!(err_plugin_reaper_panicked),
+            UsbIpStart(address) => {
+                return formatter.write_str(&i18n!(err_device_usbip_start, address));
+            }
+            RawAttach(model) => {
+                return formatter.write_str(&i18n!(err_device_raw_attach, model));
+            }
+            Disconnected(model) => {
+                return formatter.write_str(&i18n!(err_device_disconnected, model));
+            }
+            Library(path, error) => {
+                return formatter.write_str(&i18n!(
+                    err_device_library,
+                    path.display(),
+                    error = error
+                ));
+            }
+            SdlLoad(path, error) => {
+                return formatter.write_str(&i18n!(
+                    err_device_sdl_load,
+                    path.display(),
+                    error = error
+                ));
+            }
+        })
+    }
+}
+
+#[cfg(windows)]
 impl std::fmt::Display for crate::mapping::gamepad::device::HidHideError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use crate::mapping::gamepad::device::HidHideError::*;

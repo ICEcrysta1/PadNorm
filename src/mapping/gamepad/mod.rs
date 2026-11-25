@@ -23,3 +23,41 @@ pub(crate) use controls::{
 pub(crate) use mapper::{GamepadOutput, Input, Mapper, RawInput};
 pub(super) use mapper::{SOURCE_COUNT, Sources};
 pub(crate) use target::{GamepadButton, Target};
+
+#[cfg(windows)]
+#[derive(Debug)]
+pub(crate) enum DeviceError {
+    BluetoothReport,
+    ReportId,
+    HidDescriptor,
+    HidPath,
+    Property,
+    InstanceKind,
+    UsbPort,
+    UsbIpPort,
+    BusCreate,
+    XInputSlots,
+    XboxAttach,
+    XboxFeedback,
+    XInputReady,
+    XboxFeedbackLock,
+    XboxSubmit,
+    DualSenseBackend,
+    RawQueue,
+    PluginReaperPanicked,
+    UsbIpStart(String),
+    RawAttach(&'static str),
+    Disconnected(&'static str),
+    Library(std::path::PathBuf, std::io::Error),
+    SdlLoad(std::path::PathBuf, std::io::Error),
+}
+
+#[cfg(windows)]
+impl std::error::Error for DeviceError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Library(_, error) | Self::SdlLoad(_, error) => Some(error),
+            _ => None,
+        }
+    }
+}

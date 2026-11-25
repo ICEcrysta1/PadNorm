@@ -1,5 +1,6 @@
 //! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
+use crate::mapping::gamepad::DeviceError;
 use std::{io, ptr::null};
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Child, CM_Get_DevNode_PropertyW,
@@ -22,7 +23,7 @@ pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
     path.strip_prefix(r"\\?\")
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
-        .ok_or_else(|| io::Error::other(i18n!(err_device_hid_path)))
+        .ok_or_else(|| io::Error::other(DeviceError::HidPath))
 }
 
 pub(in crate::mapping::gamepad) enum Interface {
@@ -139,7 +140,7 @@ pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
         )
     })?;
     if size as usize != N || property_type != expected_type {
-        return Err(io::Error::other(i18n!(err_device_property)));
+        return Err(io::Error::other(DeviceError::Property));
     }
     Ok(value)
 }
@@ -189,7 +190,7 @@ pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<U
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(i18n!(err_device_instance_kind)));
+        return Err(io::Error::other(DeviceError::InstanceKind));
     }
     loop {
         let mut parent = 0;
@@ -205,7 +206,7 @@ pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<U
                 DEVPROP_TYPE_UINT32,
             )?);
             if port == 0 {
-                return Err(io::Error::other(i18n!(err_device_usb_port)));
+                return Err(io::Error::other(DeviceError::UsbPort));
             }
             return Ok(UsbDevice {
                 node,
@@ -223,7 +224,7 @@ pub(in crate::mapping::gamepad) fn device_instances(instance_id: &str) -> io::Re
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(i18n!(err_device_instance_kind)));
+        return Err(io::Error::other(DeviceError::InstanceKind));
     }
     let mut parent = 0;
     check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;

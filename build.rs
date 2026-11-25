@@ -46,22 +46,17 @@ fn main() -> io::Result<()> {
         .open(checked_target(Some(&raw), Path::new("build.lock"))?)?;
     lock.lock()?;
     let runtime = raw.join("runtime");
+    let path_rules = checked_target(Some(&root), Path::new("scripts/runtime_paths.ps1"))?;
     let sdl = checked_target(Some(native), Path::new("sdl3"))?;
     let sdl_library = sdl.join("SDL3.dll");
     let sdl_license = sdl.join("LICENSE.txt");
     thread::scope(|scope| {
         let viiper = scope.spawn(|| prepare_viiper(&root, &raw, &compiler));
         let prepare_sdl = scope.spawn(|| {
-            // 压缩包和临时下载文件名由脚本维护，也使用同一套本地路径检查。
-            if sdl.try_exists()? {
-                for entry in fs::read_dir(&sdl)? {
-                    checked_file(&entry?.path())?;
-                }
-            }
             let script = root.join("scripts/prepare_sdl.ps1");
             prepare_cached(
                 &sdl.join("prepared.inputs"),
-                &[&script],
+                &[&script, &path_rules],
                 &[&sdl_library, &sdl_license],
                 || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
             )

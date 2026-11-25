@@ -22,7 +22,7 @@ use windows_sys::Win32::System::Threading::{
 
 use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
 use crate::{
-    mapping::gamepad::discovery::DeviceInfo,
+    mapping::gamepad::{DeviceError, discovery::DeviceInfo},
     plugins::{Registry, runtime::Wake},
     settings::{
         Settings,
@@ -47,7 +47,7 @@ pub(crate) enum Command {
     },
     StopPlugin {
         directory: std::path::PathBuf,
-        complete: Sender<Result<(), String>>,
+        complete: Sender<Result<(), DeviceError>>,
     },
 }
 
@@ -330,9 +330,7 @@ impl Runtime {
                 // 等待和文件删除留在后台，设备线程先撤销贡献并继续处理报告。
                 std::thread::spawn(move || {
                     let result = workers.into_iter().try_for_each(|worker| {
-                        worker
-                            .join()
-                            .map_err(|_| i18n!(err_plugin_reaper_panicked).to_owned())
+                        worker.join().map_err(|_| DeviceError::PluginReaperPanicked)
                     });
                     let _ = complete.send(result);
                 });
@@ -527,7 +525,7 @@ impl Runtime {
             && self.sdl.input(&current.id).is_none()
         {
             let _ = failure.get_or_insert_with(|| {
-                io::Error::other(i18n!(err_device_disconnected, current.model.name))
+                io::Error::other(DeviceError::Disconnected(current.model.name))
             });
         }
         if let Some(error) = failure {

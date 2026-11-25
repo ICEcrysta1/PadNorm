@@ -1,5 +1,6 @@
 //! 键盘和鼠标共用的 Win32 事件发送及错误处理。
 
+use super::{keyboard::Key, mouse::Action};
 use std::{io, mem::size_of};
 use windows_sys::Win32::{
     Foundation::SetLastError,
@@ -50,7 +51,28 @@ pub(super) fn sync_buttons<State: PartialEq, Button: Copy>(
     Ok(())
 }
 
-pub(super) fn send_input(input: &INPUT, context: impl FnOnce() -> String) -> io::Result<()> {
+#[derive(Debug)]
+pub(crate) enum InputAction {
+    Keyboard(Key, bool),
+    Mouse(Action, bool),
+}
+
+#[derive(Debug)]
+pub(crate) enum SendInputError {
+    Failed(InputAction, io::Error),
+    Rejected(InputAction, u32),
+}
+
+impl std::error::Error for SendInputError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Failed(_, error) => Some(error),
+            Self::Rejected(..) => None,
+        }
+    }
+}
+
+pub(super) fn send_input(input: &INPUT, action: InputAction) -> io::Result<()> {
     let sent = unsafe {
         SetLastError(0);
         SendInput(1, input, size_of::<INPUT>() as i32)
@@ -59,13 +81,9 @@ pub(super) fn send_input(input: &INPUT, context: impl FnOnce() -> String) -> io:
         return Ok(());
     }
     let error = io::Error::last_os_error();
-    let context = context();
     Err(if error.raw_os_error().is_some_and(|code| code != 0) {
-        io::Error::new(
-            error.kind(),
-            i18n!(err_input_send_failed, context = context, error = error),
-        )
+        io::Error::new(error.kind(), SendInputError::Failed(action, error))
     } else {
-        io::Error::other(i18n!(err_input_rejected, context = context, sent = sent))
+        io::Error::other(SendInputError::Rejected(action, sent))
     })
 }

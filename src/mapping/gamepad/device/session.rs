@@ -16,7 +16,7 @@ use super::{
 };
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::{
-    Input,
+    DeviceError, Input,
     device::models::{DeviceDefinition, DeviceKind},
     discovery::{Connection, DeviceInfo, windows::interface_instance},
     inputs::{Report, dualsense},
@@ -55,12 +55,9 @@ impl Session {
         hid: &HidBackend,
     ) -> io::Result<(Self, Input)> {
         let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
-        let library = library.canonicalize().map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                i18n!(err_device_library, library.display(), error = error),
-            )
-        })?;
+        let library = library
+            .canonicalize()
+            .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let instance = interface_instance(&device.id)?;
         match model.kind {
             DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
@@ -216,6 +213,6 @@ impl Session {
 fn not_ready(model: &DeviceDefinition) -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
-        i18n!(err_device_disconnected, model.name),
+        DeviceError::Disconnected(model.name),
     )
 }
