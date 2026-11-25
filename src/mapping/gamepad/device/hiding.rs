@@ -213,7 +213,6 @@ impl Driver {
 
 #[derive(Clone, Deserialize, Serialize)]
 struct GuardianPlan {
-    language: crate::settings::Language,
     parent_pid: u32,
     stop_event: String,
     armed_event: String,
@@ -332,7 +331,6 @@ pub(crate) fn activate<T>(
     }
     let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
     let plan = GuardianPlan {
-        language: crate::i18n::language(),
         parent_pid: std::process::id(),
         stop_event: format!("{prefix}.stop"),
         armed_event: format!("{prefix}.armed"),
@@ -421,15 +419,6 @@ pub(crate) fn activate<T>(
 pub fn run_guardian_if_requested() -> io::Result<bool> {
     let mut arguments = std::env::args_os().skip(1);
     let argument = arguments.next();
-    if matches!(argument.as_deref(), Some(value) if value == OsStr::new(SUSPEND_ARGUMENT) || value == OsStr::new(CYCLE_ARGUMENT))
-    {
-        let language = arguments
-            .next()
-            .ok_or_else(|| io::Error::other(i18n!(err_device_suspend_arguments)))?;
-        let language =
-            serde_saphyr::from_str(&language.to_string_lossy()).map_err(io::Error::other)?;
-        crate::i18n::set_language(language);
-    }
     if argument.as_deref() == Some(OsStr::new(SUSPEND_ARGUMENT)) {
         let parameters = arguments
             .map(|value| {
@@ -464,7 +453,6 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
     }
     let mut plan: GuardianPlan =
         serde_saphyr::from_reader(io::stdin().lock()).map_err(io::Error::other)?;
-    crate::i18n::set_language(plan.language);
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, plan.parent_pid) })?;
     let stop_name = wide(&plan.stop_event);
     let armed_name = wide(&plan.armed_event);
@@ -952,8 +940,7 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
         .collect();
     let verb: Vec<u16> = "runas\0".encode_utf16().collect();
     // 附加参数由调用方生成，只包含当前进程ID及本进程创建的事件名。
-    let language = serde_json::to_string(&crate::i18n::language()).map_err(io::Error::other)?;
-    let parameters: Vec<u16> = format!("{argument} {language} \"{instance_id}\" {extra}\0")
+    let parameters: Vec<u16> = format!("{argument} \"{instance_id}\" {extra}\0")
         .encode_utf16()
         .collect();
     let mut launch = SHELLEXECUTEINFOW {

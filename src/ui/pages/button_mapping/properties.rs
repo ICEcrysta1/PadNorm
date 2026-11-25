@@ -9,7 +9,7 @@ use crate::assets::navigation;
 use crate::mapping::{
     ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
     TouchpadSide, TriggerConfig, TriggerOutput,
-    gamepad::controls::axes::{CURVE_POINT_COUNT, CURVE_STRENGTH, CurveParameters, percent},
+    gamepad::controls::axes::{CURVE_POINT_COUNT, CURVE_STRENGTH, CurveParameters},
     keyboard::Key as KeyboardKey,
     mouse::Action as MouseAction,
     system::Button as SystemButton,
@@ -366,7 +366,20 @@ fn binding_fields(
         behavior = behavior.push(
             number_fields(
                 &binding,
-                &ButtonBinding::TURBO_PARAMETERS,
+                &[
+                    NumberField::new(
+                        ButtonBinding::TURBO_INTERVAL,
+                        i18n!(mapping_turbo_period),
+                        1.0,
+                        milliseconds,
+                    ),
+                    NumberField::new(
+                        ButtonBinding::TURBO_JITTER,
+                        i18n!(mapping_turbo_jitter),
+                        1.0,
+                        milliseconds,
+                    ),
+                ],
                 BindingEdit::Number,
                 busy,
             )
@@ -398,7 +411,7 @@ fn binding_fields(
             if busy {
                 &[]
             } else {
-                crate::mapping::gamepad::outputs::buttons(device.kind)
+                device.kind.output_buttons()
             },
             Some(gamepad),
             |button: GamepadButton| BindingEdit::Target(button.into()),
@@ -546,7 +559,26 @@ fn stick_fields(
         controls::divider(),
         number_fields(
             config,
-            &StickConfig::NUMBER_PARAMETERS,
+            &[
+                NumberField::new(
+                    StickConfig::INNER_DEADZONE,
+                    i18n!(mapping_inner_deadzone),
+                    1.0,
+                    percent
+                ),
+                NumberField::new(
+                    StickConfig::OUTER_DEADZONE,
+                    i18n!(mapping_outer_deadzone),
+                    1.0,
+                    percent
+                ),
+                NumberField::new(
+                    StickConfig::SENSITIVITY,
+                    i18n!(mapping_sensitivity),
+                    0.01,
+                    sensitivity
+                ),
+            ],
             Message::StickNumber,
             busy,
         ),
@@ -659,7 +691,26 @@ fn trigger_fields(
         controls::divider().into(),
         number_fields(
             config,
-            &TriggerConfig::NUMBER_PARAMETERS,
+            &[
+                NumberField::new(
+                    TriggerConfig::INNER_DEADZONE,
+                    i18n!(mapping_start_deadzone),
+                    1.0,
+                    percent,
+                ),
+                NumberField::new(
+                    TriggerConfig::OUTER_DEADZONE,
+                    i18n!(mapping_end_range),
+                    1.0,
+                    percent,
+                ),
+                NumberField::new(
+                    TriggerConfig::ACTUATION,
+                    i18n!(mapping_actuation),
+                    1.0,
+                    percent,
+                ),
+            ],
             Message::TriggerNumber,
             busy,
         )
@@ -812,24 +863,61 @@ fn toggle_row<Message: Clone + 'static>(
     .into()
 }
 
+fn percent(value: f64) -> String {
+    let number = format!("{value:.2}");
+    format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
+}
+
+fn sensitivity(value: f64) -> String {
+    format!("{value:.2}×")
+}
+
+fn milliseconds(value: f64) -> String {
+    format!("{value} ms")
+}
+
+struct NumberField<Config> {
+    parameter: NumberParameter<Config>,
+    label: &'static str,
+    step: f32,
+    display: fn(f64) -> String,
+}
+
+impl<Config> NumberField<Config> {
+    fn new(
+        parameter: NumberParameter<Config>,
+        label: &'static str,
+        step: f32,
+        display: fn(f64) -> String,
+    ) -> Self {
+        Self {
+            parameter,
+            label,
+            step,
+            display,
+        }
+    }
+}
+
 fn number_fields<Config: 'static, Message: Clone + 'static>(
     config: &Config,
-    parameters: &[NumberParameter<Config>],
+    parameters: &[NumberField<Config>],
     on_change: impl Fn(NumberParameter<Config>, f32) -> Message + Copy + 'static,
     busy: bool,
 ) -> Column<'static, Message> {
     let mut fields = column![].spacing(9).width(Fill);
-    for parameter in parameters.iter().copied() {
+    for field in parameters {
+        let parameter = field.parameter;
         let Some(value) = (parameter.value)(config) else {
             continue;
         };
         let range = (parameter.range)(config);
         fields = fields.push(controls::slider(
-            body((parameter.label)()),
+            body(field.label),
             *range.start() as f32..=*range.end() as f32,
             value as f32,
-            parameter.step,
-            (parameter.display)(value),
+            field.step,
+            (field.display)(value),
             (!busy).then_some(move |value| on_change(parameter, value)),
         ));
     }

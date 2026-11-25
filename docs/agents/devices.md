@@ -7,7 +7,7 @@
 ```text
 src/mapping/gamepad/
 ├── device/
-│   ├── mod.rs                        连接类型、运行时及监护进程入口、设备清理错误合并与限时重试
+│   ├── mod.rs                        连接类型、原生端点与实体 HID 的共享回调、运行入口、清理错误及限时重试
 │   ├── models.rs                     内置型号、抽象控件与普通映射源、触摸板及协议目标能力
 │   ├── runtime/
 │   │   ├── mod.rs                    SDL 设备线程、配置与会话启停、连接状态发布
@@ -18,19 +18,19 @@ src/mapping/gamepad/
 │   ├── sdl_hid/
 │   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
 │   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验
-│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举及持久记忆和恢复
+│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，子进程参数只传设备任务数据
 ├── discovery/
 │   ├── mod.rs                        实体发现结果、连接类型及 SDL 型号关联
 │   └── windows.rs                    Windows 实体分组、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        手柄输入转换入口
-│   ├── dualsense.rs                  DualSense 原包转换为统一 Input
+│   ├── dualsense.rs                  DualSense USB 报告布局、按键与触点字段读写、原包转换为统一 Input
 │   └── sdl.rs                        SDL 按键与轴转换为统一 Input
 └── outputs/
-    ├── mod.rs                        虚拟协议的目标按键能力与摇杆量化约束
+    ├── mod.rs                        原生输出入口及共享摇杆量化约束
     ├── viiper.rs                     运行库加载、USB/IP 服务生命周期与端口管理
     ├── dualsense/
-    │   ├── mod.rs                    原生报告布局、按键位和触点分区，按抽象输出写回原帧
+    │   ├── mod.rs                    按抽象输出叠加到 DualSense 原帧，保留未参与映射的字段
     │   ├── native.rs                 选择型号创建符号及虚拟 USB 端点，提交原生报告及注册反馈回调
     │   └── viiper/                   raw 扩展 ABI、源码补丁与构建说明
     └── xbox/

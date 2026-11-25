@@ -1,5 +1,6 @@
 //! 统一手柄配置；磁盘编辑与热加载使用同一入口。
 
+use crate::mapping::TargetRole;
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
     controls::{
@@ -231,7 +232,7 @@ impl Layer {
             binding.validate()?;
             binding
                 .target
-                .validate_for_device(device, i18n!(err_mapping_target_button))?;
+                .validate_for_device(device, TargetRole::Button)?;
         }
         for button in self.buttons.keys() {
             if !device.mapping_buttons().any(|source| source == *button) {
@@ -250,7 +251,7 @@ impl Layer {
             binding.validate()?;
             binding
                 .target
-                .validate_for_device(device, i18n!(err_mapping_touchpad_target))?;
+                .validate_for_device(device, TargetRole::Touchpad)?;
         }
         self.left_stick.validate()?;
         self.right_stick.validate()?;

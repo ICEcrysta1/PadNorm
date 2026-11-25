@@ -90,7 +90,7 @@ fn turbo_parameter_edits_and_validation_keep_all_sampled_periods_valid() {
     binding = ButtonBinding::identity(Target::Keyboard {
         keyboard: KeyboardKey::N,
     });
-    let [interval, jitter] = ButtonBinding::TURBO_PARAMETERS;
+    let (interval, jitter) = (ButtonBinding::TURBO_INTERVAL, ButtonBinding::TURBO_JITTER);
     jitter.edit(&mut binding, 10.0);
     assert_eq!(binding.turbo_jitter_ms, 10);
     interval.edit(&mut binding, 5.0);

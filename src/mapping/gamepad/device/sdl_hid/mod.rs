@@ -17,10 +17,10 @@ use std::{
 
 use sdl3_sys::{gamepad::SDL_GAMEPAD_TYPE_PS5, hidapi::*};
 
-use super::{Transport, sdl::sdl_api};
+use super::{RawCallbacks, Transport, sdl::sdl_api};
 use crate::mapping::gamepad::{
     discovery::{self, Connection, DeviceInfo, windows::Interface},
-    outputs::dualsense::{RawCallbacks, Report},
+    inputs::Report,
 };
 
 sdl_api! { Api {

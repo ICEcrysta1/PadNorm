@@ -9,6 +9,7 @@ use std::{
 use padnorm_plugin_api::{ButtonState, Processor};
 use serde::{Deserialize, Serialize};
 
+use crate::mapping::ValidationError;
 use crate::mapping::gamepad::{NumberParameter, Target};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -34,29 +35,22 @@ const fn default_turbo_interval_ms() -> u32 {
 }
 
 impl ButtonBinding {
-    pub(crate) const TURBO_PARAMETERS: [NumberParameter<Self>; 2] = [
-        NumberParameter {
-            label: || i18n!(mapping_turbo_period),
-            step: 1.0,
-            display: |value| format!("{value} ms"),
-            value: |binding| Some(f64::from(binding.turbo_interval_ms)),
-            range: |binding| 2.0..=f64::from(binding.turbo_interval_ms.max(1000)),
-            write: |binding, value| {
-                binding.turbo_interval_ms = value.round() as u32;
-                binding.turbo_jitter_ms = binding
-                    .turbo_jitter_ms
-                    .min(Self::max_turbo_jitter(binding.turbo_interval_ms));
-            },
+    pub(crate) const TURBO_INTERVAL: NumberParameter<Self> = NumberParameter {
+        value: |binding| Some(f64::from(binding.turbo_interval_ms)),
+        range: |binding| 2.0..=f64::from(binding.turbo_interval_ms.max(1000)),
+        write: |binding, value| {
+            binding.turbo_interval_ms = value.round() as u32;
+            binding.turbo_jitter_ms = binding
+                .turbo_jitter_ms
+                .min(Self::max_turbo_jitter(binding.turbo_interval_ms));
         },
-        NumberParameter {
-            label: || i18n!(mapping_turbo_jitter),
-            step: 1.0,
-            display: |value| format!("{value} ms"),
-            value: |binding| Some(f64::from(binding.turbo_jitter_ms)),
-            range: |binding| 0.0..=f64::from(Self::max_turbo_jitter(binding.turbo_interval_ms)),
-            write: |binding, value| binding.turbo_jitter_ms = value.round() as u32,
-        },
-    ];
+    };
+
+    pub(crate) const TURBO_JITTER: NumberParameter<Self> = NumberParameter {
+        value: |binding| Some(f64::from(binding.turbo_jitter_ms)),
+        range: |binding| 0.0..=f64::from(Self::max_turbo_jitter(binding.turbo_interval_ms)),
+        write: |binding, value| binding.turbo_jitter_ms = value.round() as u32,
+    };
 
     pub(crate) fn identity(target: impl Into<Target>) -> Self {
         Self {
@@ -80,26 +74,17 @@ impl ButtonBinding {
 
     pub(crate) fn validate_turbo_target(target: Target, turbo: bool) -> io::Result<()> {
         if matches!(target, Target::System { .. }) && turbo {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_mapping_shift_turbo),
-            ));
+            return Err(ValidationError::ShiftTurbo.into());
         }
         Ok(())
     }
 
     pub(crate) fn validate_turbo_timing(interval: u32, jitter: u32) -> io::Result<()> {
         if interval < 2 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_mapping_turbo_interval),
-            ));
+            return Err(ValidationError::TurboInterval.into());
         }
         if jitter > Self::max_turbo_jitter(interval) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_mapping_turbo_jitter),
-            ));
+            return Err(ValidationError::TurboJitter.into());
         }
         Ok(())
     }

@@ -3,6 +3,13 @@ use iced::advanced::{Layout, Renderer as _, Shell, clipboard, layout, renderer, 
 use iced::{Event, Point, Rectangle, Renderer, Size, Theme, Vector, keyboard, mouse};
 
 #[test]
+fn mapping_values_keep_their_display_units_and_precision() {
+    assert_eq!(percent(30.5), "30.5%");
+    assert_eq!(sensitivity(1.24), "1.24×");
+    assert_eq!(milliseconds(100.0), "100 ms");
+}
+
+#[test]
 #[ignore = "需要GPU的曲线连续帧回归"]
 fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     use iced::advanced::renderer::Headless;

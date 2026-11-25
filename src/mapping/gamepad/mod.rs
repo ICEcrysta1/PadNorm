@@ -4,7 +4,6 @@ pub(crate) mod controls;
 pub(crate) mod device;
 #[cfg(windows)]
 pub(crate) mod discovery;
-#[cfg(any(windows, test))]
 pub(crate) mod inputs;
 mod mapper;
 pub(crate) mod outputs;

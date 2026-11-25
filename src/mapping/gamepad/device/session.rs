@@ -19,10 +19,9 @@ use crate::mapping::gamepad::{
     Input,
     device::models::{DeviceDefinition, DeviceKind},
     discovery::{Connection, DeviceInfo, windows::interface_instance},
-    inputs::dualsense,
+    inputs::{Report, dualsense},
     outputs::{
-        self,
-        dualsense::{NativeDevice as DualSenseOutput, Report},
+        dualsense::{NativeDevice as DualSenseOutput, encode},
         xbox::{NativeDevice as XboxOutput, OutputReport},
     },
 };
@@ -174,7 +173,7 @@ impl Session {
                 model,
                 last,
                 ..
-            } => native.submit(&last.encode(outputs::buttons(model.kind), output)),
+            } => native.submit(&encode(last, model.kind.output_buttons(), output)),
             Endpoint::Xbox { native, .. } => native.submit(&OutputReport::from_mapped(output)),
         }
     }

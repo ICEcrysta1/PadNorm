@@ -2,18 +2,15 @@
 
 use std::{ffi::c_void, io, path::Path};
 
-use super::Report;
 use crate::mapping::gamepad::{
     device::{
-        Transport,
+        HidGetFeature, HidOutput, HidSetFeature, RawCallbacks, Transport,
         models::{DeviceDefinition, DeviceKind},
     },
+    inputs::Report,
     outputs::viiper::UsbIpServer,
 };
 
-type Output = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
-type GetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;
-type SetFeature = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
 type CreateRaw = unsafe extern "C" fn(
     usize,
     *mut usize,
@@ -24,19 +21,12 @@ type CreateRaw = unsafe extern "C" fn(
     u32,
     u8,
     *mut c_void,
-    Output,
-    GetFeature,
-    SetFeature,
+    HidOutput,
+    HidGetFeature,
+    HidSetFeature,
 ) -> u8;
 type Submit = unsafe extern "C" fn(usize, *const u8, u32) -> u8;
 type RemoveDevice = unsafe extern "C" fn(usize) -> u8;
-
-pub(crate) struct RawCallbacks {
-    pub user: *mut c_void,
-    pub output: Output,
-    pub get_feature: GetFeature,
-    pub set_feature: SetFeature,
-}
 
 pub(crate) struct NativeDevice {
     server: UsbIpServer,
@@ -47,7 +37,7 @@ pub(crate) struct NativeDevice {
 
 impl NativeDevice {
     /// callbacks.user 必须保持有效，直到虚拟设备释放并结束所有回调。
-    pub unsafe fn open(
+    pub(in crate::mapping::gamepad) unsafe fn open(
         path: &Path,
         port: u16,
         model: &DeviceDefinition,
@@ -113,7 +103,8 @@ impl NativeDevice {
     }
 
     pub fn submit(&self, report: &Report) -> io::Result<()> {
-        if unsafe { (self.submit)(self.device, report.as_bytes().as_ptr(), 64) } == 0 {
+        let bytes = report.as_bytes();
+        if unsafe { (self.submit)(self.device, bytes.as_ptr(), bytes.len() as u32) } == 0 {
             return Err(io::Error::other(i18n!(err_device_raw_queue)));
         }
         Ok(())

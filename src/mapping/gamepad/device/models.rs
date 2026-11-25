@@ -1,9 +1,6 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
-use crate::mapping::gamepad::{
-    GamepadButton,
-    outputs::{self, dualsense::STANDARD_BUTTONS, xbox::BUTTONS},
-};
+use crate::mapping::gamepad::GamepadButton;
 
 pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
@@ -12,6 +9,24 @@ pub(crate) enum DeviceKind {
     DualSense5,
     DualSenseEdge,
     Xbox360,
+}
+
+impl DeviceKind {
+    pub(crate) const fn output_buttons(self) -> &'static [GamepadButton] {
+        match self {
+            Self::DualSense5 => {
+                GamepadButton::ALL
+                    .split_at(GamepadButton::LeftFunction.index())
+                    .0
+            }
+            Self::DualSenseEdge => &GamepadButton::ALL,
+            Self::Xbox360 => {
+                GamepadButton::ALL
+                    .split_at(GamepadButton::Microphone.index())
+                    .0
+            }
+        }
+    }
 }
 
 /// 设备型号和控件能力。
@@ -37,7 +52,8 @@ impl DeviceDefinition {
     }
 
     pub(crate) fn supports_output_button(&self, name: &str) -> bool {
-        outputs::buttons(self.kind)
+        self.kind
+            .output_buttons()
             .iter()
             .any(|button| button.name() == name)
     }
@@ -71,12 +87,12 @@ static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
 static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
-    input_buttons: STANDARD_BUTTONS,
+    input_buttons: DeviceKind::DualSense5.output_buttons(),
     kind: DeviceKind::DualSense5,
 };
 static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
-    input_buttons: BUTTONS,
+    input_buttons: DeviceKind::Xbox360.output_buttons(),
     kind: DeviceKind::Xbox360,
 };

@@ -7,6 +7,7 @@ use padnorm_plugin_api::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::mapping::ValidationError;
 use crate::mapping::gamepad::NumberParameter;
 
 pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
@@ -245,7 +246,7 @@ impl CurveParameters {
 
     fn validate(&self) -> io::Result<()> {
         if !CURVE_STRENGTH.contains(&self.strength) {
-            return Err(invalid(i18n!(err_mapping_curve_strength)));
+            return Err(ValidationError::CurveStrength.into());
         }
         if !CURVE_POINT_COUNT.contains(&self.points.len())
             || self
@@ -255,7 +256,7 @@ impl CurveParameters {
                 .any(|value| !(0.0..=100.0).contains(value))
             || self.points.windows(2).any(|pair| pair[0][0] >= pair[1][0])
         {
-            return Err(invalid(i18n!(err_mapping_curve_points)));
+            return Err(ValidationError::CurvePoints.into());
         }
         Ok(())
     }
@@ -405,38 +406,29 @@ impl Default for StickConfig {
 }
 
 impl StickConfig {
-    pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
-        NumberParameter {
-            label: || i18n!(mapping_inner_deadzone),
-            step: 1.0,
-            display: percent,
-            value: |config| Some(config.inner_deadzone),
-            range: |_| 0.0..=100.0,
-            write: |config, value| {
-                config.inner_deadzone = edit_deadzone(value, config.outer_deadzone, true);
-            },
+    pub(crate) const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
+        value: |config| Some(config.inner_deadzone),
+        range: |_| 0.0..=100.0,
+        write: |config, value| {
+            config.inner_deadzone = edit_deadzone(value, config.outer_deadzone, true);
         },
-        NumberParameter {
-            label: || i18n!(mapping_outer_deadzone),
-            step: 1.0,
-            display: percent,
-            value: |config| Some(config.outer_deadzone),
-            range: |_| 0.0..=100.0,
-            write: |config, value| {
-                config.outer_deadzone = edit_deadzone(value, config.inner_deadzone, false);
-            },
+    };
+
+    pub(crate) const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
+        value: |config| Some(config.outer_deadzone),
+        range: |_| 0.0..=100.0,
+        write: |config, value| {
+            config.outer_deadzone = edit_deadzone(value, config.inner_deadzone, false);
         },
-        NumberParameter {
-            label: || i18n!(mapping_sensitivity),
-            step: 0.01,
-            display: |value| format!("{value:.2}×"),
-            value: |config| Some(config.sensitivity),
-            range: |config| 0.0..=config.sensitivity.min(f64::from(f32::MAX)).max(2.0),
-            write: |config, value| {
-                config.sensitivity = (value.max(0.01) * 100.0).round() / 100.0;
-            },
+    };
+
+    pub(crate) const SENSITIVITY: NumberParameter<Self> = NumberParameter {
+        value: |config| Some(config.sensitivity),
+        range: |config| 0.0..=config.sensitivity.min(f64::from(f32::MAX)).max(2.0),
+        write: |config, value| {
+            config.sensitivity = (value.max(0.01) * 100.0).round() / 100.0;
         },
-    ];
+    };
 
     pub fn validate(&self) -> io::Result<()> {
         BuiltinStick::validate_config(self)
@@ -490,7 +482,7 @@ impl Processor for BuiltinStick {
     fn validate_config(config: &StickConfig) -> io::Result<()> {
         validate_deadzones(config.inner_deadzone, config.outer_deadzone)?;
         if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
-            return Err(invalid(i18n!(err_mapping_sensitivity)));
+            return Err(ValidationError::Sensitivity.into());
         }
         config.curve_parameters.validate()
     }
@@ -590,43 +582,34 @@ impl Default for TriggerConfig {
 }
 
 impl TriggerConfig {
-    pub(crate) const NUMBER_PARAMETERS: [NumberParameter<Self>; 3] = [
-        NumberParameter {
-            label: || i18n!(mapping_start_deadzone),
-            step: 1.0,
-            display: percent,
-            value: |config| Some(config.inner_deadzone),
-            range: |_| 0.0..=100.0,
-            write: |config, value| {
-                config.inner_deadzone = edit_deadzone(value, config.outer_deadzone, true);
-            },
+    pub(crate) const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
+        value: |config| Some(config.inner_deadzone),
+        range: |_| 0.0..=100.0,
+        write: |config, value| {
+            config.inner_deadzone = edit_deadzone(value, config.outer_deadzone, true);
         },
-        NumberParameter {
-            label: || i18n!(mapping_end_range),
-            step: 1.0,
-            display: percent,
-            value: |config| Some(config.outer_deadzone),
-            range: |_| 0.0..=100.0,
-            write: |config, value| {
-                config.outer_deadzone = edit_deadzone(value, config.inner_deadzone, false);
-            },
+    };
+
+    pub(crate) const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
+        value: |config| Some(config.outer_deadzone),
+        range: |_| 0.0..=100.0,
+        write: |config, value| {
+            config.outer_deadzone = edit_deadzone(value, config.inner_deadzone, false);
         },
-        NumberParameter {
-            label: || i18n!(mapping_actuation),
-            step: 1.0,
-            display: percent,
-            value: |config| config.actuation,
-            range: |_| 0.0..=100.0,
-            write: |config, value| config.actuation = Some(value),
-        },
-    ];
+    };
+
+    pub(crate) const ACTUATION: NumberParameter<Self> = NumberParameter {
+        value: |config| config.actuation,
+        range: |_| 0.0..=100.0,
+        write: |config, value| config.actuation = Some(value),
+    };
 
     pub fn validate(&self) -> io::Result<()> {
         validate_deadzones(self.inner_deadzone, self.outer_deadzone)?;
         if let Some(actuation) = self.actuation
             && (!actuation.is_finite() || !(0.0..=100.0).contains(&actuation))
         {
-            return Err(invalid(i18n!(err_mapping_actuation)));
+            return Err(ValidationError::Actuation.into());
         }
         self.curve_parameters.validate()
     }
@@ -742,13 +725,8 @@ fn sample_response(evaluate: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-pub(crate) fn percent(value: f64) -> String {
-    let number = format!("{value:.2}");
-    format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
-}
-
 fn edit_deadzone(value: f64, boundary: f64, inner: bool) -> f64 {
-    // 仅在编辑越界时退回一个滑条步长，加载的合法小数与小于1%的间距保持不变。
+    // 仅在编辑越界时留出 1% 的间隔，合法小数和较小的间隔原样保留。
     if inner && value >= boundary {
         (boundary - 1.0).max(0.0)
     } else if !inner && value <= boundary {
@@ -760,13 +738,9 @@ fn edit_deadzone(value: f64, boundary: f64, inner: bool) -> f64 {
 
 pub(crate) fn validate_deadzones(inner: f64, outer: f64) -> io::Result<()> {
     if !inner.is_finite() || !outer.is_finite() || inner < 0.0 || inner >= outer || outer > 100.0 {
-        return Err(invalid(i18n!(err_mapping_deadzone)));
+        return Err(ValidationError::Deadzone.into());
     }
     Ok(())
-}
-
-fn invalid(message: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
 #[cfg(test)]

@@ -123,9 +123,7 @@ impl BindingEdit {
     fn apply(self, binding: &mut ButtonBinding, device: &DeviceDefinition, layer: usize) {
         match self {
             Self::Target(target)
-                if target
-                    .validate_for_device(device, i18n!(mapping_target))
-                    .is_ok()
+                if target.is_supported_by(device)
                     && !matches!(target, Target::System { system } if system.layer() == layer) =>
             {
                 binding.target = target;

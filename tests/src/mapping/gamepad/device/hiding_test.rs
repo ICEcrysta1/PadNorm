@@ -21,7 +21,6 @@ fn lease_restoration_is_independent_of_settings_recovery() {
         inverse: false,
     };
     let plan = GuardianPlan {
-        language: crate::settings::Language::En,
         parent_pid: std::process::id(),
         stop_event: String::new(),
         armed_event: String::new(),

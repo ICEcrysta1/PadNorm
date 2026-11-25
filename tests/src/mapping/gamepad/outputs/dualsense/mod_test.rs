@@ -1,6 +1,7 @@
 //! DualSense映射行为回归，覆盖协议字段保真、输入边沿与跨设备输出。
 
-use super::Report as DualSenseInputReport;
+use super::encode;
+use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::mapping::{
     ButtonBinding, GamepadButton, Mapper, Target,
@@ -65,7 +66,7 @@ impl ButtonFixture {
         }
         let output = self.0.apply_test_at(frame, now, &[]);
         (
-            input.encode(controls, &output),
+            encode(input, controls, &output),
             self.0.keyboard_state(),
             self.0.mouse_state(),
         )
@@ -88,7 +89,8 @@ fn apply(
     input: &DualSenseInputReport,
     controls: &[GamepadButton],
 ) -> DualSenseInputReport {
-    input.encode(
+    encode(
+        input,
         controls,
         &mapper.apply(dualsense_input(input, controls), &[]),
     )

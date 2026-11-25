@@ -75,3 +75,46 @@ macro_rules! i18n {
         }
     };
 }
+
+impl std::fmt::Display for crate::mapping::ValidationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::mapping::{TargetRole, ValidationError::*};
+
+        formatter.write_str(match self {
+            CurveStrength => i18n!(err_mapping_curve_strength),
+            CurvePoints => i18n!(err_mapping_curve_points),
+            Sensitivity => i18n!(err_mapping_sensitivity),
+            Actuation => i18n!(err_mapping_actuation),
+            Deadzone => i18n!(err_mapping_deadzone),
+            ShiftTurbo => i18n!(err_mapping_shift_turbo),
+            TurboInterval => i18n!(err_mapping_turbo_interval),
+            TurboJitter => i18n!(err_mapping_turbo_jitter),
+            TargetSyntax => i18n!(err_mapping_target_syntax),
+            EmptyTarget => i18n!(err_mapping_empty_target),
+            UnknownTarget(field) => {
+                return formatter.write_str(&i18n!(
+                    err_mapping_unknown_target,
+                    field = field,
+                    expected = i18n!(err_mapping_target_syntax)
+                ));
+            }
+            SingleTarget => i18n!(err_mapping_single_target),
+            UnsupportedTarget {
+                device,
+                role,
+                button,
+            } => {
+                let role = match role {
+                    TargetRole::Button => i18n!(err_mapping_target_button),
+                    TargetRole::Touchpad => i18n!(err_mapping_touchpad_target),
+                };
+                return formatter.write_str(&i18n!(
+                    err_mapping_unsupported_target,
+                    device,
+                    role = role,
+                    button = button
+                ));
+            }
+        })
+    }
+}

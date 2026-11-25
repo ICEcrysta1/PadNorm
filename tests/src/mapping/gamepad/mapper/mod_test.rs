@@ -1,8 +1,9 @@
 use super::*;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::{
+    inputs::Report as DsReport,
     outputs::tests::{dualsense_input, xbox_input},
-    outputs::{dualsense::Report as DsReport, xbox::OutputReport as XboxReport},
+    outputs::{dualsense::encode as encode_dualsense, xbox::OutputReport as XboxReport},
 };
 use crate::{mapping::StickConfig, settings::profile::PluginSlot};
 use std::collections::BTreeMap;
@@ -23,7 +24,7 @@ impl TestReport {
 
     fn encode(self, controls: &[GamepadButton], output: &GamepadOutput) -> Self {
         match self {
-            Self::DualSense(report) => Self::DualSense(report.encode(controls, output)),
+            Self::DualSense(report) => Self::DualSense(encode_dualsense(&report, controls, output)),
             Self::Xbox(_) => Self::Xbox(XboxReport::from_mapped(output)),
         }
     }
@@ -42,7 +43,7 @@ impl ReportMapper {
         Self {
             mapper: Mapper::new(profile),
             input_buttons: device.input_buttons,
-            output_buttons: crate::mapping::gamepad::outputs::buttons(device.kind),
+            output_buttons: device.kind.output_buttons(),
             last: None,
             contributions: Vec::new(),
         }
@@ -185,9 +186,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             bytes[1..5].copy_from_slice(&[160, 96, 128, 128]);
             bytes[5] = 50;
             bytes[8] = 0x38;
-            TestReport::DualSense(
-                crate::mapping::gamepad::outputs::dualsense::Report::from_bytes(bytes).unwrap(),
-            )
+            TestReport::DualSense(DsReport::from_bytes(bytes).unwrap())
         };
         let read = |report: &TestReport| {
             padnorm_plugin_api::InputState::from(report.input(device.input_buttons).raw)
@@ -464,9 +463,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             bytes[1..5].copy_from_slice(&[128, 128, 128, 128]);
             bytes[5] = 50;
             bytes[8] = 8;
-            TestReport::DualSense(
-                crate::mapping::gamepad::outputs::dualsense::Report::from_bytes(bytes).unwrap(),
-            )
+            TestReport::DualSense(DsReport::from_bytes(bytes).unwrap())
         };
         let mut mapper = ReportMapper::new(profile.clone(), device);
         mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
@@ -716,9 +713,7 @@ fn plugin_local_values_follow_input_arbitration() {
                 bytes[5] = left_trigger;
                 bytes[6] = right_trigger;
                 bytes[8] = (pressed << 5) | 8;
-                TestReport::DualSense(
-                    crate::mapping::gamepad::outputs::dualsense::Report::from_bytes(bytes).unwrap(),
-                )
+                TestReport::DualSense(DsReport::from_bytes(bytes).unwrap())
             }
         };
         for (pressed, left, right, button_speed) in [
@@ -825,9 +820,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
                 bytes[0] = 1;
                 bytes[1..5].fill(128);
                 bytes[8] = (pressed << 5) | 8;
-                TestReport::DualSense(
-                    crate::mapping::gamepad::outputs::dualsense::Report::from_bytes(bytes).unwrap(),
-                )
+                TestReport::DualSense(DsReport::from_bytes(bytes).unwrap())
             };
             let output = mapper.apply(&input);
             assert_eq!(
@@ -851,8 +844,9 @@ mod shift_tests {
         mapping::gamepad::device::models::{DEVICES, DeviceDefinition},
         mapping::{
             ButtonBinding, GamepadButton, Mapper, Target,
-            gamepad::outputs::{
-                dualsense::Report as DualSenseInputReport, xbox::OutputReport as XboxInputReport,
+            gamepad::{
+                inputs::Report as DualSenseInputReport,
+                outputs::xbox::OutputReport as XboxInputReport,
             },
             keyboard::Key as KeyboardKey,
             mouse::Action as MouseAction,
