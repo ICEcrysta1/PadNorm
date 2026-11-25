@@ -251,7 +251,7 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本及哈希缓存
+│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本、运行资源发布及build.sha256缓存状态
 │   └── prepare_sdl.ps1                下载、校验并提取 SDL3 Windows DLL 与许可
 ├── docs/
 │   └── agents/                         面向智能体的分类文档

@@ -11,15 +11,22 @@ New-Item -ItemType Directory -Path $cache, $output -Force | Out-Null
 $library = Join-Path $output 'libVIIPER_raw.dll'
 $stamp = Join-Path $output 'build.sha256'
 $runtime = Join-Path $output 'runtime'
+$resources = [ordered]@{
+    'libVIIPER_raw.dll' = $library
+    'licenses\VIIPER\LICENSE.txt' = Join-Path $repo 'third_party\viiper\LICENSE.txt'
+    'licenses\VIIPER\raw.patch' = $patch
+}
+
+function Get-FileState([string[]]$Paths) {
+    foreach ($path in $Paths) {
+        $file = Get-Item -LiteralPath $path -Force
+        "$($file.FullName)`t$($file.Length):$($file.LastWriteTimeUtc.ToFileTimeUtc()):$($file.CreationTimeUtc.ToFileTimeUtc())"
+    }
+}
 
 # 构建脚本负责资源归属，Cargo 只同步这个纯运行目录，不扫描工具链和缓存。
-function Publish-Runtime {
-    $resources = @{
-        'libVIIPER_raw.dll' = $library
-        'licenses\VIIPER\LICENSE.txt' = Join-Path $repo 'third_party\viiper\LICENSE.txt'
-        'licenses\VIIPER\raw.patch' = $patch
-    }
-    foreach ($relative in $resources.Keys) {
+function Publish-Runtime([string]$Signature) {
+    $published = foreach ($relative in $resources.Keys) {
         $sourceFile = $resources[$relative]
         $targetFile = Join-Path $runtime $relative
         $ancestor = $targetFile
@@ -29,11 +36,17 @@ function Publish-Runtime {
             }
             $ancestor = [IO.Path]::GetDirectoryName($ancestor)
         }
-        if ((Test-Path -LiteralPath $targetFile) -and (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $targetFile -Algorithm SHA256).Hash) {
-            continue
+        if (-not (Test-Path -LiteralPath $targetFile) -or (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $targetFile -Algorithm SHA256).Hash) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $targetFile) -Force | Out-Null
+            Copy-Item -LiteralPath $sourceFile -Destination $targetFile -Force
         }
-        New-Item -ItemType Directory -Path (Split-Path -Parent $targetFile) -Force | Out-Null
-        Copy-Item -LiteralPath $sourceFile -Destination $targetFile -Force
+        $targetFile
+    }
+    # 首行供脚本校验内容，文件状态与结束标记用于 Cargo 确认发布完整。
+    $state = @($Signature, $output) + $inputState + @(Get-FileState (@($library) + $published)) + 'end'
+    $contents = ($state -join "`n") + "`n"
+    if ([IO.File]::ReadAllText($stamp) -cne $contents) {
+        [IO.File]::WriteAllText($stamp, $contents, [Text.UTF8Encoding]::new($false))
     }
     Write-Output $runtime
 }
@@ -52,11 +65,14 @@ function Get-VerifiedArchive($Name, $Url, $Sha256) {
 
 $compiler = (Get-Command x86_64-w64-mingw32-clang.exe -ErrorAction Stop).Source
 $compilerBin = Split-Path -Parent $compiler
-$buildSignature = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash + ':' + (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash + ':' + (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash
+$buildInputs = @($PSCommandPath, $patch, $compiler)
+$runtimeInputs = @($resources.Values | Where-Object { $_ -ne $library })
+$inputState = @(Get-FileState (($buildInputs + $runtimeInputs) | Select-Object -Unique))
+$buildSignature = (($buildInputs | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join ':')
 if ((Test-Path -LiteralPath $library) -and (Test-Path -LiteralPath $stamp)) {
     $expected = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
-    if ([IO.File]::ReadAllText($stamp).Trim() -eq $expected) {
-        Publish-Runtime
+    if ((Get-Content -LiteralPath $stamp -TotalCount 1) -eq $expected) {
+        Publish-Runtime $expected
         return
     }
 }
@@ -110,8 +126,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '原始 HID 回归验证失败。' }
     & $go build -mod=readonly -trimpath '-ldflags=-buildid=' -buildmode=c-shared -o $library ./lib/viiper
     if ($LASTEXITCODE -ne 0) { throw '原始 HID DLL 构建失败。' }
-    [IO.File]::WriteAllText($stamp, ($buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash + "`n"), [Text.UTF8Encoding]::new($false))
-    Publish-Runtime
+    $signature = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
+    [IO.File]::WriteAllText($stamp, "$signature`n", [Text.UTF8Encoding]::new($false))
+    Publish-Runtime $signature
 } finally {
     Pop-Location
     foreach ($name in $previous.Keys) {

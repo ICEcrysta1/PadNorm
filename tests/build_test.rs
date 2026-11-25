@@ -104,6 +104,46 @@ fn native_preparation_reuses_outputs_and_recovers_stale_or_missing_files() {
     cleanup(&root);
 }
 
+#[cfg(windows)]
+#[test]
+fn viiper_reuses_only_complete_state_for_current_inputs_and_output_directory() {
+    use std::os::windows::fs::MetadataExt;
+
+    let root = fixture();
+    let script = root.join("source/current.dll");
+    let compiler = root.join("source/compiler.exe");
+    let output = root.join("output");
+    let library = output.join("current.dll");
+    let stamp = output.join("build.sha256");
+    fs::write(&compiler, b"compiler").unwrap();
+    fs::copy(&script, &library).unwrap();
+    let mut state = format!("sha256\n{}\n", output.display());
+    for path in [&script, &compiler, &library] {
+        let metadata = fs::metadata(path).unwrap();
+        writeln!(
+            state,
+            "{}\t{}:{}:{}",
+            path.display(),
+            metadata.len(),
+            metadata.last_write_time(),
+            metadata.creation_time()
+        )
+        .unwrap();
+    }
+    fs::write(&stamp, &state).unwrap();
+    assert!(!viiper_state_current(&stamp, &script, &compiler).unwrap());
+    state.push_str("end\n");
+    fs::write(&stamp, &state).unwrap();
+    assert!(viiper_state_current(&stamp, &script, &compiler).unwrap());
+    assert!(!viiper_state_current(&stamp, &script, &root.join("source/other.exe")).unwrap());
+    let other_stamp = root.join("outside/build.sha256");
+    fs::write(&other_stamp, &state).unwrap();
+    assert!(!viiper_state_current(&other_stamp, &script, &compiler).unwrap());
+    fs::remove_file(library).unwrap();
+    assert!(!viiper_state_current(&stamp, &script, &compiler).unwrap());
+    cleanup(&root);
+}
+
 #[test]
 fn rejects_escaping_manifest_before_changing_any_files() {
     let root = fixture();

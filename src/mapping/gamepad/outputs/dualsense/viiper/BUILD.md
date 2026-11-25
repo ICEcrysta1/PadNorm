@@ -8,7 +8,7 @@
 cargo build
 ```
 
-根目录 `build.rs` 记录输入与已生成文件的元数据，并在需要时并行准备 raw 后端、SDL 和 Windows UTF-8 清单。raw 后端由 `scripts/build_viiper_raw.ps1` 准备，脚本通过 `build.sha256` 校验已有 DLL，固定源码与工具链版本包含在脚本签名中。`cargo check`、`cargo test` 也使用同一个准备入口。只需单独维护 raw 后端时，可执行 `powershell -ExecutionPolicy Bypass -File scripts/build_viiper_raw.ps1`。EXE 同级部署由 Cargo 构建入口负责。
+根目录 `build.rs` 在需要时并行准备 raw 后端、SDL 和 Windows UTF-8 清单。`scripts/build_viiper_raw.ps1` 通过 `build.sha256` 的首行校验 raw 后端的构建输入和 DLL，发布运行资源后在同一文件登记输入及产物的元数据。Cargo 根据该记录判断能否跳过脚本，并跟踪脚本列出的文件。`cargo check`、`cargo test` 也使用同一个准备入口。只需单独维护 raw 后端时，可执行 `powershell -ExecutionPolicy Bypass -File scripts/build_viiper_raw.ps1`。EXE 同级部署由 Cargo 构建入口负责。
 
 脚本需要 PATH 中的 LLVM-MinGW（UCRT）、Git、curl 和网络。源码归档、Go 1.27.2 均核对 SHA256；Go 依赖使用上游 `go.mod`、`go.sum`，以 `-mod=readonly` 构建。下载和工具链放在 `.tmp/viiper_raw/`，默认源码工作副本与构建缓存位于 `target/viiper_raw/`，分发资源位于其 `runtime/`；实际需要重新编译时才重建 `source/`，不会修改官方 DLL。指定Cargo目标目录时，由构建入口传入对应的原生输出目录。生成的 `libVIIPER_raw.h` 是 Go 导出的全量头，项目仅维护精简的 `viiper_raw.h`。需要重新分发修改版 DLL 时，应同时提供该固定版本的完整对应源码及补丁。
 
