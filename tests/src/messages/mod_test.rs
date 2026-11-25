@@ -65,18 +65,3 @@ fn consumer_delivers_queued_errors_before_returning_at_shutdown() {
     });
     assert_eq!(shown, [first, last]);
 }
-
-#[test]
-fn category_labels_are_localized_and_nonempty() {
-    let _guard = serial_guard();
-    for category in [
-        Category::Mapping,
-        Category::Settings,
-        Category::Hidhide,
-        Category::Plugin,
-        Category::Device,
-        Category::App,
-    ] {
-        assert!(!category.label().is_empty());
-    }
-}

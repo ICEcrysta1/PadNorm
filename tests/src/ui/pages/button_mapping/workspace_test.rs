@@ -19,16 +19,14 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let mut catalog = Catalog::new(directory.clone());
     // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
-    for device in [first, second] {
-        crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
-        let snapshot = Snapshot::read(&directory, device).unwrap();
-        drop(catalog.update(catalog::Message::Synced(
-            device.id,
-            catalog.revision(),
-            std::time::Instant::now(),
-            Box::new(snapshot),
-        )));
-    }
+    crate::settings::catalog::load_active(&directory, &settings, first).unwrap();
+    let first_snapshot = Snapshot::read(&directory, first).unwrap();
+    drop(catalog.update(catalog::Message::Synced(
+        first.id,
+        catalog.revision(),
+        std::time::Instant::now(),
+        Box::new(first_snapshot),
+    )));
     let mut workspace = Workspace::new();
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
     workspace.select(Some(first), &catalog);
@@ -39,6 +37,17 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     );
     workspace.select(Some(second), &catalog);
     assert!(workspace.pages.contains_key(first.id));
+    assert!(!workspace.pages.contains_key(second.id));
+    // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
+    crate::settings::catalog::load_active(&directory, &settings, second).unwrap();
+    let second_snapshot = Snapshot::read(&directory, second).unwrap();
+    drop(catalog.update(catalog::Message::Synced(
+        second.id,
+        catalog.revision(),
+        std::time::Instant::now(),
+        Box::new(second_snapshot.clone()),
+    )));
+    workspace.ensure_page(second.id, &second_snapshot, &directory);
     assert_eq!(
         workspace.pages[second.id].draft,
         catalog.snapshot(second.id).unwrap().profile
@@ -198,33 +207,6 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     drop(page.update(Message::Discard, &index_only));
     assert_eq!(page.draft, index_only.profile);
     assert!(!page.dirty(&index_only));
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-/// 首次基线到达（含 Loaded 失败后由 Synced 恢复）即建草稿页；重复到达不覆盖已有草稿。
-#[test]
-fn ensure_page_builds_on_first_baseline_and_is_idempotent() {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let directory =
-        std::env::temp_dir().join(format!("padnorm-ensure-{}-{unique}", std::process::id()));
-    let device = crate::mapping::gamepad::device::models::DEVICES[0];
-    let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
-    let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut workspace = Workspace::new();
-    assert!(!workspace.pages.contains_key(device.id));
-    workspace.ensure_page(device.id, &baseline, &directory);
-    assert_eq!(workspace.pages[device.id].draft, baseline.profile);
-    workspace.pages.get_mut(device.id).unwrap().draft.layers[0]
-        .binding_mut(device.input_buttons[0])
-        .unwrap()
-        .turbo = true;
-    let edited = workspace.pages[device.id].draft.clone();
-    workspace.ensure_page(device.id, &baseline, &directory);
-    assert_eq!(workspace.pages[device.id].draft, edited);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

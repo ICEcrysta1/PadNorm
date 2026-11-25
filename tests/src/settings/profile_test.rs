@@ -991,7 +991,13 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
 }
 
 #[test]
-fn merge_three_way_keeps_complete_plugin_references() {
+fn merge_three_way_preserves_plugin_override_links_and_values() {
+    merge_keeps_complete_plugin_references();
+    merge_preserves_independent_values_for_same_plugin_target();
+    merge_treats_missing_and_empty_plugin_overrides_as_field_deletions();
+}
+
+fn merge_keeps_complete_plugin_references() {
     let configured = |plugin, stick, trigger| {
         parse(&format!(
             "
@@ -1045,8 +1051,7 @@ layers:
     merged.validate_for_device(device()).unwrap();
 }
 
-#[test]
-fn merge_three_way_preserves_independent_values_for_the_same_plugin_target() {
+fn merge_preserves_independent_values_for_same_plugin_target() {
     use padnorm_plugin_api::{Button, Control, Stick, Trigger};
 
     let base = Profile::for_device(device());
@@ -1097,8 +1102,7 @@ fn merge_three_way_preserves_independent_values_for_the_same_plugin_target() {
     );
 }
 
-#[test]
-fn merge_three_way_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
+fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
     let reference = "{plugin: alpha, id: action}";
     let button = Target::Plugin {
         plugin: serde_saphyr::from_str(reference).unwrap(),
@@ -1164,6 +1168,11 @@ fn merge_three_way_treats_missing_and_empty_plugin_overrides_as_field_deletions(
 /// 彻底乱码抢救失败。
 #[test]
 fn repair_salvages_recognizable_fields_and_defaults_the_rest() {
+    repair_salvages_fields_and_defaults_invalid_values();
+    repair_recovers_unquoted_yaml_scalars();
+}
+
+fn repair_salvages_fields_and_defaults_invalid_values() {
     let device = device();
     let mut profile = Profile::for_device(device);
     profile.layers[0]
@@ -1194,7 +1203,6 @@ fn repair_salvages_recognizable_fields_and_defaults_the_rest() {
 
 /// 抢救复用 parse_for_device 的标量恢复：手改常见的无引号 keyboard: n、turbo: yes
 /// 不被整条打回默认（即便同文件含非法轴值使严格解析失败）。
-#[test]
 fn repair_recovers_unquoted_yaml_scalars() {
     let device = device();
     let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    left_stick: {inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";

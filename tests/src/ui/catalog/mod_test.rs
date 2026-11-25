@@ -469,37 +469,6 @@ fn stale_synced_after_written_does_not_revert_baseline() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// P2#1：busy 期间 Synced 不应用（基线以即将到达的 Written 为权威），但记入 pending
-/// 而非永久丢弃；操作完成后清空 pending 并调度重读补同步（监视已推进指纹不会重发）。
-#[test]
-fn synced_during_busy_is_deferred_then_resynced() {
-    let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    loaded(&mut catalog, device, snapshot.clone());
-    let created = snapshot.create(&directory, "副本").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
-
-    // 激活回 default：置忙。忙期间代际不落后的 Synced 不应用，但记入 pending。
-    drop(catalog.update(Message::Activate("default.yaml".into())));
-    assert!(catalog.busy());
-    drop(catalog.update(Message::Synced(
-        device.id,
-        revision(&catalog),
-        std::time::Instant::now(),
-        Box::new(snapshot.clone()),
-    )));
-    assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
-    assert!(catalog.pending.contains(device.id));
-
-    // Written 完成后基线更新为激活结果，pending 清空且调度了重读补同步。
-    let activated = created.activate(&directory, "default.yaml").unwrap();
-    let task = catalog.update(Message::Written(Ok(Box::new(activated.clone()))));
-    assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
-    assert!(catalog.pending.is_empty());
-    assert!(task.units() > 0);
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
 /// busy（如导入/导出文件对话框）期间的外部修改不得永久丢失：操作完成后重读磁盘，
 /// 外部修改以当前代际送达并进入基线。
 #[test]
@@ -536,7 +505,9 @@ fn external_change_during_busy_applied_after_resync() {
     assert!(catalog.pending.contains(device.id));
 
     // 操作完成：Written 写回其结果并调度重读；重读结果以当前代际送达，外部修改落地。
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
+    let task = catalog.update(Message::Written(Ok(Box::new(created.clone()))));
+    assert!(catalog.pending.is_empty());
+    assert!(task.units() > 0);
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),
