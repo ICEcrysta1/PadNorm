@@ -327,18 +327,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
             check(
-                mapping.view(&snapshot),
+                mapping.view(&snapshot, false),
                 &mut renderer,
                 Size::new(width, 720.0),
             );
         }
         check(
-            saved.view(&snapshot),
+            saved.view(&snapshot, false),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(&snapshot),
+            dirty.view(&snapshot, false),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
@@ -353,7 +353,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             check(plugins.view(&catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(&snapshot),
+            mapping.properties(&snapshot, false),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -366,7 +366,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         ] {
             drop(properties.update(pages::button_mapping::Message::Select(selection), &snapshot));
             check(
-                properties.properties(&snapshot),
+                properties.properties(&snapshot, false),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );

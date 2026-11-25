@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "尚未檢查" };
     (plugin_last_check) => { "上次檢查 · {age}" };
     (plugin_online_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
-    (plugin_online_loading) => { "正在讀取線上外掛…" };
     (plugin_online_empty) => { "暫無線上外掛，可點選「檢查更新」重試。" };
     (plugin_install) => { "安裝外掛" };
     (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} 圖示 {} 無法讀取，將使用通用圖示：{error}" };
     (err_plugin_preview_png) => { "外掛預覽圖示必須為有效 PNG，寬高均不超過 4096 像素" };
     (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
-    (err_plugin_config_outside) => { "外掛設定檔不能位於外掛目錄之外" };
     (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };
     (err_plugin_slider) => { "外掛滑桿範圍、刻度或目前值無效：{}" };
     (err_plugin_physical_control) => { "外掛設定只允許實體控制器按鈕或扳機：{}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "已安裝相同 GUID 的外掛，請先解除安裝" };
     (err_plugin_contains_library) => { "不能安裝包含程式外掛庫的目錄" };
     (err_plugin_regular_file) => { "外掛聲明項必須是普通檔案：{file}" };
-    (err_plugin_file_outside) => { "外掛聲明檔案不能位於外掛目錄之外：{file}" };
     (err_plugin_install_registration) => { "安裝後的能力聲明未通過註冊，請檢查現有外掛" };
     (err_plugin_not_listed) => { "外掛已不在本機清單中" };
     (err_plugin_uninstall_directory) => { "只能解除安裝外掛庫內的直屬外掛目錄" };
     (err_plugin_pipe_timeout) => { "外掛管道連接超時" };
-    (err_plugin_communication_closed) => { "外掛通訊關閉" };
     (err_plugin_output_overload) => { "外掛結果過載" };
     (err_plugin_input_overload) => { "外掛輸入過載或通訊中斷" };
     (err_plugin_worker_exited) => { "外掛工作處理程序退出" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
-    (err_device_restore_after_error) => { "{error}；恢復實體控制器失敗：{release_error}" };
     (err_device_thread_stopped) => { "裝置執行緒已退出" };
     (err_hidhide_busy) => { "已有控制器處理程序正在接管或恢復 HidHide 設定" };
     (err_hidhide_list_length) => { "HidHide 返回的名單長度無效" };

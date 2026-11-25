@@ -4,7 +4,7 @@ use crate::mapping::gamepad::GamepadButton;
 #[test]
 fn open_retries_until_the_selected_hid_interface_is_ready() {
     let mut attempts = 0;
-    let result = retry_open(Duration::from_secs(1), || {
+    let result = super::super::retry(Duration::from_secs(1), Duration::from_millis(1), || {
         attempts += 1;
         if attempts == 1 {
             return Err(io::Error::new(io::ErrorKind::NotFound, "HID 接口未就绪"));
@@ -18,10 +18,14 @@ fn open_retries_until_the_selected_hid_interface_is_ready() {
 #[test]
 fn open_returns_the_error_when_there_is_no_retry_window() {
     let mut attempts = 0;
-    let result = retry_open(Duration::ZERO, || -> io::Result<()> {
-        attempts += 1;
-        Err(io::Error::new(io::ErrorKind::NotFound, "HID 接口未就绪"))
-    });
+    let result = super::super::retry(
+        Duration::ZERO,
+        Duration::from_millis(1),
+        || -> io::Result<()> {
+            attempts += 1;
+            Err(io::Error::new(io::ErrorKind::NotFound, "HID 接口未就绪"))
+        },
+    );
     assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);
     assert_eq!(attempts, 1);
 }

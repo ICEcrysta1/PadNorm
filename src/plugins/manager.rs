@@ -1,6 +1,7 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
+use crate::paths::checked_target;
 use padnorm_plugin_api::{ConfigScope, ConfigValue, Configuration};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -318,19 +319,19 @@ fn install_downloaded(
     if existing.source != PluginSource::Online {
         return Err(io::Error::other(i18n!(err_plugin_offline_guid)));
     }
-    let root = directory()?
-        .join(PluginSource::Online.folder())
-        .canonicalize()?;
-    let target = existing.directory.canonicalize()?;
-    if target.parent() != Some(root.as_path())
-        || fs::symlink_metadata(&existing.directory)?
-            .file_type()
-            .is_symlink()
-    {
+    let library = directory()?;
+    let root = checked_target(Some(&library), Path::new(PluginSource::Online.folder()))?;
+    if existing.directory.parent() != Some(root.as_path()) {
         return Err(io::Error::other(i18n!(err_plugin_update_directory)));
     }
-    let backup = root.with_file_name(format!("padnorm-plugin-backup-{}", guid));
-    if backup.exists() {
+    let relative = Path::new(existing.directory.file_name().expect("直属插件目录"));
+    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
+        return Err(io::Error::other(i18n!(err_plugin_update_directory)));
+    }
+    let backup_name = format!("padnorm-plugin-backup-{guid}");
+    let backup = Path::new(&backup_name);
+    let backup_path = checked_target(Some(&library), backup)?;
+    if backup_path.exists() {
         return Err(io::Error::other(i18n!(err_plugin_backup_exists)));
     }
     let (complete, stopped) = mpsc::channel();
@@ -345,7 +346,8 @@ fn install_downloaded(
         .recv()
         .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
         .map_err(io::Error::other)?;
-    if let Err(error) = fs::rename(&target, &backup) {
+    let target = checked_target(Some(&root), relative);
+    if let Err(error) = target.and_then(|target| fs::rename(target, &backup_path)) {
         super::publish((*current).clone())?;
         wake.signal();
         return Err(error);
@@ -358,12 +360,15 @@ fn install_downloaded(
     );
     if let Err(error) = result {
         // install_directory 已清理本次失败目录，回滚后才重新唤醒运行时。
-        fs::rename(&backup, &target)?;
+        fs::rename(
+            checked_target(Some(&library), backup)?,
+            checked_target(Some(&root), relative)?,
+        )?;
         super::publish((*current).clone())?;
         wake.signal();
         return Err(error);
     }
-    fs::remove_dir_all(backup)
+    fs::remove_dir_all(checked_target(Some(&library), backup)?)
 }
 
 fn install_directory(
@@ -380,10 +385,10 @@ fn install_directory(
     }
     let source = manifest_path
         .parent()
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_file_directory)))?
-        .canonicalize()?;
+        .ok_or_else(|| io::Error::other(i18n!(err_plugin_file_directory)))?;
+    let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
     let manifest: super::Manifest =
-        serde_saphyr::from_str(&fs::read_to_string(manifest_path)?).map_err(io::Error::other)?;
+        serde_saphyr::from_str(&fs::read_to_string(&manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.files.iter().any(|file| file == "main.lua") {
@@ -399,15 +404,18 @@ fn install_directory(
     }) {
         return Err(io::Error::other(i18n!(err_plugin_already_installed)));
     }
-    let root = directory()?.join(origin.folder());
+    let library = directory()?;
+    let root = checked_target(Some(&library), Path::new(origin.folder()))?;
     fs::create_dir_all(&root)?;
-    let root = root.canonicalize()?;
-    if root.starts_with(&source) {
+    let canonical_source = source.canonicalize()?;
+    if root.canonicalize()?.starts_with(&canonical_source) {
         return Err(io::Error::other(i18n!(err_plugin_contains_library)));
     }
-    let destination = replacement
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| root.join(source.file_name().expect("插件目录已规范化")));
+    let installed_name = replacement
+        .unwrap_or(&canonical_source)
+        .file_name()
+        .expect("插件目录有名称");
+    let destination = checked_target(Some(&root), Path::new(installed_name))?;
     fs::create_dir(&destination)?;
     let result = (|| {
         for file in std::iter::once("manifest.yaml").chain(
@@ -417,36 +425,23 @@ fn install_directory(
                 .map(String::as_str)
                 .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml")),
         ) {
-            let path = source.join(file);
-            if !fs::symlink_metadata(&path)?.file_type().is_file() {
+            let relative = Path::new(file);
+            let path = checked_target(Some(source), relative)?;
+            if !fs::metadata(&path)?.is_file() {
                 return Err(io::Error::other(i18n!(
                     err_plugin_regular_file,
                     file = file
                 )));
             }
-            let path = path.canonicalize()?;
-            if !path.starts_with(&source) {
-                return Err(io::Error::other(i18n!(
-                    err_plugin_file_outside,
-                    file = file
-                )));
-            }
-            let target = destination.join(file);
+            let target = checked_target(Some(&destination), relative)?;
             fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
             fs::copy(path, target)?;
         }
         let next = current.reload(&directory()?)?;
-        let installed = if let Some(path) = replacement {
-            path.to_owned()
-        } else {
-            directory()?
-                .join(origin.folder())
-                .join(source.file_name().expect("已验证目录名"))
-        };
         if !next
             .entries
             .iter()
-            .any(|entry| entry.directory == installed && entry.is_registered())
+            .any(|entry| entry.directory == destination && entry.is_registered())
         {
             return Err(io::Error::other(i18n!(err_plugin_install_registration)));
         }
@@ -480,11 +475,13 @@ pub(crate) fn uninstall(
         .iter()
         .find(|entry| entry.directory == path)
         .ok_or_else(|| io::Error::other(i18n!(err_plugin_not_listed)))?;
-    let root = directory()?.join(entry.source.folder()).canonicalize()?;
-    let target = path.canonicalize()?;
-    if target.parent() != Some(root.as_path())
-        || fs::symlink_metadata(path)?.file_type().is_symlink()
-    {
+    let library = directory()?;
+    let root = checked_target(Some(&library), Path::new(entry.source.folder()))?;
+    if path.parent() != Some(root.as_path()) {
+        return Err(io::Error::other(i18n!(err_plugin_uninstall_directory)));
+    }
+    let relative = Path::new(path.file_name().expect("直属插件目录"));
+    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
         return Err(io::Error::other(i18n!(err_plugin_uninstall_directory)));
     }
     let (sender, result) = mpsc::channel();
@@ -499,7 +496,7 @@ pub(crate) fn uninstall(
         .recv()
         .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
         .map_err(io::Error::other)?;
-    let removal = fs::remove_dir_all(&target);
+    let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
     let next = with_preferences(current.reload(&directory()?)?)?;
     super::publish(next)?;

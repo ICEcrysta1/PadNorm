@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Noch nicht geprüft" };
     (plugin_last_check) => { "Zuletzt geprüft · {age}" };
     (plugin_online_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
-    (plugin_online_loading) => { "Online-Plugins werden geladen…" };
     (plugin_online_empty) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
     (plugin_install) => { "Plugin installieren" };
     (plugin_previous_count) => { "Plugins: {} · Vorherige Ergebnisse" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Symbol von {} unter {} kann nicht gelesen werden. Standardsymbol wird verwendet: {error}" };
     (err_plugin_preview_png) => { "Plugin-Vorschausymbole müssen gültige PNG-Dateien mit höchstens 4096 Pixeln Breite und Höhe sein" };
     (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
-    (err_plugin_config_outside) => { "Die Konfigurationsdatei muss im Plugin-Verzeichnis liegen" };
     (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };
     (err_plugin_slider) => { "Ungültiger Bereich, Schritt oder Wert des Plugin-Schiebereglers: {}" };
     (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur physische Controller-Tasten oder Trigger: {}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "Ein Plugin mit dieser GUID ist installiert. Zuerst deinstallieren" };
     (err_plugin_contains_library) => { "Ein Verzeichnis mit der Plugin-Bibliothek der Anwendung kann nicht installiert werden" };
     (err_plugin_regular_file) => { "Der deklarierte Plugin-Eintrag muss eine reguläre Datei sein: {file}" };
-    (err_plugin_file_outside) => { "Die deklarierte Datei muss im Plugin-Verzeichnis liegen: {file}" };
     (err_plugin_install_registration) => { "Die installierte Plugin-Deklaration konnte nicht registriert werden. Vorhandene Plugins prüfen" };
     (err_plugin_not_listed) => { "Das Plugin steht nicht mehr in der lokalen Liste" };
     (err_plugin_uninstall_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können deinstalliert werden" };
     (err_plugin_pipe_timeout) => { "Zeitüberschreitung beim Verbinden der Plugin-Pipe" };
-    (err_plugin_communication_closed) => { "Plugin-Kommunikation geschlossen" };
     (err_plugin_output_overload) => { "Plugin-Ausgabewarteschlange überlastet" };
     (err_plugin_input_overload) => { "Plugin-Eingabewarteschlange überlastet oder Kommunikation unterbrochen" };
     (err_plugin_worker_exited) => { "Der Plugin-Arbeitsprozess wurde beendet" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
-    (err_device_restore_after_error) => { "{error}; physischer Controller konnte nicht wiederhergestellt werden: {release_error}" };
     (err_device_thread_stopped) => { "Der Geräte-Thread wurde beendet" };
     (err_hidhide_busy) => { "Ein anderer Controller-Prozess übernimmt die Steuerung oder stellt HidHide-Einstellungen wieder her" };
     (err_hidhide_list_length) => { "HidHide hat eine ungültige Listenlänge zurückgegeben" };

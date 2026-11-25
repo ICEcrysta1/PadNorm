@@ -1,12 +1,6 @@
 //! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
 
-use std::{
-    collections::BTreeMap,
-    io,
-    path::Path,
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, io, path::Path, sync::Mutex, time::Duration};
 
 use super::OutputReport;
 use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
@@ -104,16 +98,12 @@ impl NativeDevice {
         }
         device.submit(&OutputReport::default())?;
         // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while unsafe { capabilities(available, 0, &mut [0; 5]) } != 0 {
-            if Instant::now() >= deadline {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    i18n!(err_device_xinput_ready),
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        crate::mapping::gamepad::device::wait_for(
+            Duration::from_secs(10),
+            Duration::from_millis(20),
+            || Ok((unsafe { capabilities(available, 0, &mut [0; 5]) } == 0).then_some(())),
+        )?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, i18n!(err_device_xinput_ready)))?;
         Ok(device)
     }
 

@@ -149,7 +149,7 @@ impl HidBackend {
             Transport::Usb => Duration::from_secs(10),
             Transport::Bluetooth => Duration::ZERO,
         };
-        let handle = retry_open(timeout, || {
+        let handle = super::retry(timeout, Duration::from_millis(50), || {
             NonNull::new(unsafe { (self.api.open)(path.as_ptr()) }).ok_or_else(|| self.api.error())
         })?;
         let hid = HidDevice {
@@ -179,18 +179,6 @@ impl HidBackend {
             Box::new(Control(Mutex::new(Endpoint { hid, bluetooth }))),
             descriptor,
         ))
-    }
-}
-
-fn retry_open<T>(timeout: Duration, mut open: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let result = open();
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if result.is_ok() || remaining.is_zero() {
-            return result;
-        }
-        std::thread::sleep(remaining.min(Duration::from_millis(50)));
     }
 }
 

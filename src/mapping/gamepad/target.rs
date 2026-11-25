@@ -11,7 +11,6 @@ use super::{
     },
     RawInput,
     device::models::DeviceDefinition,
-    outputs,
 };
 use crate::settings::profile::PluginSlot;
 
@@ -248,7 +247,7 @@ impl Target {
         role: &str,
     ) -> io::Result<()> {
         if let Self::Gamepad { gamepad: button } = self
-            && !outputs::buttons(device.kind).contains(&button)
+            && !device.supports_output_button(button.name())
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

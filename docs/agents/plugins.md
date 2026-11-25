@@ -20,6 +20,7 @@ Vision_output/
 │           └── lib.rs                 抽象控件、主题能力声明及含实心按钮及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、必填固定GUID及可选版本作者许可证简介、统一语言映射的名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、输入输出帧与内置Processor契约
 ├── src/
 │   ├── lib.rs                         导出宿主plugins模块
+│   ├── paths.rs                       构建与宿主共用相对路径检查，线上声明验语法，本地操作逐段拒绝链接及Windows重解析点并校验目录边界
 │   ├── settings/
 │   │   ├── mod.rs                     全局设置及主题引用的合并保存与清理
 │   │   ├── file.rs                    插件、全局设置与映射共用的写盘入口
@@ -31,8 +32,8 @@ Vision_output/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML清单及保留结果和错误、分阶段限并发补齐声明能力和PNG的只读预览及按版本复用成功结果且不注册或执行插件、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 非阻塞会话及运行状态、按GUID和静态配置差异重用工作进程并原地重新Init、订阅宿主显示语言并通过管道推送、初始化60秒及就绪后投递最新快照、按输入会话节奏续发静止快照、独立启停与回收、主题求值、分级诊断和超时撤销
-│   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、显示及宿主诊断语言同步与回调分派、依赖错误原样转发、独立主题求值与异步重算
+│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、就绪后处理最新输入、直接分流警告与贡献、发布分级诊断及独立启停和回收
+│   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、以Init时刻判定Lua会话就绪、语言同步与回调分派、独立主题求值、输出帧区分输入应答与主动重算
 │   ├── ui/
 │   │   ├── assets/
 │   │   │   ├── plus.svg               安装图标，直接取自Pen

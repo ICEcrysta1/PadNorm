@@ -4,20 +4,17 @@ use crate::{
     assets::{action, navigation, status},
     messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{
-        Language, PreferenceChanges, Settings,
-        file::{PendingSave, save_in_background},
-    },
-    ui::{controls, theme},
+    settings::{Language, PreferenceChanges, Settings, file::PendingSave},
+    ui::{controls, save_task, theme},
 };
 use controls::operation_icon;
 use iced::futures::SinkExt;
-use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, Task, font};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 #[derive(Clone, Copy)]
@@ -138,12 +135,13 @@ impl Page {
             self.draft_theme = None;
         }
         let path = self.path.clone();
-        Task::perform(
-            save_in_background(Category::Settings, move || {
+        save_task(
+            Category::Settings,
+            move || {
                 let settings = Settings::reconcile_theme_at(&path)?;
                 let palette = theme::load(settings.theme.as_ref(), settings.language)?;
                 Ok((settings.theme, Box::new(palette)))
-            }),
+            },
             move |result| Message::ThemeLoaded(request, result),
         )
     }
@@ -239,6 +237,13 @@ impl Page {
             },
             move |result| Message::ExternalSynced(delay, result),
         )
+    }
+
+    fn begin_work(&mut self, work: Work) -> PathBuf {
+        self.theme_request += 1;
+        self.pending_external |= self.syncing_external;
+        self.work = Some(work);
+        self.path.clone()
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
@@ -453,10 +458,7 @@ impl Page {
                 self.draft_mappings.remove(&id);
             }
             Message::Save => {
-                self.theme_request += 1;
-                self.pending_external |= self.syncing_external;
-                self.work = Some(Work::Save);
-                let path = self.path.clone();
+                let path = self.begin_work(Work::Save);
                 let sources = self.draft.clone();
                 let base_sources = self.saved.clone();
                 let changes = PreferenceChanges {
@@ -472,8 +474,9 @@ impl Page {
                     .filter(|id| !self.draft_mappings.contains_key(*id))
                     .cloned()
                     .collect();
-                return Task::perform(
-                    save_in_background(Category::Settings, move || {
+                return save_task(
+                    Category::Settings,
+                    move || {
                         let mut palette = theme::Palette::default();
                         Settings::save_preferences_at(
                             &path,
@@ -487,22 +490,20 @@ impl Page {
                             },
                         )
                         .map(|settings| (settings, Box::new(palette)))
-                    }),
+                    },
                     Message::Saved,
                 );
             }
             Message::Reload => {
-                self.theme_request += 1;
-                self.pending_external |= self.syncing_external;
-                self.work = Some(Work::Reload);
-                let path = self.path.clone();
-                return Task::perform(
-                    save_in_background(Category::Settings, move || {
+                let path = self.begin_work(Work::Reload);
+                return save_task(
+                    Category::Settings,
+                    move || {
                         Settings::reload_at(&path)?;
                         let settings = Settings::reconcile_theme_at(&path)?;
                         let palette = theme::load(settings.theme.as_ref(), settings.language)?;
                         Ok((settings, Box::new(palette)))
-                    }),
+                    },
                     Message::Reloaded,
                 );
             }
@@ -820,31 +821,7 @@ impl Page {
         ];
         let list = column![list, mapping, other].spacing(20);
         let content = column![header, status].spacing(20);
-        let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
-        let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
-        controls::panel(
-            column![
-                container(content).padding([0, 20]),
-                scrollable(container(list).width(Fill).padding(Padding {
-                    top: 0.0,
-                    right: scrollbar_space,
-                    bottom: 20.0 - scrollbar_inset,
-                    left: 20.0,
-                }))
-                .height(Fill)
-                .style(controls::scrollable_style)
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::default()
-                        .width(theme::SCROLLBAR_WIDTH)
-                        .scroller_width(theme::SCROLLBAR_WIDTH)
-                        .margin(scrollbar_inset),
-                )),
-            ]
-            .spacing(16)
-            .padding(Padding::ZERO.top(20.0).bottom(scrollbar_inset)),
-            theme::background(),
-        )
-        .into()
+        controls::list_panel(content, list)
     }
 
     fn source_row(&self, source: Source) -> Element<'_, Message> {
@@ -870,7 +847,10 @@ impl Page {
             } else if official {
                 i18n!(plugin_count, index.plugins.len())
             } else {
-                i18n!(plugin_index_updated, elapsed(index.fetched_at))
+                i18n!(
+                    plugin_index_updated,
+                    controls::elapsed(index.fetched_at.unwrap_or_default())
+                )
             }
         } else if self.refreshing {
             i18n!(ui_reading).to_owned()
@@ -939,20 +919,6 @@ impl Page {
         container(row![description, actions].spacing(12).align_y(iced::Center))
             .padding(12)
             .into()
-    }
-}
-
-fn elapsed(fetched_at: Option<u64>) -> String {
-    let age = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .saturating_sub(fetched_at.unwrap_or_default());
-    match age {
-        0..60 => i18n!(ui_just_now).to_owned(),
-        60..3600 => i18n!(ui_minutes_ago, age / 60),
-        3600..86400 => i18n!(ui_hours_ago, age / 3600),
-        _ => i18n!(ui_days_ago, age / 86400),
     }
 }
 

@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Not checked yet" };
     (plugin_last_check) => { "Last checked · {age}" };
     (plugin_online_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
-    (plugin_online_loading) => { "Loading online plugins…" };
     (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again." };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Cannot read icon for {} at {}. Using the default icon: {error}" };
     (err_plugin_preview_png) => { "Plugin preview icons must be valid PNG files with width and height at most 4096 pixels" };
     (err_plugin_config_path) => { "Plugin configuration must be a relative path to a separate file inside the plugin directory" };
-    (err_plugin_config_outside) => { "Plugin configuration file must stay inside the plugin directory" };
     (err_plugin_duplicate_field) => { "Duplicate plugin configuration field ID: {}" };
     (err_plugin_slider) => { "Invalid plugin slider range, step, or value: {}" };
     (err_plugin_physical_control) => { "Plugin configuration only accepts physical controller buttons or triggers: {}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "A plugin with this GUID is installed. Uninstall it first" };
     (err_plugin_contains_library) => { "Cannot install a directory containing the application's plugin library" };
     (err_plugin_regular_file) => { "Declared plugin entry must be a regular file: {file}" };
-    (err_plugin_file_outside) => { "Declared plugin file must stay inside the plugin directory: {file}" };
     (err_plugin_install_registration) => { "Installed plugin declaration could not be registered. Check existing plugins" };
     (err_plugin_not_listed) => { "Plugin is no longer in the local list" };
     (err_plugin_uninstall_directory) => { "Only direct plugin directories inside the plugin library can be uninstalled" };
     (err_plugin_pipe_timeout) => { "Plugin pipe connection timed out" };
-    (err_plugin_communication_closed) => { "Plugin communication closed" };
     (err_plugin_output_overload) => { "Plugin output queue overloaded" };
     (err_plugin_input_overload) => { "Plugin input queue overloaded or communication interrupted" };
     (err_plugin_worker_exited) => { "Plugin worker process exited" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
-    (err_device_restore_after_error) => { "{error}; failed to restore physical controller: {release_error}" };
     (err_device_thread_stopped) => { "Device thread has stopped" };
     (err_hidhide_busy) => { "Another controller process is taking control or restoring HidHide settings" };
     (err_hidhide_list_length) => { "HidHide returned an invalid list length" };

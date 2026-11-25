@@ -4,15 +4,20 @@ use std::{
     fmt::Write as _,
     fs,
     io::{self, Read},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::Command,
     thread,
 };
+
+#[path = "src/paths.rs"]
+mod paths;
+use paths::{checked_target, reject_link};
 
 const MANIFEST: &str = "padnorm.runtime-files";
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/paths.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
@@ -336,8 +341,7 @@ fn sync_files(
     track: bool,
 ) -> io::Result<()> {
     reject_link(&fs::symlink_metadata(destination)?, destination)?;
-    let destination = destination.canonicalize()?;
-    let manifest_path = checked_target(&destination, Path::new(MANIFEST))?;
+    let manifest_path = checked_target(Some(destination), Path::new(MANIFEST))?;
     if track {
         println!("cargo:rerun-if-changed={}", manifest_path.display());
     }
@@ -350,9 +354,9 @@ fn sync_files(
     let mut obsolete = Vec::new();
     // 先验证完整清单，拒绝越界和链接后才开始写入或删除。
     for line in previous.lines().filter(|line| !line.is_empty()) {
-        let relative = PathBuf::from(line.replace('\\', "/"));
+        let relative = PathBuf::from(line);
         validate_resource(&relative)?;
-        let target = checked_target(&destination, &relative)?;
+        let target = checked_target(Some(destination), &relative)?;
         // 程序成品由 Cargo 管理，运行资源同步只清理自身负责的文件。
         if relative != Path::new("padnorm.exe") && !current.contains(&path_key(&relative)) {
             match fs::symlink_metadata(&target) {
@@ -364,7 +368,7 @@ fn sync_files(
         }
     }
     for relative in files.keys() {
-        checked_target(&destination, relative)?;
+        checked_target(Some(destination), relative)?;
     }
     let previous_stamp = read_optional(stamp)?;
     let cached = String::from_utf8_lossy(&previous_stamp);
@@ -372,7 +376,7 @@ fn sync_files(
     let mut signatures = String::new();
     let mut manifest = String::new();
     for (relative, source) in files {
-        let target = checked_target(&destination, relative)?;
+        let target = checked_target(Some(destination), relative)?;
         if track {
             println!("cargo:rerun-if-changed={}", target.display());
         }
@@ -398,10 +402,13 @@ fn sync_files(
         manifest.push('\n');
     }
     for relative in obsolete {
-        fs::remove_file(checked_target(&destination, &relative)?)?;
+        fs::remove_file(checked_target(Some(destination), &relative)?)?;
     }
     if previous != manifest {
-        fs::write(checked_target(&destination, Path::new(MANIFEST))?, manifest)?;
+        fs::write(
+            checked_target(Some(destination), Path::new(MANIFEST))?,
+            manifest,
+        )?;
     }
     if signatures.as_bytes() != previous_stamp {
         fs::write(stamp, signatures)?;
@@ -424,7 +431,15 @@ fn collect_files(
             collect_files(root, &path, files)?;
         } else if metadata.is_file() {
             let relative = path.strip_prefix(root).expect("资源位于声明目录内");
-            validate_resource(relative)?;
+            #[cfg(windows)]
+            let relative = PathBuf::from(
+                relative
+                    .to_str()
+                    .ok_or_else(|| io::Error::other("运行资源路径必须是 UTF-8"))?
+                    .replace('\\', "/"),
+            );
+            validate_resource(relative.as_ref())?;
+            checked_target(Some(root), relative.as_ref())?;
             println!("cargo:rerun-if-changed={}", path.display());
             files.insert(relative.to_owned(), path);
         } else {
@@ -440,53 +455,6 @@ fn validate_resource(relative: &Path) -> io::Result<()> {
         || relative.to_string_lossy().eq_ignore_ascii_case(MANIFEST)
     {
         return Err(io::Error::other("运行资源不得覆盖用户配置或部署清单"));
-    }
-    Ok(())
-}
-
-fn checked_target(root: &Path, relative: &Path) -> io::Result<PathBuf> {
-    if relative.as_os_str().is_empty()
-        || !relative.components().all(|part| {
-            matches!(part, Component::Normal(_))
-                && !part.as_os_str().to_string_lossy().contains(':')
-                && !part.as_os_str().to_string_lossy().ends_with(['.', ' '])
-        })
-    {
-        return Err(io::Error::other(format!(
-            "运行资源路径无效：{}",
-            relative.display()
-        )));
-    }
-    let mut target = root.to_owned();
-    for part in relative.components() {
-        target.push(part);
-        match fs::symlink_metadata(&target) {
-            Ok(metadata) => {
-                reject_link(&metadata, &target)?;
-                if !target.canonicalize()?.starts_with(root) {
-                    return Err(io::Error::other("运行资源路径越出输出目录"));
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(target)
-}
-
-fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()> {
-    let linked = metadata.file_type().is_symlink();
-    #[cfg(windows)]
-    let linked = {
-        use std::os::windows::fs::MetadataExt;
-        // 包括目录联接点等重解析点，不能只检查普通符号链接。
-        linked || metadata.file_attributes() & 0x400 != 0
-    };
-    if linked {
-        return Err(io::Error::other(format!(
-            "运行资源路径不能包含链接：{}",
-            path.display()
-        )));
     }
     Ok(())
 }

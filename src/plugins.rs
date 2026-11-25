@@ -60,19 +60,20 @@ enum Request {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Response {
+    Warning(String),
+    Event(WorkerEvent),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+enum WorkerEvent {
     Theme(padnorm_plugin_api::ThemeColors),
     Ready,
     Output {
         generation: u64,
         context: u64,
+        acknowledges_input: bool,
         output: padnorm_plugin_api::OutputFrame,
     },
-    Update {
-        generation: u64,
-        context: u64,
-        output: padnorm_plugin_api::OutputFrame,
-    },
-    Warning(String),
     Error(String),
 }
 
@@ -377,16 +378,19 @@ impl Registry {
         let mut paths = Vec::new();
         for source in [PluginSource::Offline, PluginSource::Online] {
             let root = directory.join(source.folder());
-            let entries = match fs::read_dir(&root) {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    return Err(io::Error::new(
-                        error.kind(),
-                        i18n!(err_plugin_directory, root.display(), error = error),
-                    ));
-                }
-            };
+            let entries =
+                match crate::paths::checked_target(Some(directory), Path::new(source.folder()))
+                    .and_then(fs::read_dir)
+                {
+                    Ok(entries) => entries,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                    Err(error) => {
+                        return Err(io::Error::new(
+                            error.kind(),
+                            i18n!(err_plugin_directory, root.display(), error = error),
+                        ));
+                    }
+                };
             for entry in entries {
                 let entry = entry?;
                 if entry.file_type()?.is_dir() {
@@ -400,18 +404,22 @@ impl Registry {
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
         for (source, path) in paths {
-            let (content, manifest) = match fs::read_to_string(&path) {
-                Ok(content) => {
-                    let manifest = serde_saphyr::from_str::<Manifest>(&content)
-                        .map_err(|error| invalid(error.to_string()))
-                        .map(|mut manifest| {
-                            manifest.guid.make_ascii_lowercase();
-                            manifest
-                        });
-                    (Some(content), manifest)
-                }
-                Err(error) => (None, Err(error)),
-            };
+            let directory = path.parent().expect("清单位于插件目录内");
+            let (content, manifest) =
+                match crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"))
+                    .and_then(fs::read_to_string)
+                {
+                    Ok(content) => {
+                        let manifest = serde_saphyr::from_str::<Manifest>(&content)
+                            .map_err(|error| invalid(error.to_string()))
+                            .map(|mut manifest| {
+                                manifest.guid.make_ascii_lowercase();
+                                manifest
+                            });
+                        (Some(content), manifest)
+                    }
+                    Err(error) => (None, Err(error)),
+                };
             if let Ok(manifest) = &manifest {
                 if origins
                     .get(&manifest.guid)
@@ -436,6 +444,7 @@ impl Registry {
             let result = (|| {
                 let manifest = manifest?;
                 entry.manifest = Some(manifest.clone());
+                let assets = asset_metadata(&manifest, &entry.directory);
                 // 清单原文与图标/配置文件均未变化时，复用已解码结果，
                 // 单插件变更不再重扫全库。
                 let reusable = previous.and_then(|previous| {
@@ -447,12 +456,7 @@ impl Registry {
                                 && item.is_registered()
                                 && item.manifest_text.is_some()
                                 && item.manifest_text == content
-                                && item.assets.iter().all(|(path, meta)| {
-                                    fs::metadata(path)
-                                        .ok()
-                                        .and_then(|m| m.modified().ok().map(|t| (t, m.len())))
-                                        == *meta
-                                })
+                                && item.assets == assets
                         })
                         .map(|entry| (entry, previous))
                 });
@@ -499,7 +503,7 @@ impl Registry {
                     None => read_configuration(&entry.directory, &manifest)?,
                 };
                 entry.manifest_text = content.clone();
-                entry.assets = asset_metadata(&manifest, &entry.directory);
+                entry.assets = assets;
                 let guid = manifest.guid.clone();
                 registry.register(manifest)?;
                 registry.configurations.insert(guid, configuration);
@@ -641,13 +645,15 @@ impl Registry {
                     .chain(&manifest.triggers)
                     .filter_map(|control| control.icon.as_ref()),
             )
-            .map(|path| directory.join(path))
             .collect();
-        for path in paths {
-            match resvg::tiny_skia::Pixmap::load_png(&path) {
+        for file in paths {
+            let path = Path::new(file);
+            match crate::paths::checked_target(Some(directory), path)
+                .and_then(|path| resvg::tiny_skia::Pixmap::load_png(path).map_err(io::Error::other))
+            {
                 Ok(image) => {
                     self.icons
-                        .insert(path, Arc::new(PngIcon::from_pixmap(image)));
+                        .insert(directory.join(path), Arc::new(PngIcon::from_pixmap(image)));
                 }
                 Err(error) => diagnostics.push(Diagnostic {
                     plugin: Some(manifest.guid.clone()),
@@ -655,7 +661,7 @@ impl Registry {
                     message: i18n!(
                         err_plugin_icon,
                         localized_text(&manifest.name, manifest.default_language.as_deref()),
-                        path.display(),
+                        directory.join(path).display(),
                         error = error
                     ),
                 }),
@@ -741,43 +747,21 @@ fn asset_metadata(
                 .chain(&manifest.triggers)
                 .filter_map(|control| control.icon.as_ref()),
         )
-        .map(|path| directory.join(path))
         .collect();
     if let Some(config) = &manifest.config {
-        paths.insert(directory.join(config));
+        paths.insert(config);
     }
     paths
         .into_iter()
         .map(|path| {
-            let meta = fs::metadata(&path)
+            let path = Path::new(path);
+            let meta = crate::paths::checked_target(Some(directory), path)
+                .and_then(fs::metadata)
                 .ok()
                 .and_then(|m| m.modified().ok().map(|modified| (modified, m.len())));
-            (path, meta)
+            (path.to_owned(), meta)
         })
         .collect()
-}
-
-fn configuration_path(directory: &Path, path: &str) -> io::Result<PathBuf> {
-    if path.contains(['\\', ':'])
-        || path.split('/').any(|part| {
-            part.is_empty() || part == "." || part == ".." || part.ends_with(['.', ' '])
-        })
-        || matches!(
-            path.to_ascii_lowercase().as_str(),
-            "manifest.yaml" | "main.lua"
-        )
-    {
-        return Err(invalid(i18n!(err_plugin_config_path)));
-    }
-    let target = directory.join(path);
-    if target.exists()
-        && !target
-            .canonicalize()?
-            .starts_with(directory.canonicalize()?)
-    {
-        return Err(invalid(i18n!(err_plugin_config_outside)));
-    }
-    Ok(target)
 }
 
 fn read_configuration(
@@ -787,11 +771,18 @@ fn read_configuration(
     let Some(path) = &manifest.config else {
         return Ok(Default::default());
     };
-    let text = fs::read_to_string(configuration_path(directory, path)?)?;
+    let text = fs::read_to_string(configuration_path(Some(directory), path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
     let language = manifest.default_language.as_deref();
     validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;
     Ok(configuration)
+}
+
+fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBuf> {
+    if file.eq_ignore_ascii_case("manifest.yaml") || file.eq_ignore_ascii_case("main.lua") {
+        return Err(invalid(i18n!(err_plugin_config_path)));
+    }
+    crate::paths::checked_target(directory, Path::new(file))
 }
 
 fn is_physical_config_control(control: &Control) -> bool {
@@ -911,7 +902,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
     let language = language.unwrap_or(DEFAULT_LANGUAGE);
     validate_identity(&manifest.id, &manifest.guid, &manifest.name, language)?;
     if let Some(path) = &manifest.config {
-        configuration_path(Path::new("."), path)?;
+        configuration_path(None, path)?;
     }
     for file in &manifest.files {
         validate_relative_file(file)?;
@@ -945,14 +936,9 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
 }
 
 fn validate_relative_file(file: &str) -> io::Result<()> {
-    if file.contains(['\\', ':'])
-        || file
-            .split('/')
-            .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
-    {
-        return Err(invalid(i18n!(err_plugin_relative_file, file = file)));
-    }
-    Ok(())
+    crate::paths::checked_target(None, Path::new(file))
+        .map(drop)
+        .map_err(|_| invalid(i18n!(err_plugin_relative_file, file = file)))
 }
 
 fn validate_guid(guid: &str) -> io::Result<()> {

@@ -23,7 +23,7 @@ use crate::messages::Category;
 use crate::settings::{
     DeviceProfiles, Settings,
     catalog::{Snapshot, WatchRefresh},
-    file::{PendingSave, save_in_background},
+    file::PendingSave,
 };
 use crate::ui::{controls, theme};
 use controls::{caption, label};
@@ -321,15 +321,11 @@ impl Catalog {
                 }
                 return self.flush_pending();
             }
-            Message::Exported => {
-                self.busy = false;
-                return self.flush_pending();
+            Message::Imported(Ok(Some(saved))) => {
+                return self.update(Message::Written(Ok(saved)));
             }
-            Message::Imported(result) => {
+            Message::Exported | Message::Imported(_) => {
                 self.busy = false;
-                if let Ok(Some(saved)) = result {
-                    return self.update(Message::Written(Ok(saved)));
-                }
                 return self.flush_pending();
             }
             _ if self.busy => {}
@@ -341,12 +337,8 @@ impl Catalog {
                 if name == saved.settings.devices[saved.device.id].active {
                     return Task::none();
                 }
-                self.begin_operation();
-                let directory = self.directory.clone();
-                return Task::perform(
-                    save_in_background(Category::Mapping, move || {
-                        saved.activate(&directory, &name).map(Box::new)
-                    }),
+                return self.operation(
+                    move |directory| saved.activate(&directory, &name).map(Box::new),
                     Message::Written,
                 );
             }
@@ -372,21 +364,19 @@ impl Catalog {
                     }
                     return Task::none();
                 }
-                self.begin_operation();
-                let directory = self.directory.clone();
                 if matches!(action, profile_menu::Action::Export) {
-                    return Task::perform(
-                        save_in_background(Category::Mapping, move || {
+                    return self.operation(
+                        move |directory| {
                             if let Some(path) = profile_menu::export_path(&name)? {
                                 saved.export(&directory, &name, &path)?;
                             }
                             Ok(())
-                        }),
+                        },
                         |_| Message::Exported,
                     );
                 }
-                return Task::perform(
-                    save_in_background(Category::Mapping, move || {
+                return self.operation(
+                    move |directory| {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
                             profile_menu::Action::Reset => saved.reset(&directory, &name),
@@ -396,7 +386,7 @@ impl Catalog {
                             }
                         }
                         .map(Box::new)
-                    }),
+                    },
                     Message::Written,
                 );
             }
@@ -412,17 +402,15 @@ impl Catalog {
                     return Task::none();
                 };
                 let saved = saved.clone();
-                self.begin_operation();
-                let directory = self.directory.clone();
-                return Task::perform(
-                    save_in_background(Category::Mapping, move || {
+                return self.operation(
+                    move |directory| {
                         let Some(path) = profile_menu::import_path()? else {
                             return Ok(None);
                         };
                         saved
                             .import(&directory, &path)
                             .map(|snapshot| Some(Box::new(snapshot)))
-                    }),
+                    },
                     Message::Imported,
                 );
             }
@@ -442,16 +430,14 @@ impl Catalog {
                     return Task::none();
                 };
                 let saved = saved.clone();
-                self.begin_operation();
-                let directory = self.directory.clone();
-                return Task::perform(
-                    save_in_background(Category::Mapping, move || {
+                return self.operation(
+                    move |directory| {
                         match edit.original {
                             Some(original) => saved.rename(&directory, &original, &edit.name),
                             None => saved.create(&directory, &edit.name),
                         }
                         .map(Box::new)
-                    }),
+                    },
                     Message::Written,
                 );
             }
@@ -567,6 +553,16 @@ impl Catalog {
     fn begin_operation(&mut self) {
         self.busy = true;
         self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn operation<T: Send + 'static>(
+        &mut self,
+        save: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
+        done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+    ) -> Task<Message> {
+        self.begin_operation();
+        let directory = self.directory.clone();
+        super::save_task(Category::Mapping, move || save(directory), done)
     }
 
     pub(super) fn begin_mapping_save(&mut self, id: &'static str) {

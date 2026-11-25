@@ -221,11 +221,12 @@ impl Snapshot {
     }
 
     pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
+        let profile = Profile::for_device(self.device);
         self.check_current(directory)?.create_profile(
             directory,
             name,
-            &Profile::for_device(self.device).to_yaml()?,
-            true,
+            &profile.to_yaml()?,
+            Some(profile),
         )
     }
 
@@ -235,7 +236,7 @@ impl Snapshot {
         let (content, _) = read_at(&path, self.device)?;
         let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
         let name = current.available_profile_name(directory, &base);
-        current.create_profile(directory, &name, &content, false)
+        current.create_profile(directory, &name, &content, None)
     }
 
     pub(crate) fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
@@ -441,7 +442,7 @@ impl Baseline {
         directory: &Path,
         name: &str,
         content: &str,
-        activate: bool,
+        activate: Option<Profile>,
     ) -> io::Result<Snapshot> {
         let name = profile_filename(name)?;
         let expected = self.settings.devices[self.device.id].clone();
@@ -455,12 +456,27 @@ impl Baseline {
         self.settings.validate()?;
         let path = directory.join(self.device.id).join(&name);
         save_file(&path, content, WriteMode::CreateNew)?;
-        let active = if activate {
-            name
+        let result = if let Some(profile) = activate {
+            (|| {
+                let text = read_text(&path)?;
+                // 新建或导入已得到校验过的配置。外部改写时按当前原文校验。
+                let profile = if text == content {
+                    profile
+                } else {
+                    parse_at(&path, &text, self.device)?
+                };
+                let loaded = LoadedProfile {
+                    device: self.device,
+                    path: path.clone(),
+                    text,
+                    profile,
+                };
+                self.publish_active(directory, &name, &expected, loaded)
+            })()
         } else {
-            self.settings.devices[self.device.id].active.clone()
+            let active = self.settings.devices[self.device.id].active.clone();
+            self.set_active(directory, &active, &expected)
         };
-        let result = self.set_active(directory, &active, &expected);
         if result.is_err() {
             // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
             let _ = fs::remove_file(&path);
@@ -488,31 +504,46 @@ impl Baseline {
         name: &str,
         expected: &DeviceProfiles,
     ) -> io::Result<Snapshot> {
-        let mut settings = self.settings;
-        let catalog = settings.devices.get_mut(self.device.id).unwrap();
+        let catalog = &self.settings.devices[self.device.id];
         if !catalog.profiles.iter().any(|profile| profile == name) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 i18n!(err_mapping_switch_registered),
             ));
         }
-        catalog.active = name.into();
-        let path = settings.active_profile_path(directory, self.device.id)?;
+        let path = directory.join(self.device.id).join(name);
         // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
-        let (profile_text, profile) = read_at(&path, self.device)?;
-        let catalog = settings.devices[self.device.id].clone();
+        let (text, profile) = read_at(&path, self.device)?;
+        let loaded = LoadedProfile {
+            device: self.device,
+            path,
+            text,
+            profile,
+        };
+        self.publish_active(directory, name, expected, loaded)
+    }
+
+    fn publish_active(
+        mut self,
+        directory: &Path,
+        name: &str,
+        expected: &DeviceProfiles,
+        loaded: LoadedProfile,
+    ) -> io::Result<Snapshot> {
+        let catalog = self.settings.devices.get_mut(self.device.id).unwrap();
+        catalog.active = name.into();
         let settings = Settings::save_device_profiles_at(
             &directory.join("settings.yaml"),
             self.device.id,
             expected,
-            catalog,
+            catalog.clone(),
         )?;
         Ok(Snapshot {
             device: self.device,
             settings,
-            path,
-            profile,
-            profile_text,
+            path: loaded.path,
+            profile: loaded.profile,
+            profile_text: loaded.text,
         })
     }
 }

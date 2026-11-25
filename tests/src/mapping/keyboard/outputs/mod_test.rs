@@ -41,3 +41,44 @@ fn keyboard_events_preserve_physical_key_identity_and_keyup_flags() {
     output.release().unwrap();
     assert!(output.held == KeyboardState::default());
 }
+
+#[test]
+fn sync_retries_failed_releases_and_stops_after_failed_modifier_press() {
+    use KeyboardKey::{A, B, ControlLeft, ShiftLeft};
+
+    let mut held = KeyboardState::default();
+    held.set(ControlLeft, true);
+    held.set(A, true);
+    let mut desired = KeyboardState::default();
+    desired.set(ShiftLeft, true);
+    desired.set(B, true);
+
+    for (failed_event, expected_events) in [
+        ((A, false), [(A, false), (ControlLeft, false)]),
+        ((ShiftLeft, true), [(A, false), (ShiftLeft, true)]),
+    ] {
+        let mut events = Vec::new();
+        let result = sync_buttons(
+            &mut held,
+            desired,
+            KeyboardKey::ALL,
+            true,
+            KeyboardState::pressed,
+            KeyboardState::set,
+            |key, pressed| {
+                let event = (key, pressed);
+                events.push(event);
+                if event == failed_event {
+                    return Err(io::Error::other("模拟提交失败"));
+                }
+                Ok(())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(events, expected_events);
+        assert_eq!(held.pressed(A), failed_event == (A, false));
+        assert!(!held.pressed(ControlLeft));
+        assert!(!held.pressed(ShiftLeft));
+        assert!(!held.pressed(B));
+    }
+}

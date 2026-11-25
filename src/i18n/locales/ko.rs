@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "아직 확인하지 않음" };
     (plugin_last_check) => { "마지막 확인 · {age}" };
     (plugin_online_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
-    (plugin_online_loading) => { "온라인 플러그인을 불러오는 중…" };
     (plugin_online_empty) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
     (plugin_install) => { "플러그인 설치" };
     (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} 아이콘 {} 읽기 실패. 기본 아이콘을 사용합니다: {error}" };
     (err_plugin_preview_png) => { "플러그인 미리 보기 아이콘은 너비와 높이가 각각 4096픽셀 이하인 유효한 PNG 파일이어야 합니다" };
     (err_plugin_config_path) => { "플러그인 설정은 플러그인 디렉터리 내부의 별도 파일에 대한 상대 경로여야 합니다" };
-    (err_plugin_config_outside) => { "플러그인 설정 파일은 플러그인 디렉터리 내부에 있어야 합니다" };
     (err_plugin_duplicate_field) => { "중복된 플러그인 설정 필드 ID: {}" };
     (err_plugin_slider) => { "플러그인 슬라이더 범위, 간격 또는 값이 잘못되었습니다: {}" };
     (err_plugin_physical_control) => { "플러그인 설정에는 실제 컨트롤러 버튼이나 트리거만 지정할 수 있습니다: {}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "같은 GUID의 플러그인이 설치되어 있습니다. 먼저 제거하세요" };
     (err_plugin_contains_library) => { "앱의 플러그인 라이브러리를 포함한 디렉터리는 설치할 수 없습니다" };
     (err_plugin_regular_file) => { "선언된 플러그인 항목은 일반 파일이어야 합니다: {file}" };
-    (err_plugin_file_outside) => { "선언된 파일은 플러그인 디렉터리 내부에 있어야 합니다: {file}" };
     (err_plugin_install_registration) => { "설치한 플러그인 선언을 등록할 수 없습니다. 기존 플러그인을 확인하세요" };
     (err_plugin_not_listed) => { "플러그인이 로컬 목록에 없습니다" };
     (err_plugin_uninstall_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 제거할 수 있습니다" };
     (err_plugin_pipe_timeout) => { "플러그인 파이프 연결 시간이 초과되었습니다" };
-    (err_plugin_communication_closed) => { "플러그인 통신이 종료되었습니다" };
     (err_plugin_output_overload) => { "플러그인 출력 큐가 과부하 상태입니다" };
     (err_plugin_input_overload) => { "플러그인 입력 큐가 과부하 상태이거나 통신이 끊겼습니다" };
     (err_plugin_worker_exited) => { "플러그인 작업 프로세스가 종료되었습니다" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
-    (err_device_restore_after_error) => { "{error}; 실제 컨트롤러 복원 실패: {release_error}" };
     (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };
     (err_hidhide_busy) => { "다른 컨트롤러 프로세스가 제어를 가져오거나 HidHide 설정을 복원 중입니다" };
     (err_hidhide_list_length) => { "HidHide가 반환한 목록 길이가 잘못되었습니다" };

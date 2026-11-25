@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::{
 };
 
 use super::{Action as MouseAction, State as MouseState};
-use crate::mapping::send_input::{INPUT_TAG, send_input};
+use crate::mapping::send_input::{INPUT_TAG, send_input, sync_buttons};
 
 #[derive(Default)]
 pub(crate) struct MouseOutput {
@@ -20,17 +20,17 @@ pub(crate) struct MouseOutput {
 
 impl MouseOutput {
     pub(crate) fn sync(&mut self, desired: MouseState) -> io::Result<()> {
-        if desired == self.held {
-            return Ok(());
-        }
-        for pressed in [false, true] {
-            let mut failure = None;
-            for &action in MouseAction::ALL {
-                if desired.pressed(action) != pressed || self.held.pressed(action) == pressed {
-                    continue;
-                }
-                if let Some(input) = mouse_input(action, pressed)
-                    && let Err(error) = send_input(&input, || {
+        sync_buttons(
+            &mut self.held,
+            desired,
+            MouseAction::ALL,
+            false,
+            |state, action| state.pressed(action),
+            MouseState::set,
+            |action, pressed| {
+                // 滚轮松开只重置上升沿。
+                if let Some(input) = mouse_input(action, pressed) {
+                    send_input(&input, || {
                         let verb = if pressed {
                             i18n!(err_input_output)
                         } else {
@@ -38,21 +38,11 @@ impl MouseOutput {
                         };
                         i18n!(err_input_mouse, action = action, verb = verb)
                     })
-                {
-                    if pressed {
-                        return Err(error);
-                    }
-                    failure.get_or_insert(error);
-                    continue;
+                } else {
+                    Ok(())
                 }
-                // 滚轮松开只重置上升沿；按钮仅记录成功事件，释放失败由关闭路径重试。
-                self.held.set(action, pressed);
-            }
-            if let Some(error) = failure {
-                return Err(error);
-            }
-        }
-        Ok(())
+            },
+        )
     }
 
     pub(crate) fn release(&mut self) -> io::Result<()> {

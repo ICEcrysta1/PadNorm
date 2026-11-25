@@ -7,8 +7,8 @@
 ```text
 src/mapping/gamepad/
 ├── device/
-│   ├── mod.rs                        连接类型、运行时入口和监护进程入口
-│   ├── models.rs                     内置型号的显示信息、配置标识、抽象控件能力与输出类型
+│   ├── mod.rs                        连接类型、运行时及监护进程入口、设备清理错误合并与限时重试
+│   ├── models.rs                     内置型号、抽象控件与普通映射源、触摸板及协议目标能力
 │   ├── runtime/
 │   │   ├── mod.rs                    SDL 设备线程、配置与会话启停、连接状态发布
 │   │   ├── active.rs                 抽象输入、映射器与插件、键鼠和手柄输出的逐帧衔接
@@ -40,7 +40,7 @@ src/mapping/gamepad/
 src/mapping/
 ├── keyboard/outputs/mod.rs           Win32 键盘事件
 ├── mouse/outputs/mod.rs              Win32 鼠标事件与滚轮上升沿
-└── send_input.rs                     键鼠共用的 Win32 事件提交
+└── send_input.rs                     键鼠共用的边沿同步、失败处理与 Win32 事件提交
 
 src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG 与交互布局 YAML

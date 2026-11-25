@@ -134,47 +134,18 @@ where
     .padding(padding)
     .on_press_maybe((!options.is_empty()).then_some(()))
     .clip(true)
-    .style(|_, status| {
-        let appearance = style(if status == button::Status::Hovered {
-            pick_list::Status::Hovered
-        } else {
-            pick_list::Status::Active
-        });
-        button::Style {
-            background: Some(appearance.background),
-            text_color: appearance.text_color,
-            border: appearance.border,
-            ..Default::default()
-        }
-    });
+    .style(|_, status| header_style(status));
     let row = move |index, option: &T, is_selected| {
-        button(
+        option_row(
             super::label(option.to_string())
                 .size(text_size)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
-                .color(if is_selected {
-                    theme::blue_text()
-                } else {
-                    theme::text_primary()
-                })
+                .color_maybe(None::<iced::Color>)
                 .width(Fill),
+            index,
+            is_selected,
+            padding,
         )
-        .width(Fill)
-        .padding(padding)
-        .on_press(index)
-        .style(move |_, status| button::Style {
-            background: Some(
-                if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    theme::control_hover()
-                } else if is_selected {
-                    theme::accent_background()
-                } else {
-                    theme::background()
-                }
-                .into(),
-            ),
-            ..Default::default()
-        })
         .into()
     };
     dropdown(options, selected, on_select, header, row)
@@ -216,21 +187,9 @@ where
     .height(40)
     .padding([4, 12])
     .on_press_maybe((!options.is_empty()).then_some(()))
-    .style(|_, status| {
-        let style = style(if matches!(status, button::Status::Hovered) {
-            pick_list::Status::Hovered
-        } else {
-            pick_list::Status::Active
-        });
-        button::Style {
-            background: Some(style.background),
-            text_color: style.text_color,
-            border: style.border,
-            ..button::Style::default()
-        }
-    });
+    .style(|_, status| header_style(status));
     let row = move |index, option: &T, is_selected| {
-        button(
+        option_row(
             row![
                 icon(option.clone()).view(32, 1.0),
                 text(label(option))
@@ -241,10 +200,39 @@ where
             ]
             .spacing(8)
             .align_y(iced::Center),
+            index,
+            is_selected,
+            Padding::from([4, 12]),
         )
-        .width(Fill)
         .height(40)
-        .padding([4, 12])
+        .into()
+    };
+    dropdown(options, selected, on_select, header, row)
+}
+
+fn header_style(status: button::Status) -> button::Style {
+    let appearance = style(if status == button::Status::Hovered {
+        pick_list::Status::Hovered
+    } else {
+        pick_list::Status::Active
+    });
+    button::Style {
+        background: Some(appearance.background),
+        text_color: appearance.text_color,
+        border: appearance.border,
+        ..Default::default()
+    }
+}
+
+fn option_row<'a>(
+    content: impl Into<Element<'a, usize>>,
+    index: usize,
+    is_selected: bool,
+    padding: Padding,
+) -> button::Button<'a, usize> {
+    button(content)
+        .width(Fill)
+        .padding(padding)
         .on_press(index)
         .style(move |_, status| button::Style {
             background: Some(
@@ -264,9 +252,6 @@ where
             },
             ..button::Style::default()
         })
-        .into()
-    };
-    dropdown(options, selected, on_select, header, row)
 }
 
 fn dropdown<'a, T, Message>(

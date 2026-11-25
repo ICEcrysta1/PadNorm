@@ -468,19 +468,21 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(super::invalid(i18n!(err_repository_missing_main)));
     }
+    let manifest_path =
+        crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
     fs::create_dir_all(destination)?;
-    fs::write(destination.join("manifest.yaml"), content)?;
+    fs::write(manifest_path, content)?;
     for file in &manifest.files {
         if file.eq_ignore_ascii_case("manifest.yaml") {
             continue;
         }
+        let target = crate::paths::checked_target(Some(destination), Path::new(file))?;
         let url = file_url(&plugin.download_url, file)?;
         let mut response = agent
             .get(&url)
             .header("User-Agent", "PadNorm")
             .call()
             .map_err(io::Error::other)?;
-        let target = destination.join(file);
         fs::create_dir_all(target.parent().expect("插件文件位于下载目录内"))?;
         io::copy(
             &mut response.body_mut().as_reader(),

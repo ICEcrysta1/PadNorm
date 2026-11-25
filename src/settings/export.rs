@@ -17,8 +17,7 @@ impl Snapshot {
     ) -> io::Result<()> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
-        let (_, profile) = read_at(&path, self.device)?;
-        let content = profile.to_yaml()?;
+        let (content, _) = read_at(&path, self.device)?;
         save_file(destination, &content, WriteMode::Overwrite)
     }
 }

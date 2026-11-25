@@ -11,12 +11,11 @@ use crate::{
         PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
     },
-    settings::file::save_in_background,
-    ui::{controls, theme},
+    ui::{controls, save_task, theme},
 };
 use controls::{PngHandle, operation_icon};
 use iced::futures::SinkExt;
-use iced::widget::{Column, Space, button, column, container, row, scrollable};
+use iced::widget::{Column, Space, button, column, container, row};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
 use std::{
@@ -244,24 +243,6 @@ impl Page {
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Configure(path, index, control) if !self.busy => {
-                if let Some(manifest) = self
-                    .registry
-                    .entries()
-                    .iter()
-                    .find(|entry| entry.directory == path)
-                    .and_then(|entry| entry.manifest.as_ref())
-                {
-                    let draft = self
-                        .configurations
-                        .entry(path)
-                        .or_insert_with(|| self.registry.configuration(&manifest.guid));
-                    if let Some(field) = draft.fields.get_mut(index) {
-                        field.control = control;
-                    }
-                }
-                return Task::none();
-            }
             // 主页面将此消息分派到设置页持有的共用仓库状态。
             Message::CheckUpdates => return Task::none(),
             Message::Tick => {
@@ -311,13 +292,32 @@ impl Page {
                 return Task::none();
             }
             _ if self.busy => return Task::none(),
+            Message::Configure(path, index, control) => {
+                if let Some(manifest) = self
+                    .registry
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.directory == path)
+                    .and_then(|entry| entry.manifest.as_ref())
+                {
+                    let draft = self
+                        .configurations
+                        .entry(path)
+                        .or_insert_with(|| self.registry.configuration(&manifest.guid));
+                    if let Some(field) = draft.fields.get_mut(index) {
+                        field.control = control;
+                    }
+                }
+                return Task::none();
+            }
             _ => {}
         }
         self.busy = true;
         let wake = self.wake.clone();
         let commands = self.commands.clone();
-        Task::perform(
-            save_in_background(Category::Plugin, move || match message {
+        save_task(
+            Category::Plugin,
+            move || match message {
                 Message::Toggle(id, enabled) => {
                     manager::set_enabled(&id, enabled, &commands, &wake)
                 }
@@ -331,7 +331,7 @@ impl Page {
                     manager::save_configuration(&path, &expected, configuration, &wake)
                 }
                 _ => unreachable!("仅文件和启停操作进入后台"),
-            }),
+            },
             |_| Message::Finished,
         )
     }
@@ -531,35 +531,10 @@ impl Page {
         }
         // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
         let content = column![header, column![status, filters].spacing(16)].spacing(20);
-        let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
-        let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
-        controls::panel(
-            column![
-                container(content).padding([0, 20]),
-                scrollable(
-                    container(column![list, self.online_view(catalog, refreshing)].spacing(16))
-                        .width(Fill)
-                        .padding(iced::Padding {
-                            top: 0.0,
-                            right: scrollbar_space,
-                            bottom: 20.0 - scrollbar_inset,
-                            left: 20.0,
-                        }),
-                )
-                .height(Fill)
-                .style(controls::scrollable_style)
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::default()
-                        .width(theme::SCROLLBAR_WIDTH)
-                        .scroller_width(theme::SCROLLBAR_WIDTH)
-                        .margin(scrollbar_inset),
-                )),
-            ]
-            .spacing(16)
-            .padding(iced::Padding::ZERO.top(20.0).bottom(scrollbar_inset)),
-            theme::background(),
+        controls::list_panel(
+            content,
+            column![list, self.online_view(catalog, refreshing)].spacing(16),
         )
-        .into()
     }
 
     fn entry<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {

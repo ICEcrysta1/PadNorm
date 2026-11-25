@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "Pas encore vérifié" };
     (plugin_last_check) => { "Dernière vérification · {age}" };
     (plugin_online_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
-    (plugin_online_loading) => { "Chargement des plugins en ligne…" };
     (plugin_online_empty) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »." };
     (plugin_install) => { "Installer le plugin" };
     (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "Impossible de lire l'icône de {} à {}. Icône par défaut utilisée : {error}" };
     (err_plugin_preview_png) => { "Les icônes d'aperçu des plugins doivent être des fichiers PNG valides dont la largeur et la hauteur ne dépassent pas 4096 pixels" };
     (err_plugin_config_path) => { "La configuration doit désigner un fichier distinct par un chemin relatif interne au plugin" };
-    (err_plugin_config_outside) => { "Le fichier de configuration doit rester dans le dossier du plugin" };
     (err_plugin_duplicate_field) => { "ID de champ de configuration en double : {}" };
     (err_plugin_slider) => { "Plage, pas ou valeur du curseur de plugin invalide : {}" };
     (err_plugin_physical_control) => { "La configuration n'accepte que les boutons ou gâchettes physiques : {}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "Un plugin avec ce GUID est installé. Désinstallez-le d'abord" };
     (err_plugin_contains_library) => { "Impossible d'installer un dossier contenant la bibliothèque de plugins de l'application" };
     (err_plugin_regular_file) => { "L'élément déclaré doit être un fichier ordinaire : {file}" };
-    (err_plugin_file_outside) => { "Le fichier déclaré doit rester dans le dossier du plugin : {file}" };
     (err_plugin_install_registration) => { "La déclaration installée n'a pas pu être enregistrée. Vérifiez les plugins existants" };
     (err_plugin_not_listed) => { "Le plugin ne figure plus dans la liste locale" };
     (err_plugin_uninstall_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être désinstallés" };
     (err_plugin_pipe_timeout) => { "Délai de connexion au canal du plugin dépassé" };
-    (err_plugin_communication_closed) => { "Communication avec le plugin fermée" };
     (err_plugin_output_overload) => { "File de sortie du plugin saturée" };
     (err_plugin_input_overload) => { "File d'entrée du plugin saturée ou communication interrompue" };
     (err_plugin_worker_exited) => { "Le processus de travail du plugin s'est arrêté" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "La prise de contrôle physique n'est pas disponible pour ce modèle" };
     (err_device_release_first) => { "Libérez la manette actuellement affectée avant de prendre le contrôle de ce périphérique" };
     (err_device_no_profile) => { "Aucun profil d'affectation valide pour ce modèle" };
-    (err_device_restore_after_error) => { "{error} ; restauration de la manette physique impossible : {release_error}" };
     (err_device_thread_stopped) => { "Le thread du périphérique s'est arrêté" };
     (err_hidhide_busy) => { "Un autre processus de manette prend le contrôle ou restaure les paramètres HidHide" };
     (err_hidhide_list_length) => { "HidHide a renvoyé une longueur de liste invalide" };

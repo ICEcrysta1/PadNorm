@@ -10,6 +10,7 @@ mod assets;
 pub mod app;
 pub mod mapping;
 pub mod messages;
+mod paths;
 pub mod plugins;
 pub mod settings;
 

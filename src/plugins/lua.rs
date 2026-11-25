@@ -85,7 +85,8 @@ impl Session {
                 Ok(())
             })?,
         )?;
-        let path = directory.join("main.lua");
+        let path = crate::paths::checked_target(Some(directory), Path::new("main.lua"))
+            .map_err(mlua::Error::external)?;
         let source = fs::read(&path).map_err(mlua::Error::external)?;
         let entry: Table = lua
             .load(&source)

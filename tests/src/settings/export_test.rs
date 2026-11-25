@@ -39,6 +39,7 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
         let name = &saved.settings.devices[source.id].active;
         saved.export(&directory, name, &output).unwrap();
         let exported = fs::read_to_string(&output).unwrap();
+        assert_eq!(exported, saved_text);
         assert!(exported.contains(&format!("device: {}\n", source.id)));
         assert_eq!(
             Profile::parse_for_device(&exported, source).unwrap(),
@@ -101,7 +102,7 @@ fn export_rejects_stale_snapshot_without_creating_file() {
 }
 
 #[test]
-fn export_identifies_legacy_profile_without_rewriting_source() {
+fn export_preserves_legacy_profile_bytes_without_rewriting_source() {
     let root = std::env::temp_dir().join(format!(
         "padnorm-legacy-export-{}-{}",
         std::process::id(),
@@ -113,9 +114,9 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
     let settings = Settings::load_at(&root.join("settings.yaml")).unwrap();
     let device = models::find("dualsense_edge").unwrap();
     let path = load_active(&root, &settings, device).unwrap().path;
-    let legacy = fs::read_to_string(&path)
-        .unwrap()
-        .replace("device: dualsense_edge\n", "");
+    let legacy = format!("# 自定义注释\n{}", fs::read_to_string(&path).unwrap())
+        .replace("device: dualsense_edge\n", "")
+        .replace('\n', "\r\n");
     fs::write(&path, &legacy).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
     let destination = root.join("legacy.yaml");
@@ -123,7 +124,7 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
         .export(&root, "default.yaml", &destination)
         .unwrap();
     let exported = fs::read_to_string(destination).unwrap();
-    assert!(exported.contains("device: dualsense_edge\n"));
+    assert_eq!(exported, legacy);
     assert_eq!(
         Profile::parse_for_device(&exported, device).unwrap(),
         snapshot.profile
@@ -132,7 +133,7 @@ fn export_identifies_legacy_profile_without_rewriting_source() {
     snapshot
         .export(&root, "default.yaml", &snapshot.path)
         .unwrap();
-    assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), exported);
+    assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), legacy);
     fs::remove_dir_all(root).unwrap();
 }
 

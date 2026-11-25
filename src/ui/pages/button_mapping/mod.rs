@@ -18,7 +18,6 @@ use crate::mapping::{
 };
 use crate::settings::{
     catalog::Snapshot,
-    file::save_in_background,
     profile::{Layer, PluginSlot, Profile},
 };
 use crate::{
@@ -27,7 +26,7 @@ use crate::{
     plugins,
     ui::{
         catalog::{check_icon, profile_icon, profile_name},
-        controls, theme,
+        controls, save_task, theme,
     },
 };
 use controls::{caption, label};
@@ -45,7 +44,6 @@ pub(in crate::ui) struct Page {
     layer: usize,
     selected: Selection,
     diagram: diagram::Diagram,
-    busy: bool,
     /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
     /// messages 原生弹窗通知，不再内联报错。
     conflict: bool,
@@ -165,7 +163,6 @@ impl Page {
             layer: 0,
             selected: Selection::Button(device.input_buttons[0]),
             diagram: diagram::Diagram::new(device),
-            busy: false,
             conflict: false,
         }
     }
@@ -178,14 +175,9 @@ impl Page {
     /// 恰好等于草稿时误判未脏）。未脏则跟随新基线；脏草稿保留，仅当本次同步改变路径或
     /// 内容才报外部修改冲突（仅目录索引变化不报），草稿始终不被覆盖。
     pub(in crate::ui) fn sync_baseline(&mut self, old: &Snapshot, new: &Snapshot) {
-        // 保存/激活在途时忽略自身写盘引发的刷新，完成由 Saved 消息处理。
-        if self.busy {
-            return;
-        }
         if self.draft == self.saved.profile {
             self.draft = new.profile.clone();
             self.saved = new.clone();
-            self.busy = false;
             self.conflict = false;
         } else if new.path != old.path || new.profile != old.profile {
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
@@ -200,18 +192,16 @@ impl Page {
         }
     }
 
-    pub(super) fn save(&mut self, baseline: &Snapshot) -> Option<Task<Message>> {
-        if self.busy || !self.dirty(baseline) {
+    pub(super) fn save(&self, baseline: &Snapshot) -> Option<Task<Message>> {
+        if !self.dirty(baseline) {
             return None;
         }
-        self.busy = true;
         let saved = self.saved.clone();
         let draft = self.draft.clone();
         let directory = self.directory.clone();
-        Some(Task::perform(
-            save_in_background(Category::Mapping, move || {
-                saved.save(&directory, &draft).map(Box::new)
-            }),
+        Some(save_task(
+            Category::Mapping,
+            move || saved.save(&directory, &draft).map(Box::new),
             Message::Saved,
         ))
     }
@@ -219,7 +209,6 @@ impl Page {
     pub(in crate::ui) fn update(&mut self, message: Message, baseline: &Snapshot) -> Task<Message> {
         match message {
             Message::Saved(result) => {
-                self.busy = false;
                 if let Ok(saved) = result {
                     self.draft = saved.profile.clone();
                     self.saved = *saved;
@@ -232,7 +221,6 @@ impl Page {
                     self.selected = selected;
                 }
             }
-            _ if self.busy => {}
             Message::Layer(layer) if layer < self.draft.layers.len() => self.layer = layer,
             Message::Layer(_) => {}
             Message::Save => {}
@@ -399,9 +387,13 @@ impl Page {
         }
     }
 
-    pub(in crate::ui) fn view<'a>(&'a self, baseline: &'a Snapshot) -> Element<'a, Message> {
-        let can_save = !self.busy && self.dirty(baseline);
-        let can_discard = !self.busy && (can_save || self.conflict);
+    pub(in crate::ui) fn view<'a>(
+        &'a self,
+        baseline: &'a Snapshot,
+        busy: bool,
+    ) -> Element<'a, Message> {
+        let can_save = !busy && self.dirty(baseline);
+        let can_discard = !busy && (can_save || self.conflict);
         let header = responsive(move |size| {
             let breadcrumb = || caption(i18n!(mapping_breadcrumb, self.device.name));
             let title = || {
@@ -479,7 +471,7 @@ impl Page {
                 controls::segmented(
                     &[0, 1, 2, 3],
                     |layer| layer == self.layer,
-                    |layer| (!self.busy).then_some(Message::Layer(layer)),
+                    move |layer| (!busy).then_some(Message::Layer(layer)),
                     controls::SegmentedAppearance::Inset,
                 ),
             ]
@@ -507,7 +499,11 @@ impl Page {
             .into()
     }
 
-    pub(in crate::ui) fn properties(&self, baseline: &Snapshot) -> Element<'_, Message> {
+    pub(in crate::ui) fn properties(
+        &self,
+        baseline: &Snapshot,
+        busy: bool,
+    ) -> Element<'_, Message> {
         properties::view(
             self.device,
             self.selected,
@@ -518,7 +514,7 @@ impl Page {
                 &self.draft.layers[self.layer],
                 &baseline.profile.layers[self.layer],
             ),
-            self.busy,
+            busy,
         )
     }
 }

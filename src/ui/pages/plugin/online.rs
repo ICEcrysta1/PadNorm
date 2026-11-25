@@ -3,10 +3,7 @@
 use super::*;
 use iced::widget::column;
 use repository::{Catalog, Plugin, Source};
-use std::{
-    collections::BTreeSet,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 enum Entry<'a> {
@@ -114,19 +111,7 @@ impl Page {
             .filter(|index| index.source.enabled)
             .filter_map(|index| index.fetched_at)
             .max();
-        let elapsed = last_check.map(|time| {
-            let age = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-                .saturating_sub(time);
-            match age {
-                0..60 => i18n!(ui_just_now).to_owned(),
-                60..3600 => i18n!(ui_minutes_ago, age / 60),
-                3600..86400 => i18n!(ui_hours_ago, age / 3600),
-                _ => i18n!(ui_days_ago, age / 86400),
-            }
-        });
+        let elapsed = last_check.map(controls::elapsed);
         let status = iced::widget::responsive(move |size| {
             let search = search_input(&self.search, size.width, Message::Search);
             let title = row![
@@ -262,14 +247,14 @@ impl Page {
             }
             groups = groups.push(rows);
         }
-        if empty {
-            groups = groups.push(controls::caption(if refreshing {
-                i18n!(plugin_online_loading)
-            } else if query.is_empty() && self.online_filter == Filter::All {
-                i18n!(plugin_online_empty)
-            } else {
-                i18n!(plugin_no_matches)
-            }));
+        if empty && !refreshing {
+            groups = groups.push(controls::caption(
+                if query.is_empty() && self.online_filter == Filter::All {
+                    i18n!(plugin_online_empty)
+                } else {
+                    i18n!(plugin_no_matches)
+                },
+            ));
         }
         content.push(groups).into()
     }

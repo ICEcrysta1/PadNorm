@@ -392,14 +392,11 @@ impl Runtime {
                 let state = match started {
                     Ok(state) => state,
                     Err(error) => {
-                        return Err(match active.close(&self.sdl) {
-                            Ok(()) => error,
-                            Err(release_error) => io::Error::other(i18n!(
-                                err_device_restore_after_error,
-                                error = error,
-                                release_error = release_error
-                            )),
-                        });
+                        return super::with_cleanup(
+                            Err(error),
+                            active.close(&self.sdl),
+                            i18n!(err_device_restore),
+                        );
                     }
                 };
                 self.status.remembered_devices = state.remembered_devices();
@@ -617,15 +614,11 @@ impl Runtime {
         };
         let id = current.id.clone();
         self.status.set(&self.updates, &id, Phase::Stopping, None);
-        let result = match (failure, current.close(&self.sdl)) {
-            (None, result) => result,
-            (Some(error), Ok(())) => Err(error),
-            (Some(error), Err(release_error)) => Err(io::Error::other(i18n!(
-                err_device_restore_after_error,
-                error = error,
-                release_error = release_error
-            ))),
-        };
+        let result = super::with_cleanup(
+            failure.map_or(Ok(()), Err),
+            current.close(&self.sdl),
+            i18n!(err_device_restore),
+        );
         let phase = match &result {
             Ok(()) => Phase::Released,
             Err(error) => Phase::Failed(error.to_string()),

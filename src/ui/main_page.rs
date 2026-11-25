@@ -192,7 +192,9 @@ impl MainPage {
                             .ensure_page(device, baseline, self.catalog.directory());
                     }
                     // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
-                    if let Some(old) = old {
+                    if !self.catalog.busy()
+                        && let Some(old) = old
+                    {
                         self.mapping.sync_baseline(device, &old, baseline);
                     }
                 }

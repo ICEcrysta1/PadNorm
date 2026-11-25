@@ -257,7 +257,6 @@ macro_rules! message {
     (plugin_unchecked) => { "未確認" };
     (plugin_last_check) => { "前回の確認 · {age}" };
     (plugin_online_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
-    (plugin_online_loading) => { "オンラインプラグインを読み込んでいます…" };
     (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます。" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
@@ -397,7 +396,6 @@ macro_rules! message {
     (err_plugin_icon) => { "{} のアイコン {} を読み取れないため、標準アイコンを使用します：{error}" };
     (err_plugin_preview_png) => { "プラグインのプレビューアイコンには、幅と高さがそれぞれ4096ピクセル以下の有効なPNGファイルを指定してください" };
     (err_plugin_config_path) => { "プラグイン設定には、プラグインディレクトリ内の独立したファイルへの相対パスを指定してください" };
-    (err_plugin_config_outside) => { "プラグイン設定ファイルはプラグインディレクトリ内に配置してください" };
     (err_plugin_duplicate_field) => { "プラグイン設定フィールドID が重複しています：{}" };
     (err_plugin_slider) => { "プラグインのスライダーの範囲、刻み幅、または値が無効です：{}" };
     (err_plugin_physical_control) => { "プラグイン設定には実機のボタンまたはトリガーのみ指定できます：{}" };
@@ -424,12 +422,10 @@ macro_rules! message {
     (err_plugin_already_installed) => { "同じ GUID のプラグインがインストール済みです。先に削除してください" };
     (err_plugin_contains_library) => { "アプリのプラグインライブラリを含むディレクトリはインストールできません" };
     (err_plugin_regular_file) => { "プラグインの宣言項目は通常のファイルにしてください：{file}" };
-    (err_plugin_file_outside) => { "宣言されたファイルはプラグインディレクトリ内に配置してください：{file}" };
     (err_plugin_install_registration) => { "インストールしたプラグインを登録できません。既存のプラグインを確認してください" };
     (err_plugin_not_listed) => { "プラグインはローカル一覧に存在しません" };
     (err_plugin_uninstall_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ削除できます" };
     (err_plugin_pipe_timeout) => { "プラグインのパイプ接続がタイムアウトしました" };
-    (err_plugin_communication_closed) => { "プラグインとの通信が終了しました" };
     (err_plugin_output_overload) => { "プラグインの出力キューが過負荷です" };
     (err_plugin_input_overload) => { "プラグインの入力キューが過負荷、または通信が切断されました" };
     (err_plugin_worker_exited) => { "プラグインのワーカープロセスが終了しました" };
@@ -466,7 +462,6 @@ macro_rules! message {
     (err_device_takeover_unsupported) => { "このモデルの実機制御は未対応です" };
     (err_device_release_first) => { "現在マッピング中のコントローラーを解放してから、このデバイスを制御してください" };
     (err_device_no_profile) => { "このモデルに有効なマッピングプロファイルがありません" };
-    (err_device_restore_after_error) => { "{error}；実機コントローラーの復元に失敗しました：{release_error}" };
     (err_device_thread_stopped) => { "デバイススレッドが終了しました" };
     (err_hidhide_busy) => { "別のコントローラープロセスが制御の取得または HidHide 設定の復元中です" };
     (err_hidhide_list_length) => { "HidHide が返した一覧の長さが無効です" };

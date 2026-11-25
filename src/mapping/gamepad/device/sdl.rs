@@ -7,7 +7,7 @@ use std::{
     mem::MaybeUninit,
     path::Path,
     ptr::{NonNull, null_mut},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use sdl3_sys::{events::*, gamepad::*, hints::*, init::*, joystick::*};
@@ -164,18 +164,11 @@ impl Sdl {
         id: &str,
         timeout: Duration,
     ) -> io::Result<Option<Input>> {
-        let deadline = Instant::now() + timeout;
-        loop {
+        super::wait_for(timeout, Duration::from_millis(50), || {
             self.poll(|_, _| {})?;
             self.scan()?;
-            if let Some(input) = self.input(id) {
-                return Ok(Some(*input));
-            }
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+            Ok(self.input(id).copied())
+        })
     }
 
     pub(super) fn forget(&mut self, id: &str) {

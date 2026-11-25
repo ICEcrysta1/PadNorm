@@ -6,9 +6,7 @@ use std::{
     time::Duration,
 };
 
-use iced::widget::{
-    Space, column, container, mouse_area, rich_text, row, scrollable, span, svg, text,
-};
+use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, svg, text};
 use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
@@ -269,8 +267,7 @@ impl Sidebar {
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
-        let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
+        let scrollbar_inset = controls::PANEL_SCROLL_INSET;
         let settings = controls::button(
             row![
                 navigation_icon(Page::Setting).color(theme::text()),
@@ -289,25 +286,14 @@ impl Sidebar {
         .height(20)
         .padding(0)
         .on_press(on_message(Message::Navigate(Page::Setting)));
-        let content = scrollable(
-            container(column![navigation.map(on_message), profiles].spacing(24))
-                .width(Fill)
-                .padding(Padding {
-                    top: 20.0 - scrollbar_inset,
-                    right: scrollbar_space,
-                    bottom: 20.0 - scrollbar_inset,
-                    left: 20.0,
-                }),
+        let content = controls::panel_scroll(
+            column![navigation.map(on_message), profiles].spacing(24),
+            Padding::ZERO
+                .top(20.0 - scrollbar_inset)
+                .bottom(20.0 - scrollbar_inset)
+                .left(20.0),
         )
-        .style(controls::scrollable_style)
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::default()
-                .width(theme::SCROLLBAR_WIDTH)
-                .scroller_width(theme::SCROLLBAR_WIDTH)
-                .margin(scrollbar_inset),
-        ))
-        .width(Fill)
-        .height(Fill);
+        .width(Fill);
         // 设置入口固定在底部，不随设备、导航和配置列表滚动。
         let footer = container(settings).padding(Padding {
             top: 0.0,

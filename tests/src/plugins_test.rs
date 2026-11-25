@@ -64,6 +64,50 @@ fn reload_reuses_unchanged_entries_and_refreshes_changed_assets() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(windows)]
+#[test]
+fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
+    let root = std::env::temp_dir().join(format!("padnorm-asset-junction-{}", std::process::id()));
+    let directory = root.join("offline/example");
+    let assets = directory.join("assets");
+    let real_assets = directory.join("real-assets");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        directory.join("manifest.yaml"),
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nlogo: assets/icon.png\nconfig: assets/config.yaml\n",
+    )
+    .unwrap();
+    fs::write(assets.join("config.yaml"), "fields: []").unwrap();
+    resvg::tiny_skia::Pixmap::new(1, 1)
+        .unwrap()
+        .save_png(assets.join("icon.png"))
+        .unwrap();
+    let registry = Registry::load(&root).unwrap();
+    assert!(registry.entries()[0].is_registered());
+    assert!(registry.logo(&registry.entries()[0]).is_some());
+
+    fs::rename(&assets, &real_assets).unwrap();
+    let junction = std::process::Command::new("cmd.exe")
+        .current_dir(&directory)
+        .args(["/D", "/C", "mklink", "/J", "assets", "real-assets"])
+        .output()
+        .unwrap();
+    assert!(junction.status.success(), "{junction:?}");
+    let reloaded = registry.reload(&root).unwrap();
+    let entry = &reloaded.entries()[0];
+    assert!(!entry.is_registered());
+    assert!(reloaded.logo(entry).is_none());
+    assert_eq!(entry.diagnostics.len(), 2);
+    assert!(
+        entry
+            .diagnostics
+            .iter()
+            .all(|item| item.message.contains("重解析点"))
+    );
+    fs::remove_dir(assets).unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
     for legacy in ["旧格式名称", "[{en: Old name}]"] {
