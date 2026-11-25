@@ -1,6 +1,7 @@
 //! 已应用设置与映射文件快照、映射文件冲突检查及后台热加载。
 
 use std::{
+    borrow::Cow,
     fs, io,
     path::{Path, PathBuf},
     sync::mpsc::Sender,
@@ -233,7 +234,7 @@ impl Snapshot {
     pub(crate) fn copy(&self, directory: &Path, source: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, source)?;
-        let (content, _) = read_at(&path, self.device)?;
+        let content = current.profile_text(&path)?;
         let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
         let name = current.available_profile_name(directory, &base);
         current.create_profile(directory, &name, &content, None)
@@ -264,7 +265,7 @@ impl Snapshot {
         }
         let active = catalog.active.clone();
         current.settings.validate()?;
-        let (content, _) = read_at(&source_path, self.device)?;
+        let content = current.profile_text(&source_path)?;
         let path = directory.join(self.device.id).join(&name);
         // Windows 的仅大小写改名仍指向同一文件，不经过排他新建。
         let case_only = cfg!(windows) && source.eq_ignore_ascii_case(&name);
@@ -282,42 +283,28 @@ impl Snapshot {
                 } else {
                     fs::remove_file(&path)
                 };
-                rollback.map_err(|rollback| {
-                    io::Error::other(i18n!(
-                        err_mapping_rename_rollback,
-                        error = error,
-                        rollback = rollback
-                    ))
-                })?;
-                return Err(error);
+                return crate::with_cleanup(Err(error), rollback, crate::Cleanup::ProfileRename);
             }
         };
         let removal = if case_only {
             Ok(())
         } else {
             fs::read_to_string(&source_path).and_then(|latest| {
-                if latest != content {
+                if latest != content.as_ref() {
                     return Err(io::Error::other(i18n!(err_mapping_external_change)));
                 }
                 fs::remove_file(&source_path)
             })
         };
         if let Err(error) = removal {
-            Settings::save_device_profiles_at(
+            let rollback = Settings::save_device_profiles_at(
                 &directory.join("settings.yaml"),
                 self.device.id,
                 &updated.settings.devices[self.device.id],
                 previous,
             )
-            .and_then(|_| fs::remove_file(&path))
-            .map_err(|rollback| {
-                io::Error::other(i18n!(
-                    err_mapping_rename_rollback,
-                    error = error,
-                    rollback = rollback
-                ))
-            })?;
-            return Err(error);
+            .and_then(|_| fs::remove_file(&path));
+            return crate::with_cleanup(Err(error), rollback, crate::Cleanup::ProfileRename);
         }
         Ok(updated)
     }
@@ -325,7 +312,7 @@ impl Snapshot {
     pub(crate) fn reset(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
-        let (content, _) = read_at(&path, self.device)?;
+        let content = current.profile_text(&path)?;
         save_file(
             &path,
             &Profile::for_device(self.device).to_yaml()?,
@@ -367,27 +354,21 @@ impl Snapshot {
         // 先验证并发布仍然有效的激活项，再删除文件，热加载不会读取到已删除的激活文件。
         let updated = current.set_active(directory, &active, &previous_catalog)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
-            Settings::save_device_profiles_at(
+            let rollback = Settings::save_device_profiles_at(
                 &directory.join("settings.yaml"),
                 self.device.id,
                 &updated.settings.devices[self.device.id],
                 previous_catalog,
             )
-            .map_err(|rollback| {
-                io::Error::other(i18n!(
-                    err_mapping_delete_rollback,
-                    error = error,
-                    rollback = rollback
-                ))
-            })?;
-            return Err(error);
+            .map(|_| ());
+            return crate::with_cleanup(Err(error), rollback, crate::Cleanup::ProfileDelete);
         }
         Ok(updated)
     }
 
     /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
     /// 操作别的文件时不再全量重解析激活配置。
-    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline> {
+    pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline<'_>> {
         let settings = read_settings(directory)?;
         let path = settings.active_profile_path(directory, self.device.id)?;
         let profile_text = read_text(&path)?;
@@ -398,7 +379,7 @@ impl Snapshot {
             return Err(io::Error::other(i18n!(err_mapping_external_change)));
         }
         Ok(Baseline {
-            device: self.device,
+            snapshot: self,
             settings,
         })
     }
@@ -415,21 +396,29 @@ impl Snapshot {
 
 /// 目录操作的已检查基线；提交激活项时才解析目标文件。
 #[derive(Clone)]
-pub(super) struct Baseline {
-    device: &'static DeviceDefinition,
+pub(super) struct Baseline<'a> {
+    snapshot: &'a Snapshot,
     settings: Settings,
 }
 
-impl Baseline {
+impl<'a> Baseline<'a> {
+    /// 激活配置原文已核对；其他配置单独读取并校验。
+    pub(super) fn profile_text(&self, path: &Path) -> io::Result<Cow<'a, str>> {
+        if path == self.snapshot.path {
+            return Ok(Cow::Borrowed(&self.snapshot.profile_text));
+        }
+        read_at(path, self.snapshot.device).map(|(text, _)| Cow::Owned(text))
+    }
+
     pub(super) fn available_profile_name(&self, directory: &Path, base: &str) -> String {
-        let catalog = &self.settings.devices[self.device.id];
+        let catalog = &self.settings.devices[self.snapshot.device.id];
         let mut name = format!("{base}.yaml");
         let mut number = 2;
         while catalog
             .profiles
             .iter()
             .any(|item| item.eq_ignore_ascii_case(&name))
-            || directory.join(self.device.id).join(&name).exists()
+            || directory.join(self.snapshot.device.id).join(&name).exists()
         {
             name = format!("{base} ({number}).yaml");
             number += 1;
@@ -445,16 +434,17 @@ impl Baseline {
         activate: Option<Profile>,
     ) -> io::Result<Snapshot> {
         let name = profile_filename(name)?;
-        let expected = self.settings.devices[self.device.id].clone();
+        let device = self.snapshot.device;
+        let expected = self.settings.devices[device.id].clone();
         self.settings
             .devices
-            .get_mut(self.device.id)
+            .get_mut(device.id)
             .unwrap()
             .profiles
             .push(name.clone());
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
         self.settings.validate()?;
-        let path = directory.join(self.device.id).join(&name);
+        let path = directory.join(device.id).join(&name);
         save_file(&path, content, WriteMode::CreateNew)?;
         let result = if let Some(profile) = activate {
             (|| {
@@ -463,10 +453,10 @@ impl Baseline {
                 let profile = if text == content {
                     profile
                 } else {
-                    parse_at(&path, &text, self.device)?
+                    parse_at(&path, &text, device)?
                 };
                 let loaded = LoadedProfile {
-                    device: self.device,
+                    device,
                     path: path.clone(),
                     text,
                     profile,
@@ -474,18 +464,23 @@ impl Baseline {
                 self.publish_active(directory, &name, &expected, loaded)
             })()
         } else {
-            let active = self.settings.devices[self.device.id].active.clone();
+            let active = self.settings.devices[device.id].active.clone();
             self.set_active(directory, &active, &expected)
         };
-        if result.is_err() {
+        if let Err(error) = result {
             // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
-            let _ = fs::remove_file(&path);
+            return crate::with_cleanup(
+                Err(error),
+                fs::remove_file(&path),
+                crate::Cleanup::FileWrite,
+            );
         }
         result
     }
 
     pub(super) fn profile_path(&self, directory: &Path, name: &str) -> io::Result<PathBuf> {
-        if !self.settings.devices[self.device.id]
+        let id = self.snapshot.device.id;
+        if !self.settings.devices[id]
             .profiles
             .iter()
             .any(|item| item == name)
@@ -495,7 +490,7 @@ impl Baseline {
                 i18n!(err_mapping_registered),
             ));
         }
-        Ok(directory.join(self.device.id).join(name))
+        Ok(directory.join(id).join(name))
     }
 
     pub(super) fn set_active(
@@ -504,18 +499,24 @@ impl Baseline {
         name: &str,
         expected: &DeviceProfiles,
     ) -> io::Result<Snapshot> {
-        let catalog = &self.settings.devices[self.device.id];
+        let device = self.snapshot.device;
+        let catalog = &self.settings.devices[device.id];
         if !catalog.profiles.iter().any(|profile| profile == name) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 i18n!(err_mapping_switch_registered),
             ));
         }
-        let path = directory.join(self.device.id).join(name);
+        let path = directory.join(device.id).join(name);
         // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
-        let (text, profile) = read_at(&path, self.device)?;
+        let text = read_text(&path)?;
+        let profile = if text == self.snapshot.profile_text {
+            self.snapshot.profile.clone()
+        } else {
+            parse_at(&path, &text, device)?
+        };
         let loaded = LoadedProfile {
-            device: self.device,
+            device,
             path,
             text,
             profile,
@@ -530,16 +531,17 @@ impl Baseline {
         expected: &DeviceProfiles,
         loaded: LoadedProfile,
     ) -> io::Result<Snapshot> {
-        let catalog = self.settings.devices.get_mut(self.device.id).unwrap();
+        let device = self.snapshot.device;
+        let catalog = self.settings.devices.get_mut(device.id).unwrap();
         catalog.active = name.into();
         let settings = Settings::save_device_profiles_at(
             &directory.join("settings.yaml"),
-            self.device.id,
+            device.id,
             expected,
             catalog.clone(),
         )?;
         Ok(Snapshot {
-            device: self.device,
+            device,
             settings,
             path: loaded.path,
             profile: loaded.profile,

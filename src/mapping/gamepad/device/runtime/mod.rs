@@ -392,10 +392,10 @@ impl Runtime {
                 let state = match started {
                     Ok(state) => state,
                     Err(error) => {
-                        return super::with_cleanup(
+                        return crate::with_cleanup(
                             Err(error),
                             active.close(&self.sdl),
-                            i18n!(err_device_restore),
+                            crate::Cleanup::Device,
                         );
                     }
                 };
@@ -614,10 +614,10 @@ impl Runtime {
         };
         let id = current.id.clone();
         self.status.set(&self.updates, &id, Phase::Stopping, None);
-        let result = super::with_cleanup(
+        let result = crate::with_cleanup(
             failure.map_or(Ok(()), Err),
             current.close(&self.sdl),
-            i18n!(err_device_restore),
+            crate::Cleanup::Device,
         );
         let phase = match &result {
             Ok(()) => Phase::Released,

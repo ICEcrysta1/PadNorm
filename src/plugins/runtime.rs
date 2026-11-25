@@ -87,7 +87,6 @@ struct Worker {
     initialization: Initialization,
     last_sent: Instant,
     pending: VecDeque<Instant>,
-    pending_reset: Option<ResetReason>,
     last_sources: std::collections::BTreeMap<String, String>,
     generation: Option<u64>,
     context: u64,
@@ -152,7 +151,6 @@ impl Worker {
             initialization: Initialization::NotSent,
             last_sent: Instant::now(),
             pending: VecDeque::new(),
-            pending_reset: None,
             last_sources: Default::default(),
             generation: None,
             context: 0,
@@ -174,7 +172,6 @@ impl Worker {
         }
         self.init = init;
         self.initialization = Initialization::Pending(Instant::now());
-        self.pending_reset = Some(ResetReason::Session);
         self.last_sources.clear();
         self.context += 1;
         self.generation = None;
@@ -194,30 +191,50 @@ impl Worker {
         }
     }
 
-    fn input(&mut self, generation: u64, reset: Option<ResetReason>, input: PluginInput) -> bool {
-        // generation 只表示完整会话基线；context 失效不会进入 Session 分支。
-        let reset = match self.generation {
-            None => Some(ResetReason::Session),
-            Some(previous) if previous != generation => Some(ResetReason::Session),
-            Some(_) => reset,
+    fn input(
+        &mut self,
+        generation: u64,
+        input: &PluginInput,
+        output: &mut OutputFrame,
+    ) -> Result<bool, &'static str> {
+        let reset = if self.generation != Some(generation) {
+            Some(ResetReason::Session)
+        } else {
+            self.last_sources
+                .iter()
+                .any(|(id, before)| input.sources.get(id).is_some_and(|now| now != before))
+                .then_some(ResetReason::InputChanged)
         };
-        if self
-            .requests
+        // 未绑定帧不擦除来源；重新绑定时仍按最后一次有效来源判断交接。
+        self.last_sources.extend(
+            input
+                .sources
+                .iter()
+                .map(|(id, source)| (id.clone(), source.clone())),
+        );
+        if !self.ready() {
+            return Ok(false);
+        }
+        let changed = reset == Some(ResetReason::InputChanged);
+        if changed {
+            // 来源交接撤销离散贡献，并让更早的在途结果失效。
+            self.context += 1;
+            output.buttons.clear();
+            output.triggers.clear();
+        }
+        self.requests
             .try_send(Request::Input {
                 generation,
                 context: self.context,
                 reset,
-                input,
+                input: input.clone(),
             })
-            .is_err()
-        {
-            return false;
-        }
+            .map_err(|_| i18n!(err_plugin_input_overload))?;
         self.generation = Some(generation);
         let now = Instant::now();
         self.last_sent = now;
         self.pending.push_back(now);
-        true
+        Ok(changed)
     }
 
     fn stop(self) -> thread::JoinHandle<()> {
@@ -644,7 +661,6 @@ impl Runtime {
         self.outputs.fill(OutputFrame::default());
         for worker in self.workers.iter_mut().flatten() {
             worker.last_sources.clear();
-            worker.pending_reset = Some(ResetReason::Session);
         }
     }
 
@@ -667,7 +683,6 @@ impl Runtime {
             return false;
         }
         self.needs_input = false;
-        let first = self.previous.is_empty();
         // 新帧直接成为下一轮比较的基准；只有就绪插件在发送时才克隆一份。
         self.previous = frames;
         let mut recompute = false;
@@ -675,44 +690,16 @@ impl Runtime {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            let input = &self.previous[index];
-            // 未绑定帧不擦除来源；重新绑定时仍能按最后一次有效来源判断交接。
-            let source_changed = !first
-                && worker.last_sources.iter().any(|(id, previous)| {
-                    input
-                        .sources
-                        .get(id)
-                        .is_some_and(|current| current != previous)
-                });
-            worker.last_sources.extend(
-                input
-                    .sources
-                    .iter()
-                    .map(|(id, source)| (id.clone(), source.clone())),
-            );
-            let reset = if first {
-                Some(ResetReason::Session)
-            } else {
-                source_changed.then_some(ResetReason::InputChanged)
-            };
-            // Init 只由配置入口投递；就绪前保留首帧需要的 Reset。
-            if !worker.ready() {
-                if worker.pending_reset.is_none() {
-                    worker.pending_reset = reset;
+            match worker.input(
+                self.generation,
+                &self.previous[index],
+                &mut self.outputs[index],
+            ) {
+                Ok(changed) => recompute |= changed,
+                Err(error) => {
+                    self.fail(index, error.into());
+                    recompute = true;
                 }
-                continue;
-            }
-            let reset = worker.pending_reset.take().or(reset);
-            if reset == Some(ResetReason::InputChanged) {
-                // 绑定来源交接撤销离散贡献，并让更早的在途结果失效。
-                worker.context += 1;
-                self.outputs[index].buttons.clear();
-                self.outputs[index].triggers.clear();
-                recompute = true;
-            }
-            if !worker.input(self.generation, reset, input.clone()) {
-                self.fail(index, i18n!(err_plugin_input_overload).into());
-                recompute = true;
             }
         }
         recompute
@@ -807,12 +794,12 @@ impl Runtime {
                 && repeat_interval.is_some_and(|interval| {
                     worker.generation.is_none() || worker.last_sent.elapsed() >= interval
                 }))
-            .then(|| self.previous.get(index).cloned())
+            .then(|| self.previous.get(index))
             .flatten();
             if let Some(input) = replay {
-                let reset = worker.pending_reset.take();
-                if !worker.input(self.generation, reset, input) {
-                    failure = Some(i18n!(err_plugin_input_overload).into());
+                match worker.input(self.generation, input, &mut self.outputs[index]) {
+                    Ok(input_changed) => changed |= input_changed,
+                    Err(error) => failure = Some(error.into()),
                 }
             }
             if let Some(error) = failure {

@@ -424,7 +424,7 @@ impl StickConfig {
 
     pub(crate) const SENSITIVITY: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.sensitivity),
-        range: |config| 0.0..=config.sensitivity.min(f64::from(f32::MAX)).max(2.0),
+        range: |_| 0.0..=f64::MAX,
         write: |config, value| {
             config.sensitivity = (value.max(0.01) * 100.0).round() / 100.0;
         },

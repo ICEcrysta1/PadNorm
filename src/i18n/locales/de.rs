@@ -458,7 +458,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
     (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
     (err_device_restore) => { "Physischen Controller wiederherstellen" };
-    (err_device_cleanup) => { "{previous}; {context} fehlgeschlagen: {error}" };
+    (err_cleanup) => { "{previous}; {context} fehlgeschlagen: {error}" };
+    (err_plugin_restore) => { "Altes Plugin wiederherstellen" };
+    (err_plugin_cleanup_directory) => { "Plugin-Verzeichnis bereinigen" };
+    (err_cleanup_write) => { "Unvollständigen Schreibvorgang bereinigen" };
     (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };

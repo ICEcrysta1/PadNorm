@@ -458,7 +458,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "释放映射键盘" };
     (err_device_release_mouse) => { "释放映射鼠标" };
     (err_device_restore) => { "恢复实体手柄" };
-    (err_device_cleanup) => { "{previous}；{context}失败：{error}" };
+    (err_cleanup) => { "{previous}；{context}失败：{error}" };
+    (err_plugin_restore) => { "恢复旧插件" };
+    (err_plugin_cleanup_directory) => { "清理插件目录" };
+    (err_cleanup_write) => { "清理未完成的写入" };
     (err_device_takeover_unsupported) => { "当前型号尚未实现实体接管" };
     (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
     (err_device_no_profile) => { "当前型号尚无有效映射配置" };

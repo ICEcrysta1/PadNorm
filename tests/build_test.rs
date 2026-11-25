@@ -193,6 +193,15 @@ fn rejects_linked_parent_without_removing_outside_file() {
     std::os::unix::fs::symlink(root.join("outside"), &linked).unwrap();
     fs::write(output.join(MANIFEST), "linked/keep.dll\n").unwrap();
     assert!(sync_runtime(&root.join("source"), &output).is_err());
+    // 即使缓存的第一个输出缺失，也必须检查后续输出，才允许调用准备脚本。
+    let cache_error = prepare_cached(
+        &root.join("prepare.inputs"),
+        &[&root.join("source/current.dll")],
+        &[&output.join("missing.dll"), &linked.join("keep.dll")],
+        || panic!("包含目录联接的路径必须在准备产物前拒绝"),
+    )
+    .unwrap_err();
+    assert_eq!(cache_error.kind(), io::ErrorKind::InvalidData);
     assert_eq!(fs::read(root.join("outside/keep.dll")).unwrap(), b"keep");
     #[cfg(windows)]
     fs::remove_dir(linked).unwrap();

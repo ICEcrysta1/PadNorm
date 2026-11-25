@@ -62,7 +62,7 @@ fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
         ..StickConfig::default()
     };
     assert_eq!((sensitivity.value)(&stick), Some(3.125));
-    assert_eq!(*((sensitivity.range)(&stick)).end(), 3.125);
+    assert!((sensitivity.range)(&stick).contains(&3.125));
     sensitivity.edit(&mut stick, 1.236);
     assert_eq!(stick.sensitivity, 1.24);
     sensitivity.edit(&mut stick, 0.0);

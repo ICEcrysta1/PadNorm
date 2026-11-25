@@ -273,25 +273,29 @@ pub(crate) fn install_online(
     wake: &Wake,
 ) -> io::Result<()> {
     super::validate_guid(&plugin.guid)?;
-    let scratch = std::env::temp_dir().join(format!(
+    let temporary = std::env::temp_dir();
+    let name = format!(
         "padnorm-download-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_nanos()
-    ));
+    );
+    let relative = Path::new(&name);
+    let scratch = checked_target(Some(&temporary), relative)?;
     let source = scratch.join(&plugin.guid);
     let result = (|| {
         super::repository::download(plugin, &source)?;
         install_downloaded(&plugin.guid, &source, commands, wake)
     })();
-    let cleanup = if scratch.exists() {
-        fs::remove_dir_all(&scratch)
-    } else {
+    let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
+        if directory.try_exists()? {
+            fs::remove_dir_all(directory)?;
+        }
         Ok(())
-    };
-    result.and(cleanup)
+    });
+    crate::with_cleanup(result, cleanup, crate::Cleanup::PluginDirectory)
 }
 
 fn install_downloaded(
@@ -348,9 +352,8 @@ fn install_downloaded(
         .map_err(io::Error::other)?;
     let target = checked_target(Some(&root), relative);
     if let Err(error) = target.and_then(|target| fs::rename(target, &backup_path)) {
-        super::publish((*current).clone())?;
-        wake.signal();
-        return Err(error);
+        let restore = super::publish((*current).clone()).map(|_| wake.signal());
+        return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
     let result = install_directory(
         &source.join("manifest.yaml"),
@@ -360,13 +363,16 @@ fn install_downloaded(
     );
     if let Err(error) = result {
         // install_directory 已清理本次失败目录，回滚后才重新唤醒运行时。
-        fs::rename(
-            checked_target(Some(&library), backup)?,
-            checked_target(Some(&root), relative)?,
-        )?;
-        super::publish((*current).clone())?;
-        wake.signal();
-        return Err(error);
+        let restore = (|| {
+            fs::rename(
+                checked_target(Some(&library), backup)?,
+                checked_target(Some(&root), relative)?,
+            )?;
+            super::publish((*current).clone())?;
+            wake.signal();
+            Ok(())
+        })();
+        return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
     fs::remove_dir_all(checked_target(Some(&library), backup)?)
 }
@@ -457,8 +463,10 @@ fn install_directory(
             Ok(())
         })
     })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&destination);
+    if let Err(error) = result {
+        let cleanup =
+            checked_target(Some(&root), Path::new(installed_name)).and_then(fs::remove_dir_all);
+        return crate::with_cleanup(Err(error), cleanup, crate::Cleanup::PluginDirectory);
     }
     result
 }
@@ -498,13 +506,16 @@ pub(crate) fn uninstall(
         .map_err(io::Error::other)?;
     let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
-    let next = with_preferences(current.reload(&directory()?)?)?;
-    super::publish(next)?;
-    wake.signal();
-    let settings = crate::settings::Settings::reconcile_theme_at(
-        &crate::settings::directory()?.join("settings.yaml"),
-    );
-    removal.and(settings.map(|_| ()))
+    let refresh = (|| {
+        let next = with_preferences(current.reload(&directory()?)?)?;
+        super::publish(next)?;
+        wake.signal();
+        crate::settings::Settings::reconcile_theme_at(
+            &crate::settings::directory()?.join("settings.yaml"),
+        )
+        .map(|_| ())
+    })();
+    crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }
 
 #[cfg(test)]

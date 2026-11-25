@@ -143,9 +143,7 @@ impl Session {
     ) -> io::Result<(Self, Input)> {
         match opened {
             Ok((endpoint, input)) => Ok((Self { endpoint, hiding }, input)),
-            Err(error) => {
-                super::with_cleanup(Err(error), hiding.release(), i18n!(err_device_restore))
-            }
+            Err(error) => crate::with_cleanup(Err(error), hiding.release(), crate::Cleanup::Device),
         }
     }
 

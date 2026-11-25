@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -51,6 +51,47 @@ const SET_ACTIVE: u32 = 0x8001_6014;
 const GET_INVERSE: u32 = 0x8001_6018;
 const GUARDIAN_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[derive(Debug)]
+pub(crate) enum HidHideError {
+    Busy,
+    ListLength,
+    StateLength,
+    IsolationAck,
+    RestoreTimeout,
+    GuardianRestore(ExitStatus),
+    Inverse,
+    DisabledEntries,
+    GuardianReady(Result<io::Result<String>, mpsc::RecvTimeoutError>),
+    StartupChanged,
+    SuspendEncoding,
+    SuspendArguments,
+    CycleInstance,
+    CycleStatus(u32),
+    ReenumerationTimeout,
+    InvalidInstance,
+    TaskTimeout,
+    TaskFailed(u32),
+    SuspendReady,
+    SuspendTimeout,
+}
+
+impl std::error::Error for HidHideError {}
+
+impl From<HidHideError> for io::Error {
+    fn from(error: HidHideError) -> Self {
+        let kind = match error {
+            HidHideError::Busy => io::ErrorKind::AlreadyExists,
+            HidHideError::RestoreTimeout
+            | HidHideError::ReenumerationTimeout
+            | HidHideError::TaskTimeout
+            | HidHideError::SuspendTimeout => io::ErrorKind::TimedOut,
+            HidHideError::InvalidInstance => io::ErrorKind::InvalidInput,
+            _ => io::ErrorKind::Other,
+        };
+        Self::new(kind, error)
+    }
+}
+
 struct Handle(HANDLE);
 
 impl Handle {
@@ -74,10 +115,7 @@ impl Handle {
         let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let handle = Self::from_raw(raw)?;
         if already_exists {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                i18n!(err_hidhide_busy),
-            ));
+            return Err(HidHideError::Busy.into());
         }
         Ok(handle)
     }
@@ -160,7 +198,7 @@ impl Driver {
         let mut buffer = vec![0; needed];
         let returned = self.ioctl(code, &[], &mut buffer)?;
         if returned > buffer.len() || returned % 2 != 0 {
-            return Err(io::Error::other(i18n!(err_hidhide_list_length)));
+            return Err(HidHideError::ListLength.into());
         }
         let words: Vec<u16> = buffer[..returned]
             .as_chunks::<2>()
@@ -196,7 +234,7 @@ impl Driver {
     fn boolean(&self, code: u32) -> io::Result<bool> {
         let mut value = [0];
         if self.ioctl(code, &[], &mut value)? != 1 {
-            return Err(io::Error::other(i18n!(err_hidhide_state_length)));
+            return Err(HidHideError::StateLength.into());
         }
         Ok(value[0] != 0)
     }
@@ -261,7 +299,7 @@ impl HidingLease {
                 Ok(())
             }
             WAIT_FAILED => Err(io::Error::last_os_error()),
-            _ => Err(io::Error::other(i18n!(err_hidhide_isolation_ack))),
+            _ => Err(HidHideError::IsolationAck.into()),
         }
     }
 
@@ -290,12 +328,9 @@ impl HidingLease {
         let status = super::wait_for(GUARDIAN_TIMEOUT, Duration::from_millis(20), || {
             self.guardian.try_wait()
         })?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, i18n!(err_hidhide_restoring)))?;
+        .ok_or(HidHideError::RestoreTimeout)?;
         if !status.success() {
-            return Err(io::Error::other(i18n!(
-                err_hidhide_guardian_restore,
-                status = status
-            )));
+            return Err(HidHideError::GuardianRestore(status).into());
         }
         // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
         crate::settings::directory()
@@ -324,10 +359,10 @@ pub(crate) fn activate<T>(
     let executable = nt_image_path()?;
     let before = Driver::open()?.snapshot()?;
     if before.inverse {
-        return Err(io::Error::other(i18n!(err_hidhide_inverse)));
+        return Err(HidHideError::Inverse.into());
     }
     if !before.active && !before.blacklist.is_empty() {
-        return Err(io::Error::other(i18n!(err_hidhide_disabled_entries)));
+        return Err(HidHideError::DisabledEntries.into());
     }
     let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
     let plan = GuardianPlan {
@@ -383,17 +418,14 @@ pub(crate) fn activate<T>(
         Ok(Ok(line)) if line.trim() == "READY" => {}
         result => {
             let _ = lease.guardian.kill();
-            return Err(io::Error::other(i18n!(
-                err_hidhide_guardian_ready,
-                result = result
-            )));
+            return Err(HidHideError::GuardianReady(result).into());
         }
     }
     let activated = (|| -> io::Result<T> {
         // HidHide 控制设备是独占句柄；同一次读改写期间保留它，随后立即关闭。
         let driver = Driver::open()?;
         if driver.snapshot()? != plan.before {
-            return Err(io::Error::other(i18n!(err_hidhide_startup_changed)));
+            return Err(HidHideError::StartupChanged.into());
         }
         lease.armed.signal()?;
         // 名单由所有应用共享；保留既有条目，只临时补入当前进程的实际路径。
@@ -411,7 +443,7 @@ pub(crate) fn activate<T>(
     })();
     match activated {
         Ok(prepared) => Ok((lease, prepared)),
-        Err(error) => super::with_cleanup(Err(error), lease.release(), i18n!(err_device_restore)),
+        Err(error) => crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device),
     }
 }
 
@@ -424,11 +456,11 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
             .map(|value| {
                 value
                     .into_string()
-                    .map_err(|_| io::Error::other(i18n!(err_device_suspend_encoding)))
+                    .map_err(|_| HidHideError::SuspendEncoding)
             })
-            .collect::<io::Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
         let [instance_id, parent_pid, ready, resume] = parameters.as_slice() else {
-            return Err(io::Error::other(i18n!(err_device_suspend_arguments)));
+            return Err(HidHideError::SuspendArguments.into());
         };
         let parent_pid = parent_pid.parse().map_err(io::Error::other)?;
         if let Err(error) = suspend_until_requested(instance_id, parent_pid, ready, resume) {
@@ -441,7 +473,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         let instance_id = arguments
             .next()
             .and_then(|value| value.into_string().ok())
-            .ok_or_else(|| io::Error::other(i18n!(err_device_cycle_instance)))?;
+            .ok_or(HidHideError::CycleInstance)?;
         if let Err(error) = cycle_usb_port(&instance_id) {
             eprintln!("{}", i18n!(err_device_cycle_failed, error = error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
@@ -573,14 +605,14 @@ pub(crate) fn sync_persistent(
     let driver = Driver::open()?;
     let current = driver.snapshot()?;
     if !desired.is_empty() && current.inverse {
-        return Err(io::Error::other(i18n!(err_hidhide_inverse)));
+        return Err(HidHideError::Inverse.into());
     }
     if !desired.is_empty()
         && !current.active
         && !current.blacklist.is_empty()
         && !previous.activated
     {
-        return Err(io::Error::other(i18n!(err_hidhide_disabled_entries)));
+        return Err(HidHideError::DisabledEntries.into());
     }
     let executable = nt_image_path()?;
     let mut next = previous.clone();
@@ -881,10 +913,7 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
     }
     let status = parameters.StatusReturned;
     if status != 0 {
-        return Err(io::Error::other(i18n!(
-            err_device_cycle_status,
-            status = status
-        )));
+        return Err(HidHideError::CycleStatus(status).into());
     }
     // 端口请求完成后 PnP 仍可能正在拆除旧栈；必须等新一轮到达并启动后才能打开输入。
     super::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
@@ -906,12 +935,7 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
             result => result,
         }
     })?
-    .ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::TimedOut,
-            i18n!(err_device_reenumeration_timeout),
-        )
-    })
+    .ok_or_else(|| HidHideError::ReenumerationTimeout.into())
 }
 
 /// 复用同一升权入口执行单设备任务，不接受外部指定的集线器或端口号。
@@ -928,10 +952,7 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '\\' | '&' | '_' | '-'))
     {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            i18n!(err_device_invalid_instance),
-        ));
+        return Err(HidHideError::InvalidInstance.into());
     }
     let executable: Vec<u16> = std::env::current_exe()?
         .as_os_str()
@@ -964,10 +985,7 @@ fn wait_device_task(process: &Handle) -> io::Result<()> {
     match unsafe { WaitForSingleObject(process.0, 30_000) } {
         WAIT_OBJECT_0 => {}
         WAIT_TIMEOUT => {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                i18n!(err_device_task_timeout),
-            ));
+            return Err(HidHideError::TaskTimeout.into());
         }
         _ => return Err(io::Error::last_os_error()),
     }
@@ -976,10 +994,7 @@ fn wait_device_task(process: &Handle) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     if exit_code != 0 {
-        return Err(io::Error::other(i18n!(
-            err_device_task_failed,
-            exit_code = exit_code
-        )));
+        return Err(HidHideError::TaskFailed(exit_code).into());
     }
     Ok(())
 }
@@ -1026,13 +1041,10 @@ pub(crate) fn suspend_device(instance_id: &str) -> io::Result<SuspendedDevice> {
         WAIT_OBJECT_0 => Ok(suspended),
         result if result == WAIT_OBJECT_0 + 1 => {
             wait_device_task(&suspended.process)?;
-            Err(io::Error::other(i18n!(err_device_suspend_ready)))
+            Err(HidHideError::SuspendReady.into())
         }
         WAIT_FAILED => Err(io::Error::last_os_error()),
-        _ => Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            i18n!(err_device_suspend_timeout),
-        )),
+        _ => Err(HidHideError::SuspendTimeout.into()),
     }
 }
 

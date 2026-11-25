@@ -25,7 +25,7 @@ use crate::settings::{
     catalog::{Snapshot, WatchRefresh},
     file::PendingSave,
 };
-use crate::ui::{controls, theme};
+use crate::ui::{controls, next_retry_delay, theme};
 use controls::{caption, label};
 
 #[derive(Clone)]
@@ -229,12 +229,12 @@ impl Catalog {
                 let directory = self.directory.clone();
                 let revision = self.revision.load(Ordering::Relaxed);
                 return Task::perform(
-                    async move {
-                        Snapshot::read(&directory, device)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
+                    PendingSave::refresh_in_background(Duration::ZERO, None, move || {
+                        Snapshot::read(&directory, device).map(Box::new)
+                    }),
+                    move |result| {
+                        Message::Loaded(id, revision, result.map_err(|error| error.to_string()))
                     },
-                    move |result| Message::Loaded(id, revision, result),
                 );
             }
             Message::Loaded(id, revision, result) => {
@@ -256,7 +256,7 @@ impl Catalog {
                         // 瞬时读失败（独占锁定/同步盘等）退避重试：即便没有目录事件也能
                         // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
                         let delay = self.retry_delay;
-                        self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(30));
+                        self.retry_delay = next_retry_delay(delay);
                         return Task::perform(
                             async move {
                                 tokio::time::sleep(delay).await;
@@ -601,34 +601,18 @@ impl Catalog {
         let directory = self.directory.clone();
         let revision = self.revision.clone();
         Task::perform(
-            async move {
-                if !delay.is_zero() {
-                    tokio::time::sleep(delay).await;
-                }
+            PendingSave::refresh_in_background(delay, Some(Category::Mapping), move || {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
-                let snapshot = if let Some(pending) = PendingSave::refresh() {
-                    pending
-                        .run_in_background(
-                            delay.is_zero().then_some(Category::Mapping),
-                            move || {
-                                Settings::reload_at(&directory.join("settings.yaml"))?;
-                                Snapshot::read(&directory, device)
-                            },
-                        )
-                        .await
-                        .ok()
-                } else {
-                    None
-                };
-                (revision, started, snapshot)
-            },
-            move |(revision, started, snapshot)| match snapshot {
-                Some(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
-                None => {
-                    let delay = (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
-                    Message::RetrySync(id, delay)
+                Settings::reload_at(&directory.join("settings.yaml"))?;
+                let snapshot = Snapshot::read(&directory, device)?;
+                Ok((revision, started, Box::new(snapshot)))
+            }),
+            move |result| match result {
+                Ok((revision, started, snapshot)) => {
+                    Message::Synced(id, revision, started, snapshot)
                 }
+                Err(_) => Message::RetrySync(id, next_retry_delay(delay)),
             },
         )
     }

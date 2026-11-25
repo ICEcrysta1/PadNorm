@@ -458,7 +458,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "매핑된 키보드 키 해제" };
     (err_device_release_mouse) => { "매핑된 마우스 버튼 해제" };
     (err_device_restore) => { "실제 컨트롤러 복원" };
-    (err_device_cleanup) => { "{previous}; {context} 실패: {error}" };
+    (err_cleanup) => { "{previous}; {context} 실패: {error}" };
+    (err_plugin_restore) => { "이전 플러그인 복원" };
+    (err_plugin_cleanup_directory) => { "플러그인 디렉터리 정리" };
+    (err_cleanup_write) => { "완료되지 않은 쓰기 정리" };
     (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };

@@ -76,6 +76,90 @@ macro_rules! i18n {
     };
 }
 
+impl std::fmt::Display for crate::CleanupError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::Cleanup;
+
+        let error = &self.operation;
+        let rollback = &self.cleanup;
+        let context = match self.context {
+            Cleanup::FileWrite => i18n!(err_cleanup_write),
+            Cleanup::ProfileRename => {
+                return formatter.write_str(&i18n!(
+                    err_mapping_rename_rollback,
+                    error = error,
+                    rollback = rollback
+                ));
+            }
+            Cleanup::ProfileDelete => {
+                return formatter.write_str(&i18n!(
+                    err_mapping_delete_rollback,
+                    error = error,
+                    rollback = rollback
+                ));
+            }
+            Cleanup::PluginRestore => i18n!(err_plugin_restore),
+            Cleanup::PluginDirectory => i18n!(err_plugin_cleanup_directory),
+            #[cfg(windows)]
+            Cleanup::Keyboard => i18n!(err_device_release_keyboard),
+            #[cfg(windows)]
+            Cleanup::Mouse => i18n!(err_device_release_mouse),
+            #[cfg(windows)]
+            Cleanup::Device => i18n!(err_device_restore),
+        };
+        formatter.write_str(&i18n!(
+            err_cleanup,
+            previous = error,
+            context = context,
+            error = rollback
+        ))
+    }
+}
+
+impl std::fmt::Display for crate::mapping::gamepad::inputs::ReportError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(i18n!(err_device_dualsense_report))
+    }
+}
+
+#[cfg(windows)]
+impl std::fmt::Display for crate::mapping::gamepad::device::HidHideError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::mapping::gamepad::device::HidHideError::*;
+
+        formatter.write_str(match self {
+            Busy => i18n!(err_hidhide_busy),
+            ListLength => i18n!(err_hidhide_list_length),
+            StateLength => i18n!(err_hidhide_state_length),
+            IsolationAck => i18n!(err_hidhide_isolation_ack),
+            RestoreTimeout => i18n!(err_hidhide_restoring),
+            GuardianRestore(status) => {
+                return formatter.write_str(&i18n!(err_hidhide_guardian_restore, status = status));
+            }
+            Inverse => i18n!(err_hidhide_inverse),
+            DisabledEntries => i18n!(err_hidhide_disabled_entries),
+            GuardianReady(result) => {
+                return formatter.write_str(&i18n!(err_hidhide_guardian_ready, result = result));
+            }
+            StartupChanged => i18n!(err_hidhide_startup_changed),
+            SuspendEncoding => i18n!(err_device_suspend_encoding),
+            SuspendArguments => i18n!(err_device_suspend_arguments),
+            CycleInstance => i18n!(err_device_cycle_instance),
+            CycleStatus(status) => {
+                return formatter.write_str(&i18n!(err_device_cycle_status, status = status));
+            }
+            ReenumerationTimeout => i18n!(err_device_reenumeration_timeout),
+            InvalidInstance => i18n!(err_device_invalid_instance),
+            TaskTimeout => i18n!(err_device_task_timeout),
+            TaskFailed(exit_code) => {
+                return formatter.write_str(&i18n!(err_device_task_failed, exit_code = exit_code));
+            }
+            SuspendReady => i18n!(err_device_suspend_ready),
+            SuspendTimeout => i18n!(err_device_suspend_timeout),
+        })
+    }
+}
+
 impl std::fmt::Display for crate::mapping::ValidationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use crate::mapping::{TargetRole, ValidationError::*};

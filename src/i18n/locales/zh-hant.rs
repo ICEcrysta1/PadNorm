@@ -458,7 +458,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "釋放映射鍵盤" };
     (err_device_release_mouse) => { "釋放映射滑鼠" };
     (err_device_restore) => { "恢復實體控制器" };
-    (err_device_cleanup) => { "{previous}；{context}失敗：{error}" };
+    (err_cleanup) => { "{previous}；{context}失敗：{error}" };
+    (err_plugin_restore) => { "還原舊外掛" };
+    (err_plugin_cleanup_directory) => { "清理外掛目錄" };
+    (err_cleanup_write) => { "清理未完成的寫入" };
     (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };

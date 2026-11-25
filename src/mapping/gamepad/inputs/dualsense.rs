@@ -10,6 +10,11 @@ use padnorm_plugin_api::{ButtonState, StickInput};
 
 const CONTACT_OFFSETS: [usize; 2] = [33, 37];
 
+#[derive(Debug)]
+pub(crate) struct ReportError;
+
+impl std::error::Error for ReportError {}
+
 /// DualSense 和 Edge 的完整 USB 输入报告，包含报告 ID。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Report([u8; 64]);
@@ -18,10 +23,7 @@ impl Report {
     /// 仅接收 USB 扩展报告；蓝牙报文不能按 USB 布局解释。
     pub(crate) fn from_bytes(bytes: [u8; 64]) -> io::Result<Self> {
         if bytes[0] != 0x01 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(err_device_dualsense_report),
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, ReportError));
         }
         Ok(Self(bytes))
     }

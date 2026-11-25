@@ -458,7 +458,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "Release mapped keyboard keys" };
     (err_device_release_mouse) => { "Release mapped mouse buttons" };
     (err_device_restore) => { "Restore the physical controller" };
-    (err_device_cleanup) => { "{previous}; {context} failed: {error}" };
+    (err_cleanup) => { "{previous}; {context} failed: {error}" };
+    (err_plugin_restore) => { "Restore the previous plugin" };
+    (err_plugin_cleanup_directory) => { "Clean up the plugin directory" };
+    (err_cleanup_write) => { "Clean up the incomplete write" };
     (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };

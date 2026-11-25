@@ -3,7 +3,7 @@
 use std::{io, path::Path};
 
 use super::{
-    catalog::{Snapshot, read_at},
+    catalog::Snapshot,
     file::{WriteMode, save_file},
 };
 
@@ -17,7 +17,7 @@ impl Snapshot {
     ) -> io::Result<()> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
-        let (content, _) = read_at(&path, self.device)?;
+        let content = current.profile_text(&path)?;
         save_file(destination, &content, WriteMode::Overwrite)
     }
 }

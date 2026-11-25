@@ -36,6 +36,10 @@ fn save_task<T: Send + 'static, Message: Send + 'static>(
     Task::perform(save_in_background(category, save), done)
 }
 
+fn next_retry_delay(delay: Duration) -> Duration {
+    (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30))
+}
+
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
 const MIN_WINDOW_SIZE: Size = Size::new(

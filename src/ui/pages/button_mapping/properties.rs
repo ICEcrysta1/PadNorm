@@ -372,7 +372,8 @@ fn binding_fields(
                         i18n!(mapping_turbo_period),
                         1.0,
                         milliseconds,
-                    ),
+                    )
+                    .with_slider_max(1000.0),
                     NumberField::new(
                         ButtonBinding::TURBO_JITTER,
                         i18n!(mapping_turbo_jitter),
@@ -577,7 +578,8 @@ fn stick_fields(
                     i18n!(mapping_sensitivity),
                     0.01,
                     sensitivity
-                ),
+                )
+                .with_slider_max(2.0),
             ],
             Message::StickNumber,
             busy,
@@ -881,6 +883,7 @@ struct NumberField<Config> {
     label: &'static str,
     step: f32,
     display: fn(f64) -> String,
+    slider_max: f64,
 }
 
 impl<Config> NumberField<Config> {
@@ -895,7 +898,13 @@ impl<Config> NumberField<Config> {
             label,
             step,
             display,
+            slider_max: f64::from(f32::MAX),
         }
+    }
+
+    fn with_slider_max(mut self, maximum: f64) -> Self {
+        self.slider_max = maximum;
+        self
     }
 }
 
@@ -912,10 +921,14 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
             continue;
         };
         let range = (parameter.range)(config);
+        let maximum = range
+            .end()
+            .min(field.slider_max.max(value))
+            .min(f64::from(f32::MAX)) as f32;
         fields = fields.push(controls::slider(
             body(field.label),
-            *range.start() as f32..=*range.end() as f32,
-            value as f32,
+            *range.start() as f32..=maximum,
+            (value as f32).min(maximum),
             field.step,
             (field.display)(value),
             (!busy).then_some(move |value| on_change(parameter, value)),

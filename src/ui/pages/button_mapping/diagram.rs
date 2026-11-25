@@ -108,16 +108,12 @@ impl Builtin {
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_svg(art.svg)?;
         let expected: Vec<_> = device
-            .input_buttons
-            .iter()
-            .copied()
-            .filter(|button| *button != GamepadButton::TouchpadClick)
+            .mapping_buttons()
             .map(Selection::Button)
             .chain([Selection::LeftStick, Selection::RightStick])
             .chain(
                 device
-                    .input_buttons
-                    .contains(&GamepadButton::TouchpadClick)
+                    .has_touchpad()
                     .then_some([
                         Selection::Touchpad(TouchpadSide::Left),
                         Selection::Touchpad(TouchpadSide::Right),

@@ -44,6 +44,21 @@ impl PendingSave {
             .then(|| Self(()))
     }
 
+    #[cfg(windows)]
+    pub(crate) async fn refresh_in_background<T: Send + 'static>(
+        delay: std::time::Duration,
+        category: Option<Category>,
+        read: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        let pending = Self::refresh().ok_or(io::ErrorKind::Interrupted)?;
+        pending
+            .run_in_background(category.filter(|_| delay.is_zero()), read)
+            .await
+    }
+
     pub(crate) async fn run_in_background<T: Send + 'static>(
         self,
         category: Option<Category>,
@@ -208,8 +223,12 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
         }
         fs::rename(&destination, path)
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&destination);
+    if let Err(error) = result {
+        return crate::with_cleanup(
+            Err(error),
+            fs::remove_file(&destination),
+            crate::Cleanup::FileWrite,
+        );
     }
     result
 }

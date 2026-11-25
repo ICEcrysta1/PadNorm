@@ -37,7 +37,7 @@ const fn default_turbo_interval_ms() -> u32 {
 impl ButtonBinding {
     pub(crate) const TURBO_INTERVAL: NumberParameter<Self> = NumberParameter {
         value: |binding| Some(f64::from(binding.turbo_interval_ms)),
-        range: |binding| 2.0..=f64::from(binding.turbo_interval_ms.max(1000)),
+        range: |_| 2.0..=f64::from(u32::MAX),
         write: |binding, value| {
             binding.turbo_interval_ms = value.round() as u32;
             binding.turbo_jitter_ms = binding

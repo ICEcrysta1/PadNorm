@@ -5,7 +5,7 @@ use crate::{
     messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
     settings::{Language, PreferenceChanges, Settings, file::PendingSave},
-    ui::{controls, save_task, theme},
+    ui::{controls, next_retry_delay, save_task, theme},
 };
 use controls::operation_icon;
 use iced::futures::SinkExt;
@@ -222,20 +222,10 @@ impl Page {
         self.syncing_external = true;
         let path = self.path.clone();
         Task::perform(
-            async move {
-                if !delay.is_zero() {
-                    tokio::time::sleep(delay).await;
-                }
-                let pending = PendingSave::refresh()
-                    .ok_or_else(|| std::io::ErrorKind::Interrupted.to_string())?;
-                pending
-                    .run_in_background(delay.is_zero().then_some(Category::Settings), move || {
-                        Settings::reload_at(&path).map(Box::new)
-                    })
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |result| Message::ExternalSynced(delay, result),
+            PendingSave::refresh_in_background(delay, Some(Category::Settings), move || {
+                Settings::reload_at(&path).map(Box::new)
+            }),
+            move |result| Message::ExternalSynced(delay, result.map_err(|error| error.to_string())),
         )
     }
 
@@ -373,9 +363,7 @@ impl Page {
                     Ok(settings) => settings,
                     Err(_) => {
                         self.pending_external = true;
-                        let delay =
-                            (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
-                        return self.sync_external(delay);
+                        return self.sync_external(next_retry_delay(delay));
                     }
                 };
                 let settings = *settings;

@@ -18,7 +18,7 @@ src/mapping/gamepad/
 │   ├── sdl_hid/
 │   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
 │   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验
-│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，子进程参数只传设备任务数据
+│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 ├── discovery/
 │   ├── mod.rs                        实体发现结果、连接类型及 SDL 型号关联
 │   └── windows.rs                    Windows 实体分组、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
