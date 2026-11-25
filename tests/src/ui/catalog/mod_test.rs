@@ -195,7 +195,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
-    // 未登记配置的操作被忽略；删除失败保留基线并报错误。
+    // 未登记配置的操作被忽略；删除失败保留基线。
     drop(catalog.update(Message::ProfileAction(
         "未登记.yaml".into(),
         profile_menu::Action::Delete,
@@ -208,10 +208,9 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(catalog.busy());
     drop(catalog.update(Message::Written(Err("删除失败".into()))));
     assert!(!catalog.busy());
-    assert_error("删除失败");
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
-    // 导入：取消不写入；失败经 messages 报错；成功写回基线。
+    // 导入：取消和失败不改变基线，成功写回基线。
     drop(catalog.update(Message::ImportProfile));
     assert!(catalog.busy());
     drop(catalog.update(Message::Imported(Ok(None))));
@@ -219,18 +218,22 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::ImportProfile));
     drop(catalog.update(Message::Imported(Err("导入失败".into()))));
     assert!(!catalog.busy());
-    assert_error("导入失败");
+    assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
     let imported = activated.import(&directory, &activated.path).unwrap();
     drop(catalog.update(Message::ImportProfile));
     drop(catalog.update(Message::Imported(Ok(Some(Box::new(imported.clone()))))));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
 
-    // 导出：失败经 messages 报错，成功与取消不写入。
-    drop(catalog.update(Message::Exported(Err("导出失败".into()))));
-    assert_error("导出失败");
-    drop(catalog.update(Message::Exported(Ok(Some(())))));
-    drop(catalog.update(Message::Exported(Ok(None))));
+    // 导出完成后释放操作状态并保留当前基线。
+    drop(catalog.update(Message::ProfileAction(
+        "精准瞄准.yaml".into(),
+        profile_menu::Action::Export,
+    )));
+    assert!(catalog.busy());
+    drop(catalog.update(Message::Exported));
+    assert!(!catalog.busy());
+    assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

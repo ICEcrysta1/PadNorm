@@ -19,6 +19,7 @@ use iced::{Element, Fill, Subscription, Task};
 
 use crate::assets::{action, navigation, status};
 use crate::mapping::gamepad::device::models;
+use crate::messages::Category;
 use crate::settings::{
     DeviceProfiles, Settings,
     catalog::{Snapshot, WatchRefresh},
@@ -82,7 +83,7 @@ pub(super) enum Message {
     CancelProfile,
     SubmitProfileName,
     Written(Result<Box<Snapshot>, String>),
-    Exported(Result<Option<()>, String>),
+    Exported,
     Imported(Result<Option<Box<Snapshot>>, String>),
     /// 全局设置（语言/主题/仓库/恢复映射）外部变更，交设置页应用并保留其草稿。
     SettingsChanged(Box<Settings>),
@@ -317,33 +318,21 @@ impl Catalog {
                 // 完成再递增代际：读盘早于本次写盘、送达却晚于 Written 的过期 Synced
                 // 据此丢弃，不得把基线回退到写盘前（失败回滚后的中间态同样丢弃）。
                 self.revision.fetch_add(1, Ordering::Relaxed);
-                match result {
-                    Ok(saved) => {
-                        // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
-                        self.snapshots.insert(saved.device.id, *saved);
-                        self.profile_edit = None;
-                    }
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Mapping, error);
-                    }
+                if let Ok(saved) = result {
+                    // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
+                    self.snapshots.insert(saved.device.id, *saved);
+                    self.profile_edit = None;
                 }
                 return self.flush_pending();
             }
-            Message::Exported(result) => {
+            Message::Exported => {
                 self.busy = false;
-                if let Err(error) = result {
-                    crate::messages::error(crate::messages::Category::Mapping, error);
-                }
                 return self.flush_pending();
             }
             Message::Imported(result) => {
                 self.busy = false;
-                match result {
-                    Ok(Some(saved)) => return self.update(Message::Written(Ok(saved))),
-                    Ok(None) => {}
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Mapping, error);
-                    }
+                if let Ok(Some(saved)) = result {
+                    return self.update(Message::Written(Ok(saved)));
                 }
                 return self.flush_pending();
             }
@@ -359,7 +348,9 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    save_in_background(move || saved.activate(&directory, &name).map(Box::new)),
+                    save_in_background(Category::Mapping, move || {
+                        saved.activate(&directory, &name).map(Box::new)
+                    }),
                     Message::Written,
                 );
             }
@@ -389,18 +380,17 @@ impl Catalog {
                 let directory = self.directory.clone();
                 if matches!(action, profile_menu::Action::Export) {
                     return Task::perform(
-                        save_in_background(move || {
-                            let Some(path) = profile_menu::export_path(&name)? else {
-                                return Ok(None);
-                            };
-                            saved.export(&directory, &name, &path)?;
-                            Ok(Some(()))
+                        save_in_background(Category::Mapping, move || {
+                            if let Some(path) = profile_menu::export_path(&name)? {
+                                saved.export(&directory, &name, &path)?;
+                            }
+                            Ok(())
                         }),
-                        Message::Exported,
+                        |_| Message::Exported,
                     );
                 }
                 return Task::perform(
-                    save_in_background(move || {
+                    save_in_background(Category::Mapping, move || {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
                             profile_menu::Action::Reset => saved.reset(&directory, &name),
@@ -429,7 +419,7 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    save_in_background(move || {
+                    save_in_background(Category::Mapping, move || {
                         let Some(path) = profile_menu::import_path()? else {
                             return Ok(None);
                         };
@@ -459,7 +449,7 @@ impl Catalog {
                 self.begin_operation();
                 let directory = self.directory.clone();
                 return Task::perform(
-                    save_in_background(move || {
+                    save_in_background(Category::Mapping, move || {
                         match edit.original {
                             Some(original) => saved.rename(&directory, &original, &edit.name),
                             None => saved.create(&directory, &edit.name),
@@ -625,25 +615,25 @@ impl Catalog {
                 }
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
-                let snapshot = tokio::task::spawn_blocking(move || {
-                    let _pending = PendingSave::refresh().ok_or(std::io::ErrorKind::Interrupted)?;
-                    Settings::reload_at(&directory.join("settings.yaml"))?;
-                    Snapshot::read(&directory, device)
-                })
-                .await
-                .map_err(std::io::Error::other)
-                .and_then(|result| result);
+                let snapshot = if let Some(pending) = PendingSave::refresh() {
+                    pending
+                        .run_in_background(
+                            delay.is_zero().then_some(Category::Mapping),
+                            move || {
+                                Settings::reload_at(&directory.join("settings.yaml"))?;
+                                Snapshot::read(&directory, device)
+                            },
+                        )
+                        .await
+                        .ok()
+                } else {
+                    None
+                };
                 (revision, started, snapshot)
             },
             move |(revision, started, snapshot)| match snapshot {
-                Ok(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
-                Err(error) => {
-                    if delay.is_zero() && error.kind() != std::io::ErrorKind::Interrupted {
-                        crate::messages::error(
-                            crate::messages::Category::Mapping,
-                            error.to_string(),
-                        );
-                    }
+                Some(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
+                None => {
                     let delay = (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
                     Message::RetrySync(id, delay)
                 }

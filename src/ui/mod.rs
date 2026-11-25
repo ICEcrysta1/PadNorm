@@ -203,10 +203,25 @@ pub(crate) struct Shutdown {
     pub(crate) finished: tokio::sync::watch::Receiver<()>,
 }
 
+impl Shutdown {
+    async fn finish(mut self, path: PathBuf, window: WindowLayout) {
+        // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
+        wait_for_saves().await;
+        (self.request)();
+        self.wake.signal();
+        let _ = self.finished.changed().await;
+        wait_for_saves().await;
+        let _ = save_in_background(crate::messages::Category::App, move || {
+            Settings::save_window_at(&path, window)
+                .map_err(|error| io::Error::other(i18n!(err_ui_save_layout, error = error)))
+        })
+        .await;
+    }
+}
+
 #[derive(Debug, Clone)]
 enum Message {
     Exit,
-    ExitReady(Result<(), String>),
     Titlebar(titlebar::Message),
     LeftSidebar(left_sidebar::Message),
     MainPage(main_page::Message),
@@ -328,31 +343,15 @@ impl Window {
                     right_width,
                     height: self.height,
                 };
-                let path = self.settings_path.clone();
-                let mut shutdown = self.shutdown.clone();
-                Task::perform(
-                    async move {
-                        // 插件保存可能需要设备线程确认，先排空已登记的任务再请求停止。
-                        wait_for_saves().await;
-                        (shutdown.request)();
-                        shutdown.wake.signal();
-                        let _ = shutdown.finished.changed().await;
-                        // 设备线程结束前还可能投递插件使用记录。
-                        wait_for_saves().await;
-                        save_in_background(move || Settings::save_window_at(&path, window)).await
-                    },
-                    Message::ExitReady,
+                Task::future(
+                    self.shutdown
+                        .clone()
+                        .finish(self.settings_path.clone(), window),
                 )
+                .discard()
+                .chain(iced::exit())
             }
             Message::Exit => Task::none(),
-            Message::ExitReady(result) => {
-                if let Err(error) = result {
-                    let _ = self
-                        .errors
-                        .send(io::Error::other(i18n!(err_ui_save_layout, error = error)));
-                }
-                iced::exit()
-            }
             Message::MainPage(_) | Message::LeftSidebar(_) if self.closing => Task::none(),
             Message::MainPage(message) => {
                 // 全局设置外部变更同步左侧栏 debug 预览开关（设置页应用由 main_page 处理）。

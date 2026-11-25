@@ -1,7 +1,16 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
-use std::{fs, future::Future, io, io::Write, path::Path, sync::LazyLock};
+use std::{
+    fs,
+    future::Future,
+    io,
+    io::Write,
+    path::Path,
+    sync::{Arc, LazyLock},
+};
 use tokio::sync::watch;
+
+use crate::messages::{self, Category};
 
 static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -34,6 +43,31 @@ impl PendingSave {
             })
             .then(|| Self(()))
     }
+
+    pub(crate) async fn run_in_background<T: Send + 'static>(
+        self,
+        category: Option<Category>,
+        save: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        // 写盘与结果投递都完成后才注销任务；异步调用被取消也不提前放行正在写盘的线程。
+        let pending = Arc::new(self);
+        let worker = Arc::clone(&pending);
+        tokio::task::spawn_blocking(move || {
+            let _pending = worker;
+            save().inspect_err(|error| {
+                if let Some(category) = category {
+                    messages::error(category, error.to_string());
+                }
+            })
+        })
+        .await
+        .map_err(|error| {
+            if let Some(category) = category {
+                messages::error(category, error.to_string());
+            }
+            io::Error::other(error)
+        })?
+    }
 }
 
 impl Drop for PendingSave {
@@ -44,17 +78,15 @@ impl Drop for PendingSave {
 
 /// 任务交给执行器之前即登记，等待期间不会漏掉已经入队、尚未开始的保存。
 pub(crate) fn save_in_background<T: Send + 'static>(
+    category: Category,
     save: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     let pending = PendingSave::start();
     async move {
-        tokio::task::spawn_blocking(move || {
-            let _pending = pending;
-            save()
-        })
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())
+        pending
+            .run_in_background(Some(category), save)
+            .await
+            .map_err(|error| error.to_string())
     }
 }
 

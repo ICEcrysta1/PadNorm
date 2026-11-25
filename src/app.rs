@@ -7,13 +7,12 @@ pub fn run() -> std::io::Result<()> {
         MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
     };
 
-    crate::messages::init();
     crate::i18n::set_language(crate::settings::Language::default());
     if crate::plugins::run_if_requested()? || crate::mapping::gamepad::run_guardian_if_requested()?
     {
         return Ok(());
     }
-    let result = run_window();
+    let result = crate::messages::with_consumer(run_window);
     if let Err(error) = &result {
         let message: Vec<u16> = i18n!(app_error, error = error).encode_utf16().collect();
         let title: Vec<u16> = i18n!(app_error_title).encode_utf16().collect();

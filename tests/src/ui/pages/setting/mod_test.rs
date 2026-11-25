@@ -217,20 +217,10 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     assert_eq!(crate::i18n::language(), saved_language);
     drop(page.update(Message::Save));
     drop(page.update(Message::Saved(Err("写入失败".into()))));
-    assert!(
-        crate::messages::drain()
-            .iter()
-            .any(|n| n.message == "写入失败")
-    );
     assert_eq!(page.draft, draft);
     assert_eq!(page.saved, Sources::default());
     drop(page.update(Message::Reload));
     drop(page.update(Message::Reloaded(Err("读取失败".into()))));
-    assert!(
-        crate::messages::drain()
-            .iter()
-            .any(|n| n.message == "读取失败")
-    );
     assert_eq!(page.draft, draft);
     assert_eq!(page.saved, Sources::default());
     assert_eq!(page.draft_language, language);

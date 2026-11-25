@@ -220,7 +220,10 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
         })
     })();
     if let Err(error) = result {
-        eprintln!("{}", i18n!(err_plugin_save_usage, error = error));
+        crate::messages::error(
+            crate::messages::Category::Plugin,
+            i18n!(err_plugin_save_usage, error = error),
+        );
     }
 }
 

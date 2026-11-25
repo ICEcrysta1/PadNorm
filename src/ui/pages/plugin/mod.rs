@@ -6,10 +6,12 @@ mod online;
 use crate::{
     assets::{action, navigation, status},
     mapping::gamepad::{Command, Status},
+    messages::Category,
     plugins::{
         PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
     },
+    settings::file::save_in_background,
     ui::{controls, theme},
 };
 use controls::operation_icon;
@@ -76,7 +78,7 @@ pub(in crate::ui) enum Message {
     OnlineFilter(Filter),
     SelectOnline(String, String),
     Download(repository::Plugin),
-    Finished(Result<(), String>),
+    Finished,
     Tick,
     Configure(PathBuf, usize, ConfigControl),
     SaveConfiguration(PathBuf, Configuration, Configuration),
@@ -295,11 +297,8 @@ impl Page {
                 self.filter = filter;
                 return Task::none();
             }
-            Message::Finished(result) => {
+            Message::Finished => {
                 self.busy = false;
-                if let Err(error) = result {
-                    crate::messages::error(crate::messages::Category::Plugin, error);
-                }
                 self.refresh();
                 return Task::none();
             }
@@ -310,7 +309,7 @@ impl Page {
         let wake = self.wake.clone();
         let commands = self.commands.clone();
         Task::perform(
-            crate::settings::file::save_in_background(move || match message {
+            save_in_background(Category::Plugin, move || match message {
                 Message::Toggle(id, enabled) => {
                     manager::set_enabled(&id, enabled, &commands, &wake)
                 }
@@ -325,7 +324,7 @@ impl Page {
                 }
                 _ => unreachable!("仅文件和启停操作进入后台"),
             }),
-            Message::Finished,
+            |_| Message::Finished,
         )
     }
 

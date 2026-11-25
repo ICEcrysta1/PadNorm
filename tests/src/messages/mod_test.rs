@@ -36,6 +36,37 @@ fn identical_pending_notification_is_deduplicated() {
 }
 
 #[test]
+fn consumer_delivers_queued_errors_before_returning_at_shutdown() {
+    use std::sync::{Condvar, Mutex};
+
+    let first = super::Notification {
+        category: Category::Mapping,
+        level: Level::Error,
+        message: "映射保存失败".into(),
+    };
+    let last = super::Notification {
+        category: Category::App,
+        level: Level::Error,
+        message: "退出时布局保存失败".into(),
+    };
+    let queue = Mutex::new(super::Queue {
+        items: [first.clone()].into(),
+        finished: false,
+    });
+    let mut shown = Vec::new();
+    super::consume(&queue, &Condvar::new(), |batch| {
+        shown.extend_from_slice(batch);
+        if shown.len() == 1 {
+            // 第一个弹窗还在显示时，最后一个保存失败并且生产者退出。
+            let mut queue = queue.lock().unwrap();
+            queue.items.push_back(last.clone());
+            queue.finished = true;
+        }
+    });
+    assert_eq!(shown, [first, last]);
+}
+
+#[test]
 fn category_labels_are_localized_and_nonempty() {
     let _guard = serial_guard();
     for category in [

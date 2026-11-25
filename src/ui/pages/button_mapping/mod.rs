@@ -18,10 +18,12 @@ use crate::mapping::{
 };
 use crate::settings::{
     catalog::Snapshot,
+    file::save_in_background,
     profile::{Layer, PluginSlot, Profile},
 };
 use crate::{
     assets::action,
+    messages::Category,
     plugins,
     ui::{
         catalog::{check_icon, profile_icon, profile_name},
@@ -207,7 +209,7 @@ impl Page {
         let draft = self.draft.clone();
         let directory = self.directory.clone();
         Some(Task::perform(
-            crate::settings::file::save_in_background(move || {
+            save_in_background(Category::Mapping, move || {
                 saved.save(&directory, &draft).map(Box::new)
             }),
             Message::Saved,

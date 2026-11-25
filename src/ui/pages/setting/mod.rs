@@ -2,6 +2,7 @@
 
 use crate::{
     assets::{action, navigation, status},
+    messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
     settings::{
         Language, PreferenceChanges, Settings,
@@ -138,7 +139,7 @@ impl Page {
         }
         let path = self.path.clone();
         Task::perform(
-            save_in_background(move || {
+            save_in_background(Category::Settings, move || {
                 let settings = Settings::reconcile_theme_at(&path)?;
                 let palette = theme::load(settings.theme.as_ref(), settings.language)?;
                 Ok((settings.theme, Box::new(palette)))
@@ -227,13 +228,14 @@ impl Page {
                 if !delay.is_zero() {
                     tokio::time::sleep(delay).await;
                 }
-                tokio::task::spawn_blocking(move || {
-                    let _pending = PendingSave::refresh().ok_or(std::io::ErrorKind::Interrupted)?;
-                    Settings::reload_at(&path).map(Box::new)
-                })
-                .await
-                .map_err(|error| error.to_string())?
-                .map_err(|error| error.to_string())
+                let pending = PendingSave::refresh()
+                    .ok_or_else(|| std::io::ErrorKind::Interrupted.to_string())?;
+                pending
+                    .run_in_background(delay.is_zero().then_some(Category::Settings), move || {
+                        Settings::reload_at(&path).map(Box::new)
+                    })
+                    .await
+                    .map_err(|error| error.to_string())
             },
             move |result| Message::ExternalSynced(delay, result),
         )
@@ -254,9 +256,8 @@ impl Page {
                             self.saved_theme = selection;
                             theme::apply(*palette);
                         }
-                        Err(error) => {
+                        Err(_) => {
                             theme::apply(theme::Palette::default());
-                            crate::messages::error(crate::messages::Category::Settings, error);
                         }
                     }
                 }
@@ -348,9 +349,7 @@ impl Page {
                         }
                         return Task::batch([load_theme, sync]);
                     }
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Settings, error);
-                    }
+                    Err(_) => {}
                 }
                 return sync;
             }
@@ -367,10 +366,7 @@ impl Page {
                 }
                 let settings = match result {
                     Ok(settings) => settings,
-                    Err(error) => {
-                        if delay.is_zero() {
-                            crate::messages::error(crate::messages::Category::Settings, error);
-                        }
+                    Err(_) => {
                         self.pending_external = true;
                         let delay =
                             (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
@@ -477,7 +473,7 @@ impl Page {
                     .cloned()
                     .collect();
                 return Task::perform(
-                    save_in_background(move || {
+                    save_in_background(Category::Settings, move || {
                         let mut palette = theme::Palette::default();
                         Settings::save_preferences_at(
                             &path,
@@ -501,7 +497,7 @@ impl Page {
                 self.work = Some(Work::Reload);
                 let path = self.path.clone();
                 return Task::perform(
-                    save_in_background(move || {
+                    save_in_background(Category::Settings, move || {
                         Settings::reload_at(&path)?;
                         let settings = Settings::reconcile_theme_at(&path)?;
                         let palette = theme::load(settings.theme.as_ref(), settings.language)?;

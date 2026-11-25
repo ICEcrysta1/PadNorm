@@ -57,11 +57,19 @@ pub struct Notification {
     pub message: String,
 }
 
-static QUEUE: Mutex<VecDeque<Notification>> = Mutex::new(VecDeque::new());
+struct Queue {
+    items: VecDeque<Notification>,
+    finished: bool,
+}
+
+static QUEUE: Mutex<Queue> = Mutex::new(Queue {
+    items: VecDeque::new(),
+    finished: false,
+});
 static READY: Condvar = Condvar::new();
 
 /// 通知队列锁； poisoning 不应让报错通道本身崩溃，取回内部数据继续。
-fn queue() -> MutexGuard<'static, VecDeque<Notification>> {
+fn queue() -> MutexGuard<'static, Queue> {
     QUEUE.lock().unwrap_or_else(|error| error.into_inner())
 }
 
@@ -73,8 +81,8 @@ pub fn push(category: Category, level: Level, message: impl Into<String>) {
         message: message.into(),
     };
     let mut queue = queue();
-    if !queue.contains(&notification) {
-        queue.push_back(notification);
+    if !queue.items.contains(&notification) {
+        queue.items.push_back(notification);
     }
     drop(queue);
     READY.notify_one();
@@ -97,7 +105,7 @@ pub fn info(category: Category, message: impl Into<String>) {
 
 /// 取走当前全部待投递通知；消费端与后续界面订阅共用。
 pub fn drain() -> Vec<Notification> {
-    queue().drain(..).collect()
+    queue().items.drain(..).collect()
 }
 
 /// 测试串行守卫：队列为全局静态，断言通知的测试须互斥并先清空，避免并行互相取走。
@@ -115,7 +123,7 @@ pub fn serial_guard() -> MutexGuard<'static, ()> {
 pub fn drain_matching(needle: &str) -> Vec<Notification> {
     let mut queue = queue();
     let mut matched = Vec::new();
-    queue.retain(|item| {
+    queue.items.retain(|item| {
         if item.message.contains(needle) {
             matched.push(item.clone());
             false
@@ -126,32 +134,35 @@ pub fn drain_matching(needle: &str) -> Vec<Notification> {
     matched
 }
 
-/// 应用入口调用一次，启动唯一消费线程循环等待并聚合投递。消费端启动与推送解耦，
-/// push 热路径不再做启动检查；测试构建不启动（不弹窗）。
-pub fn init() {
-    #[cfg(not(test))]
-    {
-        use std::sync::OnceLock;
+/// 窗口及后台生产者退出后，等消费线程投递队列中和正在显示的通知。
+#[cfg(windows)]
+pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
+    let consumer = std::thread::spawn(|| consume(&QUEUE, &READY, display));
+    let result = run();
+    queue().finished = true;
+    READY.notify_one();
+    let _ = consumer.join();
+    result
+}
 
-        static CONSUMER: OnceLock<()> = OnceLock::new();
-        CONSUMER.get_or_init(|| {
-            std::thread::spawn(|| {
-                loop {
-                    let mut guard = queue();
-                    while guard.is_empty() {
-                        guard = READY.wait(guard).unwrap_or_else(|error| error.into_inner());
-                    }
-                    let batch: Vec<Notification> = guard.drain(..).collect();
-                    drop(guard);
-                    display(&batch);
-                }
-            });
-        });
+#[cfg(any(windows, test))]
+fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Notification])) {
+    loop {
+        let guard = queue.lock().unwrap_or_else(|error| error.into_inner());
+        let mut guard = ready
+            .wait_while(guard, |queue| queue.items.is_empty() && !queue.finished)
+            .unwrap_or_else(|error| error.into_inner());
+        if guard.items.is_empty() {
+            return;
+        }
+        let batch: Vec<_> = guard.items.drain(..).collect();
+        drop(guard);
+        display(&batch);
     }
 }
 
 /// 聚合一批通知为一条弹窗，按最高级别选图标，避免逐条弹窗刷屏。
-#[cfg(not(test))]
+#[cfg(all(not(test), windows))]
 fn display(batch: &[Notification]) {
     let level = batch
         .iter()
@@ -192,11 +203,8 @@ fn show_native(text: &str, level: Level) {
     }
 }
 
-/// 非 Windows 平台退化为标准错误输出，保证管线仍可编译与投递。
-#[cfg(all(not(test), not(windows)))]
-fn show_native(text: &str, _level: Level) {
-    eprintln!("{text}");
-}
+#[cfg(all(test, windows))]
+fn display(_batch: &[Notification]) {}
 
 #[cfg(test)]
 #[path = "../../tests/src/messages/mod_test.rs"]

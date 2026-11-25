@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
+    let _guard = messages::serial_guard();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -11,7 +12,7 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
 
         let (entered, started) = tokio::sync::oneshot::channel();
         let (release, ready) = std::sync::mpsc::channel();
-        let save = save_in_background(move || {
+        let save = save_in_background(Category::Mapping, move || {
             entered.send(()).unwrap();
             ready.recv().unwrap();
             Err::<(), _>(io::Error::other("模拟保存失败"))
@@ -32,10 +33,15 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
                 .is_err()
         );
         release.send(()).unwrap();
-        assert!(saving.await.unwrap().is_err());
         tokio::time::timeout(Duration::from_secs(5), drained)
             .await
             .unwrap();
+        // 像关闭时丢弃页面完成消息一样，无须取任务结果就能得到报错。
+        drop(saving);
+        let batch = messages::drain();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].category, Category::Mapping);
+        assert_eq!(batch[0].message, "模拟保存失败");
     });
 }
 

@@ -597,20 +597,33 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
 }
 
 #[test]
-fn exit_reports_layout_write_failure_to_application() {
-    let (mut window, errors) = test_window(false);
-    window.closing = true;
-    drop(window.update(Message::ExitReady(Ok(()))));
-    assert!(matches!(errors.try_recv(), Err(mpsc::TryRecvError::Empty)));
-
+fn exit_reports_layout_write_failure_through_notifications() {
+    let _guard = crate::messages::serial_guard();
+    let (window, _) = test_window(false);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let finish = || {
+        runtime.block_on(
+            window
+                .shutdown
+                .clone()
+                .finish(window.settings_path.clone(), WindowLayout::default()),
+        )
+    };
+    finish();
+    assert!(crate::messages::drain().is_empty());
     // 以同名目录阻断 settings.yaml 的读取和写入。
     std::fs::remove_file(&window.settings_path).unwrap();
     std::fs::create_dir(&window.settings_path).unwrap();
     let error = Settings::save_window_at(&window.settings_path, WindowLayout::default())
         .unwrap_err()
         .to_string();
-    drop(window.update(Message::ExitReady(Err(error.clone()))));
-    assert!(errors.try_recv().unwrap().to_string().contains(&error));
+    finish();
+    let batch = crate::messages::drain();
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].category, crate::messages::Category::App);
+    assert_eq!(batch[0].message, i18n!(err_ui_save_layout, error = error));
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }
