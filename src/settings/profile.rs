@@ -2,12 +2,20 @@
 
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    controls::touchpad::TouchpadConfig, device::models::DeviceDefinition, outputs,
+    controls::{
+        axes::{CurveParameters, validate_deadzones},
+        touchpad::{TouchpadConfig, TouchpadRegionConfig},
+    },
+    device::models::DeviceDefinition,
+    outputs,
 };
 use crate::plugins::Registry;
 use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
@@ -69,7 +77,7 @@ pub(crate) struct Layer {
     pub(crate) right_trigger: TriggerConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) touchpad: Option<TouchpadConfig>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     plugin_config: PluginOverrides,
 }
 
@@ -83,17 +91,25 @@ impl Layer {
     }
 
     pub(crate) fn plugin_target(&self, slot: PluginSlot, registry: &Registry) -> Option<ControlId> {
+        self.plugin_target_with_registry(slot, Some(registry))
+    }
+
+    fn plugin_target_with_registry(
+        &self,
+        slot: PluginSlot,
+        registry: Option<&Registry>,
+    ) -> Option<ControlId> {
         Some(match slot {
-            PluginSlot::Stick(0) => self.left_stick().plugin?.key(registry),
-            PluginSlot::Stick(_) => self.right_stick().plugin?.key(registry),
-            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key(registry),
-            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key(registry),
+            PluginSlot::Stick(0) => self.left_stick().plugin?.key_with_registry(registry),
+            PluginSlot::Stick(_) => self.right_stick().plugin?.key_with_registry(registry),
+            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key_with_registry(registry),
+            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key_with_registry(registry),
             PluginSlot::Button(index) => {
                 let target = self.explicit_binding(index)?.target;
                 let Target::Plugin { plugin } = target else {
                     return None;
                 };
-                plugin.key(registry)
+                plugin.key_with_registry(registry)
             }
         })
     }
@@ -343,6 +359,86 @@ impl Profile {
         self.device = Some(device.id.to_owned());
     }
 
+    /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
+    /// 配置捡回到设备默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
+    pub(crate) fn repair(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+        use serde_json::Value;
+        // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
+        // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤不兼容字段，
+        // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
+        let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+        if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
+            for layer in layers {
+                filter_layer(layer, content, device);
+            }
+        }
+        let root = root.into_value();
+        let mut profile = Self::for_device(device);
+        if let Some(layers) = root.get("layers").and_then(Value::as_array) {
+            for (index, layer_value) in layers.iter().enumerate().take(4) {
+                let layer = &mut profile.layers[index];
+                if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
+                    for (name, binding_value) in buttons {
+                        if let Some(button) = GamepadButton::ALL
+                            .iter()
+                            .copied()
+                            .find(|button| button.name() == name)
+                            && button != GamepadButton::TouchpadClick
+                            && device.input_buttons.contains(&button)
+                            && let Ok(binding) =
+                                serde_json::from_value::<ButtonBinding>(binding_value.clone())
+                            && binding.validate().is_ok()
+                            && binding
+                                .target
+                                .validate_for_device(device, i18n!(err_mapping_target_button))
+                                .is_ok()
+                        {
+                            layer.buttons.insert(button, binding);
+                        }
+                    }
+                }
+                if let Some(value) = layer_value.get("left_stick")
+                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
+                    && stick.validate().is_ok()
+                {
+                    layer.left_stick = stick;
+                }
+                if let Some(value) = layer_value.get("right_stick")
+                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
+                    && stick.validate().is_ok()
+                {
+                    layer.right_stick = stick;
+                }
+                if let Some(value) = layer_value.get("left_trigger")
+                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
+                    && trigger.validate().is_ok()
+                {
+                    layer.left_trigger = trigger;
+                }
+                if let Some(value) = layer_value.get("right_trigger")
+                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
+                    && trigger.validate().is_ok()
+                {
+                    layer.right_trigger = trigger;
+                }
+                if device.input_buttons.contains(&GamepadButton::TouchpadClick)
+                    && let Some(value) = layer_value.get("touchpad")
+                    && let Ok(touchpad) = serde_json::from_value::<TouchpadConfig>(value.clone())
+                {
+                    layer.touchpad = Some(touchpad);
+                }
+                if let Some(value) = layer_value.get("plugin_config")
+                    && let Ok(config) = serde_json::from_value::<PluginOverrides>(value.clone())
+                {
+                    *layer.plugin_config_mut() = config;
+                }
+            }
+        }
+        profile.identify_device(device);
+        profile.validate_for_device(device)?;
+        Ok(profile)
+    }
+
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
         let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
@@ -376,15 +472,17 @@ impl Profile {
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
         for (index, layer) in self.layers.iter().enumerate() {
             layer.validate_for_device(device)?;
-            let left_stick = layer.left_stick().plugin;
-            let left_trigger = layer.left_trigger().plugin;
-            let duplicate = if left_stick.is_some() && left_stick == layer.right_stick().plugin {
-                Some(i18n!(ui_stick))
-            } else if left_trigger.is_some() && left_trigger == layer.right_trigger().plugin {
-                Some(i18n!(ui_trigger))
-            } else {
-                None
-            };
+            let duplicate =
+                if !distinct_axis_plugins(layer.left_stick.plugin, layer.right_stick.plugin) {
+                    Some(i18n!(ui_stick))
+                } else if !distinct_axis_plugins(
+                    layer.left_trigger.plugin,
+                    layer.right_trigger.plugin,
+                ) {
+                    Some(i18n!(ui_trigger))
+                } else {
+                    None
+                };
             if let Some(axis) = duplicate {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -419,6 +517,22 @@ impl Profile {
         Ok(())
     }
 
+    /// 三方字段合并：以 base 为草稿起始基线，把 ours（草稿）相对 base 改过的字段
+    /// 叠加到 theirs（磁盘当前版）上，草稿未触碰的字段保留磁盘值；双方改同一字段时草稿赢。
+    /// 按配置类型选择最小的独立修改单位，包括整个目标、单个配置值及整组控制点。
+    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
+        Self {
+            device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
+            layers: std::array::from_fn(|index| {
+                merge_layer(
+                    &base.layers[index],
+                    &ours.layers[index],
+                    &theirs.layers[index],
+                )
+            }),
+        }
+    }
+
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
         let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
         Ok(format!(
@@ -446,6 +560,264 @@ impl Profile {
 # 切换模式扳机锁存首次按下行程；相反十字方向互相抵消。\n{yaml}"
         ))
     }
+}
+
+/// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
+fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
+    if base == ours {
+        theirs.clone()
+    } else {
+        ours.clone()
+    }
+}
+
+/// 仅在合并破坏同组约束时退回合法草稿，其他修改单位不受影响。
+fn valid_pair<A: Copy, B: Copy>(
+    merged: (A, B),
+    ours: (A, B),
+    valid: impl Fn(A, B) -> bool,
+) -> (A, B) {
+    if !valid(merged.0, merged.1) && valid(ours.0, ours.1) {
+        ours
+    } else {
+        merged
+    }
+}
+
+fn distinct_axis_plugins<T: Eq>(left: Option<T>, right: Option<T>) -> bool {
+    left.is_none() || left != right
+}
+
+/// 字段默认按完整值比较，独立的子字段可指定合并方法。结构体新增字段时须明确其规则。
+macro_rules! merge_fields {
+    ($kind:ident, $base:ident, $ours:ident, $theirs:ident; $($field:ident $(=> $merge:expr)?),+ $(,)?) => {
+        $kind {
+            $($field: merge_fields!(@value &$base.$field, &$ours.$field, &$theirs.$field $(, $merge)?),)+
+        }
+    };
+    (@value $base:expr, $ours:expr, $theirs:expr, $merge:expr) => {
+        ($merge)($base, $ours, $theirs)
+    };
+    (@value $base:expr, $ours:expr, $theirs:expr) => {
+        apply_draft_diff($base, $ours, $theirs)
+    };
+}
+
+fn merge_entries<K: Ord + Clone, V>(
+    base: &BTreeMap<K, V>,
+    ours: &BTreeMap<K, V>,
+    theirs: &BTreeMap<K, V>,
+    merge: impl Fn(&K, Option<&V>, Option<&V>, Option<&V>) -> Option<V>,
+) -> BTreeMap<K, V> {
+    let keys: BTreeSet<_> = ours.keys().chain(theirs.keys()).collect();
+    keys.into_iter()
+        .filter_map(|key| {
+            merge(key, base.get(key), ours.get(key), theirs.get(key))
+                .map(|value| (key.clone(), value))
+        })
+        .collect()
+}
+
+fn merge_optional<T: Clone + PartialEq>(
+    base: &Option<T>,
+    ours: &Option<T>,
+    theirs: &Option<T>,
+    merge: impl FnOnce(&T, &T, &T) -> T,
+) -> Option<T> {
+    match (base, ours, theirs) {
+        (Some(base), Some(ours), Some(theirs)) => Some(merge(base, ours, theirs)),
+        _ => apply_draft_diff(base, ours, theirs),
+    }
+}
+
+fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
+    let mut merged = merge_fields!(Layer, base, ours, theirs;
+        buttons => |base, ours, theirs| {
+            merge_entries(base, ours, theirs, |_, base, ours, theirs| {
+                match (base, ours, theirs) {
+                    (Some(base), Some(ours), Some(theirs)) => Some(merge_button(base, ours, theirs)),
+                    _ => apply_draft_diff(&base, &ours, &theirs).copied(),
+                }
+            })
+        },
+        left_stick => merge_stick,
+        right_stick => merge_stick,
+        left_trigger => merge_trigger,
+        right_trigger => merge_trigger,
+        touchpad => |base, ours, theirs| merge_optional(base, ours, theirs, merge_touchpad),
+        plugin_config => |_, _, _| PluginOverrides::new(),
+    );
+    (merged.left_stick.plugin, merged.right_stick.plugin) = valid_pair(
+        (merged.left_stick.plugin, merged.right_stick.plugin),
+        (ours.left_stick.plugin, ours.right_stick.plugin),
+        distinct_axis_plugins,
+    );
+    (merged.left_trigger.plugin, merged.right_trigger.plugin) = valid_pair(
+        (merged.left_trigger.plugin, merged.right_trigger.plugin),
+        (ours.left_trigger.plugin, ours.right_trigger.plugin),
+        distinct_axis_plugins,
+    );
+    merged.plugin_config = merge_plugin_config(base, ours, theirs, &merged);
+    merged
+}
+
+fn merge_plugin_config(
+    base: &Layer,
+    ours: &Layer,
+    theirs: &Layer,
+    merged: &Layer,
+) -> PluginOverrides {
+    if ours.plugin_config.is_empty() && theirs.plugin_config.is_empty() {
+        return PluginOverrides::new();
+    }
+    let slots = (0..GamepadButton::COUNT + 4)
+        .map(PluginSlot::Button)
+        .chain([
+            PluginSlot::Stick(0),
+            PluginSlot::Stick(1),
+            PluginSlot::Trigger(0),
+            PluginSlot::Trigger(1),
+        ])
+        .map(|slot| (slot.key(), slot))
+        .collect::<BTreeMap<_, _>>();
+    merge_entries(
+        &base.plugin_config,
+        &ours.plugin_config,
+        &theirs.plugin_config,
+        |key, old, draft, disk| {
+            // 省略槽位和显式空映射都表示没有覆盖值。
+            let [old, draft, disk] =
+                [old, draft, disk].map(|entry| entry.filter(|entry| !entry.values.is_empty()));
+            if let Some(&slot) = slots.get(key) {
+                let [before, edited, external, target] = [base, ours, theirs, merged]
+                    .map(|layer| layer.plugin_target_with_registry(slot, None));
+                if before != target || edited != target || external != target {
+                    let target = target?;
+                    // 切换到别的控件表示离开原控件，原控件的字段并未被清空。
+                    let [draft, disk] =
+                        [(draft, edited), (disk, external)].map(|(entry, binding)| {
+                            entry.filter(|entry| entry.target == target).or(
+                                if binding.as_ref() == Some(&target) {
+                                    None
+                                } else {
+                                    old
+                                },
+                            )
+                        });
+                    return merge_override(&target, old, draft, disk);
+                }
+            }
+            // 绑定未切换时也保留休眠的覆盖配置，以完整控件标识区分配置归属。
+            let target = if draft == old { disk } else { draft.or(disk) }?;
+            merge_override(&target.target, old, draft, disk)
+        },
+    )
+}
+
+fn merge_button(
+    base: &ButtonBinding,
+    ours: &ButtonBinding,
+    theirs: &ButtonBinding,
+) -> ButtonBinding {
+    let mut merged = merge_fields!(ButtonBinding, base, ours, theirs;
+        target, turbo, turbo_interval_ms, turbo_jitter_ms, toggle, pass_through_shift,
+    );
+    (merged.target, merged.turbo) = valid_pair(
+        (merged.target, merged.turbo),
+        (ours.target, ours.turbo),
+        |target, turbo| ButtonBinding::validate_turbo_target(target, turbo).is_ok(),
+    );
+    (merged.turbo_interval_ms, merged.turbo_jitter_ms) = valid_pair(
+        (merged.turbo_interval_ms, merged.turbo_jitter_ms),
+        (ours.turbo_interval_ms, ours.turbo_jitter_ms),
+        |interval, jitter| ButtonBinding::validate_turbo_timing(interval, jitter).is_ok(),
+    );
+    merged
+}
+
+fn merge_stick(base: &StickConfig, ours: &StickConfig, theirs: &StickConfig) -> StickConfig {
+    let mut merged = merge_fields!(StickConfig, base, ours, theirs;
+        plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
+        sensitivity, invert_y, circular,
+    );
+    (merged.inner_deadzone, merged.outer_deadzone) = valid_pair(
+        (merged.inner_deadzone, merged.outer_deadzone),
+        (ours.inner_deadzone, ours.outer_deadzone),
+        |inner, outer| validate_deadzones(inner, outer).is_ok(),
+    );
+    merged
+}
+
+fn merge_trigger(
+    base: &TriggerConfig,
+    ours: &TriggerConfig,
+    theirs: &TriggerConfig,
+) -> TriggerConfig {
+    let mut merged = merge_fields!(TriggerConfig, base, ours, theirs;
+        plugin, inner_deadzone, outer_deadzone, curve, curve_parameters => merge_curve,
+        actuation, quick_trigger, output_mode,
+    );
+    (merged.inner_deadzone, merged.outer_deadzone) = valid_pair(
+        (merged.inner_deadzone, merged.outer_deadzone),
+        (ours.inner_deadzone, ours.outer_deadzone),
+        |inner, outer| validate_deadzones(inner, outer).is_ok(),
+    );
+    merged
+}
+
+fn merge_curve(
+    base: &CurveParameters,
+    ours: &CurveParameters,
+    theirs: &CurveParameters,
+) -> CurveParameters {
+    // 控制点可按 X 重排，持久化后没有稳定身份，整组采用同一版本的坐标。
+    let mut merged = if base.points() == ours.points() {
+        theirs
+    } else {
+        ours
+    }
+    .clone();
+    merged.strength = apply_draft_diff(&base.strength, &ours.strength, &theirs.strength);
+    merged
+}
+
+fn merge_touchpad(
+    base: &TouchpadConfig,
+    ours: &TouchpadConfig,
+    theirs: &TouchpadConfig,
+) -> TouchpadConfig {
+    merge_fields!(TouchpadConfig, base, ours, theirs; left => merge_region, right => merge_region)
+}
+
+fn merge_region(
+    base: &TouchpadRegionConfig,
+    ours: &TouchpadRegionConfig,
+    theirs: &TouchpadRegionConfig,
+) -> TouchpadRegionConfig {
+    let binding = |base, ours, theirs| merge_optional(base, ours, theirs, merge_button);
+    merge_fields!(TouchpadRegionConfig, base, ours, theirs; touch => binding, press => binding)
+}
+
+fn merge_override(
+    target: &ControlId,
+    base: Option<&PluginOverride>,
+    ours: Option<&PluginOverride>,
+    theirs: Option<&PluginOverride>,
+) -> Option<PluginOverride> {
+    // 同一控件的缺省条目等价于空值表；计算完字段差异才移除空的外层条目。
+    let empty = BTreeMap::new();
+    let [base, ours, theirs] = [base, ours, theirs].map(|entry| {
+        entry
+            .filter(|entry| &entry.target == target)
+            .map_or(&empty, |entry| &entry.values)
+    });
+    let values = merge_entries(base, ours, theirs, |_, base, ours, theirs| {
+        apply_draft_diff(&base, &ours, &theirs).cloned()
+    });
+    (!values.is_empty()).then(|| PluginOverride {
+        target: target.clone(),
+        values,
+    })
 }
 
 struct SourceValue {

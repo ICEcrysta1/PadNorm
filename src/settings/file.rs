@@ -1,8 +1,102 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
-use std::{fs, io, io::Write, path::Path};
+use std::{
+    fs,
+    future::Future,
+    io,
+    io::Write,
+    path::Path,
+    sync::{Arc, LazyLock},
+};
+use tokio::sync::watch;
+
+use crate::messages::{self, Category};
 
 static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Clone, Copy, Default)]
+struct SaveState {
+    pending: usize,
+    closing: bool,
+}
+
+static SAVES: LazyLock<watch::Sender<SaveState>> =
+    LazyLock::new(|| watch::channel(SaveState::default()).0);
+
+pub(crate) struct PendingSave(());
+
+impl PendingSave {
+    pub(crate) fn start() -> Self {
+        SAVES.send_modify(|state| state.pending += 1);
+        Self(())
+    }
+
+    /// 刷新读盘也可能修复文件，关闭后停止开始新的刷新。
+    pub(crate) fn refresh() -> Option<Self> {
+        SAVES
+            .send_if_modified(|state| {
+                if state.closing {
+                    return false;
+                }
+                state.pending += 1;
+                true
+            })
+            .then(|| Self(()))
+    }
+
+    pub(crate) async fn run_in_background<T: Send + 'static>(
+        self,
+        category: Option<Category>,
+        save: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        // 写盘与结果投递都完成后才注销任务；异步调用被取消也不提前放行正在写盘的线程。
+        let pending = Arc::new(self);
+        let worker = Arc::clone(&pending);
+        tokio::task::spawn_blocking(move || {
+            let _pending = worker;
+            save().inspect_err(|error| {
+                if let Some(category) = category {
+                    messages::error(category, error.to_string());
+                }
+            })
+        })
+        .await
+        .map_err(|error| {
+            if let Some(category) = category {
+                messages::error(category, error.to_string());
+            }
+            io::Error::other(error)
+        })?
+    }
+}
+
+impl Drop for PendingSave {
+    fn drop(&mut self) {
+        SAVES.send_modify(|state| state.pending -= 1);
+    }
+}
+
+/// 任务交给执行器之前即登记，等待期间不会漏掉已经入队、尚未开始的保存。
+pub(crate) fn save_in_background<T: Send + 'static>(
+    category: Category,
+    save: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> {
+    let pending = PendingSave::start();
+    async move {
+        pending
+            .run_in_background(Some(category), save)
+            .await
+            .map_err(|error| error.to_string())
+    }
+}
+
+pub(crate) fn stop_refreshes() {
+    SAVES.send_modify(|state| state.closing = true);
+}
+
+pub(crate) async fn wait_for_saves() {
+    let _ = SAVES.subscribe().wait_for(|state| state.pending == 0).await;
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum WriteMode<'a> {
@@ -11,12 +105,62 @@ pub(crate) enum WriteMode<'a> {
     IfUnchanged(&'a str),
 }
 
+impl<'a> WriteMode<'a> {
+    fn from_original(original: Option<&'a str>) -> Self {
+        original.map_or(Self::CreateNew, Self::IfUnchanged)
+    }
+}
+
+pub(crate) fn read_if_present(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
     match save_file(path, content, WriteMode::CreateNew) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// 三类配置（profile/settings/plugins）共用的唯一保存流程：读磁盘原文→解析（含抢救/
+/// 兜底，由 parse 闭包决定）→应用修改→校验→IfUnchanged 原子写（缺失 CreateNew）。
+/// 返回新值与落盘原文。各配置只提供类型相关的解析/修改闭包，不再各自实现读改写。
+pub(crate) fn save_config<T>(
+    path: &Path,
+    parse: impl FnOnce(Option<&str>) -> io::Result<T>,
+    mutate: impl FnOnce(&mut T) -> io::Result<()>,
+    validate: impl FnOnce(&mut T) -> io::Result<()>,
+    serialize: impl FnOnce(&T) -> io::Result<String>,
+) -> io::Result<(T, String)> {
+    let text = read_if_present(path)?;
+    let mut value = parse(text.as_deref())?;
+    mutate(&mut value)?;
+    validate(&mut value)?;
+    let content = serialize(&value)?;
+    save_file(path, &content, WriteMode::from_original(text.as_deref()))?;
+    Ok((value, content))
+}
+
+/// 三类配置共用的损坏/缺失修复写盘：IfUnchanged 条件写（缺失 CreateNew），失败重读
+/// 区分并发修改（采纳磁盘新内容）与真 I/O 故障（报错），不静默覆盖也不谎报成功。
+/// 返回修复后磁盘真实内容（成功为 last_good，并发修改为新内容）。
+pub(crate) fn repair_file(
+    path: &Path,
+    corrupt: Option<&str>,
+    last_good: &str,
+) -> io::Result<String> {
+    if let Err(error) = save_file(path, last_good, WriteMode::from_original(corrupt)) {
+        return match fs::read_to_string(path) {
+            Ok(current) if corrupt != Some(current.as_str()) => Ok(current),
+            _ => Err(error),
+        };
+    }
+    Ok(last_good.to_owned())
 }
 
 /// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。

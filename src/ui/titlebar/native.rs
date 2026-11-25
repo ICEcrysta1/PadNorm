@@ -1,6 +1,11 @@
 //! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
 
-use std::{io, mem::size_of, ptr};
+use std::{
+    io,
+    mem::size_of,
+    ptr,
+    sync::atomic::{AtomicIsize, Ordering},
+};
 
 use iced::window::{Window, raw_window_handle::RawWindowHandle};
 use windows_sys::Win32::{
@@ -15,7 +20,11 @@ use windows_sys::Win32::{
     UI::{
         Controls::MARGINS,
         HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi},
-        Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+        Shell::{
+            DefSubclassProc, QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+            QUNS_RUNNING_D3D_FULL_SCREEN, RemoveWindowSubclass, SHQueryUserNotificationState,
+            SetWindowSubclass,
+        },
         WindowsAndMessaging::{
             GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMenu, GetWindowLongPtrW, GetWindowRect,
             HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsIconic,
@@ -34,6 +43,8 @@ use super::super::theme;
 
 pub(super) const HEIGHT: f32 = 32.0;
 const SUBCLASS_ID: usize = 0x4544_4745;
+// 安装原生边框时缓存窗口句柄，供后台态轮询跨线程查询最小化状态。
+static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 
 fn hwnd(window: &dyn Window) -> io::Result<HWND> {
     match window.window_handle().map_err(io::Error::other)?.as_raw() {
@@ -42,8 +53,28 @@ fn hwnd(window: &dyn Window) -> io::Result<HWND> {
     }
 }
 
+/// 窗口最小化或前台有全屏应用时视为后台，流光据此停表；仅失焦但并排可见不算后台。
+pub(super) fn background() -> bool {
+    let hwnd = WINDOW_HWND.load(Ordering::Relaxed);
+    if hwnd == 0 {
+        return false;
+    }
+    let hwnd = hwnd as HWND;
+    if unsafe { IsIconic(hwnd) } != 0 {
+        return true;
+    }
+    let mut state: QUERY_USER_NOTIFICATION_STATE = 0;
+    let result = unsafe { SHQueryUserNotificationState(&mut state) };
+    result == 0
+        && matches!(
+            state,
+            QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE
+        )
+}
+
 pub(super) fn install(window: &dyn Window) -> io::Result<()> {
     let hwnd = hwnd(window)?;
+    WINDOW_HWND.store(hwnd as isize, Ordering::Relaxed);
     let mut client = RECT::default();
     if unsafe { GetClientRect(hwnd, &mut client) } == 0 {
         return Err(io::Error::last_os_error());

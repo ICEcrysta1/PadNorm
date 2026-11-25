@@ -1,5 +1,6 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
+mod catalog;
 mod controls;
 mod left_sidebar;
 mod main_page;
@@ -8,12 +9,24 @@ mod right_sidebar;
 mod theme;
 mod titlebar;
 
-use std::{io, path::PathBuf, sync::mpsc, time::Duration};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 
+use iced::futures::SinkExt;
 use iced::widget::{column, container, pane_grid, responsive, sensor};
 use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme, window};
 
-use crate::settings::{MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout};
+use crate::settings::{
+    MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout,
+    file::{save_in_background, stop_refreshes, wait_for_saves},
+};
 
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
@@ -21,6 +34,25 @@ const MIN_WINDOW_SIZE: Size = Size::new(
     MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
     720.0,
 );
+
+// 后台态（最小化或前台全屏）由轮询更新，流光据此停表；并排可见失焦不算后台。
+// 奇偶即后台态（偶前台/奇后台），数值本身是翻转代数；标志与代数同在一个原子量，
+// 绘制线程一次读取即得一致快照，不会撞上「标志已翻转、代数尚未递增」的中间态。
+static BACKGROUND: AtomicU64 = AtomicU64::new(0);
+
+/// 一次读取返回（翻转代数, 是否后台），两者来自同一原子快照。
+pub(crate) fn background_state() -> (u64, bool) {
+    let value = BACKGROUND.load(Ordering::Relaxed);
+    (value, value & 1 == 1)
+}
+
+pub(crate) fn set_background(paused: bool) {
+    // 单写者（轮询）；仅实际翻转时递增，奇偶随之切到目标态。
+    let current = BACKGROUND.load(Ordering::Relaxed) & 1 == 1;
+    if current != paused {
+        BACKGROUND.fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Panel {
@@ -152,6 +184,8 @@ impl Panels {
 
 struct Window {
     should_stop: fn() -> bool,
+    shutdown: Shutdown,
+    closing: bool,
     titlebar: titlebar::Titlebar,
     left_sidebar: left_sidebar::Sidebar,
     main_page: main_page::MainPage,
@@ -160,6 +194,29 @@ struct Window {
     height: f32,
     settings_path: PathBuf,
     errors: mpsc::Sender<io::Error>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Shutdown {
+    pub(crate) request: fn(),
+    pub(crate) wake: crate::plugins::runtime::Wake,
+    pub(crate) finished: tokio::sync::watch::Receiver<()>,
+}
+
+impl Shutdown {
+    async fn finish(mut self, path: PathBuf, window: WindowLayout) {
+        // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
+        wait_for_saves().await;
+        (self.request)();
+        self.wake.signal();
+        let _ = self.finished.changed().await;
+        wait_for_saves().await;
+        let _ = save_in_background(crate::messages::Category::App, move || {
+            Settings::save_window_at(&path, window)
+                .map_err(|error| io::Error::other(i18n!(err_ui_save_layout, error = error)))
+        })
+        .await;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +228,7 @@ enum Message {
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
     WindowSizeChanged(Size),
+    BackgroundChanged,
 }
 
 pub(crate) fn run(
@@ -178,17 +236,21 @@ pub(crate) fn run(
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
     statuses: mpsc::Receiver<crate::mapping::gamepad::Status>,
     settings: &Settings,
-    wake: crate::plugins::runtime::Wake,
+    shutdown: Shutdown,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar =
-        left_sidebar::Sidebar::new(commands.clone(), statuses, settings.debug, wake.clone());
+    let left_sidebar = left_sidebar::Sidebar::new(
+        commands.clone(),
+        statuses,
+        settings.debug,
+        shutdown.wake.clone(),
+    );
     let directory = crate::settings::directory()?;
     let settings_path = directory.join("settings.yaml");
     let main_page = main_page::MainPage::new(
         directory,
         commands,
-        wake,
+        shutdown.wake.clone(),
         settings.repositories.clone(),
         settings.restore_mapping,
         settings.theme.clone(),
@@ -208,6 +270,8 @@ pub(crate) fn run(
             (
                 Window {
                     should_stop,
+                    shutdown: shutdown.clone(),
+                    closing: false,
                     titlebar: titlebar::Titlebar::default(),
                     left_sidebar: left_sidebar.clone(),
                     main_page,
@@ -247,10 +311,31 @@ pub(crate) fn run(
     receiver.try_recv().map_or(Ok(()), Err)
 }
 
+/// 轮询后台态，仅在翻转时发消息触发重绘，空转不重建 view（与插件页代数轮询一致）。
+fn background_subscription() -> Subscription<Message> {
+    Subscription::run(|| {
+        iced::stream::channel(1, async move |mut output| {
+            let mut paused = titlebar::background();
+            set_background(paused);
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                let current = titlebar::background();
+                if current != paused {
+                    paused = current;
+                    set_background(current);
+                    let _ = output.send(Message::BackgroundChanged).await;
+                }
+            }
+        })
+    })
+}
+
 impl Window {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Exit => {
+            Message::Exit if !self.closing => {
+                self.closing = true;
+                stop_refreshes();
                 let [left_width, main_width, right_width] = self.panels.widths(self.panels_size);
                 let window = WindowLayout {
                     left_width,
@@ -258,22 +343,46 @@ impl Window {
                     right_width,
                     height: self.height,
                 };
-                if let Err(error) = Settings::save_window_at(&self.settings_path, window) {
-                    let _ = self.errors.send(io::Error::new(
-                        error.kind(),
-                        i18n!(err_ui_save_layout, error = error),
-                    ));
-                }
-                iced::exit()
+                Task::future(
+                    self.shutdown
+                        .clone()
+                        .finish(self.settings_path.clone(), window),
+                )
+                .discard()
+                .chain(iced::exit())
             }
+            Message::Exit => Task::none(),
+            Message::MainPage(_) | Message::LeftSidebar(_) if self.closing => Task::none(),
             Message::MainPage(message) => {
+                // 全局设置外部变更同步左侧栏 debug 预览开关（设置页应用由 main_page 处理）。
+                let settings_changed = if let main_page::Message::Catalog(
+                    catalog::Message::SettingsChanged(settings),
+                ) = &message
+                {
+                    self.left_sidebar.set_debug(settings.debug);
+                    true
+                } else {
+                    false
+                };
                 let revision = theme::revision();
                 let task = self.main_page.update(message).map(Message::MainPage);
-                if revision != theme::revision() {
-                    Task::batch([task, self.titlebar.refresh_theme().map(Message::Titlebar)])
+                let theme_task = if revision != theme::revision() {
+                    self.titlebar.refresh_theme().map(Message::Titlebar)
                 } else {
-                    task
-                }
+                    Task::none()
+                };
+                // set_debug 可能改变侧栏选区，同步主页面避免左右指向不同设备。
+                let selection = if settings_changed {
+                    self.main_page
+                        .select(
+                            self.left_sidebar.selected_model(),
+                            self.left_sidebar.selected_device().is_some(),
+                        )
+                        .map(Message::MainPage)
+                } else {
+                    Task::none()
+                };
+                Task::batch([task, theme_task, selection])
             }
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
@@ -288,6 +397,8 @@ impl Window {
                 self.height = size.height;
                 Task::none()
             }
+            // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
+            Message::BackgroundChanged => Task::none(),
             Message::LeftSidebar(message) => {
                 let navigation = if let left_sidebar::Message::Navigate(page) = &message {
                     self.main_page.navigate(*page).map(Message::MainPage)
@@ -313,13 +424,16 @@ impl Window {
                 Ok(task) => task.map(Message::Titlebar),
                 Err(error) => {
                     let _ = self.errors.send(io::Error::other(error));
-                    iced::exit()
+                    self.update(Message::Exit)
                 }
             },
         }
     }
 
     fn subscription(&self) -> Subscription<Message> {
+        if self.closing {
+            return Subscription::none();
+        }
         // 关闭请求与停止信号共用保存布局后的退出路径。
         Subscription::batch([
             window::close_requests().map(|_| Message::Exit),
@@ -329,6 +443,7 @@ impl Window {
             iced::time::every(Duration::from_millis(100))
                 .with(self.should_stop)
                 .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
+            background_subscription(),
         ])
     }
 

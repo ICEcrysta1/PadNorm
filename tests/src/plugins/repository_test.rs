@@ -481,23 +481,50 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     sources
         .set_enabled("https://github.com/example/plugins", false)
         .unwrap();
+    let external_language = if settings.language == crate::settings::Language::Ja {
+        crate::settings::Language::En
+    } else {
+        crate::settings::Language::Ja
+    };
+    let external_restore_mapping = !settings.restore_mapping;
     settings.debug = true;
     crate::settings::Settings::update_at(&path, |current| {
         current.debug = true;
+        current.language = external_language;
+        current.restore_mapping = external_restore_mapping;
         Ok(())
     })
     .unwrap();
+    let original = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        crate::settings::Settings::save_preferences_at(
+            &path,
+            &settings.repositories,
+            &sources,
+            crate::settings::PreferenceChanges::default(),
+            &Default::default(),
+            |candidate| {
+                assert_eq!(candidate.language, external_language);
+                assert_eq!(candidate.restore_mapping, external_restore_mapping);
+                Err(std::io::Error::other("配色校验失败"))
+            },
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     crate::settings::Settings::save_preferences_at(
         &path,
+        &settings.repositories,
         &sources,
-        settings.language,
-        None,
-        settings.restore_mapping,
+        crate::settings::PreferenceChanges::default(),
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     let saved = crate::settings::Settings::load_at(&path).unwrap();
     assert!(saved.debug);
+    assert_eq!(saved.language, external_language);
+    assert_eq!(saved.restore_mapping, external_restore_mapping);
     assert_eq!(saved.devices, settings.devices);
     assert_eq!(saved.repositories, sources);
     assert!(!saved.repositories.list()[1].enabled);
@@ -519,15 +546,17 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     std::fs::write(&path, "debug: [").unwrap();
     let repaired = crate::settings::Settings::save_preferences_at(
         &path,
+        &saved.repositories,
         &sources,
-        settings.language,
-        None,
-        settings.restore_mapping,
+        crate::settings::PreferenceChanges::default(),
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     assert_eq!(repaired.repositories, sources);
     assert!(repaired.debug);
+    assert_eq!(repaired.language, external_language);
+    assert_eq!(repaired.restore_mapping, external_restore_mapping);
     assert_eq!(
         crate::settings::Settings::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
         repaired

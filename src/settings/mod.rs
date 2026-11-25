@@ -1,4 +1,5 @@
-//! 启动时加载并修复 YAML；运行期间以内存设置为权威，保存时原子覆盖磁盘。
+//! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
+//! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
 pub(crate) mod catalog;
 pub(crate) mod export;
@@ -6,11 +7,11 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{WriteMode, create_if_missing, save_file};
+use file::{read_if_present, repair_file, save_config};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -151,6 +152,14 @@ pub struct Settings {
     pub devices: BTreeMap<String, DeviceProfiles>,
 }
 
+/// 设置页提交的标量改动。空选项表示沿用当前磁盘值。
+#[derive(Default)]
+pub(crate) struct PreferenceChanges {
+    pub(crate) language: Option<Language>,
+    pub(crate) theme: Option<Option<padnorm_plugin_api::ControlId>>,
+    pub(crate) restore_mapping: Option<bool>,
+}
+
 fn serialize_theme<S: serde::Serializer>(
     theme: &Option<padnorm_plugin_api::ControlId>,
     serializer: S,
@@ -242,7 +251,7 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let settings = Self::read_disk(path)?;
+        let settings = Self::read_disk(path, None)?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -250,7 +259,7 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 运行期间只读取已应用的内存设置，外部编辑在下次启动时处理。
+    /// 日常读取只走已应用的内存设置，不读盘；外部编辑由监视事件经 reload_at 热加载进内存。
     pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
         {
             let loaded = SETTINGS
@@ -272,7 +281,7 @@ impl Settings {
                 return Ok(settings.clone());
             }
         }
-        let settings = Self::read_disk(path)?;
+        let settings = Self::read_disk(path, None)?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -280,45 +289,84 @@ impl Settings {
         Ok(settings)
     }
 
-    fn read_disk(path: &Path) -> io::Result<Self> {
-        let content = match fs::read_to_string(path) {
-            Ok(content) => content,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let language =
-                    serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
-                let defaults = format!(
-                    "language: {language}\n{}",
-                    include_str!("../../config/settings.yaml")
-                );
-                create_if_missing(path, &defaults)?;
-                fs::read_to_string(path)?
+    /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
+    /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
+    /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
+    /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
+    pub(crate) fn reload_at(path: &Path) -> io::Result<Self> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let cached = SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .get(path)
+            .cloned();
+        let settings = Self::read_disk(path, cached)?;
+        SETTINGS
+            .lock()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .insert(path.to_owned(), settings.clone());
+        Ok(settings)
+    }
+
+    /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
+    fn default_content() -> io::Result<String> {
+        let language = serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+        Ok(format!(
+            "language: {language}\n{}",
+            include_str!("../../config/settings.yaml")
+        ))
+    }
+
+    /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
+    fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
+        if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
+            return Ok((settings, false));
+        }
+        let settings = match (cached, original) {
+            (Some(settings), _) => settings,
+            (None, Some(content)) => Self::repair(content)?,
+            (None, None) => Self::parse(&Self::default_content()?)?,
+        };
+        Ok((settings, true))
+    }
+
+    fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
+        let original = read_if_present(path)?;
+        let original = original.as_deref();
+        let initializing = original.is_none() && cached.is_none();
+        let (mut settings, repaired) = Self::decode(original, cached).map_err(|error| {
+            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+        })?;
+        if settings.normalize() || repaired {
+            settings.validate()?;
+            let updated = if initializing {
+                Self::default_content()?
+            } else {
+                serde_saphyr::to_string(&settings).map_err(io::Error::other)?
+            };
+            let actual = repair_file(path, original, &updated)?;
+            if actual != updated {
+                settings = Self::parse(&actual)?;
+                settings.normalize();
             }
-            Err(error) => return Err(error),
-        };
-        let (mut settings, mut rewritten) = match Self::parse(&content) {
-            Ok(settings) => (settings, false),
-            Err(_) => (
-                Self::repair(&content).map_err(|error| {
-                    io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-                })?,
-                true,
-            ),
-        };
-        rewritten |= settings.window.clamp_widths();
+        }
+        Ok(settings)
+    }
+
+    /// 修正过小的分区宽度并补齐缺失设备条目，返回是否需要写回。
+    fn normalize(&mut self) -> bool {
+        let mut rewritten = self.window.clamp_widths();
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
-                settings.devices.entry(device.id.into())
+                self.devices.entry(device.id.into())
             {
                 entry.insert(DeviceProfiles::default());
                 rewritten = true;
             }
         }
-        if rewritten {
-            settings.validate()?;
-            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            save_file(path, &updated, WriteMode::Overwrite)?;
-        }
-        Ok(settings)
+        rewritten
     }
 
     /// 只修复可解析的 YAML：保留有效字段，忽略未知字段，损坏部分使用默认值。
@@ -417,7 +465,9 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 在内存中合并应用各模块的修改，验证成功后原子覆盖磁盘，不采纳外部文件内容。
+    /// 与 profile/plugins 同一套保存方法：读磁盘原文→合并应用修改→IfUnchanged 原子写。
+    /// 以磁盘当前内容为合并基准，保留外部对其它字段的改动；IfUnchanged 守住读后写前的
+    /// 并发外部修改，不静默覆盖。写成功后刷新内存缓存供 current_at 日常读取。
     pub(crate) fn update_at(
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
@@ -430,15 +480,17 @@ impl Settings {
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
             .cloned();
-        // 首次未命中时磁盘读取同样不持有内存锁；写链锁已保证读改写串行。
-        let mut settings = match cached {
-            Some(settings) => settings,
-            None => Self::read_disk(path)?,
-        };
-        update(&mut settings)?;
-        settings.validate()?;
-        let content = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-        save_file(path, &content, WriteMode::Overwrite)?;
+        let (settings, _) = save_config(
+            path,
+            |text| {
+                let (mut settings, _) = Self::decode(text, cached)?;
+                settings.normalize();
+                Ok(settings)
+            },
+            update,
+            |settings| settings.validate(),
+            |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
+        )?;
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -531,29 +583,40 @@ impl Settings {
         .map(|_| ())
     }
 
-    /// 合并最新设置，只移除草稿明确删除的映射记录，保留后台刚记住的设备及隐藏清理信息。
+    /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
+    /// 调用方在写盘前校验合并后的设置，例如校验最终语言和主题对应的配色。
     pub(crate) fn save_preferences_at(
         path: &Path,
+        base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
-        language: Language,
-        theme: Option<padnorm_plugin_api::ControlId>,
-        restore_mapping: bool,
+        changes: PreferenceChanges,
         removed_mappings: &BTreeSet<String>,
+        prepare: impl FnOnce(&Self) -> io::Result<()>,
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
-            settings.repositories = repositories.clone();
-            settings.language = language;
-            settings.theme = theme;
+            settings.repositories = crate::plugins::repository::Sources::merge_three_way(
+                base,
+                repositories,
+                &settings.repositories,
+            );
+            if let Some(language) = changes.language {
+                settings.language = language;
+            }
+            if let Some(theme) = changes.theme {
+                settings.theme = theme;
+            }
             #[cfg(windows)]
             if settings.theme.is_some() {
                 settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
             }
-            settings.restore_mapping = restore_mapping;
+            if let Some(restore_mapping) = changes.restore_mapping {
+                settings.restore_mapping = restore_mapping;
+            }
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
                 settings.controller_state.device_names.remove(id);
             }
-            Ok(())
+            prepare(settings)
         })
     }
 

@@ -2,8 +2,12 @@
 
 use crate::{
     assets::{action, navigation, status},
+    messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{Language, Settings},
+    settings::{
+        Language, PreferenceChanges, Settings,
+        file::{PendingSave, save_in_background},
+    },
     ui::{controls, theme},
 };
 use controls::operation_icon;
@@ -51,8 +55,9 @@ pub(in crate::ui) struct Page {
     address: String,
     catalog: Catalog,
     work: Option<Work>,
+    pending_external: bool,
+    syncing_external: bool,
     refreshing: bool,
-    error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,6 +79,8 @@ pub(in crate::ui) enum Message {
     Defaults,
     Saved(Result<(Settings, Box<theme::Palette>), String>),
     Reloaded(Result<(Settings, Box<theme::Palette>), String>),
+    ExternalChanged,
+    ExternalSynced(Duration, Result<Box<Settings>, String>),
     MappingsLoaded(
         BTreeMap<String, String>,
         Result<BTreeMap<String, String>, String>,
@@ -114,8 +121,9 @@ impl Page {
             address: String::new(),
             catalog: Catalog::default(),
             work: None,
+            pending_external: false,
+            syncing_external: false,
             refreshing: false,
-            error: None,
         }
     }
 
@@ -131,20 +139,12 @@ impl Page {
         }
         let path = self.path.clone();
         Task::perform(
-            async move {
-                let result = tokio::task::spawn_blocking(move || {
-                    let settings =
-                        Settings::reconcile_theme_at(&path).map_err(|error| error.to_string())?;
-                    let palette = theme::load(settings.theme.as_ref(), settings.language)
-                        .map_err(|error| error.to_string())?;
-                    Ok((settings.theme, Box::new(palette)))
-                })
-                .await
-                .map_err(|error| error.to_string())
-                .and_then(|result| result);
-                (request, result)
-            },
-            |(request, result)| Message::ThemeLoaded(request, result),
+            save_in_background(Category::Settings, move || {
+                let settings = Settings::reconcile_theme_at(&path)?;
+                let palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                Ok((settings.theme, Box::new(palette)))
+            }),
+            move |result| Message::ThemeLoaded(request, result),
         )
     }
 
@@ -216,6 +216,31 @@ impl Page {
         )
     }
 
+    fn sync_external(&mut self, delay: Duration) -> Task<Message> {
+        if self.work.is_some() || self.syncing_external || !self.pending_external {
+            return Task::none();
+        }
+        self.pending_external = false;
+        self.syncing_external = true;
+        let path = self.path.clone();
+        Task::perform(
+            async move {
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                let pending = PendingSave::refresh()
+                    .ok_or_else(|| std::io::ErrorKind::Interrupted.to_string())?;
+                pending
+                    .run_in_background(delay.is_zero().then_some(Category::Settings), move || {
+                        Settings::reload_at(&path).map(Box::new)
+                    })
+                    .await
+                    .map_err(|error| error.to_string())
+            },
+            move |result| Message::ExternalSynced(delay, result),
+        )
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ThemeLoaded(request, result) => {
@@ -231,9 +256,8 @@ impl Page {
                             self.saved_theme = selection;
                             theme::apply(*palette);
                         }
-                        Err(error) => {
+                        Err(_) => {
                             theme::apply(theme::Palette::default());
-                            self.error = Some(error);
                         }
                     }
                 }
@@ -256,7 +280,9 @@ impl Page {
                         self.draft_mappings = mappings;
                         self.draft_mappings.retain(|id, _| !removed.contains(id));
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Settings, error);
+                    }
                 }
                 return Task::none();
             }
@@ -268,7 +294,9 @@ impl Page {
                 }
                 match result {
                     Ok(catalog) => self.catalog = catalog,
-                    Err(error) => self.error = Some(error),
+                    Err(error) => {
+                        crate::messages::error(crate::messages::Category::Settings, error);
+                    }
                 }
                 return Task::none();
             }
@@ -284,6 +312,7 @@ impl Page {
             }
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.work = None;
+                let sync = self.sync_external(Duration::ZERO);
                 match result {
                     Ok((settings, palette)) => {
                         self.theme_request += 1;
@@ -307,7 +336,6 @@ impl Page {
                             theme::apply(*palette);
                         }
                         self.address.clear();
-                        self.error = None;
                         let load_theme = if available {
                             Task::none()
                         } else {
@@ -317,35 +345,92 @@ impl Page {
                             self.catalog.indexes.retain(|index| {
                                 self.saved.list().contains(&index.source) && index.source.enabled
                             });
-                            return Task::batch([self.refresh(), load_theme]);
+                            return Task::batch([self.refresh(), load_theme, sync]);
                         }
-                        return load_theme;
+                        return Task::batch([load_theme, sync]);
                     }
-                    Err(error) => self.error = Some(error),
+                    Err(_) => {}
                 }
-                return Task::none();
+                return sync;
+            }
+            Message::ExternalChanged => {
+                // 通知可能晚于保存完成才送达，重读当前磁盘，不重放通知携带的旧快照。
+                self.pending_external = true;
+                return self.sync_external(Duration::ZERO);
+            }
+            Message::ExternalSynced(delay, result) => {
+                self.syncing_external = false;
+                if self.work.is_some() || self.pending_external {
+                    self.pending_external = true;
+                    return self.sync_external(Duration::ZERO);
+                }
+                let settings = match result {
+                    Ok(settings) => settings,
+                    Err(_) => {
+                        self.pending_external = true;
+                        let delay =
+                            (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
+                        return self.sync_external(delay);
+                    }
+                };
+                let settings = *settings;
+                let theme_changed =
+                    settings.language != self.saved_language || settings.theme != self.saved_theme;
+                // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
+                if self.draft_language == self.saved_language {
+                    self.draft_language = settings.language;
+                }
+                self.saved_language = settings.language;
+                if self.draft_theme == self.saved_theme {
+                    self.draft_theme = settings.theme.clone();
+                }
+                self.saved_theme = settings.theme;
+                if self.draft_restore_mapping == self.saved_restore_mapping {
+                    self.draft_restore_mapping = settings.restore_mapping;
+                }
+                self.saved_restore_mapping = settings.restore_mapping;
+                let sources_changed = settings.repositories != self.saved;
+                // 仓库按 url 三方合并：草稿改过的仓库优先，外部其它仓库改动保留，
+                // 避免整份保留脏草稿导致保存时撤销外部对其它仓库的修改。
+                self.draft =
+                    Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
+                self.saved = settings.repositories;
+                // 全局应用语言；主题经 load_theme 异步加载应用（与 Saved/Reloaded 一致）。
+                crate::i18n::set_language(self.saved_language);
+                let load_theme = if theme_changed {
+                    self.load_theme()
+                } else {
+                    Task::none()
+                };
+                if sources_changed {
+                    self.catalog.indexes.retain(|index| {
+                        self.saved.list().contains(&index.source) && index.source.enabled
+                    });
+                    return Task::batch([self.refresh(), load_theme]);
+                }
+                return load_theme;
             }
             _ if self.work.is_some() => return Task::none(),
             Message::Address(value) => {
                 self.address = value;
-                self.error = None;
             }
             Message::Add => match self.draft.add(&self.address) {
                 Ok(()) => {
                     self.address.clear();
-                    self.error = None;
                 }
-                Err(error) => self.error = Some(error.to_string()),
+                Err(error) => {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             },
             Message::Remove(url) => {
-                self.error = self.draft.remove(&url).err().map(|error| error.to_string());
+                if let Err(error) = self.draft.remove(&url) {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             }
             Message::Toggle(url, enabled) => {
-                self.error = self
-                    .draft
-                    .set_enabled(&url, enabled)
-                    .err()
-                    .map(|error| error.to_string());
+                if let Err(error) = self.draft.set_enabled(&url, enabled) {
+                    crate::messages::error(crate::messages::Category::Settings, error.to_string());
+                }
             }
             Message::Defaults => {
                 self.draft = Sources::default();
@@ -354,33 +439,33 @@ impl Page {
                 self.draft_restore_mapping = true;
                 self.draft_mappings = self.saved_mappings.clone();
                 self.address.clear();
-                self.error = None;
             }
             Message::Language(language) => {
                 self.draft_language = language;
-                self.error = None;
             }
             Message::Theme(selection) => {
                 self.draft_theme = selection.filter(|selection| theme::available(Some(selection)));
-                self.error = None;
             }
             Message::RestoreMapping(enabled) => {
                 self.draft_restore_mapping = enabled;
-                self.error = None;
             }
             Message::RemoveMapping(id) => {
                 self.draft_mappings.remove(&id);
-                self.error = None;
             }
             Message::Save => {
                 self.theme_request += 1;
+                self.pending_external |= self.syncing_external;
                 self.work = Some(Work::Save);
-                self.error = None;
                 let path = self.path.clone();
                 let sources = self.draft.clone();
-                let language = self.draft_language;
-                let selected_theme = self.draft_theme.clone();
-                let restore_mapping = self.draft_restore_mapping;
+                let base_sources = self.saved.clone();
+                let changes = PreferenceChanges {
+                    language: (self.draft_language != self.saved_language)
+                        .then_some(self.draft_language),
+                    theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+                    restore_mapping: (self.draft_restore_mapping != self.saved_restore_mapping)
+                        .then_some(self.draft_restore_mapping),
+                };
                 let removed_mappings: BTreeSet<_> = self
                     .saved_mappings
                     .keys()
@@ -388,51 +473,36 @@ impl Page {
                     .cloned()
                     .collect();
                 return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let palette = theme::load(selected_theme.as_ref(), language)
-                                .map_err(|error| error.to_string())?;
-                            Settings::save_preferences_at(
-                                &path,
-                                &sources,
-                                language,
-                                selected_theme,
-                                restore_mapping,
-                                &removed_mappings,
-                            )
-                            .map(|settings| {
-                                let palette = if settings.theme.is_none() {
-                                    theme::Palette::default()
-                                } else {
-                                    palette
-                                };
-                                (settings, Box::new(palette))
-                            })
-                            .map_err(|error| error.to_string())
-                        })
-                        .await
-                        .map_err(|error| error.to_string())?
-                    },
+                    save_in_background(Category::Settings, move || {
+                        let mut palette = theme::Palette::default();
+                        Settings::save_preferences_at(
+                            &path,
+                            &base_sources,
+                            &sources,
+                            changes,
+                            &removed_mappings,
+                            |settings| {
+                                palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                                Ok(())
+                            },
+                        )
+                        .map(|settings| (settings, Box::new(palette)))
+                    }),
                     Message::Saved,
                 );
             }
             Message::Reload => {
                 self.theme_request += 1;
+                self.pending_external |= self.syncing_external;
                 self.work = Some(Work::Reload);
-                self.error = None;
                 let path = self.path.clone();
                 return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let settings = Settings::reconcile_theme_at(&path)
-                                .map_err(|error| error.to_string())?;
-                            let palette = theme::load(settings.theme.as_ref(), settings.language)
-                                .map_err(|error| error.to_string())?;
-                            Ok((settings, Box::new(palette)))
-                        })
-                        .await
-                        .map_err(|error| error.to_string())?
-                    },
+                    save_in_background(Category::Settings, move || {
+                        Settings::reload_at(&path)?;
+                        let settings = Settings::reconcile_theme_at(&path)?;
+                        let palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                        Ok((settings, Box::new(palette)))
+                    }),
                     Message::Reloaded,
                 );
             }
@@ -489,7 +559,6 @@ impl Page {
             {
                 (i18n!(settings_status_dirty), theme::warning())
             }
-            None if self.error.is_some() => (i18n!(settings_status_failed), theme::danger()),
             None if self.refreshing => (i18n!(settings_status_loading_sources), theme::curve()),
             None => (i18n!(settings_status_synced), theme::success_outline()),
         };
@@ -753,10 +822,7 @@ impl Page {
             controls::divider(),
         ];
         let list = column![list, mapping, other].spacing(20);
-        let mut content = column![header, status].spacing(20);
-        if let Some(error) = &self.error {
-            content = content.push(controls::caption(error).color(theme::danger()));
-        }
+        let content = column![header, status].spacing(20);
         let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
         let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         controls::panel(
@@ -824,18 +890,12 @@ impl Page {
                 .and_then(|uri| uri.host().map(str::to_owned))
                 .unwrap_or_else(|| i18n!(plugin_third_party_repository).into())
         };
-        let mut description = column![
+        let description = column![
             controls::label(name).line_height(Pixels(19.0)),
             controls::caption(format!("{} · {detail}", source.url)).line_height(Pixels(16.0)),
         ]
         .spacing(3)
         .width(Fill);
-        if applied
-            && source.enabled
-            && let Some(error) = index.and_then(|index| index.error.as_ref())
-        {
-            description = description.push(controls::caption(error).color(theme::danger()));
-        }
         let actions: Element<'_, Message> = if official {
             container(
                 row![

@@ -41,6 +41,7 @@ pub(super) struct FlowProgram(
 
 pub(super) struct FlowAnimation {
     start: Instant,
+    background_gen: u64,
     pub(super) elapsed: f32,
 }
 
@@ -48,6 +49,7 @@ impl Default for FlowAnimation {
     fn default() -> Self {
         Self {
             start: Instant::now(),
+            background_gen: crate::ui::background_state().0,
             elapsed: 0.0,
         }
     }
@@ -65,6 +67,20 @@ impl<Message> shader::Program<Message> for FlowProgram {
         _: mouse::Cursor,
     ) -> Option<shader::Action<Message>> {
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            let (generation, background) = crate::ui::background_state();
+            // 后台代数变化且当前可见，说明上一帧以来经历过后台（最小化期间可能无重绘
+            // 投递，不能靠在后台观察到事件来标记）：把起点平移到「当前时刻 - 已播放时长」
+            // 从冻结相位续播，吸收后台时长。前台高负载的慢帧不改变代数，照常按墙钟推进。
+            let resumed = generation != state.background_gen && !background;
+            state.background_gen = generation;
+            // 最小化或前台有全屏应用时冻结画面：保留上一帧光效，不推进相位也不请求新帧；
+            // 仅失焦但窗口仍可见（并排）时继续动画。
+            if background {
+                return None;
+            }
+            if resumed {
+                state.start = *now - Duration::from_secs_f32(state.elapsed);
+            }
             state.elapsed = now.saturating_duration_since(state.start).as_secs_f32();
             Some(shader::Action::request_redraw_at(
                 *now + Duration::from_millis(REDRAW_INTERVAL_MS),

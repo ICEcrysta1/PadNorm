@@ -667,3 +667,546 @@ fn explicit_tags_preserve_type_and_block_string_restore() {
         ConfigValue::Toggle(true)
     );
 }
+
+/// 三方字段合并：草稿改过的字段优先，外部其它改动保留，双方改同一字段草稿赢，逐层隔离。
+#[test]
+fn merge_three_way_prefers_draft_and_preserves_external_changes() {
+    let device = device();
+    let base = Profile::for_device(device);
+
+    // 外部改 North→West；草稿改 West→North 与 South→East（不同字段），两者都保留。
+    let mut theirs = base.clone();
+    theirs.layers[0]
+        .binding_mut(GamepadButton::North)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let mut ours = base.clone();
+    ours.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    ours.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    let layer = &merged.layers[0];
+    assert_eq!(
+        layer.binding(GamepadButton::North).unwrap().target,
+        GamepadButton::West.into()
+    );
+    assert_eq!(
+        layer.binding(GamepadButton::West).unwrap().target,
+        GamepadButton::North.into()
+    );
+    assert_eq!(
+        layer.binding(GamepadButton::South).unwrap().target,
+        GamepadButton::East.into()
+    );
+    // 草稿与外部都只动 0 层，其它层保持基线。
+    assert_eq!(merged.layers[1], base.layers[1]);
+    merged.validate_for_device(device).unwrap();
+
+    // 双方改同一字段：草稿赢。
+    let mut theirs = base.clone();
+    theirs.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let mut ours = base.clone();
+    ours.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    assert_eq!(
+        merged.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        GamepadButton::East.into()
+    );
+
+    // 外部将同一个目标换成另一协议时，草稿覆盖整个目标，其他外部编辑仍保留。
+    let south = theirs.layers[0].binding_mut(GamepadButton::South).unwrap();
+    south.target = serde_saphyr::from_str("{keyboard: w}").unwrap();
+    south.turbo = true;
+    theirs.layers[0]
+        .binding_mut(GamepadButton::North)
+        .unwrap()
+        .target = GamepadButton::West.into();
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    let layer = &merged.layers[0];
+    assert_eq!(
+        layer.binding(GamepadButton::South).unwrap().target,
+        GamepadButton::East.into()
+    );
+    assert!(layer.binding(GamepadButton::South).unwrap().turbo);
+    assert_eq!(
+        layer.binding(GamepadButton::North).unwrap().target,
+        GamepadButton::West.into()
+    );
+
+    // 嵌套轴字段：草稿未动的左摇杆保留外部值，草稿改过的右摇杆用草稿值。
+    let mut theirs = base.clone();
+    theirs.layers[0].left_stick_mut().inner_deadzone = 10.0;
+    let mut ours = base.clone();
+    ours.layers[0].right_stick_mut().inner_deadzone = 20.0;
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    assert_eq!(merged.layers[0].left_stick().inner_deadzone, 10.0);
+    assert_eq!(merged.layers[0].right_stick().inner_deadzone, 20.0);
+
+    // 基线为空时，草稿和磁盘分别新增不同条目。
+    let mut ours = base.clone();
+    ours.layers[0].plugin_config_mut().insert(
+        GamepadButton::South.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "p".into(),
+                id: "a".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+        },
+    );
+    let mut theirs = base.clone();
+    theirs.layers[0].plugin_config_mut().insert(
+        GamepadButton::East.plugin_slot().key(),
+        PluginOverride {
+            target: ControlId {
+                plugin: "p".into(),
+                id: "b".into(),
+            },
+            values: [("enabled".into(), ConfigValue::Toggle(false))].into(),
+        },
+    );
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    let mut expected = ours.layers[0].plugin_config().clone();
+    expected.extend(theirs.layers[0].plugin_config().clone());
+    assert_eq!(merged.layers[0].plugin_config(), &expected);
+
+    // 草稿删掉最后一个旧条目时，磁盘新增的另一个条目仍保留。
+    let removed = Profile::merge_three_way(&ours, &base, &merged);
+    assert_eq!(
+        removed.layers[0].plugin_config(),
+        theirs.layers[0].plugin_config()
+    );
+}
+
+#[test]
+fn merge_three_way_preserves_independent_curve_edits() {
+    use crate::mapping::gamepad::controls::axes::Curve;
+
+    // 旧配置未写曲线参数，加载时应补齐默认值。
+    let base = parse("layers: [{}, {}, {}, {}]").unwrap();
+    let mut draft = base.clone();
+    let layer = &mut draft.layers[0];
+    layer.left_stick_mut().curve_parameters.strength = 1.5;
+    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+
+    let mut disk = base.clone();
+    let stick = disk.layers[0].left_stick_mut();
+    stick.curve = Curve::Custom;
+    stick.curve_parameters.set_point(0, [None, Some(75.0)], 1.0);
+    let trigger = disk.layers[0].right_trigger_mut();
+    trigger.curve = Curve::Custom;
+    trigger
+        .curve_parameters
+        .set_point(0, [None, Some(25.0)], 1.0);
+
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    let mut expected = disk.clone();
+    let layer = &mut expected.layers[0];
+    layer.left_stick_mut().curve_parameters.strength = 1.5;
+    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+    assert_eq!(merged, expected);
+
+    // 草稿把强度恢复默认时，也应保留磁盘上的自定义曲线和控制点。
+    assert_eq!(Profile::merge_three_way(&draft, &base, &merged), disk);
+
+    // 控制点没有可持久化的身份，两边编辑时整组取草稿，强度仍可独立合并。
+    let mut draft = disk.clone();
+    draft.layers[0]
+        .left_stick_mut()
+        .curve_parameters
+        .set_point(0, [Some(30.0), None], 1.0);
+    let mut external = disk.clone();
+    let curve = &mut external.layers[0].left_stick_mut().curve_parameters;
+    curve.set_point(0, [None, Some(65.0)], 1.0);
+    curve.strength = 2.0;
+    let merged = Profile::merge_three_way(&disk, &draft, &external);
+    let curve = &merged.layers[0].left_stick().curve_parameters;
+    assert_eq!(curve.points(), &[[30.0, 75.0]]);
+    assert_eq!(curve.strength, 2.0);
+}
+
+#[test]
+fn merge_three_way_resolves_constrained_button_and_axis_fields() {
+    let device = device();
+    let mut base = Profile::for_device(device);
+    base.layers[0].touchpad_mut().unwrap().left.touch =
+        Some(ButtonBinding::identity(GamepadButton::South));
+    let mut draft = base.clone();
+    let mut disk = base.clone();
+    let shift = Target::System {
+        system: SystemButton::Shift1,
+    };
+    let ours = &mut draft.layers[0];
+    let theirs = &mut disk.layers[0];
+
+    ours.binding_mut(GamepadButton::South).unwrap().target = shift;
+    ours.binding_mut(GamepadButton::West)
+        .unwrap()
+        .turbo_interval_ms = 20;
+    ours.binding_mut(GamepadButton::East)
+        .unwrap()
+        .turbo_jitter_ms = 50;
+    ours.touchpad_mut()
+        .unwrap()
+        .left
+        .touch
+        .as_mut()
+        .unwrap()
+        .target = shift;
+    ours.left_stick_mut().inner_deadzone = 70.0;
+    ours.right_stick_mut().inner_deadzone = 10.0;
+    ours.left_trigger_mut().outer_deadzone = 40.0;
+
+    theirs.binding_mut(GamepadButton::South).unwrap().turbo = true;
+    theirs
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .turbo_jitter_ms = 50;
+    theirs
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .turbo_interval_ms = 20;
+    theirs.binding_mut(GamepadButton::North).unwrap().toggle = true;
+    theirs
+        .touchpad_mut()
+        .unwrap()
+        .left
+        .touch
+        .as_mut()
+        .unwrap()
+        .turbo = true;
+    theirs.left_stick_mut().outer_deadzone = 50.0;
+    theirs.left_stick_mut().invert_y = true;
+    theirs.right_stick_mut().outer_deadzone = 90.0;
+    theirs.left_trigger_mut().inner_deadzone = 60.0;
+    theirs.left_trigger_mut().quick_trigger = true;
+
+    draft.validate_for_device(device).unwrap();
+    disk.validate_for_device(device).unwrap();
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    merged.validate_for_device(device).unwrap();
+    let merged = &merged.layers[0];
+    let ours = &draft.layers[0];
+    for button in [
+        GamepadButton::South,
+        GamepadButton::West,
+        GamepadButton::East,
+    ] {
+        assert_eq!(merged.binding(button), ours.binding(button));
+    }
+    assert!(merged.binding(GamepadButton::North).unwrap().toggle);
+    assert_eq!(merged.touchpad(), ours.touchpad());
+    let stick = merged.left_stick();
+    assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (70.0, 100.0));
+    assert!(stick.invert_y);
+    let stick = merged.right_stick();
+    assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (10.0, 90.0));
+    let trigger = merged.left_trigger();
+    assert_eq!(
+        (trigger.inner_deadzone, trigger.outer_deadzone),
+        (0.0, 40.0)
+    );
+    assert!(trigger.quick_trigger);
+}
+
+#[test]
+fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
+    let device = device();
+    let target = |id: &str| ControlId {
+        plugin: "alpha".into(),
+        id: id.into(),
+    };
+    let initial = |id: &str| PluginOverride {
+        target: target(id),
+        values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+    };
+    let mut base = Profile::for_device(device);
+    let layer = &mut base.layers[0];
+    layer.right_stick_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: old_stick}").unwrap());
+    layer.right_trigger_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: old_trigger}").unwrap());
+    layer
+        .plugin_config_mut()
+        .insert("right_stick".into(), initial("old_stick"));
+    layer
+        .plugin_config_mut()
+        .insert("right_trigger".into(), initial("old_trigger"));
+    let mut draft = base.clone();
+    let mut disk = base.clone();
+    let ours = &mut draft.layers[0];
+    let theirs = &mut disk.layers[0];
+    ours.left_stick_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: new_stick}").unwrap());
+    ours.left_trigger_mut().plugin =
+        Some(serde_saphyr::from_str("{plugin: alpha, id: new_trigger}").unwrap());
+    theirs.right_stick_mut().plugin = ours.left_stick().plugin;
+    theirs.right_trigger_mut().plugin = ours.left_trigger().plugin;
+    theirs.right_stick_mut().sensitivity = 1.5;
+    theirs.right_trigger_mut().quick_trigger = true;
+    theirs
+        .plugin_config_mut()
+        .insert("right_stick".into(), initial("new_stick"));
+    theirs
+        .plugin_config_mut()
+        .insert("right_trigger".into(), initial("new_trigger"));
+    theirs
+        .plugin_config_mut()
+        .insert("button_north".into(), initial("button"));
+
+    draft.validate_for_device(device).unwrap();
+    disk.validate_for_device(device).unwrap();
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    merged.validate_for_device(device).unwrap();
+    let merged = &merged.layers[0];
+    let ours = &draft.layers[0];
+    let theirs = &disk.layers[0];
+    assert_eq!(merged.left_stick().plugin, ours.left_stick().plugin);
+    assert_eq!(merged.right_stick().plugin, ours.right_stick().plugin);
+    assert_eq!(merged.left_trigger().plugin, ours.left_trigger().plugin);
+    assert_eq!(merged.right_trigger().plugin, ours.right_trigger().plugin);
+    assert_eq!(merged.right_stick().sensitivity, 1.5);
+    assert!(merged.right_trigger().quick_trigger);
+    for slot in ["right_stick", "right_trigger"] {
+        assert_eq!(merged.plugin_config()[slot], ours.plugin_config()[slot]);
+    }
+    assert_eq!(
+        merged.plugin_config()["button_north"],
+        theirs.plugin_config()["button_north"]
+    );
+}
+
+#[test]
+fn merge_three_way_keeps_complete_plugin_references() {
+    let configured = |plugin, stick, trigger| {
+        parse(&format!(
+            "
+layers:
+  - left_stick:
+      plugin: {{plugin: {plugin}, id: {stick}}}
+    right_trigger:
+      plugin: {{plugin: {plugin}, id: {trigger}}}
+    plugin_config:
+      left_stick:
+        target: {{plugin: {plugin}, id: {stick}}}
+        values: {{enabled: true}}
+  - {{}}
+  - {{}}
+  - {{}}
+"
+        ))
+        .unwrap()
+    };
+    let base = configured("alpha", "stick1", "trigger1");
+    let mut draft = configured("alpha", "stick2", "trigger2");
+    let mut disk = configured("beta", "stick1", "trigger1");
+    disk.layers[0].left_stick_mut().inner_deadzone = 10.0;
+    disk.layers[0].right_trigger_mut().quick_trigger = true;
+    disk.layers[0]
+        .plugin_config_mut()
+        .get_mut("left_stick")
+        .unwrap()
+        .values
+        .insert("foreign".into(), ConfigValue::Slider(1.0));
+    draft.layers[0]
+        .plugin_config_mut()
+        .get_mut("left_stick")
+        .unwrap()
+        .values
+        .insert("enabled".into(), ConfigValue::Toggle(false));
+
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    let layer = &merged.layers[0];
+    assert_eq!(
+        layer.left_stick().plugin,
+        draft.layers[0].left_stick().plugin
+    );
+    assert_eq!(
+        layer.right_trigger().plugin,
+        draft.layers[0].right_trigger().plugin
+    );
+    assert_eq!(layer.left_stick().inner_deadzone, 10.0);
+    assert!(layer.right_trigger().quick_trigger);
+    assert_eq!(layer.plugin_config(), draft.layers[0].plugin_config());
+    merged.validate_for_device(device()).unwrap();
+}
+
+#[test]
+fn merge_three_way_preserves_independent_values_for_the_same_plugin_target() {
+    use padnorm_plugin_api::{Button, Control, Stick, Trigger};
+
+    let base = Profile::for_device(device());
+    let target = ControlId {
+        plugin: "alpha".into(),
+        id: "stick1".into(),
+    };
+    let with_value = |key: &str, value| {
+        let mut profile = base.clone();
+        profile.layers[0].plugin_config_mut().insert(
+            "left_stick".into(),
+            PluginOverride {
+                target: target.clone(),
+                values: [(key.into(), value)].into(),
+            },
+        );
+        profile
+    };
+    let draft = with_value(
+        "source",
+        ConfigValue::Button(Some(Control::Button(Button::South))),
+    );
+    let disk = with_value("enabled", ConfigValue::Toggle(true));
+    let merged = Profile::merge_three_way(&base, &draft, &disk);
+    let values = &merged.layers[0].plugin_config()["left_stick"].values;
+    assert_eq!(values.len(), 2);
+    assert_eq!(values["enabled"], ConfigValue::Toggle(true));
+    assert_eq!(
+        values["source"],
+        draft.layers[0].plugin_config()["left_stick"].values["source"]
+    );
+
+    let draft_source = ConfigValue::Button(Some(Control::Stick(Stick::Left)));
+    let disk_source = ConfigValue::Button(Some(Control::Trigger(Trigger::Right)));
+    let draft = with_value("source", draft_source.clone());
+    let disk = with_value("source", disk_source);
+    let merged = Profile::merge_three_way(
+        &with_value(
+            "source",
+            ConfigValue::Button(Some(Control::Button(Button::South))),
+        ),
+        &draft,
+        &disk,
+    );
+    assert_eq!(
+        merged.layers[0].plugin_config()["left_stick"].values["source"],
+        draft_source
+    );
+}
+
+#[test]
+fn merge_three_way_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
+    let reference = "{plugin: alpha, id: action}";
+    let button = Target::Plugin {
+        plugin: serde_saphyr::from_str(reference).unwrap(),
+    };
+    let mut base = Profile::for_device(device());
+    let layer = &mut base.layers[0];
+    layer.binding_mut(GamepadButton::South).unwrap().target = button;
+    layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(button));
+    layer.left_stick_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    layer.right_trigger_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    let slots = [
+        GamepadButton::South.plugin_slot(),
+        PluginSlot::touchpad(TouchpadSide::Left, TouchpadAction::Touch),
+        PluginSlot::Stick(0),
+        PluginSlot::Trigger(1),
+    ];
+    for slot in slots {
+        layer.plugin_config_mut().insert(
+            slot.key(),
+            PluginOverride {
+                target: ControlId {
+                    plugin: "alpha".into(),
+                    id: "action".into(),
+                },
+                values: [("x".into(), ConfigValue::Slider(2.0))].into(),
+            },
+        );
+    }
+    let mut added = base.clone();
+    for entry in added.layers[0].plugin_config_mut().values_mut() {
+        entry.values.insert("y".into(), ConfigValue::Slider(3.0));
+    }
+
+    for omit_slot in [false, true] {
+        let mut cleared = base.clone();
+        let config = cleared.layers[0].plugin_config_mut();
+        if omit_slot {
+            config.clear();
+        } else {
+            for entry in config.values_mut() {
+                entry.values.clear();
+            }
+        }
+        for (draft, disk) in [(&cleared, &added), (&added, &cleared)] {
+            let merged = Profile::merge_three_way(&base, draft, disk);
+            for slot in slots {
+                assert_eq!(
+                    merged.layers[0].plugin_config()[&slot.key()].values,
+                    [("y".into(), ConfigValue::Slider(3.0))].into()
+                );
+            }
+            assert_eq!(parse(&merged.to_yaml().unwrap()).unwrap(), merged);
+        }
+        assert!(
+            Profile::merge_three_way(&base, &cleared, &base).layers[0]
+                .plugin_config()
+                .is_empty()
+        );
+    }
+}
+
+/// 与 settings 一视同仁：损坏但部分可识别的 profile 抢救保留有效字段，非法字段退默认；
+/// 彻底乱码抢救失败。
+#[test]
+fn repair_salvages_recognizable_fields_and_defaults_the_rest() {
+    let device = device();
+    let mut profile = Profile::for_device(device);
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    };
+    let yaml = profile.to_yaml().unwrap();
+    // 注入非法轴值（内死区>=外死区）使严格解析失败，但 South 绑定仍可识别。
+    let corrupt = yaml.replacen("inner_deadzone: 0.0", "inner_deadzone: 100.0", 1);
+    assert!(Profile::parse_for_device(&corrupt, device).is_err());
+    let repaired = Profile::repair(&corrupt, device).unwrap();
+    assert_eq!(
+        repaired.layers[0]
+            .binding(GamepadButton::South)
+            .unwrap()
+            .target,
+        Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N
+        }
+    );
+    // 非法左摇杆被跳过，回退默认内死区。
+    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+    // 彻底乱码：松散解析也失败，抢救不出。
+    assert!(Profile::repair("buttons: [", device).is_err());
+}
+
+/// 抢救复用 parse_for_device 的标量恢复：手改常见的无引号 keyboard: n、turbo: yes
+/// 不被整条打回默认（即便同文件含非法轴值使严格解析失败）。
+#[test]
+fn repair_recovers_unquoted_yaml_scalars() {
+    let device = device();
+    let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    left_stick: {inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
+    assert!(Profile::parse_for_device(yaml, device).is_err());
+    let repaired = Profile::repair(yaml, device).unwrap();
+    let south = repaired.layers[0].binding(GamepadButton::South).unwrap();
+    assert_eq!(
+        south.target,
+        Target::Keyboard {
+            keyboard: crate::mapping::keyboard::Key::N
+        }
+    );
+    assert!(south.turbo);
+    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+}

@@ -7,6 +7,11 @@ use iced::{Element, Fill, Font, Padding, Subscription, Task, alignment, font, wi
 
 use super::theme;
 
+/// 窗口是否处于后台（最小化或前台全屏），供流光停表轮询。
+pub(super) fn background() -> bool {
+    native::background()
+}
+
 pub(super) struct Titlebar {
     height: f32,
     buttons_width: f32,

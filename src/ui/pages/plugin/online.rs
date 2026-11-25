@@ -220,21 +220,8 @@ impl Page {
             }
         })
         .height(iced::Shrink);
-        let mut content = column![status, filters].spacing(16).width(Fill);
-        for index in catalog.indexes.iter().filter(|index| index.source.enabled) {
-            if let Some(error) = &index.error {
-                content = content.push(
-                    row![
-                        operation_icon(status::CIRCLE_X, 13, theme::danger()),
-                        controls::caption(format!("{}：{error}", index.source.url))
-                            .color(theme::danger())
-                            .width(Fill)
-                    ]
-                    .spacing(7)
-                    .align_y(iced::Center),
-                );
-            }
-        }
+        // 仓库抓取错误经 messages 原生弹窗投递，列表不再内联错误块。
+        let content = column![status, filters].spacing(16).width(Fill);
         let query = self.search.trim().to_lowercase();
         plugins.retain(|item| {
             item.matches(&query)
@@ -428,7 +415,7 @@ impl Page {
         source: &'a Source,
         plugin: &'a Plugin,
     ) -> Element<'a, Message> {
-        let mut content = column![
+        let content = column![
             row![
                 controls::label(i18n!(plugin_details))
                     .color(theme::text_bright())
@@ -475,9 +462,7 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
-        if let Some(error) = &plugin.preview_error {
-            content = content.push(controls::caption(error).color(theme::warning()));
-        }
+        // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
         let footer = controls::button(
             container(
                 row![

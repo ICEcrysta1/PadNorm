@@ -551,6 +551,15 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "Einem Steuerelement im integrierten Layout fehlt ein Ankerpunkt oder Trefferbereich" };
     (err_ui_layout_incomplete) => { "Das integrierte Layout deckt nicht alle Tasten, Sticks und Touchpad-Bereiche des Modells ab" };
     (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
+    // Einheitliche Benachrichtigungs-Pipeline: Titel und Quellenkategorien.
+    (message_title) => { "PadNorm-Benachrichtigung" };
+    (message_mapping) => { "Zuordnung" };
+    (message_settings) => { "Einstellungen" };
+    (message_hidhide) => { "HID-Ausblendung" };
+    (message_plugin) => { "Plugin" };
+    (message_device) => { "Gerät" };
+    (message_app) => { "Anwendung" };
+    (device_failed) => { "Fehlgeschlagen" };
 }
 
 pub(crate) use message;

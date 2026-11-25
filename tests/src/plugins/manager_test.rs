@@ -211,13 +211,31 @@ fn local_install_preferences_refresh_and_uninstall() {
         let mut selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &settings.repositories,
-            crate::settings::Language::Fr,
-            Some(theme.clone()),
-            false,
+            &settings.repositories,
+            crate::settings::PreferenceChanges {
+                language: Some(crate::settings::Language::Fr),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(false),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         assert_eq!(selected.theme, Some(theme.clone()));
+        // 仓库等其它偏好保存时，保留磁盘上已经选中的主题。
+        assert_eq!(
+            crate::settings::Settings::save_preferences_at(
+                &settings_path,
+                &settings.repositories,
+                &settings.repositories,
+                crate::settings::PreferenceChanges::default(),
+                &Default::default(),
+                |_| Ok(()),
+            )
+            .unwrap()
+            .theme,
+            Some(theme.clone()),
+        );
         assert_eq!(registry().unwrap().themes().count(), 1);
         set_enabled(GUID, false, &commands, &wake).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
@@ -237,10 +255,14 @@ fn local_install_preferences_refresh_and_uninstall() {
         let saved = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &selected.repositories,
-            selected.language,
-            Some(theme.clone()),
-            selected.restore_mapping,
+            &selected.repositories,
+            crate::settings::PreferenceChanges {
+                language: Some(selected.language),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(selected.restore_mapping),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         assert_eq!(saved, selected);
@@ -254,10 +276,14 @@ fn local_install_preferences_refresh_and_uninstall() {
         selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &selected.repositories,
-            selected.language,
-            Some(theme.clone()),
-            selected.restore_mapping,
+            &selected.repositories,
+            crate::settings::PreferenceChanges {
+                language: Some(selected.language),
+                theme: Some(Some(theme.clone())),
+                restore_mapping: Some(selected.restore_mapping),
+            },
             &Default::default(),
+            |_| Ok(()),
         )
         .unwrap();
         record_usage(vec![GUID.into()], wake.clone());
@@ -432,4 +458,16 @@ fn local_install_preferences_refresh_and_uninstall() {
     let result = fs::remove_dir_all(&root);
     assert!(status.success());
     result.unwrap();
+}
+
+/// 与 settings/profile 一视同仁：损坏 plugins.yaml 抢救可识别条目，非法条目丢弃，乱码空默认。
+#[test]
+fn corrupt_preferences_salvage_valid_entries() {
+    let content =
+        format!("{GUID}: {{enabled: true, last_used: 5}}\n{SECOND_GUID}: {{enabled: notbool}}\n");
+    let salvaged = repair_preferences(&content);
+    assert!(salvaged.contains_key(GUID));
+    assert!(!salvaged.contains_key(SECOND_GUID));
+    assert_eq!(salvaged[GUID].last_used, 5);
+    assert!(repair_preferences("enabled: [").is_empty());
 }

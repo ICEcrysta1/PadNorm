@@ -70,10 +70,14 @@ fn lease_restoration_is_independent_of_settings_recovery() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
-        crate::settings::Language::Ja,
-        None,
-        true,
+        &settings.repositories,
+        crate::settings::PreferenceChanges {
+            language: Some(crate::settings::Language::Ja),
+            theme: Some(None),
+            restore_mapping: Some(true),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     let latest = std::fs::read_to_string(&path).unwrap();
@@ -139,10 +143,14 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
                 let _ = Settings::save_preferences_at(
                     &self.0,
                     &settings.repositories,
-                    settings.language,
-                    None,
-                    false,
+                    &settings.repositories,
+                    crate::settings::PreferenceChanges {
+                        language: Some(settings.language),
+                        theme: Some(None),
+                        restore_mapping: Some(false),
+                    },
                     &Default::default(),
+                    |_| Ok(()),
                 );
                 let _ = sync_persistent(&self.0, None);
             }
@@ -176,10 +184,14 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
-        settings.language,
-        None,
-        false,
+        &settings.repositories,
+        crate::settings::PreferenceChanges {
+            language: Some(settings.language),
+            theme: Some(None),
+            restore_mapping: Some(false),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     assert_eq!(
@@ -201,10 +213,14 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
     Settings::save_preferences_at(
         &path,
         &settings.repositories,
-        settings.language,
-        None,
-        true,
+        &settings.repositories,
+        crate::settings::PreferenceChanges {
+            language: Some(settings.language),
+            theme: Some(None),
+            restore_mapping: Some(true),
+        },
         &Default::default(),
+        |_| Ok(()),
     )
     .unwrap();
     sync_persistent(&path, None).unwrap();

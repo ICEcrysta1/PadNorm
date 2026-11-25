@@ -75,7 +75,7 @@ pub(crate) fn run(
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            status.mapping_errors.insert(None, error.to_string());
+            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -233,33 +233,17 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    self.status.mapping_errors.insert(None, error.to_string());
+                    crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
                 }
                 let _ = self.updates.send(self.status.clone());
             }
             Update::Profile(next) => {
-                if self
-                    .status
-                    .mapping_errors
-                    .remove(&Some(next.device.id))
-                    .is_some()
-                {
-                    let _ = self.updates.send(self.status.clone());
-                }
                 if let Some(current) = self.active.as_mut()
                     && current.model.id == next.device.id
                 {
                     current.mapping.replace(next.profile.clone());
                 }
                 self.profiles.insert(next.device.id, next.profile);
-            }
-            Update::Error { device, error } => {
-                if let Some(error) = error {
-                    self.status.mapping_errors.insert(device, error);
-                } else {
-                    self.status.mapping_errors.remove(&device);
-                }
-                let _ = self.updates.send(self.status.clone());
             }
         }
     }
@@ -270,7 +254,6 @@ impl Runtime {
             self.active.as_ref().map(|current| current.id.as_str()),
         )?;
         self.status.remembered_devices = self.settings.controller_state.remembered_devices();
-        self.status.mapping_errors.remove(&None);
         Ok(())
     }
 
@@ -459,7 +442,6 @@ impl Runtime {
             Err(error) => {
                 self.status
                     .set(&self.updates, &id, Phase::Failed(error.to_string()), None);
-                self.status.mapping_errors.insert(None, error.to_string());
                 let _ = self.updates.send(self.status.clone());
                 return false;
             }
@@ -470,7 +452,7 @@ impl Runtime {
             self.status.set(&self.updates, &id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            self.status.mapping_errors.insert(None, error.to_string());
+            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
         }
         let _ = self.updates.send(self.status.clone());
         true
@@ -589,7 +571,9 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
+                        let pending = crate::settings::file::PendingSave::start();
                         std::thread::spawn(move || {
+                            let _pending = pending;
                             crate::plugins::manager::record_usage(started, worker_wake)
                         });
                     }

@@ -24,8 +24,8 @@ pub(crate) struct DeviceStatus {
 pub(crate) struct Status {
     pub devices: Vec<DeviceStatus>,
     pub remembered_devices: BTreeMap<String, String>,
+    /// 发现错误驱动恢复轮刷新（行为态）；错误文本经 messages 弹窗，不再内联显示。
     pub discovery_error: Option<String>,
-    pub mapping_errors: BTreeMap<Option<&'static str>, String>,
     /// 会话运行诊断；声明诊断归注册表中的插件目录所有。
     pub plugin_diagnostics: Vec<padnorm_plugin_api::Diagnostic>,
     pub plugin_phases: BTreeMap<String, crate::plugins::runtime::PluginPhase>,
@@ -83,6 +83,10 @@ impl Status {
         if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
             && (device.phase != phase || device.metrics != metrics)
         {
+            // 会话失败属报错，经 messages 原生弹窗；卡片仅保留失败状态不内联错误文本。
+            if let Phase::Failed(error) = &phase {
+                crate::messages::error(crate::messages::Category::Device, error.clone());
+            }
             device.phase = phase;
             device.metrics = metrics;
             // 窗口可能已关闭；资源仍由设备线程按退出信号释放。
@@ -103,6 +107,7 @@ impl Status {
                 if self.discovery_error.as_ref() == Some(&error) {
                     return false;
                 }
+                crate::messages::error(crate::messages::Category::Device, error.clone());
                 self.discovery_error = Some(error);
                 return true;
             }

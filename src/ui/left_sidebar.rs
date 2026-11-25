@@ -77,6 +77,18 @@ impl Sidebar {
         }
     }
 
+    /// 热加载全局 debug：同步预览开关；关闭时清除已失效的预览选区，回退首个已连接设备。
+    pub(super) fn set_debug(&mut self, debug: bool) {
+        self.debug = debug;
+        if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
+            self.selected = self
+                .status
+                .devices
+                .first()
+                .map(|device| Selection::Device(device.info.id.clone()));
+        }
+    }
+
     pub(super) fn update(&mut self, message: Message) {
         match message {
             Message::SetEnabled(id, enabled) => {
@@ -248,48 +260,8 @@ impl Sidebar {
             .spacing(8)
             .into()
         };
-        let mut content = column![brand].spacing(24);
-        let registry = crate::plugins::registry().expect("启动时已读取插件目录");
-        if self.status.discovery_error.is_some()
-            || !self.status.mapping_errors.is_empty()
-            || !registry.diagnostics().is_empty()
-            || !self.status.plugin_diagnostics.is_empty()
-        {
-            let errors = self
-                .status
-                .discovery_error
-                .iter()
-                .map(|error| {
-                    controls::caption(i18n!(err_device_discover, error = error))
-                        .color(theme::warning())
-                        .into()
-                })
-                .chain(self.status.mapping_errors.iter().map(|(device, error)| {
-                    let name = device
-                        .and_then(crate::mapping::gamepad::device::models::find)
-                        .map_or(i18n!(settings_global), |device| device.name);
-                    controls::caption(i18n!(profile_load_failed, name = name, error = error))
-                        .color(theme::warning())
-                        .into()
-                }))
-                .chain(
-                    registry
-                        .diagnostics()
-                        .iter()
-                        .chain(&self.status.plugin_diagnostics)
-                        .map(|diagnostic| {
-                            controls::caption(diagnostic.message.clone())
-                                .color(match diagnostic.level {
-                                    padnorm_plugin_api::DiagnosticLevel::Warning => {
-                                        theme::warning()
-                                    }
-                                    padnorm_plugin_api::DiagnosticLevel::Error => theme::danger(),
-                                })
-                                .into()
-                        }),
-                );
-            content = content.push(column(errors).spacing(8));
-        }
+        // 发现/映射/插件错误均经 messages 原生弹窗投递，侧栏不再内联错误块。
+        let content = column![brand].spacing(24);
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
@@ -418,7 +390,8 @@ impl Sidebar {
         let detail = match &device.phase {
             Phase::Starting => Some(i18n!(device_starting)),
             Phase::Stopping => Some(i18n!(device_stopping)),
-            Phase::Failed(error) => Some(error.as_str()),
+            // 失败仅显示状态；OS 错误详情经 messages 原生弹窗投递。
+            Phase::Failed(_) => Some(i18n!(device_failed)),
             Phase::Released if !device.info.can_takeover => {
                 Some(i18n!(device_takeover_unavailable))
             }

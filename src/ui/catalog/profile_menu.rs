@@ -163,7 +163,7 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
     )
     .padding(6)
     .on_press_maybe(enabled.then_some(()));
-    let protected = name.eq_ignore_ascii_case("default.yaml");
+    let protected = super::is_default(name);
     let action_item = |title, data, action, allowed: bool, danger| {
         item(
             title,
@@ -250,5 +250,5 @@ pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/profile_menu_test.rs"]
+#[path = "../../../tests/src/ui/catalog/profile_menu_test.rs"]
 mod tests;

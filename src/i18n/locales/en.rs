@@ -551,6 +551,15 @@ macro_rules! message {
     (err_ui_layout_anchor) => { "Built-in layout control has no anchor point or hit area" };
     (err_ui_layout_incomplete) => { "Built-in layout does not cover all model buttons, sticks, and touchpad regions" };
     (err_hidhide_persistence) => { "Persistent mapping state processing failed: {error}" };
+    // Unified notification pipeline: title and source categories.
+    (message_title) => { "PadNorm Notification" };
+    (message_mapping) => { "Mapping" };
+    (message_settings) => { "Settings" };
+    (message_hidhide) => { "HID hiding" };
+    (message_plugin) => { "Plugin" };
+    (message_device) => { "Device" };
+    (message_app) => { "Application" };
+    (device_failed) => { "Failed" };
 }
 
 pub(crate) use message;

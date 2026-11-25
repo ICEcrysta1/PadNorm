@@ -1,11 +1,15 @@
-//! 切换主页面，并将映射页面的任务与视图交回所属模块。
+//! 切换主页面，协调共享 Catalog（配置基线权威）与映射草稿工作区。
 
 use std::path::PathBuf;
 
 use iced::widget::Space;
 use iced::{Element, Subscription, Task};
 
-use super::pages::{button_mapping::workspace, plugin, setting};
+use super::catalog::{self, Catalog};
+use super::pages::{
+    button_mapping::{self, workspace},
+    plugin, setting,
+};
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +22,7 @@ pub(super) enum Page {
 #[derive(Clone)]
 pub(super) struct MainPage {
     pub(super) active: Page,
+    catalog: Catalog,
     mapping: workspace::Workspace,
     plugin: plugin::Page,
     setting: setting::Page,
@@ -25,6 +30,7 @@ pub(super) struct MainPage {
 
 #[derive(Debug, Clone)]
 pub(super) enum Message {
+    Catalog(catalog::Message),
     Mapping(workspace::Message),
     Plugin(plugin::Message),
     Setting(setting::Message),
@@ -41,13 +47,14 @@ impl MainPage {
     ) -> Self {
         Self {
             active: Page::Mapping,
+            catalog: Catalog::new(directory.clone()),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
                 repositories,
                 restore_mapping,
                 selected_theme,
             ),
-            mapping: workspace::Workspace::new(directory),
+            mapping: workspace::Workspace::new(),
             plugin: plugin::Page::new(commands, wake),
         }
     }
@@ -61,6 +68,7 @@ impl MainPage {
         if matches!(page, Page::Setting | Page::Plugin) {
             self.setting.enter().map(Message::Setting)
         } else {
+            // 映射基线刷新归 Catalog 订阅，切回映射页无需额外读盘。
             Task::none()
         }
     }
@@ -78,7 +86,26 @@ impl MainPage {
         self.plugin.select_device(device);
         self.mapping
             .show_unconfigured(connected && device.is_none());
-        self.mapping.select(device).map(Message::Mapping)
+        self.mapping.select(device, &self.catalog);
+        self.catalog.select(device).map(Message::Catalog)
+    }
+
+    /// 当前选中型号（与左侧栏选区联动），供回归观察 Window 同步。
+    #[cfg(test)]
+    pub(super) fn selected(&self) -> Option<&'static str> {
+        self.catalog.selected()
+    }
+
+    /// 选中映射页相对 Catalog 基线是否有未保存草稿。
+    fn mapping_dirty(&self) -> bool {
+        self.catalog
+            .selected()
+            .and_then(|device| {
+                self.catalog
+                    .snapshot(device)
+                    .map(|baseline| self.mapping.dirty(device, baseline))
+            })
+            .unwrap_or(false)
     }
 
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
@@ -87,7 +114,7 @@ impl MainPage {
                 self.setting.refresh().map(Message::Setting)
             }
             Message::Plugin(message) => {
-                let changed = matches!(&message, plugin::Message::Finished(_));
+                let changed = matches!(&message, plugin::Message::Finished);
                 let task = self.plugin.update(message).map(Message::Plugin);
                 if changed {
                     Task::batch([task, self.load_theme()])
@@ -95,7 +122,82 @@ impl MainPage {
                     task
                 }
             }
-            Message::Mapping(message) => self.mapping.update(message).map(Message::Mapping),
+            Message::Mapping(workspace::Message::ButtonMapping(
+                device,
+                button_mapping::Message::Save,
+            )) => self
+                .mapping
+                .save(device, &mut self.catalog)
+                .map(Message::Mapping),
+            Message::Mapping(workspace::Message::ButtonMapping(
+                device,
+                button_mapping::Message::Saved(result),
+            )) => {
+                let mapping = self
+                    .mapping
+                    .update(
+                        workspace::Message::ButtonMapping(
+                            device,
+                            button_mapping::Message::Saved(result.clone()),
+                        ),
+                        &self.catalog,
+                    )
+                    .map(Message::Mapping);
+                let catalog = self.update(Message::Catalog(catalog::Message::Written(result)));
+                Task::batch([mapping, catalog])
+            }
+            Message::Mapping(message) => self
+                .mapping
+                .update(message, &self.catalog)
+                .map(Message::Mapping),
+            Message::Catalog(catalog::Message::SettingsChanged(_)) => {
+                // 全局设置外部变更交设置页应用语言主题并保留其草稿，不走配置基线同步。
+                self.setting
+                    .update(setting::Message::ExternalChanged)
+                    .map(Message::Setting)
+            }
+            Message::Catalog(message) => {
+                // 配置操作在草稿脏时忽略，避免覆盖未保存修改（沿用原映射页守卫）。
+                let config_op = matches!(
+                    &message,
+                    catalog::Message::Activate(_)
+                        | catalog::Message::ProfileAction(..)
+                        | catalog::Message::NewProfile
+                        | catalog::Message::ImportProfile
+                        | catalog::Message::SubmitProfileName
+                );
+                if config_op && self.mapping_dirty() {
+                    return Task::none();
+                }
+                // 任何成功基线到达（Loaded/Synced/Written）都幂等补建草稿页：
+                // 首次 Loaded 失败后由 Synced 恢复时同样建页，避免主区卡在加载中。
+                let affected = match &message {
+                    catalog::Message::Loaded(device, _, Ok(_)) => Some(*device),
+                    catalog::Message::Synced(device, _, _, _) => Some(*device),
+                    catalog::Message::Written(Ok(saved)) => Some(saved.device.id),
+                    // 导入成功内部递归 Written 激活导入配置，同样需同步草稿基线。
+                    catalog::Message::Imported(Ok(Some(saved))) => Some(saved.device.id),
+                    _ => None,
+                };
+                // 更新前快照旧基线，供草稿相对旧基线判脏与冲突比较。
+                let old = affected.and_then(|device| self.catalog.snapshot(device).cloned());
+                let task = self.catalog.update(message).map(Message::Catalog);
+                if let Some(device) = affected
+                    && let Some(baseline) = self.catalog.snapshot(device)
+                {
+                    // 仅为选中设备建页，避免启动即为所有型号栅格化 SVG 阻塞 UI 线程；
+                    // 切换到其它设备时 Workspace::select 会在有基线时补建。
+                    if self.catalog.selected() == Some(device) {
+                        self.mapping
+                            .ensure_page(device, baseline, self.catalog.directory());
+                    }
+                    // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
+                    if let Some(old) = old {
+                        self.mapping.sync_baseline(device, &old, baseline);
+                    }
+                }
+                task
+            }
             Message::Setting(message) => {
                 let refreshed = matches!(
                     &message,
@@ -112,7 +214,8 @@ impl MainPage {
 
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            self.mapping.subscription().map(Message::Mapping),
+            // 配置列表与基线刷新归 Catalog 订阅，跨页可见，不按活动页门控。
+            self.catalog.subscription().map(Message::Catalog),
             if self.active == Page::Plugin {
                 self.plugin.subscription().map(Message::Plugin)
             } else {
@@ -128,7 +231,7 @@ impl MainPage {
 
     pub(super) fn view(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.view().map(Message::Mapping),
+            Page::Mapping => self.mapping.view(&self.catalog).map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .view(self.setting.catalog(), self.setting.refreshing())
@@ -139,7 +242,7 @@ impl MainPage {
 
     pub(super) fn properties(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.properties().map(Message::Mapping),
+            Page::Mapping => self.mapping.properties(&self.catalog).map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .properties(self.setting.catalog())
@@ -149,6 +252,13 @@ impl MainPage {
     }
 
     pub(super) fn profiles(&self) -> Element<'_, Message> {
-        self.mapping.profiles().map(Message::Mapping)
+        let Some(selected) = self.catalog.selected() else {
+            return Space::new().into();
+        };
+        let dirty = self.mapping_dirty();
+        let enabled = !self.catalog.busy() && !dirty && !self.catalog.profile_edit_active();
+        self.catalog
+            .profiles(selected, enabled, dirty)
+            .map(Message::Catalog)
     }
 }

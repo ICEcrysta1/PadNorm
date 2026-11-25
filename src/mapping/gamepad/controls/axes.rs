@@ -758,7 +758,7 @@ fn edit_deadzone(value: f64, boundary: f64, inner: bool) -> f64 {
     }
 }
 
-fn validate_deadzones(inner: f64, outer: f64) -> io::Result<()> {
+pub(crate) fn validate_deadzones(inner: f64, outer: f64) -> io::Result<()> {
     if !inner.is_finite() || !outer.is_finite() || inner < 0.0 || inner >= outer || outer > 100.0 {
         return Err(invalid(i18n!(err_mapping_deadzone)));
     }

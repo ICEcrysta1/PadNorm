@@ -269,17 +269,14 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::button_mapping::Page::new(directory.clone(), snapshot.clone());
-    let mut saved = mapping.clone();
-    drop(
-        saved.update(pages::button_mapping::Message::Written(Ok(Box::new(
-            snapshot,
-        )))),
-    );
+    let mapping = pages::button_mapping::Page::new(directory.clone(), device, &snapshot);
+    // 保存后基线即当前快照，视图与初始一致。
+    let saved = mapping.clone();
     let mut dirty = mapping.clone();
-    drop(dirty.update(pages::button_mapping::Message::Binding(
-        pages::button_mapping::BindingEdit::Turbo(true),
-    )));
+    drop(dirty.update(
+        pages::button_mapping::Message::Binding(pages::button_mapping::BindingEdit::Turbo(true)),
+        &snapshot,
+    ));
     let previous_registry = crate::plugins::registry().unwrap();
     let plugins_directory = directory.join("plugins");
     for (name, guid) in [
@@ -329,15 +326,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             ])),
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
-            check(mapping.view(), &mut renderer, Size::new(width, 720.0));
+            check(
+                mapping.view(&snapshot),
+                &mut renderer,
+                Size::new(width, 720.0),
+            );
         }
         check(
-            saved.view(),
+            saved.view(&snapshot),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(),
+            dirty.view(&snapshot),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
@@ -352,7 +353,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             check(plugins.view(&catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(),
+            mapping.properties(&snapshot),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -363,9 +364,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Selection::Button(crate::mapping::GamepadButton::LeftTrigger),
             Selection::Touchpad(crate::mapping::TouchpadSide::Left),
         ] {
-            drop(properties.update(pages::button_mapping::Message::Select(selection)));
+            drop(properties.update(pages::button_mapping::Message::Select(selection), &snapshot));
             check(
-                properties.properties(),
+                properties.properties(&snapshot),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );
@@ -530,4 +531,99 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     let size = Size::new(1628.0, 772.0);
     panels.constrain(size);
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
+}
+
+fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
+    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let (commands, _commands_rx) = std::sync::mpsc::channel();
+    let (_status_tx, statuses) = std::sync::mpsc::channel();
+    let (errors, errors_rx) = mpsc::channel();
+    let wake = crate::plugins::runtime::Wake::new().unwrap();
+    let window = Window {
+        should_stop: || false,
+        shutdown: Shutdown {
+            request: || {},
+            wake: wake.clone(),
+            finished: tokio::sync::watch::channel(()).1,
+        },
+        closing: false,
+        titlebar: titlebar::Titlebar::default(),
+        left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
+        main_page: main_page::MainPage::new(
+            directory.clone(),
+            commands,
+            wake,
+            settings.repositories.clone(),
+            settings.restore_mapping,
+            settings.theme.clone(),
+        ),
+        panels: Panels::new(settings.window),
+        panels_size: Size::new(800.0, 600.0),
+        height: 600.0,
+        settings_path: directory.join("settings.yaml"),
+        errors,
+    };
+    (window, errors_rx)
+}
+
+/// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
+#[test]
+fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
+    let (mut window, _) = test_window(true);
+    // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
+    let preview = window.left_sidebar.selected_model();
+    assert!(preview.is_some());
+    drop(window.main_page.select(preview, false));
+    assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
+
+    // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
+    let mut external = Settings::current_at(&window.settings_path).unwrap();
+    external.debug = false;
+    drop(window.update(Message::MainPage(main_page::Message::Catalog(
+        catalog::Message::SettingsChanged(Box::new(external)),
+    ))));
+    assert!(window.left_sidebar.selected_model().is_none());
+    assert_eq!(
+        window.main_page.selected(),
+        window.left_sidebar.selected_model().map(|model| model.id)
+    );
+    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn exit_reports_layout_write_failure_through_notifications() {
+    let _guard = crate::messages::serial_guard();
+    let (window, _) = test_window(false);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let finish = || {
+        runtime.block_on(
+            window
+                .shutdown
+                .clone()
+                .finish(window.settings_path.clone(), WindowLayout::default()),
+        )
+    };
+    finish();
+    assert!(crate::messages::drain().is_empty());
+    // 以同名目录阻断 settings.yaml 的读取和写入。
+    std::fs::remove_file(&window.settings_path).unwrap();
+    std::fs::create_dir(&window.settings_path).unwrap();
+    let error = Settings::save_window_at(&window.settings_path, WindowLayout::default())
+        .unwrap_err()
+        .to_string();
+    finish();
+    let batch = crate::messages::drain();
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].category, crate::messages::Category::App);
+    assert_eq!(batch[0].message, i18n!(err_ui_save_layout, error = error));
+
+    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

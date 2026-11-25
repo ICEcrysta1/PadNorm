@@ -6,13 +6,16 @@ mod online;
 use crate::{
     assets::{action, navigation, status},
     mapping::gamepad::{Command, Status},
+    messages::Category,
     plugins::{
         PluginEntry, PluginSource, Registry, localized_text, manager, repository,
         runtime::{PluginPhase, Wake},
     },
+    settings::file::save_in_background,
     ui::{controls, theme},
 };
 use controls::operation_icon;
+use iced::futures::SinkExt;
 use iced::widget::{Column, Space, button, column, container, image, row, scrollable};
 use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
 use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
@@ -52,7 +55,6 @@ pub(in crate::ui) struct Page {
     phases: BTreeMap<String, PluginPhase>,
     diagnostics: Vec<Diagnostic>,
     busy: bool,
-    error: Option<String>,
     logos: BTreeMap<PathBuf, image::Handle>,
     online_logos: BTreeMap<String, (Arc<crate::plugins::PngIcon>, image::Handle)>,
     online_filter: Filter,
@@ -76,7 +78,7 @@ pub(in crate::ui) enum Message {
     OnlineFilter(Filter),
     SelectOnline(String, String),
     Download(repository::Plugin),
-    Finished(Result<(), String>),
+    Finished,
     Tick,
     Configure(PathBuf, usize, ConfigControl),
     SaveConfiguration(PathBuf, Configuration, Configuration),
@@ -95,7 +97,6 @@ impl Page {
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
             busy: false,
-            error: None,
             logos: BTreeMap::new(),
             online_logos: BTreeMap::new(),
             online_filter: Filter::All,
@@ -113,7 +114,7 @@ impl Page {
         let registry = match crate::plugins::registry() {
             Ok(registry) => registry,
             Err(error) => {
-                self.error = Some(error.to_string());
+                crate::messages::error(crate::messages::Category::Plugin, error.to_string());
                 return;
             }
         };
@@ -215,7 +216,22 @@ impl Page {
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced::time::every(Duration::from_millis(250)).map(|_| Message::Tick)
+        // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
+        // 未变化代数的做法一致）；订阅建立时先发一次，保证切回本页即拿到最新快照。
+        Subscription::run(|| {
+            iced::stream::channel(1, async move |mut output| {
+                let mut version = crate::plugins::registry_version();
+                let _ = output.send(Message::Tick).await;
+                loop {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    let current = crate::plugins::registry_version();
+                    if current != version {
+                        version = current;
+                        let _ = output.send(Message::Tick).await;
+                    }
+                }
+            })
+        })
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
@@ -281,9 +297,8 @@ impl Page {
                 self.filter = filter;
                 return Task::none();
             }
-            Message::Finished(result) => {
+            Message::Finished => {
                 self.busy = false;
-                self.error = result.err();
                 self.refresh();
                 return Task::none();
             }
@@ -291,31 +306,25 @@ impl Page {
             _ => {}
         }
         self.busy = true;
-        self.error = None;
         let wake = self.wake.clone();
         let commands = self.commands.clone();
         Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || match message {
-                    Message::Toggle(id, enabled) => {
-                        manager::set_enabled(&id, enabled, &commands, &wake)
-                    }
-                    Message::Install => match manager::choose_manifest()? {
-                        Some(path) => manager::install(&path, &wake),
-                        None => Ok(()),
-                    },
-                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
-                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
-                    Message::SaveConfiguration(path, expected, configuration) => {
-                        manager::save_configuration(&path, &expected, configuration, &wake)
-                    }
-                    _ => unreachable!("仅文件和启停操作进入后台"),
-                })
-                .await
-                .map_err(|error| error.to_string())?
-                .map_err(|error| error.to_string())
-            },
-            Message::Finished,
+            save_in_background(Category::Plugin, move || match message {
+                Message::Toggle(id, enabled) => {
+                    manager::set_enabled(&id, enabled, &commands, &wake)
+                }
+                Message::Install => match manager::choose_manifest()? {
+                    Some(path) => manager::install(&path, &wake),
+                    None => Ok(()),
+                },
+                Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
+                Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                Message::SaveConfiguration(path, expected, configuration) => {
+                    manager::save_configuration(&path, &expected, configuration, &wake)
+                }
+                _ => unreachable!("仅文件和启停操作进入后台"),
+            }),
+            |_| Message::Finished,
         )
     }
 
@@ -513,10 +522,7 @@ impl Page {
             }));
         }
         // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
-        let mut content = column![header, column![status, filters].spacing(16)].spacing(20);
-        if let Some(error) = &self.error {
-            content = content.push(controls::caption(error).color(theme::danger()));
-        }
+        let content = column![header, column![status, filters].spacing(16)].spacing(20);
         let scrollbar_inset = theme::PANEL_RADIUS - theme::SCROLLBAR_WIDTH / 2.0;
         let scrollbar_space = theme::SCROLLBAR_WIDTH + 2.0 * scrollbar_inset;
         controls::panel(
@@ -779,6 +785,7 @@ impl Page {
                 state = state.push(controls::caption(text).color(color));
             }
         }
+        // 插件诊断属右侧栏详情信息，内联分级渲染，不走 messages 弹窗。
         let id = manifest.map(|item| item.guid.as_str());
         let mut diagnostics: Vec<_> = entry.diagnostics.iter().collect();
         for diagnostic in &self.diagnostics {
