@@ -1,6 +1,12 @@
 use super::*;
-use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
-use iced::{Rectangle, Vector, keyboard};
+use iced::Rectangle;
+use iced::Vector;
+use iced::advanced::Layout;
+use iced::advanced::Shell;
+use iced::advanced::clipboard;
+use iced::advanced::overlay;
+use iced::advanced::renderer;
+use iced::keyboard;
 
 #[test]
 fn closed_icon_menu_only_builds_the_selected_label_and_icon() {

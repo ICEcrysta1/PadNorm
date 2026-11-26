@@ -1,11 +1,15 @@
 //! 将测试内合成的协议帧和控件值组合成映射测试输入。
 
-use super::xbox::{OutputReport, decode_i16, mask};
-use crate::mapping::gamepad::{
-    GamepadButton, Input, RawInput,
-    device::models::{DeviceKind, XBOX_TRIGGER_THRESHOLD},
-};
-use padnorm_plugin_api::{ButtonState, StickInput};
+use super::xbox::OutputReport;
+use super::xbox::decode_i16;
+use super::xbox::mask;
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::Input;
+use crate::mapping::gamepad::RawInput;
+use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::StickInput;
 
 pub(crate) use crate::mapping::gamepad::inputs::dualsense as dualsense_input;
 

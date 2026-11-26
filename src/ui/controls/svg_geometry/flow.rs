@@ -1,18 +1,25 @@
 //! 手柄流光的动画计时、GPU纹理与绘制管线。
 
-use std::{
-    collections::VecDeque,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
 
-use iced::{Color, Event, Rectangle, mouse, wgpu, window};
-use iced::{
-    advanced::{graphics::color, image},
-    widget::shader,
-};
+use iced::Color;
+use iced::Event;
+use iced::Rectangle;
+use iced::advanced::graphics::color;
+use iced::advanced::image;
+use iced::mouse;
+use iced::wgpu;
+use iced::widget::shader;
+use iced::window;
 
-use super::glow::{FlowMap, GlowMask, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_falloff};
+use super::glow::FlowMap;
+use super::glow::GlowMask;
+use super::glow::OUTER_BLUR_RADII;
+use super::glow::OUTER_GLOW_OPACITY;
+use super::glow::glow_falloff;
 use super::svg::IMAGE_PADDING;
 
 // 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。

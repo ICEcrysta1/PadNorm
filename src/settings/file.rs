@@ -1,17 +1,18 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
-use crate::i18n::{display::error_at, message};
-use std::{
-    fs,
-    future::Future,
-    io,
-    io::Write,
-    path::Path,
-    sync::{Arc, LazyLock},
-};
+use crate::i18n::display::error_at;
+use crate::i18n::message;
+use std::fs;
+use std::future::Future;
+use std::io;
+use std::io::Write;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::LazyLock;
 use tokio::sync::watch;
 
-use crate::messages::{self, Category};
+use crate::messages;
+use crate::messages::Category;
 
 static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -197,7 +198,8 @@ pub(crate) fn repair_file(
     reason = "原子写入口负责排他创建、同步和失败清理"
 )]
 pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
+    use std::sync::atomic::Ordering;
 
     let _write = FILE_WRITE
         .lock()

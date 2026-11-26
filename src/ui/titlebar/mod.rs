@@ -2,8 +2,20 @@
 
 mod native;
 
-use iced::widget::{Space, container, mouse_area, row, text};
-use iced::{Element, Fill, Font, Padding, Subscription, Task, alignment, font, window};
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Padding;
+use iced::Subscription;
+use iced::Task;
+use iced::alignment;
+use iced::font;
+use iced::widget::Space;
+use iced::widget::container;
+use iced::widget::mouse_area;
+use iced::widget::row;
+use iced::widget::text;
+use iced::window;
 
 use super::theme;
 

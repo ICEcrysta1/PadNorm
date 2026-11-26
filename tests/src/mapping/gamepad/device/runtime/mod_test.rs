@@ -1,5 +1,6 @@
 use super::*;
-use crate::mapping::gamepad::discovery::{Connection, DeviceInfo};
+use crate::mapping::gamepad::discovery::Connection;
+use crate::mapping::gamepad::discovery::DeviceInfo;
 
 fn device(id: &str) -> DeviceInfo {
     DeviceInfo {

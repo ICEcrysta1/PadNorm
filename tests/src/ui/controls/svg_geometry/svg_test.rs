@@ -4,10 +4,12 @@
     reason = "图像测试使用独立的背景色和纹理夹具"
 )]
 
-use super::super::{
-    flow::FlowAnimation,
-    glow::{OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_contour, glow_falloff, smooth_flow_phases},
-};
+use super::super::flow::FlowAnimation;
+use super::super::glow::OUTER_BLUR_RADII;
+use super::super::glow::OUTER_GLOW_OPACITY;
+use super::super::glow::glow_contour;
+use super::super::glow::glow_falloff;
+use super::super::glow::smooth_flow_phases;
 use super::*;
 use crate::ui::controls::gamepad_art::GamepadArt;
 use iced::advanced::image;
@@ -61,7 +63,8 @@ fn flow_falloff_remains_visible_when_base_glow_matches_background() {
 #[test]
 #[ignore = "需要GPU的轮廓流光与循环回归"]
 fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
-    use iced::advanced::{Renderer as _, renderer::Headless};
+    use iced::advanced::Renderer as _;
+    use iced::advanced::renderer::Headless;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let mut renderer = runtime

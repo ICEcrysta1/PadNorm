@@ -44,7 +44,10 @@ fn keyboard_events_preserve_physical_key_identity_and_keyup_flags() {
 
 #[test]
 fn sync_retries_failed_releases_and_stops_after_failed_modifier_press() {
-    use KeyboardKey::{A, B, ControlLeft, ShiftLeft};
+    use KeyboardKey::A;
+    use KeyboardKey::B;
+    use KeyboardKey::ControlLeft;
+    use KeyboardKey::ShiftLeft;
 
     let mut held = KeyboardState::default();
     held.set(ControlLeft, true);

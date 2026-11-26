@@ -1,12 +1,18 @@
 //! 左侧配置菜单；面板四周与按钮左右共用10px内边距。
 
 use crate::i18n::message;
-use iced::widget::{Button, column, row};
-use iced::{Element, Fill};
-use std::{io, path::PathBuf};
+use iced::Element;
+use iced::Fill;
+use iced::widget::Button;
+use iced::widget::column;
+use iced::widget::row;
+use std::io;
+use std::path::PathBuf;
 
-use crate::assets::{action, navigation};
-use crate::ui::{controls, theme};
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::ui::controls;
+use crate::ui::theme;
 
 use super::Message;
 

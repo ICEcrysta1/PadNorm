@@ -2,7 +2,8 @@
 
 use iced::Element;
 
-use super::{controls, theme};
+use super::controls;
+use super::theme;
 
 pub(super) fn view<'a, Message: 'a>(content: Element<'a, Message>) -> Element<'a, Message> {
     controls::panel(content, theme::panel()).into()

@@ -3,7 +3,9 @@
 use super::*;
 use crate::i18n::message;
 use iced::widget::column;
-use repository::{Catalog, Plugin, Source};
+use repository::Catalog;
+use repository::Plugin;
+use repository::Source;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]

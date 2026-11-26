@@ -4,11 +4,11 @@
 )]
 
 use super::*;
-use crate::mapping::gamepad::{
-    inputs::Report as DualSenseInputReport,
-    outputs::{dualsense::encode, tests::dualsense_input},
-};
-use crate::mapping::{GamepadButton, Mapper};
+use crate::mapping::GamepadButton;
+use crate::mapping::Mapper;
+use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
+use crate::mapping::gamepad::outputs::dualsense::encode;
+use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::settings::profile::Layer;
 
 fn ds(profile: &Profile) -> &Layer {
@@ -626,10 +626,9 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
 #[test]
 fn file_creation_reload_recovery_and_no_overwrite() {
     let _guard = crate::messages::serial_guard();
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
     static STOP: AtomicBool = AtomicBool::new(false);
     struct StopOnDrop;
     impl Drop for StopOnDrop {
@@ -956,10 +955,9 @@ layers:
 /// 停止时即使目录通知仍挂起，监视线程也须在兜底周期内干净退出。
 #[test]
 fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notification() {
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
     static STOP: AtomicBool = AtomicBool::new(false);
     // 守卫在 panic 展开时也置停止位：断言失败后监视线程随即退出，不会挂住测试进程。
     struct StopOnDrop;
@@ -1086,10 +1084,9 @@ fn fingerprint_tracks_path_text_and_device_catalog_for_background_sync() {
 /// 无变化不发消息；停止位置位后即使目录通知挂起，线程也须及时退出。
 #[test]
 fn watch_directory_syncs_external_changes_and_stops_promptly() {
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
     static STOP: AtomicBool = AtomicBool::new(false);
     // 守卫在 panic 展开时也置停止位，避免断言失败后挂住测试进程。
     struct StopOnDrop;
@@ -1193,11 +1190,10 @@ fn watch_directory_returns_when_refresh_declines() {
 
 #[test]
 fn watch_directory_retries_without_another_notification() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    };
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
 
     let directory =
         std::env::temp_dir().join(format!("padnorm-watch-retry-{}", std::process::id()));
@@ -1356,10 +1352,9 @@ fn save_salvages_corrupt_disk_and_merges_with_draft() {
 #[test]
 fn mapping_watch_reports_read_errors_to_messages() {
     let _guard = crate::messages::serial_guard();
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
     static STOP: AtomicBool = AtomicBool::new(false);
     struct StopOnDrop;
     impl Drop for StopOnDrop {

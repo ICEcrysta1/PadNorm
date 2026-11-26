@@ -2,13 +2,21 @@
 
 use crate::i18n::message;
 use std::io;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
-    KEYEVENTF_SCANCODE, VK_PAUSE,
-};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_0;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::KEYBDINPUT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_EXTENDEDKEY;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_KEYUP;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_SCANCODE;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_PAUSE;
 
-use super::{Key as KeyboardKey, State as KeyboardState};
-use crate::mapping::send_input::{INPUT_TAG, InputAction, send_input, sync_buttons};
+use super::Key as KeyboardKey;
+use super::State as KeyboardState;
+use crate::mapping::send_input::INPUT_TAG;
+use crate::mapping::send_input::InputAction;
+use crate::mapping::send_input::send_input;
+use crate::mapping::send_input::sync_buttons;
 
 #[derive(Default)]
 pub(crate) struct KeyboardOutput {

@@ -2,14 +2,32 @@
 
 use std::rc::Rc;
 
-use iced::advanced::{Widget, layout, mouse, widget};
-use iced::widget::{Column, Space, button, container, row, scrollable, text};
-use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Size, Theme};
+use iced::Border;
+use iced::Element;
+use iced::Event;
+use iced::Fill;
+use iced::Padding;
+use iced::Point;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::mouse;
+use iced::advanced::widget;
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::button;
+use iced::widget::container;
+use iced::widget::row;
+use iced::widget::scrollable;
+use iced::widget::text;
 
 use crate::assets::navigation;
 
 use super::super::theme;
-use super::anchored::{Anchor, Anchored};
+use super::anchored::Anchor;
+use super::anchored::Anchored;
 
 /// 文本下拉共用锚定弹层，文字始终保持一行。
 #[expect(

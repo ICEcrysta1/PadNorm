@@ -1,7 +1,9 @@
 use super::message;
 use std::fmt;
 
-use crate::mapping::{keyboard::Key, mouse::Action, system::Button};
+use crate::mapping::keyboard::Key;
+use crate::mapping::mouse::Action;
+use crate::mapping::system::Button;
 
 #[cfg(windows)]
 pub(crate) const APP_NAME: &str = "PadNorm";
@@ -92,7 +94,8 @@ pub(crate) fn error_at(path: &std::path::Path, error: std::io::Error) -> std::io
 }
 #[cfg(windows)]
 pub(crate) fn elapsed(timestamp: u64) -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::SystemTime;
+    use std::time::UNIX_EPOCH;
 
     let age = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -541,7 +544,8 @@ impl fmt::Display for crate::mapping::gamepad::device::HidHideError {
 
 impl fmt::Display for crate::mapping::ValidationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use crate::mapping::{TargetRole, ValidationError::*};
+        use crate::mapping::TargetRole;
+        use crate::mapping::ValidationError::*;
 
         formatter.write_str(match self {
             CurveStrength => message::err_mapping_curve_strength(),

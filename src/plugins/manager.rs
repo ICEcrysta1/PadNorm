@@ -1,18 +1,27 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
-use super::{PluginSource, Registry, directory, registry, runtime::Wake};
+use super::PluginSource;
+use super::Registry;
+use super::directory;
+use super::registry;
+use super::runtime::Wake;
 use crate::i18n::message;
 use crate::paths::checked_target;
 use crate::settings::file::read_text;
-use padnorm_plugin_api::{ConfigScope, ConfigValue, Configuration};
-use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    fs, io,
-    path::{Path, PathBuf},
-    sync::{Mutex, mpsc},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::Configuration;
+use serde::Deserialize;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
@@ -42,7 +51,8 @@ fn preferences_path() -> io::Result<PathBuf> {
 }
 
 fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
-    use crate::settings::file::{read_if_present, repair_file};
+    use crate::settings::file::read_if_present;
+    use crate::settings::file::repair_file;
 
     let Some(text) = read_if_present(path)? else {
         return Ok((None, Preferences::new()));

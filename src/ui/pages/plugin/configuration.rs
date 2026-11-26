@@ -1,14 +1,18 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
+use crate::i18n::button_label;
+use crate::i18n::localized_text;
 use crate::i18n::message;
-use crate::{
-    i18n::{button_label, localized_text},
-    mapping::gamepad::{GamepadButton, device::models::DeviceDefinition},
-    ui::{controls, theme},
-};
-use iced::widget::{column, row};
-use iced::{Element, Fill};
-use padnorm_plugin_api::{ConfigControl, ConfigField};
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::ui::controls;
+use crate::ui::theme;
+use iced::Element;
+use iced::Fill;
+use iced::widget::column;
+use iced::widget::row;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::ConfigField;
 
 use super::super::button_mapping::selection::button_icon;
 

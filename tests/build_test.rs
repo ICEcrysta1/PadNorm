@@ -5,7 +5,8 @@
 
 include!("../build.rs");
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 fn sync_runtime(source: &Path, destination: &Path) -> io::Result<()> {
     let mut files = BTreeMap::new();

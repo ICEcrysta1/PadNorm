@@ -1,22 +1,27 @@
 //! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
 //! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
-use crate::i18n::{display::error_at, message};
+use crate::i18n::display::error_at;
+use crate::i18n::message;
 pub(crate) mod catalog;
 pub(crate) mod export;
 pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{read_if_present, read_text, repair_file, save_config};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    error::Error,
-    io,
-    path::{Path, PathBuf},
-};
+use file::read_if_present;
+use file::read_text;
+use file::repair_file;
+use file::save_config;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());

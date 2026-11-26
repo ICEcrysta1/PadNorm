@@ -1,6 +1,7 @@
 //! 手柄内外发光的共享模糊与衰减、闭合等高线及流光相位场计算。
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
+use std::collections::VecDeque;
 
 use iced::Point;
 use resvg::tiny_skia;

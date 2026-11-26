@@ -1,6 +1,7 @@
 #[test]
 fn usbip_server_allocates_its_port_and_reports_occupied_addresses() {
-    use std::net::{TcpListener, TcpStream};
+    use std::net::TcpListener;
+    use std::net::TcpStream;
 
     let library_path = std::path::Path::new(env!("PADNORM_RUNTIME_DIR")).join("libVIIPER_raw.dll");
     let mut server = super::UsbIpServer::load(&library_path).unwrap();

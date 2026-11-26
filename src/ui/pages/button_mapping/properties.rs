@@ -3,25 +3,49 @@
 use crate::i18n::message;
 use std::sync::OnceLock;
 
-use iced::widget::{Column, Space, column, container, row};
-use iced::{Border, Element, Fill, alignment};
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::alignment;
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
 
 use crate::assets::navigation;
-use crate::mapping::{
-    ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
-    TouchpadSide, TriggerConfig, TriggerOutput,
-    gamepad::controls::axes::{CURVE_POINT_COUNT, CURVE_STRENGTH, CurveParameters},
-    keyboard::Key as KeyboardKey,
-    mouse::Action as MouseAction,
-    system::Button as SystemButton,
-};
+use crate::mapping::ButtonBinding;
+use crate::mapping::Curve;
+use crate::mapping::GamepadButton;
+use crate::mapping::NumberParameter;
+use crate::mapping::StickConfig;
+use crate::mapping::Target;
+use crate::mapping::TouchpadAction;
+use crate::mapping::TouchpadSide;
+use crate::mapping::TriggerConfig;
+use crate::mapping::TriggerOutput;
+use crate::mapping::gamepad::controls::axes::CURVE_POINT_COUNT;
+use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
+use crate::mapping::gamepad::controls::axes::CurveParameters;
+use crate::mapping::keyboard::Key as KeyboardKey;
+use crate::mapping::mouse::Action as MouseAction;
+use crate::mapping::system::Button as SystemButton;
 use crate::settings::profile::Layer;
-use crate::ui::{controls, theme};
-use controls::{caption, label as body};
+use crate::ui::controls;
+use crate::ui::theme;
+use controls::caption;
+use controls::label as body;
 
-use super::selection::{Selection, button_icon, target_icon};
-use super::{BindingEdit, CurveEdit, Message};
-use crate::i18n::{button_label, milliseconds, percent, sensitivity};
+use super::BindingEdit;
+use super::CurveEdit;
+use super::Message;
+use super::selection::Selection;
+use super::selection::button_icon;
+use super::selection::target_icon;
+use crate::i18n::button_label;
+use crate::i18n::milliseconds;
+use crate::i18n::percent;
+use crate::i18n::sensitivity;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 

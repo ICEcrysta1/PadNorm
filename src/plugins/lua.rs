@@ -1,13 +1,26 @@
 //! 可信外置 LuaJIT 会话；VM 和 Lua 值只在工作进程的 LocalSet 所在线程使用。
 
 use crate::i18n::message;
-use std::{cell::RefCell, collections::BTreeMap, fs, path::Path, rc::Rc, time::Duration};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Duration;
 
-use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table};
-use padnorm_plugin_api::{Manifest, OutputFrame, ResetReason};
-use tokio::{sync::mpsc, task::JoinHandle};
+use mlua::Function;
+use mlua::Lua;
+use mlua::LuaSerdeExt;
+use mlua::LuaString;
+use mlua::Table;
+use padnorm_plugin_api::Manifest;
+use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::ResetReason;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
-use super::{AxisCurve, PluginInput};
+use super::AxisCurve;
+use super::PluginInput;
 
 pub(super) struct Session {
     lua: Lua,

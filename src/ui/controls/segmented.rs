@@ -2,11 +2,18 @@
 
 use std::fmt::Display;
 
-use iced::widget::{Container, Row, button, container, text};
-use iced::{Border, Fill, Pixels};
+use iced::Border;
+use iced::Fill;
+use iced::Pixels;
+use iced::widget::Container;
+use iced::widget::Row;
+use iced::widget::button;
+use iced::widget::container;
+use iced::widget::text;
 
 use super::super::theme;
-use super::button::{self as action_button, Tone};
+use super::button as action_button;
+use super::button::Tone;
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::ui) enum Appearance {

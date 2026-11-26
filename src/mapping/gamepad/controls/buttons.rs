@@ -1,16 +1,18 @@
 //! 抽象按键绑定、连发与切换处理。
 
-use std::{
-    hash::{BuildHasher, RandomState},
-    io,
-    time::Duration,
-};
+use std::hash::BuildHasher;
+use std::hash::RandomState;
+use std::io;
+use std::time::Duration;
 
-use padnorm_plugin_api::{ButtonState, Processor};
-use serde::{Deserialize, Serialize};
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::Processor;
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::mapping::ValidationError;
-use crate::mapping::gamepad::{NumberParameter, Target};
+use crate::mapping::gamepad::NumberParameter;
+use crate::mapping::gamepad::Target;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ButtonBinding {

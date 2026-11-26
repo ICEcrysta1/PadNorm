@@ -5,29 +5,39 @@
 use crate::i18n::message;
 mod profile_menu;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    time::{Duration, Instant},
-};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
 
-use iced::widget::{Space, column, row};
-use iced::{Element, Fill, Subscription, Task};
+use iced::Element;
+use iced::Fill;
+use iced::Subscription;
+use iced::Task;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::row;
 
-use crate::assets::{action, navigation, status};
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::assets::status;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
-use crate::settings::{
-    DeviceProfiles, Settings,
-    catalog::{Snapshot, WatchRefresh},
-    file::PendingSave,
-};
-use crate::ui::{controls, next_retry_delay, theme};
-use controls::{caption, label};
+use crate::settings::DeviceProfiles;
+use crate::settings::Settings;
+use crate::settings::catalog::Snapshot;
+use crate::settings::catalog::WatchRefresh;
+use crate::settings::file::PendingSave;
+use crate::ui::controls;
+use crate::ui::next_retry_delay;
+use crate::ui::theme;
+use controls::caption;
+use controls::label;
 
 #[derive(Clone)]
 pub(super) struct Catalog {

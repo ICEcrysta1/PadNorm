@@ -1,11 +1,11 @@
 //! 将当前手柄映射配置导出为独立 YAML 文件。
 
-use std::{io, path::Path};
+use std::io;
+use std::path::Path;
 
-use super::{
-    catalog::Snapshot,
-    file::{WriteMode, save_file},
-};
+use super::catalog::Snapshot;
+use super::file::WriteMode;
+use super::file::save_file;
 
 impl Snapshot {
     /// 导出指定的已保存配置；调用方负责确认覆盖已有文件。

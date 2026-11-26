@@ -1,24 +1,44 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use crate::i18n::message;
-use std::{
-    hash::{Hash, Hasher},
-    sync::{Arc, Mutex, mpsc},
-    time::Duration,
-};
+use std::hash::Hash;
+use std::hash::Hasher;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::mpsc;
+use std::time::Duration;
 
-use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, text};
-use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Padding;
+use iced::Pixels;
+use iced::Subscription;
+use iced::alignment;
+use iced::font;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::mouse_area;
+use iced::widget::rich_text;
+use iced::widget::row;
+use iced::widget::span;
+use iced::widget::text;
 
-use crate::mapping::gamepad::{
-    Command, DeviceStatus, Phase, Status,
-    device::models::{DEVICES, DeviceDefinition},
-    discovery::Connection,
-};
+use crate::mapping::gamepad::Command;
+use crate::mapping::gamepad::DeviceStatus;
+use crate::mapping::gamepad::Phase;
+use crate::mapping::gamepad::Status;
+use crate::mapping::gamepad::device::models::DEVICES;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::discovery::Connection;
 
 use crate::assets::navigation;
 
-use super::{controls, main_page::Page, theme};
+use super::controls;
+use super::main_page::Page;
+use super::theme;
 
 use super::theme::FONT;
 

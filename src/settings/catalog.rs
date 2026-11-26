@@ -2,20 +2,25 @@
 
 use crate::i18n::display::error_at;
 use crate::i18n::message;
-use std::{
-    borrow::Cow,
-    fs, io,
-    path::{Path, PathBuf},
-    sync::mpsc::Sender,
-    thread,
-    time::{Duration, Instant},
-};
+use std::borrow::Cow;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
 
-use super::{
-    DeviceProfiles, Settings,
-    file::{WriteMode, create_if_missing, read_text, repair_file, save_config, save_file},
-    profile::Profile,
-};
+use super::DeviceProfiles;
+use super::Settings;
+use super::file::WriteMode;
+use super::file::create_if_missing;
+use super::file::read_text;
+use super::file::repair_file;
+use super::file::save_config;
+use super::file::save_file;
+use super::profile::Profile;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 /// 启动加载结果携带原文与路径，热加载监视器据此种子化，首轮不再重解析。
@@ -625,18 +630,19 @@ struct ChangeWatch {
 #[cfg(windows)]
 impl ChangeWatch {
     fn new(directory: &Path) -> io::Result<Self> {
-        use std::os::windows::{
-            ffi::OsStrExt,
-            io::{AsRawHandle, FromRawHandle},
-        };
-        use windows_sys::Win32::{
-            Foundation::INVALID_HANDLE_VALUE,
-            Storage::FileSystem::{
-                CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
-                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-            },
-            System::Threading::CreateEventW,
-        };
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::CreateFileW;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED;
+        use windows_sys::Win32::Storage::FileSystem::FILE_LIST_DIRECTORY;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
+        use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
+        use windows_sys::Win32::System::Threading::CreateEventW;
 
         let wide: Vec<u16> = directory
             .as_os_str()
@@ -678,13 +684,12 @@ impl ChangeWatch {
     /// 避免“读盘—重新武装”间隙漏事件。
     fn arm(&mut self) -> bool {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::{
-            Storage::FileSystem::{
-                FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
-                FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, ReadDirectoryChangesW,
-            },
-            System::Threading::ResetEvent,
-        };
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_DIR_NAME;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_FILE_NAME;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_LAST_WRITE;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_SIZE;
+        use windows_sys::Win32::Storage::FileSystem::ReadDirectoryChangesW;
+        use windows_sys::Win32::System::Threading::ResetEvent;
 
         unsafe {
             ResetEvent(self.event.as_raw_handle());
@@ -708,11 +713,10 @@ impl ChangeWatch {
     /// 返回前完成或取消本次 I/O，可立即重新武装。
     fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::{
-            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-            System::IO::GetOverlappedResult,
-            System::Threading::WaitForSingleObject,
-        };
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+        use windows_sys::Win32::System::IO::GetOverlappedResult;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
         let deadline = retry.map(|delay| Instant::now() + delay);
         unsafe {
@@ -754,7 +758,8 @@ impl ChangeWatch {
     /// 关闭目录句柄不能替代等待异步取消完成，提前退出路径必须先调用本方法再销毁监视器。
     fn cancel(&mut self) {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult};
+        use windows_sys::Win32::System::IO::CancelIoEx;
+        use windows_sys::Win32::System::IO::GetOverlappedResult;
 
         unsafe {
             CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);

@@ -3,21 +3,29 @@
 use super::apply_draft_diff;
 use crate::i18n::message;
 use crate::mapping::TargetRole;
-use crate::mapping::gamepad::{
-    ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
-    controls::{
-        axes::{CurveParameters, validate_deadzones},
-        touchpad::{TouchpadConfig, TouchpadRegionConfig},
-    },
-    device::models::DeviceDefinition,
-};
+use crate::mapping::gamepad::ButtonBinding;
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::StickConfig;
+use crate::mapping::gamepad::Target;
+use crate::mapping::gamepad::TouchpadAction;
+use crate::mapping::gamepad::TouchpadSide;
+use crate::mapping::gamepad::TriggerConfig;
+use crate::mapping::gamepad::controls::axes::CurveParameters;
+use crate::mapping::gamepad::controls::axes::validate_deadzones;
+use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
+use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::plugins::Registry;
-use padnorm_plugin_api::{BindingConfig, ConfigControl, ConfigField, ConfigValue, ControlId};
-use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io,
-};
+use padnorm_plugin_api::BindingConfig;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
+use serde::Deserialize;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::io;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {

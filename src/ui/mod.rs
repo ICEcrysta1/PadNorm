@@ -10,24 +10,37 @@ mod right_sidebar;
 mod theme;
 mod titlebar;
 
-use std::{
-    io,
-    path::PathBuf,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        mpsc,
-    },
-    time::Duration,
-};
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::time::Duration;
 
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::Padding;
+use iced::Size;
+use iced::Subscription;
+use iced::Task;
+use iced::Theme;
 use iced::futures::SinkExt;
-use iced::widget::{column, container, pane_grid, responsive, sensor};
-use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme, window};
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::pane_grid;
+use iced::widget::responsive;
+use iced::widget::sensor;
+use iced::window;
 
-use crate::settings::{
-    MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH, Settings, WindowLayout,
-    file::{save_in_background, stop_refreshes, wait_for_saves},
-};
+use crate::settings::MIN_LEFT_WIDTH;
+use crate::settings::MIN_MAIN_WIDTH;
+use crate::settings::MIN_RIGHT_WIDTH;
+use crate::settings::Settings;
+use crate::settings::WindowLayout;
+use crate::settings::file::save_in_background;
+use crate::settings::file::stop_refreshes;
+use crate::settings::file::wait_for_saves;
 
 #[expect(clippy::disallowed_methods, reason = "界面后台保存的统一任务入口")]
 fn save_task<T: Send + 'static, Message: Send + 'static>(

@@ -1,17 +1,19 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    env,
-    fmt::Write as _,
-    fs,
-    io::{self, Read},
-    path::{Path, PathBuf},
-    process::Command,
-    thread,
-};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::env;
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::io::Read;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::thread;
 
 #[path = "src/paths.rs"]
 mod paths;
-use paths::{checked_target, reject_link};
+use paths::checked_target;
+use paths::reject_link;
 
 #[path = "src/i18n/build.rs"]
 mod build_i18n;

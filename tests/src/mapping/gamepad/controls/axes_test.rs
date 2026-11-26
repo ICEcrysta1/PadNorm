@@ -1,5 +1,6 @@
 use super::*;
-use crate::mapping::gamepad::{inputs::decode_stick, outputs::xbox::decode_i16};
+use crate::mapping::gamepad::inputs::decode_stick;
+use crate::mapping::gamepad::outputs::xbox::decode_i16;
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。

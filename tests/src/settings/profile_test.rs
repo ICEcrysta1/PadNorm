@@ -1,5 +1,6 @@
 use super::*;
-use crate::mapping::{Target, system::Button as SystemButton};
+use crate::mapping::Target;
+use crate::mapping::system::Button as SystemButton;
 
 #[test]
 fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
@@ -542,7 +543,8 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
 /// 不经过被测解析器的序列化，用以核对单遍解析与旧三遍实现的兼容性。
 #[test]
 fn fixed_external_yaml_parses_to_independent_expected_profile() {
-    use crate::mapping::{keyboard::Key, mouse::Action};
+    use crate::mapping::keyboard::Key;
+    use crate::mapping::mouse::Action;
 
     let yaml = r#"# 外部手动编辑样本
 layers:
@@ -1052,7 +1054,10 @@ layers:
 }
 
 fn merge_preserves_independent_values_for_same_plugin_target() {
-    use padnorm_plugin_api::{Button, Control, Stick, Trigger};
+    use padnorm_plugin_api::Button;
+    use padnorm_plugin_api::Control;
+    use padnorm_plugin_api::Stick;
+    use padnorm_plugin_api::Trigger;
 
     let base = Profile::for_device(device());
     let target = ControlId {

@@ -1,12 +1,29 @@
 //! 保留子项状态的公共列表，指针松开后按最新顺序做线性换位。
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
-use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, overlay, renderer, widget};
+use iced::Element;
+use iced::Event;
+use iced::Fill;
+use iced::Length;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::Vector;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Shell;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::overlay;
+use iced::advanced::renderer;
+use iced::advanced::widget;
+use iced::mouse;
 use iced::widget::Column;
-use iced::{
-    Element, Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse, window,
-};
+use iced::window;
 
 const DURATION: Duration = Duration::from_millis(160);
 

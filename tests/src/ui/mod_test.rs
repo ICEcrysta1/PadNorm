@@ -10,8 +10,14 @@ use crate::i18n::message;
 #[test]
 #[ignore = "需要GPU的多语言页面布局回归"]
 fn localized_pages_keep_controls_single_line_at_minimum_width() {
-    use iced::advanced::{Layout, Renderer as _, layout, mouse, renderer, widget};
-    use iced::{Rectangle, Renderer};
+    use iced::Rectangle;
+    use iced::Renderer;
+    use iced::advanced::Layout;
+    use iced::advanced::Renderer as _;
+    use iced::advanced::layout;
+    use iced::advanced::mouse;
+    use iced::advanced::renderer;
+    use iced::advanced::widget;
 
     #[derive(Default)]
     struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>, Vec<Rectangle>);

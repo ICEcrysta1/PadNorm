@@ -19,7 +19,8 @@ pub(crate) struct UsbIpServer {
 #[cfg(windows)]
 impl UsbIpServer {
     pub(super) fn load(path: &std::path::Path) -> std::io::Result<Self> {
-        use std::{io, mem::ManuallyDrop};
+        use std::io;
+        use std::mem::ManuallyDrop;
         let library = ManuallyDrop::new(
             unsafe { libloading::Library::new(path.canonicalize()?) }.map_err(io::Error::other)?,
         );
@@ -46,10 +47,9 @@ impl UsbIpServer {
     }
 
     fn bind(&mut self, port: u16) -> std::io::Result<()> {
-        use std::{
-            ffi::{CString, c_char},
-            io,
-        };
+        use std::ffi::CString;
+        use std::ffi::c_char;
+        use std::io;
 
         #[repr(C)]
         struct ServerConfig {
@@ -115,11 +115,10 @@ impl Drop for UsbIpServer {
 #[cfg(windows)]
 fn stop_usbip_reconnect(port: u16, bus: u32) {
     // USBip 会重连已删除的设备；只取消本服务的单设备位置，避免下次启动重复挂接。
-    use std::{
-        os::windows::process::CommandExt,
-        process::{Command, Stdio},
-        time::Duration,
-    };
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    use std::process::Stdio;
+    use std::time::Duration;
     let program_files =
         std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles"));
     if let Some(program_files) = program_files {

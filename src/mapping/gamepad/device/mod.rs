@@ -17,14 +17,26 @@ pub(crate) use hiding::HidHideError;
 #[cfg(windows)]
 pub use hiding::run_guardian_if_requested;
 #[cfg(windows)]
-pub(crate) use runtime::{Command, DeviceStatus, Phase, Status, run};
+pub(crate) use runtime::Command;
+#[cfg(windows)]
+pub(crate) use runtime::DeviceStatus;
+#[cfg(windows)]
+pub(crate) use runtime::Phase;
+#[cfg(windows)]
+pub(crate) use runtime::Status;
+#[cfg(windows)]
+pub(crate) use runtime::run;
 
 #[cfg(windows)]
-use std::{
-    ffi::c_void,
-    io, thread,
-    time::{Duration, Instant},
-};
+use std::ffi::c_void;
+#[cfg(windows)]
+use std::io;
+#[cfg(windows)]
+use std::thread;
+#[cfg(windows)]
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::Instant;
 
 #[cfg(windows)]
 pub(super) type HidOutput = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;

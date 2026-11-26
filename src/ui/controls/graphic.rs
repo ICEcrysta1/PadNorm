@@ -1,13 +1,30 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
-use std::{borrow::Cow, cell::RefCell, collections::HashMap, sync::Arc};
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use iced::advanced::{
-    Layout, Widget, image, layout, renderer, svg,
-    widget::{Tree, tree},
-};
-use iced::{Color, ContentFit, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
-use resvg::{tiny_skia, usvg};
+use iced::Color;
+use iced::ContentFit;
+use iced::Element;
+use iced::Length;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Layout;
+use iced::advanced::Widget;
+use iced::advanced::image;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::svg;
+use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
+use iced::mouse;
+use resvg::tiny_skia;
+use resvg::usvg;
 
 use crate::plugins::PngIcon;
 

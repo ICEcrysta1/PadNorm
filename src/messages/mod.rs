@@ -7,10 +7,11 @@
 
 #[cfg(windows)]
 use crate::i18n::message;
-use std::{
-    collections::VecDeque,
-    sync::{Condvar, Mutex, MutexGuard, PoisonError},
-};
+use std::collections::VecDeque;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,9 +189,12 @@ fn display(batch: &[Notification]) {
     reason = "统一通知的 Windows 消费端及应用生命周期末端共用"
 )]
 fn show_native(text: &str, title: &str, level: Level) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MessageBoxW,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONERROR;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONINFORMATION;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONWARNING;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_OK;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_SETFOREGROUND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;
 
     let icon = match level {
         Level::Error => MB_ICONERROR,

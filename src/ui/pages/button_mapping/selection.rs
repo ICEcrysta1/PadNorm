@@ -1,25 +1,32 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
 use crate::i18n::message;
-use std::{
-    collections::BTreeMap,
-    io,
-    sync::{Arc, Mutex, OnceLock, Weak},
-};
+use std::collections::BTreeMap;
+use std::io;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
+use std::sync::Weak;
 
-use crate::assets::{
-    keys::{keyboard_mouse, playstation, system, xbox},
-    navigation,
-};
+use crate::assets::keys::keyboard_mouse;
+use crate::assets::keys::playstation;
+use crate::assets::keys::system;
+use crate::assets::keys::xbox;
+use crate::assets::navigation;
 use crate::i18n::button_label;
-use crate::ui::controls::{Icon, PngHandle, mapping_svg};
+use crate::ui::controls::Icon;
+use crate::ui::controls::PngHandle;
+use crate::ui::controls::mapping_svg;
 use iced::widget::svg;
-use serde::{Deserialize, de::IntoDeserializer};
+use serde::Deserialize;
+use serde::de::IntoDeserializer;
 
-use crate::mapping::{
-    GamepadButton, Target, TouchpadSide, keyboard::Key as KeyboardKey,
-    mouse::Action as MouseAction, system::Button as SystemButton,
-};
+use crate::mapping::GamepadButton;
+use crate::mapping::Target;
+use crate::mapping::TouchpadSide;
+use crate::mapping::keyboard::Key as KeyboardKey;
+use crate::mapping::mouse::Action as MouseAction;
+use crate::mapping::system::Button as SystemButton;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::ui) enum Selection {

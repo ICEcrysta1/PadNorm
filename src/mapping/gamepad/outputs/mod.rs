@@ -5,7 +5,9 @@ pub(crate) mod dualsense;
 pub(crate) mod viiper;
 pub(crate) mod xbox;
 
-use padnorm_plugin_api::{Quantization, StickBoundary, StickOutput};
+use padnorm_plugin_api::Quantization;
+use padnorm_plugin_api::StickBoundary;
+use padnorm_plugin_api::StickOutput;
 
 /// 在输出边界检查协议量化后的圆形约束。
 fn quantize<T>(

@@ -1,38 +1,47 @@
 //! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
 
-use super::{PluginInput, Registry, Request, Response, WorkerEvent, receive_message, send_message};
+use super::PluginInput;
+use super::Registry;
+use super::Request;
+use super::Response;
+use super::WorkerEvent;
+use super::receive_message;
+use super::send_message;
 use crate::i18n::message;
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
 #[cfg(test)]
 use padnorm_plugin_api::InputFrame;
-use padnorm_plugin_api::{Diagnostic, DiagnosticLevel, OutputFrame, ResetReason};
-use std::{
-    collections::VecDeque,
-    io,
-    os::windows::{
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
-        process::CommandExt,
-    },
-    process::{Command, Stdio},
-    ptr::null,
-    sync::{
-        Arc,
-        mpsc::{self, Receiver, SyncSender},
-    },
-    thread,
-    time::{Duration, Instant},
-};
-use tokio::{
-    net::windows::named_pipe::ServerOptions,
-    sync::{mpsc as async_mpsc, oneshot},
-};
-use windows_sys::Win32::System::{
-    JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject,
-    },
-    Threading::{CreateEventW, ResetEvent, SetEvent},
-};
+use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::ResetReason;
+use std::collections::VecDeque;
+use std::io;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::FromRawHandle;
+use std::os::windows::io::OwnedHandle;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+use std::process::Stdio;
+use std::ptr::null;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::SyncSender;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::net::windows::named_pipe::ServerOptions;
+use tokio::sync::mpsc as async_mpsc;
+use tokio::sync::oneshot;
+use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+use windows_sys::Win32::System::JobObjects::CreateJobObjectW;
+use windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+use windows_sys::Win32::System::JobObjects::JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
+use windows_sys::Win32::System::JobObjects::JobObjectExtendedLimitInformation;
+use windows_sys::Win32::System::JobObjects::SetInformationJobObject;
+use windows_sys::Win32::System::Threading::CreateEventW;
+use windows_sys::Win32::System::Threading::ResetEvent;
+use windows_sys::Win32::System::Threading::SetEvent;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
@@ -288,7 +297,8 @@ async fn supervise(
     wake: &Wake,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
+    use std::sync::atomic::Ordering;
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let pipe = format!(
         r"\\.\pipe\padnorm-plugin-{}-{}",

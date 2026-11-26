@@ -1,11 +1,12 @@
 //! 键盘和鼠标共用的 Win32 事件发送及错误处理。
 
-use super::{keyboard::Key, mouse::Action};
-use std::{io, mem::size_of};
-use windows_sys::Win32::{
-    Foundation::SetLastError,
-    UI::Input::KeyboardAndMouse::{INPUT, SendInput},
-};
+use super::keyboard::Key;
+use super::mouse::Action;
+use std::io;
+use std::mem::size_of;
+use windows_sys::Win32::Foundation::SetLastError;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SendInput;
 
 /// 便于诊断进程仅识别 PadNorm 注入的键鼠事件。
 pub(crate) const INPUT_TAG: usize = 0x504e_4b42;

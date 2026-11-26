@@ -8,7 +8,8 @@
 )]
 
 use super::*;
-use crate::ui::catalog::{self, Catalog};
+use crate::ui::catalog;
+use crate::ui::catalog::Catalog;
 
 #[test]
 fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
@@ -117,7 +118,10 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let _guard = crate::messages::serial_guard();
-    use button_mapping::{BindingEdit, Message, Page, selection::Selection};
+    use button_mapping::BindingEdit;
+    use button_mapping::Message;
+    use button_mapping::Page;
+    use button_mapping::selection::Selection;
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

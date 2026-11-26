@@ -2,17 +2,20 @@
 
 use std::io;
 
-use padnorm_plugin_api::{Button, ButtonState, Control, Trigger};
-use serde::{Deserialize, Serialize};
+use padnorm_plugin_api::Button;
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::Control;
+use padnorm_plugin_api::Trigger;
+use serde::Deserialize;
+use serde::Serialize;
 
-use super::{
-    super::{
-        keyboard::Key as KeyboardKey, mouse::Action as MouseAction, system::Button as SystemButton,
-    },
-    RawInput,
-    device::models::DeviceDefinition,
-};
-use crate::mapping::{TargetRole, ValidationError};
+use super::super::keyboard::Key as KeyboardKey;
+use super::super::mouse::Action as MouseAction;
+use super::super::system::Button as SystemButton;
+use super::RawInput;
+use super::device::models::DeviceDefinition;
+use crate::mapping::TargetRole;
+use crate::mapping::ValidationError;
 use crate::settings::profile::PluginSlot;
 
 /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。

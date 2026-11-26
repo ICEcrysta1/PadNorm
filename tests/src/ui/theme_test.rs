@@ -8,10 +8,18 @@ use super::*;
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
+    use iced::Element;
+    use iced::Rectangle;
+    use iced::Renderer;
+    use iced::Size;
+    use iced::Theme;
     use iced::advanced::Layout;
+    use iced::advanced::Renderer as _;
+    use iced::advanced::layout;
+    use iced::advanced::renderer;
     use iced::advanced::renderer::Headless;
-    use iced::advanced::{Renderer as _, layout, renderer, widget::Tree};
-    use iced::{Element, Rectangle, Renderer, Size, Theme, mouse};
+    use iced::advanced::widget::Tree;
+    use iced::mouse;
     use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
     if std::env::var_os(ISOLATED).is_none() {

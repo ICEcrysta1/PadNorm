@@ -1,9 +1,9 @@
 //! 构建资源和插件共用的目录内路径检查。
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Debug)]
 pub(crate) enum PathError {

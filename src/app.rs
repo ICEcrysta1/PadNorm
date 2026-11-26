@@ -18,17 +18,18 @@ pub fn run() -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn run_window() -> std::io::Result<()> {
-    use std::{
-        io,
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc,
-        },
-        thread,
-    };
+    use std::io;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
+    use std::thread;
 
-    use crate::settings::catalog::{DeviceProfile, load_active, watch};
-    use crate::{mapping, settings, ui};
+    use crate::mapping;
+    use crate::settings;
+    use crate::settings::catalog::DeviceProfile;
+    use crate::settings::catalog::load_active;
+    use crate::settings::catalog::watch;
+    use crate::ui;
 
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;

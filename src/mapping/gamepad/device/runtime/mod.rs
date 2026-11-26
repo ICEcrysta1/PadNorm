@@ -4,36 +4,44 @@ use crate::i18n::message;
 mod active;
 mod status;
 
-use std::{
-    collections::BTreeMap,
-    io,
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    path::PathBuf,
-    ptr::null,
-    sync::{
-        Arc,
-        mpsc::{Receiver, Sender, TryRecvError},
-    },
-    time::{Duration, Instant},
-};
-use windows_sys::Win32::System::Threading::{
-    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, SYNCHRONIZATION_SYNCHRONIZE,
-    SetWaitableTimer, TIMER_MODIFY_STATE, WaitForMultipleObjects, WaitForSingleObject,
-};
+use std::collections::BTreeMap;
+use std::io;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::FromRawHandle;
+use std::os::windows::io::OwnedHandle;
+use std::path::PathBuf;
+use std::ptr::null;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
+use std::sync::mpsc::TryRecvError;
+use std::time::Duration;
+use std::time::Instant;
+use windows_sys::Win32::System::Threading::CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
+use windows_sys::Win32::System::Threading::CreateWaitableTimerExW;
+use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
+use windows_sys::Win32::System::Threading::SetWaitableTimer;
+use windows_sys::Win32::System::Threading::TIMER_MODIFY_STATE;
+use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
+use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
-use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
-use crate::{
-    mapping::gamepad::{DeviceError, discovery::DeviceInfo},
-    plugins::{Registry, runtime::Wake},
-    settings::{
-        Settings,
-        catalog::{DeviceProfile, Update},
-        profile::Profile,
-    },
-};
+use super::hiding;
+use super::sdl::Sdl;
+use super::sdl_hid::HidBackend;
+use super::session::Session;
+use crate::mapping::gamepad::DeviceError;
+use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::plugins::Registry;
+use crate::plugins::runtime::Wake;
+use crate::settings::Settings;
+use crate::settings::catalog::DeviceProfile;
+use crate::settings::catalog::Update;
+use crate::settings::profile::Profile;
 use active::Active;
+pub(crate) use status::DeviceStatus;
 use status::Metrics;
-pub(crate) use status::{DeviceStatus, Phase, Status};
+pub(crate) use status::Phase;
+pub(crate) use status::Status;
 
 const SDL_UPDATE_INTERVAL: Duration = Duration::from_millis(1);
 

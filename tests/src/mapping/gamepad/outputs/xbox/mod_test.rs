@@ -1,12 +1,13 @@
 //! Xbox报告映射回归测试。
 
 use super::*;
+use crate::mapping::Mapper;
+use crate::mapping::Target;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
-use crate::{
-    mapping::gamepad::device::models::DeviceDefinition,
-    mapping::{Mapper, Target, keyboard::Key as KeyboardKey},
-    settings::profile::{Layer, Profile},
-};
+use crate::mapping::keyboard::Key as KeyboardKey;
+use crate::settings::profile::Layer;
+use crate::settings::profile::Profile;
 
 fn apply(mapper: &mut Mapper, input: &OutputReport) -> OutputReport {
     OutputReport::from_mapped(&mapper.apply(xbox_input(input), &[]))

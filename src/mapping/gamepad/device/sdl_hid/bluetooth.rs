@@ -1,9 +1,11 @@
 //! DualSense 蓝牙报告封装、Feature 帧与校验。
 
 use crate::mapping::gamepad::DeviceError;
-use std::{collections::BTreeMap, io};
+use std::collections::BTreeMap;
+use std::io;
 
-use super::{HidDevice, Report};
+use super::HidDevice;
+use super::Report;
 
 /// 蓝牙专有的报告长度和反馈序号；底层 HID 请求由共用 I/O 执行。
 pub(super) struct Control {

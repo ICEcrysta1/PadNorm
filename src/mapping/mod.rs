@@ -5,10 +5,19 @@ pub(crate) mod keyboard;
 pub(crate) mod mouse;
 pub(crate) mod system;
 
-pub(crate) use gamepad::{
-    ButtonBinding, Curve, GamepadButton, GamepadOutput, Input, Mapper, NumberParameter,
-    StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig, TriggerOutput,
-};
+pub(crate) use gamepad::ButtonBinding;
+pub(crate) use gamepad::Curve;
+pub(crate) use gamepad::GamepadButton;
+pub(crate) use gamepad::GamepadOutput;
+pub(crate) use gamepad::Input;
+pub(crate) use gamepad::Mapper;
+pub(crate) use gamepad::NumberParameter;
+pub(crate) use gamepad::StickConfig;
+pub(crate) use gamepad::Target;
+pub(crate) use gamepad::TouchpadAction;
+pub(crate) use gamepad::TouchpadSide;
+pub(crate) use gamepad::TriggerConfig;
+pub(crate) use gamepad::TriggerOutput;
 
 #[derive(Debug)]
 pub(crate) enum TargetRole {

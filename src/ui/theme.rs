@@ -1,16 +1,15 @@
 //! 公共排版、分组配色及插件覆盖；统一维护运行时颜色与缓存版本。
 
 use crate::i18n::message;
-use std::{
-    io,
-    sync::{
-        RwLock,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::io;
+use std::sync::RwLock;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
-use iced::{Color, Font};
-use padnorm_plugin_api::{ControlId, ThemeColors};
+use iced::Color;
+use iced::Font;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::ThemeColors;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
 #[expect(clippy::disallowed_methods, reason = "界面字体的唯一默认字体定义")]

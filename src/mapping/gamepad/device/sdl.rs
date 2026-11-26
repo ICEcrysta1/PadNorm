@@ -1,20 +1,28 @@
 //! SDL 生命周期、热插拔和有序的实体控件事件。
 
-use std::{
-    collections::BTreeMap,
-    ffi::{CStr, c_char, c_void},
-    io,
-    mem::MaybeUninit,
-    path::Path,
-    ptr::{NonNull, null_mut},
-    time::Duration,
-};
+use std::collections::BTreeMap;
+use std::ffi::CStr;
+use std::ffi::c_char;
+use std::ffi::c_void;
+use std::io;
+use std::mem::MaybeUninit;
+use std::path::Path;
+use std::ptr::NonNull;
+use std::ptr::null_mut;
+use std::time::Duration;
 
-use sdl3_sys::{events::*, gamepad::*, hints::*, init::*, joystick::*};
+use sdl3_sys::events::*;
+use sdl3_sys::gamepad::*;
+use sdl3_sys::hints::*;
+use sdl3_sys::init::*;
+use sdl3_sys::joystick::*;
 
 use super::models::DeviceDefinition;
-use crate::mapping::gamepad::{Input, discovery, inputs::sdl as input};
-use discovery::{Connection, DeviceInfo};
+use crate::mapping::gamepad::Input;
+use crate::mapping::gamepad::discovery;
+use crate::mapping::gamepad::inputs::sdl as input;
+use discovery::Connection;
+use discovery::DeviceInfo;
 
 macro_rules! sdl_api {
     ($api:ident { $($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)* }) => {
@@ -210,7 +218,8 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
-        use discovery::windows::{Interface, physical_interface};
+        use discovery::windows::Interface;
+        use discovery::windows::physical_interface;
 
         let path = unsafe { (self.api.path)(id) };
         let physical = if path.is_null() {

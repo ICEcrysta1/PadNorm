@@ -1,11 +1,19 @@
 //! 三点菜单的面板样式与定位；交互生命周期由公共锚定弹层负责。
 
-use iced::advanced::{Widget, layout, widget};
+use iced::Element;
+use iced::Length;
+use iced::Point;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::widget;
 use iced::widget::Button;
-use iced::{Element, Length, Point, Renderer, Size, Theme};
 
 use super::super::theme;
-use super::anchored::{Anchor, Anchored};
+use super::anchored::Anchor;
+use super::anchored::Anchored;
 
 pub(in crate::ui) const CONTENT_PADDING: f32 = 10.0;
 

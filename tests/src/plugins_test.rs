@@ -467,7 +467,8 @@ fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
 
 #[test]
 fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
-    use crate::{mapping::Target, settings::profile::Profile};
+    use crate::mapping::Target;
+    use crate::settings::profile::Profile;
     let unknown = "{plugin: {plugin: __missing_plugin__, id: button}}";
     let target: Target = serde_saphyr::from_str(unknown).unwrap();
     let Target::Plugin { plugin } = target else {

@@ -1,9 +1,8 @@
 //! 编译期文案；静态文字不分配内存，格式化沿用 Rust 的编译期参数检查。
 
-use std::sync::{
-    LazyLock,
-    atomic::{AtomicU8, Ordering},
-};
+use std::sync::LazyLock;
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering;
 
 use tokio::sync::watch;
 
@@ -84,8 +83,18 @@ pub(crate) mod message;
 )]
 mod path_error;
 
+#[cfg(windows)]
+pub(crate) use display::APP_BRAND;
+#[cfg(windows)]
+pub(crate) use display::APP_NAME;
+#[cfg(windows)]
+pub(crate) use display::APP_VERSION;
+#[cfg(windows)]
+pub(crate) use display::button_label;
 pub(crate) use display::localized_text;
 #[cfg(windows)]
-pub(crate) use display::{
-    APP_BRAND, APP_NAME, APP_VERSION, button_label, milliseconds, percent, sensitivity,
-};
+pub(crate) use display::milliseconds;
+#[cfg(windows)]
+pub(crate) use display::percent;
+#[cfg(windows)]
+pub(crate) use display::sensitivity;

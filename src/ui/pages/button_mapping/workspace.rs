@@ -3,13 +3,18 @@
 use crate::i18n::message;
 use std::collections::BTreeMap;
 
-use iced::widget::{Space, container};
-use iced::{Element, Fill, Task};
+use iced::Element;
+use iced::Fill;
+use iced::Task;
+use iced::widget::Space;
+use iced::widget::container;
 
 use super as button_mapping;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::catalog::Snapshot;
-use crate::ui::{catalog::Catalog, controls, theme};
+use crate::ui::catalog::Catalog;
+use crate::ui::controls;
+use crate::ui::theme;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {

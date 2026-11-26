@@ -1,8 +1,10 @@
 //! 公共引线路由：直角骨架最大化 45° 倒角，按钮为硬障碍，已有连线参与避让。
 
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
-use iced::{Point, Rectangle};
+use iced::Point;
+use iced::Rectangle;
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) enum Side {

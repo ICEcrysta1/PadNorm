@@ -1,16 +1,19 @@
 //! DualSense 共用虚拟 USB 输出：raw HID 扩展 ABI、输入提交及实体控制回调。
 
 use crate::mapping::gamepad::DeviceError;
-use std::{ffi::c_void, io, path::Path};
+use std::ffi::c_void;
+use std::io;
+use std::path::Path;
 
-use crate::mapping::gamepad::{
-    device::{
-        HidGetFeature, HidOutput, HidSetFeature, RawCallbacks, Transport,
-        models::{DeviceDefinition, DeviceKind},
-    },
-    inputs::Report,
-    outputs::viiper::UsbIpServer,
-};
+use crate::mapping::gamepad::device::HidGetFeature;
+use crate::mapping::gamepad::device::HidOutput;
+use crate::mapping::gamepad::device::HidSetFeature;
+use crate::mapping::gamepad::device::RawCallbacks;
+use crate::mapping::gamepad::device::Transport;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::inputs::Report;
+use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
 
 type CreateRaw = unsafe extern "C" fn(
     usize,

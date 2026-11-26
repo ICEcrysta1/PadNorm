@@ -1,9 +1,11 @@
 //! 外部映射文件导入，复用设备兼容加载及配置目录的创建流程。
 
 use crate::i18n::message;
-use std::{io, path::Path};
+use std::io;
+use std::path::Path;
 
-use super::catalog::{Snapshot, read_at};
+use super::catalog::Snapshot;
+use super::catalog::read_at;
 
 impl Snapshot {
     /// 导入并激活所选文件的独立副本，不修改源文件。

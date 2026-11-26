@@ -5,11 +5,15 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use super::{Catalog, Message, profile_menu};
+use super::Catalog;
+use super::Message;
+use super::profile_menu;
 use crate::mapping::GamepadButton;
-use crate::mapping::gamepad::device::models::{self, DeviceDefinition};
+use crate::mapping::gamepad::device::models;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
-use crate::settings::catalog::{Snapshot, load_active};
+use crate::settings::catalog::Snapshot;
+use crate::settings::catalog::load_active;
 use std::path::PathBuf;
 
 fn setup() -> (PathBuf, &'static DeviceDefinition, Snapshot) {
@@ -56,10 +60,9 @@ fn assert_error(message: &str) {
 
 #[tokio::test]
 async fn subscription_publishes_settings_from_its_first_read() {
-    use iced::{
-        advanced::subscription::into_recipes,
-        futures::{StreamExt, stream},
-    };
+    use iced::advanced::subscription::into_recipes;
+    use iced::futures::StreamExt;
+    use iced::futures::stream;
     use std::time::Duration;
 
     let (directory, _, snapshot) = setup();
@@ -309,7 +312,9 @@ fn switching_device_cancels_profile_name_edit() {
 /// 配置操作在途（Catalog.busy）时映射编辑被禁、草稿保持干净，避免激活/导入被误判外部冲突。
 #[test]
 fn mapping_edits_blocked_while_catalog_busy() {
-    use crate::ui::pages::button_mapping::{self, BindingEdit, workspace};
+    use crate::ui::pages::button_mapping;
+    use crate::ui::pages::button_mapping::BindingEdit;
+    use crate::ui::pages::button_mapping::workspace;
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());

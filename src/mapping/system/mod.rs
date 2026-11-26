@@ -1,8 +1,12 @@
 //! 软件系统按键与跨层按压捕获，不生成键盘、鼠标或手柄事件。
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
-use super::gamepad::{ButtonBinding, SOURCE_COUNT, Sources, Target};
+use super::gamepad::ButtonBinding;
+use super::gamepad::SOURCE_COUNT;
+use super::gamepad::Sources;
+use super::gamepad::Target;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

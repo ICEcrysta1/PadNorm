@@ -1,15 +1,20 @@
 //! DualSense映射行为回归，覆盖协议字段保真、输入边沿与跨设备输出。
 
 use super::encode;
+use crate::mapping::ButtonBinding;
+use crate::mapping::GamepadButton;
+use crate::mapping::Mapper;
+use crate::mapping::Target;
+use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
+use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
-use crate::mapping::{
-    ButtonBinding, GamepadButton, Mapper, Target,
-    gamepad::controls::touchpad::{TouchpadConfig, TouchpadRegionConfig},
-    keyboard::{Key as KeyboardKey, State as KeyboardState},
-    mouse::{Action as MouseAction, State as MouseState},
-};
-use crate::settings::profile::{Layer, Profile};
+use crate::mapping::keyboard::Key as KeyboardKey;
+use crate::mapping::keyboard::State as KeyboardState;
+use crate::mapping::mouse::Action as MouseAction;
+use crate::mapping::mouse::State as MouseState;
+use crate::settings::profile::Layer;
+use crate::settings::profile::Profile;
 use std::time::Duration;
 
 fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefinition {

@@ -4,7 +4,8 @@
 )]
 
 use super::*;
-use padnorm_plugin_api::{ConfigControl, Control};
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::Control;
 
 const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
 const SECOND_GUID: &str = "00000000-0000-4000-8000-000000000001";

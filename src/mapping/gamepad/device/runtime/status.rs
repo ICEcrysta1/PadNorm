@@ -1,6 +1,8 @@
 //! 实例状态、发现快照及有界诊断。
 
-use std::{collections::BTreeMap, sync::mpsc::Sender, time::Duration};
+use std::collections::BTreeMap;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use crate::mapping::gamepad::discovery::DeviceInfo;
 
