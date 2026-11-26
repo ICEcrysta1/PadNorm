@@ -176,7 +176,7 @@ impl Sdl {
         id: &str,
         timeout: Duration,
     ) -> io::Result<Option<Input>> {
-        super::wait_for(timeout, Duration::from_millis(50), || {
+        crate::wait::wait_for(timeout, Duration::from_millis(50), || {
             self.poll(|_, _| {})?;
             self.scan()?;
             Ok(self.input(id).copied())

@@ -159,7 +159,7 @@ impl HidBackend {
             Transport::Usb => Duration::from_secs(10),
             Transport::Bluetooth => Duration::ZERO,
         };
-        let handle = crate::retry(timeout, Duration::from_millis(50), || {
+        let handle = crate::wait::retry(timeout, Duration::from_millis(50), || {
             NonNull::new(unsafe { (self.api.open)(path.as_ptr()) }).ok_or_else(|| self.api.error())
         })?;
         let hid = HidDevice {
@@ -284,7 +284,7 @@ fn fresh_report(
         return Ok(None);
     }
     // 只对“暂无完整报告”重试；真实读取或解码错误立即返回，不被后续空报告覆盖。
-    super::wait_for(remaining, Duration::from_millis(1), || {
+    crate::wait::wait_for(remaining, Duration::from_millis(1), || {
         let length = read(&mut bytes, 0)?;
         decode_report(&bytes[..length], bluetooth)
     })

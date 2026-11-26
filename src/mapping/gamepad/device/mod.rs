@@ -29,10 +29,6 @@ pub(crate) use runtime::run;
 
 #[cfg(windows)]
 use std::ffi::c_void;
-#[cfg(windows)]
-use std::io;
-#[cfg(windows)]
-use std::time::Duration;
 
 #[cfg(windows)]
 pub(super) type HidOutput = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
@@ -48,20 +44,6 @@ pub(super) struct RawCallbacks {
     pub output: HidOutput,
     pub get_feature: HidGetFeature,
     pub set_feature: HidSetFeature,
-}
-
-/// 仅对尚未就绪的探测重试，探测错误立即返回。
-#[cfg(windows)]
-pub(super) fn wait_for<T>(
-    timeout: Duration,
-    interval: Duration,
-    mut probe: impl FnMut() -> io::Result<Option<T>>,
-) -> io::Result<Option<T>> {
-    crate::retry(timeout, interval, || match probe() {
-        Ok(None) => Err(()),
-        result => Ok(result),
-    })
-    .unwrap_or(Ok(None))
 }
 
 /// 实体连接方式。

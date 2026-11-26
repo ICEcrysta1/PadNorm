@@ -139,7 +139,7 @@ fn stop_usbip_reconnect(port: u16, bus: u32) {
                 .stderr(Stdio::null())
                 .spawn();
         match &mut child {
-            Ok(child) => match crate::mapping::gamepad::device::wait_for(
+            Ok(child) => match crate::wait::wait_for(
                 Duration::from_secs(2),
                 Duration::from_millis(10),
                 || child.try_wait(),

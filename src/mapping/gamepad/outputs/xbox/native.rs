@@ -104,11 +104,9 @@ impl NativeDevice {
         }
         device.submit(&OutputReport::default())?;
         // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
-        crate::mapping::gamepad::device::wait_for(
-            Duration::from_secs(10),
-            Duration::from_millis(20),
-            || Ok((unsafe { capabilities(available, 0, &mut [0; 5]) } == 0).then_some(())),
-        )?
+        crate::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+            Ok((unsafe { capabilities(available, 0, &mut [0; 5]) } == 0).then_some(()))
+        })?
         .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, DeviceError::XInputReady))?;
         Ok(device)
     }
