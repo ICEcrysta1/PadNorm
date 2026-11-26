@@ -104,19 +104,26 @@ pub(in crate::ui) fn panel_scroll<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     padding: Padding,
 ) -> scrollable::Scrollable<'a, Message> {
-    scrollable(
+    scroll_column(
         container(content)
             .width(Fill)
             .padding(padding.right(PANEL_SCROLL_SPACE)),
+        scrollable::Scrollbar::default().margin(PANEL_SCROLL_INSET),
     )
-    .style(scrollable_style)
-    .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::default()
-            .width(theme::SCROLLBAR_WIDTH)
-            .scroller_width(theme::SCROLLBAR_WIDTH)
-            .margin(PANEL_SCROLL_INSET),
-    ))
     .height(Fill)
+}
+
+pub(super) fn scroll_column<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    scrollbar: scrollable::Scrollbar,
+) -> scrollable::Scrollable<'a, Message> {
+    scrollable(content)
+        .style(scrollable_style)
+        .direction(scrollable::Direction::Vertical(
+            scrollbar
+                .width(theme::SCROLLBAR_WIDTH)
+                .scroller_width(theme::SCROLLBAR_WIDTH),
+        ))
 }
 
 pub(in crate::ui) fn list_panel<'a, Message: 'a>(

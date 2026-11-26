@@ -419,49 +419,39 @@ fn binding_fields(
     }
     let target = match binding.target {
         Target::Gamepad { gamepad } => controls::icon_select(
-            if busy {
-                &[]
-            } else {
-                device.kind.output_buttons()
-            },
+            device.kind.output_buttons(),
             Some(gamepad),
-            |button: GamepadButton| BindingEdit::Target(button.into()),
+            (!busy).then_some(|button: GamepadButton| BindingEdit::Target(button.into())),
             |button| button_label(*button, device).to_owned(),
             move |button| button_icon(button, device).into(),
         ),
         Target::Keyboard { keyboard } => controls::icon_select(
-            if busy { &[] } else { KeyboardKey::ALL },
+            KeyboardKey::ALL,
             Some(keyboard),
-            |keyboard| BindingEdit::Target(Target::Keyboard { keyboard }),
+            (!busy).then_some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             ToString::to_string,
             move |keyboard| target_icon(Target::Keyboard { keyboard }, device),
         ),
         Target::Mouse { mouse } => controls::icon_select(
-            if busy { &[] } else { MouseAction::ALL },
+            MouseAction::ALL,
             Some(mouse),
-            |mouse| BindingEdit::Target(Target::Mouse { mouse }),
+            (!busy).then_some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             ToString::to_string,
             move |mouse| target_icon(Target::Mouse { mouse }, device),
         ),
         Target::System { system } => controls::icon_select(
-            if busy { &[] } else { system_targets(layer) },
+            system_targets(layer),
             Some(system),
-            |system| BindingEdit::Target(Target::System { system }),
+            (!busy).then_some(|system| BindingEdit::Target(Target::System { system })),
             ToString::to_string,
             move |system| target_icon(Target::System { system }, device),
         ),
         Target::Plugin { plugin } => controls::icon_select(
-            if busy {
-                Vec::new()
-            } else {
-                crate::plugins::registry()
-                    .expect("启动时已校验插件声明")
-                    .button_targets()
-                    .to_vec()
-            }
-            .as_slice(),
+            crate::plugins::registry()
+                .expect("启动时已校验插件声明")
+                .button_targets(),
             Some(plugin),
-            |plugin| BindingEdit::Target(Target::Plugin { plugin }),
+            (!busy).then_some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
             ToString::to_string,
             move |plugin| target_icon(Target::Plugin { plugin }, device),
         ),

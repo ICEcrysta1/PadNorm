@@ -244,7 +244,6 @@ messages! {
     settings_color_theme,
     settings_default_theme,
     settings_color_theme_hint,
-    settings_status_saving,
     settings_status_reloading,
     settings_status_dirty,
     settings_status_loading_sources,

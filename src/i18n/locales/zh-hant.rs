@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "主題配色" };
     (settings_default_theme) => { "預設配色" };
     (settings_color_theme_hint) => { "選擇應用程式介面的配色方案" };
-    (settings_status_saving) => { "•  正在儲存…" };
-    (settings_status_reloading) => { "•  正在重新載入…" };
-    (settings_status_dirty) => { "•  有待套用更改" };
-    (settings_status_failed) => { "•  操作未完成" };
-    (settings_status_loading_sources) => { "•  正在讀取儲存庫…" };
-    (settings_status_synced) => { "•  已同步 · 無待套用更改" };
+    (settings_status_reloading) => { "正在重新載入…" };
+    (settings_status_dirty) => { "有待套用更改" };
+    (settings_status_loading_sources) => { "正在讀取儲存庫…" };
+    (settings_status_synced) => { "已同步 · 無待套用更改" };
     (settings_online_repositories) => { "線上儲存庫" };
     (settings_add_repository) => { "新增第三方儲存庫" };
     (settings_repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };

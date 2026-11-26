@@ -22,11 +22,11 @@ pub(in crate::ui) use graphic::{Graphic, Icon, PngHandle, operation_icon};
 pub(in crate::ui) use input::{input, style as input_style};
 pub(in crate::ui) use layout::{
     PANEL_SCROLL_INSET, PROPERTY_PADDING, caption, divider, field, label, list_panel, notice,
-    panel, panel_scroll, property_panel, scrollable_style, selection_summary,
+    panel, panel_scroll, property_panel, selection_summary,
 };
 pub(in crate::ui) use popup::{CONTENT_PADDING as POPUP_PADDING, popup_panel};
 pub(in crate::ui) use reorder::reorder_column;
 pub(in crate::ui) use segmented::{Appearance as SegmentedAppearance, view as segmented};
-pub(in crate::ui) use select::{select, settings_select, with_icon as icon_select};
+pub(in crate::ui) use select::{select, with_icon as icon_select};
 pub(in crate::ui) use slider::{parallel_sliders, slider};
 pub(in crate::ui) use toggle::toggle;

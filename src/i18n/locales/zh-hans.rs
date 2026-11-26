@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "主题配色" };
     (settings_default_theme) => { "默认配色" };
     (settings_color_theme_hint) => { "选择应用界面的配色方案" };
-    (settings_status_saving) => { "•  正在保存…" };
-    (settings_status_reloading) => { "•  正在重新加载…" };
-    (settings_status_dirty) => { "•  有待应用更改" };
-    (settings_status_failed) => { "•  操作未完成" };
-    (settings_status_loading_sources) => { "•  正在读取仓库…" };
-    (settings_status_synced) => { "•  已同步 · 无待应用更改" };
+    (settings_status_reloading) => { "正在重新加载…" };
+    (settings_status_dirty) => { "有待应用更改" };
+    (settings_status_loading_sources) => { "正在读取仓库…" };
+    (settings_status_synced) => { "已同步 · 无待应用更改" };
     (settings_online_repositories) => { "在线仓库" };
     (settings_add_repository) => { "添加第三方仓库" };
     (settings_repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };

@@ -3,7 +3,7 @@
 use crate::i18n::message;
 use crate::{
     i18n::{button_label, localized_text},
-    mapping::gamepad::device::models::DeviceDefinition,
+    mapping::gamepad::{GamepadButton, device::models::DeviceDefinition},
     ui::{controls, theme},
 };
 use iced::widget::{column, row};
@@ -93,14 +93,14 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     editor = editor.push(controls::icon_select(
                         buttons,
                         selected,
-                        move |button| {
+                        Some(move |button: GamepadButton| {
                             on_change(
                                 index,
                                 ConfigControl::Button {
                                     value: Some(button.control()),
                                 },
                             )
-                        },
+                        }),
                         |button| button_label(*button, device).to_owned(),
                         move |button| controls::Icon::Svg(button_icon(button, device)),
                     ));

@@ -4,4 +4,6 @@ mod flow;
 mod glow;
 mod svg;
 
-pub(in crate::ui) use svg::{DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape};
+pub(in crate::ui) use svg::{
+    ControllerImage, DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape,
+};

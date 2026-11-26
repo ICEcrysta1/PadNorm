@@ -229,10 +229,10 @@ impl Catalog {
                 };
                 let directory = self.directory.clone();
                 let revision = self.revision.load(Ordering::Relaxed);
-                return Task::perform(
-                    PendingSave::refresh_in_background(Duration::ZERO, None, move || {
-                        Snapshot::read(&directory, device).map(Box::new)
-                    }),
+                return crate::ui::refresh_task(
+                    Duration::ZERO,
+                    None,
+                    move || Snapshot::read(&directory, device).map(Box::new),
                     move |result| {
                         Message::Loaded(id, revision, result.map_err(|error| error.to_string()))
                     },
@@ -601,14 +601,16 @@ impl Catalog {
         };
         let directory = self.directory.clone();
         let revision = self.revision.clone();
-        Task::perform(
-            PendingSave::refresh_in_background(delay, Some(Category::Mapping), move || {
+        crate::ui::refresh_task(
+            delay,
+            Some(Category::Mapping),
+            move || {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
                 Settings::reload_at(&directory.join("settings.yaml"))?;
                 let snapshot = Snapshot::read(&directory, device)?;
                 Ok((revision, started, Box::new(snapshot)))
-            }),
+            },
             move |result| match result {
                 Ok((revision, started, snapshot)) => {
                     Message::Synced(id, revision, started, snapshot)

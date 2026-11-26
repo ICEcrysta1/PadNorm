@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "Farbschema" };
     (settings_default_theme) => { "Standardfarbschema" };
     (settings_color_theme_hint) => { "Farbschema der Oberfläche auswählen" };
-    (settings_status_saving) => { "•  Wird gespeichert…" };
-    (settings_status_reloading) => { "•  Wird neu geladen…" };
-    (settings_status_dirty) => { "•  Änderungen ausstehend" };
-    (settings_status_failed) => { "•  Vorgang unvollständig" };
-    (settings_status_loading_sources) => { "•  Repositorys werden geladen…" };
-    (settings_status_synced) => { "•  Synchron · Keine offenen Änderungen" };
+    (settings_status_reloading) => { "Wird neu geladen…" };
+    (settings_status_dirty) => { "Änderungen ausstehend" };
+    (settings_status_loading_sources) => { "Repositorys werden geladen…" };
+    (settings_status_synced) => { "Synchron · Keine offenen Änderungen" };
     (settings_online_repositories) => { "Online-Repositorys" };
     (settings_add_repository) => { "Drittanbieter-Repository hinzufügen" };
     (settings_repository_address_hint) => { "YAML-Index-URL oder GitHub-Repository-Link eingeben" };

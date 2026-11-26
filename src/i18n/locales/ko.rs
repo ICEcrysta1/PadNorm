@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "색상 테마" };
     (settings_default_theme) => { "기본 테마" };
     (settings_color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
-    (settings_status_saving) => { "•  저장 중…" };
-    (settings_status_reloading) => { "•  다시 불러오는 중…" };
-    (settings_status_dirty) => { "•  적용할 변경 사항 있음" };
-    (settings_status_failed) => { "•  작업이 완료되지 않음" };
-    (settings_status_loading_sources) => { "•  저장소를 불러오는 중…" };
-    (settings_status_synced) => { "•  동기화됨 · 적용할 변경 사항 없음" };
+    (settings_status_reloading) => { "다시 불러오는 중…" };
+    (settings_status_dirty) => { "적용할 변경 사항 있음" };
+    (settings_status_loading_sources) => { "저장소를 불러오는 중…" };
+    (settings_status_synced) => { "동기화됨 · 적용할 변경 사항 없음" };
     (settings_online_repositories) => { "온라인 저장소" };
     (settings_add_repository) => { "타사 저장소 추가" };
     (settings_repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };

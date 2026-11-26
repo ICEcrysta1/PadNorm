@@ -1,6 +1,7 @@
 //! 手柄流光的动画计时、GPU纹理与绘制管线。
 
 use std::{
+    collections::VecDeque,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -33,6 +34,7 @@ const FLOW_ALPHA_GAIN: f32 = 2.4;
 const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
 const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * 2.0;
 
+#[derive(Clone)]
 pub(super) struct FlowProgram(
     pub(super) Arc<FlowMap>,
     pub(super) Arc<GlowMask>,
@@ -124,16 +126,17 @@ pub(super) struct FlowPipeline {
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     phase: Option<(Arc<FlowMap>, wgpu::TextureView)>,
-    loaded: Option<LoadedGlow>,
+    loaded: VecDeque<LoadedGlow>,
     falloff: Option<([Color; 2], wgpu::TextureView)>,
-    image: Option<(image::Id, wgpu::TextureView)>,
+    image: VecDeque<(image::Id, wgpu::TextureView)>,
     bind: Option<wgpu::BindGroup>,
     sampler: wgpu::Sampler,
     blur: GlowBlur,
 }
 
 struct LoadedGlow {
-    mask: Arc<GlowMask>,
+    map: Arc<FlowMap>,
+    size: [u32; 2],
     mask_view: wgpu::TextureView,
     blurred: wgpu::TextureView,
 }
@@ -287,9 +290,9 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
             pipeline,
             layout,
             uniform,
-            loaded: None,
+            loaded: VecDeque::new(),
             falloff: None,
-            image: None,
+            image: VecDeque::new(),
             bind: None,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
@@ -330,27 +333,29 @@ impl shader::Primitive for FlowPrimitive {
             pipeline.phase = Some((self.map.clone(), view));
             pipeline.bind = None;
         }
-        if pipeline
-            .loaded
-            .as_ref()
-            .is_none_or(|loaded| !Arc::ptr_eq(&loaded.mask, &self.mask))
-        {
-            let size = [self.mask.width, self.mask.height];
-            let mask = upload_texture(
-                device,
-                queue,
-                "手柄实体剪影",
-                size,
-                wgpu::TextureFormat::R8Unorm,
-                &self.mask.pixels,
-                1,
-            );
-            let blurred = pipeline.blur.render(device, queue, &mask, size);
-            pipeline.loaded = Some(LoadedGlow {
-                mask: self.mask.clone(),
-                mask_view: mask,
-                blurred,
-            });
+        let size = [self.mask.width, self.mask.height];
+        let same_glow =
+            |entry: &LoadedGlow| entry.size == size && Arc::ptr_eq(&entry.map, &self.map);
+        if !pipeline.loaded.front().is_some_and(same_glow) {
+            if !promote(&mut pipeline.loaded, same_glow) {
+                let mask = upload_texture(
+                    device,
+                    queue,
+                    "手柄实体剪影",
+                    size,
+                    wgpu::TextureFormat::R8Unorm,
+                    &self.mask.pixels,
+                    1,
+                );
+                let blurred = pipeline.blur.render(device, queue, &mask, size);
+                pipeline.loaded.push_front(LoadedGlow {
+                    map: self.map.clone(),
+                    size,
+                    mask_view: mask,
+                    blurred,
+                });
+                pipeline.loaded.truncate(RESIDENT_SIZES);
+            }
             pipeline.bind = None;
         }
         let colors = self.falloff_colors;
@@ -381,29 +386,28 @@ impl shader::Primitive for FlowPrimitive {
                 pipeline.falloff = Some((colors, texture));
             }
         }
-        if pipeline
-            .image
-            .as_ref()
-            .is_none_or(|(id, _)| *id != self.image.id())
-        {
-            let image::Handle::Rgba {
-                width,
-                height,
-                pixels,
-                ..
-            } = &self.image
-            else {
-                unreachable!("手柄底图必须是已解码RGBA");
-            };
-            match pipeline.image.as_mut() {
-                Some((id, view))
-                    if view.texture().width() == *width && view.texture().height() == *height =>
-                {
-                    write_texture(queue, view.texture(), pixels, 4);
-                    *id = self.image.id();
-                }
-                _ => {
-                    let view = upload_texture(
+        let image_id = self.image.id();
+        let same_image = |(id, _): &(image::Id, wgpu::TextureView)| *id == image_id;
+        if !pipeline.image.front().is_some_and(same_image) {
+            if !promote(&mut pipeline.image, same_image) {
+                let image::Handle::Rgba {
+                    width,
+                    height,
+                    pixels,
+                    ..
+                } = &self.image
+                else {
+                    unreachable!("手柄底图必须是已解码RGBA");
+                };
+                let existing = pipeline.image.iter().position(|(_, view)| {
+                    view.texture().width() == *width && view.texture().height() == *height
+                });
+                let view = match existing.and_then(|index| pipeline.image.remove(index)) {
+                    Some((_, view)) => {
+                        write_texture(queue, view.texture(), pixels, 4);
+                        view
+                    }
+                    None => upload_texture(
                         device,
                         queue,
                         "手柄独立底图",
@@ -411,14 +415,15 @@ impl shader::Primitive for FlowPrimitive {
                         wgpu::TextureFormat::Rgba8Unorm,
                         pixels,
                         4,
-                    );
-                    pipeline.image = Some((self.image.id(), view));
-                    pipeline.bind = None;
-                }
+                    ),
+                };
+                pipeline.image.push_front((image_id, view));
+                pipeline.image.truncate(RESIDENT_SIZES);
             }
+            pipeline.bind = None;
         }
         if pipeline.bind.is_none() {
-            let loaded = pipeline.loaded.as_ref().unwrap();
+            let loaded = pipeline.loaded.front().unwrap();
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.layout,
@@ -446,7 +451,7 @@ impl shader::Primitive for FlowPrimitive {
                     wgpu::BindGroupEntry {
                         binding: 5,
                         resource: wgpu::BindingResource::TextureView(
-                            &pipeline.image.as_ref().unwrap().1,
+                            &pipeline.image.front().unwrap().1,
                         ),
                     },
                     wgpu::BindGroupEntry {
@@ -487,6 +492,18 @@ impl shader::Primitive for FlowPrimitive {
         pass.draw(0..3, 0..1);
         true
     }
+}
+
+// 保留当前分档和上一分档，来回缩放时复用显存。
+const RESIDENT_SIZES: usize = 2;
+
+fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool {
+    let Some(index) = cache.iter().position(matches) else {
+        return false;
+    };
+    let entry = cache.remove(index).unwrap();
+    cache.push_front(entry);
+    true
 }
 
 fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {

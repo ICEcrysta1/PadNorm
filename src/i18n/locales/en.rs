@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "Color theme" };
     (settings_default_theme) => { "Default theme" };
     (settings_color_theme_hint) => { "Choose the interface color scheme" };
-    (settings_status_saving) => { "•  Saving…" };
-    (settings_status_reloading) => { "•  Reloading…" };
-    (settings_status_dirty) => { "•  Changes pending" };
-    (settings_status_failed) => { "•  Operation incomplete" };
-    (settings_status_loading_sources) => { "•  Loading repositories…" };
-    (settings_status_synced) => { "•  Synced · No pending changes" };
+    (settings_status_reloading) => { "Reloading…" };
+    (settings_status_dirty) => { "Changes pending" };
+    (settings_status_loading_sources) => { "Loading repositories…" };
+    (settings_status_synced) => { "Synced · No pending changes" };
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };

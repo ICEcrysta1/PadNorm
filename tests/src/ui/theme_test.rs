@@ -46,7 +46,8 @@ fn gpu_glow_refreshes_theme_colors() {
             controller_flow: color,
             ..Palette::default()
         });
-        let mut view: Element<'_, ()> = geometry.view(Size::new(100.0, 100.0), None);
+        let image = geometry.prepare(100.0, None);
+        let mut view: Element<'_, ()> = image.view(Size::new(100.0, 100.0));
         let mut tree = Tree::new(&view);
         let node =
             view.as_widget_mut()
@@ -106,21 +107,19 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
-    let selected = geometry.image(100.0, Some(&shape));
+    let selected = geometry.prepare(100.0, Some(&shape)).handle();
     let warning_only = Palette {
         warning: Color::BLACK,
         ..DEFAULT
     };
     apply(warning_only);
-    assert_eq!(selected.id(), geometry.image(100.0, Some(&shape)).id());
-    let original = geometry.image(100.0, None);
+    assert_eq!(
+        selected.id(),
+        geometry.prepare(100.0, Some(&shape)).handle().id()
+    );
+    let original = geometry.prepare(100.0, None).handle();
     apply(DEFAULT);
-    assert_eq!(original.id(), geometry.image(100.0, None).id());
-    let outline = || {
-        let [r, g, b, _] = blue().into_rgba8();
-        [r, g, b]
-    };
-    let original_highlight = shape.handle(1.0, outline());
+    assert_eq!(original.id(), geometry.prepare(100.0, None).handle().id());
     let dpad_icon = || {
         crate::ui::pages::button_mapping::selection::button_icon(
             crate::mapping::GamepadButton::DpadUp,
@@ -170,10 +169,14 @@ themes: [{id: sample, name: {en: Sample}}]
     assert_eq!(controller_flow().into_rgba8(), [0x98, 0x76, 0xba, 255]);
     assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
     assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
-    let changed = geometry.image(100.0, None);
+    let changed = geometry.prepare(100.0, None).handle();
     assert_ne!(original.id(), changed.id());
-    let changed_highlight = shape.handle(1.0, outline());
-    assert_ne!(original_highlight.id(), changed_highlight.id());
+    let changed_highlight = geometry.prepare(100.0, Some(&shape)).handle();
+    let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed_highlight else {
+        panic!("预期 RGBA 纹理");
+    };
+    assert!(pixels.as_chunks::<4>().0.contains(&[0x12, 0x34, 0x56, 255]));
+    assert_ne!(selected.id(), changed_highlight.id());
     let inner_geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
@@ -181,7 +184,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
-    let inner = inner_geometry.image(100.0, Some(&inner_shape));
+    let inner = inner_geometry.prepare(100.0, Some(&inner_shape)).handle();
     let iced::advanced::image::Handle::Rgba { width, pixels, .. } = &inner else {
         panic!("预期 RGBA 纹理");
     };
@@ -194,7 +197,8 @@ themes: [{id: sample, name: {en: Sample}}]
     assert!((pixel[0] as i16 - 0x78).abs() <= 3);
     assert!((pixel[1] as i16 - 0x9a).abs() <= 3);
     assert!((pixel[2] as i16 - 0xbc).abs() <= 3);
-    assert_eq!(changed.id(), geometry.image(100.0, None).id());
+    let changed = geometry.prepare(100.0, None).handle();
+    assert_eq!(changed.id(), geometry.prepare(100.0, None).handle().id());
     let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
         panic!("预期 RGBA 纹理");
     };
@@ -311,7 +315,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .is_err()
     );
     apply(DEFAULT);
-    let restored = geometry.image(100.0, None);
+    let restored = geometry.prepare(100.0, None).handle();
     let (
         iced::advanced::image::Handle::Rgba {
             pixels: original, ..

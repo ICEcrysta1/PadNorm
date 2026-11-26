@@ -13,7 +13,7 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let menu = super::with_icon(
         &[GamepadButton::South, GamepadButton::North],
         Some(GamepadButton::North),
-        |button| button,
+        Some(|button| button),
         |button| {
             let label = match button {
                 GamepadButton::South => "叉键 / Cross",
@@ -75,7 +75,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             [10, 12],
             (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),
-        super::settings_select(
+        super::select(
             &[0, 1],
             Some(0),
             None::<fn(i32) -> usize>,
@@ -139,7 +139,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
         }
     }
     let make_selector = || {
-        super::settings_select(
+        super::select(
             &[0, 1],
             Some(0),
             Some(|value| value),

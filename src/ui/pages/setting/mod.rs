@@ -5,7 +5,7 @@ use crate::{
     assets::{action, navigation, status},
     messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{Language, PreferenceChanges, Settings, file::PendingSave},
+    settings::{Language, PreferenceChanges, Settings},
     ui::{controls, next_retry_delay, save_task, theme},
 };
 use controls::operation_icon;
@@ -167,17 +167,16 @@ impl Page {
     fn load_mappings(&self) -> Task<Message> {
         let path = self.path.clone();
         let baseline = self.saved_mappings.clone();
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    Settings::current_at(&path)
-                        .map(|settings| settings.controller_state.remembered_devices())
-                        .map_err(|error| error.to_string())
-                })
-                .await
-                .map_err(|error| error.to_string())?
+        crate::ui::refresh_task(
+            Duration::ZERO,
+            None,
+            move || {
+                Settings::current_at(&path)
+                    .map(|settings| settings.controller_state.remembered_devices())
             },
-            move |result| Message::MappingsLoaded(baseline.clone(), result),
+            move |result| {
+                Message::MappingsLoaded(baseline, result.map_err(|error| error.to_string()))
+            },
         )
     }
 
@@ -222,10 +221,10 @@ impl Page {
         self.pending_external = false;
         self.syncing_external = true;
         let path = self.path.clone();
-        Task::perform(
-            PendingSave::refresh_in_background(delay, Some(Category::Settings), move || {
-                Settings::reload_at(&path).map(Box::new)
-            }),
+        crate::ui::refresh_task(
+            delay,
+            Some(Category::Settings),
+            move || Settings::reload_at(&path).map(Box::new),
             move |result| Message::ExternalSynced(delay, result.map_err(|error| error.to_string())),
         )
     }
@@ -539,7 +538,7 @@ impl Page {
         .align_y(iced::Center);
         let header = column![controls::caption(message::settings_breadcrumb()), title].spacing(5);
         let (status, color) = match self.work {
-            Some(Work::Save) => (message::settings_status_saving(), theme::warning()),
+            Some(Work::Save) => (message::ui_saving(), theme::warning()),
             Some(Work::Reload) => (message::settings_status_reloading(), theme::warning()),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
@@ -562,7 +561,7 @@ impl Page {
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
-                controls::caption(status).color(color),
+                controls::caption(crate::i18n::display::status_with_bullet(status)).color(color),
                 controls::button(
                     controls::caption(message::ui_defaults()),
                     controls::ButtonTone::Text
@@ -777,7 +776,7 @@ impl Page {
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::settings_select(
+                    container(controls::select(
                         &languages,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
@@ -800,7 +799,7 @@ impl Page {
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::settings_select(
+                    container(controls::select(
                         &themes,
                         selected_theme,
                         editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),

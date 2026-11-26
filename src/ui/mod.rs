@@ -37,6 +37,32 @@ fn save_task<T: Send + 'static, Message: Send + 'static>(
     Task::perform(save_in_background(category, save), done)
 }
 
+fn refresh_task<T: Send + 'static, Message: Send + 'static>(
+    delay: Duration,
+    category: Option<crate::messages::Category>,
+    read: impl FnOnce() -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(
+        crate::settings::file::PendingSave::refresh_in_background(delay, category, read),
+        done,
+    )
+}
+
+fn background_task<T: Send + 'static, Message: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(
+        async move {
+            tokio::task::spawn_blocking(work)
+                .await
+                .map_err(io::Error::other)?
+        },
+        done,
+    )
+}
+
 fn next_retry_delay(delay: Duration) -> Duration {
     (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30))
 }

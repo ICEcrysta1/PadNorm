@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::controls::svg_geometry::glow::{outer_blur_field, silhouette};
+use crate::ui::controls::svg_geometry::glow::{outer_blur_field, resample_mask, silhouette};
 use resvg::tiny_skia;
 
 // 后台态是全局量，两个相关测试须串行，避免并行翻转代数互相干扰。
@@ -137,12 +137,19 @@ fn gpu_blur_matches_the_cpu_reference() {
     let bounds = Rectangle::with_size(iced::Size::new(mask.width as f32, mask.height as f32));
     use shader::Primitive as _;
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
-    let loaded = pipeline.loaded.as_ref().unwrap();
+    let loaded = pipeline.loaded.front().unwrap();
     let uploaded_mask = loaded.mask_view.texture().clone();
     let blurred = loaded.blurred.texture().clone();
     primitive.falloff_colors[1] = Color::from_rgb8(0x21, 0x43, 0x65);
+    primitive.mask = Arc::new(resample_mask(&mask, [152, 128], 0.95, 0.0));
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
-    let loaded = pipeline.loaded.as_ref().unwrap();
+    assert_ne!(
+        pipeline.loaded.front().unwrap().mask_view.texture(),
+        &uploaded_mask
+    );
+    primitive.mask = mask.clone();
+    primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
+    let loaded = pipeline.loaded.front().unwrap();
     assert_eq!(loaded.mask_view.texture(), &uploaded_mask);
     assert_eq!(loaded.blurred.texture(), &blurred);
     assert_eq!(

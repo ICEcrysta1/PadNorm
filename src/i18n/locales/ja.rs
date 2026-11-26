@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "配色テーマ" };
     (settings_default_theme) => { "既定の配色" };
     (settings_color_theme_hint) => { "画面の配色を選択します" };
-    (settings_status_saving) => { "•  保存しています…" };
-    (settings_status_reloading) => { "•  再読み込み中…" };
-    (settings_status_dirty) => { "•  未適用の変更あり" };
-    (settings_status_failed) => { "•  操作が完了していません" };
-    (settings_status_loading_sources) => { "•  リポジトリを読み込み中…" };
-    (settings_status_synced) => { "•  同期済み · 未適用の変更なし" };
+    (settings_status_reloading) => { "再読み込み中…" };
+    (settings_status_dirty) => { "未適用の変更あり" };
+    (settings_status_loading_sources) => { "リポジトリを読み込み中…" };
+    (settings_status_synced) => { "同期済み · 未適用の変更なし" };
     (settings_online_repositories) => { "オンラインリポジトリ" };
     (settings_add_repository) => { "外部リポジトリを追加" };
     (settings_repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };

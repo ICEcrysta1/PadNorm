@@ -52,6 +52,8 @@ pub(in crate::ui) struct Page {
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
+    DiagramRequested(diagram::Request),
+    DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
     Select(Selection),
     Layer(usize),
     Binding(BindingEdit),
@@ -207,6 +209,8 @@ impl Page {
 
     pub(in crate::ui) fn update(&mut self, message: Message, baseline: &Snapshot) -> Task<Message> {
         match message {
+            Message::DiagramRequested(request) => return self.diagram.request(request),
+            Message::DiagramReady(result) => return self.diagram.ready(result),
             Message::Saved(result) => {
                 if let Ok(saved) = result {
                     self.draft = saved.profile.clone();
@@ -492,6 +496,7 @@ impl Page {
             self.selected,
             &self.draft.layers[self.layer],
             &baseline.profile.layers[self.layer],
+            !busy,
         ));
         controls::panel(body, theme::background())
             .padding(20)
