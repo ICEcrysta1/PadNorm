@@ -38,6 +38,7 @@ const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * 2.0;
 pub(super) struct FlowProgram(
     pub(super) Arc<FlowMap>,
     pub(super) Arc<GlowMask>,
+    // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) image::Handle,
 );
 
@@ -156,19 +157,10 @@ impl shader::Pipeline for FlowPipeline {
                     },
                     count: None,
                 },
-                texture_entry(2),
-                texture_entry(3),
-                texture_entry(4),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                texture_entry(2, true),
+                texture_entry(3, false),
+                texture_entry(4, false),
+                texture_entry(5, true),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -204,7 +196,7 @@ struct Parameters { color: vec4<f32>, glow_color: vec4<f32>, animation: vec4<f32
 @group(0) @binding(3) var blurred: texture_2d<f32>;
 @group(0) @binding(4) var falloff: texture_2d<f32>;
 @group(0) @binding(5) var controller: texture_2d<f32>;
-@group(0) @binding(6) var controller_sampler: sampler;
+@group(0) @binding(6) var linear_sampler: sampler;
 fn phase_at(point: vec2<i32>, size: vec2<i32>) -> vec2<f32> {
     return unpack2x16snorm(textureLoad(field, clamp(point, vec2<i32>(0), size - 1), 0).x);
 }
@@ -214,15 +206,22 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
 }
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
-    let image = textureSample(controller, controller_sampler, vertex.uv);
-    let foreground = vec4<f32>(image.rgb * image.a, image.a);
-    if image.a == 1.0 { return foreground; }
+    let foreground = textureSample(controller, linear_sampler, vertex.uv);
+    if foreground.a == 1.0 { return foreground; }
+    var interior = textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0).x;
+    if interior > 0.0 {
+        // 双倍分辨率下退让一逻辑像素，让光覆盖描边外侧的抗锯齿边缘。
+        interior = min(interior, min(
+            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2, -2)).x,
+                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2, -2)).x),
+            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2,  2)).x,
+                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2,  2)).x)));
+    }
+    let exposure = (1.0 - interior) * (1.0 - foreground.a);
+    if exposure == 0.0 { return foreground; }
     let screen_size = vec2<i32>(textureDimensions(mask));
     let screen_position = vertex.uv * vec2<f32>(screen_size) - 0.5;
     let screen_base = vec2<i32>(floor(screen_position));
-    if textureLoad(mask, clamp(vec2<i32>(vertex.uv * vec2<f32>(screen_size)), vec2<i32>(0), screen_size - 1), 0).x > 0.5 {
-        return foreground;
-    }
     let fraction_screen = fract(screen_position);
     let blur_a = textureLoad(blurred, clamp(screen_base, vec2<i32>(0), screen_size - 1), 0).x;
     let blur_b = textureLoad(blurred, clamp(screen_base + vec2<i32>(1, 0), vec2<i32>(0), screen_size - 1), 0).x;
@@ -244,14 +243,14 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
     let coherence = min(dot(sample.xy, sample.xy), 1.0);
     if coherence < FLOW_COHERENCE_EPSILON {
-        return foreground + vec4<f32>(parameters.glow_color.rgb * glow.x, glow.x) * (1.0 - foreground.a);
+        return foreground + vec4<f32>(parameters.glow_color.rgb * glow.x, glow.x) * exposure;
     }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
     let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
     let beam = max(0.0, 1.0 - distance / FLOW_BEAM_HALF_WIDTH);
     let alpha = min(glow.y * FLOW_ALPHA_GAIN, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
     let background = vec4<f32>(parameters.glow_color.rgb * glow.x + parameters.color.rgb * alpha * (1.0 - glow.x), glow.x + alpha * (1.0 - glow.x));
-    return foreground + background * (1.0 - foreground.a);
+    return foreground + background * exposure;
 }
 "#).into()),
         });
@@ -506,12 +505,12 @@ fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool 
     true
 }
 
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            sample_type: wgpu::TextureSampleType::Float { filterable },
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         },

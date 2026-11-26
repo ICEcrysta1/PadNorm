@@ -194,9 +194,10 @@ themes: [{id: sample, name: {en: Sample}}]
     let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
     let pixel = &pixels[(y * *width as usize + x) * 4..][..4];
     assert!(pixel[3] > 0, "内发光必须可见");
-    assert!((pixel[0] as i16 - 0x78).abs() <= 3);
-    assert!((pixel[1] as i16 - 0x9a).abs() <= 3);
-    assert!((pixel[2] as i16 - 0xbc).abs() <= 3);
+    for (actual, channel) in pixel[..3].iter().zip([0x78, 0x9a, 0xbc]) {
+        let expected = (u16::from(pixel[3]) * channel).div_euclid(255) as u8;
+        assert!(actual.abs_diff(expected) <= 1);
+    }
     let changed = geometry.prepare(100.0, None).handle();
     assert_eq!(changed.id(), geometry.prepare(100.0, None).handle().id());
     let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {

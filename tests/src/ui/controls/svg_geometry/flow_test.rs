@@ -102,6 +102,89 @@ fn flow_advances_under_foreground_load() {
 }
 
 #[test]
+#[ignore = "需要GPU的描边与外发光合成回归"]
+fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color() {
+    use iced::advanced::{Layout, Renderer as _, layout, renderer, widget::Tree};
+    use iced::{Element, Renderer, Size, Theme};
+
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as renderer::Headless>::new(
+            crate::ui::theme::FONT,
+            crate::ui::theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let width = 360;
+    let len = width * width;
+    let mut mask = vec![0; len];
+    for row in mask.chunks_exact_mut(width).skip(84).take(192) {
+        row[84..276].fill(255);
+    }
+    let mut texture = vec![[0; 4]; len];
+    texture[0] = [255; 4];
+    texture[180 * width + 84] = [32; 4];
+    let extent = width as u32;
+    let size = Size::new(width as f32, width as f32);
+    let bounds = Rectangle::with_size(size);
+    let mut view: Element<'_, ()> = shader::Shader::new(FlowProgram(
+        Arc::new(FlowMap {
+            width: extent,
+            height: extent,
+            pixels: vec![[0; 4]; len],
+        }),
+        Arc::new(GlowMask {
+            width: extent,
+            height: extent,
+            pixels: mask,
+        }),
+        image::Handle::from_rgba(extent, extent, texture.into_flattened()),
+    ))
+    .width(size.width)
+    .height(size.height)
+    .into();
+    let mut tree = Tree::new(&view);
+    let node = view
+        .as_widget_mut()
+        .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+    let mut screenshot = |scale: f32| {
+        renderer.reset(bounds);
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style {
+                text_color: Color::WHITE,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &bounds,
+        );
+        renderer::Headless::screenshot(
+            &mut renderer,
+            Size::new((size.width * scale) as u32, (size.height * scale) as u32),
+            scale,
+            Color::TRANSPARENT,
+        )
+    };
+    let native = screenshot(1.0);
+    let alpha = |x| native[(180 * width + x) * 4 + 3];
+    assert!(alpha(83) > 40, "轮廓外必须有光晕");
+    assert!(alpha(84) > 55, "光晕必须延伸到半透明描边下方");
+    assert_eq!(alpha(90), 0, "光晕不能进入实体内部");
+
+    let scaled = screenshot(1.5);
+    let edge = &scaled[4..8];
+    assert!((1..254).contains(&edge[3]), "应采到轮廓的插值像素");
+    assert!(
+        edge[..3]
+            .iter()
+            .all(|channel| channel.abs_diff(edge[3]) <= 1),
+        "缩放时白色描边的预乘颜色应保持与覆盖率一致，实际为 {edge:?}"
+    );
+}
+
+#[test]
 #[ignore = "需要GPU的卷积数值回归"]
 fn gpu_blur_matches_the_cpu_reference() {
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
