@@ -1,6 +1,7 @@
 //! 触摸板左右分区配置与轻触、按压状态。
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::mapping::gamepad::ButtonBinding;
 

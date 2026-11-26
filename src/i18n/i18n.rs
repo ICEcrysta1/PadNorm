@@ -1,28 +1,27 @@
 //! 编译期文案；静态文字不分配内存，格式化沿用 Rust 的编译期参数检查。
 
-use std::sync::{
-    LazyLock,
-    atomic::{AtomicU8, Ordering},
-};
+use std::sync::LazyLock;
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering;
 
 use tokio::sync::watch;
 
 use crate::settings::Language;
 
 #[path = "locales/de.rs"]
-pub(crate) mod de;
+mod de;
 #[path = "locales/en.rs"]
-pub(crate) mod en;
+mod en;
 #[path = "locales/fr.rs"]
-pub(crate) mod fr;
+mod fr;
 #[path = "locales/ja.rs"]
-pub(crate) mod ja;
+mod ja;
 #[path = "locales/ko.rs"]
-pub(crate) mod ko;
+mod ko;
 #[path = "locales/zh-hans.rs"]
-pub(crate) mod zh_hans;
+mod zh_hans;
 #[path = "locales/zh-hant.rs"]
-pub(crate) mod zh_hant;
+mod zh_hant;
 
 // 由统一配置路径应用语言；显示时只读原子值，插件通过通知接收变化。
 static LANGUAGE: AtomicU8 = AtomicU8::new(0);
@@ -73,11 +72,29 @@ macro_rules! i18n {
 
 pub(crate) mod display;
 #[cfg_attr(not(windows), allow(dead_code))]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "统一文案函数在此生成并检查各语言的格式参数"
+)]
 pub(crate) mod message;
+#[expect(
+    clippy::disallowed_macros,
+    reason = "与独立构建脚本共用路径错误文案的展开位置"
+)]
 mod path_error;
 
+#[cfg(windows)]
+pub(crate) use display::APP_BRAND;
+#[cfg(windows)]
+pub(crate) use display::APP_NAME;
+#[cfg(windows)]
+pub(crate) use display::APP_VERSION;
+#[cfg(windows)]
+pub(crate) use display::button_label;
 pub(crate) use display::localized_text;
 #[cfg(windows)]
-pub(crate) use display::{
-    APP_BRAND, APP_NAME, APP_VERSION, button_label, milliseconds, percent, sensitivity,
-};
+pub(crate) use display::milliseconds;
+#[cfg(windows)]
+pub(crate) use display::percent;
+#[cfg(windows)]
+pub(crate) use display::sensitivity;

@@ -10,19 +10,34 @@ pub(crate) mod outputs;
 mod target;
 
 #[cfg(windows)]
-pub use device::run_guardian_if_requested;
+pub(crate) use device::Command;
 #[cfg(windows)]
-pub(crate) use device::{Command, DeviceStatus, Phase, Status, run};
+pub(crate) use device::DeviceStatus;
+#[cfg(windows)]
+pub(crate) use device::Phase;
+#[cfg(windows)]
+pub(crate) use device::Status;
+#[cfg(windows)]
+pub(crate) use device::run;
+#[cfg(windows)]
+pub use device::run_guardian_if_requested;
 
-pub(crate) use controls::{
-    NumberParameter,
-    axes::{Curve, StickConfig, TriggerConfig, TriggerOutput},
-    buttons::ButtonBinding,
-    touchpad::{TouchpadAction, TouchpadSide},
-};
-pub(crate) use mapper::{GamepadOutput, Input, Mapper, RawInput};
-pub(super) use mapper::{SOURCE_COUNT, Sources};
-pub(crate) use target::{GamepadButton, Target};
+pub(crate) use controls::NumberParameter;
+pub(crate) use controls::axes::Curve;
+pub(crate) use controls::axes::StickConfig;
+pub(crate) use controls::axes::TriggerConfig;
+pub(crate) use controls::axes::TriggerOutput;
+pub(crate) use controls::buttons::ButtonBinding;
+pub(crate) use controls::touchpad::TouchpadAction;
+pub(crate) use controls::touchpad::TouchpadSide;
+pub(crate) use mapper::GamepadOutput;
+pub(crate) use mapper::Input;
+pub(crate) use mapper::Mapper;
+pub(crate) use mapper::RawInput;
+pub(super) use mapper::SOURCE_COUNT;
+pub(super) use mapper::Sources;
+pub(crate) use target::GamepadButton;
+pub(crate) use target::Target;
 
 #[cfg(windows)]
 #[derive(Debug)]

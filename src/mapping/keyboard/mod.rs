@@ -3,7 +3,8 @@
 #[cfg(windows)]
 pub(crate) mod outputs;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 // 修饰键排在前面，输出时先按修饰键，释放时采用相反顺序。
 macro_rules! keys {

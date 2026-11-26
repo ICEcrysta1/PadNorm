@@ -1,19 +1,31 @@
 //! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
 use crate::mapping::gamepad::DeviceError;
-use std::{io, ptr::null};
-use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Child, CM_Get_DevNode_PropertyW,
-    CM_Get_Device_ID_Size, CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW,
-    CM_Get_Device_Interface_ListW, CM_Get_Parent, CM_Get_Sibling, CM_Locate_DevNodeW,
-    CM_MapCrToWin32Err, CR_BUFFER_SMALL, CR_NO_SUCH_DEVNODE, CR_SUCCESS,
-};
-use windows_sys::Win32::Devices::Properties::{
-    DEVPKEY_Device_Address, DEVPKEY_Device_ClassGuid, DEVPKEY_Device_LastArrivalDate,
-    DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_GUID, DEVPROP_TYPE_UINT32,
-};
+use std::io;
+use std::ptr::null;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_GET_DEVICE_INTERFACE_LIST_PRESENT;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Child;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_DevNode_PropertyW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_ID_Size;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_IDW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Interface_List_SizeW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Interface_ListW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Parent;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_NO_SUCH_DEVNODE;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
 
-use windows_sys::{Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB, core::GUID};
+use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
+use windows_sys::core::GUID;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
@@ -88,7 +100,7 @@ pub(crate) fn interfaces(
     instance_id: Option<&str>,
 ) -> io::Result<Vec<String>> {
     let instance = instance_id.map(wide);
-    let instance = instance.as_ref().map_or(null(), |value| value.as_ptr());
+    let instance = instance.as_ref().map_or(null(), Vec::as_ptr);
     loop {
         let mut size = 0;
         check_config(unsafe {

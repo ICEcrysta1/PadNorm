@@ -1,6 +1,7 @@
 //! 手柄内外发光的共享模糊与衰减、闭合等高线及流光相位场计算。
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
+use std::collections::VecDeque;
 
 use iced::Point;
 use resvg::tiny_skia;
@@ -266,6 +267,10 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
 }
 
 /// 以直线边缘的模糊响应估计距离，让高于背景的线性亮度按距离指数衰减。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "在两个主题色之间计算 sRGB 混合亮度，不生成界面配色"
+)]
 pub(super) fn glow_falloff(
     background: iced::Color,
     color: iced::Color,

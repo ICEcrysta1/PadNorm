@@ -1,30 +1,31 @@
 //! 实体隔离、SDL 会话和原生虚拟输出的共同生命周期。
 
-use std::{
-    io,
-    sync::{
-        Arc,
-        atomic::{AtomicU16, Ordering},
-    },
-    time::{Duration, Instant},
-};
+use std::io;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU16;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
 
-use super::{
-    Transport, hiding,
-    sdl::Sdl,
-    sdl_hid::{Control, HidBackend},
-};
+use super::Transport;
+use super::hiding;
+use super::sdl::Sdl;
+use super::sdl_hid::Control;
+use super::sdl_hid::HidBackend;
 use crate::mapping::GamepadOutput;
-use crate::mapping::gamepad::{
-    DeviceError, Input,
-    device::models::{DeviceDefinition, DeviceKind},
-    discovery::{Connection, DeviceInfo, windows::interface_instance},
-    inputs::{Report, dualsense},
-    outputs::{
-        dualsense::{NativeDevice as DualSenseOutput, encode},
-        xbox::{NativeDevice as XboxOutput, OutputReport},
-    },
-};
+use crate::mapping::gamepad::DeviceError;
+use crate::mapping::gamepad::Input;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::discovery::Connection;
+use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::mapping::gamepad::discovery::windows::interface_instance;
+use crate::mapping::gamepad::inputs::Report;
+use crate::mapping::gamepad::inputs::dualsense;
+use crate::mapping::gamepad::outputs::dualsense::NativeDevice as DualSenseOutput;
+use crate::mapping::gamepad::outputs::dualsense::encode;
+use crate::mapping::gamepad::outputs::xbox::NativeDevice as XboxOutput;
+use crate::mapping::gamepad::outputs::xbox::OutputReport;
 
 pub(super) struct Session {
     // native 结束回调后才释放实体句柄，最后归还 HidHide 租约。

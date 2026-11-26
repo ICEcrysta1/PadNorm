@@ -2,14 +2,24 @@
 
 use std::collections::BTreeMap;
 
-use padnorm_plugin_api::{BindingConfig, ButtonState, ControlId, OutputFrame, TriggerContribution};
+use padnorm_plugin_api::BindingConfig;
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::TriggerContribution;
 
-use super::{GamepadButton, KeyboardState, Mapper, MouseState, SOURCE_COUNT, Target};
-use crate::{
-    mapping::{StickConfig, TriggerConfig},
-    plugins::{AxisCurve, PluginInput, Registry},
-    settings::profile::PluginSlot,
-};
+use super::GamepadButton;
+use super::KeyboardState;
+use super::Mapper;
+use super::MouseState;
+use super::SOURCE_COUNT;
+use super::Target;
+use crate::mapping::StickConfig;
+use crate::mapping::TriggerConfig;
+use crate::plugins::AxisCurve;
+use crate::plugins::PluginInput;
+use crate::plugins::Registry;
+use crate::settings::profile::PluginSlot;
 
 /// 跨设备目标的期望输出只由共享映射层归并和持有。
 pub(super) struct Output {

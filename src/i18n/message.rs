@@ -1,6 +1,8 @@
 //! 应用通过这些函数取文案，译文和 Rust 格式检查都留在 i18n 内部。
 
-use std::fmt::{Debug, Display, LowerHex};
+use std::fmt::Debug;
+use std::fmt::Display;
+use std::fmt::LowerHex;
 
 macro_rules! messages {
     ($($(#[$meta:meta])* $key:ident),+ $(,)?) => {

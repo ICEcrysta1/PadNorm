@@ -1,9 +1,16 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
-use crate::{
-    mapping::{GamepadButton, gamepad::device::models},
-    settings::{Settings, catalog::load_active, profile::Profile},
-};
-use padnorm_plugin_api::{ConfigValue, ControlId};
+use crate::mapping::GamepadButton;
+use crate::mapping::gamepad::device::models;
+use crate::settings::Settings;
+use crate::settings::catalog::load_active;
+use crate::settings::profile::Profile;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
 use std::fs;
 
 #[test]
@@ -190,7 +197,8 @@ fn export_uses_selected_profile_without_switching_active() {
 
 #[test]
 fn all_layers_and_mappings_share_save_read_export_import_codec() {
-    use crate::{mapping::gamepad::ButtonBinding, settings::profile::PluginOverride};
+    use crate::mapping::gamepad::ButtonBinding;
+    use crate::settings::profile::PluginOverride;
     let root = std::env::temp_dir().join(format!(
         "padnorm-mapping-roundtrip-{}-{}",
         std::process::id(),

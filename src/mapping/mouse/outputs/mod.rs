@@ -2,17 +2,30 @@
 
 use crate::i18n::message;
 use std::io;
-use windows_sys::Win32::UI::{
-    Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-        MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-        MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
-    },
-    WindowsAndMessaging::{WHEEL_DELTA, XBUTTON1, XBUTTON2},
-};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_0;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_MOUSE;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_HWHEEL;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_LEFTDOWN;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_LEFTUP;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_MIDDLEDOWN;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_MIDDLEUP;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_RIGHTDOWN;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_RIGHTUP;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_WHEEL;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_XDOWN;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_XUP;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::MOUSEINPUT;
+use windows_sys::Win32::UI::WindowsAndMessaging::WHEEL_DELTA;
+use windows_sys::Win32::UI::WindowsAndMessaging::XBUTTON1;
+use windows_sys::Win32::UI::WindowsAndMessaging::XBUTTON2;
 
-use super::{Action as MouseAction, State as MouseState};
-use crate::mapping::send_input::{INPUT_TAG, InputAction, send_input, sync_buttons};
+use super::Action as MouseAction;
+use super::State as MouseState;
+use crate::mapping::send_input::INPUT_TAG;
+use crate::mapping::send_input::InputAction;
+use crate::mapping::send_input::send_input;
+use crate::mapping::send_input::sync_buttons;
 
 #[derive(Default)]
 pub(crate) struct MouseOutput {
@@ -86,7 +99,7 @@ fn mouse_input(action: MouseAction, pressed: bool) -> Option<INPUT> {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", message::err_input_mouse_release(&error));
+            crate::messages::diagnostic(message::err_input_mouse_release(&error));
         }
     }
 }

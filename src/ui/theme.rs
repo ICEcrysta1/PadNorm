@@ -1,23 +1,24 @@
 //! 公共排版、分组配色及插件覆盖；统一维护运行时颜色与缓存版本。
 
 use crate::i18n::message;
-use std::{
-    io,
-    sync::{
-        RwLock,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::io;
+use std::sync::RwLock;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
-use iced::{Color, Font};
-use padnorm_plugin_api::{ControlId, ThemeColors};
+use iced::Color;
+use iced::Font;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::ThemeColors;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
+#[expect(clippy::disallowed_methods, reason = "界面字体的唯一默认字体定义")]
 pub(super) const FONT: Font = Font::with_name("Noto Sans SC");
 pub(super) const TEXT_SIZE: f32 = 14.0;
 pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
+pub(super) const ACTIVE_TOGGLE_KNOB: Color = Color::WHITE;
 // 公共控件尺寸，单位为界面逻辑像素。
 pub(super) const CONTROL_HEIGHT: f32 = 40.0;
 pub(super) const PANEL_RADIUS: f32 = 10.0;
@@ -31,6 +32,7 @@ macro_rules! palette {
             $($name: Color,)*
         }
 
+        #[expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "由主题字段表生成默认调色板，Iced 颜色宏展开为 RGBA 构造")]
         const DEFAULT: Palette = Palette {
             $($name: iced::color!($value),)*
         };
@@ -46,6 +48,7 @@ macro_rules! palette {
         })*
 
         impl Palette {
+            #[expect(clippy::disallowed_methods, reason = "将插件校验后的 RGB 转为主题色")]
             fn from_plugin(colors: ThemeColors) -> io::Result<Self> {
                 let mut palette = DEFAULT;
                 $(if let Some(rgb) = colors.$name {

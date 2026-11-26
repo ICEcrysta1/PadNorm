@@ -1,9 +1,9 @@
 //! 构建资源和插件共用的目录内路径检查。
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Debug)]
 pub(crate) enum PathError {
@@ -81,6 +81,10 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
     Ok(root.join(relative))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "这里把普通符号链接检查和 Windows 重解析点检查合并为统一路径规则"
+)]
 pub(crate) fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()> {
     let linked = metadata.file_type().is_symlink();
     #[cfg(windows)]

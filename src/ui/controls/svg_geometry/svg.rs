@@ -1,27 +1,45 @@
 //! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
 
 use crate::i18n::message;
-use std::{
-    io,
-    sync::{Arc, Mutex, OnceLock},
-};
+use std::io;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
 
-use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer, widget::Tree};
+use iced::Color;
+use iced::Element;
+use iced::Event;
+use iced::Length;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Shell;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
+use iced::mouse;
 use iced::widget::Shader;
-use iced::{Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
+use resvg::usvg;
 use serde::Deserialize;
 
 use crate::ui::theme;
 
 use super::super::graphic::TEXTURE_SCALE;
-use super::{
-    flow::FlowProgram,
-    glow::{
-        FlowMap, GlowMask, INNER_BLUR_RADII, outer_blur_field, render_inner_glow, resample_mask,
-        silhouette,
-    },
-};
+use super::super::graphic::rgba_handle;
+use super::flow::FlowProgram;
+use super::glow::FlowMap;
+use super::glow::GlowMask;
+use super::glow::INNER_BLUR_RADII;
+use super::glow::outer_blur_field;
+use super::glow::render_inner_glow;
+use super::glow::resample_mask;
+use super::glow::silhouette;
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
 pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
@@ -233,11 +251,7 @@ impl SvgGeometry {
                 foreground,
                 selected: selected.cloned(),
                 highlight,
-                handle: iced::advanced::image::Handle::from_rgba(
-                    pixmap.width(),
-                    pixmap.height(),
-                    pixmap.take(),
-                ),
+                handle: rgba_handle(pixmap.width(), pixmap.height(), pixmap.take()),
             });
         }
         let glow = glow.as_ref().unwrap();

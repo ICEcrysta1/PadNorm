@@ -1,5 +1,12 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "GPU 测试使用可控的纹理和 RGB 调色夹具"
+)]
+
 use super::*;
-use crate::ui::controls::svg_geometry::glow::{outer_blur_field, resample_mask, silhouette};
+use crate::ui::controls::svg_geometry::glow::outer_blur_field;
+use crate::ui::controls::svg_geometry::glow::resample_mask;
+use crate::ui::controls::svg_geometry::glow::silhouette;
 use resvg::tiny_skia;
 
 // 后台态是全局量，两个相关测试须串行，避免并行翻转代数互相干扰。
@@ -104,8 +111,15 @@ fn flow_advances_under_foreground_load() {
 #[test]
 #[ignore = "需要GPU的描边与外发光合成回归"]
 fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color() {
-    use iced::advanced::{Layout, Renderer as _, layout, renderer, widget::Tree};
-    use iced::{Element, Renderer, Size, Theme};
+    use iced::Element;
+    use iced::Renderer;
+    use iced::Size;
+    use iced::Theme;
+    use iced::advanced::Layout;
+    use iced::advanced::Renderer as _;
+    use iced::advanced::layout;
+    use iced::advanced::renderer;
+    use iced::advanced::widget::Tree;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let mut renderer = runtime

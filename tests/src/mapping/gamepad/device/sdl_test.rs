@@ -1,9 +1,9 @@
 use super::*;
 
-use crate::{
-    mapping::gamepad::{GamepadButton, Mapper, outputs::xbox},
-    settings::profile::Profile,
-};
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::Mapper;
+use crate::mapping::gamepad::outputs::xbox;
+use crate::settings::profile::Profile;
 
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {

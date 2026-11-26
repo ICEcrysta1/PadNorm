@@ -1,4 +1,27 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "栅格测试直接提供已知 RGBA 输入，独立验证图像控件"
+)]
+
 use super::*;
+
+#[test]
+fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
+    let data = b"<svg fill='#FFFFFF'/>";
+    let original = embedded_svg(data);
+    let first = cached_svg(data, Some([1, 2, 3]), || {
+        Cow::Borrowed(b"<svg fill='#010203'/>")
+    });
+    let reused = cached_svg(data, Some([1, 2, 3]), || panic!("同色图标不应重建句柄"));
+    let changed = cached_svg(data, Some([4, 5, 6]), || {
+        Cow::Borrowed(b"<svg fill='#040506'/>")
+    });
+
+    assert_eq!(first.id(), reused.id());
+    assert_ne!(first.id(), changed.id());
+    assert_eq!(embedded_svg(data).id(), original.id());
+    assert_ne!(changed.id(), original.id());
+}
 
 #[test]
 fn png_reduction_preserves_thin_pixels_and_ignores_transparent_rgb() {

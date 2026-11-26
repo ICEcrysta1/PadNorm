@@ -1,7 +1,10 @@
-use padnorm_plugin_api::{ButtonState, Stick};
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::Stick;
 use sdl3_sys::gamepad::*;
 
-use crate::mapping::gamepad::{GamepadButton, Input, device::models::XBOX_TRIGGER_THRESHOLD};
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::Input;
+use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
 
 pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
     use GamepadButton::*;

@@ -7,22 +7,31 @@ mod bluetooth;
 mod tests;
 
 use crate::mapping::gamepad::DeviceError;
-use std::{
-    ffi::{CStr, CString, c_char, c_void},
-    io,
-    path::Path,
-    ptr::NonNull,
-    sync::{Arc, Mutex, TryLockError},
-    time::{Duration, Instant},
-};
+use std::ffi::CStr;
+use std::ffi::CString;
+use std::ffi::c_char;
+use std::ffi::c_void;
+use std::io;
+use std::path::Path;
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::TryLockError;
+use std::time::Duration;
+use std::time::Instant;
 
-use sdl3_sys::{gamepad::SDL_GAMEPAD_TYPE_PS5, hidapi::*};
+use sdl3_sys::gamepad::SDL_GAMEPAD_TYPE_PS5;
+use sdl3_sys::hidapi::*;
 
-use super::{RawCallbacks, Transport, sdl::sdl_api};
-use crate::mapping::gamepad::{
-    discovery::{self, Connection, DeviceInfo, windows::Interface},
-    inputs::{Report, ReportError},
-};
+use super::RawCallbacks;
+use super::Transport;
+use super::sdl::sdl_api;
+use crate::mapping::gamepad::discovery;
+use crate::mapping::gamepad::discovery::Connection;
+use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::mapping::gamepad::discovery::windows::Interface;
+use crate::mapping::gamepad::inputs::Report;
+use crate::mapping::gamepad::inputs::ReportError;
 
 sdl_api! { Api {
     init: SDL_hid_init() -> i32;

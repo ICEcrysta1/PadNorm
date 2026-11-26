@@ -4,10 +4,6 @@
 use crate::i18n::message;
 #[cfg(windows)]
 pub fn run() -> std::io::Result<()> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
-    };
-
     crate::i18n::set_language(crate::settings::Language::default());
     if crate::plugins::run_if_requested()? || crate::mapping::gamepad::run_guardian_if_requested()?
     {
@@ -15,33 +11,25 @@ pub fn run() -> std::io::Result<()> {
     }
     let result = crate::messages::with_consumer(run_window);
     if let Err(error) = &result {
-        let message: Vec<u16> = message::app_error(&error).encode_utf16().collect();
-        let title: Vec<u16> = message::app_error_title().encode_utf16().collect();
-        unsafe {
-            MessageBoxW(
-                std::ptr::null_mut(),
-                message.as_ptr(),
-                title.as_ptr(),
-                MB_OK | MB_ICONERROR | MB_SETFOREGROUND,
-            );
-        }
+        crate::messages::show_app_error(error);
     }
     result
 }
 
 #[cfg(windows)]
 fn run_window() -> std::io::Result<()> {
-    use std::{
-        io,
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc,
-        },
-        thread,
-    };
+    use std::io;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
+    use std::thread;
 
-    use crate::settings::catalog::{DeviceProfile, load_active, watch};
-    use crate::{mapping, settings, ui};
+    use crate::mapping;
+    use crate::settings;
+    use crate::settings::catalog::DeviceProfile;
+    use crate::settings::catalog::load_active;
+    use crate::settings::catalog::watch;
+    use crate::ui;
 
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;

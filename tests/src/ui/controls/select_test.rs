@@ -1,6 +1,12 @@
 use super::*;
-use iced::advanced::{Layout, Shell, clipboard, overlay, renderer};
-use iced::{Rectangle, Vector, keyboard};
+use iced::Rectangle;
+use iced::Vector;
+use iced::advanced::Layout;
+use iced::advanced::Shell;
+use iced::advanced::clipboard;
+use iced::advanced::overlay;
+use iced::advanced::renderer;
+use iced::keyboard;
 
 #[test]
 fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
@@ -335,6 +341,10 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
         .width(Fill)
         .height(120)
         .into();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "用固定尺寸的原生触发器单独验证弹层定位"
+    )]
     let trigger = button(Space::new().width(200).height(40))
         .padding(0)
         .on_press(());

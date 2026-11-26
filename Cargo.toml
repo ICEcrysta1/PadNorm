@@ -1,34 +1,67 @@
-[package]
-name = "padnorm"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
-publish = false
-
 [workspace]
 members = ["crates/padnorm-plugin-api"]
 exclude = ["plugins"]
 resolver = "3"
 
-[dependencies]
-padnorm-plugin-api = { path = "crates/padnorm-plugin-api" }
-serde = { version = "1", features = ["derive"] }
-serde-saphyr = "2.0"
-mlua = { version = "=0.12.2", features = ["luajit", "vendored", "async", "serde"] }
-tokio = { version = "1", features = ["rt", "time", "sync", "macros", "io-util", "net"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+publish = false
+
+[package]
+name = "padnorm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[workspace.dependencies]
+# 内部
+padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
+
+# 外部
 # 在线仓库的后台 HTTP(S) 请求，不启用 Cookie、压缩及 JSON 专用功能。
 ureq = { version = "3.5", default-features = false, features = ["rustls"] }
-
-[target.'cfg(windows)'.dependencies]
-# 原生窗口布局与顶栏，设备转发仍由独立线程推进。
-iced = { version = "0.14", default-features = false, features = ["wgpu", "tokio", "crisp", "web-colors", "svg", "image-without-codecs", "advanced"] }
 # 复用 Iced 已使用的 SVG 渲染器，自动计算手柄素材的有效范围。
 resvg = { version = "0.45.1", default-features = false }
 # 复用现有依赖树中的 DLL 加载器与 Windows API 版本。
 libloading = "0.8.9"
 # SDL ABI 由绑定提供，官方 Windows DLL 随应用加载。
 sdl3-sys = { version = "=0.7.3", default-features = false, features = ["no-link"] }
+# 原生窗口布局与顶栏，设备转发仍由独立线程推进。
+iced = { version = "0.14", default-features = false, features = [
+    "wgpu",
+    "tokio",
+    "crisp",
+    "web-colors",
+    "svg",
+    "image-without-codecs",
+    "advanced",
+] }
+mlua = { version = "=0.12.2", features = [
+    "luajit",
+    "vendored",
+    "async",
+    "serde",
+] }
+serde = { version = "1", features = [
+    "derive",
+] }
+serde-saphyr = "2.0"
+serde_json = { version = "1", features = [
+    "float_roundtrip",
+] }
+tokio = { version = "1", features = [
+    "rt",
+    "time",
+    "sync",
+    "macros",
+    "io-util",
+    "net",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",
@@ -52,3 +85,61 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+disallowed_macros = "deny"
+disallowed_methods = "deny"
+# 保留内部断言的排查信息，同时提示可能需要显式处理的失败路径。
+expect_used = "warn"
+identity_op = "deny"
+manual_clamp = "deny"
+manual_filter = "deny"
+manual_find = "deny"
+manual_flatten = "deny"
+manual_map = "deny"
+manual_memcpy = "deny"
+manual_non_exhaustive = "deny"
+manual_ok_or = "deny"
+manual_range_contains = "deny"
+manual_retain = "deny"
+manual_strip = "deny"
+manual_try_fold = "deny"
+manual_unwrap_or = "deny"
+needless_borrow = "deny"
+needless_borrowed_reference = "deny"
+needless_collect = "deny"
+needless_late_init = "deny"
+needless_option_as_deref = "deny"
+needless_question_mark = "deny"
+needless_update = "deny"
+redundant_clone = "deny"
+redundant_closure = "deny"
+redundant_closure_for_method_calls = "deny"
+redundant_static_lifetimes = "deny"
+trivially_copy_pass_by_ref = "deny"
+uninlined_format_args = "deny"
+unnecessary_filter_map = "deny"
+unnecessary_lazy_evaluations = "deny"
+unnecessary_sort_by = "deny"
+unnecessary_to_owned = "deny"
+unwrap_used = "warn"
+
+[lints]
+workspace = true
+
+[dependencies]
+padnorm-plugin-api = { workspace = true }
+serde = { workspace = true }
+serde-saphyr = { workspace = true }
+mlua = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+ureq = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+iced = { workspace = true }
+resvg = { workspace = true }
+libloading = { workspace = true }
+sdl3-sys = { workspace = true }
+windows-sys = { workspace = true }

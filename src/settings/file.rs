@@ -1,17 +1,18 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
+use crate::i18n::display::error_at;
 use crate::i18n::message;
-use std::{
-    fs,
-    future::Future,
-    io,
-    io::Write,
-    path::Path,
-    sync::{Arc, LazyLock},
-};
+use std::fs;
+use std::future::Future;
+use std::io;
+use std::io::Write;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::LazyLock;
 use tokio::sync::watch;
 
-use crate::messages::{self, Category};
+use crate::messages;
+use crate::messages::Category;
 
 static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -60,6 +61,10 @@ impl PendingSave {
             .await
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "在阻塞线程内持有保存登记，统一处理写盘结果和错误投递"
+    )]
     pub(crate) async fn run_in_background<T: Send + 'static>(
         self,
         category: Option<Category>,
@@ -127,8 +132,16 @@ impl<'a> WriteMode<'a> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "统一读取文本并为原始 I/O 错误附加路径"
+)]
+pub(crate) fn read_text(path: &Path) -> io::Result<String> {
+    fs::read_to_string(path).map_err(|error| error_at(path, error))
+}
+
 pub(crate) fn read_if_present(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
+    match read_text(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -171,7 +184,7 @@ pub(crate) fn repair_file(
     last_good: &str,
 ) -> io::Result<String> {
     if let Err(error) = save_file(path, last_good, WriteMode::from_original(corrupt)) {
-        return match fs::read_to_string(path) {
+        return match read_text(path) {
             Ok(current) if corrupt != Some(current.as_str()) => Ok(current),
             _ => Err(error),
         };
@@ -180,8 +193,13 @@ pub(crate) fn repair_file(
 }
 
 /// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "原子写入口负责排他创建、同步和失败清理"
+)]
 pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
+    use std::sync::atomic::Ordering;
 
     let _write = FILE_WRITE
         .lock()
@@ -218,7 +236,7 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
             return Ok(());
         }
         if let WriteMode::IfUnchanged(expected) = mode
-            && fs::read_to_string(path)? != expected
+            && read_text(path)? != expected
         {
             return Err(io::Error::other(message::err_settings_external_change()));
         }

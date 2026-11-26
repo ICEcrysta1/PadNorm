@@ -1,20 +1,21 @@
 //! 活动会话的逐帧映射、原生输出与资源释放。
 
-use std::{
-    io,
-    time::{Duration, Instant},
-};
+use std::io;
+use std::time::Duration;
+use std::time::Instant;
 
-use super::super::{models::DeviceDefinition, sdl::Sdl, session::Session};
+use super::super::models::DeviceDefinition;
+use super::super::sdl::Sdl;
+use super::super::session::Session;
 use super::SDL_UPDATE_INTERVAL;
-use crate::{
-    mapping::{
-        GamepadOutput, Input, Mapper, keyboard::outputs::KeyboardOutput,
-        mouse::outputs::MouseOutput,
-    },
-    plugins::runtime::{REPORT_IDLE_INTERVAL, Runtime as PluginRuntime},
-    settings::profile::Profile,
-};
+use crate::mapping::GamepadOutput;
+use crate::mapping::Input;
+use crate::mapping::Mapper;
+use crate::mapping::keyboard::outputs::KeyboardOutput;
+use crate::mapping::mouse::outputs::MouseOutput;
+use crate::plugins::runtime::REPORT_IDLE_INTERVAL;
+use crate::plugins::runtime::Runtime as PluginRuntime;
+use crate::settings::profile::Profile;
 
 pub(super) struct Active {
     pub(super) id: String,
@@ -109,14 +110,15 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        [
+        // 检查每个清理结果，多个失败时保留全部错误。
+        let mut combined = Ok(());
+        for (context, result) in [
             (crate::Cleanup::Keyboard, keyboard_result),
             (crate::Cleanup::Mouse, mouse_result),
             (crate::Cleanup::Device, device_result),
-        ]
-        .into_iter()
-        .fold(Ok(()), |previous, (context, result)| {
-            crate::with_cleanup(previous, result, context)
-        })
+        ] {
+            combined = crate::with_cleanup(combined, result, context);
+        }
+        combined
     }
 }

@@ -1,6 +1,7 @@
 //! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
 //! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
+use crate::i18n::display::error_at;
 use crate::i18n::message;
 pub(crate) mod catalog;
 pub(crate) mod export;
@@ -8,21 +9,35 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod profile;
 
-use file::{read_if_present, repair_file, save_config};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    error::Error,
-    io,
-    path::{Path, PathBuf},
-};
+use file::read_if_present;
+use file::read_text;
+use file::repair_file;
+use file::save_config;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
 // 读改写与写盘整条链由此锁串行；内存映射锁只保护短暂读写，
 // 读设置的线程不再排在序列化与 fsync 后面。
 static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
+pub(crate) fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
+    if base == ours {
+        theirs.clone()
+    } else {
+        ours.clone()
+    }
+}
+
 fn enabled_by_default() -> bool {
     true
 }
@@ -230,6 +245,13 @@ impl Settings {
         Ok(Self::load_at(&directory()?.join("settings.yaml"))?)
     }
 
+    /// 提交前检查和监护进程直接读取当前磁盘值，保留缓存和文件原样。
+    pub(crate) fn read_existing_at(path: &Path) -> io::Result<Self> {
+        let mut settings = Self::parse(&read_text(path)?).map_err(|error| error_at(path, error))?;
+        settings.normalize();
+        Ok(settings)
+    }
+
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
@@ -319,8 +341,8 @@ impl Settings {
         let original = read_if_present(path)?;
         let original = original.as_deref();
         let initializing = original.is_none() && cached.is_none();
-        let (mut settings, repaired) = Self::decode(original, cached)
-            .map_err(|error| crate::i18n::display::error_at(path, error))?;
+        let (mut settings, repaired) =
+            Self::decode(original, cached).map_err(|error| error_at(path, error))?;
         if settings.normalize() || repaired {
             settings.validate()?;
             let updated = if initializing {
@@ -470,7 +492,7 @@ impl Settings {
                 Ok(settings)
             },
             update,
-            |settings| settings.validate(),
+            Self::validate,
             |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
         )?;
         SETTINGS

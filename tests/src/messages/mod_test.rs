@@ -1,6 +1,13 @@
 //! 统一通知管线回归：分类、级别、去重、顺序与取走。
 
-use super::{Category, Level, drain, error, info, push, serial_guard, warning};
+use super::Category;
+use super::Level;
+use super::drain;
+use super::error;
+use super::info;
+use super::push;
+use super::serial_guard;
+use super::warning;
 
 #[test]
 fn push_categorizes_levels_and_drains_in_order() {
@@ -37,7 +44,8 @@ fn identical_pending_notification_is_deduplicated() {
 
 #[test]
 fn consumer_delivers_queued_errors_before_returning_at_shutdown() {
-    use std::sync::{Condvar, Mutex};
+    use std::sync::Condvar;
+    use std::sync::Mutex;
 
     let first = super::Notification {
         category: Category::Mapping,

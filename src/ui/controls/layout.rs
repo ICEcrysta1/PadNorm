@@ -2,10 +2,26 @@
 
 use std::borrow::Cow;
 
-use iced::widget::{
-    Column, Container, Rule, Space, Text, column, container, row, rule, scrollable, text,
-};
-use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, alignment, font};
+use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Padding;
+use iced::Pixels;
+use iced::alignment;
+use iced::font;
+use iced::widget::Column;
+use iced::widget::Container;
+use iced::widget::Rule;
+use iced::widget::Space;
+use iced::widget::Text;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use iced::widget::rule;
+use iced::widget::scrollable;
+use iced::widget::text;
 
 use super::super::theme;
 
@@ -189,6 +205,7 @@ pub(in crate::ui) fn field<'a, Message: 'a>(
         .width(Fill)
 }
 
+#[expect(clippy::disallowed_methods, reason = "统一绘制列表分隔线")]
 pub(in crate::ui) fn divider<'a>() -> Rule<'a> {
     rule::horizontal(1).style(|_| rule::Style {
         color: theme::control_hover(),

@@ -1,17 +1,39 @@
 //! 文本下拉选择，选中值和选项由调用方持有。
 
-use std::{rc::Rc, sync::OnceLock};
+use std::rc::Rc;
 
-use iced::advanced::{Widget, layout, mouse, widget};
-use iced::widget::{Column, Space, button, container, row, scrollable, svg, text};
-use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Size, Theme};
+use iced::Border;
+use iced::Element;
+use iced::Event;
+use iced::Fill;
+use iced::Padding;
+use iced::Point;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::mouse;
+use iced::advanced::widget;
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::button;
+use iced::widget::container;
+use iced::widget::row;
+use iced::widget::scrollable;
+use iced::widget::text;
 
 use crate::assets::navigation;
 
 use super::super::theme;
-use super::anchored::{Anchor, Anchored};
+use super::anchored::Anchor;
+use super::anchored::Anchored;
 
 /// 文本下拉共用锚定弹层，文字始终保持一行。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "公共下拉框自绘触发器并复用锚定弹层"
+)]
 pub(in crate::ui) fn select<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
@@ -50,7 +72,6 @@ where
     }
     let arrow_width = text_size.min(8.0);
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
-    static ARROW: OnceLock<svg::Handle> = OnceLock::new();
     let header = button(
         row![
             super::label(selected_text)
@@ -59,9 +80,7 @@ where
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .width(Fill),
             super::Graphic::new(
-                ARROW
-                    .get_or_init(|| svg::Handle::from_memory(navigation::TRIANGLE_DOWN))
-                    .clone(),
+                super::embedded_svg(navigation::TRIANGLE_DOWN),
                 iced::Size::new(arrow_width, arrow_width / 2.0),
             )
             .color(theme::text()),
@@ -90,6 +109,10 @@ where
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "公共图标下拉框自绘触发器并复用锚定弹层"
+)]
 pub(in crate::ui) fn with_icon<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
@@ -164,6 +187,10 @@ fn header_style(status: button::Status) -> button::Style {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "公共下拉框负责选项原生按钮的交互与样式"
+)]
 fn option_row<'a>(
     content: impl Into<Element<'a, usize>>,
     index: usize,

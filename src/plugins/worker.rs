@@ -1,9 +1,17 @@
 //! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
 
-use super::{Request, Response, WorkerEvent, lua::Session, receive_message, send_message};
+use super::Request;
+use super::Response;
+use super::WorkerEvent;
+use super::lua::Session;
+use super::receive_message;
+use super::send_message;
 use crate::i18n::message;
-use std::{io, path::Path, time::Instant};
-use tokio::{net::windows::named_pipe::ClientOptions, sync::mpsc};
+use std::io;
+use std::path::Path;
+use std::time::Instant;
+use tokio::net::windows::named_pipe::ClientOptions;
+use tokio::sync::mpsc;
 
 pub(crate) fn run_if_requested() -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);
@@ -126,7 +134,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
         reading.abort();
         if let Err(error) = result {
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error.to_string()))).await;
-            eprintln!("{}", message::err_plugin_execution_failed(&error));
+            crate::messages::diagnostic(message::err_plugin_execution_failed(&error));
         }
         Ok(())
     })

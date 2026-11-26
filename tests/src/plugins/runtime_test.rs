@@ -1,9 +1,19 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
 use crate::i18n::message;
-use padnorm_plugin_api::{
-    ButtonState, ConfigControl, ConfigField, ConfigScope, ControlDeclaration, Manifest,
-    StickContribution, StickInput,
-};
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::Manifest;
+use padnorm_plugin_api::StickContribution;
+use padnorm_plugin_api::StickInput;
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
 pub(super) fn configure_worker(command: &mut Command, directory: &std::path::Path, pipe: &str) {
@@ -877,7 +887,9 @@ fn worker_entry() {
 
 #[test]
 fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
-    use padnorm_plugin_api::{BindingConfig, Button, ConfigValue};
+    use padnorm_plugin_api::BindingConfig;
+    use padnorm_plugin_api::Button;
+    use padnorm_plugin_api::ConfigValue;
     let (mut registry, directory) = fixture(
         "binding-config-shape",
         r#"
@@ -1031,10 +1043,11 @@ fn job_owner_entry() {
 
 #[test]
 fn parent_termination_closes_job_and_reaps_worker() {
-    use windows_sys::Win32::{
-        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
-    };
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+    use windows_sys::Win32::System::Threading::OpenProcess;
+    use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
     let (registry, directory) = fixture(
         "job",
         r#"
@@ -1104,10 +1117,10 @@ fn parent_termination_closes_job_and_reaps_worker() {
 
 #[test]
 fn background_native_hang_and_script_errors_revoke_cached_outputs() {
-    use windows_sys::Win32::{
-        Foundation::WAIT_OBJECT_0,
-        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
-    };
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::System::Threading::OpenProcess;
+    use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
     let (registry, directory) = fixture(
         "native-hang",
         r#"
@@ -1502,7 +1515,9 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
 
 #[test]
 fn input_edges_preserve_sticks_and_distinguish_session_resets() {
-    use padnorm_plugin_api::{BindingConfig, Button, StickMix};
+    use padnorm_plugin_api::BindingConfig;
+    use padnorm_plugin_api::Button;
+    use padnorm_plugin_api::StickMix;
     let (mut registry, directory) = fixture(
         "reset-reasons",
         r#"

@@ -5,12 +5,13 @@
 //! 生产端只调用 [`push`]（或 [`error`]/[`warning`]/[`info`]），传入分类与已本地化
 //! 的文案；去重、排队、投递方式全部归本模块，避免错误散落与被各处的忙/守门逻辑吞掉。
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 use crate::i18n::message;
-use std::{
-    collections::VecDeque,
-    sync::{Condvar, Mutex, MutexGuard},
-};
+use std::collections::VecDeque;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +59,7 @@ static READY: Condvar = Condvar::new();
 
 /// 通知队列锁； poisoning 不应让报错通道本身崩溃，取回内部数据继续。
 fn queue() -> MutexGuard<'static, Queue> {
-    QUEUE.lock().unwrap_or_else(|error| error.into_inner())
+    QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// 唯一推送入口：分类入队并唤醒消费端。已在队中的相同通知不重复入队，避免刷屏。
@@ -91,6 +92,23 @@ pub fn info(category: Category, message: impl Into<String>) {
     push(category, Level::Info, message);
 }
 
+/// 子进程和尽力而为的清理保留 stderr 诊断，避免在退出或重试期间触发通知。
+#[cfg(windows)]
+#[expect(clippy::disallowed_macros, reason = "运行时内部诊断的统一 stderr 入口")]
+pub(crate) fn diagnostic(message: impl std::fmt::Display) {
+    eprintln!("{message}");
+}
+
+/// 应用启动或退出失败时，通知消费线程已结束，原生对话框同步投递最后一条错误。
+#[cfg(windows)]
+pub(crate) fn show_app_error(error: &std::io::Error) {
+    show_native(
+        &message::app_error(error),
+        message::app_error_title(),
+        Level::Error,
+    );
+}
+
 /// 取走当前全部待投递通知；消费端与后续界面订阅共用。
 pub fn drain() -> Vec<Notification> {
     queue().items.drain(..).collect()
@@ -100,7 +118,7 @@ pub fn drain() -> Vec<Notification> {
 #[cfg(test)]
 pub fn serial_guard() -> MutexGuard<'static, ()> {
     static SERIAL: Mutex<()> = Mutex::new(());
-    let guard = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
+    let guard = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     drain();
     guard
 }
@@ -136,10 +154,10 @@ pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
 #[cfg(any(windows, test))]
 fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Notification])) {
     loop {
-        let guard = queue.lock().unwrap_or_else(|error| error.into_inner());
+        let guard = queue.lock().unwrap_or_else(PoisonError::into_inner);
         let mut guard = ready
             .wait_while(guard, |queue| queue.items.is_empty() && !queue.finished)
-            .unwrap_or_else(|error| error.into_inner());
+            .unwrap_or_else(PoisonError::into_inner);
         if guard.items.is_empty() {
             return;
         }
@@ -161,15 +179,22 @@ fn display(batch: &[Notification]) {
     for item in batch {
         text.push_str(&crate::i18n::display::notification_line(item));
     }
-    show_native(text.trim_end(), level);
+    show_native(text.trim_end(), message::message_title(), level);
 }
 
 /// 独立原生窗口投递（不依赖界面线程，忙/守门状态不会吞掉错误）。
-#[cfg(all(not(test), windows))]
-fn show_native(text: &str, level: Level) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MessageBoxW,
-    };
+#[cfg(windows)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "统一通知的 Windows 消费端及应用生命周期末端共用"
+)]
+fn show_native(text: &str, title: &str, level: Level) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONERROR;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONINFORMATION;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONWARNING;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_OK;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MB_SETFOREGROUND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;
 
     let icon = match level {
         Level::Error => MB_ICONERROR,
@@ -177,10 +202,7 @@ fn show_native(text: &str, level: Level) {
         Level::Info => MB_ICONINFORMATION,
     };
     let message: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let title: Vec<u16> = message::message_title()
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
+    let title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),

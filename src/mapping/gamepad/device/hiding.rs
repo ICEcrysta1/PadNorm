@@ -2,41 +2,72 @@
 
 use crate::i18n::message;
 use std::ffi::OsStr;
-use std::io::{self, BufRead, BufReader, Write};
-use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::ptr::{null, null_mut};
+use std::io;
+use std::io::BufRead;
+use std::io::BufReader;
+use std::io::Write;
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
+use std::process::Child;
+use std::process::Command;
+use std::process::ExitStatus;
+use std::process::Stdio;
+use std::ptr::null;
+use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use crate::mapping::gamepad::discovery::windows::{
-    check_config, device_instance_id, device_instances, device_property, interface_instance,
-    usb_device, wide,
-};
-use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Devices::{
-    DeviceAndDriverInstallation::{
-        CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode, CM_Locate_DevNodeW, DN_STARTED,
-    },
-    Properties::{
-        DEVPKEY_Device_DevNodeStatus, DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME,
-        DEVPROP_TYPE_UINT32,
-    },
-    Usb::{IOCTL_USB_HUB_CYCLE_PORT, USB_CYCLE_PORT_PARAMS},
-};
-use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
-    INVALID_HANDLE_VALUE, WAIT_FAILED, WAIT_OBJECT_0,
-};
-use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-};
+use crate::mapping::gamepad::discovery::windows::check_config;
+use crate::mapping::gamepad::discovery::windows::device_instance_id;
+use crate::mapping::gamepad::discovery::windows::device_instances;
+use crate::mapping::gamepad::discovery::windows::device_property;
+use crate::mapping::gamepad::discovery::windows::interface_instance;
+use crate::mapping::gamepad::discovery::windows::usb_device;
+use crate::mapping::gamepad::discovery::windows::wide;
+use serde::Deserialize;
+use serde::Serialize;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_OK;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Disable_DevNode;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Enable_DevNode;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::DN_STARTED;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_DevNodeStatus;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
+use windows_sys::Win32::Devices::Usb::IOCTL_USB_HUB_CYCLE_PORT;
+use windows_sys::Win32::Devices::Usb::USB_CYCLE_PORT_PARAMS;
+use windows_sys::Win32::Foundation::CloseHandle;
+use windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS;
+use windows_sys::Win32::Foundation::GENERIC_READ;
+use windows_sys::Win32::Foundation::GENERIC_WRITE;
+use windows_sys::Win32::Foundation::GetLastError;
+use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+use windows_sys::Win32::Foundation::WAIT_FAILED;
+use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Storage::FileSystem::CreateFileW;
+use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
+use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
 use windows_sys::Win32::System::IO::DeviceIoControl;
-use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW,
-    OpenProcess, PROCESS_NAME_NATIVE, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, ResetEvent,
-    SYNCHRONIZATION_SYNCHRONIZE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
-};
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::System::Threading::CreateEventW;
+use windows_sys::Win32::System::Threading::EVENT_MODIFY_STATE;
+use windows_sys::Win32::System::Threading::GetCurrentProcess;
+use windows_sys::Win32::System::Threading::INFINITE;
+use windows_sys::Win32::System::Threading::OpenEventW;
+use windows_sys::Win32::System::Threading::OpenProcess;
+use windows_sys::Win32::System::Threading::PROCESS_NAME_NATIVE;
+use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
+use windows_sys::Win32::System::Threading::QueryFullProcessImageNameW;
+use windows_sys::Win32::System::Threading::ResetEvent;
+use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
+use windows_sys::Win32::System::Threading::SetEvent;
+use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
+use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
@@ -322,7 +353,10 @@ impl HidingLease {
                 }
             });
             if let Err(error) = persisted {
-                eprintln!("{}", message::err_hidhide_persistence(&error));
+                crate::messages::error(
+                    crate::messages::Category::Hidhide,
+                    message::err_hidhide_persistence(&error),
+                );
             }
         }
         self.stop.signal()?;
@@ -345,7 +379,7 @@ impl Drop for HidingLease {
     fn drop(&mut self) {
         // 显式释放成功后直接返回；失败则重试尚未完成的清理。
         if let Err(error) = self.release() {
-            eprintln!("{}", message::err_device_restore_failed(&error));
+            crate::messages::diagnostic(message::err_device_restore_failed(&error));
         }
     }
 }
@@ -465,7 +499,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         };
         let parent_pid = parent_pid.parse().map_err(io::Error::other)?;
         if let Err(error) = suspend_until_requested(instance_id, parent_pid, ready, resume) {
-            eprintln!("{}", message::err_device_suspend_restore(&error));
+            crate::messages::diagnostic(message::err_device_suspend_restore(&error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -476,7 +510,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
             .and_then(|value| value.into_string().ok())
             .ok_or(HidHideError::CycleInstance)?;
         if let Err(error) = cycle_usb_port(&instance_id) {
-            eprintln!("{}", message::err_device_cycle_failed(&error));
+            crate::messages::diagnostic(message::err_device_cycle_failed(&error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -549,7 +583,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         };
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
         while let Err(error) = restore(&plan, reason) {
-            eprintln!("{}", message::err_hidhide_restore_retry(&error));
+            crate::messages::diagnostic(message::err_hidhide_restore_retry(&error));
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -780,7 +814,7 @@ fn restore_persistence(
     }
     match reason {
         ReleaseReason::Requested => {
-            let settings = crate::settings::Settings::parse(&std::fs::read_to_string(path)?)?;
+            let settings = crate::settings::Settings::read_existing_at(path)?;
             Ok(if settings.restore_mapping {
                 // 只保留已完成所有权移交的条目；主进程保存失败时仍须归还本租约新增的隐藏。
                 settings
@@ -813,7 +847,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
     let retained = match &persistence {
         Ok((_, retained)) => retained.as_slice(),
         Err(error) => {
-            eprintln!("{}", message::err_hidhide_persistence(&error));
+            crate::messages::diagnostic(message::err_hidhide_persistence(&error));
             &[]
         }
     };
@@ -835,7 +869,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
         && path.is_file()
         && let Err(error) = sync_persistent(&path, None)
     {
-        eprintln!("{}", message::err_hidhide_persistence(&error));
+        crate::messages::diagnostic(message::err_hidhide_persistence(&error));
     }
     Ok(())
 }
@@ -941,13 +975,12 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
 
 /// 复用同一升权入口执行单设备任务，不接受外部指定的集线器或端口号。
 fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Result<Handle> {
-    use windows_sys::Win32::UI::{
-        Shell::{
-            SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-            ShellExecuteExW,
-        },
-        WindowsAndMessaging::SW_HIDE,
-    };
+    use windows_sys::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI;
+    use windows_sys::Win32::UI::Shell::SEE_MASK_NOASYNC;
+    use windows_sys::Win32::UI::Shell::SEE_MASK_NOCLOSEPROCESS;
+    use windows_sys::Win32::UI::Shell::SHELLEXECUTEINFOW;
+    use windows_sys::Win32::UI::Shell::ShellExecuteExW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
     // 升权参数只允许实际设备实例ID的字符，禁止引号或空白改变命令参数边界。
     if !instance_id
         .chars()
@@ -982,7 +1015,8 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
 }
 
 fn wait_device_task(process: &Handle) -> io::Result<()> {
-    use windows_sys::Win32::{Foundation::WAIT_TIMEOUT, System::Threading::GetExitCodeProcess};
+    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+    use windows_sys::Win32::System::Threading::GetExitCodeProcess;
     match unsafe { WaitForSingleObject(process.0, 30_000) } {
         WAIT_OBJECT_0 => {}
         WAIT_TIMEOUT => {
@@ -1020,7 +1054,7 @@ impl SuspendedDevice {
 impl Drop for SuspendedDevice {
     fn drop(&mut self) {
         if let Err(error) = self.resume() {
-            eprintln!("{}", message::err_device_suspended_restore(&error));
+            crate::messages::diagnostic(message::err_device_suspended_restore(&error));
         }
     }
 }
@@ -1084,7 +1118,7 @@ fn suspend_until_requested(
         match restored {
             Ok(()) => break,
             Err(error) => {
-                eprintln!("{}", message::err_device_restore_retry(&error));
+                crate::messages::diagnostic(message::err_device_restore_retry(&error));
                 std::thread::sleep(Duration::from_millis(100));
             }
         }

@@ -1,17 +1,36 @@
 //! 通用归一化曲线预览；曲线采样和边界语义由调用页面提供。
 
 use crate::i18n::message;
-use iced::advanced::{
-    Clipboard, Layout, Renderer as _, Shell, Widget,
-    graphics::{color, mesh, mesh::Renderer as _},
-    layout, renderer,
-    widget::{Tree, tree},
-};
-use iced::widget::{column, container, row};
-use iced::{
-    Border, Color, Element, Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme,
-    Transformation, Vector, mouse, window,
-};
+use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Event;
+use iced::Fill;
+use iced::Length;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::Transformation;
+use iced::Vector;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
+use iced::advanced::Widget;
+use iced::advanced::graphics::color;
+use iced::advanced::graphics::mesh;
+use iced::advanced::graphics::mesh::Renderer as _;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
+use iced::mouse;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use iced::window;
 
 use super::super::theme;
 use super::caption;
@@ -293,7 +312,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         rect(origin.x, bottom - 0.5, side, 1.0, theme::axis());
         for (x, color) in [(start, theme::warning()), (end, theme::blue_text())] {
             for offset in (0..side.ceil() as u32).step_by(10) {
-                let height = ((side - offset as f32).max(0.0)).min(5.0);
+                let height = (side - offset as f32).clamp(0.0, 5.0);
                 rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
             }
         }

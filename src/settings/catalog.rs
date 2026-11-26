@@ -2,20 +2,25 @@
 
 use crate::i18n::display::error_at;
 use crate::i18n::message;
-use std::{
-    borrow::Cow,
-    fs, io,
-    path::{Path, PathBuf},
-    sync::mpsc::Sender,
-    thread,
-    time::{Duration, Instant},
-};
+use std::borrow::Cow;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
 
-use super::{
-    DeviceProfiles, Settings,
-    file::{WriteMode, create_if_missing, repair_file, save_config, save_file},
-    profile::Profile,
-};
+use super::DeviceProfiles;
+use super::Settings;
+use super::file::WriteMode;
+use super::file::create_if_missing;
+use super::file::read_text;
+use super::file::repair_file;
+use super::file::save_config;
+use super::file::save_file;
+use super::profile::Profile;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 /// 启动加载结果携带原文与路径，热加载监视器据此种子化，首轮不再重解析。
@@ -59,18 +64,6 @@ pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(Str
     Ok((text, profile))
 }
 
-fn read_text(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path).map_err(|error| error_at(path, error))
-}
-
-fn read_settings(directory: &Path) -> io::Result<Settings> {
-    let path = directory.join("settings.yaml");
-    let mut settings =
-        Settings::parse(&read_text(&path)?).map_err(|error| error_at(&path, error))?;
-    settings.normalize();
-    Ok(settings)
-}
-
 fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
     Profile::parse_for_device(text, device).map_err(|error| error_at(path, error))
 }
@@ -88,25 +81,24 @@ fn repair_profile(
     Ok((actual, profile))
 }
 
-/// 损坏 profile 的修复内容（启动/热加载各路径共用）：同路径上次原文→当前已应用配置→
-/// 抢救可识别字段→设备默认，与 settings 的修复兜底一视同仁。
+/// 热加载修复内容依次采用同路径上次原文、已应用配置、抢救结果或设备默认。
 fn repair_content(
     device: &DeviceDefinition,
     path: &Path,
     text: &str,
     previous: Option<(&Path, &str)>,
     current: Option<&Profile>,
-) -> String {
-    previous
-        .filter(|(previous_path, _)| *previous_path == path)
-        .map(|(_, text)| text.to_owned())
-        .or_else(|| current.and_then(|profile| profile.to_yaml().ok()))
-        .or_else(|| {
-            Profile::repair(text, device)
-                .ok()
-                .and_then(|p| p.to_yaml().ok())
-        })
-        .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default())
+) -> io::Result<String> {
+    if let Some((_, previous)) = previous.filter(|(previous_path, _)| *previous_path == path) {
+        return Ok(previous.to_owned());
+    }
+    let content = match current {
+        Some(profile) => profile.to_yaml(),
+        None => Profile::repair(text, device)
+            .unwrap_or_else(|_| Profile::for_device(device))
+            .to_yaml(),
+    };
+    content.map_err(|error| error_at(path, error))
 }
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
@@ -166,7 +158,7 @@ impl Snapshot {
             |profile| profile.validate_for_device(device),
             |profile| {
                 let content = profile.to_yaml()?;
-                settings = read_settings(directory)?;
+                settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
                 // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
                 if settings.devices.get(device.id) != self.settings.devices.get(device.id)
                     || settings.active_profile_path(directory, device.id)? != path
@@ -198,7 +190,7 @@ impl Snapshot {
         let (profile_text, profile) = match parse_at(&path, &text, device) {
             Ok(profile) => (text, profile),
             Err(_) => {
-                let last_good = repair_content(device, &path, &text, previous, None);
+                let last_good = repair_content(device, &path, &text, previous, None)?;
                 repair_profile(&path, &text, &last_good, device)?
             }
         };
@@ -287,7 +279,7 @@ impl Snapshot {
         let removal = if case_only {
             Ok(())
         } else {
-            fs::read_to_string(&source_path).and_then(|latest| {
+            read_text(&source_path).and_then(|latest| {
                 if latest != content.as_ref() {
                     return Err(io::Error::other(message::err_mapping_external_change()));
                 }
@@ -367,7 +359,7 @@ impl Snapshot {
     /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
     /// 操作别的文件时不再全量重解析激活配置。
     pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline<'_>> {
-        let settings = read_settings(directory)?;
+        let settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, self.device.id)?;
         let profile_text = read_text(&path)?;
         if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
@@ -613,7 +605,7 @@ impl ProfileWatch {
                         .as_ref()
                         .map(|(path, text)| (path.as_path(), text.as_str())),
                     self.current.as_ref(),
-                );
+                )?;
                 repair_profile(&path, &text, &last_good, device)?
             }
         };
@@ -638,18 +630,19 @@ struct ChangeWatch {
 #[cfg(windows)]
 impl ChangeWatch {
     fn new(directory: &Path) -> io::Result<Self> {
-        use std::os::windows::{
-            ffi::OsStrExt,
-            io::{AsRawHandle, FromRawHandle},
-        };
-        use windows_sys::Win32::{
-            Foundation::INVALID_HANDLE_VALUE,
-            Storage::FileSystem::{
-                CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
-                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-            },
-            System::Threading::CreateEventW,
-        };
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::CreateFileW;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED;
+        use windows_sys::Win32::Storage::FileSystem::FILE_LIST_DIRECTORY;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
+        use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
+        use windows_sys::Win32::System::Threading::CreateEventW;
 
         let wide: Vec<u16> = directory
             .as_os_str()
@@ -691,13 +684,12 @@ impl ChangeWatch {
     /// 避免“读盘—重新武装”间隙漏事件。
     fn arm(&mut self) -> bool {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::{
-            Storage::FileSystem::{
-                FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
-                FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, ReadDirectoryChangesW,
-            },
-            System::Threading::ResetEvent,
-        };
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_DIR_NAME;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_FILE_NAME;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_LAST_WRITE;
+        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_SIZE;
+        use windows_sys::Win32::Storage::FileSystem::ReadDirectoryChangesW;
+        use windows_sys::Win32::System::Threading::ResetEvent;
 
         unsafe {
             ResetEvent(self.event.as_raw_handle());
@@ -721,11 +713,10 @@ impl ChangeWatch {
     /// 返回前完成或取消本次 I/O，可立即重新武装。
     fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::{
-            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-            System::IO::GetOverlappedResult,
-            System::Threading::WaitForSingleObject,
-        };
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+        use windows_sys::Win32::System::IO::GetOverlappedResult;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
         let deadline = retry.map(|delay| Instant::now() + delay);
         unsafe {
@@ -767,7 +758,8 @@ impl ChangeWatch {
     /// 关闭目录句柄不能替代等待异步取消完成，提前退出路径必须先调用本方法再销毁监视器。
     fn cancel(&mut self) {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult};
+        use windows_sys::Win32::System::IO::CancelIoEx;
+        use windows_sys::Win32::System::IO::GetOverlappedResult;
 
         unsafe {
             CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);

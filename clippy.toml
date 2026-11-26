@@ -1,0 +1,60 @@
+# 测试代码允许用 expect 和 unwrap 直接断言。
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+
+# 文案的宏展开集中在 i18n，调用方通过 message 和 display 取文案。
+disallowed-macros = [
+    { path = "padnorm::i18n::i18n", reason = "请使用 crate::i18n::message 的文案函数或 crate::i18n::display 的显示格式。", allow-invalid = true },
+    { path = "iced::color", reason = "主题颜色在 ui::theme 中定义并通过主题入口读取。", allow-invalid = true },
+    { path = "std::println", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
+    { path = "std::eprintln", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
+    { path = "std::dbg", reason = "临时调试输出请移除，保留的内部排查信息使用 messages::diagnostic。" },
+]
+
+# 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
+# 损坏写回用 repair_file，新建或显式导出用 save_file。它们集中在 settings::file。
+# 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
+# 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
+disallowed-methods = [
+    { path = "std::fs::read_to_string", reason = "配置和清单原文请用 crate::settings::file::{read_text, read_if_present}，业务调用方优先使用对应的 Settings 或 Snapshot 读取入口。" },
+    { path = "std::fs::write", reason = "配置变更用 save_config，损坏写回用 repair_file，独立新建或导出用 save_file。" },
+    { path = "std::fs::File::create", reason = "写入配置请用 crate::settings::file 的保存入口。" },
+    { path = "std::fs::File::create_new", reason = "排他新建配置请用 save_file 和 WriteMode::CreateNew。" },
+    { path = "std::fs::OpenOptions::write", reason = "配置写句柄由 save_file 统一打开和同步。" },
+    { path = "std::fs::OpenOptions::append", reason = "配置改动请用 save_config 读改写并校验原文。" },
+    { path = "std::fs::OpenOptions::create", reason = "配置新建请用 save_file 或 create_if_missing。" },
+    { path = "std::fs::OpenOptions::create_new", reason = "配置排他新建请用 save_file 和 WriteMode::CreateNew。" },
+    { path = "std::fs::OpenOptions::truncate", reason = "配置变更请走统一保存及原子替换，避免直接截断文件。" },
+    { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 checked_target 或 reject_link，同时检查 Windows 联接和其他重解析点。" },
+    { path = "tokio::task::spawn_blocking", reason = "界面保存、刷新和普通后台工作分别用 save_task、refresh_task、background_task，保存须纳入退出等待和错误上报。", allow-invalid = true },
+    { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用 settings::directory 和 plugins::directory。" },
+    { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },
+    { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "运行时通知使用 crate::messages::{error, warning, info}。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::Input::KeyboardAndMouse::SendInput", reason = "键鼠事件通过 mapping::send_input 统一提交和处理失败。", allow-invalid = true },
+    { path = "iced::Task::perform", reason = "界面后台保存、刷新和普通任务使用 save_task、refresh_task、background_task。", allow-invalid = true },
+    { path = "iced::Color::new", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Color::from_rgb", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Color::from_rgb8", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Color::from_rgba", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Color::from_rgba8", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Color::from_linear_rgba", reason = "界面颜色统一从 ui::theme 获取。", allow-invalid = true },
+    { path = "iced::Font::with_name", reason = "界面字体统一基于 ui::theme::FONT。", allow-invalid = true },
+    # 第一批公共控件。普通文字优先用 controls::label / caption，现有定制文字排版暂保留。
+    { path = "iced::widget::button", reason = "业务按钮使用 ui::controls::button。", allow-invalid = true },
+    { path = "iced::widget::Button::new", reason = "业务按钮使用 ui::controls::button。", allow-invalid = true },
+    { path = "iced::widget::text_input", reason = "文本输入使用 ui::controls::input。", allow-invalid = true },
+    { path = "iced::widget::TextInput::new", reason = "文本输入使用 ui::controls::input。", allow-invalid = true },
+    { path = "iced::widget::slider", reason = "滑条使用 ui::controls::slider 或 parallel_sliders。", allow-invalid = true },
+    { path = "iced::widget::Slider::new", reason = "滑条使用 ui::controls::slider 或 parallel_sliders。", allow-invalid = true },
+    { path = "iced::widget::rule::horizontal", reason = "列表分隔线使用 ui::controls::divider。", allow-invalid = true },
+    { path = "iced::widget::pick_list", reason = "下拉列表使用 ui::controls::select 或 icon_select。", allow-invalid = true },
+    { path = "iced::widget::PickList::new", reason = "下拉列表使用 ui::controls::select 或 icon_select。", allow-invalid = true },
+    { path = "iced::widget::checkbox", reason = "布尔项使用 ui::controls::toggle。", allow-invalid = true },
+    { path = "iced::widget::Checkbox::new", reason = "布尔项使用 ui::controls::toggle。", allow-invalid = true },
+    # 句柄从公共图像模块创建，保留内置素材、主题换色和解码后的缓存身份。
+    { path = "iced::advanced::svg::Handle::from_memory", reason = "内置 SVG 使用 controls::embedded_svg 或 operation_icon，映射换色使用 controls::mapping_svg。", allow-invalid = true },
+    { path = "iced::advanced::svg::Handle::from_path", reason = "请通过公共图像入口加载经过校验和缓存的 SVG。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_path", reason = "插件图片通过已校验并解码的 PngIcon 和 controls::PngHandle::reuse。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_bytes", reason = "插件图片通过已解码的 PngIcon 和 controls::PngHandle::reuse。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_rgba", reason = "插件图片使用 PngHandle::reuse，渲染器生成的纹理通过 controls::graphic 创建。", allow-invalid = true },
+]

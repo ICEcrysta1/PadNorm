@@ -1,22 +1,42 @@
 //! 在线仓库、持久映射与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::assets::status;
 use crate::i18n::message;
-use crate::{
-    assets::{action, navigation, status},
-    messages::Category,
-    plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{Language, PreferenceChanges, Settings},
-    ui::{controls, next_retry_delay, save_task, theme},
-};
+use crate::messages::Category;
+use crate::plugins::repository::Catalog;
+use crate::plugins::repository::Source;
+use crate::plugins::repository::Sources;
+use crate::plugins::repository::Update;
+use crate::settings::Language;
+use crate::settings::PreferenceChanges;
+use crate::settings::Settings;
+use crate::ui::controls;
+use crate::ui::next_retry_delay;
+use crate::ui::save_task;
+use crate::ui::theme;
 use controls::operation_icon;
+use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Padding;
+use iced::Pixels;
+use iced::Subscription;
+use iced::Task;
+use iced::font;
 use iced::futures::SinkExt;
-use iced::widget::{Column, Space, column, container, row};
-use iced::{Border, Color, Element, Fill, Font, Padding, Pixels, Subscription, Task, font};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    time::Duration,
-};
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::Duration;
 
 #[derive(Clone, Copy)]
 enum Work {
@@ -195,6 +215,10 @@ impl Page {
             iced::stream::channel(16, async move |mut output| {
                 let request = sources.list();
                 let (progress, mut updates) = tokio::sync::mpsc::channel(16);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "在线仓库刷新通过同一消息流发布增量和最终结果"
+                )]
                 let work = tokio::task::spawn_blocking(move || {
                     catalog.refresh(&request, |update| {
                         let _ = progress.blocking_send(update);

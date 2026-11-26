@@ -4,29 +4,52 @@ use crate::i18n::message;
 pub(in crate::ui) mod configuration;
 mod online;
 
-use crate::i18n::display::{detail, plugin_id, version};
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::assets::status;
+use crate::i18n::display::detail;
+use crate::i18n::display::plugin_id;
+use crate::i18n::display::version;
 use crate::i18n::localized_text;
-use crate::{
-    assets::{action, navigation, status},
-    mapping::gamepad::{Command, Status},
-    messages::Category,
-    plugins::{
-        PluginEntry, PluginSource, Registry, manager, repository,
-        runtime::{PluginPhase, Wake},
-    },
-    ui::{controls, save_task, theme},
-};
-use controls::{PngHandle, operation_icon};
+use crate::mapping::gamepad::Command;
+use crate::mapping::gamepad::Status;
+use crate::messages::Category;
+use crate::plugins::PluginEntry;
+use crate::plugins::PluginSource;
+use crate::plugins::Registry;
+use crate::plugins::manager;
+use crate::plugins::repository;
+use crate::plugins::runtime::PluginPhase;
+use crate::plugins::runtime::Wake;
+use crate::ui::controls;
+use crate::ui::save_task;
+use crate::ui::theme;
+use controls::PngHandle;
+use controls::operation_icon;
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Pixels;
+use iced::Subscription;
+use iced::Task;
+use iced::font;
 use iced::futures::SinkExt;
-use iced::widget::{Column, Space, button, column, container, row};
-use iced::{Border, Element, Fill, Font, Pixels, Subscription, Task, font};
-use padnorm_plugin_api::{ConfigControl, Configuration, Diagnostic, DiagnosticLevel};
-use std::{
-    collections::BTreeMap,
-    path::PathBuf,
-    sync::{Arc, mpsc},
-    time::Duration,
-};
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::button;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum Filter {
@@ -573,18 +596,14 @@ impl Page {
             description = description
                 .push(controls::caption(message::plugin_runtime_failed()).color(theme::danger()));
         }
-        let select = button(
+        let select = controls::button(
             row![self.logo(entry, 40), description]
                 .spacing(12)
                 .align_y(iced::Center),
+            controls::ButtonTone::ListEntry,
         )
-        .padding(0)
         .width(Fill)
-        .on_press(Message::Select(entry.directory.clone()))
-        .style(|_, _| button::Style {
-            text_color: theme::text_primary(),
-            ..button::Style::default()
-        });
+        .on_press(Message::Select(entry.directory.clone()));
         let version = manifest
             .filter(|item| !item.version.is_empty())
             .map(|item| version(&item.version))

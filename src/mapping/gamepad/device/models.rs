@@ -60,7 +60,8 @@ impl DeviceDefinition {
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
     pub(crate) fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
-        use padnorm_plugin_api::{Control, Stick};
+        use padnorm_plugin_api::Control;
+        use padnorm_plugin_api::Stick;
         self.input_buttons
             .iter()
             .map(|button| button.control())

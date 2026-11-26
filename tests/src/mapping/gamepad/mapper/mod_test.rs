@@ -1,11 +1,18 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
+use crate::mapping::StickConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::{
-    inputs::Report as DsReport,
-    outputs::tests::{dualsense_input, xbox_input},
-    outputs::{dualsense::encode as encode_dualsense, xbox::OutputReport as XboxReport},
-};
-use crate::{mapping::StickConfig, settings::profile::PluginSlot};
+use crate::mapping::gamepad::inputs::Report as DsReport;
+use crate::mapping::gamepad::outputs::dualsense::encode as encode_dualsense;
+use crate::mapping::gamepad::outputs::tests::dualsense_input;
+use crate::mapping::gamepad::outputs::tests::xbox_input;
+use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxReport;
+use crate::settings::profile::PluginSlot;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -147,9 +154,12 @@ fn disabled_plugins_skip_input_frame_construction() {
 #[test]
 fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
     use crate::plugins::Registry;
-    use padnorm_plugin_api::{
-        Button, OutputFrame, Stick, StickContribution, Trigger, TriggerContribution,
-    };
+    use padnorm_plugin_api::Button;
+    use padnorm_plugin_api::OutputFrame;
+    use padnorm_plugin_api::Stick;
+    use padnorm_plugin_api::StickContribution;
+    use padnorm_plugin_api::Trigger;
+    use padnorm_plugin_api::TriggerContribution;
     let mut registry = Registry::default();
     registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
     let registry = Box::leak(Box::new(registry));
@@ -236,8 +246,10 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
 
 #[test]
 fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
-    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
-    use padnorm_plugin_api::{OutputFrame, TriggerContribution};
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
+    use padnorm_plugin_api::OutputFrame;
+    use padnorm_plugin_api::TriggerContribution;
 
     let mut registry = Registry::default();
     registry
@@ -325,8 +337,10 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
 
 #[test]
 fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
-    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
-    use padnorm_plugin_api::{OutputFrame, TriggerContribution};
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
+    use padnorm_plugin_api::OutputFrame;
+    use padnorm_plugin_api::TriggerContribution;
 
     let mut registry = Registry::default();
     registry
@@ -403,7 +417,8 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
 #[test]
 #[cfg(windows)]
 fn registered_contributions_merge_before_native_encoding_for_all_models() {
-    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
     let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
     let directory = root.join("offline/directory-is-not-id");
     std::fs::create_dir_all(&directory).unwrap();
@@ -476,7 +491,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let raw = padnorm_plugin_api::InputState::from(input.input(device.input_buttons).raw);
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
-            &registry,
+            registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
         runtime.submit_input(mapper.plugin_inputs(), true);
@@ -627,8 +642,11 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 
 #[test]
 fn plugin_local_values_follow_input_arbitration() {
-    use crate::{mapping::gamepad::device::models::DEVICES, plugins::Registry};
-    use padnorm_plugin_api::{ConfigValue, InputFrame, StickInput};
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
+    use padnorm_plugin_api::ConfigValue;
+    use padnorm_plugin_api::InputFrame;
+    use padnorm_plugin_api::StickInput;
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
     let root = std::env::temp_dir().join(format!("padnorm-local-bindings-{}", std::process::id()));
@@ -839,21 +857,20 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
 }
 
 mod shift_tests {
-    use super::{ReportMapper, TestReport as InputReport};
-    use crate::{
-        mapping::gamepad::device::models::{DEVICES, DeviceDefinition},
-        mapping::{
-            ButtonBinding, GamepadButton, Mapper, Target,
-            gamepad::{
-                inputs::Report as DualSenseInputReport,
-                outputs::xbox::OutputReport as XboxInputReport,
-            },
-            keyboard::Key as KeyboardKey,
-            mouse::Action as MouseAction,
-            system::Button as SystemButton,
-        },
-        settings::profile::Profile,
-    };
+    use super::ReportMapper;
+    use super::TestReport as InputReport;
+    use crate::mapping::ButtonBinding;
+    use crate::mapping::GamepadButton;
+    use crate::mapping::Mapper;
+    use crate::mapping::Target;
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::mapping::gamepad::device::models::DeviceDefinition;
+    use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
+    use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxInputReport;
+    use crate::mapping::keyboard::Key as KeyboardKey;
+    use crate::mapping::mouse::Action as MouseAction;
+    use crate::mapping::system::Button as SystemButton;
+    use crate::settings::profile::Profile;
 
     const SOURCES: [GamepadButton; 3] = [
         GamepadButton::LeftShoulder,
@@ -1031,7 +1048,8 @@ mod shift_tests {
     #[test]
     fn captured_trigger_uses_its_origin_threshold_and_never_leaks_analog_output() {
         use crate::plugins::Registry;
-        use padnorm_plugin_api::{ButtonState, Trigger};
+        use padnorm_plugin_api::ButtonState;
+        use padnorm_plugin_api::Trigger;
         let mut registry = Registry::default();
         registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
         for device in DEVICES {

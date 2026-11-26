@@ -1,44 +1,87 @@
 //! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
 
 use crate::i18n::message;
-use std::{
-    io,
-    mem::size_of,
-    ptr,
-    sync::atomic::{AtomicIsize, Ordering},
-};
+use std::io;
+use std::mem::size_of;
+use std::ptr;
+use std::sync::atomic::AtomicIsize;
+use std::sync::atomic::Ordering;
 
-use iced::window::{Window, raw_window_handle::RawWindowHandle};
-use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-    Graphics::{
-        Dwm::{
-            DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_CAPTION_COLOR, DwmDefWindowProc,
-            DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute,
-        },
-        Gdi::{BLACK_BRUSH, ClientToScreen, FillRect, GetStockObject, HDC},
-    },
-    UI::{
-        Controls::MARGINS,
-        HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi},
-        Shell::{
-            DefSubclassProc, QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE,
-            QUNS_RUNNING_D3D_FULL_SCREEN, RemoveWindowSubclass, SHQueryUserNotificationState,
-            SetWindowSubclass,
-        },
-        WindowsAndMessaging::{
-            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMenu, GetWindowLongPtrW, GetWindowRect,
-            HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsIconic,
-            IsWindowVisible, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SM_CXPADDEDBORDER,
-            SM_CXSIZEFRAME, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-            SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos, TITLEBARINFOEX, WM_ACTIVATE,
-            WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
-            WM_GETTITLEBARINFOEX, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
-            WM_NCMOUSEHOVER, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCPAINT, WM_NCXBUTTONDBLCLK,
-            WS_MAXIMIZE,
-        },
-    },
-};
+use iced::window::Window;
+use iced::window::raw_window_handle::RawWindowHandle;
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::LPARAM;
+use windows_sys::Win32::Foundation::LRESULT;
+use windows_sys::Win32::Foundation::POINT;
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Foundation::WPARAM;
+use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_BUTTON_BOUNDS;
+use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_COLOR;
+use windows_sys::Win32::Graphics::Dwm::DwmDefWindowProc;
+use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
+use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+use windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH;
+use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::Graphics::Gdi::FillRect;
+use windows_sys::Win32::Graphics::Gdi::GetStockObject;
+use windows_sys::Win32::Graphics::Gdi::HDC;
+use windows_sys::Win32::UI::Controls::MARGINS;
+use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+use windows_sys::Win32::UI::Shell::DefSubclassProc;
+use windows_sys::Win32::UI::Shell::QUERY_USER_NOTIFICATION_STATE;
+use windows_sys::Win32::UI::Shell::QUNS_BUSY;
+use windows_sys::Win32::UI::Shell::QUNS_PRESENTATION_MODE;
+use windows_sys::Win32::UI::Shell::QUNS_RUNNING_D3D_FULL_SCREEN;
+use windows_sys::Win32::UI::Shell::RemoveWindowSubclass;
+use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
+use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+use windows_sys::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
+use windows_sys::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetMenu;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTCLOSE;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTMAXBUTTON;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTMINBUTTON;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTTOP;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPLEFT;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPRIGHT;
+use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
+use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
+use windows_sys::Win32::UI::WindowsAndMessaging::MINMAXINFO;
+use windows_sys::Win32::UI::WindowsAndMessaging::NCCALCSIZE_PARAMS;
+use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXPADDEDBORDER;
+use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSIZEFRAME;
+use windows_sys::Win32::UI::WindowsAndMessaging::SM_CYSIZEFRAME;
+use windows_sys::Win32::UI::WindowsAndMessaging::SWP_FRAMECHANGED;
+use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE;
+use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOMOVE;
+use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOSIZE;
+use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
+use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos;
+use windows_sys::Win32::UI::WindowsAndMessaging::TITLEBARINFOEX;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_DPICHANGED;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_DWMCOMPOSITIONCHANGED;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_ERASEBKGND;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETMINMAXINFO;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETTITLEBARINFOEX;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCACTIVATE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCCALCSIZE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCDESTROY;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCHITTEST;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEHOVER;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSELEAVE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEMOVE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCPAINT;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCXBUTTONDBLCLK;
+use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
 use super::super::theme;
 

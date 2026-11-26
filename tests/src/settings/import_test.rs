@@ -1,8 +1,16 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
-use crate::{
-    mapping::{GamepadButton, Target, gamepad::device::models, keyboard::Key},
-    settings::{Settings, catalog::load_active, profile::Profile},
-};
+use crate::mapping::GamepadButton;
+use crate::mapping::Target;
+use crate::mapping::gamepad::device::models;
+use crate::mapping::keyboard::Key;
+use crate::settings::Settings;
+use crate::settings::catalog::load_active;
+use crate::settings::profile::Profile;
 use std::fs;
 
 #[test]

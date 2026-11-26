@@ -14,7 +14,8 @@ const SIZES: [Size; 6] = [
 #[ignore = "需要GPU的无窗口事件回归"]
 fn stick_rings_and_touchpad_halves_select_independently() {
     use iced::Event;
-    use iced::advanced::{Shell, clipboard};
+    use iced::advanced::Shell;
+    use iced::advanced::clipboard;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let renderer = runtime

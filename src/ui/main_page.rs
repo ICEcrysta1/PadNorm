@@ -2,14 +2,17 @@
 
 use std::path::PathBuf;
 
+use iced::Element;
+use iced::Subscription;
+use iced::Task;
 use iced::widget::Space;
-use iced::{Element, Subscription, Task};
 
-use super::catalog::{self, Catalog};
-use super::pages::{
-    button_mapping::{self, workspace},
-    plugin, setting,
-};
+use super::catalog;
+use super::catalog::Catalog;
+use super::pages::button_mapping;
+use super::pages::button_mapping::workspace;
+use super::pages::plugin;
+use super::pages::setting;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

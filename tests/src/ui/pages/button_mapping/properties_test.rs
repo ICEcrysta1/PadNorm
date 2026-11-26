@@ -1,6 +1,20 @@
 use super::*;
-use iced::advanced::{Layout, Renderer as _, Shell, clipboard, layout, renderer, widget};
-use iced::{Event, Point, Rectangle, Renderer, Size, Theme, Vector, keyboard, mouse};
+use iced::Event;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::Vector;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
+use iced::advanced::clipboard;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget;
+use iced::keyboard;
+use iced::mouse;
 
 #[test]
 #[ignore = "需要GPU的曲线连续帧回归"]

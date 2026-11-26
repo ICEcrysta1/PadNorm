@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
 use crate::settings::file::create_if_missing;
 use std::fs;
@@ -338,7 +343,7 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     fs::write(&path, original.replace("debug: false", "debug: true")).unwrap();
     assert!(Settings::load_at(&path).unwrap().debug);
-    let mut older = defaults.clone();
+    let mut older = defaults;
     older.language = Language::ZhHant;
     older.debug = true;
     older.devices.remove("dualsense_5");
@@ -496,7 +501,7 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     let loaded = Settings::load_at(&path).unwrap();
 
     // 外部合法修改（含 window 与语言）：reload 采纳磁盘，内存缓存==磁盘。
-    let mut external = loaded.clone();
+    let mut external = loaded;
     external.language = Language::Ja;
     external.debug = true;
     external.window.left_width = 350.0;
@@ -523,7 +528,7 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     assert!(path.exists());
 
     // 完整性规则与启动一致：外部删除设备条目，热加载补齐而非视为合法残缺。
-    let mut partial = reloaded.clone();
+    let mut partial = reloaded;
     partial.devices.remove("dualsense_5");
     fs::write(&path, serde_saphyr::to_string(&partial).unwrap()).unwrap();
     let filled = Settings::reload_at(&path).unwrap();

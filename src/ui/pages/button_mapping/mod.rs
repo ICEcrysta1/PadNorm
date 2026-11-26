@@ -8,30 +8,49 @@ pub(in crate::ui) mod workspace;
 
 use std::path::PathBuf;
 
-use iced::widget::{column, container, responsive, row, text};
-use iced::{Border, Element, Fill, Font, Pixels, Task, font};
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::Pixels;
+use iced::Task;
+use iced::font;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::responsive;
+use iced::widget::row;
+use iced::widget::text;
 
-use crate::mapping::gamepad::controls::axes::{CURVE_STRENGTH, CurveParameters};
+use crate::assets::action;
+use crate::mapping::ButtonBinding;
+use crate::mapping::Curve;
+use crate::mapping::GamepadButton;
+use crate::mapping::NumberParameter;
+use crate::mapping::StickConfig;
+use crate::mapping::Target;
+use crate::mapping::TouchpadAction;
+use crate::mapping::TouchpadSide;
+use crate::mapping::TriggerConfig;
+use crate::mapping::TriggerOutput;
+use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
+use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::{
-    ButtonBinding, Curve, GamepadButton, NumberParameter, StickConfig, Target, TouchpadAction,
-    TouchpadSide, TriggerConfig, TriggerOutput,
-};
-use crate::settings::{
-    catalog::Snapshot,
-    profile::{Layer, PluginSlot, Profile},
-};
-use crate::{
-    assets::action,
-    messages::Category,
-    plugins,
-    ui::{
-        catalog::{check_icon, profile_icon, profile_name},
-        controls, save_task, theme,
-    },
-};
-use controls::{caption, label};
-use padnorm_plugin_api::{ConfigValue, ControlId};
+use crate::messages::Category;
+use crate::plugins;
+use crate::settings::catalog::Snapshot;
+use crate::settings::profile::Layer;
+use crate::settings::profile::PluginSlot;
+use crate::settings::profile::Profile;
+use crate::ui::catalog::check_icon;
+use crate::ui::catalog::profile_icon;
+use crate::ui::catalog::profile_name;
+use crate::ui::controls;
+use crate::ui::save_task;
+use crate::ui::theme;
+use controls::caption;
+use controls::label;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
 use selection::Selection;
 
 #[derive(Clone)]

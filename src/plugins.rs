@@ -2,15 +2,21 @@
 
 use crate::i18n::localized_text;
 use crate::i18n::message;
+use crate::settings::file::read_text;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::OnceLock;
+use std::sync::RwLock;
 #[cfg(windows)]
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
-    fs, io,
-    path::{Path, PathBuf},
-    sync::{Arc, OnceLock, RwLock},
-};
+use std::sync::atomic::AtomicU64;
+#[cfg(windows)]
+use std::sync::atomic::Ordering;
 
 mod lua;
 #[cfg(windows)]
@@ -103,10 +109,20 @@ async fn receive_message<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(io::Error::other)
 }
 
-use padnorm_plugin_api::{
-    Button, ConfigControl, ConfigField, ConfigScope, ConfigValue, Control, ControlDeclaration,
-    ControlId, DEFAULT_LANGUAGE, Diagnostic, DiagnosticLevel, Manifest, Stick, Trigger,
-};
+use padnorm_plugin_api::Button;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::Control;
+use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::DEFAULT_LANGUAGE;
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
+use padnorm_plugin_api::Manifest;
+use padnorm_plugin_api::Stick;
+use padnorm_plugin_api::Trigger;
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -386,7 +402,7 @@ impl Registry {
             let directory = path.parent().expect("清单位于插件目录内");
             let (content, manifest) =
                 match crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"))
-                    .and_then(fs::read_to_string)
+                    .and_then(|path| read_text(&path))
                 {
                     Ok(content) => {
                         let manifest = serde_saphyr::from_str::<Manifest>(&content)
@@ -749,7 +765,7 @@ fn read_configuration(
     let Some(path) = &manifest.config else {
         return Ok(Default::default());
     };
-    let text = fs::read_to_string(configuration_path(Some(directory), path)?)?;
+    let text = read_text(&configuration_path(Some(directory), path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
     let language = manifest.default_language.as_deref();
     validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;

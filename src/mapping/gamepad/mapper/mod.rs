@@ -2,19 +2,32 @@
 
 mod contributions;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
-use padnorm_plugin_api::{
-    ButtonState, Control, InputState, OutputFrame, Processor, Stick, StickInput, StickOutput,
-};
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::Control;
+use padnorm_plugin_api::InputState;
+use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::Processor;
+use padnorm_plugin_api::Stick;
+use padnorm_plugin_api::StickInput;
+use padnorm_plugin_api::StickOutput;
 
-use super::{
-    super::{keyboard::State as KeyboardState, mouse::State as MouseState, system},
-    ButtonBinding, GamepadButton, Target,
-    controls::{axes, buttons::ButtonBehavior, touchpad},
-};
-use crate::settings::profile::{Layer, Profile};
-use contributions::{LayerPlugins, Output, PluginOwners};
+use super::super::keyboard::State as KeyboardState;
+use super::super::mouse::State as MouseState;
+use super::super::system;
+use super::ButtonBinding;
+use super::GamepadButton;
+use super::Target;
+use super::controls::axes;
+use super::controls::buttons::ButtonBehavior;
+use super::controls::touchpad;
+use crate::settings::profile::Layer;
+use crate::settings::profile::Profile;
+use contributions::LayerPlugins;
+use contributions::Output;
+use contributions::PluginOwners;
 
 // 共享源容量覆盖当前最多的23个实体按键与4个触摸板分区动作。
 pub(in crate::mapping) const SOURCE_COUNT: usize = GamepadButton::COUNT + 4;

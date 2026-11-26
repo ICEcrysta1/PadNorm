@@ -1,11 +1,20 @@
 //! 受控开关，使用原生按钮处理点击和禁用，不维护内部开关状态。
 
-use iced::widget::{Space, button, container, row};
-use iced::{Border, Color, Element, Fill};
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::widget::Space;
+use iced::widget::button;
+use iced::widget::container;
+use iced::widget::row;
 
 use super::super::theme;
 
 /// 值由调用方维护；没有消息时轨道和滑块同时进入禁用样式。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "公共开关使用原生按钮维持既定交互和尺寸"
+)]
 pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
     value: bool,
     on_press: Option<Message>,
@@ -16,7 +25,7 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
     let knob = container(Space::new().width(12).height(12)).style(move |_| container::Style {
         background: Some(
             if value && enabled {
-                Color::WHITE
+                theme::ACTIVE_TOGGLE_KNOB
             } else {
                 theme::text()
             }

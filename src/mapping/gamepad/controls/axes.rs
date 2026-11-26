@@ -1,11 +1,17 @@
 //! 手柄摇杆与扳机的死区、曲线及触发状态，保留各协议坐标精度。
 
-use std::{io, time::Duration};
+use std::io;
+use std::time::Duration;
 
-use padnorm_plugin_api::{
-    Processor, Quantization, StickBoundary, StickContribution, StickInput, StickMix, StickOutput,
-};
-use serde::{Deserialize, Serialize};
+use padnorm_plugin_api::Processor;
+use padnorm_plugin_api::Quantization;
+use padnorm_plugin_api::StickBoundary;
+use padnorm_plugin_api::StickContribution;
+use padnorm_plugin_api::StickInput;
+use padnorm_plugin_api::StickMix;
+use padnorm_plugin_api::StickOutput;
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::mapping::ValidationError;
 use crate::mapping::gamepad::NumberParameter;

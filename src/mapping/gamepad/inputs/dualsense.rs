@@ -4,9 +4,13 @@ use std::io;
 
 use super::super::GamepadButton;
 #[cfg(any(windows, test))]
-use super::super::{Input, RawInput};
+use super::super::Input;
 #[cfg(any(windows, test))]
-use padnorm_plugin_api::{ButtonState, StickInput};
+use super::super::RawInput;
+#[cfg(any(windows, test))]
+use padnorm_plugin_api::ButtonState;
+#[cfg(any(windows, test))]
+use padnorm_plugin_api::StickInput;
 
 const CONTACT_OFFSETS: [usize; 2] = [33, 37];
 

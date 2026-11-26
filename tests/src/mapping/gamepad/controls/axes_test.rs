@@ -1,5 +1,6 @@
 use super::*;
-use crate::mapping::gamepad::{inputs::decode_stick, outputs::xbox::decode_i16};
+use crate::mapping::gamepad::inputs::decode_stick;
+use crate::mapping::gamepad::outputs::xbox::decode_i16;
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
@@ -172,7 +173,7 @@ fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
     restored.validate().unwrap();
     let trigger = TriggerConfig {
         curve: restored.curve,
-        curve_parameters: restored.curve_parameters.clone(),
+        curve_parameters: restored.curve_parameters,
         ..Default::default()
     };
     trigger.validate().unwrap();

@@ -1,36 +1,61 @@
 //! 内置型号布局决定控件身份与位置；SVG 轮廓负责高亮和命中，引线在布局后计算。
 
 use crate::i18n::message;
-use std::{fmt, io, sync::Arc};
+use std::fmt;
+use std::io;
+use std::sync::Arc;
 
-use iced::advanced::{
-    Layout as WidgetLayout, Widget,
-    graphics::{color, mesh},
-    layout, renderer,
-    widget::Tree,
-};
-use iced::advanced::{Renderer as _, graphics::mesh::Renderer as _};
-use iced::widget::{Space, Stack, container, pin, responsive, sensor};
-use iced::{
-    Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Task, Theme, Transformation,
-    Vector, mouse,
-};
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::Length;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Task;
+use iced::Theme;
+use iced::Transformation;
+use iced::Vector;
+use iced::advanced::Layout as WidgetLayout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Widget;
+use iced::advanced::graphics::color;
+use iced::advanced::graphics::mesh;
+use iced::advanced::graphics::mesh::Renderer as _;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
+use iced::mouse;
+use iced::widget::Space;
+use iced::widget::Stack;
+use iced::widget::container;
+use iced::widget::pin;
+use iced::widget::responsive;
+use iced::widget::sensor;
 use serde::Deserialize;
 
+use crate::mapping::GamepadButton;
+use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::{GamepadButton, TouchpadSide};
 use crate::settings::profile::Layer;
-use crate::ui::{controls, theme};
+use crate::ui::controls;
+use crate::ui::theme;
 use controls::gamepad_art::GamepadArt;
-use controls::leader::{self, Obstacle, Side};
-use controls::svg_geometry::{
-    ControllerImage, DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape,
-};
+use controls::leader;
+use controls::leader::Obstacle;
+use controls::leader::Side;
+use controls::svg_geometry::ControllerImage;
+use controls::svg_geometry::DpadSector;
+use controls::svg_geometry::HorizontalHalf;
+use controls::svg_geometry::IMAGE_PADDING;
+use controls::svg_geometry::SvgGeometry;
+use controls::svg_geometry::SvgShape;
 
-use super::{
-    Message, changed,
-    selection::{Selection, target_icon},
-};
+use super::Message;
+use super::changed;
+use super::selection::Selection;
+use super::selection::target_icon;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

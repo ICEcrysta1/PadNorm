@@ -2,11 +2,20 @@
 
 use std::ops::RangeInclusive;
 
-use iced::widget::{Slider, column, container, progress_bar, row, slider as native_slider};
-use iced::{Border, Color, Element, Fill};
+use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::widget::Slider;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::progress_bar;
+use iced::widget::row;
+use iced::widget::slider as native_slider;
 
 use super::super::theme;
-use super::{input::number_input, label};
+use super::input::number_input;
+use super::label;
 
 pub(in crate::ui) fn parallel_sliders<'a, Message: 'a>(
     left: Element<'a, Message>,
@@ -50,6 +59,7 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
     .into()
 }
 
+#[expect(clippy::disallowed_methods, reason = "公共滑条负责原生拖动与范围限制")]
 fn track<'a, Message: Clone + 'a>(
     range: RangeInclusive<f32>,
     value: f32,

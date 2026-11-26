@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
 
 #[cfg(windows)]
@@ -12,10 +17,9 @@ impl Plugin {
 #[cfg(windows)]
 #[test]
 fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
-    use std::{
-        io::{Read, Write},
-        sync::mpsc,
-    };
+    use std::io::Read;
+    use std::io::Write;
+    use std::sync::mpsc;
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -160,7 +164,8 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
 #[cfg(windows)]
 #[test]
 fn preview_only_reads_manifest_and_png_without_registering_or_loading_logic() {
-    use std::io::{Read, Write};
+    use std::io::Read;
+    use std::io::Write;
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -278,7 +283,8 @@ fn preview_only_reads_manifest_and_png_without_registering_or_loading_logic() {
 
 #[test]
 fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
-    use std::io::{Read, Write};
+    use std::io::Read;
+    use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
@@ -395,7 +401,8 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
 #[test]
 #[cfg(windows)]
 fn download_reuses_the_previewed_manifest_without_refetching() {
-    use std::io::{Read, Write};
+    use std::io::Read;
+    use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua]\n";
@@ -446,6 +453,50 @@ fn download_reuses_the_previewed_manifest_without_refetching() {
     assert_eq!(fs::read(root.join("main.lua")).unwrap(), b"return {}");
     server.join().unwrap();
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn three_way_sources_preserve_external_order_and_draft_membership_changes() {
+    let [
+        removed_by_draft,
+        removed_on_disk,
+        edited_by_draft,
+        added_on_disk,
+        added_by_draft,
+    ] = [
+        "https://draft-removes.example/online_repo.yaml",
+        "https://disk-removes.example/online_repo.yaml",
+        "https://draft-edits.example/online_repo.yaml",
+        "https://disk-adds.example/online_repo.yaml",
+        "https://draft-adds.example/online_repo.yaml",
+    ];
+    let mut base = Sources::default();
+    for url in [removed_by_draft, removed_on_disk, edited_by_draft] {
+        base.add(url).unwrap();
+    }
+    let mut draft = base.clone();
+    draft.remove(removed_by_draft).unwrap();
+    draft.set_enabled(edited_by_draft, false).unwrap();
+    draft.add(added_by_draft).unwrap();
+    let mut disk = base.clone();
+    disk.remove(removed_on_disk).unwrap();
+    disk.remove(edited_by_draft).unwrap();
+    disk.add(added_on_disk).unwrap();
+
+    let sources = Sources::merge_three_way(&base, &draft, &disk).list();
+    let actual: Vec<_> = sources
+        .iter()
+        .map(|source| (source.url.as_str(), source.enabled))
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (OFFICIAL_URL, true),
+            (added_on_disk, true),
+            (edited_by_draft, false),
+            (added_by_draft, true)
+        ]
+    );
 }
 
 #[test]
@@ -566,7 +617,8 @@ fn third_party_sources_save_without_overwriting_other_settings() {
 
 #[test]
 fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() {
-    use std::io::{Read, Write};
+    use std::io::Read;
+    use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/online_repo.yaml", listener.local_addr().unwrap());
     let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: {en: 示例}\n  version: '0.1.0'\n  author: 作者\n  description: {en: 简介}\n  download_url: https://example.com/manifest.yaml\n";

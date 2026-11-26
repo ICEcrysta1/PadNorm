@@ -1,14 +1,19 @@
 //! 在线仓库的来源配置、清单获取与插件目录下载；安装和更新由管理模块负责。
 
 use crate::i18n::message;
-use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeSet, VecDeque},
-    fs, io,
-    path::Path,
-    sync::{Arc, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use crate::settings::apply_draft_diff;
+use serde::Deserialize;
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::collections::VecDeque;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 use ureq::http::Uri;
 
 pub const OFFICIAL_URL: &str =
@@ -92,38 +97,27 @@ impl Sources {
     /// 按 url 三方合并第三方仓库：草稿改过的仓库（启停/新增/删除）优先，草稿未触碰的
     /// 仓库采纳外部值，外部其它改动得以保留。顺序先随外部、再补草稿独有的新增。
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
-        let find = |sources: &Self, url: &str| {
-            sources
-                .third_party
-                .iter()
-                .find(|source| source.url == url)
-                .cloned()
-        };
+        fn find<'a>(sources: &'a Sources, url: &str) -> Option<&'a Source> {
+            sources.third_party.iter().find(|source| source.url == url)
+        }
         let mut third_party = Vec::new();
         let mut seen = BTreeSet::new();
         for external in &theirs.third_party {
-            let base_source = find(base, &external.url);
-            let draft_source = find(ours, &external.url);
-            // 草稿未改（含双方均无）采纳外部；草稿改过则草稿赢。
-            let merged = if draft_source == base_source {
-                Some(external.clone())
-            } else {
-                draft_source
-            };
-            if let Some(source) = merged {
-                third_party.push(source);
+            if let Some(source) = apply_draft_diff(
+                &find(base, &external.url),
+                &find(ours, &external.url),
+                &Some(external),
+            ) {
+                third_party.push(source.clone());
             }
-            seen.insert(external.url.clone());
+            seen.insert(&external.url);
         }
         for draft in &ours.third_party {
-            if seen.contains(&draft.url) {
-                continue;
+            if seen.insert(&draft.url)
+                && let Some(source) = apply_draft_diff(&find(base, &draft.url), &Some(draft), &None)
+            {
+                third_party.push(source.clone());
             }
-            // 外部已无此仓库：草稿未改则采纳外部删除，草稿改过/新增则保留草稿。
-            if find(base, &draft.url).as_ref() != Some(draft) {
-                third_party.push(draft.clone());
-            }
-            seen.insert(draft.url.clone());
         }
         Self { third_party }
     }
@@ -457,6 +451,10 @@ impl Plugin {
 }
 
 /// 按 manifest.yaml 中的相对文件列表下载，不依赖任何代码托管平台的 API。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "向独立暂存目录写入下载原文和流式二进制资源，安装由管理模块另行提交"
+)]
 pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))

@@ -1,29 +1,39 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    env,
-    fmt::Write as _,
-    fs,
-    io::{self, Read},
-    path::{Path, PathBuf},
-    process::Command,
-    thread,
-};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::env;
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::io::Read;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::thread;
 
 #[path = "src/paths.rs"]
 mod paths;
-use paths::{checked_target, reject_link};
+use paths::checked_target;
+use paths::reject_link;
 
 #[path = "src/i18n/build.rs"]
 mod build_i18n;
 
 const MANIFEST: &str = "padnorm.runtime-files";
 
+#[expect(
+    clippy::disallowed_macros,
+    reason = "Cargo 指令通过构建脚本 stdout 协议发送"
+)]
+fn cargo_directive(key: &str, value: impl std::fmt::Display) {
+    println!("cargo:{key}={value}");
+}
+
 fn main() -> io::Result<()> {
-    println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=src/paths.rs");
-    println!("cargo:rerun-if-changed=src/i18n/build.rs");
-    println!("cargo:rerun-if-changed=src/i18n/path_error.rs");
-    println!("cargo:rerun-if-changed=src/i18n/locales/zh-hans.rs");
+    cargo_directive("rerun-if-changed", "build.rs");
+    cargo_directive("rerun-if-changed", "src/paths.rs");
+    cargo_directive("rerun-if-changed", "src/i18n/build.rs");
+    cargo_directive("rerun-if-changed", "src/i18n/path_error.rs");
+    cargo_directive("rerun-if-changed", "src/i18n/locales/zh-hans.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
@@ -32,18 +42,22 @@ fn main() -> io::Result<()> {
     }
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"));
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo 提供输出目录"));
-    println!("cargo:rerun-if-env-changed=PATH");
+    cargo_directive("rerun-if-env-changed", "PATH");
     let compiler = find_llvm_tool("x86_64-w64-mingw32-clang.exe")?;
     let windres = find_llvm_tool("x86_64-w64-mingw32-windres.exe")?;
     let destination = out.ancestors().nth(4).expect("Cargo 提供 profile 目录");
-    println!(
-        "cargo:rustc-env=PADNORM_RUNTIME_DIR={}",
-        destination.display()
+    cargo_directive(
+        "rustc-env",
+        format_args!("PADNORM_RUNTIME_DIR={}", destination.display()),
     );
     let native = destination.parent().expect("profile 有父目录");
     let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
     fs::create_dir_all(&raw)?;
     // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Cargo 使用独立锁文件串行化原生资源准备"
+    )]
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -87,7 +101,7 @@ fn main() -> io::Result<()> {
         unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     }
     fs::metadata(checked_file(&unwind)?)?;
-    println!("cargo:rerun-if-changed={}", unwind.display());
+    cargo_directive("rerun-if-changed", unwind.display());
     files.insert(PathBuf::from("libunwind.dll"), unwind);
     // 许可与运行库使用同一部署清单，随主程序增量同步。
     for (relative, source) in [
@@ -111,7 +125,7 @@ fn main() -> io::Result<()> {
     ] {
         let source = checked_target(Some(&root), Path::new(source))?;
         fs::metadata(&source)?;
-        println!("cargo:rerun-if-changed={}", source.display());
+        cargo_directive("rerun-if-changed", source.display());
         files.insert(PathBuf::from(relative), source);
     }
     sync_files(
@@ -185,15 +199,15 @@ fn prepare_manifest(out: &Path, windres: &Path) -> io::Result<()> {
             Ok(())
         },
     )?;
-    println!("cargo:rustc-link-arg={}", object.display());
+    cargo_directive("rustc-link-arg", object.display());
     Ok(())
 }
 
 fn prepare_viiper(root: &Path, raw: &Path, compiler: &Path) -> io::Result<()> {
     let script = checked_target(Some(root), Path::new("scripts/build_viiper_raw.ps1"))?;
     let stamp = raw.join("build.sha256");
-    println!("cargo:rerun-if-changed={}", script.display());
-    println!("cargo:rerun-if-changed={}", stamp.display());
+    cargo_directive("rerun-if-changed", script.display());
+    cargo_directive("rerun-if-changed", stamp.display());
     if !viiper_state_current(&stamp, &script, compiler)? {
         run_powershell(&script, raw, "构建原始 HID 运行库失败")?;
         // 重新登记脚本刚发布的文件，输入清单由脚本维护。
@@ -227,7 +241,7 @@ fn viiper_state_current(stamp: &Path, script: &Path, compiler: &Path) -> io::Res
         if !path.is_absolute() {
             return Ok(false);
         }
-        println!("cargo:rerun-if-changed={}", path.display());
+        cargo_directive("rerun-if-changed", path.display());
         has_script |= path == script;
         has_compiler |= path == compiler;
         match fs::metadata(checked_file(path)?) {
@@ -266,6 +280,10 @@ fn run_powershell(script: &Path, destination: &Path, error: &str) -> io::Result<
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 构建结束后更新原生构建指纹"
+)]
 fn prepare_cached(
     stamp: &Path,
     inputs: &[&Path],
@@ -273,7 +291,7 @@ fn prepare_cached(
     prepare: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     for path in inputs.iter().chain(outputs) {
-        println!("cargo:rerun-if-changed={}", path.display());
+        cargo_directive("rerun-if-changed", path.display());
     }
     let mut input = fingerprint(inputs.iter().copied())?
         .ok_or_else(|| io::Error::other(format!("原生构建输入不完整：{}", stamp.display())))?;
@@ -342,6 +360,10 @@ fn read_optional(path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 生成文件仅在内容变化时更新"
+)]
 fn write_if_changed(path: &Path, content: &[u8]) -> io::Result<()> {
     if read_optional(path)? != content {
         fs::write(path, content)?;
@@ -349,6 +371,10 @@ fn write_if_changed(path: &Path, content: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 同步资源时维护独立的部署清单和指纹文件"
+)]
 fn sync_files(
     files: &BTreeMap<PathBuf, PathBuf>,
     destination: &Path,
@@ -358,7 +384,7 @@ fn sync_files(
     reject_link(&fs::symlink_metadata(destination)?, destination)?;
     let manifest_path = checked_target(Some(destination), Path::new(MANIFEST))?;
     if track {
-        println!("cargo:rerun-if-changed={}", manifest_path.display());
+        cargo_directive("rerun-if-changed", manifest_path.display());
     }
     let previous = match fs::read_to_string(&manifest_path) {
         Ok(content) => content,
@@ -393,7 +419,7 @@ fn sync_files(
     for (relative, source) in files {
         let target = checked_target(Some(destination), relative)?;
         if track {
-            println!("cargo:rerun-if-changed={}", target.display());
+            cargo_directive("rerun-if-changed", target.display());
         }
         let source_stamp = fingerprint([source.as_path()])?.ok_or_else(|| {
             io::Error::new(
@@ -437,7 +463,7 @@ fn collect_files(
     files: &mut BTreeMap<PathBuf, PathBuf>,
 ) -> io::Result<()> {
     reject_link(&fs::symlink_metadata(directory)?, directory)?;
-    println!("cargo:rerun-if-changed={}", directory.display());
+    cargo_directive("rerun-if-changed", directory.display());
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         let metadata = fs::symlink_metadata(&path)?;
@@ -453,10 +479,12 @@ fn collect_files(
                     .ok_or_else(|| io::Error::other("运行资源路径必须是 UTF-8"))?
                     .replace('\\', "/"),
             );
-            validate_resource(relative.as_ref())?;
-            checked_target(Some(root), relative.as_ref())?;
-            println!("cargo:rerun-if-changed={}", path.display());
-            files.insert(relative.to_owned(), path);
+            #[cfg(not(windows))]
+            let relative = relative.to_path_buf();
+            validate_resource(&relative)?;
+            checked_target(Some(root), &relative)?;
+            cargo_directive("rerun-if-changed", path.display());
+            files.insert(relative, path);
         } else {
             return Err(io::Error::other("运行资源必须是普通文件"));
         }
@@ -465,7 +493,10 @@ fn collect_files(
 }
 
 fn validate_resource(relative: &Path) -> io::Result<()> {
-    let first = relative.components().next().map(|part| part.as_os_str());
+    let first = relative
+        .components()
+        .next()
+        .map(std::path::Component::as_os_str);
     if first.is_some_and(|part| part.to_string_lossy().eq_ignore_ascii_case("config"))
         || relative.to_string_lossy().eq_ignore_ascii_case(MANIFEST)
     {

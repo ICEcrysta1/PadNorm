@@ -5,29 +5,39 @@
 use crate::i18n::message;
 mod profile_menu;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    time::{Duration, Instant},
-};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
 
-use iced::widget::{Space, column, row};
-use iced::{Element, Fill, Subscription, Task};
+use iced::Element;
+use iced::Fill;
+use iced::Subscription;
+use iced::Task;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::row;
 
-use crate::assets::{action, navigation, status};
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::assets::status;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
-use crate::settings::{
-    DeviceProfiles, Settings,
-    catalog::{Snapshot, WatchRefresh},
-    file::PendingSave,
-};
-use crate::ui::{controls, next_retry_delay, theme};
-use controls::{caption, label};
+use crate::settings::DeviceProfiles;
+use crate::settings::Settings;
+use crate::settings::catalog::Snapshot;
+use crate::settings::catalog::WatchRefresh;
+use crate::settings::file::PendingSave;
+use crate::ui::controls;
+use crate::ui::next_retry_delay;
+use crate::ui::theme;
+use controls::caption;
+use controls::label;
 
 #[derive(Clone)]
 pub(super) struct Catalog {
@@ -258,12 +268,17 @@ impl Catalog {
                         // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
                         let delay = self.retry_delay;
                         self.retry_delay = next_retry_delay(delay);
-                        return Task::perform(
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "仅等待退避后重发消息，实际刷新由 Select 处理"
+                        )]
+                        let retry = Task::perform(
                             async move {
                                 tokio::time::sleep(delay).await;
                             },
                             move |_| Message::Select(id),
                         );
+                        return retry;
                     }
                     Err(_) => {}
                 }

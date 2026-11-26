@@ -1,6 +1,21 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
+
 use super::*;
-use iced::advanced::{Layout, Renderer as _, Shell, clipboard, layout, mouse, renderer, widget};
-use iced::{Event, Point, Rectangle, Renderer, Size, Theme, Vector};
+use iced::Event;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::Vector;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
+use iced::advanced::clipboard;
+use iced::advanced::layout;
+use iced::advanced::mouse;
+use iced::advanced::renderer;
+use iced::advanced::widget;
 
 #[test]
 #[ignore = "需要GPU的配置菜单消息、关闭及定位回归"]

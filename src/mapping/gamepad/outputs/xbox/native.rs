@@ -2,7 +2,11 @@
 
 use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
-use std::{collections::BTreeMap, io, path::Path, sync::Mutex, time::Duration};
+use std::collections::BTreeMap;
+use std::io;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use super::OutputReport;
 use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
@@ -161,7 +165,7 @@ unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
         if let Some(feedback) = targets.get(&handle)
             && let Err(error) = feedback(left, right)
         {
-            eprintln!("{}", message::err_device_xbox_rumble(&error));
+            crate::messages::diagnostic(message::err_device_xbox_rumble(&error));
         }
     });
 }
