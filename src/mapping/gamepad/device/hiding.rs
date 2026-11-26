@@ -360,7 +360,7 @@ impl HidingLease {
             }
         }
         self.stop.signal()?;
-        let status = super::wait_for(GUARDIAN_TIMEOUT, Duration::from_millis(20), || {
+        let status = crate::wait::wait_for(GUARDIAN_TIMEOUT, Duration::from_millis(20), || {
             self.guardian.try_wait()
         })?
         .ok_or(HidHideError::RestoreTimeout)?;
@@ -582,10 +582,11 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
             Err(_) => ReleaseReason::Requested,
         };
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
-        while let Err(error) = restore(&plan, reason) {
-            crate::messages::diagnostic(message::err_hidhide_restore_retry(&error));
-            std::thread::sleep(Duration::from_millis(500));
-        }
+        crate::wait::retry_forever(
+            Duration::from_millis(500),
+            || restore(&plan, reason),
+            |error| crate::messages::diagnostic(message::err_hidhide_restore_retry(error)),
+        );
     }
     waited.map(|_| true)
 }
@@ -851,7 +852,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
             &[]
         }
     };
-    let driver = super::retry(GUARDIAN_TIMEOUT, Duration::from_millis(20), Driver::open)?;
+    let driver = crate::wait::retry(GUARDIAN_TIMEOUT, Duration::from_millis(20), Driver::open)?;
     let current = driver.snapshot()?;
     let restored = restored_snapshot(plan, current.clone(), retained);
     if !same_set(&restored.blacklist, &current.blacklist) {
@@ -951,7 +952,7 @@ fn cycle_usb_port(instance_id: &str) -> io::Result<()> {
         return Err(HidHideError::CycleStatus(status).into());
     }
     // 端口请求完成后 PnP 仍可能正在拆除旧栈；必须等新一轮到达并启动后才能打开输入。
-    super::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+    crate::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
         let ready = (|| -> io::Result<Option<()>> {
             let mut node = 0;
             check_config(unsafe { CM_Locate_DevNodeW(&mut node, root.as_ptr(), 0) })?;
@@ -1111,18 +1112,15 @@ fn suspend_until_requested(
         Ok(())
     })();
     // 不强制终止恢复进程；用户在初始化期间拔插时，等待该实例重新出现后再启用。
-    loop {
-        let mut node = 0;
-        let restored = check_config(unsafe { CM_Locate_DevNodeW(&mut node, root_id.as_ptr(), 0) })
-            .and_then(|_| check_config(unsafe { CM_Enable_DevNode(node, 0) }));
-        match restored {
-            Ok(()) => break,
-            Err(error) => {
-                crate::messages::diagnostic(message::err_device_restore_retry(&error));
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        }
-    }
+    crate::wait::retry_forever(
+        Duration::from_millis(100),
+        || {
+            let mut node = 0;
+            check_config(unsafe { CM_Locate_DevNodeW(&mut node, root_id.as_ptr(), 0) })
+                .and_then(|_| check_config(unsafe { CM_Enable_DevNode(node, 0) }))
+        },
+        |error| crate::messages::diagnostic(message::err_device_restore_retry(error)),
+    );
     paused
 }
 

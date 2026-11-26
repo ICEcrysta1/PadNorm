@@ -159,7 +159,7 @@ impl HidBackend {
             Transport::Usb => Duration::from_secs(10),
             Transport::Bluetooth => Duration::ZERO,
         };
-        let handle = super::retry(timeout, Duration::from_millis(50), || {
+        let handle = crate::wait::retry(timeout, Duration::from_millis(50), || {
             NonNull::new(unsafe { (self.api.open)(path.as_ptr()) }).ok_or_else(|| self.api.error())
         })?;
         let hid = HidDevice {
@@ -262,6 +262,7 @@ impl Control {
     }
 }
 
+/// 丢弃积压后读取首个完整报告，仅在没有报告时短暂等待。
 fn fresh_report(
     timeout: Duration,
     bluetooth: bool,
@@ -278,13 +279,12 @@ fn fresh_report(
             break;
         }
     }
-    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+    while Instant::now() < deadline {
         let length = read(&mut bytes, 0)?;
         if length == 0 {
-            std::thread::sleep(remaining.min(Duration::from_millis(1)));
-            continue;
-        }
-        if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
+            let interval = Duration::from_millis(1);
+            crate::wait::pause(deadline.min(Instant::now() + interval), interval, || false);
+        } else if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
             return Ok(Some(report));
         }
     }

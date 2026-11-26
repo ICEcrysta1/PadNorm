@@ -12,6 +12,7 @@ pub mod messages;
 mod paths;
 pub mod plugins;
 pub mod settings;
+mod wait;
 
 #[cfg(windows)]
 mod ui;

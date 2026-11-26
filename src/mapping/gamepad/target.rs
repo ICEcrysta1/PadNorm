@@ -79,6 +79,11 @@ impl GamepadButton {
         self as usize
     }
 
+    /// YAML 里的按键名回到抽象身份；名称解析只在本模块维护。
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|button| button.name() == name)
+    }
+
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::South => "south",
@@ -244,7 +249,7 @@ impl<'de> Deserialize<'de> for Target {
 impl Target {
     pub(crate) fn is_supported_by(self, device: &DeviceDefinition) -> bool {
         match self {
-            Self::Gamepad { gamepad } => device.supports_output_button(gamepad.name()),
+            Self::Gamepad { gamepad } => device.supports_output_button(gamepad),
             _ => true,
         }
     }
@@ -255,9 +260,10 @@ impl Target {
         device: &DeviceDefinition,
         role: TargetRole,
     ) -> io::Result<()> {
-        if let Self::Gamepad { gamepad: button } = self
-            && !self.is_supported_by(device)
-        {
+        let Self::Gamepad { gamepad: button } = self else {
+            return Ok(());
+        };
+        if !device.supports_output_button(button) {
             return Err(ValidationError::UnsupportedTarget {
                 device: device.name,
                 role,

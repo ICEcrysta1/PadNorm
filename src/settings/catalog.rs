@@ -8,7 +8,6 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -719,23 +718,22 @@ impl ChangeWatch {
         use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
         let deadline = retry.map(|delay| Instant::now() + delay);
-        unsafe {
-            let wait = loop {
-                let timeout = deadline.map_or(250, |deadline| {
-                    deadline
-                        .saturating_duration_since(Instant::now())
-                        .as_millis()
-                        .clamp(1, 250) as u32
-                });
-                let result = WaitForSingleObject(self.event.as_raw_handle(), timeout);
-                if result != WAIT_TIMEOUT
-                    || should_stop()
-                    || deadline.is_some_and(|deadline| Instant::now() >= deadline)
-                {
-                    break result;
+        let outcome = crate::wait::wait_until(
+            deadline,
+            WATCH_WAIT_SLICE,
+            |chunk| {
+                // Win32 以整毫秒计时，向上取整避免在不足 1ms 时空转。
+                let timeout = chunk.as_nanos().div_ceil(1_000_000) as u32;
+                match unsafe { WaitForSingleObject(self.event.as_raw_handle(), timeout) } {
+                    WAIT_OBJECT_0 => Ok(Some(())),
+                    WAIT_TIMEOUT => Ok(None),
+                    _ => Err(io::Error::last_os_error()),
                 }
-            };
-            if wait == WAIT_OBJECT_0 {
+            },
+            should_stop,
+        );
+        match outcome {
+            Ok(crate::wait::WaitOutcome::Ready(())) => unsafe {
                 // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
                 let mut returned = 0;
                 GetOverlappedResult(
@@ -744,10 +742,11 @@ impl ChangeWatch {
                     &mut returned,
                     0,
                 );
-            } else {
-                // 停止或重试到期时直接取消。通知等待本身失败时短睡避免空转。
-                if wait != WAIT_TIMEOUT && !should_stop() {
-                    thread::sleep(Duration::from_millis(250));
+            },
+            outcome => {
+                // 内核等待失败时短暂退避，避免重新武装后空转。
+                if outcome.is_err() {
+                    sleep_until_stop(WATCH_WAIT_SLICE, should_stop);
                 }
                 self.cancel();
             }
@@ -830,16 +829,11 @@ pub(crate) fn watch_directory(
     }
 }
 
-/// 退避等待按 250ms 切片轮询停止标志，兼顾及时退出与减少通知故障时的读盘频率。
+const WATCH_WAIT_SLICE: Duration = Duration::from_millis(250);
+
+/// 使用与事件等待一致的切片进行可中断退避。
 fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
-    let deadline = Instant::now() + timeout;
-    while !should_stop() {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return;
-        }
-        thread::sleep(remaining.min(Duration::from_millis(250)));
-    }
+    crate::wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
 }
 
 /// 文件 I/O 和 YAML 解析只在本线程执行；各型号独立保留上次有效配置。

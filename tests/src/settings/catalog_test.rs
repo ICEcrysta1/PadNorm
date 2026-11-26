@@ -10,6 +10,7 @@ use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::dualsense::encode;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::settings::profile::Layer;
+use std::thread;
 
 fn ds(profile: &Profile) -> &Layer {
     &profile.layers[0]

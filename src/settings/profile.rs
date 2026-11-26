@@ -245,7 +245,7 @@ impl Layer {
                 .validate_for_device(device, TargetRole::Button)?;
         }
         for button in self.buttons.keys() {
-            if !device.mapping_buttons().any(|source| source == *button) {
+            if !device.supports_source_button(*button) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     message::err_mapping_source_button(&device.name, &button),
@@ -903,7 +903,8 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
     let mut discarded = Vec::new();
     if let Some(buttons) = fields.get_mut("buttons").and_then(SourceValue::mapping_mut) {
         buttons.retain(|name, binding| {
-            let supported = device.mapping_buttons().any(|button| button.name() == name);
+            let supported = GamepadButton::from_name(name)
+                .is_some_and(|button| device.supports_source_button(button));
             let keep = supported && filter_binding(binding, content, device);
             if !keep {
                 discarded.push(format!("button_{name}"));
@@ -943,9 +944,10 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
     {
         config.retain(|slot, entry| {
             let supported = AXIS_SLOTS.contains(&slot.as_str())
-                || device
-                    .mapping_buttons()
-                    .any(|button| slot == &button.plugin_slot().key())
+                || slot
+                    .strip_prefix("button_")
+                    .and_then(GamepadButton::from_name)
+                    .is_some_and(|button| device.supports_source_button(button))
                 || (has_touchpad && TOUCHPAD_SLOTS.contains(&slot.as_str()));
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
@@ -975,11 +977,16 @@ fn filter_binding(value: &mut SourceValue, content: &str, device: &DeviceDefinit
     if let Some(plugin) = target.get_mut("plugin") {
         filter_control_id(plugin, content);
     }
-    !target
+    match target
         .get("gamepad")
         .and_then(SourceValue::scalar)
         .and_then(serde_json::Value::as_str)
-        .is_some_and(|name| !device.supports_output_button(name))
+    {
+        // 沿用原过滤口径：认不出的按键名同样视为不支持，随条目一起丢弃。
+        Some(name) => GamepadButton::from_name(name)
+            .is_some_and(|button| device.supports_output_button(button)),
+        None => true,
+    }
 }
 
 fn filter_control_id(value: &mut SourceValue, content: &str) {
