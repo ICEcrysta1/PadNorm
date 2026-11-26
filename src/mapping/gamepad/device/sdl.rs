@@ -12,6 +12,7 @@ use std::{
 
 use sdl3_sys::{events::*, gamepad::*, hints::*, init::*, joystick::*};
 
+use super::models::DeviceDefinition;
 use crate::mapping::gamepad::{Input, discovery, inputs::sdl as input};
 use discovery::{Connection, DeviceInfo};
 
@@ -247,7 +248,7 @@ impl Sdl {
         pad.read_state(&self.api);
         self.open_errors.remove(&id.0);
         if let Some((path, arrival)) = physical {
-            let known_xbox = pad.info.model.is_some_and(|model| model.is_xbox());
+            let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
             let path = if known_xbox {
                 discovery::windows::xbox_device_path(&path)
             } else {

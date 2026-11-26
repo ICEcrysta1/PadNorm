@@ -470,7 +470,7 @@ impl Settings {
                 Ok(settings)
             },
             update,
-            |settings| settings.validate(),
+            Self::validate,
             |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
         )?;
         SETTINGS

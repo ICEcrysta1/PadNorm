@@ -88,7 +88,7 @@ pub(crate) fn interfaces(
     instance_id: Option<&str>,
 ) -> io::Result<Vec<String>> {
     let instance = instance_id.map(wide);
-    let instance = instance.as_ref().map_or(null(), |value| value.as_ptr());
+    let instance = instance.as_ref().map_or(null(), Vec::as_ptr);
     loop {
         let mut size = 0;
         check_config(unsafe {

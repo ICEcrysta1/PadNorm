@@ -109,14 +109,15 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        [
+        // 检查每个清理结果，多个失败时保留全部错误。
+        let mut combined = Ok(());
+        for (context, result) in [
             (crate::Cleanup::Keyboard, keyboard_result),
             (crate::Cleanup::Mouse, mouse_result),
             (crate::Cleanup::Device, device_result),
-        ]
-        .into_iter()
-        .fold(Ok(()), |previous, (context, result)| {
-            crate::with_cleanup(previous, result, context)
-        })
+        ] {
+            combined = crate::with_cleanup(combined, result, context);
+        }
+        combined
     }
 }

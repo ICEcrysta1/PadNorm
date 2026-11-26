@@ -132,7 +132,7 @@ fn stop_usbip_reconnect(port: u16, bus: u32) {
                     "--remote",
                     "localhost",
                     "--bus-id",
-                    &format!("{}-1", bus),
+                    &format!("{bus}-1"),
                     "--stop",
                 ])
                 .creation_flags(0x08000000)

@@ -9,7 +9,7 @@
 use crate::i18n::message;
 use std::{
     collections::VecDeque,
-    sync::{Condvar, Mutex, MutexGuard},
+    sync::{Condvar, Mutex, MutexGuard, PoisonError},
 };
 
 /// 通知来源分类，对应目前散落报错的几大归属。
@@ -58,7 +58,7 @@ static READY: Condvar = Condvar::new();
 
 /// 通知队列锁； poisoning 不应让报错通道本身崩溃，取回内部数据继续。
 fn queue() -> MutexGuard<'static, Queue> {
-    QUEUE.lock().unwrap_or_else(|error| error.into_inner())
+    QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// 唯一推送入口：分类入队并唤醒消费端。已在队中的相同通知不重复入队，避免刷屏。
@@ -100,7 +100,7 @@ pub fn drain() -> Vec<Notification> {
 #[cfg(test)]
 pub fn serial_guard() -> MutexGuard<'static, ()> {
     static SERIAL: Mutex<()> = Mutex::new(());
-    let guard = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
+    let guard = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     drain();
     guard
 }
@@ -136,10 +136,10 @@ pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
 #[cfg(any(windows, test))]
 fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Notification])) {
     loop {
-        let guard = queue.lock().unwrap_or_else(|error| error.into_inner());
+        let guard = queue.lock().unwrap_or_else(PoisonError::into_inner);
         let mut guard = ready
             .wait_while(guard, |queue| queue.items.is_empty() && !queue.finished)
-            .unwrap_or_else(|error| error.into_inner());
+            .unwrap_or_else(PoisonError::into_inner);
         if guard.items.is_empty() {
             return;
         }

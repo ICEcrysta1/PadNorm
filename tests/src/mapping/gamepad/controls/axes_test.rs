@@ -172,7 +172,7 @@ fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
     restored.validate().unwrap();
     let trigger = TriggerConfig {
         curve: restored.curve,
-        curve_parameters: restored.curve_parameters.clone(),
+        curve_parameters: restored.curve_parameters,
         ..Default::default()
     };
     trigger.validate().unwrap();

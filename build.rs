@@ -453,10 +453,12 @@ fn collect_files(
                     .ok_or_else(|| io::Error::other("运行资源路径必须是 UTF-8"))?
                     .replace('\\', "/"),
             );
-            validate_resource(relative.as_ref())?;
-            checked_target(Some(root), relative.as_ref())?;
+            #[cfg(not(windows))]
+            let relative = relative.to_path_buf();
+            validate_resource(&relative)?;
+            checked_target(Some(root), &relative)?;
             println!("cargo:rerun-if-changed={}", path.display());
-            files.insert(relative.to_owned(), path);
+            files.insert(relative, path);
         } else {
             return Err(io::Error::other("运行资源必须是普通文件"));
         }
@@ -465,7 +467,10 @@ fn collect_files(
 }
 
 fn validate_resource(relative: &Path) -> io::Result<()> {
-    let first = relative.components().next().map(|part| part.as_os_str());
+    let first = relative
+        .components()
+        .next()
+        .map(std::path::Component::as_os_str);
     if first.is_some_and(|part| part.to_string_lossy().eq_ignore_ascii_case("config"))
         || relative.to_string_lossy().eq_ignore_ascii_case(MANIFEST)
     {

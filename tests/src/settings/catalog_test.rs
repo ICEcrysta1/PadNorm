@@ -139,7 +139,7 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
         .unwrap()
         .create(&directory, "唯一配置")
         .unwrap();
-    let mut settings = active.settings.clone();
+    let mut settings = active.settings;
     settings
         .devices
         .get_mut(device().id)

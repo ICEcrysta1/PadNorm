@@ -279,7 +279,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             &selected.repositories,
             crate::settings::PreferenceChanges {
                 language: Some(selected.language),
-                theme: Some(Some(theme.clone())),
+                theme: Some(Some(theme)),
                 restore_mapping: Some(selected.restore_mapping),
             },
             &Default::default(),

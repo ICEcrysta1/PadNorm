@@ -476,7 +476,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let raw = padnorm_plugin_api::InputState::from(input.input(device.input_buttons).raw);
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
-            &registry,
+            registry,
             crate::plugins::runtime::Wake::new().unwrap(),
         );
         runtime.submit_input(mapper.plugin_inputs(), true);

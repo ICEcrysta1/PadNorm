@@ -463,7 +463,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
         device.id,
         read_rev,
         std::time::Instant::now(),
-        Box::new(snapshot.clone()),
+        Box::new(snapshot),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
     std::fs::remove_dir_all(directory).unwrap();
@@ -505,7 +505,7 @@ fn external_change_during_busy_applied_after_resync() {
     assert!(catalog.pending.contains(device.id));
 
     // 操作完成：Written 写回其结果并调度重读；重读结果以当前代际送达，外部修改落地。
-    let task = catalog.update(Message::Written(Ok(Box::new(created.clone()))));
+    let task = catalog.update(Message::Written(Ok(Box::new(created))));
     assert!(catalog.pending.is_empty());
     assert!(task.units() > 0);
     drop(catalog.update(Message::Synced(
@@ -547,7 +547,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
     // 重读在途时 op2 发起并完成，代际推进到重读代际之后（模拟手速快于异步重读）。
     drop(catalog.update(Message::Activate("副本.yaml".into())));
     let reactivated = activated.activate(&directory, "副本.yaml").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(reactivated.clone())))));
+    drop(catalog.update(Message::Written(Ok(Box::new(reactivated)))));
     assert!(revision(&catalog) > resync_rev);
     assert!(!catalog.busy());
 
@@ -556,7 +556,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
         device.id,
         resync_rev,
         std::time::Instant::now(),
-        Box::new(snapshot.clone()),
+        Box::new(snapshot),
     ));
     assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();

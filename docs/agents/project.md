@@ -15,10 +15,12 @@ Vision_output/
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
+├── clippy.toml                         测试代码中的 expect 和 unwrap 检查设置
+├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，缓存准备与向Cargo成品及测试目录增量部署资源和许可证共用路径检查
 ├── crates/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
-│       ├── Cargo.toml                  接口包版本与Serde依赖
+│       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含实心按钮及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与Processor契约
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
