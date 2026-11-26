@@ -1,6 +1,7 @@
 //! 内置型号布局决定控件身份与位置；SVG 轮廓负责高亮和命中，引线在布局后计算。
 
-use std::{cell::RefCell, io, sync::Arc};
+use crate::i18n::message;
+use std::{fmt, io, sync::Arc};
 
 use iced::advanced::{
     Layout as WidgetLayout, Widget,
@@ -9,10 +10,10 @@ use iced::advanced::{
     widget::Tree,
 };
 use iced::advanced::{Renderer as _, graphics::mesh::Renderer as _};
-use iced::widget::{Stack, pin, responsive};
+use iced::widget::{Space, Stack, container, pin, responsive, sensor};
 use iced::{
-    Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Transformation, Vector,
-    mouse,
+    Color, Element, Fill, Length, Point, Rectangle, Renderer, Size, Task, Theme, Transformation,
+    Vector, mouse,
 };
 use serde::Deserialize;
 
@@ -22,7 +23,9 @@ use crate::settings::profile::Layer;
 use crate::ui::{controls, theme};
 use controls::gamepad_art::GamepadArt;
 use controls::leader::{self, Obstacle, Side};
-use controls::svg_geometry::{DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape};
+use controls::svg_geometry::{
+    ControllerImage, DpadSector, HorizontalHalf, IMAGE_PADDING, SvgGeometry, SvgShape,
+};
 
 use super::{
     Message, changed,
@@ -103,21 +106,17 @@ struct Builtin {
 impl Builtin {
     fn load(device: &'static DeviceDefinition) -> io::Result<Self> {
         let art = GamepadArt::for_model(device.id)
-            .ok_or_else(|| io::Error::other(i18n!(err_ui_layout_incomplete)))?;
+            .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
         let definition: Definition =
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_svg(art.svg)?;
         let expected: Vec<_> = device
-            .input_buttons
-            .iter()
-            .copied()
-            .filter(|button| *button != GamepadButton::TouchpadClick)
+            .mapping_buttons()
             .map(Selection::Button)
             .chain([Selection::LeftStick, Selection::RightStick])
             .chain(
                 device
-                    .input_buttons
-                    .contains(&GamepadButton::TouchpadClick)
+                    .has_touchpad()
                     .then_some([
                         Selection::Touchpad(TouchpadSide::Left),
                         Selection::Touchpad(TouchpadSide::Right),
@@ -130,23 +129,23 @@ impl Builtin {
         for control in &definition.controls {
             let selection = Selection::parse(&control.control)?;
             if controls.contains(&selection) {
-                return Err(io::Error::other(i18n!(err_ui_layout_duplicate)));
+                return Err(io::Error::other(message::err_ui_layout_duplicate()));
             }
             if !expected.contains(&selection) {
-                return Err(io::Error::other(i18n!(err_ui_layout_unsupported)));
+                return Err(io::Error::other(message::err_ui_layout_unsupported()));
             }
             if control.interactive && control.shape_ids.is_empty() {
-                return Err(io::Error::other(i18n!(err_ui_layout_outline)));
+                return Err(io::Error::other(message::err_ui_layout_outline()));
             }
             if control.half.is_none() && (control.anchor.is_none() || control.hit_size.is_none()) {
-                return Err(io::Error::other(i18n!(err_ui_layout_anchor)));
+                return Err(io::Error::other(message::err_ui_layout_anchor()));
             }
             controls.push(selection);
         }
         if controls.len() != expected.len()
             || expected.iter().any(|control| !controls.contains(control))
         {
-            return Err(io::Error::other(i18n!(err_ui_layout_incomplete)));
+            return Err(io::Error::other(message::err_ui_layout_incomplete()));
         }
         let shapes = definition
             .controls
@@ -174,27 +173,144 @@ struct Target {
     interactive: bool,
 }
 
+/// 引线、纹理和光晕共用一次后台准备。快速变化只保留最后一个尚未开始的请求。
 #[derive(Clone)]
 pub(super) struct Diagram {
-    builtin: Arc<Builtin>,
-    layout: RefCell<Option<Layout>>,
+    device: &'static DeviceDefinition,
+    frame: Option<Arc<Prepared>>,
+    requested: Option<Request>,
+    running: Option<Request>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::ui) struct Request {
+    size: Size,
+    selection: Selection,
+    theme: u64,
+}
+
+impl Request {
+    fn for_view(size: Size, selection: Selection, theme: u64) -> Self {
+        const LAYOUT_STEP: f32 = 8.0;
+        let bucket = |length: f32| (length / LAYOUT_STEP).floor() * LAYOUT_STEP;
+        Self {
+            size: Size::new(bucket(size.width), bucket(size.height)),
+            selection,
+            theme,
+        }
+    }
+}
+
+pub(in crate::ui) struct Prepared {
+    request: Request,
+    builtin: Arc<Builtin>,
+    layout: Arc<Layout>,
+    controller: ControllerImage,
+    links: mesh::Cache,
+}
+
+impl fmt::Debug for Prepared {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Prepared")
+            .field(&self.request)
+            .finish()
+    }
+}
+
+impl Prepared {
+    fn build(
+        device: &'static DeviceDefinition,
+        request: Request,
+        previous: Option<Arc<Self>>,
+    ) -> io::Result<Arc<Self>> {
+        let builtin = match &previous {
+            Some(previous) => previous.builtin.clone(),
+            None => Arc::new(Builtin::load(device)?),
+        };
+        let layout = previous
+            .filter(|frame| frame.request.size == request.size)
+            .map(|frame| frame.layout.clone())
+            .unwrap_or_else(|| Arc::new(route_layout(request.size, &builtin)));
+        let selected_shape = layout
+            .targets
+            .iter()
+            .find(|target| target.selection == request.selection)
+            .and_then(|target| target.shape.as_ref());
+        const TEXTURE_STEP: f32 = 16.0;
+        let width = ((layout.image.width / TEXTURE_STEP).round() * TEXTURE_STEP).max(TEXTURE_STEP);
+        let controller = builtin.geometry.prepare(width, selected_shape);
+        let links = link_mesh(
+            &layout,
+            request.selection,
+            [theme::blue(), theme::mapping_line()],
+        );
+        Ok(Arc::new(Self {
+            request,
+            builtin,
+            layout,
+            controller,
+            links,
+        }))
+    }
+}
+
 struct Layout {
     size: Size,
     image: Rectangle,
     targets: Vec<Target>,
     routes: Vec<Vec<Point>>,
-    links: Option<(Selection, [Color; 2], mesh::Cache)>,
 }
 
 impl Diagram {
     pub(super) fn new(device: &'static DeviceDefinition) -> Self {
         Self {
-            builtin: Arc::new(Builtin::load(device).expect("编译内置的型号布局与 SVG 必须有效")),
-            layout: RefCell::new(None),
+            device,
+            frame: None,
+            requested: None,
+            running: None,
         }
+    }
+
+    pub(super) fn request(&mut self, request: Request) -> Task<Message> {
+        if request.size.width < 8.0 || request.size.height < 8.0 {
+            return Task::none();
+        }
+        self.requested = Some(request);
+        self.start()
+    }
+
+    pub(super) fn ready(&mut self, result: Result<Arc<Prepared>, String>) -> Task<Message> {
+        let completed = self.running.take();
+        match result {
+            Ok(frame) => self.frame = Some(frame),
+            Err(error) => crate::messages::error(crate::messages::Category::Mapping, error),
+        }
+        if self.requested == completed {
+            self.requested = None;
+        }
+        self.start()
+    }
+
+    fn start(&mut self) -> Task<Message> {
+        let Some(request) = self.requested else {
+            return Task::none();
+        };
+        if self.running.is_some()
+            || self
+                .frame
+                .as_ref()
+                .is_some_and(|frame| frame.request == request)
+        {
+            return Task::none();
+        }
+        self.running = Some(request);
+        let device = self.device;
+        let previous = self.frame.clone();
+        crate::ui::background_task(
+            move || Prepared::build(device, request, previous),
+            |result| Message::DiagramReady(result.map_err(|error| error.to_string())),
+        )
     }
 
     pub(super) fn view<'a>(
@@ -202,84 +318,85 @@ impl Diagram {
         selected: Selection,
         draft: &'a Layer,
         saved: &'a Layer,
+        editable: bool,
     ) -> Element<'a, Message> {
-        responsive(move |size| {
-            // 参考画布只定义比例；真实尺寸由页面扣除标题、配置栏和图例后决定。
-            let Size { width, height } = size;
-            let mut cached = self.layout.borrow_mut();
-            if cached.as_ref().is_none_or(|layout| layout.size != size) {
-                *cached = Some(route_layout(size, &self.builtin));
-            }
-            let layout = cached.as_mut().unwrap();
-            let colors = [theme::blue(), theme::mapping_line()];
-            if layout
-                .links
-                .as_ref()
-                .is_none_or(|(selection, cached, _)| *selection != selected || *cached != colors)
-            {
-                layout.links = Some((selected, colors, link_mesh(layout, selected, colors)));
-            }
-            let Layout {
-                image,
-                targets,
-                links,
-                ..
-            } = layout;
-            let mut content: Vec<Element<'a, Message>> = Vec::new();
-            let selected_shape = targets
-                .iter()
-                .find(|target| target.selection == selected)
-                .and_then(|target| target.shape.as_ref());
-            content.push(
-                pin(self.builtin.geometry.view(image.size(), selected_shape))
-                    .position(image.position() - Vector::new(IMAGE_PADDING, IMAGE_PADDING))
-                    .into(),
-            );
-            // 引线覆盖手柄底图和光晕，避免穿过轮廓时被遮挡。
-            content.push(Element::new(Links {
-                size,
-                mesh: links.as_ref().unwrap().2.clone(),
-            }));
-            // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
-            let mut hits: Vec<_> = targets
-                .iter()
-                .filter(|target| target.interactive)
-                .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
-                .collect();
-            hits.sort_by(|(_, a), (_, b)| {
-                let a = a.bounds();
-                let b = b.bounds();
-                (b.width * b.height).total_cmp(&(a.width * a.height))
-            });
-            for (target, shape) in hits {
-                let hit = shape.hit_area(
-                    self.builtin.geometry.bounds,
-                    image.size(),
-                    Message::Select(target.selection),
-                );
-                content.push(pin(hit).position(image.position()).into());
-            }
-            for target in targets {
-                let icon = match target.selection {
-                    Selection::Button(source) => {
-                        target_icon(draft.binding(source).unwrap().target, self.builtin.device)
-                    }
-                    _ => target.selection.icon(self.builtin.device).into(),
+        let theme = theme::revision();
+        let request =
+            move |size| Message::DiagramRequested(Request::for_view(size, selected, theme));
+        sensor(
+            responsive(move |size| {
+                let Some(frame) = &self.frame else {
+                    return Space::new().width(Fill).height(Fill).into();
                 };
-                let control = controls::mapping_button(
-                    icon,
-                    selected == target.selection,
-                    changed(target.selection, draft, saved),
-                    Some(Message::Select(target.selection)),
+                let offset = Vector::new(
+                    (size.width - frame.layout.size.width) / 2.0,
+                    (size.height - frame.layout.size.height) / 2.0,
                 );
-                content.push(pin(control).position(target.button.position()).into());
-            }
-            Stack::with_children(content)
-                .width(width)
-                .height(height)
+                let Layout { image, targets, .. } = frame.layout.as_ref();
+                let mut content: Vec<Element<'a, Message>> = vec![
+                    pin(frame.controller.view(image.size()))
+                        .position(
+                            image.position() + offset - Vector::new(IMAGE_PADDING, IMAGE_PADDING),
+                        )
+                        .into(),
+                    pin(Element::new(Links {
+                        size: frame.layout.size,
+                        mesh: frame.links.clone(),
+                    }))
+                    .position(Point::ORIGIN + offset)
+                    .into(),
+                ];
+                // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
+                let mut hits: Vec<_> = targets
+                    .iter()
+                    .filter(|target| editable && target.interactive)
+                    .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
+                    .collect();
+                hits.sort_by(|(_, a), (_, b)| {
+                    let a = a.bounds();
+                    let b = b.bounds();
+                    (b.width * b.height).total_cmp(&(a.width * a.height))
+                });
+                for (target, shape) in hits {
+                    let hit = shape.hit_area(
+                        frame.builtin.geometry.bounds,
+                        image.size(),
+                        Message::Select(target.selection),
+                    );
+                    content.push(pin(hit).position(image.position() + offset).into());
+                }
+                for target in targets {
+                    let icon = match target.selection {
+                        Selection::Button(source) => {
+                            target_icon(draft.binding(source).unwrap().target, frame.builtin.device)
+                        }
+                        _ => target.selection.icon(frame.builtin.device).into(),
+                    };
+                    let control = controls::mapping_button(
+                        icon,
+                        selected == target.selection,
+                        changed(target.selection, draft, saved),
+                        editable.then_some(Message::Select(target.selection)),
+                    );
+                    content.push(
+                        pin(control)
+                            .position(target.button.position() + offset)
+                            .into(),
+                    );
+                }
+                container(
+                    Stack::with_children(content)
+                        .width(size.width)
+                        .height(size.height),
+                )
+                .clip(true)
                 .into()
-        })
-        .height(Fill)
+            })
+            .height(Fill),
+        )
+        .key((self.device.id, selected, theme))
+        .on_show(request)
+        .on_resize(request)
         .into()
     }
 }
@@ -369,7 +486,6 @@ fn route_layout(size: Size, builtin: &Builtin) -> Layout {
         image,
         targets,
         routes,
-        links: None,
     }
 }
 

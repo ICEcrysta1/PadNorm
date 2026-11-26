@@ -1,5 +1,6 @@
 //! 左侧导航、SDL 设备状态与选择。
 
+use crate::i18n::message;
 use std::{
     hash::{Hash, Hasher},
     sync::{Arc, Mutex, OnceLock, mpsc},
@@ -106,7 +107,7 @@ impl Sidebar {
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
                     Ok(()) if enabled => Phase::Starting,
                     Ok(()) => Phase::Stopping,
-                    Err(_) => Phase::Failed(i18n!(device_thread_stopped).into()),
+                    Err(_) => Phase::Failed(message::device_thread_stopped().into()),
                 };
                 self.wake.signal();
             }
@@ -200,7 +201,7 @@ impl Sidebar {
     ) -> Element<'a, M> {
         let brand = row![
             gamepad(25),
-            text("PadNorm / CONTROL")
+            text(crate::i18n::APP_BRAND)
                 .size(15)
                 .font(Font {
                     weight: font::Weight::Bold,
@@ -214,8 +215,8 @@ impl Sidebar {
 
         let navigation = column(
             [
-                (Page::Mapping, i18n!(mapping_title)),
-                (Page::Plugin, i18n!(plugin_title)),
+                (Page::Mapping, message::mapping_title()),
+                (Page::Plugin, message::plugin_title()),
             ]
             .into_iter()
             .map(|(page, title)| {
@@ -246,7 +247,7 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.status.devices.is_empty() && !self.debug {
-            controls::caption(i18n!(device_not_found)).into()
+            controls::caption(message::device_not_found()).into()
         } else {
             column(
                 self.status
@@ -263,7 +264,7 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                controls::caption(i18n!(ui_workspace)).into(),
+                controls::caption(message::ui_workspace()).into(),
                 navigation.into(),
             ])
             .into();
@@ -271,12 +272,11 @@ impl Sidebar {
         let settings = controls::button(
             row![
                 navigation_icon(Page::Setting).color(theme::text()),
-                text(i18n!(settings_title))
+                text(message::settings_title())
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                controls::caption(concat!("v", env!("CARGO_PKG_VERSION")))
-                    .color(theme::text_tertiary()),
+                controls::caption(crate::i18n::APP_VERSION).color(theme::text_tertiary()),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
@@ -316,14 +316,20 @@ impl Sidebar {
             ..container::Style::default()
         });
         let connection = match device.info.connection {
-            Connection::Wired => i18n!(device_sdl_wired),
-            Connection::Wireless => i18n!(device_sdl_wireless),
-            Connection::Unknown => i18n!(device_sdl_connected),
+            Connection::Wired => message::device_sdl_wired(),
+            Connection::Wireless => message::device_sdl_wireless(),
+            Connection::Unknown => message::device_sdl_connected(),
         };
-        let name = device
-            .info
-            .model
-            .map_or(device.info.name.as_str(), |model| model.name);
+        let name = device.info.model.map_or_else(
+            || {
+                if device.info.name.is_empty() {
+                    message::device_sdl_unknown_model()
+                } else {
+                    device.info.name.as_str()
+                }
+            },
+            |model| model.name,
+        );
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
                 && self.status.remembered_devices.contains_key(&device.info.id));
@@ -351,7 +357,7 @@ impl Sidebar {
         if let Some(metrics) = device.metrics {
             let mut spans = vec![
                 span(metrics.frequency_hz.to_string()).color(theme::success_text()),
-                span(" Hz"),
+                span(crate::i18n::display::HERTZ),
             ];
             if let Some(duration) = metrics.conversion_time {
                 let color = if duration > Duration::from_micros(100) {
@@ -360,8 +366,8 @@ impl Sidebar {
                     theme::success_text()
                 };
                 spans.extend([
-                    span(format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)).color(color),
-                    span(" µs"),
+                    span(crate::i18n::display::conversion_time(duration)).color(color),
+                    span(crate::i18n::display::MICROSECONDS),
                 ]);
             }
             info = info.push(Space::new().width(Fill)).push(
@@ -374,12 +380,12 @@ impl Sidebar {
         }
         let mut content = column![heading, info].spacing(6);
         let detail = match &device.phase {
-            Phase::Starting => Some(i18n!(device_starting)),
-            Phase::Stopping => Some(i18n!(device_stopping)),
+            Phase::Starting => Some(message::device_starting()),
+            Phase::Stopping => Some(message::device_stopping()),
             // 失败仅显示状态；OS 错误详情经 messages 原生弹窗投递。
-            Phase::Failed(_) => Some(i18n!(device_failed)),
+            Phase::Failed(_) => Some(message::device_failed()),
             Phase::Released if !device.info.can_takeover => {
-                Some(i18n!(device_takeover_unavailable))
+                Some(message::device_takeover_unavailable())
             }
             Phase::Released | Phase::Active => None,
         };
@@ -400,7 +406,7 @@ impl Sidebar {
                         ..FONT
                     })
                     .color(theme::text_bright()),
-                controls::caption(i18n!(device_debug_preview)),
+                controls::caption(message::device_debug_preview()),
             ]
             .spacing(6)
             .into(),

@@ -1,5 +1,6 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
+use crate::i18n::message;
 mod catalog;
 mod controls;
 mod left_sidebar;
@@ -34,6 +35,36 @@ fn save_task<T: Send + 'static, Message: Send + 'static>(
     done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
 ) -> Task<Message> {
     Task::perform(save_in_background(category, save), done)
+}
+
+fn refresh_task<T: Send + 'static, Message: Send + 'static>(
+    delay: Duration,
+    category: Option<crate::messages::Category>,
+    read: impl FnOnce() -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(
+        crate::settings::file::PendingSave::refresh_in_background(delay, category, read),
+        done,
+    )
+}
+
+fn background_task<T: Send + 'static, Message: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(
+        async move {
+            tokio::task::spawn_blocking(work)
+                .await
+                .map_err(io::Error::other)?
+        },
+        done,
+    )
+}
+
+fn next_retry_delay(delay: Duration) -> Duration {
+    (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30))
 }
 
 const BODY_PADDING: f32 = 8.0;
@@ -221,7 +252,7 @@ impl Shutdown {
         wait_for_saves().await;
         let _ = save_in_background(crate::messages::Category::App, move || {
             Settings::save_window_at(&path, window)
-                .map_err(|error| io::Error::other(i18n!(err_ui_save_layout, error = error)))
+                .map_err(|error| io::Error::other(message::err_ui_save_layout(&error)))
         })
         .await;
     }
@@ -295,7 +326,7 @@ pub(crate) fn run(
         Window::update,
         Window::view,
     )
-    .title("PadNorm")
+    .title(crate::i18n::APP_NAME)
     .window(window::Settings {
         size,
         min_size: Some(MIN_WINDOW_SIZE),

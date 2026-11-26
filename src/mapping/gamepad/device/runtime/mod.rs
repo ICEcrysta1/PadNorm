@@ -1,5 +1,6 @@
 //! 设备线程：应用配置快照、处理会话启停并调度逐帧转发。
 
+use crate::i18n::message;
 mod active;
 mod status;
 
@@ -22,7 +23,7 @@ use windows_sys::Win32::System::Threading::{
 
 use super::{hiding, sdl::Sdl, sdl_hid::HidBackend, session::Session};
 use crate::{
-    mapping::gamepad::discovery::DeviceInfo,
+    mapping::gamepad::{DeviceError, discovery::DeviceInfo},
     plugins::{Registry, runtime::Wake},
     settings::{
         Settings,
@@ -47,7 +48,7 @@ pub(crate) enum Command {
     },
     StopPlugin {
         directory: std::path::PathBuf,
-        complete: Sender<Result<(), String>>,
+        complete: Sender<Result<(), DeviceError>>,
     },
 }
 
@@ -330,9 +331,7 @@ impl Runtime {
                 // 等待和文件删除留在后台，设备线程先撤销贡献并继续处理报告。
                 std::thread::spawn(move || {
                     let result = workers.into_iter().try_for_each(|worker| {
-                        worker
-                            .join()
-                            .map_err(|_| i18n!(err_plugin_reaper_panicked).to_owned())
+                        worker.join().map_err(|_| DeviceError::PluginReaperPanicked)
                     });
                     let _ = complete.send(result);
                 });
@@ -360,11 +359,11 @@ impl Runtime {
         };
         let model = device.model;
         let error = if !device.can_takeover || model.is_none() {
-            Some(i18n!(err_device_takeover_unsupported).to_owned())
+            Some(message::err_device_takeover_unsupported().to_owned())
         } else if self.active.is_some() {
-            Some(i18n!(err_device_release_first).to_owned())
+            Some(message::err_device_release_first().to_owned())
         } else if !model.is_some_and(|model| self.profiles.contains_key(model.id)) {
-            Some(i18n!(err_device_no_profile).to_owned())
+            Some(message::err_device_no_profile().to_owned())
         } else {
             None
         };
@@ -392,10 +391,10 @@ impl Runtime {
                 let state = match started {
                     Ok(state) => state,
                     Err(error) => {
-                        return super::with_cleanup(
+                        return crate::with_cleanup(
                             Err(error),
                             active.close(&self.sdl),
-                            i18n!(err_device_restore),
+                            crate::Cleanup::Device,
                         );
                     }
                 };
@@ -527,7 +526,7 @@ impl Runtime {
             && self.sdl.input(&current.id).is_none()
         {
             let _ = failure.get_or_insert_with(|| {
-                io::Error::other(i18n!(err_device_disconnected, current.model.name))
+                io::Error::other(DeviceError::Disconnected(current.model.name))
             });
         }
         if let Some(error) = failure {
@@ -614,10 +613,10 @@ impl Runtime {
         };
         let id = current.id.clone();
         self.status.set(&self.updates, &id, Phase::Stopping, None);
-        let result = super::with_cleanup(
+        let result = crate::with_cleanup(
             failure.map_or(Ok(()), Err),
             current.close(&self.sdl),
-            i18n!(err_device_restore),
+            crate::Cleanup::Device,
         );
         let phase = match &result {
             Ok(()) => Phase::Released,

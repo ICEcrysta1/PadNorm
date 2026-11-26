@@ -1,7 +1,7 @@
 //! 抽象状态到 Xbox 360 按键位、轴量化和原生提交。
 
 use super::quantize;
-use crate::mapping::gamepad::{GamepadButton, GamepadOutput};
+use crate::mapping::gamepad::{GamepadButton, GamepadOutput, device::models::DeviceKind};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]
@@ -17,10 +17,6 @@ pub(crate) struct OutputReport {
     pub(crate) left_stick: [i16; 2],
     pub(crate) right_stick: [i16; 2],
 }
-pub(crate) const BUTTONS: &[GamepadButton] = GamepadButton::ALL
-    .split_at(GamepadButton::Microphone.index())
-    .0;
-
 pub(crate) fn mask(button: GamepadButton) -> u16 {
     use GamepadButton::*;
     match button {
@@ -49,7 +45,8 @@ pub(crate) fn decode_i16(value: i16) -> f64 {
 
 impl OutputReport {
     pub(crate) fn from_mapped(output: &GamepadOutput) -> Self {
-        let buttons = BUTTONS
+        let buttons = DeviceKind::Xbox360
+            .output_buttons()
             .iter()
             .copied()
             .filter(|&button| output.button(button).pressed)

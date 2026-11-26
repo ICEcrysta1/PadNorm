@@ -16,13 +16,12 @@ use super::{
 };
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::{
-    Input,
+    DeviceError, Input,
     device::models::{DeviceDefinition, DeviceKind},
     discovery::{Connection, DeviceInfo, windows::interface_instance},
-    inputs::dualsense,
+    inputs::{Report, dualsense},
     outputs::{
-        self,
-        dualsense::{NativeDevice as DualSenseOutput, Report},
+        dualsense::{NativeDevice as DualSenseOutput, encode},
         xbox::{NativeDevice as XboxOutput, OutputReport},
     },
 };
@@ -56,12 +55,9 @@ impl Session {
         hid: &HidBackend,
     ) -> io::Result<(Self, Input)> {
         let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
-        let library = library.canonicalize().map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                i18n!(err_device_library, library.display(), error = error),
-            )
-        })?;
+        let library = library
+            .canonicalize()
+            .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let instance = interface_instance(&device.id)?;
         match model.kind {
             DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
@@ -144,9 +140,7 @@ impl Session {
     ) -> io::Result<(Self, Input)> {
         match opened {
             Ok((endpoint, input)) => Ok((Self { endpoint, hiding }, input)),
-            Err(error) => {
-                super::with_cleanup(Err(error), hiding.release(), i18n!(err_device_restore))
-            }
+            Err(error) => crate::with_cleanup(Err(error), hiding.release(), crate::Cleanup::Device),
         }
     }
 
@@ -174,7 +168,7 @@ impl Session {
                 model,
                 last,
                 ..
-            } => native.submit(&last.encode(outputs::buttons(model.kind), output)),
+            } => native.submit(&encode(last, model.kind.output_buttons(), output)),
             Endpoint::Xbox { native, .. } => native.submit(&OutputReport::from_mapped(output)),
         }
     }
@@ -219,6 +213,6 @@ impl Session {
 fn not_ready(model: &DeviceDefinition) -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
-        i18n!(err_device_disconnected, model.name),
+        DeviceError::Disconnected(model.name),
     )
 }

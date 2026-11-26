@@ -52,26 +52,32 @@ pub(crate) fn subscribe() -> watch::Receiver<Language> {
 }
 
 macro_rules! i18n {
-    ($key:ident) => {
-        match $crate::i18n::language() {
-            $crate::settings::Language::ZhHans => $crate::i18n::zh_hans::message!($key),
-            $crate::settings::Language::ZhHant => $crate::i18n::zh_hant::message!($key),
-            $crate::settings::Language::En => $crate::i18n::en::message!($key),
-            $crate::settings::Language::Ja => $crate::i18n::ja::message!($key),
-            $crate::settings::Language::Ko => $crate::i18n::ko::message!($key),
-            $crate::settings::Language::Fr => $crate::i18n::fr::message!($key),
-            $crate::settings::Language::De => $crate::i18n::de::message!($key),
-        }
+    (@render $locale:ident, $key:ident) => {
+        $crate::i18n::$locale::message!($key)
     };
-    ($key:ident, $($args:tt)*) => {
+    (@render $locale:ident, $key:ident, $($args:tt)*) => {
+        format!($crate::i18n::$locale::message!($key), $($args)*)
+    };
+    ($key:ident $(, $($args:tt)*)?) => {
         match $crate::i18n::language() {
-            $crate::settings::Language::ZhHans => format!($crate::i18n::zh_hans::message!($key), $($args)*),
-            $crate::settings::Language::ZhHant => format!($crate::i18n::zh_hant::message!($key), $($args)*),
-            $crate::settings::Language::En => format!($crate::i18n::en::message!($key), $($args)*),
-            $crate::settings::Language::Ja => format!($crate::i18n::ja::message!($key), $($args)*),
-            $crate::settings::Language::Ko => format!($crate::i18n::ko::message!($key), $($args)*),
-            $crate::settings::Language::Fr => format!($crate::i18n::fr::message!($key), $($args)*),
-            $crate::settings::Language::De => format!($crate::i18n::de::message!($key), $($args)*),
+            $crate::settings::Language::ZhHans => i18n!(@render zh_hans, $key $(, $($args)*)?),
+            $crate::settings::Language::ZhHant => i18n!(@render zh_hant, $key $(, $($args)*)?),
+            $crate::settings::Language::En => i18n!(@render en, $key $(, $($args)*)?),
+            $crate::settings::Language::Ja => i18n!(@render ja, $key $(, $($args)*)?),
+            $crate::settings::Language::Ko => i18n!(@render ko, $key $(, $($args)*)?),
+            $crate::settings::Language::Fr => i18n!(@render fr, $key $(, $($args)*)?),
+            $crate::settings::Language::De => i18n!(@render de, $key $(, $($args)*)?),
         }
     };
 }
+
+pub(crate) mod display;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) mod message;
+mod path_error;
+
+pub(crate) use display::localized_text;
+#[cfg(windows)]
+pub(crate) use display::{
+    APP_BRAND, APP_NAME, APP_VERSION, button_label, milliseconds, percent, sensitivity,
+};

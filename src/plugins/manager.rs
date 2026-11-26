@@ -1,6 +1,7 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
+use crate::i18n::message;
 use crate::paths::checked_target;
 use padnorm_plugin_api::{ConfigScope, ConfigValue, Configuration};
 use serde::{Deserialize, Serialize};
@@ -124,7 +125,7 @@ pub(crate) fn set_enabled(
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     let registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
-        return Err(io::Error::other(i18n!(err_plugin_invalid_manifest)));
+        return Err(io::Error::other(message::err_plugin_invalid_manifest()));
     }
     save(registry, wake, |registry| {
         registry.preferences.entry(guid.into()).or_default().enabled = enabled;
@@ -133,13 +134,13 @@ pub(crate) fn set_enabled(
     let (complete, applied) = mpsc::channel();
     let notification = commands
         .send(crate::mapping::gamepad::Command::PluginsChanged { complete })
-        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))
+        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))
         .and_then(|_| {
             wake.signal();
             // 确认设备线程观察到本次开关，快速停用再启用也不会被快照合并掉。
             applied
                 .recv()
-                .map_err(|_| io::Error::other(i18n!(err_plugin_toggle_interrupted)))
+                .map_err(|_| io::Error::other(message::err_plugin_toggle_interrupted()))
         });
     let settings = crate::settings::Settings::reconcile_theme_at(
         &crate::settings::directory()?.join("settings.yaml"),
@@ -160,14 +161,14 @@ pub(crate) fn save_configuration(
         .entries
         .iter()
         .find(|entry| entry.directory == directory && entry.is_registered())
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_missing_manifest)))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_missing_manifest()))?;
     let manifest = entry.manifest.as_ref().expect("有效插件声明");
     if manifest.config.is_none() {
-        return Err(io::Error::other(i18n!(err_plugin_no_config)));
+        return Err(io::Error::other(message::err_plugin_no_config()));
     }
     let guid = manifest.guid.clone();
     let defaults = super::read_configuration(directory, manifest)?;
-    let conflict = || io::Error::other(i18n!(err_plugin_config_changed));
+    let conflict = || io::Error::other(message::err_plugin_config_changed());
     if registry.configurations.get(&guid) != Some(&defaults) {
         return Err(conflict());
     }
@@ -223,7 +224,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     if let Err(error) = result {
         crate::messages::error(
             crate::messages::Category::Plugin,
-            i18n!(err_plugin_save_usage, error = error),
+            message::err_plugin_save_usage(&error),
         );
     }
 }
@@ -232,8 +233,12 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
 pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut file = vec![0u16; 32768];
-    let filter: Vec<u16> = i18n!(err_plugin_manifest_filter).encode_utf16().collect();
-    let title: Vec<u16> = i18n!(err_plugin_manifest_title).encode_utf16().collect();
+    let filter: Vec<u16> = message::err_plugin_manifest_filter()
+        .encode_utf16()
+        .collect();
+    let title: Vec<u16> = message::err_plugin_manifest_title()
+        .encode_utf16()
+        .collect();
     let mut dialog = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         lpstrFilter: filter.as_ptr(),
@@ -248,7 +253,7 @@ pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
         return if error == 0 {
             Ok(None)
         } else {
-            Err(io::Error::other(i18n!(err_plugin_open_file, error = error)))
+            Err(io::Error::other(message::err_plugin_open_file(&error)))
         };
     }
     use std::os::windows::ffi::OsStringExt;
@@ -273,25 +278,29 @@ pub(crate) fn install_online(
     wake: &Wake,
 ) -> io::Result<()> {
     super::validate_guid(&plugin.guid)?;
-    let scratch = std::env::temp_dir().join(format!(
+    let temporary = std::env::temp_dir();
+    let name = format!(
         "padnorm-download-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_nanos()
-    ));
+    );
+    let relative = Path::new(&name);
+    let scratch = checked_target(Some(&temporary), relative)?;
     let source = scratch.join(&plugin.guid);
     let result = (|| {
         super::repository::download(plugin, &source)?;
         install_downloaded(&plugin.guid, &source, commands, wake)
     })();
-    let cleanup = if scratch.exists() {
-        fs::remove_dir_all(&scratch)
-    } else {
+    let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
+        if directory.try_exists()? {
+            fs::remove_dir_all(directory)?;
+        }
         Ok(())
-    };
-    result.and(cleanup)
+    });
+    crate::with_cleanup(result, cleanup, crate::Cleanup::PluginDirectory)
 }
 
 fn install_downloaded(
@@ -317,22 +326,22 @@ fn install_downloaded(
         );
     };
     if existing.source != PluginSource::Online {
-        return Err(io::Error::other(i18n!(err_plugin_offline_guid)));
+        return Err(io::Error::other(message::err_plugin_offline_guid()));
     }
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(PluginSource::Online.folder()))?;
     if existing.directory.parent() != Some(root.as_path()) {
-        return Err(io::Error::other(i18n!(err_plugin_update_directory)));
+        return Err(io::Error::other(message::err_plugin_update_directory()));
     }
     let relative = Path::new(existing.directory.file_name().expect("直属插件目录"));
     if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
-        return Err(io::Error::other(i18n!(err_plugin_update_directory)));
+        return Err(io::Error::other(message::err_plugin_update_directory()));
     }
     let backup_name = format!("padnorm-plugin-backup-{guid}");
     let backup = Path::new(&backup_name);
     let backup_path = checked_target(Some(&library), backup)?;
     if backup_path.exists() {
-        return Err(io::Error::other(i18n!(err_plugin_backup_exists)));
+        return Err(io::Error::other(message::err_plugin_backup_exists()));
     }
     let (complete, stopped) = mpsc::channel();
     commands
@@ -340,17 +349,16 @@ fn install_downloaded(
             directory: existing.directory.clone(),
             complete,
         })
-        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
+        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))?;
     wake.signal();
     stopped
         .recv()
-        .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
+        .map_err(|_| io::Error::other(message::err_plugin_stop_interrupted()))?
         .map_err(io::Error::other)?;
     let target = checked_target(Some(&root), relative);
     if let Err(error) = target.and_then(|target| fs::rename(target, &backup_path)) {
-        super::publish((*current).clone())?;
-        wake.signal();
-        return Err(error);
+        let restore = super::publish((*current).clone()).map(|_| wake.signal());
+        return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
     let result = install_directory(
         &source.join("manifest.yaml"),
@@ -360,13 +368,16 @@ fn install_downloaded(
     );
     if let Err(error) = result {
         // install_directory 已清理本次失败目录，回滚后才重新唤醒运行时。
-        fs::rename(
-            checked_target(Some(&library), backup)?,
-            checked_target(Some(&root), relative)?,
-        )?;
-        super::publish((*current).clone())?;
-        wake.signal();
-        return Err(error);
+        let restore = (|| {
+            fs::rename(
+                checked_target(Some(&library), backup)?,
+                checked_target(Some(&root), relative)?,
+            )?;
+            super::publish((*current).clone())?;
+            wake.signal();
+            Ok(())
+        })();
+        return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
     fs::remove_dir_all(checked_target(Some(&library), backup)?)
 }
@@ -381,18 +392,18 @@ fn install_directory(
         .file_name()
         .is_none_or(|name| name != "manifest.yaml")
     {
-        return Err(io::Error::other(i18n!(err_plugin_select_manifest)));
+        return Err(io::Error::other(message::err_plugin_select_manifest()));
     }
     let source = manifest_path
         .parent()
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_file_directory)))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
     let manifest: super::Manifest =
         serde_saphyr::from_str(&fs::read_to_string(&manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(io::Error::other(i18n!(err_plugin_missing_main)));
+        return Err(io::Error::other(message::err_plugin_missing_main()));
     }
     let current = registry()?;
     if current.entries.iter().any(|entry| {
@@ -402,14 +413,14 @@ fn install_directory(
             .is_some_and(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
             && replacement != Some(entry.directory.as_path())
     }) {
-        return Err(io::Error::other(i18n!(err_plugin_already_installed)));
+        return Err(io::Error::other(message::err_plugin_already_installed()));
     }
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(origin.folder()))?;
     fs::create_dir_all(&root)?;
     let canonical_source = source.canonicalize()?;
     if root.canonicalize()?.starts_with(&canonical_source) {
-        return Err(io::Error::other(i18n!(err_plugin_contains_library)));
+        return Err(io::Error::other(message::err_plugin_contains_library()));
     }
     let installed_name = replacement
         .unwrap_or(&canonical_source)
@@ -428,10 +439,7 @@ fn install_directory(
             let relative = Path::new(file);
             let path = checked_target(Some(source), relative)?;
             if !fs::metadata(&path)?.is_file() {
-                return Err(io::Error::other(i18n!(
-                    err_plugin_regular_file,
-                    file = file
-                )));
+                return Err(io::Error::other(message::err_plugin_regular_file(&file)));
             }
             let target = checked_target(Some(&destination), relative)?;
             fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
@@ -443,7 +451,7 @@ fn install_directory(
             .iter()
             .any(|entry| entry.directory == destination && entry.is_registered())
         {
-            return Err(io::Error::other(i18n!(err_plugin_install_registration)));
+            return Err(io::Error::other(message::err_plugin_install_registration()));
         }
         save(next, wake, |registry| {
             if replacement.is_none() {
@@ -457,8 +465,10 @@ fn install_directory(
             Ok(())
         })
     })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&destination);
+    if let Err(error) = result {
+        let cleanup =
+            checked_target(Some(&root), Path::new(installed_name)).and_then(fs::remove_dir_all);
+        return crate::with_cleanup(Err(error), cleanup, crate::Cleanup::PluginDirectory);
     }
     result
 }
@@ -474,15 +484,15 @@ pub(crate) fn uninstall(
         .entries
         .iter()
         .find(|entry| entry.directory == path)
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_not_listed)))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(entry.source.folder()))?;
     if path.parent() != Some(root.as_path()) {
-        return Err(io::Error::other(i18n!(err_plugin_uninstall_directory)));
+        return Err(io::Error::other(message::err_plugin_uninstall_directory()));
     }
     let relative = Path::new(path.file_name().expect("直属插件目录"));
     if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
-        return Err(io::Error::other(i18n!(err_plugin_uninstall_directory)));
+        return Err(io::Error::other(message::err_plugin_uninstall_directory()));
     }
     let (sender, result) = mpsc::channel();
     commands
@@ -490,21 +500,24 @@ pub(crate) fn uninstall(
             directory: path.to_owned(),
             complete: sender,
         })
-        .map_err(|_| io::Error::other(i18n!(err_device_thread_stopped)))?;
+        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))?;
     wake.signal();
     result
         .recv()
-        .map_err(|_| io::Error::other(i18n!(err_plugin_stop_interrupted)))?
+        .map_err(|_| io::Error::other(message::err_plugin_stop_interrupted()))?
         .map_err(io::Error::other)?;
     let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
-    let next = with_preferences(current.reload(&directory()?)?)?;
-    super::publish(next)?;
-    wake.signal();
-    let settings = crate::settings::Settings::reconcile_theme_at(
-        &crate::settings::directory()?.join("settings.yaml"),
-    );
-    removal.and(settings.map(|_| ()))
+    let refresh = (|| {
+        let next = with_preferences(current.reload(&directory()?)?)?;
+        super::publish(next)?;
+        wake.signal();
+        crate::settings::Settings::reconcile_theme_at(
+            &crate::settings::directory()?.join("settings.yaml"),
+        )
+        .map(|_| ())
+    })();
+    crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
 
+use crate::i18n::message;
 use std::{
     io,
     mem::size_of,
@@ -49,7 +50,7 @@ static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 fn hwnd(window: &dyn Window) -> io::Result<HWND> {
     match window.window_handle().map_err(io::Error::other)?.as_raw() {
         RawWindowHandle::Win32(handle) => Ok(handle.hwnd.get() as HWND),
-        _ => Err(io::Error::other(i18n!(err_ui_native_window))),
+        _ => Err(io::Error::other(message::err_ui_native_window())),
     }
 }
 
@@ -184,7 +185,7 @@ pub(super) fn measure(window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
 
 fn check(status: i32) -> io::Result<()> {
     if status < 0 {
-        Err(io::Error::other(i18n!(err_ui_dwm, status = status)))
+        Err(io::Error::other(message::err_ui_dwm(&status)))
     } else {
         Ok(())
     }

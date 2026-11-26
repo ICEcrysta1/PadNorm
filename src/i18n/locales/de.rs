@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "Farbschema" };
     (settings_default_theme) => { "Standardfarbschema" };
     (settings_color_theme_hint) => { "Farbschema der Oberfläche auswählen" };
-    (settings_status_saving) => { "•  Wird gespeichert…" };
-    (settings_status_reloading) => { "•  Wird neu geladen…" };
-    (settings_status_dirty) => { "•  Änderungen ausstehend" };
-    (settings_status_failed) => { "•  Vorgang unvollständig" };
-    (settings_status_loading_sources) => { "•  Repositorys werden geladen…" };
-    (settings_status_synced) => { "•  Synchron · Keine offenen Änderungen" };
+    (settings_status_reloading) => { "Wird neu geladen…" };
+    (settings_status_dirty) => { "Änderungen ausstehend" };
+    (settings_status_loading_sources) => { "Repositorys werden geladen…" };
+    (settings_status_synced) => { "Synchron · Keine offenen Änderungen" };
     (settings_online_repositories) => { "Online-Repositorys" };
     (settings_add_repository) => { "Drittanbieter-Repository hinzufügen" };
     (settings_repository_address_hint) => { "YAML-Index-URL oder GitHub-Repository-Link eingeben" };
@@ -356,6 +354,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "Geräteprofil fehlt in settings.yaml: {device}" };
     (err_settings_invalid_name) => { "Ungültiges Geräteverzeichnis oder ungültiger Profildateiname: {name}" };
     (err_settings_exe_directory) => { "Das EXE-Verzeichnis wurde nicht gefunden" };
+    (err_path_relative) => { "Ungültiger relativer Pfad: {path}" };
+    (err_path_parent) => { "Der übergeordnete Pfad muss ein Verzeichnis sein: {path}" };
+    (err_path_outside) => { "Der Pfad liegt außerhalb seines Verzeichnisses: {path}" };
+    (err_path_link) => { "Der Pfad darf keine Verknüpfungen oder Analysepunkte enthalten: {path}" };
     (err_settings_missing_filename) => { "Im Konfigurationspfad fehlt der Dateiname" };
     (err_settings_external_change) => { "Die Konfiguration wurde extern geändert. Vor dem Speichern neu laden" };
 
@@ -370,6 +372,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
     (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
+    (mapping_yaml_value) => { "ein YAML-Wert" };
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
     (err_mapping_unknown_target) => { "Unbekanntes Feld „{field}“ für das Belegungsziel. Erwartet: {expected}" };
     (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld gamepad, keyboard, mouse, system oder plugin enthalten" };
@@ -438,6 +441,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "Doppelte Theme-ID in Plugin {}: {}" };
     (err_plugin_unexpected_theme) => { "Eine Eingabesitzung hat Themefarben zurückgegeben" };
     (err_plugin_duplicate_start) => { "Doppelte Plugin-Startanforderung" };
+    (err_plugin_curve_argument) => { "curve(strength) benötigt eine endliche Zahl" };
+    (err_plugin_curve_unavailable) => { "Kurve nicht verfügbar" };
     (err_plugin_execution_failed) => { "Plugin-Ausführung fehlgeschlagen: {error}" };
 
     // 诊断：在线仓库与下载。
@@ -458,7 +463,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
     (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
     (err_device_restore) => { "Physischen Controller wiederherstellen" };
-    (err_device_cleanup) => { "{previous}; {context} fehlgeschlagen: {error}" };
+    (err_cleanup) => { "{previous}; {context} fehlgeschlagen: {error}" };
+    (err_plugin_restore) => { "Altes Plugin wiederherstellen" };
+    (err_plugin_cleanup_directory) => { "Plugin-Verzeichnis bereinigen" };
+    (err_cleanup_write) => { "Unvollständigen Schreibvorgang bereinigen" };
     (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
@@ -548,6 +556,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
     // Einheitliche Benachrichtigungs-Pipeline: Titel und Quellenkategorien.
     (message_title) => { "PadNorm-Benachrichtigung" };
+    (message_context) => { "{context}: {message}" };
     (message_mapping) => { "Zuordnung" };
     (message_settings) => { "Einstellungen" };
     (message_hidhide) => { "HID-Ausblendung" };

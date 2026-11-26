@@ -35,6 +35,7 @@ pub(super) struct Anchored<'a, Message> {
     content: Content<'a, Message>,
     position: ContentLayout<Message>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
+    enabled: bool,
 }
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
@@ -47,7 +48,13 @@ impl<'a, Message> Anchored<'a, Message> {
             content: LazyCell::new(Box::new(content)),
             position,
             on_shortcut: None,
+            enabled: true,
         }
+    }
+
+    pub(super) fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     pub(super) fn on_shortcut(
@@ -83,6 +90,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
+        if !self.enabled {
+            tree.state.downcast_mut::<State>().open = false;
+        }
         tree.children[0].diff(&self.trigger);
         if let Some(content) = LazyCell::get(&self.content) {
             tree.children[1].diff(content);
@@ -151,6 +161,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.modifiers = *modifiers;
+        }
+        if !self.enabled {
+            return;
         }
         if !state.open
             && self.on_shortcut.as_ref().is_some_and(|shortcut| {

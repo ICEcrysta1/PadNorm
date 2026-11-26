@@ -1,5 +1,6 @@
 //! 鼠标映射状态到 Win32 事件的提交与释放。
 
+use crate::i18n::message;
 use std::io;
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{
@@ -11,7 +12,7 @@ use windows_sys::Win32::UI::{
 };
 
 use super::{Action as MouseAction, State as MouseState};
-use crate::mapping::send_input::{INPUT_TAG, send_input, sync_buttons};
+use crate::mapping::send_input::{INPUT_TAG, InputAction, send_input, sync_buttons};
 
 #[derive(Default)]
 pub(crate) struct MouseOutput {
@@ -30,14 +31,7 @@ impl MouseOutput {
             |action, pressed| {
                 // 滚轮松开只重置上升沿。
                 if let Some(input) = mouse_input(action, pressed) {
-                    send_input(&input, || {
-                        let verb = if pressed {
-                            i18n!(err_input_output)
-                        } else {
-                            i18n!(err_input_release)
-                        };
-                        i18n!(err_input_mouse, action = action, verb = verb)
-                    })
+                    send_input(&input, InputAction::Mouse(action, pressed))
                 } else {
                     Ok(())
                 }
@@ -92,7 +86,7 @@ fn mouse_input(action: MouseAction, pressed: bool) -> Option<INPUT> {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", i18n!(err_input_mouse_release, error = error));
+            eprintln!("{}", message::err_input_mouse_release(&error));
         }
     }
 }

@@ -1,5 +1,6 @@
 //! 映射页面按型号保留草稿；基线统一取自共享 Catalog，刷新与配置列表不再归本模块。
 
+use crate::i18n::message;
 use std::collections::BTreeMap;
 
 use iced::widget::{Space, container};
@@ -99,7 +100,14 @@ impl Workspace {
                 // 配置操作在途时禁用映射编辑（Saved 完成除外），沿用拆分前的共享 busy 守卫：
                 // 配置操作不能在草稿脏时发起，编辑又在此期间被禁，草稿遂保持干净，
                 // sync_baseline 跟随新基线而不会把应用内激活/导入误判为外部冲突。
-                if catalog.busy() && !matches!(message, button_mapping::Message::Saved(_)) {
+                if catalog.busy()
+                    && !matches!(
+                        message,
+                        button_mapping::Message::Saved(_)
+                            | button_mapping::Message::DiagramRequested(_)
+                            | button_mapping::Message::DiagramReady(_)
+                    )
+                {
                     return Task::none();
                 }
                 let Some(baseline) = catalog.snapshot(device) else {
@@ -128,11 +136,11 @@ impl Workspace {
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {
-            i18n!(mapping_loading)
+            message::mapping_loading()
         } else if self.unconfigured {
-            i18n!(device_sdl_unconfigured)
+            message::device_sdl_unconfigured()
         } else {
-            i18n!(device_connect_hint)
+            message::device_connect_hint()
         };
         controls::panel(
             container(controls::label(text).color(theme::text())).center(Fill),

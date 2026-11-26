@@ -1,14 +1,17 @@
 //! 本地与在线插件管理；复用仓库清单，文件操作由后台任务完成。
 
+use crate::i18n::message;
 pub(in crate::ui) mod configuration;
 mod online;
 
+use crate::i18n::display::{detail, plugin_id, version};
+use crate::i18n::localized_text;
 use crate::{
     assets::{action, navigation, status},
     mapping::gamepad::{Command, Status},
     messages::Category,
     plugins::{
-        PluginEntry, PluginSource, Registry, localized_text, manager, repository,
+        PluginEntry, PluginSource, Registry, manager, repository,
         runtime::{PluginPhase, Wake},
     },
     ui::{controls, save_task, theme},
@@ -35,10 +38,10 @@ pub(in crate::ui) enum Filter {
 impl std::fmt::Display for Filter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::All => i18n!(plugin_filter_all),
-            Self::Enabled => i18n!(plugin_filter_enabled),
-            Self::Disabled => i18n!(plugin_filter_disabled),
-            Self::Updates => i18n!(plugin_filter_updates),
+            Self::All => message::plugin_filter_all(),
+            Self::Enabled => message::plugin_filter_enabled(),
+            Self::Disabled => message::plugin_filter_disabled(),
+            Self::Updates => message::plugin_filter_updates(),
         })
     }
 }
@@ -359,7 +362,7 @@ impl Page {
         refreshing: bool,
     ) -> Element<'a, Message> {
         let title = row![
-            controls::label(i18n!(ui_plugin))
+            controls::label(message::ui_plugin())
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -371,7 +374,7 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(action::REFRESH_CW, 14, theme::text_primary()),
-                    controls::label(i18n!(plugin_check_updates))
+                    controls::label(message::plugin_check_updates())
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -382,7 +385,8 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(action::PLUS, 14, theme::success_foreground()),
-                    controls::label(i18n!(plugin_install_file)).color_maybe(None::<iced::Color>)
+                    controls::label(message::plugin_install_file())
+                        .color_maybe(None::<iced::Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -393,7 +397,7 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced::Center);
-        let header = column![controls::caption(i18n!(plugin_breadcrumb)), title].spacing(5);
+        let header = column![controls::caption(message::plugin_breadcrumb()), title].spacing(5);
         let mut entries: Vec<_> = self
             .registry
             .entries()
@@ -406,14 +410,14 @@ impl Page {
             let search = search_input(&self.local_search, size.width, Message::LocalSearch);
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, theme::curve()),
-                controls::label(i18n!(plugin_local_library)).color(theme::text_bright()),
+                controls::label(message::plugin_local_library()).color(theme::text_bright()),
             ]
             .spacing(9)
             .align_y(iced::Center);
             let state = controls::caption(if self.busy {
-                i18n!(ui_working).to_owned()
+                message::ui_working().to_owned()
             } else {
-                i18n!(plugin_enabled_count, count = count)
+                message::plugin_enabled_count(&count)
             })
             .color(theme::success_outline());
             let inner: Element<'_, Message> = if size.width < 850.0 {
@@ -455,7 +459,7 @@ impl Page {
             Space::new().width(Fill),
             row![
                 operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
-                controls::caption(i18n!(plugin_count_recent, total))
+                controls::caption(message::plugin_count_recent(&total))
             ]
             .spacing(6)
             .align_y(iced::Center)
@@ -496,12 +500,11 @@ impl Page {
                 continue;
             }
             let mut rows = column![
-                container(controls::caption(format!(
-                    "{} · {}",
+                container(controls::caption(detail(
                     if enabled {
-                        i18n!(plugin_filter_enabled)
+                        message::plugin_filter_enabled()
                     } else {
-                        i18n!(plugin_filter_disabled)
+                        message::plugin_filter_disabled()
                     },
                     group.len()
                 )))
@@ -520,13 +523,13 @@ impl Page {
         }
         if entries.is_empty() {
             list = list.push(controls::caption(if !query.is_empty() {
-                i18n!(plugin_no_matches)
+                message::plugin_no_matches()
             } else if total == 0 {
-                i18n!(plugin_local_empty)
+                message::plugin_local_empty()
             } else if self.filter == Filter::Enabled {
-                i18n!(plugin_enabled_empty)
+                message::plugin_enabled_empty()
             } else {
-                i18n!(plugin_disabled_empty)
+                message::plugin_disabled_empty()
             }));
         }
         // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
@@ -563,12 +566,12 @@ impl Page {
         }
         if !entry.is_registered() {
             description = description
-                .push(controls::caption(i18n!(plugin_load_failed)).color(theme::danger()));
+                .push(controls::caption(message::plugin_load_failed()).color(theme::danger()));
         } else if manifest
             .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed(_))))
         {
             description = description
-                .push(controls::caption(i18n!(plugin_runtime_failed)).color(theme::danger()));
+                .push(controls::caption(message::plugin_runtime_failed()).color(theme::danger()));
         }
         let select = button(
             row![self.logo(entry, 40), description]
@@ -584,7 +587,7 @@ impl Page {
         });
         let version = manifest
             .filter(|item| !item.version.is_empty())
-            .map(|item| format!("v{}", item.version))
+            .map(|item| version(&item.version))
             .unwrap_or_default();
         let toggle = controls::toggle(
             self.enabled(entry),
@@ -630,7 +633,7 @@ impl Page {
             .device
             .filter(|device| self.connected.contains(&device.id));
         Some(configuration::view(
-            Some(i18n!(plugin_configuration)),
+            Some(message::plugin_configuration()),
             &configuration.fields,
             manifest.default_language.as_deref(),
             device,
@@ -662,7 +665,7 @@ impl Page {
             return self.online_properties(source, plugin);
         }
         let heading = row![
-            controls::label(i18n!(plugin_details))
+            controls::label(message::plugin_details())
                 .color(theme::text_bright())
                 .width(Fill),
             operation_icon(status::INFO, 15, theme::text()),
@@ -678,7 +681,7 @@ impl Page {
                 .find(|entry| self.selected.as_ref() == Some(&entry.directory))
         }) else {
             return controls::property_panel(
-                column![heading, controls::caption(i18n!(plugin_select_hint))].spacing(14),
+                column![heading, controls::caption(message::plugin_select_hint())].spacing(14),
                 Space::new(),
             );
         };
@@ -686,9 +689,8 @@ impl Page {
         let summary = controls::selection_summary(
             self.logo(entry, 42),
             entry.name().into_owned(),
-            Some(format!(
-                "ID · {}",
-                manifest.map_or(i18n!(ui_unreadable), |item| item.id.as_str())
+            Some(plugin_id(
+                manifest.map_or(message::ui_unreadable(), |item| item.id.as_str()),
             )),
         );
         let online_metadata = online.or_else(|| {
@@ -704,14 +706,14 @@ impl Page {
             })
         });
         let source = match entry.source {
-            PluginSource::Offline => i18n!(ui_local),
-            PluginSource::Online => {
-                online_metadata.map_or(i18n!(ui_online), |(source, _)| online_source_name(source))
-            }
+            PluginSource::Offline => message::ui_local(),
+            PluginSource::Online => online_metadata.map_or(message::ui_online(), |(source, _)| {
+                online_source_name(source)
+            }),
         };
         let integration = integration(
             source,
-            manifest.map_or(i18n!(ui_unreadable), |item| item.guid.as_str()),
+            manifest.map_or(message::ui_unreadable(), |item| item.guid.as_str()),
             [
                 manifest.map_or("", |item| item.author.as_str()),
                 online_metadata.map_or("", |(_, plugin)| plugin.author.as_str()),
@@ -723,7 +725,7 @@ impl Page {
         );
         let capabilities = capabilities(manifest);
         let mut state =
-            column![controls::label(i18n!(plugin_integration_status)).color(theme::text())]
+            column![controls::label(message::plugin_integration_status()).color(theme::text())]
                 .spacing(10)
                 .width(Fill);
         if entry.is_registered() {
@@ -733,12 +735,12 @@ impl Page {
                 || !manifest.triggers.is_empty();
             let mut hints = Vec::new();
             if has_controls {
-                hints.push(i18n!(plugin_available_in_mapping));
+                hints.push(message::plugin_available_in_mapping());
             }
             if !manifest.themes.is_empty() {
-                hints.push(i18n!(plugin_available_in_themes));
+                hints.push(message::plugin_available_in_themes());
             }
-            hints.push(i18n!(plugin_identity_hint));
+            hints.push(message::plugin_identity_hint());
             for text in hints {
                 state = state.push(
                     row![
@@ -752,16 +754,18 @@ impl Page {
             let status = if !has_controls && !manifest.themes.is_empty() {
                 None
             } else if !self.enabled(entry) {
-                Some((i18n!(plugin_disabled), theme::text()))
+                Some((message::plugin_disabled(), theme::text()))
             } else {
                 match self.phases.get(&manifest.guid) {
                     Some(PluginPhase::Running) => {
-                        Some((i18n!(plugin_running), theme::success_outline()))
+                        Some((message::plugin_running(), theme::success_outline()))
                     }
-                    Some(PluginPhase::Starting) => Some((i18n!(plugin_starting), theme::text())),
+                    Some(PluginPhase::Starting) => {
+                        Some((message::plugin_starting(), theme::text()))
+                    }
                     // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                     Some(PluginPhase::Failed(_)) => None,
-                    None => Some((i18n!(plugin_waiting_gamepad), theme::text())),
+                    None => Some((message::plugin_waiting_gamepad(), theme::text())),
                 }
             };
             if let Some((text, color)) = status {
@@ -825,7 +829,7 @@ impl Page {
             });
         let (label, icon, color, action) = if let Some(configuration) = pending {
             (
-                i18n!(plugin_config_save),
+                message::plugin_config_save(),
                 action::CHECK,
                 theme::success_outline(),
                 Message::SaveConfiguration(
@@ -837,7 +841,7 @@ impl Page {
             )
         } else {
             (
-                i18n!(plugin_uninstall),
+                message::plugin_uninstall(),
                 action::TRASH,
                 theme::warning(),
                 Message::Uninstall(entry.directory.clone()),
@@ -877,7 +881,7 @@ impl Page {
             ..button::Style::default()
         });
         let mut footer = column![
-            controls::caption(i18n!(plugin_uninstall_hint)).width(Fill),
+            controls::caption(message::plugin_uninstall_hint()).width(Fill),
             action
         ]
         .spacing(16)
@@ -887,9 +891,8 @@ impl Page {
         {
             footer = footer.push(
                 controls::button(
-                    container(controls::label(i18n!(
-                        plugin_update_version,
-                        plugin.version
+                    container(controls::label(message::plugin_update_version(
+                        &plugin.version,
                     )))
                     .center_x(Fill),
                     controls::ButtonTone::Success,
@@ -917,14 +920,14 @@ fn plugin_logo(
 
 fn capabilities(manifest: Option<&padnorm_plugin_api::Manifest>) -> Element<'_, Message> {
     let mut capabilities =
-        column![controls::label(i18n!(plugin_capabilities)).color(theme::text())]
+        column![controls::label(message::plugin_capabilities()).color(theme::text())]
             .spacing(10)
             .width(Fill);
     if let Some(manifest) = manifest {
         for (name, items) in [
-            (i18n!(plugin_buttons), &manifest.buttons),
-            (i18n!(ui_stick), &manifest.sticks),
-            (i18n!(ui_trigger), &manifest.triggers),
+            (message::plugin_buttons(), &manifest.buttons),
+            (message::ui_stick(), &manifest.sticks),
+            (message::ui_trigger(), &manifest.triggers),
         ] {
             for item in items {
                 capabilities = capabilities.push(detail_row(
@@ -935,7 +938,7 @@ fn capabilities(manifest: Option<&padnorm_plugin_api::Manifest>) -> Element<'_, 
         }
         for item in &manifest.themes {
             capabilities = capabilities.push(detail_row(
-                i18n!(settings_color_theme),
+                message::settings_color_theme(),
                 localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
             ));
         }
@@ -944,19 +947,21 @@ fn capabilities(manifest: Option<&padnorm_plugin_api::Manifest>) -> Element<'_, 
             && manifest.triggers.is_empty()
             && manifest.themes.is_empty()
         {
-            capabilities = capabilities.push(controls::caption(i18n!(plugin_no_extra_controls)));
+            capabilities =
+                capabilities.push(controls::caption(message::plugin_no_extra_controls()));
         }
     } else {
-        capabilities = capabilities.push(controls::caption(i18n!(plugin_unreadable_capabilities)));
+        capabilities =
+            capabilities.push(controls::caption(message::plugin_unreadable_capabilities()));
     }
     capabilities.into()
 }
 
 fn online_source_name(source: &repository::Source) -> &'static str {
     if source.is_official() {
-        i18n!(ui_official)
+        message::ui_official()
     } else {
-        i18n!(ui_third_party)
+        message::ui_third_party()
     }
 }
 
@@ -969,16 +974,16 @@ fn integration(
     let author = authors
         .into_iter()
         .find(|author| !author.is_empty())
-        .unwrap_or(i18n!(ui_unspecified));
+        .unwrap_or(message::ui_unspecified());
     let license = licenses
         .into_iter()
         .find(|license| !license.trim().is_empty())
-        .unwrap_or(i18n!(plugin_license_reserved));
+        .unwrap_or(message::plugin_license_reserved());
     column![
-        controls::label(i18n!(plugin_integration)).color(theme::text()),
-        detail_row(i18n!(ui_source), source.to_owned()),
-        detail_row(i18n!(ui_author), author.to_owned()),
-        detail_row(i18n!(plugin_license), license.to_owned()),
+        controls::label(message::plugin_integration()).color(theme::text()),
+        detail_row(message::ui_source(), source.to_owned()),
+        detail_row(message::ui_author(), author.to_owned()),
+        detail_row(message::plugin_license(), license.to_owned()),
         guid_row(guid),
     ]
     .spacing(10)
@@ -991,7 +996,7 @@ fn search_input(
     width: f32,
     on_input: fn(String) -> Message,
 ) -> iced::widget::TextInput<'_, Message> {
-    controls::input(i18n!(plugin_search), value)
+    controls::input(message::plugin_search(), value)
         .width((width - 24.0).min(384.0))
         .size(12)
         .line_height(Pixels(17.0))

@@ -1,5 +1,6 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
+use crate::i18n::message;
 use std::{
     fs,
     future::Future,
@@ -42,6 +43,21 @@ impl PendingSave {
                 true
             })
             .then(|| Self(()))
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn refresh_in_background<T: Send + 'static>(
+        delay: std::time::Duration,
+        category: Option<Category>,
+        read: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        let pending = Self::refresh().ok_or(io::ErrorKind::Interrupted)?;
+        pending
+            .run_in_background(category.filter(|_| delay.is_zero()), read)
+            .await
     }
 
     pub(crate) async fn run_in_background<T: Send + 'static>(
@@ -174,7 +190,7 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
     let filename = path.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            i18n!(err_settings_missing_filename),
+            message::err_settings_missing_filename(),
         )
     })?;
     if let Some(parent) = path.parent() {
@@ -204,12 +220,16 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
         if let WriteMode::IfUnchanged(expected) = mode
             && fs::read_to_string(path)? != expected
         {
-            return Err(io::Error::other(i18n!(err_settings_external_change)));
+            return Err(io::Error::other(message::err_settings_external_change()));
         }
         fs::rename(&destination, path)
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&destination);
+    if let Err(error) = result {
+        return crate::with_cleanup(
+            Err(error),
+            fs::remove_file(&destination),
+            crate::Cleanup::FileWrite,
+        );
     }
     result
 }

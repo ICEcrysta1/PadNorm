@@ -1,6 +1,7 @@
 //! 在线插件库的搜索、分组、版本状态与详情；仓库状态仍由设置页持有。
 
 use super::*;
+use crate::i18n::message;
 use iced::widget::column;
 use repository::{Catalog, Plugin, Source};
 use std::collections::BTreeSet;
@@ -111,29 +112,25 @@ impl Page {
             .filter(|index| index.source.enabled)
             .filter_map(|index| index.fetched_at)
             .max();
-        let elapsed = last_check.map(controls::elapsed);
+        let elapsed = last_check.map(crate::i18n::display::elapsed);
         let status = iced::widget::responsive(move |size| {
             let search = search_input(&self.search, size.width, Message::Search);
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, theme::curve()),
-                controls::label(i18n!(plugin_online_library)).color(theme::text_bright())
+                controls::label(message::plugin_online_library()).color(theme::text_bright())
             ]
             .spacing(9)
             .align_y(iced::Center);
             let checked = controls::caption(if refreshing {
-                i18n!(plugin_checking).to_owned()
+                message::plugin_checking().to_owned()
             } else {
                 elapsed.as_ref().map_or_else(
-                    || i18n!(plugin_unchecked).into(),
-                    |age| i18n!(plugin_last_check, age = age),
+                    || message::plugin_unchecked().into(),
+                    |age| message::plugin_last_check(&age),
                 )
             });
-            let state = controls::caption(i18n!(
-                plugin_online_counts,
-                enabled_count = enabled_count,
-                updates = updates
-            ))
-            .color(theme::success_outline());
+            let state = controls::caption(message::plugin_online_counts(&enabled_count, &updates))
+                .color(theme::success_outline());
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
                     row![title, Space::new().width(Fill), state]
@@ -180,7 +177,7 @@ impl Page {
             .width(315);
             let sort = row![
                 operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
-                controls::caption(i18n!(plugin_count_recent, total))
+                controls::caption(message::plugin_count_recent(&total))
             ]
             .spacing(6)
             .align_y(iced::Center);
@@ -220,12 +217,11 @@ impl Page {
                 continue;
             }
             let mut rows = column![
-                container(controls::caption(format!(
-                    "{} · {}",
+                container(controls::caption(detail(
                     if is_enabled {
-                        i18n!(plugin_filter_enabled)
+                        message::plugin_filter_enabled()
                     } else {
-                        i18n!(plugin_filter_disabled)
+                        message::plugin_filter_disabled()
                     },
                     group.len()
                 )))
@@ -250,9 +246,9 @@ impl Page {
         if empty && !refreshing {
             groups = groups.push(controls::caption(
                 if query.is_empty() && self.online_filter == Filter::All {
-                    i18n!(plugin_online_empty)
+                    message::plugin_online_empty()
                 } else {
-                    i18n!(plugin_no_matches)
+                    message::plugin_no_matches()
                 },
             ));
         }
@@ -359,8 +355,7 @@ impl Page {
             row![
                 select,
                 row![
-                    controls::caption(format!(
-                        "v{}",
+                    controls::caption(version(
                         installed
                             .and_then(|entry| entry.manifest.as_ref())
                             .map_or(plugin.version.as_str(), |item| item.version.as_str())
@@ -391,7 +386,7 @@ impl Page {
     ) -> Element<'a, Message> {
         let content = column![
             row![
-                controls::label(i18n!(plugin_details))
+                controls::label(message::plugin_details())
                     .color(theme::text_bright())
                     .width(Fill),
                 operation_icon(status::INFO, 15, theme::text())
@@ -405,7 +400,7 @@ impl Page {
                     theme::curve()
                 ),
                 localized_text(&plugin.name, plugin.default_language.as_deref()),
-                Some(format!("ID · {}", plugin.id)),
+                Some(plugin_id(&plugin.id)),
             ),
             controls::divider(),
             integration(
@@ -423,8 +418,8 @@ impl Page {
             controls::divider(),
             if plugin.manifest.is_none() && plugin.preview_error.is_none() {
                 column![
-                    controls::label(i18n!(plugin_capabilities)).color(theme::text()),
-                    controls::caption(i18n!(ui_reading))
+                    controls::label(message::plugin_capabilities()).color(theme::text()),
+                    controls::caption(message::ui_reading())
                 ]
                 .spacing(10)
                 .into()
@@ -439,7 +434,7 @@ impl Page {
             container(
                 row![
                     operation_icon(action::DOWNLOAD, 14, theme::success_foreground()),
-                    controls::label(i18n!(plugin_install)).color_maybe(None::<iced::Color>)
+                    controls::label(message::plugin_install()).color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),

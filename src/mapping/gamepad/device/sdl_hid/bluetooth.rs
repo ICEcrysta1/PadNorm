@@ -1,5 +1,6 @@
 //! DualSense 蓝牙报告封装、Feature 帧与校验。
 
+use crate::mapping::gamepad::DeviceError;
 use std::{collections::BTreeMap, io};
 
 use super::{HidDevice, Report};
@@ -33,7 +34,7 @@ impl Control {
         if io.write(&self.output)? != self.output.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
-                i18n!(err_device_bluetooth_report),
+                DeviceError::BluetoothReport,
             ));
         }
         self.sequence = self.sequence.wrapping_add(1) & 15;
@@ -43,12 +44,9 @@ impl Control {
     pub(super) fn get_feature_report(&self, io: &HidDevice, bytes: &mut [u8]) -> io::Result<usize> {
         let id = *bytes
             .first()
-            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+            .ok_or_else(|| io::Error::other(DeviceError::ReportId))?;
         let length = *self.feature_lengths.get(&id).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::Unsupported,
-                i18n!(err_device_bluetooth_report),
-            )
+            io::Error::new(io::ErrorKind::Unsupported, DeviceError::BluetoothReport)
         })?;
         let mut report = vec![0; length];
         report[0] = id;
@@ -68,17 +66,14 @@ impl Control {
     pub(super) fn send_feature_report(&self, io: &HidDevice, bytes: &[u8]) -> io::Result<()> {
         let id = *bytes
             .first()
-            .ok_or_else(|| io::Error::other(i18n!(err_device_report_id)))?;
+            .ok_or_else(|| io::Error::other(DeviceError::ReportId))?;
         let length = *self.feature_lengths.get(&id).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::Unsupported,
-                i18n!(err_device_bluetooth_report),
-            )
+            io::Error::new(io::ErrorKind::Unsupported, DeviceError::BluetoothReport)
         })?;
         if length < 5 || bytes.len() > length {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_device_bluetooth_report),
+                DeviceError::BluetoothReport,
             ));
         }
         let mut report = vec![0; length];
@@ -89,10 +84,7 @@ impl Control {
 }
 
 fn invalid_report() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        i18n!(err_device_bluetooth_report),
-    )
+    io::Error::new(io::ErrorKind::InvalidData, DeviceError::BluetoothReport)
 }
 
 pub(super) fn decode_input(bytes: &[u8]) -> io::Result<Report> {

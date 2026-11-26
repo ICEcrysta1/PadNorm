@@ -1,5 +1,7 @@
 //! 统一手柄配置；磁盘编辑与热加载使用同一入口。
 
+use crate::i18n::message;
+use crate::mapping::TargetRole;
 use crate::mapping::gamepad::{
     ButtonBinding, GamepadButton, StickConfig, Target, TouchpadAction, TouchpadSide, TriggerConfig,
     controls::{
@@ -218,26 +220,26 @@ impl Layer {
         if self.touchpad.is_some() != device.has_touchpad() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                i18n!(err_mapping_touchpad_capability),
+                message::err_mapping_touchpad_capability(),
             ));
         }
         for button in device.mapping_buttons() {
             let binding = self.buttons.get(&button).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(err_mapping_missing_button, button = button),
+                    message::err_mapping_missing_button(&button),
                 )
             })?;
             binding.validate()?;
             binding
                 .target
-                .validate_for_device(device, i18n!(err_mapping_target_button))?;
+                .validate_for_device(device, TargetRole::Button)?;
         }
         for button in self.buttons.keys() {
             if !device.mapping_buttons().any(|source| source == *button) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(err_mapping_source_button, device.name, button = button),
+                    message::err_mapping_source_button(&device.name, &button),
                 ));
             }
         }
@@ -250,7 +252,7 @@ impl Layer {
             binding.validate()?;
             binding
                 .target
-                .validate_for_device(device, i18n!(err_mapping_touchpad_target))?;
+                .validate_for_device(device, TargetRole::Touchpad)?;
         }
         self.left_stick.validate()?;
         self.right_stick.validate()?;
@@ -442,23 +444,19 @@ impl Profile {
             layer.validate_for_device(device)?;
             let duplicate =
                 if !distinct_axis_plugins(layer.left_stick.plugin, layer.right_stick.plugin) {
-                    Some(i18n!(ui_stick))
+                    Some(message::ui_stick())
                 } else if !distinct_axis_plugins(
                     layer.left_trigger.plugin,
                     layer.right_trigger.plugin,
                 ) {
-                    Some(i18n!(ui_trigger))
+                    Some(message::ui_trigger())
                 } else {
                     None
                 };
             if let Some(axis) = duplicate {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(
-                        err_mapping_duplicate_axis_plugin,
-                        index = index,
-                        axis = axis
-                    ),
+                    message::err_mapping_duplicate_axis_plugin(&index, &axis),
                 ));
             }
             let bindings = device
@@ -476,7 +474,7 @@ impl Profile {
                 {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        i18n!(err_mapping_self_shift, index = index, system = system),
+                        message::err_mapping_self_shift(&index, &system),
                     ));
                 }
             }
@@ -793,7 +791,7 @@ impl<'de> Deserialize<'de> for SourceKind {
         impl<'de> serde::de::Visitor<'de> for Visitor {
             type Value = SourceKind;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("YAML 值")
+                f.write_str(message::mapping_yaml_value())
             }
             fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
                 Ok(SourceKind::Scalar(serde_json::Value::Null))

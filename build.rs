@@ -13,11 +13,17 @@ use std::{
 mod paths;
 use paths::{checked_target, reject_link};
 
+#[path = "src/i18n/build.rs"]
+mod build_i18n;
+
 const MANIFEST: &str = "padnorm.runtime-files";
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/paths.rs");
+    println!("cargo:rerun-if-changed=src/i18n/build.rs");
+    println!("cargo:rerun-if-changed=src/i18n/path_error.rs");
+    println!("cargo:rerun-if-changed=src/i18n/locales/zh-hans.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
@@ -34,10 +40,8 @@ fn main() -> io::Result<()> {
         "cargo:rustc-env=PADNORM_RUNTIME_DIR={}",
         destination.display()
     );
-    let raw = destination
-        .parent()
-        .expect("profile 有父目录")
-        .join("viiper_raw");
+    let native = destination.parent().expect("profile 有父目录");
+    let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
     fs::create_dir_all(&raw)?;
     // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
     let lock = fs::OpenOptions::new()
@@ -45,10 +49,11 @@ fn main() -> io::Result<()> {
         .truncate(false)
         .read(true)
         .write(true)
-        .open(raw.join("build.lock"))?;
+        .open(checked_target(Some(&raw), Path::new("build.lock"))?)?;
     lock.lock()?;
     let runtime = raw.join("runtime");
-    let sdl = raw.with_file_name("sdl3");
+    let path_rules = checked_target(Some(&root), Path::new("scripts/runtime_paths.ps1"))?;
+    let sdl = checked_target(Some(native), Path::new("sdl3"))?;
     let sdl_library = sdl.join("SDL3.dll");
     let sdl_license = sdl.join("LICENSE.txt");
     thread::scope(|scope| {
@@ -57,7 +62,7 @@ fn main() -> io::Result<()> {
             let script = root.join("scripts/prepare_sdl.ps1");
             prepare_cached(
                 &sdl.join("prepared.inputs"),
-                &[&script],
+                &[&script, &path_rules],
                 &[&sdl_library, &sdl_license],
                 || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
             )
@@ -81,7 +86,7 @@ fn main() -> io::Result<()> {
         }
         unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     }
-    reject_link(&fs::symlink_metadata(&unwind)?, &unwind)?;
+    fs::metadata(checked_file(&unwind)?)?;
     println!("cargo:rerun-if-changed={}", unwind.display());
     files.insert(PathBuf::from("libunwind.dll"), unwind);
     // 许可与运行库使用同一部署清单，随主程序增量同步。
@@ -104,8 +109,8 @@ fn main() -> io::Result<()> {
             "third_party/viiper/COPYING.txt",
         ),
     ] {
-        let source = root.join(source);
-        reject_link(&fs::symlink_metadata(&source)?, &source)?;
+        let source = checked_target(Some(&root), Path::new(source))?;
+        fs::metadata(&source)?;
         println!("cargo:rerun-if-changed={}", source.display());
         files.insert(PathBuf::from(relative), source);
     }
@@ -116,7 +121,7 @@ fn main() -> io::Result<()> {
         true,
     )?;
     let profile = destination.file_name().expect("Cargo 提供 profile 名称");
-    let artifacts = root.join("target").join(profile);
+    let artifacts = checked_target(Some(&root.join("target")), Path::new(profile))?;
     fs::create_dir_all(&artifacts)?;
     sync_files(
         &files,
@@ -185,7 +190,7 @@ fn prepare_manifest(out: &Path, windres: &Path) -> io::Result<()> {
 }
 
 fn prepare_viiper(root: &Path, raw: &Path, compiler: &Path) -> io::Result<()> {
-    let script = root.join("scripts/build_viiper_raw.ps1");
+    let script = checked_target(Some(root), Path::new("scripts/build_viiper_raw.ps1"))?;
     let stamp = raw.join("build.sha256");
     println!("cargo:rerun-if-changed={}", script.display());
     println!("cargo:rerun-if-changed={}", stamp.display());
@@ -225,9 +230,8 @@ fn viiper_state_current(stamp: &Path, script: &Path, compiler: &Path) -> io::Res
         println!("cargo:rerun-if-changed={}", path.display());
         has_script |= path == script;
         has_compiler |= path == compiler;
-        match fs::symlink_metadata(path) {
+        match fs::metadata(checked_file(path)?) {
             Ok(metadata) => {
-                reject_link(&metadata, path)?;
                 current &= metadata.is_file()
                     && expected
                         == format!(
@@ -291,13 +295,16 @@ fn prepare_cached(
 
 fn fingerprint<'a>(paths: impl IntoIterator<Item = &'a Path>) -> io::Result<Option<String>> {
     let mut stamp = String::new();
+    let mut complete = true;
     for path in paths {
-        let metadata = match fs::symlink_metadata(path) {
+        let metadata = match fs::metadata(checked_file(path)?) {
             Ok(metadata) => metadata,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                complete = false;
+                continue;
+            }
             Err(error) => return Err(error),
         };
-        reject_link(&metadata, path)?;
         if !metadata.is_file() {
             return Err(io::Error::other(format!(
                 "运行资源必须是普通文件：{}",
@@ -313,15 +320,23 @@ fn fingerprint<'a>(paths: impl IntoIterator<Item = &'a Path>) -> io::Result<Opti
         )
         .expect("写入字符串不会失败");
     }
-    Ok(Some(stamp))
+    Ok(complete.then_some(stamp))
+}
+
+fn checked_file(path: &Path) -> io::Result<PathBuf> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "运行资源路径缺少文件名"))?;
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    checked_target(Some(parent), Path::new(name))
 }
 
 fn read_optional(path: &Path) -> io::Result<Vec<u8>> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => {
-            reject_link(&metadata, path)?;
-            fs::read(path)
-        }
+    match fs::read(checked_file(path)?) {
+        Ok(content) => Ok(content),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }

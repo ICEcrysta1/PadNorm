@@ -2,11 +2,15 @@
 param([string]$OutputDirectory = (Join-Path $PSScriptRoot '..\target\viiper_raw'))
 
 $ErrorActionPreference = 'Stop'
+$pathRules = Join-Path $PSScriptRoot 'runtime_paths.ps1'
+. $pathRules
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $cache = Join-Path $repo '.tmp\viiper_raw'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $commit = 'ef817d51ca1175c86c6c485c0bf52822c5d6ae49'
 $patch = Join-Path $repo 'src\mapping\gamepad\outputs\dualsense\viiper\raw.patch'
+Assert-RuntimePath $cache -Tree
+Assert-RuntimePath $output -Tree
 New-Item -ItemType Directory -Path $cache, $output -Force | Out-Null
 $library = Join-Path $output 'libVIIPER_raw.dll'
 $stamp = Join-Path $output 'build.sha256'
@@ -19,6 +23,7 @@ $resources = [ordered]@{
 
 function Get-FileState([string[]]$Paths) {
     foreach ($path in $Paths) {
+        Assert-RuntimePath $path
         $file = Get-Item -LiteralPath $path -Force
         "$($file.FullName)`t$($file.Length):$($file.LastWriteTimeUtc.ToFileTimeUtc()):$($file.CreationTimeUtc.ToFileTimeUtc())"
     }
@@ -29,13 +34,8 @@ function Publish-Runtime([string]$Signature) {
     $published = foreach ($relative in $resources.Keys) {
         $sourceFile = $resources[$relative]
         $targetFile = Join-Path $runtime $relative
-        $ancestor = $targetFile
-        while ($ancestor -and ($ancestor -eq $output -or $ancestor.StartsWith($output + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))) {
-            if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                throw "运行资源路径不能包含链接：$ancestor"
-            }
-            $ancestor = [IO.Path]::GetDirectoryName($ancestor)
-        }
+        Assert-RuntimePath $sourceFile
+        Assert-RuntimePath $targetFile
         if (-not (Test-Path -LiteralPath $targetFile) -or (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $targetFile -Algorithm SHA256).Hash) {
             New-Item -ItemType Directory -Path (Split-Path -Parent $targetFile) -Force | Out-Null
             Copy-Item -LiteralPath $sourceFile -Destination $targetFile -Force
@@ -67,7 +67,7 @@ $compiler = (Get-Command x86_64-w64-mingw32-clang.exe -ErrorAction Stop).Source
 $compilerBin = Split-Path -Parent $compiler
 $buildInputs = @($PSCommandPath, $patch, $compiler)
 $runtimeInputs = @($resources.Values | Where-Object { $_ -ne $library })
-$inputState = @(Get-FileState (($buildInputs + $runtimeInputs) | Select-Object -Unique))
+$inputState = @(Get-FileState (($buildInputs + $runtimeInputs + $pathRules) | Select-Object -Unique))
 $buildSignature = (($buildInputs | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join ':')
 if ((Test-Path -LiteralPath $library) -and (Test-Path -LiteralPath $stamp)) {
     $expected = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash

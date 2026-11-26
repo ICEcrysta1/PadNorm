@@ -1,5 +1,5 @@
 use super::*;
-use crate::mapping::gamepad::outputs::{dualsense::decode_stick, xbox::decode_i16};
+use crate::mapping::gamepad::{inputs::decode_stick, outputs::xbox::decode_i16};
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
@@ -42,8 +42,9 @@ fn deadzone_edits_stop_at_boundaries_without_rewriting_valid_fractions() {
             outer_deadzone: outer,
             ..TriggerConfig::default()
         };
-        StickConfig::NUMBER_PARAMETERS[index].edit(&mut stick, value);
-        TriggerConfig::NUMBER_PARAMETERS[index].edit(&mut trigger, value);
+        [StickConfig::INNER_DEADZONE, StickConfig::OUTER_DEADZONE][index].edit(&mut stick, value);
+        [TriggerConfig::INNER_DEADZONE, TriggerConfig::OUTER_DEADZONE][index]
+            .edit(&mut trigger, value);
         assert_eq!([stick.inner_deadzone, stick.outer_deadzone], expected);
         assert_eq!([trigger.inner_deadzone, trigger.outer_deadzone], expected);
         assert!(stick.validate().is_ok());
@@ -53,7 +54,7 @@ fn deadzone_edits_stop_at_boundaries_without_rewriting_valid_fractions() {
 
 #[test]
 fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
-    let sensitivity = StickConfig::NUMBER_PARAMETERS[2];
+    let sensitivity = StickConfig::SENSITIVITY;
     let mut stick = StickConfig {
         inner_deadzone: 12.5,
         outer_deadzone: 12.75,
@@ -61,10 +62,9 @@ fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
         ..StickConfig::default()
     };
     assert_eq!((sensitivity.value)(&stick), Some(3.125));
-    assert_eq!(*((sensitivity.range)(&stick)).end(), 3.125);
+    assert!((sensitivity.range)(&stick).contains(&3.125));
     sensitivity.edit(&mut stick, 1.236);
     assert_eq!(stick.sensitivity, 1.24);
-    assert_eq!((sensitivity.display)(stick.sensitivity), "1.24×");
     sensitivity.edit(&mut stick, 0.0);
     assert_eq!(stick.sensitivity, 0.01);
     for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
@@ -74,7 +74,7 @@ fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
     assert_eq!([stick.inner_deadzone, stick.outer_deadzone], [12.5, 12.75]);
     assert!(stick.validate().is_ok());
 
-    let actuation = TriggerConfig::NUMBER_PARAMETERS[2];
+    let actuation = TriggerConfig::ACTUATION;
     let mut trigger = TriggerConfig::default();
     assert_eq!((actuation.value)(&trigger), None);
     actuation.edit(&mut trigger, 30.5);
@@ -82,7 +82,6 @@ fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
     trigger.actuation = Some(15.0);
     actuation.edit(&mut trigger, 30.5);
     assert_eq!(trigger.actuation, Some(30.5));
-    assert_eq!((actuation.display)(30.5), "30.5%");
     for (value, expected) in [(-1.0, 0.0), (101.0, 100.0), (12.625, 12.625)] {
         actuation.edit(&mut trigger, value);
         assert_eq!(trigger.actuation, Some(expected));

@@ -2,6 +2,7 @@
 //! 配置列表视图与配置操作迁自 button_mapping::Page，语义保持一致；
 //! 草稿脏守卫由 main_page 协调，本模块只守 busy 与 profile_edit。
 
+use crate::i18n::message;
 mod profile_menu;
 
 use std::{
@@ -25,7 +26,7 @@ use crate::settings::{
     catalog::{Snapshot, WatchRefresh},
     file::PendingSave,
 };
-use crate::ui::{controls, theme};
+use crate::ui::{controls, next_retry_delay, theme};
 use controls::{caption, label};
 
 #[derive(Clone)]
@@ -228,13 +229,13 @@ impl Catalog {
                 };
                 let directory = self.directory.clone();
                 let revision = self.revision.load(Ordering::Relaxed);
-                return Task::perform(
-                    async move {
-                        Snapshot::read(&directory, device)
-                            .map(Box::new)
-                            .map_err(|error| error.to_string())
+                return crate::ui::refresh_task(
+                    Duration::ZERO,
+                    None,
+                    move || Snapshot::read(&directory, device).map(Box::new),
+                    move |result| {
+                        Message::Loaded(id, revision, result.map_err(|error| error.to_string()))
                     },
-                    move |result| Message::Loaded(id, revision, result),
                 );
             }
             Message::Loaded(id, revision, result) => {
@@ -256,7 +257,7 @@ impl Catalog {
                         // 瞬时读失败（独占锁定/同步盘等）退避重试：即便没有目录事件也能
                         // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
                         let delay = self.retry_delay;
-                        self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(30));
+                        self.retry_delay = next_retry_delay(delay);
                         return Task::perform(
                             async move {
                                 tokio::time::sleep(delay).await;
@@ -489,7 +490,7 @@ impl Catalog {
         let add = profile_menu::add(enabled);
         let mut content = column![
             row![
-                caption(i18n!(profile_list_title)),
+                caption(message::profile_list_title()),
                 Space::new().width(Fill),
                 add
             ]
@@ -537,7 +538,7 @@ impl Catalog {
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {
-            content = content.push(caption(i18n!(profile_actions_hint)));
+            content = content.push(caption(message::profile_actions_hint()));
         }
         content.into()
     }
@@ -600,35 +601,21 @@ impl Catalog {
         };
         let directory = self.directory.clone();
         let revision = self.revision.clone();
-        Task::perform(
-            async move {
-                if !delay.is_zero() {
-                    tokio::time::sleep(delay).await;
-                }
+        crate::ui::refresh_task(
+            delay,
+            Some(Category::Mapping),
+            move || {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
-                let snapshot = if let Some(pending) = PendingSave::refresh() {
-                    pending
-                        .run_in_background(
-                            delay.is_zero().then_some(Category::Mapping),
-                            move || {
-                                Settings::reload_at(&directory.join("settings.yaml"))?;
-                                Snapshot::read(&directory, device)
-                            },
-                        )
-                        .await
-                        .ok()
-                } else {
-                    None
-                };
-                (revision, started, snapshot)
+                Settings::reload_at(&directory.join("settings.yaml"))?;
+                let snapshot = Snapshot::read(&directory, device)?;
+                Ok((revision, started, Box::new(snapshot)))
             },
-            move |(revision, started, snapshot)| match snapshot {
-                Some(snapshot) => Message::Synced(id, revision, started, Box::new(snapshot)),
-                None => {
-                    let delay = (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
-                    Message::RetrySync(id, delay)
+            move |result| match result {
+                Ok((revision, started, snapshot)) => {
+                    Message::Synced(id, revision, started, snapshot)
                 }
+                Err(_) => Message::RetrySync(id, next_retry_delay(delay)),
             },
         )
     }
@@ -650,7 +637,7 @@ pub(super) fn is_default(name: &str) -> bool {
 
 pub(super) fn profile_name(filename: &str) -> &str {
     if is_default(filename) {
-        i18n!(profile_default)
+        message::profile_default()
     } else {
         filename.strip_suffix(".yaml").unwrap_or(filename)
     }

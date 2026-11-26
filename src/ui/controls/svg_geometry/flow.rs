@@ -1,6 +1,7 @@
 //! 手柄流光的动画计时、GPU纹理与绘制管线。
 
 use std::{
+    collections::VecDeque,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -33,9 +34,11 @@ const FLOW_ALPHA_GAIN: f32 = 2.4;
 const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
 const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * 2.0;
 
+#[derive(Clone)]
 pub(super) struct FlowProgram(
     pub(super) Arc<FlowMap>,
     pub(super) Arc<GlowMask>,
+    // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) image::Handle,
 );
 
@@ -124,16 +127,17 @@ pub(super) struct FlowPipeline {
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     phase: Option<(Arc<FlowMap>, wgpu::TextureView)>,
-    loaded: Option<LoadedGlow>,
+    loaded: VecDeque<LoadedGlow>,
     falloff: Option<([Color; 2], wgpu::TextureView)>,
-    image: Option<(image::Id, wgpu::TextureView)>,
+    image: VecDeque<(image::Id, wgpu::TextureView)>,
     bind: Option<wgpu::BindGroup>,
     sampler: wgpu::Sampler,
     blur: GlowBlur,
 }
 
 struct LoadedGlow {
-    mask: Arc<GlowMask>,
+    map: Arc<FlowMap>,
+    size: [u32; 2],
     mask_view: wgpu::TextureView,
     blurred: wgpu::TextureView,
 }
@@ -153,19 +157,10 @@ impl shader::Pipeline for FlowPipeline {
                     },
                     count: None,
                 },
-                texture_entry(2),
-                texture_entry(3),
-                texture_entry(4),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                texture_entry(2, true),
+                texture_entry(3, false),
+                texture_entry(4, false),
+                texture_entry(5, true),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -201,7 +196,7 @@ struct Parameters { color: vec4<f32>, glow_color: vec4<f32>, animation: vec4<f32
 @group(0) @binding(3) var blurred: texture_2d<f32>;
 @group(0) @binding(4) var falloff: texture_2d<f32>;
 @group(0) @binding(5) var controller: texture_2d<f32>;
-@group(0) @binding(6) var controller_sampler: sampler;
+@group(0) @binding(6) var linear_sampler: sampler;
 fn phase_at(point: vec2<i32>, size: vec2<i32>) -> vec2<f32> {
     return unpack2x16snorm(textureLoad(field, clamp(point, vec2<i32>(0), size - 1), 0).x);
 }
@@ -211,15 +206,22 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
 }
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
-    let image = textureSample(controller, controller_sampler, vertex.uv);
-    let foreground = vec4<f32>(image.rgb * image.a, image.a);
-    if image.a == 1.0 { return foreground; }
+    let foreground = textureSample(controller, linear_sampler, vertex.uv);
+    if foreground.a == 1.0 { return foreground; }
+    var interior = textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0).x;
+    if interior > 0.0 {
+        // 双倍分辨率下退让一逻辑像素，让光覆盖描边外侧的抗锯齿边缘。
+        interior = min(interior, min(
+            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2, -2)).x,
+                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2, -2)).x),
+            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2,  2)).x,
+                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2,  2)).x)));
+    }
+    let exposure = (1.0 - interior) * (1.0 - foreground.a);
+    if exposure == 0.0 { return foreground; }
     let screen_size = vec2<i32>(textureDimensions(mask));
     let screen_position = vertex.uv * vec2<f32>(screen_size) - 0.5;
     let screen_base = vec2<i32>(floor(screen_position));
-    if textureLoad(mask, clamp(vec2<i32>(vertex.uv * vec2<f32>(screen_size)), vec2<i32>(0), screen_size - 1), 0).x > 0.5 {
-        return foreground;
-    }
     let fraction_screen = fract(screen_position);
     let blur_a = textureLoad(blurred, clamp(screen_base, vec2<i32>(0), screen_size - 1), 0).x;
     let blur_b = textureLoad(blurred, clamp(screen_base + vec2<i32>(1, 0), vec2<i32>(0), screen_size - 1), 0).x;
@@ -241,14 +243,14 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
     let coherence = min(dot(sample.xy, sample.xy), 1.0);
     if coherence < FLOW_COHERENCE_EPSILON {
-        return foreground + vec4<f32>(parameters.glow_color.rgb * glow.x, glow.x) * (1.0 - foreground.a);
+        return foreground + vec4<f32>(parameters.glow_color.rgb * glow.x, glow.x) * exposure;
     }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
     let distance = abs(fract(progress - parameters.animation.x + 0.5) - 0.5);
     let beam = max(0.0, 1.0 - distance / FLOW_BEAM_HALF_WIDTH);
     let alpha = min(glow.y * FLOW_ALPHA_GAIN, 1.0) * beam * beam * (3.0 - 2.0 * beam) * parameters.animation.y * coherence;
     let background = vec4<f32>(parameters.glow_color.rgb * glow.x + parameters.color.rgb * alpha * (1.0 - glow.x), glow.x + alpha * (1.0 - glow.x));
-    return foreground + background * (1.0 - foreground.a);
+    return foreground + background * exposure;
 }
 "#).into()),
         });
@@ -287,9 +289,9 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
             pipeline,
             layout,
             uniform,
-            loaded: None,
+            loaded: VecDeque::new(),
             falloff: None,
-            image: None,
+            image: VecDeque::new(),
             bind: None,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
@@ -330,27 +332,29 @@ impl shader::Primitive for FlowPrimitive {
             pipeline.phase = Some((self.map.clone(), view));
             pipeline.bind = None;
         }
-        if pipeline
-            .loaded
-            .as_ref()
-            .is_none_or(|loaded| !Arc::ptr_eq(&loaded.mask, &self.mask))
-        {
-            let size = [self.mask.width, self.mask.height];
-            let mask = upload_texture(
-                device,
-                queue,
-                "手柄实体剪影",
-                size,
-                wgpu::TextureFormat::R8Unorm,
-                &self.mask.pixels,
-                1,
-            );
-            let blurred = pipeline.blur.render(device, queue, &mask, size);
-            pipeline.loaded = Some(LoadedGlow {
-                mask: self.mask.clone(),
-                mask_view: mask,
-                blurred,
-            });
+        let size = [self.mask.width, self.mask.height];
+        let same_glow =
+            |entry: &LoadedGlow| entry.size == size && Arc::ptr_eq(&entry.map, &self.map);
+        if !pipeline.loaded.front().is_some_and(same_glow) {
+            if !promote(&mut pipeline.loaded, same_glow) {
+                let mask = upload_texture(
+                    device,
+                    queue,
+                    "手柄实体剪影",
+                    size,
+                    wgpu::TextureFormat::R8Unorm,
+                    &self.mask.pixels,
+                    1,
+                );
+                let blurred = pipeline.blur.render(device, queue, &mask, size);
+                pipeline.loaded.push_front(LoadedGlow {
+                    map: self.map.clone(),
+                    size,
+                    mask_view: mask,
+                    blurred,
+                });
+                pipeline.loaded.truncate(RESIDENT_SIZES);
+            }
             pipeline.bind = None;
         }
         let colors = self.falloff_colors;
@@ -381,29 +385,28 @@ impl shader::Primitive for FlowPrimitive {
                 pipeline.falloff = Some((colors, texture));
             }
         }
-        if pipeline
-            .image
-            .as_ref()
-            .is_none_or(|(id, _)| *id != self.image.id())
-        {
-            let image::Handle::Rgba {
-                width,
-                height,
-                pixels,
-                ..
-            } = &self.image
-            else {
-                unreachable!("手柄底图必须是已解码RGBA");
-            };
-            match pipeline.image.as_mut() {
-                Some((id, view))
-                    if view.texture().width() == *width && view.texture().height() == *height =>
-                {
-                    write_texture(queue, view.texture(), pixels, 4);
-                    *id = self.image.id();
-                }
-                _ => {
-                    let view = upload_texture(
+        let image_id = self.image.id();
+        let same_image = |(id, _): &(image::Id, wgpu::TextureView)| *id == image_id;
+        if !pipeline.image.front().is_some_and(same_image) {
+            if !promote(&mut pipeline.image, same_image) {
+                let image::Handle::Rgba {
+                    width,
+                    height,
+                    pixels,
+                    ..
+                } = &self.image
+                else {
+                    unreachable!("手柄底图必须是已解码RGBA");
+                };
+                let existing = pipeline.image.iter().position(|(_, view)| {
+                    view.texture().width() == *width && view.texture().height() == *height
+                });
+                let view = match existing.and_then(|index| pipeline.image.remove(index)) {
+                    Some((_, view)) => {
+                        write_texture(queue, view.texture(), pixels, 4);
+                        view
+                    }
+                    None => upload_texture(
                         device,
                         queue,
                         "手柄独立底图",
@@ -411,14 +414,15 @@ impl shader::Primitive for FlowPrimitive {
                         wgpu::TextureFormat::Rgba8Unorm,
                         pixels,
                         4,
-                    );
-                    pipeline.image = Some((self.image.id(), view));
-                    pipeline.bind = None;
-                }
+                    ),
+                };
+                pipeline.image.push_front((image_id, view));
+                pipeline.image.truncate(RESIDENT_SIZES);
             }
+            pipeline.bind = None;
         }
         if pipeline.bind.is_none() {
-            let loaded = pipeline.loaded.as_ref().unwrap();
+            let loaded = pipeline.loaded.front().unwrap();
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.layout,
@@ -446,7 +450,7 @@ impl shader::Primitive for FlowPrimitive {
                     wgpu::BindGroupEntry {
                         binding: 5,
                         resource: wgpu::BindingResource::TextureView(
-                            &pipeline.image.as_ref().unwrap().1,
+                            &pipeline.image.front().unwrap().1,
                         ),
                     },
                     wgpu::BindGroupEntry {
@@ -489,12 +493,24 @@ impl shader::Primitive for FlowPrimitive {
     }
 }
 
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+// 保留当前分档和上一分档，来回缩放时复用显存。
+const RESIDENT_SIZES: usize = 2;
+
+fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool {
+    let Some(index) = cache.iter().position(matches) else {
+        return false;
+    };
+    let entry = cache.remove(index).unwrap();
+    cache.push_front(entry);
+    true
+}
+
+fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            sample_type: wgpu::TextureSampleType::Float { filterable },
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         },

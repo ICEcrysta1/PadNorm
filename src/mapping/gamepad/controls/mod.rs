@@ -6,13 +6,10 @@ pub(crate) mod touchpad;
 
 use std::ops::RangeInclusive;
 
-/// 数值参数在配置归属处声明，界面统一读取范围、显示及写回，不逐字段分派消息。
+/// 配置的数值、合法编辑范围和写回规则。
 #[derive(Debug)]
 pub(crate) struct NumberParameter<Config> {
-    pub(crate) label: fn() -> &'static str,
-    pub(crate) step: f32,
-    pub(crate) display: fn(f64) -> String,
-    /// 无值时不显示或编辑，例如使用默认触发行程的扳机。
+    /// 无显式值时使用协议默认值，例如扳机的原生按下状态。
     pub(crate) value: fn(&Config) -> Option<f64>,
     pub(crate) range: fn(&Config) -> RangeInclusive<f64>,
     write: fn(&mut Config, f64),

@@ -4,4 +4,6 @@ mod dualsense;
 #[cfg(windows)]
 pub(super) mod sdl;
 
+#[cfg(any(windows, test))]
 pub(crate) use dualsense::dualsense;
+pub(crate) use dualsense::{Report, ReportError, decode_stick};

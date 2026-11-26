@@ -27,12 +27,6 @@ impl Button {
     }
 }
 
-impl std::fmt::Display for Button {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Shift{}", self.layer())
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Capture {
     origin: usize,

@@ -1,7 +1,7 @@
 //! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
 
+use crate::i18n::message;
 use std::{
-    fmt::Write,
     io,
     sync::{Arc, Mutex, OnceLock},
 };
@@ -14,10 +14,13 @@ use serde::Deserialize;
 
 use crate::ui::theme;
 
-use super::super::graphic::{TEXTURE_SCALE, raster_handle};
+use super::super::graphic::TEXTURE_SCALE;
 use super::{
     flow::FlowProgram,
-    glow::{FlowMap, GlowMask, INNER_BLUR_RADII, outer_blur_field, render_inner_glow, silhouette},
+    glow::{
+        FlowMap, GlowMask, INNER_BLUR_RADII, outer_blur_field, render_inner_glow, resample_mask,
+        silhouette,
+    },
 };
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
@@ -57,7 +60,6 @@ struct RenderedGlow {
     width: f32,
     foreground: [u8; 3],
     pixmap: tiny_skia::Pixmap,
-    flow: Arc<FlowMap>,
     mask: Arc<GlowMask>,
 }
 
@@ -89,7 +91,6 @@ impl HighlightColors {
 
 /// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
 pub(in crate::ui) struct SvgShape {
-    handle: Mutex<Option<(f32, [u8; 3], iced::widget::svg::Handle)>>,
     paths: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
@@ -98,27 +99,24 @@ pub(in crate::ui) struct SvgShape {
     sector: Option<[Point; 3]>,
 }
 
-impl SvgGeometry {
-    pub fn view<'a, Message: 'a>(
-        &self,
-        size: Size,
-        selected: Option<&Arc<SvgShape>>,
-    ) -> Element<'a, Message> {
-        let handle = self.image(size.width, selected);
-        let size = Size::new(
-            size.width + 2.0 * IMAGE_PADDING,
-            size.height + 2.0 * IMAGE_PADDING,
-        );
-        Shader::new({
-            let glow = self.glow.lock().unwrap();
-            let glow = glow.as_ref().unwrap();
-            FlowProgram(glow.flow.clone(), glow.mask.clone(), handle)
-        })
-        .width(size.width)
-        .height(size.height)
-        .into()
+#[derive(Clone)]
+pub(in crate::ui) struct ControllerImage(FlowProgram);
+
+impl ControllerImage {
+    #[cfg(test)]
+    pub(in crate::ui) fn handle(&self) -> iced::advanced::image::Handle {
+        self.0.2.clone()
     }
 
+    pub fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
+        Shader::new(self.0.clone())
+            .width(size.width + 2.0 * IMAGE_PADDING)
+            .height(size.height + 2.0 * IMAGE_PADDING)
+            .into()
+    }
+}
+
+impl SvgGeometry {
     /// 只在加载素材时执行；页面缓存结果，缩放时只变换坐标。
     pub fn from_svg(bytes: &[u8]) -> io::Result<Self> {
         let tree =
@@ -129,7 +127,7 @@ impl SvgGeometry {
         let width = (size.width * scale).ceil() as u32 + 8;
         let height = (size.height * scale).ceil() as u32 + 8;
         let mut pixmap = tiny_skia::Pixmap::new(width, height)
-            .ok_or_else(|| io::Error::other(i18n!(err_ui_svg_buffer)))?;
+            .ok_or_else(|| io::Error::other(message::err_ui_svg_buffer()))?;
         let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, 4.0, 4.0);
         resvg::render(&tree, transform, &mut pixmap.as_mut());
         let mut bounds = (width, height, 0, 0);
@@ -144,7 +142,7 @@ impl SvgGeometry {
             }
         }
         if bounds.0 >= bounds.2 || bounds.1 >= bounds.3 {
-            return Err(io::Error::other(i18n!(err_ui_svg_empty)));
+            return Err(io::Error::other(message::err_ui_svg_empty()));
         }
         let bounds = Rectangle::new(
             Point::new(
@@ -165,113 +163,69 @@ impl SvgGeometry {
         })
     }
 
-    /// 路径随显示尺寸缩放，描边保持素材原始逻辑像素宽度。
-    pub fn image(
-        &self,
-        width: f32,
-        selected: Option<&Arc<SvgShape>>,
-    ) -> iced::advanced::image::Handle {
+    fn raster(&self, width: f32) -> (u32, u32, tiny_skia::Transform) {
+        let scale = width / self.bounds.width;
+        let pixels = ((width + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
+        let height =
+            ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
+        let transform = tiny_skia::Transform::from_row(
+            scale * TEXTURE_SCALE,
+            0.0,
+            0.0,
+            scale * TEXTURE_SCALE,
+            (IMAGE_PADDING - self.bounds.x * scale) * TEXTURE_SCALE,
+            (IMAGE_PADDING - self.bounds.y * scale) * TEXTURE_SCALE,
+        );
+        (pixels, height, transform)
+    }
+
+    fn linework(&self, width: f32, foreground: [u8; 3]) -> tiny_skia::Pixmap {
+        let (pixels, height, transform) = self.raster(width);
+        let mut pixmap = tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
+        render_fixed_strokes(self.tree.root(), transform, &mut pixmap, foreground);
+        pixmap
+    }
+
+    /// 调用方在后台准备纹理。外光晕跟随当前线稿的剪影，首份剪影同时生成流光相位。
+    pub fn prepare(&self, width: f32, selected: Option<&Arc<SvgShape>>) -> ControllerImage {
         let mut cached = self.image.lock().unwrap();
         let [r, g, b, _] = theme::controller_foreground().into_rgba8();
         let foreground = [r, g, b];
         let highlight = selected.map(|_| HighlightColors::current());
+        let mut glow = self.glow.lock().unwrap();
         if cached.as_ref().is_none_or(|previous| {
             previous.width != width
                 || previous.foreground != foreground
                 || previous.highlight != highlight
                 || previous.selected.as_ref().map(Arc::as_ptr) != selected.map(Arc::as_ptr)
         }) {
-            // 双倍尺寸栅格化保留抗锯齿，留白容纳手柄外侧的光晕。
-            let scale = width / self.bounds.width;
-            let pixels = ((width + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
-            let height =
-                ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
-            let transform = tiny_skia::Transform::from_row(
-                scale * TEXTURE_SCALE,
-                0.0,
-                0.0,
-                scale * TEXTURE_SCALE,
-                (IMAGE_PADDING - self.bounds.x * scale) * TEXTURE_SCALE,
-                (IMAGE_PADDING - self.bounds.y * scale) * TEXTURE_SCALE,
-            );
-            let mut glow = self.glow.lock().unwrap();
             if glow
                 .as_ref()
                 .is_none_or(|previous| previous.width != width || previous.foreground != foreground)
             {
-                let mut linework =
-                    tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
-                render_fixed_strokes(self.tree.root(), transform, &mut linework, foreground);
-                // 剪影只读取线稿的透明度，前景换色时继续复用。
+                let pixmap = self.linework(width, foreground);
+                // 描边宽度在栅格尺寸之间保持固定，蒙版必须取同尺寸线稿才能贴合轮廓。
                 let mask = glow
                     .as_ref()
                     .filter(|previous| previous.width == width)
                     .map_or_else(
-                        || Arc::new(silhouette(&linework)),
+                        || Arc::new(silhouette(&pixmap)),
                         |previous| previous.mask.clone(),
                     );
-                let flow = self
-                    .flow
-                    .get_or_init(|| {
-                        let scale = FLOW_MAP_WIDTH / self.bounds.width;
-                        let mut reference = tiny_skia::Pixmap::new(
-                            ((FLOW_MAP_WIDTH + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32,
-                            ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil()
-                                as u32,
-                        )
-                        .unwrap();
-                        render_fixed_strokes(
-                            self.tree.root(),
-                            tiny_skia::Transform::from_row(
-                                scale * 2.0,
-                                0.0,
-                                0.0,
-                                scale * 2.0,
-                                (IMAGE_PADDING - self.bounds.x * scale) * 2.0,
-                                (IMAGE_PADDING - self.bounds.y * scale) * 2.0,
-                            ),
-                            &mut reference,
-                            [255; 3],
-                        );
-                        let reference_mask = silhouette(&reference);
-                        let field = outer_blur_field(&reference_mask);
-                        Arc::new(FlowMap::new(
-                            &field,
-                            (reference_mask.width, reference_mask.height),
-                        ))
-                    })
-                    .clone();
                 *glow = Some(RenderedGlow {
                     width,
                     foreground,
-                    pixmap: linework,
-                    flow,
+                    pixmap,
                     mask,
                 });
             }
             let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
-            drop(glow);
             if let (Some(shape), Some(colors)) = (selected, highlight) {
-                shape.draw_inner_glow(scale, transform, &mut pixmap, colors);
-                let handle = shape.handle(scale, colors.outline);
-                let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-                    unreachable!("高亮始终来自内存")
-                };
-                let tree = usvg::Tree::from_data(bytes, &usvg::Options::default())
-                    .expect("高亮路径必须有效");
-                let bounds = shape.display_bounds(scale);
-                // 与底图共用纹理和亚像素坐标，避免独立 SVG 控件再次取整、缩放。
-                resvg::render(
-                    &tree,
-                    tiny_skia::Transform::from_row(
-                        scale * TEXTURE_SCALE,
-                        0.0,
-                        0.0,
-                        scale * TEXTURE_SCALE,
-                        (IMAGE_PADDING + (bounds.x - self.bounds.x) * scale) * TEXTURE_SCALE,
-                        (IMAGE_PADDING + (bounds.y - self.bounds.y) * scale) * TEXTURE_SCALE,
-                    ),
-                    &mut pixmap.as_mut(),
+                shape.draw_highlight(
+                    width / self.bounds.width,
+                    self.raster(width).2,
+                    &mut pixmap,
+                    colors,
                 );
             }
             *cached = Some(RenderedImage {
@@ -279,10 +233,33 @@ impl SvgGeometry {
                 foreground,
                 selected: selected.cloned(),
                 highlight,
-                handle: raster_handle(pixmap, None),
+                handle: iced::advanced::image::Handle::from_rgba(
+                    pixmap.width(),
+                    pixmap.height(),
+                    pixmap.take(),
+                ),
             });
         }
-        cached.as_ref().unwrap().handle.clone()
+        let glow = glow.as_ref().unwrap();
+        let flow = self.flow.get_or_init(|| {
+            let reference = (width != FLOW_MAP_WIDTH).then(|| {
+                let (width_pixels, height_pixels, _) = self.raster(FLOW_MAP_WIDTH);
+                resample_mask(
+                    &glow.mask,
+                    [width_pixels, height_pixels],
+                    width / FLOW_MAP_WIDTH,
+                    IMAGE_PADDING * TEXTURE_SCALE,
+                )
+            });
+            let mask = reference.as_ref().unwrap_or(&glow.mask);
+            let field = outer_blur_field(mask);
+            Arc::new(FlowMap::new(&field, (mask.width, mask.height)))
+        });
+        ControllerImage(FlowProgram(
+            flow.clone(),
+            glow.mask.clone(),
+            cached.as_ref().unwrap().handle.clone(),
+        ))
     }
 
     pub fn shape(
@@ -299,12 +276,12 @@ impl SvgGeometry {
             let node = self
                 .tree
                 .node_by_id(id)
-                .ok_or_else(|| io::Error::other(i18n!(err_ui_svg_outline, id = id)))?;
+                .ok_or_else(|| io::Error::other(message::err_ui_svg_outline(&id)))?;
             collect_paths(node, &mut paths)?;
         }
         let first = paths
             .first()
-            .ok_or_else(|| io::Error::other(i18n!(err_ui_outline_path)))?
+            .ok_or_else(|| io::Error::other(message::err_ui_outline_path()))?
             .bounds();
         let mut bounds = Rectangle::new(
             Point::new(first.x(), first.y()),
@@ -348,7 +325,7 @@ impl SvgGeometry {
             (bounds.width * 2.0).ceil() as u32,
             (bounds.height * 2.0).ceil() as u32,
         )
-        .ok_or_else(|| io::Error::other(i18n!(err_ui_hit_region)))?;
+        .ok_or_else(|| io::Error::other(message::err_ui_hit_region()))?;
         let transform =
             tiny_skia::Transform::from_row(2.0, 0.0, 0.0, 2.0, -bounds.x * 2.0, -bounds.y * 2.0);
         for path in &paths {
@@ -380,7 +357,6 @@ impl SvgGeometry {
             }
         }
         Ok(Some(Arc::new(SvgShape {
-            handle: Mutex::new(None),
             paths,
             bounds,
             mask,
@@ -448,21 +424,21 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> io::Res
             path.data()
                 .clone()
                 .transform(path.abs_transform())
-                .ok_or_else(|| io::Error::other(i18n!(err_ui_outline_transform)))?,
+                .ok_or_else(|| io::Error::other(message::err_ui_outline_transform()))?,
         ),
         usvg::Node::Group(group) => {
             for child in group.children() {
                 collect_paths(child, paths)?;
             }
         }
-        _ => return Err(io::Error::other(i18n!(err_ui_outline_vector))),
+        _ => return Err(io::Error::other(message::err_ui_outline_vector())),
     }
     Ok(())
 }
 
 impl SvgShape {
     /// 只在生成选中纹理时绘制；局部缓冲区按全图像素对齐，避免高亮边缘发生位移。
-    fn draw_inner_glow(
+    fn draw_highlight(
         &self,
         scale: f32,
         transform: tiny_skia::Transform,
@@ -492,6 +468,16 @@ impl SvgShape {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
         }
         let mut glow = render_inner_glow(&mask, colors.background, colors.glow);
+        let mut paint = tiny_skia::Paint::default();
+        let [r, g, b] = colors.outline;
+        paint.set_color_rgba8(r, g, b, 255);
+        let stroke = tiny_skia::Stroke {
+            width: OUTLINE_WIDTH / scale,
+            ..Default::default()
+        };
+        for path in &self.paths {
+            glow.stroke_path(path, &paint, &stroke, local, None);
+        }
         if self.half.is_some() || self.sector.is_some() {
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height()).unwrap();
             let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
@@ -544,71 +530,6 @@ impl SvgShape {
             None => {}
         }
         bounds
-    }
-
-    /// 选中时才生成高亮；局部视口避免为小按键分配整张手柄大小的纹理。
-    pub(in crate::ui) fn handle(&self, scale: f32, outline: [u8; 3]) -> iced::widget::svg::Handle {
-        let mut cached = self.handle.lock().unwrap();
-        if cached
-            .as_ref()
-            .is_none_or(|(previous, previous_outline, _)| {
-                *previous != scale || *previous_outline != outline
-            })
-        {
-            let bounds = self.display_bounds(scale);
-            let [red, green, blue] = outline;
-            let color = format!("#{red:02x}{green:02x}{blue:02x}");
-            let mut svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}">"#,
-                bounds.width, bounds.height, bounds.x, bounds.y, bounds.width, bounds.height
-            );
-            if self.half.is_some() {
-                // 合成到整张底图时也必须保留半区裁剪，不能依赖 SVG 输出视口。
-                write!(svg, r#"<defs><clipPath id="half"><rect x="{}" y="{}" width="{}" height="{}"/></clipPath></defs><g clip-path="url(#half)">"#, bounds.x, bounds.y, bounds.width, bounds.height).unwrap();
-            }
-            if let Some([a, b, c]) = self.sector {
-                let extend =
-                    1.0 + 2.0 * OUTLINE_PADDING / scale / self.bounds.width.min(self.bounds.height);
-                let b = a + (b - a) * extend;
-                let c = a + (c - a) * extend;
-                write!(svg, r#"<defs><clipPath id="sector"><path d="M{} {}L{} {}L{} {}Z"/></clipPath></defs><g clip-path="url(#sector)">"#, a.x, a.y, b.x, b.y, c.x, c.y).unwrap();
-            }
-            for path in &self.paths {
-                write!(
-                    svg,
-                    r#"<path fill="none" stroke="{color}" stroke-width="{}" d=""#,
-                    OUTLINE_WIDTH / scale
-                )
-                .unwrap();
-                for segment in path.segments() {
-                    use tiny_skia::PathSegment::*;
-                    match segment {
-                        MoveTo(p) => write!(svg, "M{} {}", p.x, p.y),
-                        LineTo(p) => write!(svg, "L{} {}", p.x, p.y),
-                        QuadTo(a, b) => write!(svg, "Q{} {} {} {}", a.x, a.y, b.x, b.y),
-                        CubicTo(a, b, c) => {
-                            write!(svg, "C{} {} {} {} {} {}", a.x, a.y, b.x, b.y, c.x, c.y)
-                        }
-                        Close => write!(svg, "Z"),
-                    }
-                    .unwrap();
-                }
-                svg.push_str("\"/>");
-            }
-            if self.sector.is_some() {
-                svg.push_str("</g>");
-            }
-            if self.half.is_some() {
-                svg.push_str("</g>");
-            }
-            svg.push_str("</svg>");
-            *cached = Some((
-                scale,
-                outline,
-                iced::widget::svg::Handle::from_memory(svg.into_bytes()),
-            ));
-        }
-        cached.as_ref().unwrap().2.clone()
     }
 
     pub fn contains(&self, point: Point) -> bool {

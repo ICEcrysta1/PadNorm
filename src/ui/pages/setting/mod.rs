@@ -1,11 +1,12 @@
 //! 在线仓库、持久映射与界面语言设置；编辑草稿，保存后应用，文件和网络操作交给后台任务。
 
+use crate::i18n::message;
 use crate::{
     assets::{action, navigation, status},
     messages::Category,
     plugins::repository::{Catalog, Source, Sources, Update},
-    settings::{Language, PreferenceChanges, Settings, file::PendingSave},
-    ui::{controls, save_task, theme},
+    settings::{Language, PreferenceChanges, Settings},
+    ui::{controls, next_retry_delay, save_task, theme},
 };
 use controls::operation_icon;
 use iced::futures::SinkExt;
@@ -166,17 +167,16 @@ impl Page {
     fn load_mappings(&self) -> Task<Message> {
         let path = self.path.clone();
         let baseline = self.saved_mappings.clone();
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    Settings::current_at(&path)
-                        .map(|settings| settings.controller_state.remembered_devices())
-                        .map_err(|error| error.to_string())
-                })
-                .await
-                .map_err(|error| error.to_string())?
+        crate::ui::refresh_task(
+            Duration::ZERO,
+            None,
+            move || {
+                Settings::current_at(&path)
+                    .map(|settings| settings.controller_state.remembered_devices())
             },
-            move |result| Message::MappingsLoaded(baseline.clone(), result),
+            move |result| {
+                Message::MappingsLoaded(baseline, result.map_err(|error| error.to_string()))
+            },
         )
     }
 
@@ -221,21 +221,11 @@ impl Page {
         self.pending_external = false;
         self.syncing_external = true;
         let path = self.path.clone();
-        Task::perform(
-            async move {
-                if !delay.is_zero() {
-                    tokio::time::sleep(delay).await;
-                }
-                let pending = PendingSave::refresh()
-                    .ok_or_else(|| std::io::ErrorKind::Interrupted.to_string())?;
-                pending
-                    .run_in_background(delay.is_zero().then_some(Category::Settings), move || {
-                        Settings::reload_at(&path).map(Box::new)
-                    })
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |result| Message::ExternalSynced(delay, result),
+        crate::ui::refresh_task(
+            delay,
+            Some(Category::Settings),
+            move || Settings::reload_at(&path).map(Box::new),
+            move |result| Message::ExternalSynced(delay, result.map_err(|error| error.to_string())),
         )
     }
 
@@ -373,9 +363,7 @@ impl Page {
                     Ok(settings) => settings,
                     Err(_) => {
                         self.pending_external = true;
-                        let delay =
-                            (delay * 2).clamp(Duration::from_secs(1), Duration::from_secs(30));
-                        return self.sync_external(delay);
+                        return self.sync_external(next_retry_delay(delay));
                     }
                 };
                 let settings = *settings;
@@ -514,7 +502,7 @@ impl Page {
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let editable = self.work.is_none();
         let title = row![
-            controls::label(i18n!(settings_title))
+            controls::label(message::settings_title())
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -526,7 +514,7 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(action::ROTATE_CCW, 14, theme::text_primary()),
-                    controls::label(i18n!(ui_reload))
+                    controls::label(message::ui_reload())
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -537,7 +525,7 @@ impl Page {
             controls::button(
                 row![
                     operation_icon(action::CHECK, 14, theme::success_foreground()),
-                    controls::label(i18n!(ui_save_apply)).color_maybe(None::<Color>)
+                    controls::label(message::ui_save_apply()).color_maybe(None::<Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -548,34 +536,34 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced::Center);
-        let header = column![controls::caption(i18n!(settings_breadcrumb)), title].spacing(5);
+        let header = column![controls::caption(message::settings_breadcrumb()), title].spacing(5);
         let (status, color) = match self.work {
-            Some(Work::Save) => (i18n!(settings_status_saving), theme::warning()),
-            Some(Work::Reload) => (i18n!(settings_status_reloading), theme::warning()),
+            Some(Work::Save) => (message::ui_saving(), theme::warning()),
+            Some(Work::Reload) => (message::settings_status_reloading(), theme::warning()),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
                 || self.draft_theme != self.saved_theme
                 || self.draft_restore_mapping != self.saved_restore_mapping
                 || self.draft_mappings != self.saved_mappings =>
             {
-                (i18n!(settings_status_dirty), theme::warning())
+                (message::settings_status_dirty(), theme::warning())
             }
-            None if self.refreshing => (i18n!(settings_status_loading_sources), theme::curve()),
-            None => (i18n!(settings_status_synced), theme::success_outline()),
+            None if self.refreshing => (message::settings_status_loading_sources(), theme::curve()),
+            None => (message::settings_status_synced(), theme::success_outline()),
         };
         let status = container(
             row![
                 row![
                     operation_icon(navigation::LAYERS, 14, theme::curve()),
-                    controls::label(i18n!(settings_global_configuration))
+                    controls::label(message::settings_global_configuration())
                         .color(theme::text_bright())
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
-                controls::caption(status).color(color),
+                controls::caption(crate::i18n::display::status_with_bullet(status)).color(color),
                 controls::button(
-                    controls::caption(i18n!(ui_defaults)),
+                    controls::caption(message::ui_defaults()),
                     controls::ButtonTone::Text
                 )
                 .on_press_maybe(editable.then_some(Message::Defaults)),
@@ -593,10 +581,12 @@ impl Page {
             ..container::Style::default()
         });
         let mut list = Column::new().width(Fill).push(
-            container(controls::caption(i18n!(settings_online_repositories))).padding(Padding {
-                bottom: 10.0,
-                ..Padding::ZERO
-            }),
+            container(controls::caption(message::settings_online_repositories())).padding(
+                Padding {
+                    bottom: 10.0,
+                    ..Padding::ZERO
+                },
+            ),
         );
         for source in self.draft.list() {
             list = list.push(self.source_row(source)).push(controls::divider());
@@ -616,8 +606,8 @@ impl Page {
             });
         let add = row![
             column![
-                controls::label(i18n!(settings_add_repository)).line_height(Pixels(19.0)),
-                controls::caption(i18n!(settings_repository_address_hint))
+                controls::label(message::settings_add_repository()).line_height(Pixels(19.0)),
+                controls::caption(message::settings_repository_address_hint())
                     .line_height(Pixels(16.0)),
             ]
             .spacing(3)
@@ -636,7 +626,7 @@ impl Page {
                                 ))
                                 .width(14)
                                 .height(14),
-                                controls::caption(i18n!(ui_add)).color_maybe(None::<Color>)
+                                controls::caption(message::ui_add()).color_maybe(None::<Color>)
                             ]
                             .spacing(6)
                             .align_y(iced::Center)
@@ -664,7 +654,7 @@ impl Page {
                 container(
                     row![
                         operation_icon(status::SHIELD_ALERT, 13, theme::warning()),
-                        controls::caption(i18n!(settings_repository_warning)).width(Fill),
+                        controls::caption(message::settings_repository_warning()).width(Fill),
                     ]
                     .spacing(8)
                     .align_y(iced::Center),
@@ -687,15 +677,16 @@ impl Page {
             Language::ZhHant,
         ];
         let mut mapping = column![
-            container(controls::caption(i18n!(settings_persistent_mapping))).padding(Padding {
+            container(controls::caption(message::settings_persistent_mapping())).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
             container(
                 row![
                     column![
-                        controls::label(i18n!(settings_restore_mapping)).line_height(Pixels(19.0)),
-                        controls::caption(i18n!(settings_restore_mapping_hint))
+                        controls::label(message::settings_restore_mapping())
+                            .line_height(Pixels(19.0)),
+                        controls::caption(message::settings_restore_mapping_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
@@ -716,9 +707,13 @@ impl Page {
                 .push(
                     container(
                         row![
-                            controls::label(name.clone())
-                                .line_height(Pixels(19.0))
-                                .width(Fill),
+                            controls::label(if name.is_empty() {
+                                message::settings_remembered_controller()
+                            } else {
+                                name.as_str()
+                            })
+                            .line_height(Pixels(19.0))
+                            .width(Fill),
                             controls::button(
                                 container(operation_icon(action::TRASH, 13, theme::text()))
                                     .center(30),
@@ -738,12 +733,12 @@ impl Page {
         }
         if self.draft_mappings.is_empty() {
             mapping = mapping.push(
-                container(controls::caption(i18n!(settings_no_remembered_devices))).padding(12),
+                container(controls::caption(message::settings_no_remembered_devices())).padding(12),
             );
         }
         let mut themes = vec![ThemeChoice {
             selection: None,
-            name: i18n!(settings_default_theme).to_owned(),
+            name: message::settings_default_theme().to_owned(),
         }];
         if let Ok(registry) = crate::plugins::registry() {
             themes.extend(registry.themes().map(|(manifest, item)| {
@@ -752,7 +747,7 @@ impl Page {
                         plugin: manifest.guid.clone(),
                         id: item.id.clone(),
                     }),
-                    name: crate::plugins::localized_text(
+                    name: crate::i18n::localized_text(
                         &item.name,
                         manifest.default_language.as_deref(),
                     )
@@ -767,21 +762,21 @@ impl Page {
             .find(|theme| theme.selection == self.draft_theme)
             .cloned();
         let other = column![
-            container(controls::caption(i18n!(settings_other))).padding(Padding {
+            container(controls::caption(message::settings_other())).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
             container(
                 row![
                     column![
-                        controls::label(i18n!(settings_interface_language))
+                        controls::label(message::settings_interface_language())
                             .line_height(Pixels(19.0)),
-                        controls::caption(i18n!(settings_interface_language_hint))
+                        controls::caption(message::settings_interface_language_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::settings_select(
+                    container(controls::select(
                         &languages,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
@@ -798,13 +793,13 @@ impl Page {
             container(
                 row![
                     column![
-                        controls::label(i18n!(settings_color_theme)).line_height(Pixels(19.0)),
-                        controls::caption(i18n!(settings_color_theme_hint))
+                        controls::label(message::settings_color_theme()).line_height(Pixels(19.0)),
+                        controls::caption(message::settings_color_theme_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
-                    container(controls::settings_select(
+                    container(controls::select(
                         &themes,
                         selected_theme,
                         editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),
@@ -834,42 +829,42 @@ impl Page {
             .find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
         let detail = if !applied {
-            i18n!(settings_pending_apply).to_owned()
+            message::settings_pending_apply().to_owned()
         } else if !source.enabled {
-            i18n!(plugin_disabled).to_owned()
+            message::plugin_disabled().to_owned()
         } else if let Some(index) = index {
             if index.error.is_some() {
                 if index.fetched_at.is_some() {
-                    i18n!(plugin_previous_count, index.plugins.len())
+                    message::plugin_previous_count(&(index.plugins.len()))
                 } else {
-                    i18n!(plugin_fetch_failed).to_owned()
+                    message::plugin_fetch_failed().to_owned()
                 }
             } else if official {
-                i18n!(plugin_count, index.plugins.len())
+                message::plugin_count(&(index.plugins.len()))
             } else {
-                i18n!(
-                    plugin_index_updated,
-                    controls::elapsed(index.fetched_at.unwrap_or_default())
+                message::plugin_index_updated(
+                    &(crate::i18n::display::elapsed(index.fetched_at.unwrap_or_default())),
                 )
             }
         } else if self.refreshing {
-            i18n!(ui_reading).to_owned()
+            message::ui_reading().to_owned()
         } else {
-            i18n!(ui_unread).to_owned()
+            message::ui_unread().to_owned()
         };
         let name = if official {
-            i18n!(plugin_official_repository).to_owned()
+            message::plugin_official_repository().to_owned()
         } else {
             source
                 .url
                 .parse::<ureq::http::Uri>()
                 .ok()
                 .and_then(|uri| uri.host().map(str::to_owned))
-                .unwrap_or_else(|| i18n!(plugin_third_party_repository).into())
+                .unwrap_or_else(|| message::plugin_third_party_repository().into())
         };
         let description = column![
             controls::label(name).line_height(Pixels(19.0)),
-            controls::caption(format!("{} · {detail}", source.url)).line_height(Pixels(16.0)),
+            controls::caption(crate::i18n::display::detail(&source.url, detail))
+                .line_height(Pixels(16.0)),
         ]
         .spacing(3)
         .width(Fill);
@@ -877,7 +872,7 @@ impl Page {
             container(
                 row![
                     operation_icon(status::SHIELD_CHECK, 12, theme::blue_text()),
-                    controls::caption(i18n!(ui_official)).color(theme::blue_text()),
+                    controls::caption(message::ui_official()).color(theme::blue_text()),
                 ]
                 .spacing(6)
                 .align_y(iced::Center),

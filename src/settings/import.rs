@@ -1,5 +1,6 @@
 //! 外部映射文件导入，复用设备兼容加载及配置目录的创建流程。
 
+use crate::i18n::message;
 use std::{io, path::Path};
 
 use super::catalog::{Snapshot, read_at};
@@ -14,14 +15,14 @@ impl Snapshot {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    i18n!(err_settings_missing_filename),
+                    message::err_settings_missing_filename(),
                 )
             })?
             .trim();
         if name.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_profile_name),
+                message::err_mapping_profile_name(),
             ));
         }
         let (_, profile) = read_at(source, self.device)?;

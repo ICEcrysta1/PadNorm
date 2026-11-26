@@ -84,7 +84,7 @@ impl Titlebar {
 
     pub(super) fn view(&self) -> Element<'_, Message> {
         let content = container(
-            text("PadNorm / CONTROL")
+            text(crate::i18n::APP_BRAND)
                 .size(theme::TEXT_SIZE)
                 .font(Font {
                     weight: font::Weight::Medium,

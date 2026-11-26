@@ -1,5 +1,6 @@
 //! 左侧配置菜单；面板四周与按钮左右共用10px内边距。
 
+use crate::i18n::message;
 use iced::widget::{Button, column, row};
 use iced::{Element, Fill};
 use std::{io, path::PathBuf};
@@ -62,11 +63,11 @@ fn profile_path(name: Option<&str>) -> io::Result<Option<PathBuf>> {
     for (destination, value) in file.iter_mut().zip(name.unwrap_or_default().encode_utf16()) {
         *destination = value;
     }
-    let filter: Vec<u16> = i18n!(profile_yaml_filter).encode_utf16().collect();
+    let filter: Vec<u16> = message::profile_yaml_filter().encode_utf16().collect();
     let title: Vec<u16> = if name.is_some() {
-        i18n!(profile_export_title)
+        message::profile_export_title()
     } else {
-        i18n!(profile_import_title)
+        message::profile_import_title()
     }
     .encode_utf16()
     .collect();
@@ -104,14 +105,12 @@ fn profile_path(name: Option<&str>) -> io::Result<Option<PathBuf>> {
         return if error == 0 {
             Ok(None)
         } else if name.is_some() {
-            Err(io::Error::other(i18n!(
-                profile_export_dialog_error,
-                error = error
+            Err(io::Error::other(message::profile_export_dialog_error(
+                &error,
             )))
         } else {
-            Err(io::Error::other(i18n!(
-                profile_import_dialog_error,
-                error = error
+            Err(io::Error::other(message::profile_import_dialog_error(
+                &error,
             )))
         };
     }
@@ -135,13 +134,13 @@ pub(super) fn add(enabled: bool) -> Element<'static, Message> {
         trigger,
         column![
             item(
-                i18n!(profile_add),
+                message::profile_add(),
                 action::PLUS,
                 Some(Message::NewProfile),
                 false
             ),
             item(
-                i18n!(profile_import),
+                message::profile_import(),
                 action::DOWNLOAD,
                 Some(Message::ImportProfile),
                 false
@@ -176,21 +175,21 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
         trigger,
         column![
             action_item(
-                i18n!(profile_rename),
+                message::profile_rename(),
                 action::PENCIL,
                 Action::Rename,
                 enabled && !protected,
                 false
             ),
             action_item(
-                i18n!(profile_copy),
+                message::profile_copy(),
                 action::COPY,
                 Action::Copy,
                 enabled,
                 false
             ),
             action_item(
-                i18n!(profile_export),
+                message::profile_export(),
                 action::EXPORT,
                 Action::Export,
                 enabled,
@@ -198,14 +197,14 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
             ),
             controls::divider(),
             action_item(
-                i18n!(profile_reset),
+                message::profile_reset(),
                 action::ROTATE_CCW,
                 Action::Reset,
                 enabled,
                 false
             ),
             action_item(
-                i18n!(profile_delete),
+                message::profile_delete(),
                 action::TRASH,
                 Action::Delete,
                 enabled && !protected && can_delete,
@@ -219,7 +218,7 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
 
 pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a, Message> {
     let can_submit = enabled && !name.trim().is_empty();
-    let input = controls::input(i18n!(profile_name), name)
+    let input = controls::input(message::profile_name(), name)
         .id("profile-name-editor")
         .on_input_maybe((!busy).then_some(Message::ProfileName))
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));

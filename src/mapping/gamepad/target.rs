@@ -12,6 +12,7 @@ use super::{
     RawInput,
     device::models::DeviceDefinition,
 };
+use crate::mapping::{TargetRole, ValidationError};
 use crate::settings::profile::PluginSlot;
 
 /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
@@ -193,7 +194,7 @@ impl<'de> Deserialize<'de> for Target {
             type Value = Target;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str(i18n!(err_mapping_target_syntax))
+                std::fmt::Display::fmt(&ValidationError::TargetSyntax, formatter)
             }
 
             fn visit_map<A: serde::de::MapAccess<'de>>(
@@ -201,7 +202,7 @@ impl<'de> Deserialize<'de> for Target {
                 mut map: A,
             ) -> Result<Target, A::Error> {
                 let Some(field) = map.next_key::<String>()? else {
-                    return Err(serde::de::Error::custom(i18n!(err_mapping_empty_target)));
+                    return Err(serde::de::Error::custom(ValidationError::EmptyTarget));
                 };
                 // 直接读取具体枚举，保留键名n等值的类型提示，避免untagged缓存转换。
                 let target = match field.as_str() {
@@ -221,15 +222,13 @@ impl<'de> Deserialize<'de> for Target {
                         plugin: map.next_value()?,
                     },
                     _ => {
-                        return Err(serde::de::Error::custom(i18n!(
-                            err_mapping_unknown_target,
-                            field = field,
-                            expected = i18n!(err_mapping_target_syntax)
+                        return Err(serde::de::Error::custom(ValidationError::UnknownTarget(
+                            field,
                         )));
                     }
                 };
                 if map.next_key::<serde::de::IgnoredAny>()?.is_some() {
-                    return Err(serde::de::Error::custom(i18n!(err_mapping_single_target)));
+                    return Err(serde::de::Error::custom(ValidationError::SingleTarget));
                 }
                 Ok(target)
             }
@@ -240,24 +239,28 @@ impl<'de> Deserialize<'de> for Target {
 }
 
 impl Target {
+    pub(crate) fn is_supported_by(self, device: &DeviceDefinition) -> bool {
+        match self {
+            Self::Gamepad { gamepad } => device.supports_output_button(gamepad.name()),
+            _ => true,
+        }
+    }
+
     /// 共享层检查输出能力；设备配置无需判断其它设备的目标类型。
     pub(crate) fn validate_for_device(
         self,
         device: &DeviceDefinition,
-        role: &str,
+        role: TargetRole,
     ) -> io::Result<()> {
         if let Self::Gamepad { gamepad: button } = self
-            && !device.supports_output_button(button.name())
+            && !self.is_supported_by(device)
         {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n!(
-                    err_mapping_unsupported_target,
-                    device.name,
-                    role = role,
-                    button = button
-                ),
-            ));
+            return Err(ValidationError::UnsupportedTarget {
+                device: device.name,
+                role,
+                button,
+            }
+            .into());
         }
         Ok(())
     }

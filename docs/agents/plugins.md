@@ -32,7 +32,7 @@ Vision_output/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML清单及保留结果和错误、分阶段限并发补齐声明能力和PNG的只读预览及按版本复用成功结果且不注册或执行插件、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、就绪后处理最新输入、直接分流警告与贡献、发布分级诊断及独立启停和回收
+│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、就绪后统一处理最新输入及复位、直接分流警告与贡献、发布分级诊断及独立启停和回收
 │   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、以Init时刻判定Lua会话就绪、语言同步与回调分派、独立主题求值、输出帧区分输入应答与主动重算
 │   ├── ui/
 │   │   ├── assets/

@@ -1,6 +1,7 @@
 use super::*;
 use crate::mapping::gamepad::{
-    outputs::dualsense::Report as DualSenseInputReport, outputs::tests::dualsense_input,
+    inputs::Report as DualSenseInputReport,
+    outputs::{dualsense::encode, tests::dualsense_input},
 };
 use crate::mapping::{GamepadButton, Mapper};
 use crate::settings::profile::Layer;
@@ -10,8 +11,9 @@ fn ds(profile: &Profile) -> &Layer {
 }
 
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
-    input.encode(
-        crate::mapping::gamepad::outputs::buttons(device().kind),
+    encode(
+        input,
+        device().kind.output_buttons(),
         &mapper.apply(dualsense_input(input, device().input_buttons), &[]),
     )
 }
@@ -483,10 +485,7 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
     load_active(&root, &settings, device()).unwrap();
     let baseline = Snapshot::read(&root, device()).unwrap();
     let expected = baseline.settings.devices[device().id].clone();
-    let mut first = Baseline {
-        device: baseline.device,
-        settings: baseline.settings.clone(),
-    };
+    let mut first = baseline.check_current(&root).unwrap();
     let mut second = first.clone();
     for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
         snapshot

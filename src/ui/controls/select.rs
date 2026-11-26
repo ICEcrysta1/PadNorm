@@ -3,77 +3,16 @@
 use std::{rc::Rc, sync::OnceLock};
 
 use iced::advanced::{Widget, layout, mouse, widget};
-use iced::widget::{
-    Column, Space, button, container, overlay::menu, pick_list, row, scrollable, svg, text,
-};
-use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Shadow, Size, Theme};
+use iced::widget::{Column, Space, button, container, row, scrollable, svg, text};
+use iced::{Border, Element, Event, Fill, Padding, Point, Renderer, Size, Theme};
 
 use crate::assets::navigation;
 
 use super::super::theme;
 use super::anchored::{Anchor, Anchored};
 
+/// 文本下拉共用锚定弹层，文字始终保持一行。
 pub(in crate::ui) fn select<'a, T, Message>(
-    options: &[T],
-    selected: Option<T>,
-    on_select: Option<impl Fn(T) -> Message + 'a>,
-    padding: impl Into<Padding>,
-    (text_size, line_height): (f32, f32),
-) -> Element<'a, Message>
-where
-    T: Clone + PartialEq + ToString + 'a,
-    Message: Clone + 'a,
-{
-    let padding = padding.into();
-    let Some(on_select) = on_select else {
-        let appearance = style(pick_list::Status::Active);
-        return container(
-            super::label(
-                selected
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-            )
-            .size(text_size)
-            .line_height(text::LineHeight::Absolute(line_height.into()))
-            .color(theme::text_primary().scale_alpha(0.5)),
-        )
-        .width(Fill)
-        .padding(padding)
-        .style(move |_| container::Style {
-            background: Some(appearance.background),
-            border: appearance.border,
-            ..container::Style::default()
-        })
-        .into();
-    };
-    pick_list(options.to_vec(), selected, on_select)
-        .width(Fill)
-        .padding(padding)
-        .font(theme::FONT)
-        .text_size(text_size)
-        .text_line_height(text::LineHeight::Absolute(line_height.into()))
-        .handle(pick_list::Handle::Arrow {
-            size: Some(text_size.min(13.0).into()),
-        })
-        .style(|_, status| style(status))
-        .menu_style(|_| menu::Style {
-            background: theme::background().into(),
-            border: Border {
-                color: theme::control_outline(),
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            text_color: theme::text_primary(),
-            selected_text_color: theme::blue_text(),
-            selected_background: theme::accent_background().into(),
-            shadow: Shadow::default(),
-        })
-        .into()
-}
-
-/// 设置页的文本选择器；文字左对齐，箭头贴合右内边距。
-pub(in crate::ui) fn settings_select<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -89,8 +28,8 @@ where
         .as_ref()
         .map(ToString::to_string)
         .unwrap_or_default();
-    let Some(on_select) = on_select else {
-        let appearance = style(pick_list::Status::Active);
+    if on_select.is_none() {
+        let appearance = header_style(button::Status::Disabled);
         return container(
             super::label(selected_text)
                 .size(text_size)
@@ -103,12 +42,12 @@ where
         .clip(true)
         .padding(padding)
         .style(move |_| container::Style {
-            background: Some(appearance.background),
+            background: appearance.background,
             border: appearance.border,
             ..Default::default()
         })
         .into();
-    };
+    }
     let arrow_width = text_size.min(8.0);
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
     static ARROW: OnceLock<svg::Handle> = OnceLock::new();
@@ -132,7 +71,6 @@ where
     )
     .width(Fill)
     .padding(padding)
-    .on_press_maybe((!options.is_empty()).then_some(()))
     .clip(true)
     .style(|_, status| header_style(status));
     let row = move |index, option: &T, is_selected| {
@@ -155,7 +93,7 @@ where
 pub(in crate::ui) fn with_icon<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
-    on_select: impl Fn(T) -> Message + 'a,
+    on_select: Option<impl Fn(T) -> Message + 'a>,
     label: impl Fn(&T) -> String + 'a,
     icon: impl Fn(T) -> super::Icon + 'a,
 ) -> Element<'a, Message>
@@ -186,7 +124,6 @@ where
     .width(Fill)
     .height(40)
     .padding([4, 12])
-    .on_press_maybe((!options.is_empty()).then_some(()))
     .style(|_, status| header_style(status));
     let row = move |index, option: &T, is_selected| {
         option_row(
@@ -211,15 +148,18 @@ where
 }
 
 fn header_style(status: button::Status) -> button::Style {
-    let appearance = style(if status == button::Status::Hovered {
-        pick_list::Status::Hovered
-    } else {
-        pick_list::Status::Active
-    });
     button::Style {
-        background: Some(appearance.background),
-        text_color: appearance.text_color,
-        border: appearance.border,
+        background: Some(theme::background().into()),
+        text_color: theme::text_primary(),
+        border: Border {
+            color: if status == button::Status::Hovered {
+                theme::outline()
+            } else {
+                theme::control_outline()
+            },
+            width: 1.0,
+            radius: 6.0.into(),
+        },
         ..Default::default()
     }
 }
@@ -257,7 +197,7 @@ fn option_row<'a>(
 fn dropdown<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
-    on_select: impl Fn(T) -> Message + 'a,
+    on_select: Option<impl Fn(T) -> Message + 'a>,
     header: iced::widget::Button<'a, ()>,
     row: impl Fn(usize, &T, bool) -> Element<'a, usize> + 'a,
 ) -> Element<'a, Message>
@@ -265,26 +205,26 @@ where
     T: Clone + PartialEq + 'a,
     Message: 'a,
 {
-    let options: Rc<[T]> = Rc::from(options);
+    let enabled = on_select.is_some() && !options.is_empty();
+    let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
     let menu_options = Rc::clone(&options);
     let menu_selection = selected.clone();
-    let on_select = Rc::new(on_select);
-    let menu_select = Rc::clone(&on_select);
+    let on_select = on_select.map(Rc::new);
+    let menu_select = on_select.clone();
     let menu = move || {
+        let Some(menu_select) = menu_select else {
+            return Space::new().into();
+        };
         let rows = menu_options
             .iter()
             .enumerate()
             .map(|(index, option)| row(index, option, menu_selection.as_ref() == Some(option)));
         let content: Element<'a, usize> = container(
-            scrollable(Column::with_children(rows).width(Fill))
-                .width(Fill)
-                .style(super::scrollable_style)
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::default()
-                        .width(4)
-                        .scroller_width(4)
-                        .spacing(4),
-                )),
+            super::layout::scroll_column(
+                Column::with_children(rows).width(Fill),
+                scrollable::Scrollbar::default().spacing(4),
+            )
+            .width(Fill),
         )
         .width(Fill)
         .padding(1)
@@ -300,34 +240,39 @@ where
         .into();
         content.map(move |index| (menu_select)(menu_options[index].clone()))
     };
-    Element::new(Anchored::new(header, menu, position).on_shortcut(
-        move |event, modifiers, bounds, cursor, shell| {
-            if let Event::Mouse(mouse::Event::WheelScrolled {
-                delta: mouse::ScrollDelta::Lines { y, .. },
-            }) = event
-                && modifiers.command()
-                && cursor.is_over(bounds)
-            {
-                let selected = options
-                    .iter()
-                    .position(|option| Some(option) == selected.as_ref());
-                let next = if *y < 0.0 {
-                    selected.map_or(Some(0), |index| index.checked_add(1))
-                } else if *y > 0.0 {
-                    selected.map_or(options.len().checked_sub(1), |index| index.checked_sub(1))
-                } else {
-                    None
-                };
-                if let Some(option) = next.and_then(|index| options.get(index)) {
-                    shell.publish((on_select)(option.clone()));
+    let header = header.on_press_maybe(enabled.then_some(()));
+    Element::new(
+        Anchored::new(header, menu, position)
+            .enabled(enabled)
+            .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
+                if let Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { y, .. },
+                }) = event
+                    && modifiers.command()
+                    && cursor.is_over(bounds)
+                {
+                    let selected = options
+                        .iter()
+                        .position(|option| Some(option) == selected.as_ref());
+                    let next = if *y < 0.0 {
+                        selected.map_or(Some(0), |index| index.checked_add(1))
+                    } else if *y > 0.0 {
+                        selected.map_or(options.len().checked_sub(1), |index| index.checked_sub(1))
+                    } else {
+                        None
+                    };
+                    if let Some(option) = next.and_then(|index| options.get(index))
+                        && let Some(on_select) = &on_select
+                    {
+                        shell.publish(on_select(option.clone()));
+                    }
+                    shell.capture_event();
+                    return true;
                 }
-                shell.capture_event();
-                return true;
-            }
 
-            false
-        },
-    ))
+                false
+            }),
+    )
 }
 
 fn position<Message>(
@@ -355,24 +300,6 @@ fn position<Message>(
         },
     );
     node.move_to(position)
-}
-
-fn style(status: pick_list::Status) -> pick_list::Style {
-    pick_list::Style {
-        text_color: theme::text_primary(),
-        placeholder_color: theme::text(),
-        handle_color: theme::text(),
-        background: theme::background().into(),
-        border: Border {
-            color: match status {
-                pick_list::Status::Opened { .. } => theme::blue(),
-                pick_list::Status::Hovered => theme::outline(),
-                pick_list::Status::Active => theme::control_outline(),
-            },
-            width: 1.0,
-            radius: 6.0.into(),
-        },
-    }
 }
 
 #[cfg(test)]

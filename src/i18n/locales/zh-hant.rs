@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "主題配色" };
     (settings_default_theme) => { "預設配色" };
     (settings_color_theme_hint) => { "選擇應用程式介面的配色方案" };
-    (settings_status_saving) => { "•  正在儲存…" };
-    (settings_status_reloading) => { "•  正在重新載入…" };
-    (settings_status_dirty) => { "•  有待套用更改" };
-    (settings_status_failed) => { "•  操作未完成" };
-    (settings_status_loading_sources) => { "•  正在讀取儲存庫…" };
-    (settings_status_synced) => { "•  已同步 · 無待套用更改" };
+    (settings_status_reloading) => { "正在重新載入…" };
+    (settings_status_dirty) => { "有待套用更改" };
+    (settings_status_loading_sources) => { "正在讀取儲存庫…" };
+    (settings_status_synced) => { "已同步 · 無待套用更改" };
     (settings_online_repositories) => { "線上儲存庫" };
     (settings_add_repository) => { "新增第三方儲存庫" };
     (settings_repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
@@ -356,6 +354,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "settings.yaml 未登記裝置設定檔：{device}" };
     (err_settings_invalid_name) => { "無效的裝置目錄或設定檔名稱：{name}" };
     (err_settings_exe_directory) => { "無法定位 EXE 目錄" };
+    (err_path_relative) => { "無效的相對路徑：{path}" };
+    (err_path_parent) => { "路徑中的父項必須是目錄：{path}" };
+    (err_path_outside) => { "路徑超出所屬目錄：{path}" };
+    (err_path_link) => { "路徑不能包含連結或重新解析點：{path}" };
     (err_settings_missing_filename) => { "設定路徑缺少檔案名稱" };
     (err_settings_external_change) => { "設定已被外部修改，請重新載入後再儲存" };
 
@@ -370,6 +372,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "只能切換到 settings.yaml 中已登記的設定檔" };
     (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
     (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
+    (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目標不能為空" };
     (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」。可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目標只能包含一個gamepad、keyboard、mouse、system或plugin欄位" };
@@ -438,6 +441,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "外掛 {} 的主題 ID 重複：{}" };
     (err_plugin_unexpected_theme) => { "輸入處理工作階段傳回了主題配色" };
     (err_plugin_duplicate_start) => { "重複啟動外掛" };
+    (err_plugin_curve_argument) => { "curve(strength) 需要有限數值" };
+    (err_plugin_curve_unavailable) => { "曲線無法使用" };
     (err_plugin_execution_failed) => { "外掛執行失敗：{error}" };
 
     // 诊断：在线仓库与下载。
@@ -458,7 +463,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "釋放映射鍵盤" };
     (err_device_release_mouse) => { "釋放映射滑鼠" };
     (err_device_restore) => { "恢復實體控制器" };
-    (err_device_cleanup) => { "{previous}；{context}失敗：{error}" };
+    (err_cleanup) => { "{previous}；{context}失敗：{error}" };
+    (err_plugin_restore) => { "還原舊外掛" };
+    (err_plugin_cleanup_directory) => { "清理外掛目錄" };
+    (err_cleanup_write) => { "清理未完成的寫入" };
     (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
@@ -548,6 +556,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "持久映射狀態處理失敗：{error}" };
     // 統一通知管線：標題與來源分類。
     (message_title) => { "PadNorm 通知" };
+    (message_context) => { "{context}：{message}" };
     (message_mapping) => { "映射" };
     (message_settings) => { "設置" };
     (message_hidhide) => { "設備隱藏" };

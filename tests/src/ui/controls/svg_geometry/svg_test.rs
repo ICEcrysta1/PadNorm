@@ -15,7 +15,7 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
     )
     .unwrap();
     let colors = HighlightColors::current();
-    shape.draw_inner_glow(
+    shape.draw_highlight(
         scale,
         tiny_skia::Transform::from_row(
             scale * 2.0,
@@ -27,16 +27,6 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
         ),
         &mut pixmap,
         colors,
-    );
-    let handle = shape.handle(scale, colors.outline);
-    let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-        panic!("预期 SVG");
-    };
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale * 2.0, scale * 2.0),
-        &mut pixmap.as_mut(),
     );
     (pixmap, bounds)
 }
@@ -79,12 +69,12 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         let generation_started = Instant::now();
-        geometry.image(320.0, None);
+        let ControllerImage(FlowProgram(initial_map, _, _)) = geometry.prepare(192.0, None);
         let generation_time = generation_started.elapsed();
-        let map = geometry.glow.lock().unwrap().as_ref().unwrap().flow.clone();
+        let ControllerImage(FlowProgram(map, mask, _)) = geometry.prepare(FLOW_MAP_WIDTH, None);
+        assert!(Arc::ptr_eq(&initial_map, &map));
         let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
         let bounds = Rectangle::with_size(size);
-        let mask = geometry.glow.lock().unwrap().as_ref().unwrap().mask.clone();
         let empty = image::Handle::from_rgba(
             map.width,
             map.height,
@@ -243,22 +233,22 @@ fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
-        for width in [300.0, 600.0, 900.0] {
+        let ControllerImage(FlowProgram(reference, _, _)) = geometry.prepare(192.0, None);
+        for width in [192.0, 576.0, 1232.0] {
             let scale = width / geometry.bounds.width;
-            let pixels = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
-            let height =
-                ((geometry.bounds.height * scale + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
-            let transform = tiny_skia::Transform::from_row(
-                scale * 2.0,
-                0.0,
-                0.0,
-                scale * 2.0,
-                (IMAGE_PADDING - geometry.bounds.x * scale) * 2.0,
-                (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
+            let ControllerImage(FlowProgram(flow, mask, _)) = geometry.prepare(width, None);
+            let linework = geometry.linework(width, [255; 3]);
+            assert!(Arc::ptr_eq(&reference, &flow));
+            assert_eq!(
+                [mask.width, mask.height],
+                [linework.width(), linework.height()]
             );
-            let mut linework = tiny_skia::Pixmap::new(pixels, height).unwrap();
-            render_fixed_strokes(geometry.tree.root(), transform, &mut linework, [255; 3]);
-            let mask = silhouette(&linework);
+            assert!(
+                mask.pixels == silhouette(&linework).pixels,
+                "{} 宽度{width} 的外发光蒙版必须贴合同尺寸线稿",
+                device.id
+            );
+            let pixels = mask.width;
             let field = outer_blur_field(&mask);
             assert!(
                 mask.pixels
@@ -319,9 +309,12 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
         .unwrap()
         .unwrap();
     for width in [157.25, 313.6, 533.25, 799.75] {
-        let base = geometry.image(width, None);
-        let selected = geometry.image(width, Some(&first));
-        assert_eq!(selected.id(), geometry.image(width, Some(&first)).id());
+        let base = geometry.prepare(width, None).handle();
+        let selected = geometry.prepare(width, Some(&first)).handle();
+        assert_eq!(
+            selected.id(),
+            geometry.prepare(width, Some(&first)).handle().id()
+        );
         let (
             iced::advanced::image::Handle::Rgba {
                 pixels: original, ..
@@ -345,8 +338,11 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
             highlighted |= *after == crate::ui::theme::blue().into_rgba8();
         }
         assert!(highlighted, "必须使用主题强调色绘制高亮");
-        assert_ne!(selected.id(), geometry.image(width, Some(&second)).id());
-        let restored = geometry.image(width, None);
+        assert_ne!(
+            selected.id(),
+            geometry.prepare(width, Some(&second)).handle().id()
+        );
+        let restored = geometry.prepare(width, None).handle();
         assert_ne!(selected.id(), restored.id());
         let iced::advanced::image::Handle::Rgba {
             pixels: restored, ..
@@ -430,19 +426,30 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
                 "显示宽度{width}时描边应为{expected}px，实际{coverage}px"
             );
         }
-        let handle = shape.handle(scale, HighlightColors::current().outline);
-        let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-            panic!("高亮必须来自内存")
-        };
-        let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-        let mut node = tree.root().children().last().unwrap();
-        while let usvg::Node::Group(group) = node {
-            node = group.children().last().unwrap();
-        }
-        let usvg::Node::Path(path) = node else {
-            panic!("预期高亮路径")
-        };
-        assert!((path.stroke().unwrap().width().get() * scale - 2.0).abs() < 0.0001);
+        let transform = tiny_skia::Transform::from_row(
+            scale * 2.0,
+            0.0,
+            0.0,
+            scale * 2.0,
+            (IMAGE_PADDING - geometry.bounds.x * scale) * 2.0,
+            (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
+        );
+        let mut highlight = tiny_skia::Pixmap::new(pixels_width, height).unwrap();
+        shape.draw_highlight(
+            scale,
+            transform,
+            &mut highlight,
+            HighlightColors {
+                outline: [255; 3],
+                glow: Color::BLACK,
+                ..HighlightColors::current()
+            },
+        );
+        let center = ((IMAGE_PADDING + (20.0 - geometry.bounds.y) * scale) * 2.0) as i32;
+        let coverage: f32 = (center - 6..=center + 6)
+            .map(|y| highlight.pixel(x, y as u32).unwrap().red() as f32 / 255.0 / 2.0)
+            .sum();
+        assert!((coverage - 2.0).abs() < 0.05, "选中描边实际 {coverage}px");
     }
 }
 
@@ -455,7 +462,7 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         for width in [300.0, 600.0, 900.0] {
-            let image = geometry.image(width, None);
+            let image = geometry.prepare(width, None).handle();
             let iced::advanced::image::Handle::Rgba {
                 width: pixels_width,
                 pixels,
@@ -515,8 +522,8 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
             .collect();
         let original = SvgGeometry::from_svg(original.as_bytes()).unwrap();
         assert_eq!(geometry.bounds, original.bounds);
-        let image = geometry.image(600.0, None);
-        let original_image = original.image(600.0, None);
+        let image = geometry.prepare(600.0, None).handle();
+        let original_image = original.prepare(600.0, None).handle();
         let (
             iced::advanced::image::Handle::Rgba { pixels, .. },
             iced::advanced::image::Handle::Rgba {
@@ -550,8 +557,8 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
                 "不能跨过左右分区中线"
             );
             for width in [317.25, 633.5] {
-                let base = geometry.image(width, None);
-                let selected = geometry.image(width, Some(&shape));
+                let base = geometry.prepare(width, None).handle();
+                let selected = geometry.prepare(width, Some(&shape)).handle();
                 let (
                     image::Handle::Rgba {
                         pixels: original, ..
@@ -623,8 +630,8 @@ fn visible_bounds_follow_svg_transforms() {
         Rectangle::new(Point::new(20.0, 30.0), Size::new(100.0, 100.0))
     );
     assert!(geometry.image.lock().unwrap().is_none());
-    let image = geometry.image(100.0, None);
-    assert_eq!(image.id(), geometry.image(100.0, None).id());
+    let image = geometry.prepare(100.0, None).handle();
+    assert_eq!(image.id(), geometry.prepare(100.0, None).handle().id());
     let iced::advanced::image::Handle::Rgba {
         width,
         height,
@@ -646,10 +653,10 @@ fn visible_bounds_follow_svg_transforms() {
         pixels[(((padding + 160) * width + padding + 100) * 4 + 3) as usize],
         0
     );
-    assert_ne!(image.id(), geometry.image(200.0, None).id());
+    assert_ne!(image.id(), geometry.prepare(200.0, None).handle().id());
     assert_ne!(
         image.id(),
-        geometry.image(100.0, None).id(),
+        geometry.prepare(100.0, None).handle().id(),
         "不保留历史分辨率纹理"
     );
     assert!(
@@ -682,23 +689,6 @@ fn shape_hit_testing_respects_transforms_cutouts_and_holes() {
         !shape.contains(Point::new(5.0, 5.0)),
         "命中必须应用 SVG 变换"
     );
-    assert!(
-        shape.handle.lock().unwrap().is_none(),
-        "未选中的形状不生成高亮 SVG"
-    );
-    let outline = HighlightColors::current().outline;
-    let handle = shape.handle(1.0, outline);
-    assert_eq!(
-        handle.id(),
-        shape.handle(1.0, outline).id(),
-        "重复选中复用高亮"
-    );
-    let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-        panic!("内置高亮必须来自内存");
-    };
-    let highlight = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-    assert_eq!(highlight.size().width(), shape.display_bounds(1.0).width);
-    assert_eq!(highlight.size().height(), shape.display_bounds(1.0).height);
     let (pixmap, _) = highlight_pixmap(&shape, 1.0);
     assert!(pixmap.pixel(22, 22).unwrap().alpha() > 0);
     assert_eq!(pixmap.pixel(42, 42).unwrap().alpha(), 0);
@@ -737,12 +727,6 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
             !shape.contains(Point::new(70.0, 110.0)),
             "裁剪仍保留原轮廓缺口"
         );
-        let handle = shape.handle(1.0, HighlightColors::current().outline);
-        let iced::advanced::svg::Data::Bytes(bytes) = handle.data() else {
-            panic!("内置高亮必须来自内存");
-        };
-        let highlight = usvg::Tree::from_data(bytes, &usvg::Options::default()).unwrap();
-        assert_eq!(highlight.size().width(), shape.display_bounds(1.0).width);
         let (pixmap, bounds) = highlight_pixmap(shape, 1.0);
         let x = ((inside.x - bounds.x) * 2.0) as u32;
         let y = ((inside.y - bounds.y) * 2.0) as u32;

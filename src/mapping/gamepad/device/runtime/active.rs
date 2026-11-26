@@ -110,13 +110,13 @@ impl Active {
             let _ = worker.join();
         }
         [
-            (i18n!(err_device_release_keyboard), keyboard_result),
-            (i18n!(err_device_release_mouse), mouse_result),
-            (i18n!(err_device_restore), device_result),
+            (crate::Cleanup::Keyboard, keyboard_result),
+            (crate::Cleanup::Mouse, mouse_result),
+            (crate::Cleanup::Device, device_result),
         ]
         .into_iter()
         .fold(Ok(()), |previous, (context, result)| {
-            super::super::with_cleanup(previous, result, context)
+            crate::with_cleanup(previous, result, context)
         })
     }
 }

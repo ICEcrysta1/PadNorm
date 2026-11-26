@@ -1,6 +1,7 @@
 //! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
 //! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
+use crate::i18n::message;
 pub(crate) mod catalog;
 pub(crate) mod export;
 pub(crate) mod file;
@@ -48,11 +49,7 @@ impl ControllerState {
         self.mapped
             .keys()
             .map(|id| {
-                let name = self
-                    .device_names
-                    .get(id)
-                    .cloned()
-                    .unwrap_or_else(|| i18n!(settings_remembered_controller).to_owned());
+                let name = self.device_names.get(id).cloned().unwrap_or_default();
                 (id.clone(), name)
             })
             .collect()
@@ -75,20 +72,6 @@ pub enum Language {
     Ko,
     Fr,
     De,
-}
-
-impl std::fmt::Display for Language {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::ZhHans => "简体中文",
-            Self::ZhHant => "繁體中文",
-            Self::En => "English",
-            Self::Ja => "日本語",
-            Self::Ko => "한국어",
-            Self::Fr => "Français",
-            Self::De => "Deutsch",
-        })
-    }
 }
 
 impl Default for Language {
@@ -336,9 +319,8 @@ impl Settings {
         let original = read_if_present(path)?;
         let original = original.as_deref();
         let initializing = original.is_none() && cached.is_none();
-        let (mut settings, repaired) = Self::decode(original, cached).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}：{error}", path.display()))
-        })?;
+        let (mut settings, repaired) = Self::decode(original, cached)
+            .map_err(|error| crate::i18n::display::error_at(path, error))?;
         if settings.normalize() || repaired {
             settings.validate()?;
             let updated = if initializing {
@@ -517,20 +499,20 @@ impl Settings {
             if !value.is_finite() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(err_settings_finite_width, name = name),
+                    message::err_settings_finite_width(&name),
                 ));
             }
         }
         if !self.window.height.is_finite() || self.window.height <= 0.0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                i18n!(err_settings_positive_height),
+                message::err_settings_positive_height(),
             ));
         }
         if self.devices.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                i18n!(err_settings_empty_devices),
+                message::err_settings_empty_devices(),
             ));
         }
         let mut device_names = BTreeSet::new();
@@ -539,34 +521,31 @@ impl Settings {
             if !device_names.insert(device.to_lowercase()) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(err_settings_duplicate_device, device = device),
+                    message::err_settings_duplicate_device(&device),
                 ));
             }
             let mut profile_names = BTreeSet::new();
             for name in &catalog.profiles {
                 validate_component(name).map_err(|error| {
-                    io::Error::new(
-                        error.kind(),
-                        i18n!(err_settings_device, device = device, error = error),
-                    )
+                    io::Error::new(error.kind(), message::err_settings_device(&device, &error))
                 })?;
                 if name.len() <= 5 || !name.to_ascii_lowercase().ends_with(".yaml") {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        i18n!(err_settings_yaml_profile, device = device, name = name),
+                        message::err_settings_yaml_profile(&device, &name),
                     ));
                 }
                 if !profile_names.insert(name.to_lowercase()) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        i18n!(err_settings_duplicate_profile, device = device, name = name),
+                        message::err_settings_duplicate_profile(&device, &name),
                     ));
                 }
             }
             if !catalog.profiles.contains(&catalog.active) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    i18n!(err_settings_active_profile, catalog.active, device = device),
+                    message::err_settings_active_profile(&catalog.active, &device),
                 ));
             }
         }
@@ -667,7 +646,7 @@ impl Settings {
     ) -> io::Result<Self> {
         Self::update_at(path, |settings| {
             if settings.devices.get(device) != Some(expected) {
-                return Err(io::Error::other(i18n!(err_mapping_external_change)));
+                return Err(io::Error::other(message::err_mapping_external_change()));
             }
             settings.devices.insert(device.to_owned(), catalog);
             Ok(())
@@ -682,7 +661,7 @@ impl Settings {
         let catalog = self.devices.get(device).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                i18n!(err_settings_missing_device, device = device),
+                message::err_settings_missing_device(&device),
             )
         })?;
         Ok(config_dir.join(device).join(&catalog.active))
@@ -708,7 +687,7 @@ fn validate_component(name: &str) -> io::Result<()> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            i18n!(err_settings_invalid_name, name = name),
+            message::err_settings_invalid_name(&name),
         ));
     }
     Ok(())
@@ -719,7 +698,7 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let parent = executable
         .parent()
-        .ok_or_else(|| io::Error::other(i18n!(err_settings_exe_directory)))?;
+        .ok_or_else(|| io::Error::other(message::err_settings_exe_directory()))?;
     Ok(parent.join("config"))
 }
 

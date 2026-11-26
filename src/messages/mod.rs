@@ -5,6 +5,8 @@
 //! 生产端只调用 [`push`]（或 [`error`]/[`warning`]/[`info`]），传入分类与已本地化
 //! 的文案；去重、排队、投递方式全部归本模块，避免错误散落与被各处的忙/守门逻辑吞掉。
 
+#[cfg(all(windows, not(test)))]
+use crate::i18n::message;
 use std::{
     collections::VecDeque,
     sync::{Condvar, Mutex, MutexGuard},
@@ -25,20 +27,6 @@ pub enum Category {
     Device,
     /// 应用级（启动/退出/窗口等）。
     App,
-}
-
-impl Category {
-    /// 来源分类的本地化标签。
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Mapping => i18n!(message_mapping),
-            Self::Settings => i18n!(message_settings),
-            Self::Hidhide => i18n!(message_hidhide),
-            Self::Plugin => i18n!(message_plugin),
-            Self::Device => i18n!(message_device),
-            Self::App => i18n!(message_app),
-        }
-    }
 }
 
 /// 通知级别；序关系用于聚合弹窗时取最高严重度选图标。
@@ -171,7 +159,7 @@ fn display(batch: &[Notification]) {
         .unwrap_or(Level::Info);
     let mut text = String::new();
     for item in batch {
-        text.push_str(&format!("[{}] {}\n", item.category.label(), item.message));
+        text.push_str(&crate::i18n::display::notification_line(item));
     }
     show_native(text.trim_end(), level);
 }
@@ -189,7 +177,7 @@ fn show_native(text: &str, level: Level) {
         Level::Info => MB_ICONINFORMATION,
     };
     let message: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let title: Vec<u16> = i18n!(message_title)
+    let title: Vec<u16> = message::message_title()
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();

@@ -7,16 +7,6 @@ pub(crate) mod xbox;
 
 use padnorm_plugin_api::{Quantization, StickBoundary, StickOutput};
 
-use super::{GamepadButton, device::models::DeviceKind};
-
-pub(crate) fn buttons(kind: DeviceKind) -> &'static [GamepadButton] {
-    match kind {
-        DeviceKind::DualSense5 => dualsense::STANDARD_BUTTONS,
-        DeviceKind::DualSenseEdge => &GamepadButton::ALL,
-        DeviceKind::Xbox360 => xbox::BUTTONS,
-    }
-}
-
 /// 在输出边界检查协议量化后的圆形约束。
 fn quantize<T>(
     output: StickOutput,

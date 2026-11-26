@@ -6,6 +6,7 @@ mod bluetooth;
 #[path = "../../../../../tests/src/mapping/gamepad/device/sdl_hid/mod_test.rs"]
 mod tests;
 
+use crate::mapping::gamepad::DeviceError;
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     io,
@@ -17,10 +18,10 @@ use std::{
 
 use sdl3_sys::{gamepad::SDL_GAMEPAD_TYPE_PS5, hidapi::*};
 
-use super::{Transport, sdl::sdl_api};
+use super::{RawCallbacks, Transport, sdl::sdl_api};
 use crate::mapping::gamepad::{
     discovery::{self, Connection, DeviceInfo, windows::Interface},
-    outputs::dualsense::{RawCallbacks, Report},
+    inputs::{Report, ReportError},
 };
 
 sdl_api! { Api {
@@ -162,7 +163,7 @@ impl HidBackend {
         };
         let size = hid.count(size)?;
         if size == 0 || size >= descriptor.len() {
-            return Err(io::Error::other(i18n!(err_device_hid_descriptor)));
+            return Err(io::Error::other(DeviceError::HidDescriptor));
         }
         descriptor.truncate(size);
         let bluetooth = if transport == Transport::Bluetooth {
@@ -238,18 +239,12 @@ impl Control {
                 decode_report(&bytes[..length], control.bluetooth.is_some())
             }
             Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Poisoned(_)) => {
-                Err(io::Error::other(i18n!(err_device_dualsense_report)))
-            }
+            Err(TryLockError::Poisoned(_)) => Err(io::Error::other(ReportError)),
         }
     }
 
     pub(super) fn start_input(&self, timeout: Duration) -> io::Result<Option<Report>> {
-        let lock = || {
-            self.0
-                .lock()
-                .map_err(|_| io::Error::other(i18n!(err_device_dualsense_report)))
-        };
+        let lock = || self.0.lock().map_err(|_| io::Error::other(ReportError));
         let bluetooth = lock()?.bluetooth.is_some();
         // 虚拟端已经可以请求反馈；锁内只做非阻塞读，等待在锁外进行，回调不被饿死。
         fresh_report(timeout, bluetooth, |bytes, wait| {
@@ -294,12 +289,9 @@ fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
         Some(0x01) if bluetooth => Ok(None),
         Some(_) if bluetooth => bluetooth::decode_input(bytes).map(Some),
         Some(_) => {
-            let bytes = bytes.try_into().map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    i18n!(err_device_dualsense_report),
-                )
-            })?;
+            let bytes = bytes
+                .try_into()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, ReportError))?;
             Report::from_bytes(bytes).map(Some)
         }
     }

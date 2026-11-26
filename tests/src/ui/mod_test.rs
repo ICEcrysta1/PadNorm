@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::message;
 
 #[test]
 #[ignore = "需要GPU的多语言页面布局回归"]
@@ -42,25 +43,28 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let mut text = TextBounds::default();
         view.as_widget_mut()
             .operate(&mut tree, Layout::new(&node), renderer, &mut text);
-        let plugin_headers: Vec<_> = [i18n!(plugin_local_library), i18n!(plugin_online_library)]
-            .into_iter()
-            .filter_map(|name| text.0.iter().find(|(label, _)| label == name))
-            .map(|(_, title)| {
-                *text
-                    .1
-                    .iter()
-                    .filter(|bounds| {
-                        bounds.width >= size.width - 40.1 && bounds.contains(title.center())
-                    })
-                    .min_by(|a, b| a.height.total_cmp(&b.height))
-                    .unwrap()
-            })
-            .collect();
+        let plugin_headers: Vec<_> = [
+            message::plugin_local_library(),
+            message::plugin_online_library(),
+        ]
+        .into_iter()
+        .filter_map(|name| text.0.iter().find(|(label, _)| label == name))
+        .map(|(_, title)| {
+            *text
+                .1
+                .iter()
+                .filter(|bounds| {
+                    bounds.width >= size.width - 40.1 && bounds.contains(title.center())
+                })
+                .min_by(|a, b| a.height.total_cmp(&b.height))
+                .unwrap()
+        })
+        .collect();
         if plugin_headers.len() == 2 {
             let filters: Vec<_> = text
                 .0
                 .iter()
-                .filter(|(label, _)| label == i18n!(plugin_filter_all))
+                .filter(|(label, _)| label == message::plugin_filter_all())
                 .map(|(_, label)| {
                     *text
                         .1
@@ -83,60 +87,60 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert!(plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height);
         }
         let labels = [
-            i18n!(ui_reload),
-            i18n!(ui_save_apply),
-            i18n!(ui_defaults),
-            i18n!(ui_add),
-            i18n!(plugin_check_updates),
-            i18n!(plugin_install_file),
-            i18n!(mapping_reset_button),
-            i18n!(mapping_reset_stick),
-            i18n!(mapping_reset_trigger),
-            i18n!(mapping_reset_region),
-            i18n!(ui_button),
-            i18n!(ui_keyboard),
-            i18n!(ui_mouse),
-            i18n!(ui_system),
-            i18n!(plugin_filter_all),
-            i18n!(plugin_filter_enabled),
-            i18n!(plugin_filter_disabled),
-            i18n!(profile_default),
-            i18n!(settings_persistent_mapping),
-            i18n!(settings_restore_mapping),
-            i18n!(settings_interface_language),
-            i18n!(settings_color_theme),
-            i18n!(settings_default_theme),
+            message::ui_reload(),
+            message::ui_save_apply(),
+            message::ui_defaults(),
+            message::ui_add(),
+            message::plugin_check_updates(),
+            message::plugin_install_file(),
+            message::mapping_reset_button(),
+            message::mapping_reset_stick(),
+            message::mapping_reset_trigger(),
+            message::mapping_reset_region(),
+            message::ui_button(),
+            message::ui_keyboard(),
+            message::ui_mouse(),
+            message::ui_system(),
+            message::plugin_filter_all(),
+            message::plugin_filter_enabled(),
+            message::plugin_filter_disabled(),
+            message::profile_default(),
+            message::settings_persistent_mapping(),
+            message::settings_restore_mapping(),
+            message::settings_interface_language(),
+            message::settings_color_theme(),
+            message::settings_default_theme(),
             "DualSense Edge",
             "Xbox 360",
         ];
         if let Some((_, mapping)) = text
             .0
             .iter()
-            .find(|(label, _)| label == i18n!(settings_persistent_mapping))
+            .find(|(label, _)| label == message::settings_persistent_mapping())
         {
             let repositories = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_online_repositories))
+                .find(|(label, _)| label == message::settings_online_repositories())
                 .unwrap()
                 .1;
             let other = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_other))
+                .find(|(label, _)| label == message::settings_other())
                 .unwrap()
                 .1;
             assert!(repositories.y < mapping.y && mapping.y < other.y);
             let language_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_interface_language))
+                .find(|(label, _)| label == message::settings_interface_language())
                 .unwrap()
                 .1;
             let theme_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_color_theme))
+                .find(|(label, _)| label == message::settings_color_theme())
                 .unwrap()
                 .1;
             let language_value = text
@@ -148,7 +152,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_value = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_default_theme))
+                .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
             assert_eq!(language_label.x, theme_label.x);
@@ -165,13 +169,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let language_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_interface_language_hint))
+                .find(|(label, _)| label == message::settings_interface_language_hint())
                 .unwrap()
                 .1;
             let theme_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == i18n!(settings_color_theme_hint))
+                .find(|(label, _)| label == message::settings_color_theme_hint())
                 .unwrap()
                 .1;
             assert_eq!(
@@ -191,7 +195,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
         let mut checked = 0;
         for (label, bounds) in text.0 {
-            if label == i18n!(ui_add) {
+            if label == message::ui_add() {
                 let width = text
                     .1
                     .iter()
@@ -623,7 +627,7 @@ fn exit_reports_layout_write_failure_through_notifications() {
     let batch = crate::messages::drain();
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].category, crate::messages::Category::App);
-    assert_eq!(batch[0].message, i18n!(err_ui_save_layout, error = error));
+    assert_eq!(batch[0].message, message::err_ui_save_layout(&error));
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

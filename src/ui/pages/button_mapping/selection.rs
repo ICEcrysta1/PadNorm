@@ -1,8 +1,9 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
+use crate::i18n::message;
 use std::{
     collections::BTreeMap,
-    fmt, io,
+    io,
     sync::{Arc, Mutex, OnceLock, Weak},
 };
 
@@ -10,6 +11,7 @@ use crate::assets::{
     keys::{keyboard_mouse, playstation, system, xbox},
     navigation,
 };
+use crate::i18n::button_label;
 use crate::ui::{
     controls::{Icon, PngHandle},
     theme,
@@ -18,7 +20,7 @@ use iced::widget::svg;
 use serde::{Deserialize, de::IntoDeserializer};
 
 use crate::mapping::{
-    Curve, GamepadButton, Target, TouchpadSide, TriggerOutput, keyboard::Key as KeyboardKey,
+    GamepadButton, Target, TouchpadSide, keyboard::Key as KeyboardKey,
     mouse::Action as MouseAction, system::Button as SystemButton,
 };
 
@@ -33,7 +35,7 @@ macro_rules! icon {
 fn themed_icon(source: &'static str, cache: &Mutex<Option<([u8; 3], svg::Handle)>>) -> svg::Handle {
     let [red, green, blue, _] = theme::mapping_icon_foreground().into_rgba8();
     let foreground = [red, green, blue];
-    let mut cached = cache.lock().expect(i18n!(err_theme_access));
+    let mut cached = cache.lock().expect(message::err_theme_access());
     if cached
         .as_ref()
         .is_none_or(|(previous, _)| *previous != foreground)
@@ -90,9 +92,9 @@ impl Selection {
     ) -> &'static str {
         match self {
             Self::Button(button) => button_label(button, device),
-            Self::Touchpad(_) => i18n!(dualsense_touchpad_label),
-            Self::LeftStick => i18n!(mapping_left_stick_label),
-            Self::RightStick => i18n!(mapping_right_stick_label),
+            Self::Touchpad(_) => message::dualsense_touchpad_label(),
+            Self::LeftStick => message::mapping_left_stick_label(),
+            Self::RightStick => message::mapping_right_stick_label(),
         }
     }
 
@@ -113,78 +115,6 @@ impl Selection {
             Self::LeftStick => icon!(playstation::PLAYSTATION_STICK_TOP_L),
             Self::RightStick => icon!(playstation::PLAYSTATION_STICK_TOP_R),
         }
-    }
-}
-
-pub(in crate::ui) fn button_label(
-    button: GamepadButton,
-    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-) -> &'static str {
-    match (device.is_xbox(), button) {
-        (false, button) => match button {
-            GamepadButton::South => i18n!(dualsense_cross),
-            GamepadButton::East => i18n!(dualsense_circle),
-            GamepadButton::West => i18n!(dualsense_square),
-            GamepadButton::North => i18n!(dualsense_triangle),
-            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
-            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
-            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
-            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
-            GamepadButton::LeftShoulder => i18n!(dualsense_l1),
-            GamepadButton::RightShoulder => i18n!(dualsense_r1),
-            GamepadButton::LeftTrigger => i18n!(dualsense_l2),
-            GamepadButton::RightTrigger => i18n!(dualsense_r2),
-            GamepadButton::LeftStick => i18n!(dualsense_l3),
-            GamepadButton::RightStick => i18n!(dualsense_r3),
-            GamepadButton::Select => i18n!(dualsense_create),
-            GamepadButton::Start => i18n!(dualsense_options),
-            GamepadButton::Home => i18n!(dualsense_ps),
-            GamepadButton::Microphone => i18n!(dualsense_mute),
-            GamepadButton::TouchpadClick => i18n!(dualsense_touchpad_press),
-            GamepadButton::LeftFunction => i18n!(dualsense_fn_left),
-            GamepadButton::RightFunction => i18n!(dualsense_fn_right),
-            GamepadButton::LeftPaddle => i18n!(dualsense_rear_left),
-            GamepadButton::RightPaddle => i18n!(dualsense_rear_right),
-        },
-        (true, button) => match button {
-            GamepadButton::South => i18n!(xbox_a),
-            GamepadButton::East => i18n!(xbox_b),
-            GamepadButton::West => i18n!(xbox_x),
-            GamepadButton::North => i18n!(xbox_y),
-            GamepadButton::DpadUp => i18n!(mapping_dpad_up),
-            GamepadButton::DpadRight => i18n!(mapping_dpad_right),
-            GamepadButton::DpadDown => i18n!(mapping_dpad_down),
-            GamepadButton::DpadLeft => i18n!(mapping_dpad_left),
-            GamepadButton::LeftShoulder => i18n!(xbox_lb),
-            GamepadButton::RightShoulder => i18n!(xbox_rb),
-            GamepadButton::LeftTrigger => i18n!(xbox_lt),
-            GamepadButton::RightTrigger => i18n!(xbox_rt),
-            GamepadButton::LeftStick => i18n!(xbox_ls),
-            GamepadButton::RightStick => i18n!(xbox_rs),
-            GamepadButton::Select => i18n!(xbox_back),
-            GamepadButton::Start => i18n!(xbox_start),
-            GamepadButton::Home => i18n!(xbox_guide),
-            _ => unreachable!("Xbox 只展示其声明的控件"),
-        },
-    }
-}
-impl fmt::Display for Curve {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Linear => i18n!(mapping_curve_linear),
-            Self::EaseIn => i18n!(mapping_curve_ease_in),
-            Self::EaseOut => i18n!(mapping_curve_ease_out),
-            Self::Custom => i18n!(mapping_curve_custom),
-        })
-    }
-}
-
-impl fmt::Display for TriggerOutput {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Analog => i18n!(mapping_analog_trigger),
-            Self::Digital => i18n!(mapping_digital_trigger),
-        })
     }
 }
 

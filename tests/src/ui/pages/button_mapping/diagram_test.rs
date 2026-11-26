@@ -24,18 +24,53 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             Some("wgpu"),
         ))
         .expect("无窗口事件回归需要可用的GPU");
+    let mut sensor_tree = Tree::empty();
     for device in DEVICES {
-        let diagram = Diagram::new(device);
+        let mut diagram = Diagram::new(device);
         let profile = Layer::for_device(device);
+        {
+            let size = SIZES[0];
+            let mut view = diagram.view(Selection::LeftStick, &profile, &profile, false);
+            sensor_tree.diff(&view);
+            let node = view.as_widget_mut().layout(
+                &mut sensor_tree,
+                &renderer,
+                &layout::Limits::new(size, size),
+            );
+            let mut messages = Vec::new();
+            view.as_widget_mut().update(
+                &mut sensor_tree,
+                &Event::Window(iced::window::Event::RedrawRequested(
+                    iced::time::Instant::now(),
+                )),
+                WidgetLayout::new(&node),
+                mouse::Cursor::Unavailable,
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+                &Rectangle::with_size(size),
+            );
+            let request = Request::for_view(size, Selection::LeftStick, theme::revision());
+            assert!(
+                matches!(messages.as_slice(), [Message::DiagramRequested(value)] if *value == request)
+            );
+        }
         for size in SIZES {
-            let (image, targets) = layout(size, &diagram.builtin);
-            let mut view = diagram.view(Selection::LeftStick, &profile, &profile);
+            let request = Request::for_view(size, Selection::LeftStick, theme::revision());
+            let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
+            let offset = Vector::new(
+                (size.width - request.size.width) / 2.0,
+                (size.height - request.size.height) / 2.0,
+            );
+            diagram.frame = Some(frame.clone());
+            let Layout { image, targets, .. } = frame.layout.as_ref();
+            let mut view = diagram.view(Selection::LeftStick, &profile, &profile, true);
             let mut tree = Tree::new(&view);
             let node =
                 view.as_widget_mut()
                     .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
             let viewport = Rectangle::with_size(size);
-            let scale = image.width / diagram.builtin.geometry.bounds.width;
+            let scale = image.width / frame.builtin.geometry.bounds.width;
             for (axis, press) in [
                 (Selection::LeftStick, "left_stick_press"),
                 (Selection::RightStick, "right_stick_press"),
@@ -62,7 +97,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                         &mut tree,
                         &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
                         WidgetLayout::new(&node),
-                        mouse::Cursor::Available(point),
+                        mouse::Cursor::Available(point + offset),
                         &renderer,
                         &mut clipboard::Null,
                         &mut Shell::new(&mut messages),
@@ -84,7 +119,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                     &mut tree,
                     &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
                     WidgetLayout::new(&node),
-                    mouse::Cursor::Available(target.anchor),
+                    mouse::Cursor::Available(target.anchor + offset),
                     &renderer,
                     &mut clipboard::Null,
                     &mut Shell::new(&mut messages),
@@ -102,6 +137,30 @@ fn stick_rings_and_touchpad_halves_select_independently() {
 }
 
 #[test]
+fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
+    let device = DEVICES[0];
+    let mut diagram = Diagram::new(device);
+    let revision = theme::revision();
+    let first = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, revision);
+    let intermediate = Request::for_view(Size::new(575.0, 375.0), Selection::LeftStick, revision);
+    let latest = Request::for_view(Size::new(567.0, 367.0), Selection::RightStick, revision);
+
+    let _ = diagram.request(first);
+    let _ = diagram.request(intermediate);
+    let _ = diagram.request(latest);
+    assert_eq!(diagram.running, Some(first));
+    let first_frame = Prepared::build(device, first, None).unwrap();
+    let _ = diagram.ready(Ok(first_frame.clone()));
+    assert_eq!(diagram.running, Some(latest));
+
+    let latest_frame = Prepared::build(device, latest, diagram.frame.clone()).unwrap();
+    assert!(Arc::ptr_eq(&first_frame.layout, &latest_frame.layout));
+    let _ = diagram.ready(Ok(latest_frame));
+    let _ = diagram.request(latest);
+    assert_eq!(diagram.running, None);
+}
+
+#[test]
 #[ignore = "需要GPU的纹理首帧回归"]
 fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     use iced::advanced::renderer::Headless;
@@ -115,8 +174,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
         ))
         .unwrap();
     for device in DEVICES {
-        let diagram = Diagram::new(device);
-        let geometry = &diagram.builtin.geometry;
+        let builtin = Builtin::load(device).unwrap();
+        let geometry = &builtin.geometry;
         let size = Size::new(
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
@@ -126,8 +185,9 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             size.height + 2.0 * IMAGE_PADDING,
         ));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
-            for shape in diagram.builtin.shapes.iter().flatten() {
-                let mut view: Element<'_, Message> = geometry.view(size, Some(shape));
+            for shape in builtin.shapes.iter().flatten() {
+                let image = geometry.prepare(size.width, Some(shape));
+                let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
                     &mut tree,

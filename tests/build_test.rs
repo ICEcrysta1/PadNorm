@@ -193,6 +193,37 @@ fn rejects_linked_parent_without_removing_outside_file() {
     std::os::unix::fs::symlink(root.join("outside"), &linked).unwrap();
     fs::write(output.join(MANIFEST), "linked/keep.dll\n").unwrap();
     assert!(sync_runtime(&root.join("source"), &output).is_err());
+    // 即使缓存的第一个输出缺失，也必须检查后续输出，才允许调用准备脚本。
+    let cache_error = prepare_cached(
+        &root.join("prepare.inputs"),
+        &[&root.join("source/current.dll")],
+        &[&output.join("missing.dll"), &linked.join("keep.dll")],
+        || panic!("包含目录联接的路径必须在准备产物前拒绝"),
+    )
+    .unwrap_err();
+    assert_eq!(cache_error.kind(), io::ErrorKind::InvalidData);
+    #[cfg(windows)]
+    {
+        let status = Command::new("powershell.exe")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"])
+            .arg(concat!(
+                "$ErrorActionPreference = 'Stop'; . $env:PADNORM_TEST_PATH_RULES; ",
+                "Assert-RuntimePath $env:PADNORM_TEST_PATH_MISSING; ",
+                "try { Assert-RuntimePath $env:PADNORM_TEST_PATH_OUTPUT -Tree } ",
+                "catch { if ($_.Exception.Message.Contains($env:PADNORM_TEST_PATH_LINK)) { exit 0 }; throw }; ",
+                "exit 1"
+            ))
+            .env(
+                "PADNORM_TEST_PATH_RULES",
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/runtime_paths.ps1"),
+            )
+            .env("PADNORM_TEST_PATH_MISSING", output.join("missing/file.dll"))
+            .env("PADNORM_TEST_PATH_OUTPUT", &output)
+            .env("PADNORM_TEST_PATH_LINK", &linked)
+            .output()
+            .unwrap();
+        assert!(status.status.success(), "{status:?}");
+    }
     assert_eq!(fs::read(root.join("outside/keep.dll")).unwrap(), b"keep");
     #[cfg(windows)]
     fs::remove_dir(linked).unwrap();

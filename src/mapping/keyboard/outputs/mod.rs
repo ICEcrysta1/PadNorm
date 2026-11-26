@@ -1,5 +1,6 @@
 //! 键盘映射状态到 Win32 事件的提交与释放。
 
+use crate::i18n::message;
 use std::io;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
@@ -7,7 +8,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 use super::{Key as KeyboardKey, State as KeyboardState};
-use crate::mapping::send_input::{INPUT_TAG, send_input, sync_buttons};
+use crate::mapping::send_input::{INPUT_TAG, InputAction, send_input, sync_buttons};
 
 #[derive(Default)]
 pub(crate) struct KeyboardOutput {
@@ -25,14 +26,10 @@ impl KeyboardOutput {
             KeyboardState::pressed,
             KeyboardState::set,
             |key, pressed| {
-                send_input(&keyboard_input(key, pressed), || {
-                    let action = if pressed {
-                        i18n!(err_input_press)
-                    } else {
-                        i18n!(err_input_release)
-                    };
-                    i18n!(err_input_keyboard, key = key, action = action)
-                })
+                send_input(
+                    &keyboard_input(key, pressed),
+                    InputAction::Keyboard(key, pressed),
+                )
             },
         )
     }
@@ -202,7 +199,7 @@ fn keyboard_input(key: KeyboardKey, pressed: bool) -> INPUT {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", i18n!(err_input_keyboard_release, error = error));
+            eprintln!("{}", message::err_input_keyboard_release(&error));
         }
     }
 }

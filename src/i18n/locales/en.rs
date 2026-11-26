@@ -278,12 +278,10 @@ macro_rules! message {
     (settings_color_theme) => { "Color theme" };
     (settings_default_theme) => { "Default theme" };
     (settings_color_theme_hint) => { "Choose the interface color scheme" };
-    (settings_status_saving) => { "•  Saving…" };
-    (settings_status_reloading) => { "•  Reloading…" };
-    (settings_status_dirty) => { "•  Changes pending" };
-    (settings_status_failed) => { "•  Operation incomplete" };
-    (settings_status_loading_sources) => { "•  Loading repositories…" };
-    (settings_status_synced) => { "•  Synced · No pending changes" };
+    (settings_status_reloading) => { "Reloading…" };
+    (settings_status_dirty) => { "Changes pending" };
+    (settings_status_loading_sources) => { "Loading repositories…" };
+    (settings_status_synced) => { "Synced · No pending changes" };
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
@@ -356,6 +354,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "Device profile is not registered in settings.yaml: {device}" };
     (err_settings_invalid_name) => { "Invalid device directory or profile filename: {name}" };
     (err_settings_exe_directory) => { "Cannot locate the EXE directory" };
+    (err_path_relative) => { "Invalid relative path: {path}" };
+    (err_path_parent) => { "Parent path must be a directory: {path}" };
+    (err_path_outside) => { "Path escapes its directory: {path}" };
+    (err_path_link) => { "Path must not contain links or reparse points: {path}" };
     (err_settings_missing_filename) => { "Configuration path has no filename" };
     (err_settings_external_change) => { "Configuration changed externally. Reload before saving" };
 
@@ -370,6 +372,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Only profiles registered in settings.yaml can be selected" };
     (err_mapping_external_change) => { "Profile changed externally. Reload before saving or switching" };
     (err_mapping_target_syntax) => { "{gamepad: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
+    (mapping_yaml_value) => { "a YAML value" };
     (err_mapping_empty_target) => { "Mapping target must not be empty" };
     (err_mapping_unknown_target) => { "Unknown mapping target field “{field}”. Expected {expected}" };
     (err_mapping_single_target) => { "Mapping target must contain exactly one gamepad, keyboard, mouse, system, or plugin field" };
@@ -438,6 +441,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "Duplicate theme ID in plugin {}: {}" };
     (err_plugin_unexpected_theme) => { "An input session returned theme colors" };
     (err_plugin_duplicate_start) => { "Duplicate plugin startup request" };
+    (err_plugin_curve_argument) => { "curve(strength) requires a finite number" };
+    (err_plugin_curve_unavailable) => { "Curve unavailable" };
     (err_plugin_execution_failed) => { "Plugin execution failed: {error}" };
 
     // 诊断：在线仓库与下载。
@@ -458,7 +463,10 @@ macro_rules! message {
     (err_device_release_keyboard) => { "Release mapped keyboard keys" };
     (err_device_release_mouse) => { "Release mapped mouse buttons" };
     (err_device_restore) => { "Restore the physical controller" };
-    (err_device_cleanup) => { "{previous}; {context} failed: {error}" };
+    (err_cleanup) => { "{previous}; {context} failed: {error}" };
+    (err_plugin_restore) => { "Restore the previous plugin" };
+    (err_plugin_cleanup_directory) => { "Clean up the plugin directory" };
+    (err_cleanup_write) => { "Clean up the incomplete write" };
     (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
@@ -548,6 +556,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "Persistent mapping state processing failed: {error}" };
     // Unified notification pipeline: title and source categories.
     (message_title) => { "PadNorm Notification" };
+    (message_context) => { "{context}: {message}" };
     (message_mapping) => { "Mapping" };
     (message_settings) => { "Settings" };
     (message_hidhide) => { "HID hiding" };
