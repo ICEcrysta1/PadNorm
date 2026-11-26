@@ -60,6 +60,36 @@ fn startup_uses_the_first_fresh_report_after_draining_stale_edges() {
 }
 
 #[test]
+fn startup_propagates_read_errors_without_retrying_or_masking_them() {
+    // 排空积压后读取立即报错：必须原样上抛，不能被后续空报告改写成未就绪。
+    let mut errors = Some(io::Error::new(io::ErrorKind::NotFound, "HID 句柄失效"));
+    let result = fresh_report(Duration::from_secs(2), false, |buffer, wait| {
+        assert_eq!(wait, 0);
+        match errors.take() {
+            Some(error) => Err(error),
+            None => {
+                buffer[0] = 0;
+                Ok(0)
+            }
+        }
+    });
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);
+
+    // 解码失败同样立即终止，不等待超时，也不因后续空报告退化为 Ok(None)。
+    let mut reads = [&[][..], &[0x02][..], &[][..]].into_iter();
+    let result = fresh_report(Duration::from_secs(2), false, |buffer, _| {
+        let report = reads.next().unwrap();
+        buffer[..report.len()].copy_from_slice(report);
+        Ok(report.len())
+    });
+    assert_eq!(
+        result.unwrap_err().kind(),
+        io::ErrorKind::InvalidData,
+        "长度不足的报告应按解码错误上抛"
+    );
+}
+
+#[test]
 fn unchanged_enumeration_keeps_the_inventory_generation() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut hid = HidBackend::load(&path).unwrap();

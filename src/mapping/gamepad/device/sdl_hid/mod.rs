@@ -283,17 +283,11 @@ fn fresh_report(
     if remaining.is_zero() {
         return Ok(None);
     }
-    // 暂无完整报告时交给公共重试继续等待；真实错误保留原始 IO 类型上抛。
-    match crate::retry(remaining, Duration::from_millis(1), || {
-        let length = read(&mut bytes, 0).map_err(Some)?;
+    // 只对“暂无完整报告”重试；真实读取或解码错误立即返回，不被后续空报告覆盖。
+    super::wait_for(remaining, Duration::from_millis(1), || {
+        let length = read(&mut bytes, 0)?;
         decode_report(&bytes[..length], bluetooth)
-            .map_err(Some)?
-            .ok_or(None)
-    }) {
-        Ok(report) => Ok(Some(report)),
-        Err(Some(error)) => Err(error),
-        Err(None) => Ok(None),
-    }
+    })
 }
 
 fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
