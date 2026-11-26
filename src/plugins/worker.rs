@@ -126,7 +126,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
         reading.abort();
         if let Err(error) = result {
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error.to_string()))).await;
-            eprintln!("{}", message::err_plugin_execution_failed(&error));
+            crate::messages::diagnostic(message::err_plugin_execution_failed(&error));
         }
         Ok(())
     })

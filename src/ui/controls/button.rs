@@ -15,16 +15,18 @@ pub(in crate::ui) enum Tone {
     Navigation,
     Text,
     Menu,
+    ListEntry,
 }
 
 /// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
+#[expect(clippy::disallowed_methods, reason = "公共操作按钮的原生实现")]
 pub(in crate::ui) fn view<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     tone: Tone,
 ) -> Button<'a, Message> {
     button(content)
         .width(Length::Shrink)
-        .padding(if matches!(tone, Tone::Text) {
+        .padding(if matches!(tone, Tone::Text | Tone::ListEntry) {
             [0, 0]
         } else {
             [9, 13]
@@ -33,6 +35,10 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
 }
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "映射按钮的图标、选择状态及待保存标记由公共控件绘制"
+)]
 pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     icon: Icon,
     selected: bool,
@@ -123,6 +129,12 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
             theme::text_primary(),
         ),
         Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text()),
+        Tone::ListEntry => {
+            return button::Style {
+                text_color: theme::text_primary(),
+                ..button::Style::default()
+            };
+        }
     };
 
     let mut style = button::Style {

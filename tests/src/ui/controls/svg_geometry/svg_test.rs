@@ -1,3 +1,9 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "图像测试使用独立的背景色和纹理夹具"
+)]
+
 use super::super::{
     flow::FlowAnimation,
     glow::{OUTER_BLUR_RADII, OUTER_GLOW_OPACITY, glow_contour, glow_falloff, smooth_flow_phases},

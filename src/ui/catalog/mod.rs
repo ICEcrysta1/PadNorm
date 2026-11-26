@@ -258,12 +258,17 @@ impl Catalog {
                         // 恢复，避免永久卡在加载中；间隔指数增长封顶，持续损坏不再每秒空转。
                         let delay = self.retry_delay;
                         self.retry_delay = next_retry_delay(delay);
-                        return Task::perform(
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "仅等待退避后重发消息，实际刷新由 Select 处理"
+                        )]
+                        let retry = Task::perform(
                             async move {
                                 tokio::time::sleep(delay).await;
                             },
                             move |_| Message::Select(id),
                         );
+                        return retry;
                     }
                     Err(_) => {}
                 }

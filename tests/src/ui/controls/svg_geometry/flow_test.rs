@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "GPU 测试使用可控的纹理和 RGB 调色夹具"
+)]
+
 use super::*;
 use crate::ui::controls::svg_geometry::glow::{outer_blur_field, resample_mask, silhouette};
 use resvg::tiny_skia;

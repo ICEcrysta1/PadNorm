@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::ui::theme;
 
-use super::super::graphic::TEXTURE_SCALE;
+use super::super::graphic::{TEXTURE_SCALE, rgba_handle};
 use super::{
     flow::FlowProgram,
     glow::{
@@ -233,11 +233,7 @@ impl SvgGeometry {
                 foreground,
                 selected: selected.cloned(),
                 highlight,
-                handle: iced::advanced::image::Handle::from_rgba(
-                    pixmap.width(),
-                    pixmap.height(),
-                    pixmap.take(),
-                ),
+                handle: rgba_handle(pixmap.width(), pixmap.height(), pixmap.take()),
             });
         }
         let glow = glow.as_ref().unwrap();

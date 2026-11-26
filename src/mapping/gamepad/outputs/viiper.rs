@@ -146,16 +146,16 @@ fn stop_usbip_reconnect(port: u16, bus: u32) {
                 || child.try_wait(),
             ) {
                 Ok(Some(status)) if !status.success() => {
-                    eprintln!("{}", message::err_device_usbip_cancel(&status));
+                    crate::messages::diagnostic(message::err_device_usbip_cancel(&status));
                 }
                 Ok(Some(_)) => {}
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    eprintln!("{}", message::err_device_usbip_cancel_timeout());
+                    crate::messages::diagnostic(message::err_device_usbip_cancel_timeout());
                 }
             },
-            Err(error) => eprintln!("{}", message::err_device_usbip_cleanup(&error)),
+            Err(error) => crate::messages::diagnostic(message::err_device_usbip_cleanup(&error)),
         }
     }
 }

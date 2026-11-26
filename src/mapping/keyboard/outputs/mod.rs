@@ -199,7 +199,7 @@ fn keyboard_input(key: KeyboardKey, pressed: bool) -> INPUT {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", message::err_input_keyboard_release(&error));
+            crate::messages::diagnostic(message::err_input_keyboard_release(&error));
         }
     }
 }

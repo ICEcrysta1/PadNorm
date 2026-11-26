@@ -86,7 +86,7 @@ fn mouse_input(action: MouseAction, pressed: bool) -> Option<INPUT> {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", message::err_input_mouse_release(&error));
+            crate::messages::diagnostic(message::err_input_mouse_release(&error));
         }
     }
 }

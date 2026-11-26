@@ -1,6 +1,6 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap, sync::Arc};
 
 use iced::advanced::{
     Layout, Widget, image, layout, renderer, svg,
@@ -15,18 +15,65 @@ use crate::plugins::PngIcon;
 pub(super) const TEXTURE_SCALE: f32 = 2.0;
 
 pub(in crate::ui) fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
+    Graphic::square(embedded_svg(data), size)
+        .color(color)
+        .opacity(color.a)
+}
+
+pub(in crate::ui) fn embedded_svg(data: &'static [u8]) -> svg::Handle {
+    cached_svg(data, None, || Cow::Borrowed(data))
+}
+
+/// 仅替换内置映射素材的中性前景，保留彩色符号。
+pub(in crate::ui) fn mapping_svg(source: &'static str) -> svg::Handle {
+    let [red, green, blue, _] = super::super::theme::mapping_icon_foreground().into_rgba8();
+    cached_svg(source.as_bytes(), Some([red, green, blue]), || {
+        let color = format!("#{red:02x}{green:02x}{blue:02x}");
+        Cow::Owned(
+            source
+                .replace("#FFFFFF", &color)
+                .replace("#ffffff", &color)
+                .replace("#EEF2F6", &color)
+                .into_bytes(),
+        )
+    })
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "按素材身份和当前前景色复用 SVG 句柄的统一入口"
+)]
+fn cached_svg(
+    data: &'static [u8],
+    foreground: Option<[u8; 3]>,
+    render: impl FnOnce() -> Cow<'static, [u8]>,
+) -> svg::Handle {
+    type SvgHandles = HashMap<(*const u8, usize, bool), (Option<[u8; 3]>, svg::Handle)>;
     thread_local! {
-        static HANDLES: RefCell<HashMap<(*const u8, usize), svg::Handle>> = RefCell::default();
+        static HANDLES: RefCell<SvgHandles> = RefCell::default();
     }
-    // 内置素材在进程内地址固定，按地址和长度查找时无需再次哈希 SVG 内容。
-    let handle = HANDLES.with(|handles| {
-        handles
-            .borrow_mut()
-            .entry((data.as_ptr(), data.len()))
-            .or_insert_with(|| svg::Handle::from_memory(data))
-            .clone()
-    });
-    Graphic::square(handle, size).color(color).opacity(color.a)
+    // 原版和换色版各留一份；换主题只替换换色版，避免积累旧调色板。
+    let key = (data.as_ptr(), data.len(), foreground.is_some());
+    HANDLES.with(|handles| {
+        let mut handles = handles.borrow_mut();
+        if let Some((previous, handle)) = handles.get(&key)
+            && *previous == foreground
+        {
+            return handle.clone();
+        }
+        let handle = svg::Handle::from_memory(render());
+        handles.insert(key, (foreground, handle.clone()));
+        handle
+    })
+}
+
+/// 由调用方所属缓存管理像素寿命，保留其渲染路径要求的像素格式。
+#[expect(
+    clippy::disallowed_methods,
+    reason = "生成解码图片及渲染纹理句柄的统一入口"
+)]
+pub(super) fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
+    image::Handle::from_rgba(width, height, pixels)
 }
 
 /// 注册表和在线预览快照可共享解码后的素材，句柄跟随该素材的身份。
@@ -43,7 +90,7 @@ impl PngHandle {
             .cloned()
             .unwrap_or_else(|| Self {
                 asset: asset.clone(),
-                handle: image::Handle::from_rgba(asset.width, asset.height, asset.rgba.clone()),
+                handle: rgba_handle(asset.width, asset.height, asset.rgba.clone()),
             })
     }
 }
@@ -161,7 +208,7 @@ impl Graphic {
                     handle.clone()
                 } else {
                     let rgba = resize_rgba(pixels, (*width, *height), target);
-                    image::Handle::from_rgba(target.0, target.1, rgba)
+                    rgba_handle(target.0, target.1, rgba)
                 };
                 (handle, fitted)
             }
@@ -270,7 +317,7 @@ pub(super) fn raster_handle(pixmap: tiny_skia::Pixmap, color: Option<[u8; 3]>) -
             *pixel = [color.red(), color.green(), color.blue(), color.alpha()];
         }
     }
-    image::Handle::from_rgba(width, height, rgba)
+    rgba_handle(width, height, rgba)
 }
 
 /// 缩小时按输出像素覆盖的面积取样，颜色按透明度加权，保留细线和半透明边缘。

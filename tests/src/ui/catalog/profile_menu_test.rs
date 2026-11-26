@@ -1,3 +1,5 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
+
 use super::*;
 use iced::advanced::{Layout, Renderer as _, Shell, clipboard, layout, mouse, renderer, widget};
 use iced::{Event, Point, Rectangle, Renderer, Size, Theme, Vector};

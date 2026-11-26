@@ -50,6 +50,7 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
     .into()
 }
 
+#[expect(clippy::disallowed_methods, reason = "公共滑条负责原生拖动与范围限制")]
 fn track<'a, Message: Clone + 'a>(
     range: RangeInclusive<f32>,
     value: f32,

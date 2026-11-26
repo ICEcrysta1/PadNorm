@@ -161,7 +161,7 @@ unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
         if let Some(feedback) = targets.get(&handle)
             && let Err(error) = feedback(left, right)
         {
-            eprintln!("{}", message::err_device_xbox_rumble(&error));
+            crate::messages::diagnostic(message::err_device_xbox_rumble(&error));
         }
     });
 }

@@ -189,6 +189,7 @@ pub(in crate::ui) fn field<'a, Message: 'a>(
         .width(Fill)
 }
 
+#[expect(clippy::disallowed_methods, reason = "统一绘制列表分隔线")]
 pub(in crate::ui) fn divider<'a>() -> Rule<'a> {
     rule::horizontal(1).style(|_| rule::Style {
         color: theme::control_hover(),

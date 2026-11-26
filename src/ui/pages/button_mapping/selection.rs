@@ -12,10 +12,7 @@ use crate::assets::{
     navigation,
 };
 use crate::i18n::button_label;
-use crate::ui::{
-    controls::{Icon, PngHandle},
-    theme,
-};
+use crate::ui::controls::{Icon, PngHandle, mapping_svg};
 use iced::widget::svg;
 use serde::{Deserialize, de::IntoDeserializer};
 
@@ -23,35 +20,6 @@ use crate::mapping::{
     GamepadButton, Target, TouchpadSide, keyboard::Key as KeyboardKey,
     mouse::Action as MouseAction, system::Button as SystemButton,
 };
-
-macro_rules! icon {
-    ($source:path) => {{
-        static ICON: Mutex<Option<([u8; 3], svg::Handle)>> = Mutex::new(None);
-        themed_icon($source, &ICON)
-    }};
-}
-
-/// 只替换内置素材的中性前景，彩色按键和方向提示保持原色。
-fn themed_icon(source: &'static str, cache: &Mutex<Option<([u8; 3], svg::Handle)>>) -> svg::Handle {
-    let [red, green, blue, _] = theme::mapping_icon_foreground().into_rgba8();
-    let foreground = [red, green, blue];
-    let mut cached = cache.lock().expect(message::err_theme_access());
-    if cached
-        .as_ref()
-        .is_none_or(|(previous, _)| *previous != foreground)
-    {
-        let color = format!("#{red:02x}{green:02x}{blue:02x}");
-        let handle = svg::Handle::from_memory(
-            source
-                .replace("#FFFFFF", &color)
-                .replace("#ffffff", &color)
-                .replace("#EEF2F6", &color)
-                .into_bytes(),
-        );
-        *cached = Some((foreground, handle));
-    }
-    cached.as_ref().unwrap().1.clone()
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::ui) enum Selection {
@@ -105,15 +73,15 @@ impl Selection {
         match self {
             Self::Button(button) => button_icon(button, device),
             Self::Touchpad(TouchpadSide::Left) => {
-                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
+                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
             }
             Self::Touchpad(TouchpadSide::Right) => {
-                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
+                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if device.is_xbox() => icon!(xbox::XBOX_STICK_TOP_L),
-            Self::RightStick if device.is_xbox() => icon!(xbox::XBOX_STICK_TOP_R),
-            Self::LeftStick => icon!(playstation::PLAYSTATION_STICK_TOP_L),
-            Self::RightStick => icon!(playstation::PLAYSTATION_STICK_TOP_R),
+            Self::LeftStick if device.is_xbox() => mapping_svg(xbox::XBOX_STICK_TOP_L),
+            Self::RightStick if device.is_xbox() => mapping_svg(xbox::XBOX_STICK_TOP_R),
+            Self::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_L),
+            Self::RightStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_R),
         }
     }
 }
@@ -162,186 +130,178 @@ fn builtin_icon(
 ) -> svg::Handle {
     match target {
         Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
-            GamepadButton::South => icon!(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
-            GamepadButton::East => {
-                icon!(playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE)
-            }
-            GamepadButton::West => {
-                icon!(playstation::PLAYSTATION_BUTTON_COLOR_SQUARE)
-            }
-            GamepadButton::North => {
-                icon!(playstation::PLAYSTATION_BUTTON_COLOR_TRIANGLE)
-            }
-            GamepadButton::DpadUp => icon!(playstation::PLAYSTATION_DPAD_UP),
-            GamepadButton::DpadRight => icon!(playstation::PLAYSTATION_DPAD_RIGHT),
-            GamepadButton::DpadDown => icon!(playstation::PLAYSTATION_DPAD_DOWN),
-            GamepadButton::DpadLeft => icon!(playstation::PLAYSTATION_DPAD_LEFT),
+            GamepadButton::South => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
+            GamepadButton::East => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE),
+            GamepadButton::West => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_SQUARE),
+            GamepadButton::North => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_TRIANGLE),
+            GamepadButton::DpadUp => mapping_svg(playstation::PLAYSTATION_DPAD_UP),
+            GamepadButton::DpadRight => mapping_svg(playstation::PLAYSTATION_DPAD_RIGHT),
+            GamepadButton::DpadDown => mapping_svg(playstation::PLAYSTATION_DPAD_DOWN),
+            GamepadButton::DpadLeft => mapping_svg(playstation::PLAYSTATION_DPAD_LEFT),
             GamepadButton::LeftShoulder => {
-                icon!(playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE)
+                mapping_svg(playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE)
             }
             GamepadButton::RightShoulder => {
-                icon!(playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE)
+                mapping_svg(playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE)
             }
             GamepadButton::LeftTrigger => {
-                icon!(playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE)
+                mapping_svg(playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE)
             }
             GamepadButton::RightTrigger => {
-                icon!(playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE)
+                mapping_svg(playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE)
             }
-            GamepadButton::LeftStick => icon!(playstation::PLAYSTATION_STICK_SIDE_L),
-            GamepadButton::RightStick => icon!(playstation::PLAYSTATION_STICK_SIDE_R),
-            GamepadButton::Select => icon!(playstation::PLAYSTATION5_BUTTON_CREATE),
-            GamepadButton::Start => icon!(playstation::PLAYSTATION5_BUTTON_OPTIONS),
-            GamepadButton::Home => icon!(playstation::PLAYSTATION_BUTTON_ANALOG),
-            GamepadButton::Microphone => icon!(playstation::PLAYSTATION5_BUTTON_MUTE),
-            GamepadButton::TouchpadClick => {
-                icon!(playstation::PLAYSTATION5_TOUCHPAD_PRESS)
-            }
-            GamepadButton::LeftFunction => icon!(playstation::PLAYSTATION5_ELITE_FN_L),
-            GamepadButton::RightFunction => icon!(playstation::PLAYSTATION5_ELITE_FN_R),
-            GamepadButton::LeftPaddle => icon!(playstation::PLAYSTATION5_ELITE_LB),
-            GamepadButton::RightPaddle => icon!(playstation::PLAYSTATION5_ELITE_RB),
+            GamepadButton::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_SIDE_L),
+            GamepadButton::RightStick => mapping_svg(playstation::PLAYSTATION_STICK_SIDE_R),
+            GamepadButton::Select => mapping_svg(playstation::PLAYSTATION5_BUTTON_CREATE),
+            GamepadButton::Start => mapping_svg(playstation::PLAYSTATION5_BUTTON_OPTIONS),
+            GamepadButton::Home => mapping_svg(playstation::PLAYSTATION_BUTTON_ANALOG),
+            GamepadButton::Microphone => mapping_svg(playstation::PLAYSTATION5_BUTTON_MUTE),
+            GamepadButton::TouchpadClick => mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS),
+            GamepadButton::LeftFunction => mapping_svg(playstation::PLAYSTATION5_ELITE_FN_L),
+            GamepadButton::RightFunction => mapping_svg(playstation::PLAYSTATION5_ELITE_FN_R),
+            GamepadButton::LeftPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_LB),
+            GamepadButton::RightPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_RB),
         },
         Target::Gamepad { gamepad } => match gamepad {
-            GamepadButton::South => icon!(xbox::XBOX_BUTTON_COLOR_A),
-            GamepadButton::East => icon!(xbox::XBOX_BUTTON_COLOR_B),
-            GamepadButton::West => icon!(xbox::XBOX_BUTTON_COLOR_X),
-            GamepadButton::North => icon!(xbox::XBOX_BUTTON_COLOR_Y),
-            GamepadButton::DpadUp => icon!(xbox::XBOX_DPAD_UP),
-            GamepadButton::DpadRight => icon!(xbox::XBOX_DPAD_RIGHT),
-            GamepadButton::DpadDown => icon!(xbox::XBOX_DPAD_DOWN),
-            GamepadButton::DpadLeft => icon!(xbox::XBOX_DPAD_LEFT),
-            GamepadButton::LeftShoulder => icon!(xbox::XBOX_LB),
-            GamepadButton::RightShoulder => icon!(xbox::XBOX_RB),
-            GamepadButton::LeftTrigger => icon!(xbox::XBOX_LT),
-            GamepadButton::RightTrigger => icon!(xbox::XBOX_RT),
-            GamepadButton::LeftStick => icon!(xbox::XBOX_STICK_SIDE_L),
-            GamepadButton::RightStick => icon!(xbox::XBOX_STICK_SIDE_R),
-            GamepadButton::Select => icon!(xbox::XBOX_BUTTON_VIEW),
-            GamepadButton::Start => icon!(xbox::XBOX_BUTTON_MENU),
-            GamepadButton::Home => icon!(xbox::XBOX_GUIDE),
+            GamepadButton::South => mapping_svg(xbox::XBOX_BUTTON_COLOR_A),
+            GamepadButton::East => mapping_svg(xbox::XBOX_BUTTON_COLOR_B),
+            GamepadButton::West => mapping_svg(xbox::XBOX_BUTTON_COLOR_X),
+            GamepadButton::North => mapping_svg(xbox::XBOX_BUTTON_COLOR_Y),
+            GamepadButton::DpadUp => mapping_svg(xbox::XBOX_DPAD_UP),
+            GamepadButton::DpadRight => mapping_svg(xbox::XBOX_DPAD_RIGHT),
+            GamepadButton::DpadDown => mapping_svg(xbox::XBOX_DPAD_DOWN),
+            GamepadButton::DpadLeft => mapping_svg(xbox::XBOX_DPAD_LEFT),
+            GamepadButton::LeftShoulder => mapping_svg(xbox::XBOX_LB),
+            GamepadButton::RightShoulder => mapping_svg(xbox::XBOX_RB),
+            GamepadButton::LeftTrigger => mapping_svg(xbox::XBOX_LT),
+            GamepadButton::RightTrigger => mapping_svg(xbox::XBOX_RT),
+            GamepadButton::LeftStick => mapping_svg(xbox::XBOX_STICK_SIDE_L),
+            GamepadButton::RightStick => mapping_svg(xbox::XBOX_STICK_SIDE_R),
+            GamepadButton::Select => mapping_svg(xbox::XBOX_BUTTON_VIEW),
+            GamepadButton::Start => mapping_svg(xbox::XBOX_BUTTON_MENU),
+            GamepadButton::Home => mapping_svg(xbox::XBOX_GUIDE),
             _ => unreachable!("Xbox 只展示其声明的控件"),
         },
         Target::Keyboard { keyboard } => match keyboard {
-            KeyboardKey::A => icon!(keyboard_mouse::KEYBOARD_A),
-            KeyboardKey::B => icon!(keyboard_mouse::KEYBOARD_B),
-            KeyboardKey::C => icon!(keyboard_mouse::KEYBOARD_C),
-            KeyboardKey::D => icon!(keyboard_mouse::KEYBOARD_D),
-            KeyboardKey::E => icon!(keyboard_mouse::KEYBOARD_E),
-            KeyboardKey::F => icon!(keyboard_mouse::KEYBOARD_F),
-            KeyboardKey::G => icon!(keyboard_mouse::KEYBOARD_G),
-            KeyboardKey::H => icon!(keyboard_mouse::KEYBOARD_H),
-            KeyboardKey::I => icon!(keyboard_mouse::KEYBOARD_I),
-            KeyboardKey::J => icon!(keyboard_mouse::KEYBOARD_J),
-            KeyboardKey::K => icon!(keyboard_mouse::KEYBOARD_K),
-            KeyboardKey::L => icon!(keyboard_mouse::KEYBOARD_L),
-            KeyboardKey::M => icon!(keyboard_mouse::KEYBOARD_M),
-            KeyboardKey::N => icon!(keyboard_mouse::KEYBOARD_N),
-            KeyboardKey::O => icon!(keyboard_mouse::KEYBOARD_O),
-            KeyboardKey::P => icon!(keyboard_mouse::KEYBOARD_P),
-            KeyboardKey::Q => icon!(keyboard_mouse::KEYBOARD_Q),
-            KeyboardKey::R => icon!(keyboard_mouse::KEYBOARD_R),
-            KeyboardKey::S => icon!(keyboard_mouse::KEYBOARD_S),
-            KeyboardKey::T => icon!(keyboard_mouse::KEYBOARD_T),
-            KeyboardKey::U => icon!(keyboard_mouse::KEYBOARD_U),
-            KeyboardKey::V => icon!(keyboard_mouse::KEYBOARD_V),
-            KeyboardKey::W => icon!(keyboard_mouse::KEYBOARD_W),
-            KeyboardKey::X => icon!(keyboard_mouse::KEYBOARD_X),
-            KeyboardKey::Y => icon!(keyboard_mouse::KEYBOARD_Y),
-            KeyboardKey::Z => icon!(keyboard_mouse::KEYBOARD_Z),
-            KeyboardKey::Digit0 | KeyboardKey::Numpad0 => icon!(keyboard_mouse::KEYBOARD_0),
-            KeyboardKey::Digit1 | KeyboardKey::Numpad1 => icon!(keyboard_mouse::KEYBOARD_1),
-            KeyboardKey::Digit2 | KeyboardKey::Numpad2 => icon!(keyboard_mouse::KEYBOARD_2),
-            KeyboardKey::Digit3 | KeyboardKey::Numpad3 => icon!(keyboard_mouse::KEYBOARD_3),
-            KeyboardKey::Digit4 | KeyboardKey::Numpad4 => icon!(keyboard_mouse::KEYBOARD_4),
-            KeyboardKey::Digit5 | KeyboardKey::Numpad5 => icon!(keyboard_mouse::KEYBOARD_5),
-            KeyboardKey::Digit6 | KeyboardKey::Numpad6 => icon!(keyboard_mouse::KEYBOARD_6),
-            KeyboardKey::Digit7 | KeyboardKey::Numpad7 => icon!(keyboard_mouse::KEYBOARD_7),
-            KeyboardKey::Digit8 | KeyboardKey::Numpad8 => icon!(keyboard_mouse::KEYBOARD_8),
-            KeyboardKey::Digit9 | KeyboardKey::Numpad9 => icon!(keyboard_mouse::KEYBOARD_9),
-            KeyboardKey::F1 => icon!(keyboard_mouse::KEYBOARD_F1),
-            KeyboardKey::F2 => icon!(keyboard_mouse::KEYBOARD_F2),
-            KeyboardKey::F3 => icon!(keyboard_mouse::KEYBOARD_F3),
-            KeyboardKey::F4 => icon!(keyboard_mouse::KEYBOARD_F4),
-            KeyboardKey::F5 => icon!(keyboard_mouse::KEYBOARD_F5),
-            KeyboardKey::F6 => icon!(keyboard_mouse::KEYBOARD_F6),
-            KeyboardKey::F7 => icon!(keyboard_mouse::KEYBOARD_F7),
-            KeyboardKey::F8 => icon!(keyboard_mouse::KEYBOARD_F8),
-            KeyboardKey::F9 => icon!(keyboard_mouse::KEYBOARD_F9),
-            KeyboardKey::F10 => icon!(keyboard_mouse::KEYBOARD_F10),
-            KeyboardKey::F11 => icon!(keyboard_mouse::KEYBOARD_F11),
-            KeyboardKey::F12 => icon!(keyboard_mouse::KEYBOARD_F12),
-            KeyboardKey::Escape => icon!(keyboard_mouse::KEYBOARD_ESCAPE),
-            KeyboardKey::PrintScreen => icon!(keyboard_mouse::KEYBOARD_PRINTSCREEN),
-            KeyboardKey::ScrollLock => icon!(keyboard_mouse::KEYBOARD_SCROLL_LOCK),
-            KeyboardKey::Pause => icon!(keyboard_mouse::KEYBOARD_PAUSE_BREAK),
+            KeyboardKey::A => mapping_svg(keyboard_mouse::KEYBOARD_A),
+            KeyboardKey::B => mapping_svg(keyboard_mouse::KEYBOARD_B),
+            KeyboardKey::C => mapping_svg(keyboard_mouse::KEYBOARD_C),
+            KeyboardKey::D => mapping_svg(keyboard_mouse::KEYBOARD_D),
+            KeyboardKey::E => mapping_svg(keyboard_mouse::KEYBOARD_E),
+            KeyboardKey::F => mapping_svg(keyboard_mouse::KEYBOARD_F),
+            KeyboardKey::G => mapping_svg(keyboard_mouse::KEYBOARD_G),
+            KeyboardKey::H => mapping_svg(keyboard_mouse::KEYBOARD_H),
+            KeyboardKey::I => mapping_svg(keyboard_mouse::KEYBOARD_I),
+            KeyboardKey::J => mapping_svg(keyboard_mouse::KEYBOARD_J),
+            KeyboardKey::K => mapping_svg(keyboard_mouse::KEYBOARD_K),
+            KeyboardKey::L => mapping_svg(keyboard_mouse::KEYBOARD_L),
+            KeyboardKey::M => mapping_svg(keyboard_mouse::KEYBOARD_M),
+            KeyboardKey::N => mapping_svg(keyboard_mouse::KEYBOARD_N),
+            KeyboardKey::O => mapping_svg(keyboard_mouse::KEYBOARD_O),
+            KeyboardKey::P => mapping_svg(keyboard_mouse::KEYBOARD_P),
+            KeyboardKey::Q => mapping_svg(keyboard_mouse::KEYBOARD_Q),
+            KeyboardKey::R => mapping_svg(keyboard_mouse::KEYBOARD_R),
+            KeyboardKey::S => mapping_svg(keyboard_mouse::KEYBOARD_S),
+            KeyboardKey::T => mapping_svg(keyboard_mouse::KEYBOARD_T),
+            KeyboardKey::U => mapping_svg(keyboard_mouse::KEYBOARD_U),
+            KeyboardKey::V => mapping_svg(keyboard_mouse::KEYBOARD_V),
+            KeyboardKey::W => mapping_svg(keyboard_mouse::KEYBOARD_W),
+            KeyboardKey::X => mapping_svg(keyboard_mouse::KEYBOARD_X),
+            KeyboardKey::Y => mapping_svg(keyboard_mouse::KEYBOARD_Y),
+            KeyboardKey::Z => mapping_svg(keyboard_mouse::KEYBOARD_Z),
+            KeyboardKey::Digit0 | KeyboardKey::Numpad0 => mapping_svg(keyboard_mouse::KEYBOARD_0),
+            KeyboardKey::Digit1 | KeyboardKey::Numpad1 => mapping_svg(keyboard_mouse::KEYBOARD_1),
+            KeyboardKey::Digit2 | KeyboardKey::Numpad2 => mapping_svg(keyboard_mouse::KEYBOARD_2),
+            KeyboardKey::Digit3 | KeyboardKey::Numpad3 => mapping_svg(keyboard_mouse::KEYBOARD_3),
+            KeyboardKey::Digit4 | KeyboardKey::Numpad4 => mapping_svg(keyboard_mouse::KEYBOARD_4),
+            KeyboardKey::Digit5 | KeyboardKey::Numpad5 => mapping_svg(keyboard_mouse::KEYBOARD_5),
+            KeyboardKey::Digit6 | KeyboardKey::Numpad6 => mapping_svg(keyboard_mouse::KEYBOARD_6),
+            KeyboardKey::Digit7 | KeyboardKey::Numpad7 => mapping_svg(keyboard_mouse::KEYBOARD_7),
+            KeyboardKey::Digit8 | KeyboardKey::Numpad8 => mapping_svg(keyboard_mouse::KEYBOARD_8),
+            KeyboardKey::Digit9 | KeyboardKey::Numpad9 => mapping_svg(keyboard_mouse::KEYBOARD_9),
+            KeyboardKey::F1 => mapping_svg(keyboard_mouse::KEYBOARD_F1),
+            KeyboardKey::F2 => mapping_svg(keyboard_mouse::KEYBOARD_F2),
+            KeyboardKey::F3 => mapping_svg(keyboard_mouse::KEYBOARD_F3),
+            KeyboardKey::F4 => mapping_svg(keyboard_mouse::KEYBOARD_F4),
+            KeyboardKey::F5 => mapping_svg(keyboard_mouse::KEYBOARD_F5),
+            KeyboardKey::F6 => mapping_svg(keyboard_mouse::KEYBOARD_F6),
+            KeyboardKey::F7 => mapping_svg(keyboard_mouse::KEYBOARD_F7),
+            KeyboardKey::F8 => mapping_svg(keyboard_mouse::KEYBOARD_F8),
+            KeyboardKey::F9 => mapping_svg(keyboard_mouse::KEYBOARD_F9),
+            KeyboardKey::F10 => mapping_svg(keyboard_mouse::KEYBOARD_F10),
+            KeyboardKey::F11 => mapping_svg(keyboard_mouse::KEYBOARD_F11),
+            KeyboardKey::F12 => mapping_svg(keyboard_mouse::KEYBOARD_F12),
+            KeyboardKey::Escape => mapping_svg(keyboard_mouse::KEYBOARD_ESCAPE),
+            KeyboardKey::PrintScreen => mapping_svg(keyboard_mouse::KEYBOARD_PRINTSCREEN),
+            KeyboardKey::ScrollLock => mapping_svg(keyboard_mouse::KEYBOARD_SCROLL_LOCK),
+            KeyboardKey::Pause => mapping_svg(keyboard_mouse::KEYBOARD_PAUSE_BREAK),
             KeyboardKey::Minus | KeyboardKey::NumpadSubtract => {
-                icon!(keyboard_mouse::KEYBOARD_MINUS)
+                mapping_svg(keyboard_mouse::KEYBOARD_MINUS)
             }
-            KeyboardKey::Equal => icon!(keyboard_mouse::KEYBOARD_EQUALS),
-            KeyboardKey::Backspace => icon!(keyboard_mouse::KEYBOARD_BACKSPACE),
-            KeyboardKey::Tab => icon!(keyboard_mouse::KEYBOARD_TAB),
-            KeyboardKey::BracketLeft => icon!(keyboard_mouse::KEYBOARD_BRACKET_OPEN),
-            KeyboardKey::BracketRight => icon!(keyboard_mouse::KEYBOARD_BRACKET_CLOSE),
-            KeyboardKey::Backslash => icon!(keyboard_mouse::KEYBOARD_SLASH_BACK),
-            KeyboardKey::CapsLock => icon!(keyboard_mouse::KEYBOARD_CAPSLOCK),
-            KeyboardKey::Semicolon => icon!(keyboard_mouse::KEYBOARD_SEMICOLON),
-            KeyboardKey::Quote => icon!(keyboard_mouse::KEYBOARD_APOSTROPHE),
-            KeyboardKey::Enter => icon!(keyboard_mouse::KEYBOARD_ENTER),
+            KeyboardKey::Equal => mapping_svg(keyboard_mouse::KEYBOARD_EQUALS),
+            KeyboardKey::Backspace => mapping_svg(keyboard_mouse::KEYBOARD_BACKSPACE),
+            KeyboardKey::Tab => mapping_svg(keyboard_mouse::KEYBOARD_TAB),
+            KeyboardKey::BracketLeft => mapping_svg(keyboard_mouse::KEYBOARD_BRACKET_OPEN),
+            KeyboardKey::BracketRight => mapping_svg(keyboard_mouse::KEYBOARD_BRACKET_CLOSE),
+            KeyboardKey::Backslash => mapping_svg(keyboard_mouse::KEYBOARD_SLASH_BACK),
+            KeyboardKey::CapsLock => mapping_svg(keyboard_mouse::KEYBOARD_CAPSLOCK),
+            KeyboardKey::Semicolon => mapping_svg(keyboard_mouse::KEYBOARD_SEMICOLON),
+            KeyboardKey::Quote => mapping_svg(keyboard_mouse::KEYBOARD_APOSTROPHE),
+            KeyboardKey::Enter => mapping_svg(keyboard_mouse::KEYBOARD_ENTER),
             KeyboardKey::ShiftLeft | KeyboardKey::ShiftRight => {
-                icon!(keyboard_mouse::KEYBOARD_SHIFT)
+                mapping_svg(keyboard_mouse::KEYBOARD_SHIFT)
             }
-            KeyboardKey::Comma => icon!(keyboard_mouse::KEYBOARD_COMMA),
+            KeyboardKey::Comma => mapping_svg(keyboard_mouse::KEYBOARD_COMMA),
             KeyboardKey::Period | KeyboardKey::NumpadDecimal => {
-                icon!(keyboard_mouse::KEYBOARD_PERIOD)
+                mapping_svg(keyboard_mouse::KEYBOARD_PERIOD)
             }
             KeyboardKey::Slash | KeyboardKey::NumpadDivide => {
-                icon!(keyboard_mouse::KEYBOARD_SLASH_FORWARD)
+                mapping_svg(keyboard_mouse::KEYBOARD_SLASH_FORWARD)
             }
             KeyboardKey::ControlLeft | KeyboardKey::ControlRight => {
-                icon!(keyboard_mouse::KEYBOARD_CTRL)
+                mapping_svg(keyboard_mouse::KEYBOARD_CTRL)
             }
             KeyboardKey::MetaLeft | KeyboardKey::MetaRight => {
-                icon!(keyboard_mouse::KEYBOARD_WIN)
+                mapping_svg(keyboard_mouse::KEYBOARD_WIN)
             }
             KeyboardKey::AltLeft | KeyboardKey::AltRight => {
-                icon!(keyboard_mouse::KEYBOARD_ALT)
+                mapping_svg(keyboard_mouse::KEYBOARD_ALT)
             }
-            KeyboardKey::Space => icon!(keyboard_mouse::KEYBOARD_SPACE),
-            KeyboardKey::Insert => icon!(keyboard_mouse::KEYBOARD_INSERT),
-            KeyboardKey::Delete => icon!(keyboard_mouse::KEYBOARD_DELETE),
-            KeyboardKey::Home => icon!(keyboard_mouse::KEYBOARD_HOME),
-            KeyboardKey::End => icon!(keyboard_mouse::KEYBOARD_END),
-            KeyboardKey::PageUp => icon!(keyboard_mouse::KEYBOARD_PAGE_UP),
-            KeyboardKey::PageDown => icon!(keyboard_mouse::KEYBOARD_PAGE_DOWN),
-            KeyboardKey::ArrowUp => icon!(keyboard_mouse::KEYBOARD_ARROW_UP),
-            KeyboardKey::ArrowDown => icon!(keyboard_mouse::KEYBOARD_ARROW_DOWN),
-            KeyboardKey::ArrowLeft => icon!(keyboard_mouse::KEYBOARD_ARROW_LEFT),
-            KeyboardKey::ArrowRight => icon!(keyboard_mouse::KEYBOARD_ARROW_RIGHT),
-            KeyboardKey::NumLock => icon!(keyboard_mouse::KEYBOARD_NUMLOCK),
-            KeyboardKey::NumpadMultiply => icon!(keyboard_mouse::KEYBOARD_ASTERISK),
-            KeyboardKey::NumpadAdd => icon!(keyboard_mouse::KEYBOARD_NUMPAD_PLUS),
-            KeyboardKey::NumpadEnter => icon!(keyboard_mouse::KEYBOARD_NUMPAD_ENTER),
-            _ => icon!(keyboard_mouse::KEYBOARD),
+            KeyboardKey::Space => mapping_svg(keyboard_mouse::KEYBOARD_SPACE),
+            KeyboardKey::Insert => mapping_svg(keyboard_mouse::KEYBOARD_INSERT),
+            KeyboardKey::Delete => mapping_svg(keyboard_mouse::KEYBOARD_DELETE),
+            KeyboardKey::Home => mapping_svg(keyboard_mouse::KEYBOARD_HOME),
+            KeyboardKey::End => mapping_svg(keyboard_mouse::KEYBOARD_END),
+            KeyboardKey::PageUp => mapping_svg(keyboard_mouse::KEYBOARD_PAGE_UP),
+            KeyboardKey::PageDown => mapping_svg(keyboard_mouse::KEYBOARD_PAGE_DOWN),
+            KeyboardKey::ArrowUp => mapping_svg(keyboard_mouse::KEYBOARD_ARROW_UP),
+            KeyboardKey::ArrowDown => mapping_svg(keyboard_mouse::KEYBOARD_ARROW_DOWN),
+            KeyboardKey::ArrowLeft => mapping_svg(keyboard_mouse::KEYBOARD_ARROW_LEFT),
+            KeyboardKey::ArrowRight => mapping_svg(keyboard_mouse::KEYBOARD_ARROW_RIGHT),
+            KeyboardKey::NumLock => mapping_svg(keyboard_mouse::KEYBOARD_NUMLOCK),
+            KeyboardKey::NumpadMultiply => mapping_svg(keyboard_mouse::KEYBOARD_ASTERISK),
+            KeyboardKey::NumpadAdd => mapping_svg(keyboard_mouse::KEYBOARD_NUMPAD_PLUS),
+            KeyboardKey::NumpadEnter => mapping_svg(keyboard_mouse::KEYBOARD_NUMPAD_ENTER),
+            _ => mapping_svg(keyboard_mouse::KEYBOARD),
         },
         Target::Mouse { mouse } => match mouse {
-            MouseAction::Left => icon!(keyboard_mouse::MOUSE_LEFT),
-            MouseAction::Right => icon!(keyboard_mouse::MOUSE_RIGHT),
-            MouseAction::Middle => icon!(keyboard_mouse::MOUSE_SCROLL),
-            MouseAction::X1 => icon!(keyboard_mouse::MOUSE_SIDE_BACK),
-            MouseAction::X2 => icon!(keyboard_mouse::MOUSE_SIDE_FORWARD),
-            MouseAction::WheelUp => icon!(keyboard_mouse::MOUSE_SCROLL_UP),
-            MouseAction::WheelDown => icon!(keyboard_mouse::MOUSE_SCROLL_DOWN),
+            MouseAction::Left => mapping_svg(keyboard_mouse::MOUSE_LEFT),
+            MouseAction::Right => mapping_svg(keyboard_mouse::MOUSE_RIGHT),
+            MouseAction::Middle => mapping_svg(keyboard_mouse::MOUSE_SCROLL),
+            MouseAction::X1 => mapping_svg(keyboard_mouse::MOUSE_SIDE_BACK),
+            MouseAction::X2 => mapping_svg(keyboard_mouse::MOUSE_SIDE_FORWARD),
+            MouseAction::WheelUp => mapping_svg(keyboard_mouse::MOUSE_SCROLL_UP),
+            MouseAction::WheelDown => mapping_svg(keyboard_mouse::MOUSE_SCROLL_DOWN),
             MouseAction::WheelLeft | MouseAction::WheelRight => {
-                icon!(keyboard_mouse::MOUSE_HORIZONTAL)
+                mapping_svg(keyboard_mouse::MOUSE_HORIZONTAL)
             }
         },
-        Target::Plugin { .. } => icon!(navigation::PLUGIN),
+        Target::Plugin { .. } => mapping_svg(navigation::PLUGIN),
         Target::System { system } => match system {
-            SystemButton::Shift0 => icon!(system::SHIFT0),
-            SystemButton::Shift1 => icon!(system::SHIFT1),
-            SystemButton::Shift2 => icon!(system::SHIFT2),
-            SystemButton::Shift3 => icon!(system::SHIFT3),
+            SystemButton::Shift0 => mapping_svg(system::SHIFT0),
+            SystemButton::Shift1 => mapping_svg(system::SHIFT1),
+            SystemButton::Shift2 => mapping_svg(system::SHIFT2),
+            SystemButton::Shift3 => mapping_svg(system::SHIFT3),
         },
     }
 }

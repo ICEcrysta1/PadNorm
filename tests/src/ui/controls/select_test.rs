@@ -335,6 +335,10 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
         .width(Fill)
         .height(120)
         .into();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "用固定尺寸的原生触发器单独验证弹层定位"
+    )]
     let trigger = button(Space::new().width(200).height(40))
         .padding(0)
         .on_press(());

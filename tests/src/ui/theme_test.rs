@@ -1,6 +1,6 @@
 #![expect(
     clippy::disallowed_methods,
-    reason = "测试直接构造外部写入或独立核对磁盘内容"
+    reason = "测试构造插件文件和独立的预期 RGB 值以验证主题覆盖"
 )]
 
 use super::*;

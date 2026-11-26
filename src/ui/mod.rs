@@ -29,6 +29,7 @@ use crate::settings::{
     file::{save_in_background, stop_refreshes, wait_for_saves},
 };
 
+#[expect(clippy::disallowed_methods, reason = "界面后台保存的统一任务入口")]
 fn save_task<T: Send + 'static, Message: Send + 'static>(
     category: crate::messages::Category,
     save: impl FnOnce() -> io::Result<T> + Send + 'static,
@@ -37,6 +38,10 @@ fn save_task<T: Send + 'static, Message: Send + 'static>(
     Task::perform(save_in_background(category, save), done)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "界面登记可修复文件的后台刷新入口"
+)]
 fn refresh_task<T: Send + 'static, Message: Send + 'static>(
     delay: Duration,
     category: Option<crate::messages::Category>,

@@ -14,6 +14,7 @@ use iced::{
 use super::super::theme;
 use super::anchored::forward_requests;
 
+#[expect(clippy::disallowed_methods, reason = "公共文本输入的原生控件入口")]
 pub(in crate::ui) fn input<'a, Message: Clone>(
     placeholder: &str,
     value: &str,

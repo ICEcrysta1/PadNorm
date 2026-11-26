@@ -573,18 +573,14 @@ impl Page {
             description = description
                 .push(controls::caption(message::plugin_runtime_failed()).color(theme::danger()));
         }
-        let select = button(
+        let select = controls::button(
             row![self.logo(entry, 40), description]
                 .spacing(12)
                 .align_y(iced::Center),
+            controls::ButtonTone::ListEntry,
         )
-        .padding(0)
         .width(Fill)
-        .on_press(Message::Select(entry.directory.clone()))
-        .style(|_, _| button::Style {
-            text_color: theme::text_primary(),
-            ..button::Style::default()
-        });
+        .on_press(Message::Select(entry.directory.clone()));
         let version = manifest
             .filter(|item| !item.version.is_empty())
             .map(|item| version(&item.version))

@@ -3,11 +3,11 @@
 use crate::i18n::message;
 use std::{
     hash::{Hash, Hasher},
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{Arc, Mutex, mpsc},
     time::Duration,
 };
 
-use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, svg, text};
+use iced::widget::{Space, column, container, mouse_area, rich_text, row, span, text};
 use iced::{Border, Element, Fill, Font, Padding, Pixels, Subscription, alignment, font};
 
 use crate::mapping::gamepad::{
@@ -448,16 +448,12 @@ fn gamepad(size: u32) -> controls::Graphic {
 }
 
 fn navigation_icon(page: Page) -> controls::Graphic {
-    static PLUGIN: OnceLock<svg::Handle> = OnceLock::new();
-    static SETTING: OnceLock<svg::Handle> = OnceLock::new();
-    let handle = match page {
+    let data = match page {
         Page::Mapping => return gamepad(17),
-        Page::Plugin => {
-            PLUGIN.get_or_init(|| svg::Handle::from_memory(navigation::PLUGIN.as_bytes()))
-        }
-        Page::Setting => SETTING.get_or_init(|| svg::Handle::from_memory(navigation::SETTINGS)),
+        Page::Plugin => navigation::PLUGIN.as_bytes(),
+        Page::Setting => navigation::SETTINGS,
     };
-    controls::Graphic::square(handle.clone(), 17)
+    controls::Graphic::square(controls::embedded_svg(data), 17)
 }
 
 #[cfg(test)]

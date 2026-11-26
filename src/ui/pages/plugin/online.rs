@@ -296,7 +296,7 @@ impl Page {
         } else {
             icon
         };
-        let select = button(
+        let select = controls::button(
             row![
                 icon,
                 column![
@@ -323,17 +323,13 @@ impl Page {
             ]
             .spacing(12)
             .align_y(iced::Center),
+            controls::ButtonTone::ListEntry,
         )
         .width(Fill)
-        .padding(0)
         .on_press(Message::SelectOnline(
             source.url.clone(),
             plugin.guid.clone(),
-        ))
-        .style(|_, _| button::Style {
-            text_color: theme::text_primary(),
-            ..button::Style::default()
-        });
+        ));
         let action: Element<'_, Message> = if let Some(entry) = installed {
             controls::toggle(
                 enabled,

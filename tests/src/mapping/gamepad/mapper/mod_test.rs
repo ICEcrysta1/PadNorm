@@ -1,3 +1,4 @@
+#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
 #![expect(
     clippy::disallowed_methods,
     reason = "测试直接构造外部写入或独立核对磁盘内容"

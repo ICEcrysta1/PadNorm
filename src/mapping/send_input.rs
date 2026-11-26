@@ -72,6 +72,10 @@ impl std::error::Error for SendInputError {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "键鼠共用的原生提交入口，统一解析返回值和系统错误"
+)]
 pub(super) fn send_input(input: &INPUT, action: InputAction) -> io::Result<()> {
     let sent = unsafe {
         SetLastError(0);
