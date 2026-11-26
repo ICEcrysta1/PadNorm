@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
 
 #[cfg(windows)]
@@ -446,6 +451,50 @@ fn download_reuses_the_previewed_manifest_without_refetching() {
     assert_eq!(fs::read(root.join("main.lua")).unwrap(), b"return {}");
     server.join().unwrap();
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn three_way_sources_preserve_external_order_and_draft_membership_changes() {
+    let [
+        removed_by_draft,
+        removed_on_disk,
+        edited_by_draft,
+        added_on_disk,
+        added_by_draft,
+    ] = [
+        "https://draft-removes.example/online_repo.yaml",
+        "https://disk-removes.example/online_repo.yaml",
+        "https://draft-edits.example/online_repo.yaml",
+        "https://disk-adds.example/online_repo.yaml",
+        "https://draft-adds.example/online_repo.yaml",
+    ];
+    let mut base = Sources::default();
+    for url in [removed_by_draft, removed_on_disk, edited_by_draft] {
+        base.add(url).unwrap();
+    }
+    let mut draft = base.clone();
+    draft.remove(removed_by_draft).unwrap();
+    draft.set_enabled(edited_by_draft, false).unwrap();
+    draft.add(added_by_draft).unwrap();
+    let mut disk = base.clone();
+    disk.remove(removed_on_disk).unwrap();
+    disk.remove(edited_by_draft).unwrap();
+    disk.add(added_on_disk).unwrap();
+
+    let sources = Sources::merge_three_way(&base, &draft, &disk).list();
+    let actual: Vec<_> = sources
+        .iter()
+        .map(|source| (source.url.as_str(), source.enabled))
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (OFFICIAL_URL, true),
+            (added_on_disk, true),
+            (edited_by_draft, false),
+            (added_by_draft, true)
+        ]
+    );
 }
 
 #[test]

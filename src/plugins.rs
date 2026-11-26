@@ -2,6 +2,7 @@
 
 use crate::i18n::localized_text;
 use crate::i18n::message;
+use crate::settings::file::read_text;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
@@ -386,7 +387,7 @@ impl Registry {
             let directory = path.parent().expect("清单位于插件目录内");
             let (content, manifest) =
                 match crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"))
-                    .and_then(fs::read_to_string)
+                    .and_then(|path| read_text(&path))
                 {
                     Ok(content) => {
                         let manifest = serde_saphyr::from_str::<Manifest>(&content)
@@ -749,7 +750,7 @@ fn read_configuration(
     let Some(path) = &manifest.config else {
         return Ok(Default::default());
     };
-    let text = fs::read_to_string(configuration_path(Some(directory), path)?)?;
+    let text = read_text(&configuration_path(Some(directory), path)?)?;
     let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
     let language = manifest.default_language.as_deref();
     validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;

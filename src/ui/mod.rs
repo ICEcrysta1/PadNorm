@@ -49,6 +49,7 @@ fn refresh_task<T: Send + 'static, Message: Send + 'static>(
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "界面普通后台任务的统一调度入口")]
 fn background_task<T: Send + 'static, Message: Send + 'static>(
     work: impl FnOnce() -> io::Result<T> + Send + 'static,
     done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,

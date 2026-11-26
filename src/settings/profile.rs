@@ -1,5 +1,6 @@
 //! 统一手柄配置；磁盘编辑与热加载使用同一入口。
 
+use super::apply_draft_diff;
 use crate::i18n::message;
 use crate::mapping::TargetRole;
 use crate::mapping::gamepad::{
@@ -500,15 +501,6 @@ impl Profile {
 
     pub(crate) fn to_yaml(&self) -> io::Result<String> {
         serde_saphyr::to_string(self).map_err(io::Error::other)
-    }
-}
-
-/// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
-fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
-    if base == ours {
-        theirs.clone()
-    } else {
-        ours.clone()
     }
 }
 

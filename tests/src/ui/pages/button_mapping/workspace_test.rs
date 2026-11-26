@@ -2,6 +2,11 @@
 //! 刷新归 Catalog 订阅，本模块不再有 Loaded/RetryLoad 与周期订阅。
 //! 配置操作（新建/导入等）语义回归已迁至 tests/src/ui/catalog/mod_test.rs。
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::*;
 use crate::ui::catalog::{self, Catalog};
 

@@ -1,5 +1,10 @@
 //! 共享 Catalog 回归：基线加载/后台同步/配置操作语义。
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
 use super::{Catalog, Message, profile_menu};
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::{self, DeviceDefinition};

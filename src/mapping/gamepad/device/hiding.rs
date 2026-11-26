@@ -780,7 +780,7 @@ fn restore_persistence(
     }
     match reason {
         ReleaseReason::Requested => {
-            let settings = crate::settings::Settings::parse(&std::fs::read_to_string(path)?)?;
+            let settings = crate::settings::Settings::read_existing_at(path)?;
             Ok(if settings.restore_mapping {
                 // 只保留已完成所有权移交的条目；主进程保存失败时仍须归还本租约新增的隐藏。
                 settings

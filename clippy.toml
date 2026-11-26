@@ -1,3 +1,25 @@
 # 测试代码允许用 expect 和 unwrap 直接断言。
 allow-expect-in-tests = true
 allow-unwrap-in-tests = true
+
+# 文案的宏展开集中在 i18n，调用方通过 message 和 display 取文案。
+disallowed-macros = [
+    { path = "padnorm::i18n::i18n", reason = "请使用 crate::i18n::message 的文案函数或 crate::i18n::display 的显示格式。", allow-invalid = true },
+]
+
+# 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
+# 损坏写回用 repair_file，新建或显式导出用 save_file。它们集中在 settings::file。
+# 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
+# 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
+disallowed-methods = [
+    { path = "std::fs::read_to_string", reason = "配置和清单原文请用 crate::settings::file::{read_text, read_if_present}，业务调用方优先使用对应的 Settings 或 Snapshot 读取入口。" },
+    { path = "std::fs::write", reason = "配置变更用 save_config，损坏写回用 repair_file，独立新建或导出用 save_file。" },
+    { path = "std::fs::File::create", reason = "写入配置请用 crate::settings::file 的保存入口。" },
+    { path = "std::fs::File::create_new", reason = "排他新建配置请用 save_file 和 WriteMode::CreateNew。" },
+    { path = "std::fs::OpenOptions::write", reason = "配置写句柄由 save_file 统一打开和同步。" },
+    { path = "std::fs::OpenOptions::append", reason = "配置改动请用 save_config 读改写并校验原文。" },
+    { path = "std::fs::OpenOptions::create", reason = "配置新建请用 save_file 或 create_if_missing。" },
+    { path = "std::fs::OpenOptions::create_new", reason = "配置排他新建请用 save_file 和 WriteMode::CreateNew。" },
+    { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 checked_target 或 reject_link，同时检查 Windows 联接和其他重解析点。" },
+    { path = "tokio::task::spawn_blocking", reason = "界面保存、刷新和普通后台工作分别用 save_task、refresh_task、background_task，保存须纳入退出等待和错误上报。", allow-invalid = true },
+]

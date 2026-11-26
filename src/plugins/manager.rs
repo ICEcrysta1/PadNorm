@@ -3,6 +3,7 @@
 use super::{PluginSource, Registry, directory, registry, runtime::Wake};
 use crate::i18n::message;
 use crate::paths::checked_target;
+use crate::settings::file::read_text;
 use padnorm_plugin_api::{ConfigScope, ConfigValue, Configuration};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -399,7 +400,7 @@ fn install_directory(
         .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
     let manifest: super::Manifest =
-        serde_saphyr::from_str(&fs::read_to_string(&manifest_path)?).map_err(io::Error::other)?;
+        serde_saphyr::from_str(&read_text(&manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
     if !manifest.files.iter().any(|file| file == "main.lua") {

@@ -13,7 +13,7 @@ use std::{
 
 use super::{
     DeviceProfiles, Settings,
-    file::{WriteMode, create_if_missing, repair_file, save_config, save_file},
+    file::{WriteMode, create_if_missing, read_text, repair_file, save_config, save_file},
     profile::Profile,
 };
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -59,18 +59,6 @@ pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(Str
     Ok((text, profile))
 }
 
-fn read_text(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path).map_err(|error| error_at(path, error))
-}
-
-fn read_settings(directory: &Path) -> io::Result<Settings> {
-    let path = directory.join("settings.yaml");
-    let mut settings =
-        Settings::parse(&read_text(&path)?).map_err(|error| error_at(&path, error))?;
-    settings.normalize();
-    Ok(settings)
-}
-
 fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
     Profile::parse_for_device(text, device).map_err(|error| error_at(path, error))
 }
@@ -88,25 +76,24 @@ fn repair_profile(
     Ok((actual, profile))
 }
 
-/// 损坏 profile 的修复内容（启动/热加载各路径共用）：同路径上次原文→当前已应用配置→
-/// 抢救可识别字段→设备默认，与 settings 的修复兜底一视同仁。
+/// 热加载修复内容依次采用同路径上次原文、已应用配置、抢救结果或设备默认。
 fn repair_content(
     device: &DeviceDefinition,
     path: &Path,
     text: &str,
     previous: Option<(&Path, &str)>,
     current: Option<&Profile>,
-) -> String {
-    previous
-        .filter(|(previous_path, _)| *previous_path == path)
-        .map(|(_, text)| text.to_owned())
-        .or_else(|| current.and_then(|profile| profile.to_yaml().ok()))
-        .or_else(|| {
-            Profile::repair(text, device)
-                .ok()
-                .and_then(|p| p.to_yaml().ok())
-        })
-        .unwrap_or_else(|| Profile::for_device(device).to_yaml().unwrap_or_default())
+) -> io::Result<String> {
+    if let Some((_, previous)) = previous.filter(|(previous_path, _)| *previous_path == path) {
+        return Ok(previous.to_owned());
+    }
+    let content = match current {
+        Some(profile) => profile.to_yaml(),
+        None => Profile::repair(text, device)
+            .unwrap_or_else(|_| Profile::for_device(device))
+            .to_yaml(),
+    };
+    content.map_err(|error| error_at(path, error))
 }
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
@@ -166,7 +153,7 @@ impl Snapshot {
             |profile| profile.validate_for_device(device),
             |profile| {
                 let content = profile.to_yaml()?;
-                settings = read_settings(directory)?;
+                settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
                 // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
                 if settings.devices.get(device.id) != self.settings.devices.get(device.id)
                     || settings.active_profile_path(directory, device.id)? != path
@@ -198,7 +185,7 @@ impl Snapshot {
         let (profile_text, profile) = match parse_at(&path, &text, device) {
             Ok(profile) => (text, profile),
             Err(_) => {
-                let last_good = repair_content(device, &path, &text, previous, None);
+                let last_good = repair_content(device, &path, &text, previous, None)?;
                 repair_profile(&path, &text, &last_good, device)?
             }
         };
@@ -287,7 +274,7 @@ impl Snapshot {
         let removal = if case_only {
             Ok(())
         } else {
-            fs::read_to_string(&source_path).and_then(|latest| {
+            read_text(&source_path).and_then(|latest| {
                 if latest != content.as_ref() {
                     return Err(io::Error::other(message::err_mapping_external_change()));
                 }
@@ -367,7 +354,7 @@ impl Snapshot {
     /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
     /// 操作别的文件时不再全量重解析激活配置。
     pub(super) fn check_current(&self, directory: &Path) -> io::Result<Baseline<'_>> {
-        let settings = read_settings(directory)?;
+        let settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, self.device.id)?;
         let profile_text = read_text(&path)?;
         if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
@@ -613,7 +600,7 @@ impl ProfileWatch {
                         .as_ref()
                         .map(|(path, text)| (path.as_path(), text.as_str())),
                     self.current.as_ref(),
-                );
+                )?;
                 repair_profile(&path, &text, &last_good, device)?
             }
         };

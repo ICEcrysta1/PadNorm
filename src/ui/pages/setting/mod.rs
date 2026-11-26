@@ -195,6 +195,10 @@ impl Page {
             iced::stream::channel(16, async move |mut output| {
                 let request = sources.list();
                 let (progress, mut updates) = tokio::sync::mpsc::channel(16);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "在线仓库刷新通过同一消息流发布增量和最终结果"
+                )]
                 let work = tokio::task::spawn_blocking(move || {
                     catalog.refresh(&request, |update| {
                         let _ = progress.blocking_send(update);

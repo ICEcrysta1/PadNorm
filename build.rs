@@ -44,6 +44,10 @@ fn main() -> io::Result<()> {
     let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
     fs::create_dir_all(&raw)?;
     // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Cargo 使用独立锁文件串行化原生资源准备"
+    )]
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -266,6 +270,10 @@ fn run_powershell(script: &Path, destination: &Path, error: &str) -> io::Result<
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 构建结束后更新原生构建指纹"
+)]
 fn prepare_cached(
     stamp: &Path,
     inputs: &[&Path],
@@ -342,6 +350,10 @@ fn read_optional(path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 生成文件仅在内容变化时更新"
+)]
 fn write_if_changed(path: &Path, content: &[u8]) -> io::Result<()> {
     if read_optional(path)? != content {
         fs::write(path, content)?;
@@ -349,6 +361,10 @@ fn write_if_changed(path: &Path, content: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 同步资源时维护独立的部署清单和指纹文件"
+)]
 fn sync_files(
     files: &BTreeMap<PathBuf, PathBuf>,
     destination: &Path,

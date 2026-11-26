@@ -80,6 +80,8 @@ windows-sys = { version = "0.61", features = [
 
 [workspace.lints.clippy]
 await_holding_lock = "deny"
+disallowed_macros = "deny"
+disallowed_methods = "deny"
 # 保留内部断言的排查信息，同时提示可能需要显式处理的失败路径。
 expect_used = "warn"
 identity_op = "deny"
