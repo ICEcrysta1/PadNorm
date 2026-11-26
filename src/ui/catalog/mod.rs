@@ -2,6 +2,7 @@
 //! 配置列表视图与配置操作迁自 button_mapping::Page，语义保持一致；
 //! 草稿脏守卫由 main_page 协调，本模块只守 busy 与 profile_edit。
 
+use crate::i18n::message;
 mod profile_menu;
 
 use std::{
@@ -489,7 +490,7 @@ impl Catalog {
         let add = profile_menu::add(enabled);
         let mut content = column![
             row![
-                caption(i18n!(profile_list_title)),
+                caption(message::profile_list_title()),
                 Space::new().width(Fill),
                 add
             ]
@@ -537,7 +538,7 @@ impl Catalog {
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {
-            content = content.push(caption(i18n!(profile_actions_hint)));
+            content = content.push(caption(message::profile_actions_hint()));
         }
         content.into()
     }
@@ -634,7 +635,7 @@ pub(super) fn is_default(name: &str) -> bool {
 
 pub(super) fn profile_name(filename: &str) -> &str {
     if is_default(filename) {
-        i18n!(profile_default)
+        message::profile_default()
     } else {
         filename.strip_suffix(".yaml").unwrap_or(filename)
     }

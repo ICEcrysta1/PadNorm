@@ -1,6 +1,7 @@
 //! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
 
 /// 分派内部设备任务；正式应用的启动与退出错误通过原生对话框显示。
+use crate::i18n::message;
 #[cfg(windows)]
 pub fn run() -> std::io::Result<()> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -14,8 +15,8 @@ pub fn run() -> std::io::Result<()> {
     }
     let result = crate::messages::with_consumer(run_window);
     if let Err(error) = &result {
-        let message: Vec<u16> = i18n!(app_error, error = error).encode_utf16().collect();
-        let title: Vec<u16> = i18n!(app_error_title).encode_utf16().collect();
+        let message: Vec<u16> = message::app_error(&error).encode_utf16().collect();
+        let title: Vec<u16> = message::app_error_title().encode_utf16().collect();
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
@@ -63,7 +64,7 @@ fn run_window() -> std::io::Result<()> {
         })
         .collect();
     scan.join()
-        .map_err(|_| io::Error::other(i18n!(err_plugin_scan_panicked)))??;
+        .map_err(|_| io::Error::other(message::err_plugin_scan_panicked()))??;
     let profiles: Vec<_> = loaded
         .iter()
         .map(|entry| DeviceProfile {
@@ -121,7 +122,7 @@ fn run_window() -> std::io::Result<()> {
         drop(stop_on_exit);
         let device_result = worker
             .join()
-            .map_err(|_| io::Error::other(i18n!(err_device_thread_panicked)))?;
+            .map_err(|_| io::Error::other(message::err_device_thread_panicked()))?;
         device_result?;
         window_result
     })
@@ -132,6 +133,6 @@ fn run_window() -> std::io::Result<()> {
 pub fn run() -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        i18n!(err_windows_usb_required),
+        message::err_windows_usb_required(),
     ))
 }

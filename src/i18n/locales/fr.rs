@@ -356,6 +356,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "Profil de périphérique absent de settings.yaml : {device}" };
     (err_settings_invalid_name) => { "Nom de dossier de périphérique ou de profil invalide : {name}" };
     (err_settings_exe_directory) => { "Impossible de localiser le dossier de l'exécutable" };
+    (err_path_relative) => { "Chemin relatif invalide : {path}" };
+    (err_path_parent) => { "Le chemin parent doit être un répertoire : {path}" };
+    (err_path_outside) => { "Le chemin sort de son répertoire : {path}" };
+    (err_path_link) => { "Le chemin ne doit contenir ni liens ni points d’analyse : {path}" };
     (err_settings_missing_filename) => { "Le chemin de configuration ne contient aucun nom de fichier" };
     (err_settings_external_change) => { "La configuration a été modifiée en externe. Rechargez-la avant d'enregistrer" };
 
@@ -370,6 +374,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Seuls les profils déclarés dans settings.yaml peuvent être sélectionnés" };
     (err_mapping_external_change) => { "Le profil a été modifié en externe. Rechargez-le avant d'enregistrer ou de changer de profil" };
     (err_mapping_target_syntax) => { "{gamepad: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
+    (mapping_yaml_value) => { "une valeur YAML" };
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
     (err_mapping_unknown_target) => { "Champ de cible d’affectation « {field} » inconnu. Format attendu : {expected}" };
     (err_mapping_single_target) => { "La cible doit contenir un seul champ gamepad, keyboard, mouse, system ou plugin" };
@@ -438,6 +443,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "ID de thème en double dans le plugin {} : {}" };
     (err_plugin_unexpected_theme) => { "Une session de traitement des entrées a renvoyé des couleurs de thème" };
     (err_plugin_duplicate_start) => { "Demande de démarrage du plugin en double" };
+    (err_plugin_curve_argument) => { "curve(strength) exige un nombre fini" };
+    (err_plugin_curve_unavailable) => { "Courbe indisponible" };
     (err_plugin_execution_failed) => { "Échec de l'exécution du plugin : {error}" };
 
     // 诊断：在线仓库与下载。
@@ -551,6 +558,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "Échec du traitement de l’état du mappage persistant : {error}" };
     // Pipeline de notification unifié : titre et catégories de source.
     (message_title) => { "Notification PadNorm" };
+    (message_context) => { "{context} : {message}" };
     (message_mapping) => { "Mappage" };
     (message_settings) => { "Paramètres" };
     (message_hidhide) => { "Masquage HID" };

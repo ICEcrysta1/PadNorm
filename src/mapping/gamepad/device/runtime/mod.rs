@@ -1,5 +1,6 @@
 //! 设备线程：应用配置快照、处理会话启停并调度逐帧转发。
 
+use crate::i18n::message;
 mod active;
 mod status;
 
@@ -358,11 +359,11 @@ impl Runtime {
         };
         let model = device.model;
         let error = if !device.can_takeover || model.is_none() {
-            Some(i18n!(err_device_takeover_unsupported).to_owned())
+            Some(message::err_device_takeover_unsupported().to_owned())
         } else if self.active.is_some() {
-            Some(i18n!(err_device_release_first).to_owned())
+            Some(message::err_device_release_first().to_owned())
         } else if !model.is_some_and(|model| self.profiles.contains_key(model.id)) {
-            Some(i18n!(err_device_no_profile).to_owned())
+            Some(message::err_device_no_profile().to_owned())
         } else {
             None
         };

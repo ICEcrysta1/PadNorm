@@ -1,5 +1,6 @@
 //! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
 
+use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use std::{collections::BTreeMap, io, path::Path, sync::Mutex, time::Duration};
 
@@ -160,7 +161,7 @@ unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
         if let Some(feedback) = targets.get(&handle)
             && let Err(error) = feedback(left, right)
         {
-            eprintln!("{}", i18n!(err_device_xbox_rumble, error = error));
+            eprintln!("{}", message::err_device_xbox_rumble(&error));
         }
     });
 }

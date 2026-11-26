@@ -1,5 +1,6 @@
 //! 按钮映射工作区：只维护草稿与映射交互，基线由共享 Catalog 经 main_page 传入。
 
+use crate::i18n::message;
 mod diagram;
 mod properties;
 pub(in crate::ui) mod selection;
@@ -183,7 +184,7 @@ impl Page {
             if !self.conflict {
                 crate::messages::warning(
                     crate::messages::Category::Mapping,
-                    i18n!(profile_external_change),
+                    message::profile_external_change(),
                 );
             }
             self.conflict = true;
@@ -393,9 +394,9 @@ impl Page {
         let can_save = !busy && self.dirty(baseline);
         let can_discard = !busy && (can_save || self.conflict);
         let header = responsive(move |size| {
-            let breadcrumb = || caption(i18n!(mapping_breadcrumb, self.device.name));
+            let breadcrumb = || caption(message::mapping_breadcrumb(&self.device.name));
             let title = || {
-                text(i18n!(mapping_title))
+                text(message::mapping_title())
                     .font(Font {
                         weight: font::Weight::Semibold,
                         ..theme::FONT
@@ -411,7 +412,7 @@ impl Page {
                     } else {
                         0.5_f32
                     }),
-                    label(i18n!(ui_reload)).color_maybe(None::<iced::Color>),
+                    label(message::ui_reload()).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -425,7 +426,7 @@ impl Page {
                     } else {
                         0.5_f32
                     }),
-                    label(i18n!(ui_save_apply)).color_maybe(None::<iced::Color>),
+                    label(message::ui_save_apply()).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -465,7 +466,7 @@ impl Page {
         let bar = container(
             row![
                 current,
-                label(i18n!(mapping_layer)).color(theme::text_bright()),
+                label(message::mapping_layer()).color(theme::text_bright()),
                 controls::segmented(
                     &[0, 1, 2, 3],
                     |layer| layer == self.layer,
@@ -554,19 +555,19 @@ fn plugin_slots(selection: Selection) -> [Option<(PluginSlot, &'static str)>; 2]
         Selection::LeftStick => [Some((PluginSlot::Stick(0), "")), None],
         Selection::RightStick => [Some((PluginSlot::Stick(1), "")), None],
         Selection::Button(button) => [
-            Some((button.plugin_slot(), i18n!(mapping_press_mapping))),
+            Some((button.plugin_slot(), message::mapping_press_mapping())),
             button
                 .trigger_index()
-                .map(|index| (PluginSlot::Trigger(index), i18n!(ui_trigger))),
+                .map(|index| (PluginSlot::Trigger(index), message::ui_trigger())),
         ],
         Selection::Touchpad(side) => [
             Some((
                 PluginSlot::touchpad(side, TouchpadAction::Touch),
-                i18n!(mapping_touch),
+                message::mapping_touch(),
             )),
             Some((
                 PluginSlot::touchpad(side, TouchpadAction::Press),
-                i18n!(mapping_press),
+                message::mapping_press(),
             )),
         ],
     }

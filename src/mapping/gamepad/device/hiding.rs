@@ -1,5 +1,6 @@
 //! 按手柄 HID/XUSB 实例隔离，USB按实例组重连；独立监护进程在主进程退出后归还设备。
 
+use crate::i18n::message;
 use std::ffi::OsStr;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
@@ -321,7 +322,7 @@ impl HidingLease {
                 }
             });
             if let Err(error) = persisted {
-                eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
+                eprintln!("{}", message::err_hidhide_persistence(&error));
             }
         }
         self.stop.signal()?;
@@ -344,7 +345,7 @@ impl Drop for HidingLease {
     fn drop(&mut self) {
         // 显式释放成功后直接返回；失败则重试尚未完成的清理。
         if let Err(error) = self.release() {
-            eprintln!("{}", i18n!(err_device_restore_failed, error = error));
+            eprintln!("{}", message::err_device_restore_failed(&error));
         }
     }
 }
@@ -464,7 +465,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         };
         let parent_pid = parent_pid.parse().map_err(io::Error::other)?;
         if let Err(error) = suspend_until_requested(instance_id, parent_pid, ready, resume) {
-            eprintln!("{}", i18n!(err_device_suspend_restore, error = error));
+            eprintln!("{}", message::err_device_suspend_restore(&error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -475,7 +476,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
             .and_then(|value| value.into_string().ok())
             .ok_or(HidHideError::CycleInstance)?;
         if let Err(error) = cycle_usb_port(&instance_id) {
-            eprintln!("{}", i18n!(err_device_cycle_failed, error = error));
+            eprintln!("{}", message::err_device_cycle_failed(&error));
             std::process::exit(error.raw_os_error().unwrap_or(1));
         }
         return Ok(true);
@@ -548,7 +549,7 @@ pub fn run_guardian_if_requested() -> io::Result<bool> {
         };
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
         while let Err(error) = restore(&plan, reason) {
-            eprintln!("{}", i18n!(err_hidhide_restore_retry, error = error));
+            eprintln!("{}", message::err_hidhide_restore_retry(&error));
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -812,7 +813,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
     let retained = match &persistence {
         Ok((_, retained)) => retained.as_slice(),
         Err(error) => {
-            eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
+            eprintln!("{}", message::err_hidhide_persistence(&error));
             &[]
         }
     };
@@ -834,7 +835,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
         && path.is_file()
         && let Err(error) = sync_persistent(&path, None)
     {
-        eprintln!("{}", i18n!(err_hidhide_persistence, error = error));
+        eprintln!("{}", message::err_hidhide_persistence(&error));
     }
     Ok(())
 }
@@ -1019,7 +1020,7 @@ impl SuspendedDevice {
 impl Drop for SuspendedDevice {
     fn drop(&mut self) {
         if let Err(error) = self.resume() {
-            eprintln!("{}", i18n!(err_device_suspended_restore, error = error));
+            eprintln!("{}", message::err_device_suspended_restore(&error));
         }
     }
 }
@@ -1083,7 +1084,7 @@ fn suspend_until_requested(
         match restored {
             Ok(()) => break,
             Err(error) => {
-                eprintln!("{}", i18n!(err_device_restore_retry, error = error));
+                eprintln!("{}", message::err_device_restore_retry(&error));
                 std::thread::sleep(Duration::from_millis(100));
             }
         }

@@ -356,6 +356,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "settings.yaml 未登记设备配置：{device}" };
     (err_settings_invalid_name) => { "无效的设备目录或配置文件名：{name}" };
     (err_settings_exe_directory) => { "无法定位 EXE 目录" };
+    (err_path_relative) => { "无效的相对路径：{path}" };
+    (err_path_parent) => { "路径中的父项必须是目录：{path}" };
+    (err_path_outside) => { "路径越出所属目录：{path}" };
+    (err_path_link) => { "路径不能包含链接或重解析点：{path}" };
     (err_settings_missing_filename) => { "配置路径缺少文件名" };
     (err_settings_external_change) => { "配置已被外部修改，请重新加载后再保存" };
 
@@ -370,6 +374,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "只能切换到 settings.yaml 中已登记的配置" };
     (err_mapping_external_change) => { "配置已被外部修改，请重新加载后再保存或切换" };
     (err_mapping_target_syntax) => { "{gamepad: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
+    (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目标不能为空" };
     (err_mapping_unknown_target) => { "未知的映射目标字段“{field}”。可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目标只能包含一个gamepad、keyboard、mouse、system或plugin字段" };
@@ -438,6 +443,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "插件 {} 的主题 ID 重复：{}" };
     (err_plugin_unexpected_theme) => { "输入处理会话返回了主题配色" };
     (err_plugin_duplicate_start) => { "重复启动插件" };
+    (err_plugin_curve_argument) => { "curve(strength) 需要有限数值" };
+    (err_plugin_curve_unavailable) => { "曲线不可用" };
     (err_plugin_execution_failed) => { "插件执行失败：{error}" };
 
     // 诊断：在线仓库与下载。
@@ -551,6 +558,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "持久映射状态处理失败：{error}" };
     // 统一通知管线：标题与来源分类。
     (message_title) => { "PadNorm 通知" };
+    (message_context) => { "{context}：{message}" };
     (message_mapping) => { "映射" };
     (message_settings) => { "设置" };
     (message_hidhide) => { "设备隐藏" };

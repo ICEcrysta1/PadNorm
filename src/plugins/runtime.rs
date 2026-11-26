@@ -1,6 +1,7 @@
 //! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
 
 use super::{PluginInput, Registry, Request, Response, WorkerEvent, receive_message, send_message};
+use crate::i18n::message;
 #[cfg(test)]
 use padnorm_plugin_api::InputFrame;
 use padnorm_plugin_api::{Diagnostic, DiagnosticLevel, OutputFrame, ResetReason};
@@ -184,9 +185,9 @@ impl Worker {
         Diagnostic {
             plugin: Some(self.guid.clone()),
             level,
-            message: format!(
-                "{}：{message}",
-                super::localized_text(&self.name, self.default_language.as_deref())
+            message: crate::i18n::display::context(
+                crate::i18n::localized_text(&self.name, self.default_language.as_deref()),
+                message,
             ),
         }
     }
@@ -229,7 +230,7 @@ impl Worker {
                 reset,
                 input: input.clone(),
             })
-            .map_err(|_| i18n!(err_plugin_input_overload))?;
+            .map_err(|_| message::err_plugin_input_overload())?;
         self.generation = Some(generation);
         let now = Instant::now();
         self.last_sent = now;
@@ -251,7 +252,7 @@ pub(crate) fn load_theme(
 ) -> io::Result<padnorm_plugin_api::ThemeColors> {
     let index = registry
         .theme_plugin(selection)
-        .ok_or_else(|| io::Error::other(i18n!(err_theme_unavailable, selection.id)))?;
+        .ok_or_else(|| io::Error::other(message::err_theme_unavailable(&selection.id)))?;
     let manifest = &registry.manifests()[index];
     let configuration = registry.configuration(&manifest.guid);
     let worker = Worker::start(
@@ -264,15 +265,15 @@ pub(crate) fn load_theme(
     let result = match worker.responses.recv_timeout(INITIALIZATION_TIMEOUT) {
         Ok(WorkerEvent::Theme(colors)) => Ok(colors),
         Ok(WorkerEvent::Error(error)) => Err(io::Error::other(error)),
-        Err(mpsc::RecvTimeoutError::Timeout) => {
-            Err(io::Error::other(i18n!(err_plugin_initialization_timeout)))
-        }
-        _ => Err(io::Error::other(i18n!(err_plugin_worker_exited))),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(io::Error::other(
+            message::err_plugin_initialization_timeout(),
+        )),
+        _ => Err(io::Error::other(message::err_plugin_worker_exited())),
     };
     worker
         .stop()
         .join()
-        .map_err(|_| io::Error::other(i18n!(err_plugin_worker_exited)))?;
+        .map_err(|_| io::Error::other(message::err_plugin_worker_exited()))?;
     result
 }
 
@@ -337,7 +338,7 @@ async fn supervise(
         tokio::select! {
             result = server.connect() => result?,
             _ = &mut stop => return Ok(()),
-            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(i18n!(err_plugin_pipe_timeout))),
+            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(message::err_plugin_pipe_timeout())),
         }
         let (mut reader, mut writer) = tokio::io::split(server);
         tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
@@ -353,7 +354,7 @@ async fn supervise(
                     }
                     Response::Event(event) => {
                         sender.try_send(event)
-                            .map_err(|_| io::Error::other(i18n!(err_plugin_output_overload)))?;
+                            .map_err(|_| io::Error::other(message::err_plugin_output_overload()))?;
                         wake.signal();
                     }
                 }
@@ -570,7 +571,7 @@ impl Runtime {
             }
         }
         for index in failures {
-            self.fail(index, i18n!(err_plugin_input_overload).into());
+            self.fail(index, message::err_plugin_input_overload().into());
             changed = true;
         }
         if changed {
@@ -726,20 +727,20 @@ impl Runtime {
                     Ok(response) => response,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        failure = Some(i18n!(err_plugin_worker_exited).into());
+                        failure = Some(message::err_plugin_worker_exited().into());
                         break;
                     }
                 };
                 match response {
                     WorkerEvent::Theme(_) => {
-                        failure = Some(i18n!(err_plugin_unexpected_theme).into());
+                        failure = Some(message::err_plugin_unexpected_theme().into());
                         break;
                     }
                     WorkerEvent::Ready => {
                         self.phases_dirty = true;
                         if worker.init != worker.configuration {
                             if !worker.send_init(&mut self.outputs[index]) {
-                                failure = Some(i18n!(err_plugin_input_overload).into());
+                                failure = Some(message::err_plugin_input_overload().into());
                                 break;
                             }
                         } else {
@@ -780,9 +781,9 @@ impl Runtime {
             {
                 failure = Some(
                     if worker.ready() {
-                        i18n!(err_plugin_execution_timeout)
+                        message::err_plugin_execution_timeout()
                     } else {
-                        i18n!(err_plugin_initialization_timeout)
+                        message::err_plugin_initialization_timeout()
                     }
                     .into(),
                 );

@@ -356,6 +356,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "Geräteprofil fehlt in settings.yaml: {device}" };
     (err_settings_invalid_name) => { "Ungültiges Geräteverzeichnis oder ungültiger Profildateiname: {name}" };
     (err_settings_exe_directory) => { "Das EXE-Verzeichnis wurde nicht gefunden" };
+    (err_path_relative) => { "Ungültiger relativer Pfad: {path}" };
+    (err_path_parent) => { "Der übergeordnete Pfad muss ein Verzeichnis sein: {path}" };
+    (err_path_outside) => { "Der Pfad liegt außerhalb seines Verzeichnisses: {path}" };
+    (err_path_link) => { "Der Pfad darf keine Verknüpfungen oder Analysepunkte enthalten: {path}" };
     (err_settings_missing_filename) => { "Im Konfigurationspfad fehlt der Dateiname" };
     (err_settings_external_change) => { "Die Konfiguration wurde extern geändert. Vor dem Speichern neu laden" };
 
@@ -370,6 +374,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
     (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
+    (mapping_yaml_value) => { "ein YAML-Wert" };
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
     (err_mapping_unknown_target) => { "Unbekanntes Feld „{field}“ für das Belegungsziel. Erwartet: {expected}" };
     (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld gamepad, keyboard, mouse, system oder plugin enthalten" };
@@ -438,6 +443,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "Doppelte Theme-ID in Plugin {}: {}" };
     (err_plugin_unexpected_theme) => { "Eine Eingabesitzung hat Themefarben zurückgegeben" };
     (err_plugin_duplicate_start) => { "Doppelte Plugin-Startanforderung" };
+    (err_plugin_curve_argument) => { "curve(strength) benötigt eine endliche Zahl" };
+    (err_plugin_curve_unavailable) => { "Kurve nicht verfügbar" };
     (err_plugin_execution_failed) => { "Plugin-Ausführung fehlgeschlagen: {error}" };
 
     // 诊断：在线仓库与下载。
@@ -551,6 +558,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "Verarbeitung des dauerhaften Mappingstatus fehlgeschlagen: {error}" };
     // Einheitliche Benachrichtigungs-Pipeline: Titel und Quellenkategorien.
     (message_title) => { "PadNorm-Benachrichtigung" };
+    (message_context) => { "{context}: {message}" };
     (message_mapping) => { "Zuordnung" };
     (message_settings) => { "Einstellungen" };
     (message_hidhide) => { "HID-Ausblendung" };

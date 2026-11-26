@@ -1,5 +1,6 @@
 //! 公共排版、分组配色及插件覆盖；统一维护运行时颜色与缓存版本。
 
+use crate::i18n::message;
 use std::{
     io,
     sync::{
@@ -41,7 +42,7 @@ macro_rules! palette {
 
         $($(#[$doc])*
         pub(in crate::ui) fn $name() -> Color {
-            COLORS.read().expect(i18n!(err_theme_access)).$name
+            COLORS.read().expect(message::err_theme_access()).$name
         })*
 
         impl Palette {
@@ -49,7 +50,7 @@ macro_rules! palette {
                 let mut palette = DEFAULT;
                 $(if let Some(rgb) = colors.$name {
                     if rgb > 0xffffff {
-                        return Err(io::Error::other(i18n!(err_theme_color, stringify!($name))));
+                        return Err(io::Error::other(message::err_theme_color(&(stringify!($name)))));
                     }
                     palette.$name = Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
                 })*
@@ -140,7 +141,7 @@ pub(in crate::ui) fn revision() -> u64 {
 }
 
 pub(in crate::ui) fn apply(palette: Palette) {
-    let mut colors = COLORS.write().expect(i18n!(err_theme_access));
+    let mut colors = COLORS.write().expect(message::err_theme_access());
     if *colors != palette {
         *colors = palette;
         REVISION.fetch_add(1, Ordering::Release);

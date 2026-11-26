@@ -5,6 +5,26 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug)]
+pub(crate) enum PathError {
+    Relative(PathBuf),
+    Parent(PathBuf),
+    Outside(PathBuf),
+    Link(PathBuf),
+}
+
+impl std::error::Error for PathError {}
+
+impl From<PathError> for io::Error {
+    fn from(error: PathError) -> Self {
+        let kind = match error {
+            PathError::Parent(_) => io::ErrorKind::NotADirectory,
+            _ => io::ErrorKind::InvalidData,
+        };
+        Self::new(kind, error)
+    }
+}
+
 /// 统一检查相对路径。在线声明尚未落盘时只检查写法，本地操作还检查实际目录。
 pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBuf> {
     if relative
@@ -18,10 +38,7 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
                 || part.iter().any(|byte| matches!(byte, b'\\' | b':' | 0))
         })
     {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("无效的相对路径：{}", relative.display()),
-        ));
+        return Err(PathError::Relative(relative.to_owned()).into());
     }
     let Some(root) = root else {
         return Ok(relative.to_owned());
@@ -35,10 +52,7 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
             Ok(metadata) => {
                 reject_link(&metadata, directory)?;
                 if !metadata.is_dir() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::NotADirectory,
-                        format!("路径中的父项必须是目录：{}", directory.display()),
-                    ));
+                    return Err(PathError::Parent(directory.to_owned()).into());
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(root.join(relative)),
@@ -58,16 +72,10 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
         };
         reject_link(&metadata, &target)?;
         if !target.canonicalize()?.starts_with(&base) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("路径越出所属目录：{}", target.display()),
-            ));
+            return Err(PathError::Outside(target).into());
         }
         if parts.peek().is_some() && !metadata.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotADirectory,
-                format!("路径中的父项必须是目录：{}", target.display()),
-            ));
+            return Err(PathError::Parent(target).into());
         }
     }
     Ok(root.join(relative))
@@ -82,10 +90,7 @@ pub(crate) fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()
         linked || metadata.file_attributes() & 0x400 != 0
     };
     if linked {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("路径不能包含链接或重解析点：{}", path.display()),
-        ));
+        return Err(PathError::Link(path.to_owned()).into());
     }
     Ok(())
 }

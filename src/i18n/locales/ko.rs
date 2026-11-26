@@ -356,6 +356,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "settings.yaml에 장치 프로필이 등록되지 않았습니다: {device}" };
     (err_settings_invalid_name) => { "잘못된 장치 디렉터리 또는 프로필 파일 이름: {name}" };
     (err_settings_exe_directory) => { "EXE 디렉터리를 찾을 수 없습니다" };
+    (err_path_relative) => { "잘못된 상대 경로: {path}" };
+    (err_path_parent) => { "상위 경로는 디렉터리여야 합니다: {path}" };
+    (err_path_outside) => { "경로가 지정된 디렉터리 밖을 가리킵니다: {path}" };
+    (err_path_link) => { "경로에 링크나 재분석 지점을 포함할 수 없습니다: {path}" };
     (err_settings_missing_filename) => { "설정 경로에 파일 이름이 없습니다" };
     (err_settings_external_change) => { "설정이 외부에서 변경되었습니다. 다시 불러온 후 저장하세요" };
 
@@ -370,6 +374,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
     (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
+    (mapping_yaml_value) => { "YAML 값" };
     (err_mapping_empty_target) => { "매핑 대상은 비워 둘 수 없습니다" };
     (err_mapping_unknown_target) => { "알 수 없는 매핑 대상 필드 “{field}”. 사용 가능한 형식: {expected}" };
     (err_mapping_single_target) => { "매핑 대상에는 gamepad, keyboard, mouse, system, plugin 중 하나만 있어야 합니다" };
@@ -438,6 +443,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "플러그인 {}의 테마 ID 중복: {}" };
     (err_plugin_unexpected_theme) => { "입력 처리 세션이 테마 색상을 반환했습니다" };
     (err_plugin_duplicate_start) => { "플러그인 시작 요청이 중복되었습니다" };
+    (err_plugin_curve_argument) => { "curve(strength)에는 유한한 숫자가 필요합니다" };
+    (err_plugin_curve_unavailable) => { "곡선을 사용할 수 없습니다" };
     (err_plugin_execution_failed) => { "플러그인 실행 실패: {error}" };
 
     // 诊断：在线仓库与下载。
@@ -551,6 +558,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "매핑 유지 상태 처리 실패: {error}" };
     // 통합 알림 파이프라인: 제목 및 출처 분류.
     (message_title) => { "PadNorm 알림" };
+    (message_context) => { "{context}: {message}" };
     (message_mapping) => { "매핑" };
     (message_settings) => { "설정" };
     (message_hidhide) => { "장치 숨기기" };

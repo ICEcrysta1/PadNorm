@@ -1,9 +1,6 @@
 //! 重复的面板、字段与提示布局；内容与业务含义由页面传入。
 
-use std::{
-    borrow::Cow,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::borrow::Cow;
 
 use iced::widget::{
     Column, Container, Rule, Space, Text, column, container, row, rule, scrollable, text,
@@ -28,20 +25,6 @@ pub(in crate::ui) fn caption<'a>(value: impl Into<Cow<'a, str>>) -> Text<'a> {
         .size(theme::CAPTION_SIZE)
         .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
         .color(theme::text())
-}
-
-pub(in crate::ui) fn elapsed(timestamp: u64) -> String {
-    let age = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .saturating_sub(timestamp);
-    match age {
-        0..60 => i18n!(ui_just_now).to_owned(),
-        60..3600 => i18n!(ui_minutes_ago, age / 60),
-        3600..86400 => i18n!(ui_hours_ago, age / 3600),
-        _ => i18n!(ui_days_ago, age / 86400),
-    }
 }
 
 /// 三个区域共用的面板，页面继续设置自身的内边距和内容。

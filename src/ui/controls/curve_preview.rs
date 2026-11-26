@@ -1,5 +1,6 @@
 //! 通用归一化曲线预览；曲线采样和边界语义由调用页面提供。
 
+use crate::i18n::message;
 use iced::advanced::{
     Clipboard, Layout, Renderer as _, Shell, Widget,
     graphics::{color, mesh, mesh::Renderer as _},
@@ -22,6 +23,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     boundaries: [f64; 2],
     on_drag: Option<impl Fn(usize, MarkerEdit) -> Message + 'static>,
 ) -> Element<'static, Message> {
+    let (minimum, maximum, output_maximum) = crate::i18n::display::PERCENT_SCALE_LABELS;
     let graph = Element::new(Plot {
         points,
         markers,
@@ -32,11 +34,11 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     container(
         column![
             row![
-                caption(i18n!(mapping_curve_output)).width(Fill),
-                caption("100%")
+                caption(message::mapping_curve_output()).width(Fill),
+                caption(output_maximum)
             ],
             graph,
-            row![caption("0").width(Fill), caption("100")],
+            row![caption(minimum).width(Fill), caption(maximum)],
         ]
         .spacing(8)
         .width(Fill),

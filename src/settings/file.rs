@@ -1,5 +1,6 @@
 //! 配置文件的串行写入、排他新建和原文比较。
 
+use crate::i18n::message;
 use std::{
     fs,
     future::Future,
@@ -189,7 +190,7 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
     let filename = path.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            i18n!(err_settings_missing_filename),
+            message::err_settings_missing_filename(),
         )
     })?;
     if let Some(parent) = path.parent() {
@@ -219,7 +220,7 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
         if let WriteMode::IfUnchanged(expected) = mode
             && fs::read_to_string(path)? != expected
         {
-            return Err(io::Error::other(i18n!(err_settings_external_change)));
+            return Err(io::Error::other(message::err_settings_external_change()));
         }
         fs::rename(&destination, path)
     })();

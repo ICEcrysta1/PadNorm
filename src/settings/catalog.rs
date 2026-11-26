@@ -1,5 +1,7 @@
 //! 已应用设置与映射文件快照、映射文件冲突检查及后台热加载。
 
+use crate::i18n::display::error_at;
+use crate::i18n::message;
 use std::{
     borrow::Cow,
     fs, io,
@@ -58,23 +60,19 @@ pub(super) fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(Str
 }
 
 fn read_text(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path).map_err(|error| profile_error(path, error))
+    fs::read_to_string(path).map_err(|error| error_at(path, error))
 }
 
 fn read_settings(directory: &Path) -> io::Result<Settings> {
     let path = directory.join("settings.yaml");
     let mut settings =
-        Settings::parse(&read_text(&path)?).map_err(|error| profile_error(&path, error))?;
+        Settings::parse(&read_text(&path)?).map_err(|error| error_at(&path, error))?;
     settings.normalize();
     Ok(settings)
 }
 
 fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
-    Profile::parse_for_device(text, device).map_err(|error| profile_error(path, error))
-}
-
-fn profile_error(path: &Path, error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), format!("{}：{error}", path.display()))
+    Profile::parse_for_device(text, device).map_err(|error| error_at(path, error))
 }
 
 /// 启动与热加载都以修复后的实际磁盘内容为准，并保留真实的写入错误。
@@ -84,8 +82,8 @@ fn repair_profile(
     replacement: &str,
     device: &DeviceDefinition,
 ) -> io::Result<(String, Profile)> {
-    let actual = repair_file(path, Some(corrupt), replacement)
-        .map_err(|error| profile_error(path, error))?;
+    let actual =
+        repair_file(path, Some(corrupt), replacement).map_err(|error| error_at(path, error))?;
     let profile = parse_at(path, &actual, device)?;
     Ok((actual, profile))
 }
@@ -173,7 +171,7 @@ impl Snapshot {
                 if settings.devices.get(device.id) != self.settings.devices.get(device.id)
                     || settings.active_profile_path(directory, device.id)? != path
                 {
-                    return Err(io::Error::other(i18n!(err_mapping_external_change)));
+                    return Err(io::Error::other(message::err_mapping_external_change()));
                 }
                 Ok(content)
             },
@@ -235,7 +233,7 @@ impl Snapshot {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, source)?;
         let content = current.profile_text(&path)?;
-        let base = i18n!(profile_copy_name, name = &source[..source.len() - 5]);
+        let base = message::profile_copy_name(&(&source[..source.len() - 5]));
         let name = current.available_profile_name(directory, &base);
         current.create_profile(directory, &name, &content, None)
     }
@@ -246,7 +244,7 @@ impl Snapshot {
         if source.eq_ignore_ascii_case("default.yaml") {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_rename_default),
+                message::err_mapping_rename_default(),
             ));
         }
         let name = profile_filename(name)?;
@@ -291,7 +289,7 @@ impl Snapshot {
         } else {
             fs::read_to_string(&source_path).and_then(|latest| {
                 if latest != content.as_ref() {
-                    return Err(io::Error::other(i18n!(err_mapping_external_change)));
+                    return Err(io::Error::other(message::err_mapping_external_change()));
                 }
                 fs::remove_file(&source_path)
             })
@@ -332,13 +330,13 @@ impl Snapshot {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    i18n!(err_mapping_delete_registered),
+                    message::err_mapping_delete_registered(),
                 )
             })?;
         if name.eq_ignore_ascii_case("default.yaml") || catalog.profiles.len() == 1 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_delete_default),
+                message::err_mapping_delete_default(),
             ));
         }
         catalog.profiles.remove(index);
@@ -376,7 +374,7 @@ impl Snapshot {
             || path != self.path
             || profile_text != self.profile_text
         {
-            return Err(io::Error::other(i18n!(err_mapping_external_change)));
+            return Err(io::Error::other(message::err_mapping_external_change()));
         }
         Ok(Baseline {
             snapshot: self,
@@ -487,7 +485,7 @@ impl<'a> Baseline<'a> {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_registered),
+                message::err_mapping_registered(),
             ));
         }
         Ok(directory.join(id).join(name))
@@ -504,7 +502,7 @@ impl<'a> Baseline<'a> {
         if !catalog.profiles.iter().any(|profile| profile == name) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                i18n!(err_mapping_switch_registered),
+                message::err_mapping_switch_registered(),
             ));
         }
         let path = directory.join(device.id).join(name);
@@ -555,7 +553,7 @@ fn profile_filename(name: &str) -> io::Result<String> {
     if name.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            i18n!(err_mapping_profile_name),
+            message::err_mapping_profile_name(),
         ));
     }
     Ok(if name.to_ascii_lowercase().ends_with(".yaml") {
@@ -891,12 +889,7 @@ pub(crate) fn watch(
                 }
                 previous_settings = Some(settings);
             })
-            .map_err(|error| {
-                io::Error::new(
-                    error.kind(),
-                    format!("{}：{error}", settings_path.display()),
-                )
-            });
+            .map_err(|error| error_at(&settings_path, error));
         let mut retry = false;
         match result {
             Ok(()) => {

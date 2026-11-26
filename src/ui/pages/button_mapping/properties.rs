@@ -1,5 +1,6 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
+use crate::i18n::message;
 use std::sync::OnceLock;
 
 use iced::widget::{Column, Space, column, container, row};
@@ -18,8 +19,9 @@ use crate::settings::profile::Layer;
 use crate::ui::{controls, theme};
 use controls::{caption, label as body};
 
-use super::selection::{Selection, button_icon, button_label, target_icon};
+use super::selection::{Selection, button_icon, target_icon};
 use super::{BindingEdit, CurveEdit, Message};
+use crate::i18n::{button_label, milliseconds, percent, sensitivity};
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
@@ -30,7 +32,7 @@ impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
             Some(target) => target.fmt(formatter),
-            None => formatter.write_str(i18n!(mapping_no_plugin)),
+            None => formatter.write_str(message::mapping_no_plugin()),
         }
     }
 }
@@ -46,20 +48,20 @@ pub(super) fn view<'a>(
 ) -> Element<'a, Message> {
     let (kind, reset) = match selection {
         Selection::LeftStick | Selection::RightStick => {
-            (i18n!(ui_stick), i18n!(mapping_reset_stick))
+            (message::ui_stick(), message::mapping_reset_stick())
         }
         Selection::Button(button) if button.trigger_index().is_some() => {
-            (i18n!(ui_trigger), i18n!(mapping_reset_trigger))
+            (message::ui_trigger(), message::mapping_reset_trigger())
         }
-        Selection::Button(_) => (i18n!(ui_button), i18n!(mapping_reset_button)),
-        Selection::Touchpad(_) => (i18n!(ui_touchpad), i18n!(mapping_reset_region)),
+        Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
+        Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
     };
     let kind = match selection {
         Selection::Button(button) => match profile.binding(button).unwrap().target {
-            Target::Keyboard { .. } => i18n!(ui_keyboard),
-            Target::Mouse { .. } => i18n!(ui_mouse),
-            Target::System { .. } => i18n!(ui_system),
-            Target::Plugin { .. } => i18n!(ui_plugin),
+            Target::Keyboard { .. } => message::ui_keyboard(),
+            Target::Mouse { .. } => message::ui_mouse(),
+            Target::System { .. } => message::ui_system(),
+            Target::Plugin { .. } => message::ui_plugin(),
             _ => kind,
         },
         _ => kind,
@@ -71,7 +73,7 @@ pub(super) fn view<'a>(
     );
 
     let heading = row![
-        body(i18n!(mapping_properties, kind = kind)).color(theme::text_bright()),
+        body(message::mapping_properties(&kind)).color(theme::text_bright()),
         Space::new().width(Fill),
         controls::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, theme::text()),
     ]
@@ -110,7 +112,7 @@ pub(super) fn view<'a>(
                     device.is_xbox(),
                 ))
                 .push(controls::divider())
-                .push(body(i18n!(mapping_press_mapping)).color(theme::text()))
+                .push(body(message::mapping_press_mapping()).color(theme::text()))
                 .push(
                     binding_fields(
                         device,
@@ -151,7 +153,7 @@ pub(super) fn view<'a>(
             let titles = forms.len() > 1;
             content = content
                 .push(controls::divider())
-                .push(body(i18n!(plugin_configuration)).color(theme::text()));
+                .push(body(message::plugin_configuration()).color(theme::text()));
             for (slot, label, target, fields) in forms {
                 let default_language = registry
                     .manifests()
@@ -182,17 +184,17 @@ pub(super) fn view<'a>(
     let status: Element<'_, Message> = if dirty {
         controls::notice(
             if matches!(selection, Selection::Touchpad(_)) {
-                i18n!(mapping_region_dirty)
+                message::mapping_region_dirty()
             } else {
-                i18n!(mapping_property_dirty)
+                message::mapping_property_dirty()
             },
-            i18n!(mapping_apply_hint),
+            message::mapping_apply_hint(),
         )
         .into()
     } else {
         column![
-            caption(i18n!(mapping_settings_saved)).color(theme::success_text()),
-            caption(i18n!(mapping_edit_apply_hint)),
+            caption(message::mapping_settings_saved()).color(theme::success_text()),
+            caption(message::mapping_edit_apply_hint()),
         ]
         .spacing(5)
         .into()
@@ -200,8 +202,8 @@ pub(super) fn view<'a>(
     let footer = column![
         if busy {
             column![
-                caption(i18n!(profile_processing)),
-                caption(i18n!(ui_please_wait))
+                caption(message::profile_processing()),
+                caption(message::ui_please_wait())
             ]
             .spacing(5)
             .into()
@@ -239,16 +241,24 @@ fn touchpad_fields(
     busy: bool,
 ) -> Column<'static, Message> {
     let region = profile.touchpad().unwrap().region(side);
-    let mapped = i18n!(mapping_mapped);
+    let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
     for (action, label, binding) in [
-        (TouchpadAction::Touch, i18n!(mapping_touch), region.touch),
-        (TouchpadAction::Press, i18n!(mapping_press), region.press),
+        (
+            TouchpadAction::Touch,
+            message::mapping_touch(),
+            region.touch,
+        ),
+        (
+            TouchpadAction::Press,
+            message::mapping_press(),
+            region.press,
+        ),
     ] {
         let mut behavior = column![controls::field(
             label,
             controls::segmented(
-                &[i18n!(mapping_unmapped), mapped],
+                &[message::mapping_unmapped(), mapped],
                 move |option| (option == mapped) == binding.is_some(),
                 move |option| {
                     (!busy).then_some(Message::TouchpadEnabled(side, action, option == mapped))
@@ -283,11 +293,11 @@ fn output_type(
     busy: bool,
 ) -> Element<'static, BindingEdit> {
     let options = [
-        i18n!(mapping_type_gamepad),
-        i18n!(mapping_type_keyboard),
-        i18n!(ui_mouse),
-        i18n!(ui_system),
-        i18n!(mapping_type_plugin),
+        message::mapping_type_gamepad(),
+        message::mapping_type_keyboard(),
+        message::ui_mouse(),
+        message::ui_system(),
+        message::mapping_type_plugin(),
     ];
     let [gamepad, keyboard, mouse, system, plugin] = options;
     controls::segmented(
@@ -352,11 +362,11 @@ fn binding_fields(
     show_labels: bool,
 ) -> Element<'static, BindingEdit> {
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior = column![body(i18n!(mapping_behavior)).color(theme::text())].spacing(12);
+    let mut behavior = column![body(message::mapping_behavior()).color(theme::text())].spacing(12);
     if !system_target {
         behavior = behavior.push(toggle_row(
-            i18n!(mapping_turbo),
-            i18n!(mapping_turbo_hint),
+            message::mapping_turbo(),
+            message::mapping_turbo_hint(),
             binding.turbo,
             BindingEdit::Turbo(!binding.turbo),
             busy,
@@ -369,14 +379,14 @@ fn binding_fields(
                 &[
                     NumberField::new(
                         ButtonBinding::TURBO_INTERVAL,
-                        i18n!(mapping_turbo_period),
+                        message::mapping_turbo_period(),
                         1.0,
                         milliseconds,
                     )
                     .with_slider_max(1000.0),
                     NumberField::new(
                         ButtonBinding::TURBO_JITTER,
-                        i18n!(mapping_turbo_jitter),
+                        message::mapping_turbo_jitter(),
                         1.0,
                         milliseconds,
                     ),
@@ -388,11 +398,11 @@ fn binding_fields(
         );
     }
     behavior = behavior.push(toggle_row(
-        i18n!(mapping_toggle_mode),
+        message::mapping_toggle_mode(),
         if system_target {
-            i18n!(mapping_shift_toggle_hint)
+            message::mapping_shift_toggle_hint()
         } else {
-            i18n!(mapping_toggle_hint)
+            message::mapping_toggle_hint()
         },
         binding.toggle,
         BindingEdit::Toggle(!binding.toggle),
@@ -400,8 +410,8 @@ fn binding_fields(
     ));
     if system_target {
         behavior = behavior.push(toggle_row(
-            i18n!(mapping_pass_through_shift),
-            i18n!(mapping_pass_through_shift_hint),
+            message::mapping_pass_through_shift(),
+            message::mapping_pass_through_shift_hint(),
             binding.pass_through_shift,
             BindingEdit::PassThroughShift(!binding.pass_through_shift),
             busy,
@@ -459,8 +469,8 @@ fn binding_fields(
     let output_type = output_type(binding.target, default_button, layer, busy);
     let (output_type, target) = if show_labels {
         (
-            controls::field(i18n!(mapping_type), output_type).into(),
-            controls::field(i18n!(mapping_mapped_to), target).into(),
+            controls::field(message::mapping_type(), output_type).into(),
+            controls::field(message::mapping_mapped_to(), target).into(),
         )
     } else {
         (output_type, target)
@@ -517,9 +527,9 @@ fn stick_fields(
         (config.response_curve(), Vec::new())
     };
     let output = if left {
-        i18n!(mapping_left_stick)
+        message::mapping_left_stick()
     } else {
-        i18n!(mapping_right_stick)
+        message::mapping_right_stick()
     };
     let fixed_output = container(body(output))
         .width(Fill)
@@ -536,7 +546,7 @@ fn stick_fields(
         });
     column![
         controls::field(
-            i18n!(mapping_additional_plugins),
+            message::mapping_additional_plugins(),
             controls::select(
                 &plugins,
                 Some(PluginChoice(config.plugin)),
@@ -547,7 +557,7 @@ fn stick_fields(
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
             )
         ),
-        controls::field(i18n!(mapping_output_mode), fixed_output),
+        controls::field(message::mapping_output_mode(), fixed_output),
         curve_selector(config.curve, busy),
         controls::curve_preview(
             points,
@@ -563,19 +573,19 @@ fn stick_fields(
             &[
                 NumberField::new(
                     StickConfig::INNER_DEADZONE,
-                    i18n!(mapping_inner_deadzone),
+                    message::mapping_inner_deadzone(),
                     1.0,
                     percent
                 ),
                 NumberField::new(
                     StickConfig::OUTER_DEADZONE,
-                    i18n!(mapping_outer_deadzone),
+                    message::mapping_outer_deadzone(),
                     1.0,
                     percent
                 ),
                 NumberField::new(
                     StickConfig::SENSITIVITY,
-                    i18n!(mapping_sensitivity),
+                    message::mapping_sensitivity(),
                     0.01,
                     sensitivity
                 )
@@ -585,17 +595,17 @@ fn stick_fields(
             busy,
         ),
         column![
-            body(i18n!(mapping_stick_advanced)).color(theme::text()),
+            body(message::mapping_stick_advanced()).color(theme::text()),
             toggle_row(
-                i18n!(mapping_invert_y),
-                i18n!(mapping_invert_y_hint),
+                message::mapping_invert_y(),
+                message::mapping_invert_y_hint(),
                 config.invert_y,
                 Message::InvertY(!config.invert_y),
                 busy,
             ),
             toggle_row(
-                i18n!(mapping_circular),
-                i18n!(mapping_circular_hint),
+                message::mapping_circular(),
+                message::mapping_circular_hint(),
                 config.circular,
                 Message::Circular(!config.circular),
                 busy,
@@ -649,7 +659,7 @@ fn trigger_fields(
     };
     let mut content = column![
         controls::field(
-            i18n!(mapping_additional_plugins),
+            message::mapping_additional_plugins(),
             controls::select(
                 &plugins,
                 Some(PluginChoice(config.plugin)),
@@ -661,7 +671,7 @@ fn trigger_fields(
             )
         ),
         controls::field(
-            i18n!(mapping_output_mode),
+            message::mapping_output_mode(),
             controls::select(
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
@@ -682,11 +692,11 @@ fn trigger_fields(
     .spacing(14)
     .width(Fill);
     if output_unknown {
-        content = content.push(caption(i18n!(mapping_digital_trigger_hint)));
+        content = content.push(caption(message::mapping_digital_trigger_hint()));
     } else if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
-        content = content.push(caption(i18n!(mapping_custom_digital_preview)));
+        content = content.push(caption(message::mapping_custom_digital_preview()));
     } else if config.quick_trigger {
-        content = content.push(caption(i18n!(mapping_trigger_preview_hint)));
+        content = content.push(caption(message::mapping_trigger_preview_hint()));
     }
     content.extend([
         curve_fields(config.curve, &config.curve_parameters, busy),
@@ -696,19 +706,19 @@ fn trigger_fields(
             &[
                 NumberField::new(
                     TriggerConfig::INNER_DEADZONE,
-                    i18n!(mapping_start_deadzone),
+                    message::mapping_start_deadzone(),
                     1.0,
                     percent,
                 ),
                 NumberField::new(
                     TriggerConfig::OUTER_DEADZONE,
-                    i18n!(mapping_end_range),
+                    message::mapping_end_range(),
                     1.0,
                     percent,
                 ),
                 NumberField::new(
                     TriggerConfig::ACTUATION,
-                    i18n!(mapping_actuation),
+                    message::mapping_actuation(),
                     1.0,
                     percent,
                 ),
@@ -718,25 +728,25 @@ fn trigger_fields(
         )
         .into(),
         column![
-            body(i18n!(mapping_trigger_advanced)).color(theme::text()),
+            body(message::mapping_trigger_advanced()).color(theme::text()),
             toggle_row(
                 if xbox {
-                    i18n!(mapping_default_actuation)
+                    message::mapping_default_actuation()
                 } else {
-                    i18n!(mapping_preserve_press)
+                    message::mapping_preserve_press()
                 },
                 if xbox {
-                    i18n!(mapping_native_actuation_hint)
+                    message::mapping_native_actuation_hint()
                 } else {
-                    i18n!(mapping_custom_actuation_hint)
+                    message::mapping_custom_actuation_hint()
                 },
                 config.actuation.is_none(),
                 Message::DefaultActuation(config.actuation.is_some()),
                 busy,
             ),
             toggle_row(
-                i18n!(mapping_quick_trigger),
-                i18n!(mapping_quick_trigger_hint),
+                message::mapping_quick_trigger(),
+                message::mapping_quick_trigger_hint(),
                 config.quick_trigger,
                 Message::QuickTrigger(!config.quick_trigger),
                 busy,
@@ -749,7 +759,7 @@ fn trigger_fields(
 
 fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
     controls::field(
-        i18n!(mapping_response_curve),
+        message::mapping_response_curve(),
         controls::select(
             &CURVES,
             Some(curve),
@@ -788,18 +798,18 @@ fn curve_fields(
 ) -> Element<'static, Message> {
     if curve != Curve::Custom {
         return controls::slider(
-            body(i18n!(mapping_curve_strength)),
+            body(message::mapping_curve_strength()),
             *CURVE_STRENGTH.start() as f32..=*CURVE_STRENGTH.end() as f32,
             parameters.strength as f32,
             0.01,
-            format!("{:.2}×", parameters.strength),
+            sensitivity(parameters.strength),
             (!busy).then_some(|value| Message::Curve(CurveEdit::Strength(value))),
         );
     }
 
     let points = parameters.points();
     let count = controls::slider(
-        body(i18n!(mapping_curve_point_count)),
+        body(message::mapping_curve_point_count()),
         *CURVE_POINT_COUNT.start() as f32..=*CURVE_POINT_COUNT.end() as f32,
         points.len() as f32,
         1.0,
@@ -816,7 +826,7 @@ fn curve_fields(
             let point_number = index + 1;
             let coordinate = |axis: usize, name, value| {
                 controls::slider(
-                    body(i18n!(mapping_curve_point, point_number, name)),
+                    body(message::mapping_curve_point(&point_number, &name)),
                     0.0..=100.0,
                     value as f32,
                     0.01,
@@ -863,19 +873,6 @@ fn toggle_row<Message: Clone + 'static>(
     .spacing(8)
     .align_y(alignment::Vertical::Center)
     .into()
-}
-
-fn percent(value: f64) -> String {
-    let number = format!("{value:.2}");
-    format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
-}
-
-fn sensitivity(value: f64) -> String {
-    format!("{value:.2}×")
-}
-
-fn milliseconds(value: f64) -> String {
-    format!("{value} ms")
 }
 
 struct NumberField<Config> {

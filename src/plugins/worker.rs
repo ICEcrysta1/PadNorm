@@ -1,6 +1,7 @@
 //! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
 
 use super::{Request, Response, WorkerEvent, lua::Session, receive_message, send_message};
+use crate::i18n::message;
 use std::{io, path::Path, time::Instant};
 use tokio::{net::windows::named_pipe::ClientOptions, sync::mpsc};
 
@@ -11,10 +12,10 @@ pub(crate) fn run_if_requested() -> io::Result<bool> {
     }
     let directory = args
         .next()
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_worker_directory)))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_worker_directory()))?;
     let pipe = args
         .next()
-        .ok_or_else(|| io::Error::other(i18n!(err_plugin_worker_pipe)))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_worker_pipe()))?;
     run(Path::new(&directory), Path::new(&pipe))?;
     Ok(true)
 }
@@ -41,7 +42,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                 Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
                     crate::i18n::set_language(language);
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
-                        return Err(mlua::Error::external(i18n!(err_theme_unavailable, id)));
+                        return Err(mlua::Error::external(message::err_theme_unavailable(&id)));
                     }
                     let session = Session::load(directory, updates)?;
                     let colors = session.theme(&id, &configuration, language).await?;
@@ -52,7 +53,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     crate::i18n::set_language(language);
                     Session::load(directory, updates)?
                 }
-                _ => return Err(mlua::Error::external(i18n!(err_plugin_missing_start))),
+                _ => return Err(mlua::Error::external(message::err_plugin_missing_start())),
             };
             let mut started: Option<Instant> = None;
             let mut last = None;
@@ -98,7 +99,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         input,
                     })) => {
                         let Some(started) = started else {
-                            return Err(mlua::Error::external(i18n!(err_plugin_missing_start)));
+                            return Err(mlua::Error::external(message::err_plugin_missing_start()));
                         };
                         if let Some(reason) = reset {
                             session.reset(&input, reason).await?;
@@ -117,7 +118,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         break;
                     }
                     Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(mlua::Error::external(i18n!(err_plugin_duplicate_start))),
+                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(mlua::Error::external(message::err_plugin_duplicate_start())),
                 }
             }
             Ok(())
@@ -125,7 +126,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
         reading.abort();
         if let Err(error) = result {
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error.to_string()))).await;
-            eprintln!("{}", i18n!(err_plugin_execution_failed, error = error));
+            eprintln!("{}", message::err_plugin_execution_failed(&error));
         }
         Ok(())
     })

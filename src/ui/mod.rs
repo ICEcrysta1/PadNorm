@@ -1,5 +1,6 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
+use crate::i18n::message;
 mod catalog;
 mod controls;
 mod left_sidebar;
@@ -225,7 +226,7 @@ impl Shutdown {
         wait_for_saves().await;
         let _ = save_in_background(crate::messages::Category::App, move || {
             Settings::save_window_at(&path, window)
-                .map_err(|error| io::Error::other(i18n!(err_ui_save_layout, error = error)))
+                .map_err(|error| io::Error::other(message::err_ui_save_layout(&error)))
         })
         .await;
     }
@@ -299,7 +300,7 @@ pub(crate) fn run(
         Window::update,
         Window::view,
     )
-    .title("PadNorm")
+    .title(crate::i18n::APP_NAME)
     .window(window::Settings {
         size,
         min_size: Some(MIN_WINDOW_SIZE),

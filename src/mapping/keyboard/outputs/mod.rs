@@ -1,5 +1,6 @@
 //! 键盘映射状态到 Win32 事件的提交与释放。
 
+use crate::i18n::message;
 use std::io;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
@@ -198,7 +199,7 @@ fn keyboard_input(key: KeyboardKey, pressed: bool) -> INPUT {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            eprintln!("{}", i18n!(err_input_keyboard_release, error = error));
+            eprintln!("{}", message::err_input_keyboard_release(&error));
         }
     }
 }

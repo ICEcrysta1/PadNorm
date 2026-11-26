@@ -13,11 +13,17 @@ use std::{
 mod paths;
 use paths::{checked_target, reject_link};
 
+#[path = "src/i18n/build.rs"]
+mod build_i18n;
+
 const MANIFEST: &str = "padnorm.runtime-files";
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/paths.rs");
+    println!("cargo:rerun-if-changed=src/i18n/build.rs");
+    println!("cargo:rerun-if-changed=src/i18n/path_error.rs");
+    println!("cargo:rerun-if-changed=src/i18n/locales/zh-hans.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }

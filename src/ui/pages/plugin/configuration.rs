@@ -1,15 +1,16 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
+use crate::i18n::message;
 use crate::{
+    i18n::{button_label, localized_text},
     mapping::gamepad::device::models::DeviceDefinition,
-    plugins::localized_text,
     ui::{controls, theme},
 };
 use iced::widget::{column, row};
 use iced::{Element, Fill};
 use padnorm_plugin_api::{ConfigControl, ConfigField};
 
-use super::super::button_mapping::selection::{button_icon, button_label};
+use super::super::button_mapping::selection::button_icon;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     title: Option<&str>,
@@ -64,7 +65,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     min..=max,
                     value,
                     step,
-                    format!("{value}{unit}"),
+                    crate::i18n::display::with_unit(value, &unit),
                     (!busy).then_some(move |value| {
                         on_change(
                             index,
@@ -105,14 +106,14 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     ));
                 } else {
                     editor = editor.push(controls::caption(if device.is_none() {
-                        i18n!(plugin_config_connect_hint)
+                        message::plugin_config_connect_hint()
                     } else {
-                        i18n!(ui_saving)
+                        message::ui_saving()
                     }));
                 }
                 if device.is_some() && value.is_some() && selected.is_none() {
                     editor = editor.push(
-                        controls::caption(i18n!(plugin_config_unsupported_button))
+                        controls::caption(message::plugin_config_unsupported_button())
                             .color(theme::warning()),
                     );
                 }

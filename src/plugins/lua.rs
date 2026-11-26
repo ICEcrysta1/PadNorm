@@ -1,5 +1,6 @@
 //! 可信外置 LuaJIT 会话；VM 和 Lua 值只在工作进程的 LocalSet 所在线程使用。
 
+use crate::i18n::message;
 use std::{cell::RefCell, collections::BTreeMap, fs, path::Path, rc::Rc, time::Duration};
 
 use mlua::{Function, Lua, LuaSerdeExt, LuaString, Table};
@@ -157,13 +158,13 @@ impl Session {
             let curve = Rc::clone(&state);
             let function = self.lua.create_function(move |_, strength: f64| {
                 if !strength.is_finite() {
-                    return Err(mlua::Error::external(
-                        "curve(strength) requires a finite number",
-                    ));
+                    return Err(mlua::Error::external(message::err_plugin_curve_argument()));
                 }
                 let state = curve.borrow();
                 let Some(curve) = state.as_ref() else {
-                    return Err(mlua::Error::external("curve unavailable"));
+                    return Err(mlua::Error::external(
+                        message::err_plugin_curve_unavailable(),
+                    ));
                 };
                 let strength = strength.clamp(0.0, 1.0);
                 Ok(match curve {

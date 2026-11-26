@@ -1,5 +1,6 @@
 //! 映射页面按型号保留草稿；基线统一取自共享 Catalog，刷新与配置列表不再归本模块。
 
+use crate::i18n::message;
 use std::collections::BTreeMap;
 
 use iced::widget::{Space, container};
@@ -128,11 +129,11 @@ impl Workspace {
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {
-            i18n!(mapping_loading)
+            message::mapping_loading()
         } else if self.unconfigured {
-            i18n!(device_sdl_unconfigured)
+            message::device_sdl_unconfigured()
         } else {
-            i18n!(device_connect_hint)
+            message::device_connect_hint()
         };
         controls::panel(
             container(controls::label(text).color(theme::text())).center(Fill),

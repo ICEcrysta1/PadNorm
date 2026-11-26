@@ -356,6 +356,10 @@ macro_rules! message {
     (err_settings_missing_device) => { "settings.yaml にデバイスのプロファイルが登録されていません：{device}" };
     (err_settings_invalid_name) => { "デバイスディレクトリまたはプロファイルのファイル名が無効です：{name}" };
     (err_settings_exe_directory) => { "EXE のディレクトリを特定できません" };
+    (err_path_relative) => { "無効な相対パス：{path}" };
+    (err_path_parent) => { "親パスはディレクトリでなければなりません：{path}" };
+    (err_path_outside) => { "パスが所属ディレクトリの外を指しています：{path}" };
+    (err_path_link) => { "パスにリンクや再解析ポイントは使用できません：{path}" };
     (err_settings_missing_filename) => { "設定パスにファイル名がありません" };
     (err_settings_external_change) => { "設定が外部で変更されました。再読み込みしてから保存してください" };
 
@@ -370,6 +374,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "settings.yaml に登録済みのプロファイルのみ選択できます" };
     (err_mapping_external_change) => { "プロファイルが外部で変更されました。再読み込みしてから保存または切り替えてください" };
     (err_mapping_target_syntax) => { "{gamepad: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
+    (mapping_yaml_value) => { "YAML 値" };
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
     (err_mapping_unknown_target) => { "不明なマッピング先フィールド「{field}」。指定できる形式：{expected}" };
     (err_mapping_single_target) => { "マッピング先には gamepad、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
@@ -438,6 +443,8 @@ macro_rules! message {
     (err_theme_duplicate) => { "プラグイン {} のテーマID が重複しています：{}" };
     (err_plugin_unexpected_theme) => { "入力処理セッションがテーマの配色を返しました" };
     (err_plugin_duplicate_start) => { "プラグインの起動要求が重複しています" };
+    (err_plugin_curve_argument) => { "curve(strength) には有限の数値が必要です" };
+    (err_plugin_curve_unavailable) => { "曲線を利用できません" };
     (err_plugin_execution_failed) => { "プラグインの実行に失敗しました：{error}" };
 
     // 诊断：在线仓库与下载。
@@ -551,6 +558,7 @@ macro_rules! message {
     (err_hidhide_persistence) => { "永続マッピング状態の処理に失敗しました：{error}" };
     // 統一通知パイプライン：タイトルと来源分類。
     (message_title) => { "PadNorm 通知" };
+    (message_context) => { "{context}：{message}" };
     (message_mapping) => { "マッピング" };
     (message_settings) => { "設定" };
     (message_hidhide) => { "デバイス非表示" };

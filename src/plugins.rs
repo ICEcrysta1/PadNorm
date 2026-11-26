@@ -1,5 +1,7 @@
 //! 声明式插件注册与控件枚举；协议适配由各设备所属模块实现。
 
+use crate::i18n::localized_text;
+use crate::i18n::message;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
@@ -181,23 +183,6 @@ impl PluginEntry {
     }
 }
 
-/// 展示时使用当前语言，原始译文随声明保留，语言切换无需重读文件。
-pub(crate) fn localized_text<'a>(
-    text: &'a padnorm_plugin_api::LocalizedText,
-    default_language: Option<&str>,
-) -> &'a str {
-    let language = match crate::i18n::language() {
-        crate::settings::Language::ZhHans => "zh-hans",
-        crate::settings::Language::ZhHant => "zh-hant",
-        crate::settings::Language::En => "en",
-        crate::settings::Language::Ja => "ja",
-        crate::settings::Language::Ko => "ko",
-        crate::settings::Language::Fr => "fr",
-        crate::settings::Language::De => "de",
-    };
-    text.get(language, default_language.unwrap_or(DEFAULT_LANGUAGE))
-}
-
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
 #[cfg(windows)]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,7 +242,7 @@ fn retain_reference(mut key: ControlId) -> usize {
 pub(crate) fn directory() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?
         .parent()
-        .ok_or_else(|| invalid(i18n!(err_program_directory)))?
+        .ok_or_else(|| invalid(message::err_program_directory()))?
         .join("plugins"))
 }
 
@@ -332,22 +317,16 @@ macro_rules! control_target {
                 let registry = registry().map_err(|_| std::fmt::Error)?;
                 if let Some((plugin, control)) = self.location(&registry) {
                     let manifest = &registry.manifests[plugin];
-                    write!(
-                        formatter,
-                        "{} / {}",
+                    formatter.write_str(&crate::i18n::display::control_title(
                         localized_text(&manifest.name, manifest.default_language.as_deref()),
                         localized_text(
                             &manifest.$field[control].name,
-                            manifest.default_language.as_deref()
-                        )
-                    )
+                            manifest.default_language.as_deref(),
+                        ),
+                    ))
                 } else {
                     let key = self.key(&registry);
-                    write!(
-                        formatter,
-                        "{}",
-                        i18n!(err_plugin_unloaded, key.plugin, key.id)
-                    )
+                    formatter.write_str(&message::err_plugin_unloaded(&key.plugin, &key.id))
                 }
             }
         }
@@ -387,7 +366,7 @@ impl Registry {
                     Err(error) => {
                         return Err(io::Error::new(
                             error.kind(),
-                            i18n!(err_plugin_directory, root.display(), error = error),
+                            message::err_plugin_directory(&(root.display()), &error),
                         ));
                     }
                 };
@@ -487,10 +466,10 @@ impl Registry {
                     match incumbent {
                         Some(directory) if directory == &entry.directory => {}
                         Some(_) => {
-                            return Err(invalid(i18n!(err_plugin_guid_occupied, manifest.guid)));
+                            return Err(invalid(message::err_plugin_guid_occupied(&manifest.guid)));
                         }
                         None => {
-                            return Err(invalid(i18n!(err_plugin_guid_sources, manifest.guid)));
+                            return Err(invalid(message::err_plugin_guid_sources(&manifest.guid)));
                         }
                     }
                 }
@@ -517,7 +496,7 @@ impl Registry {
                         .as_ref()
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
-                    message: format!("{}：{error}", path.display()),
+                    message: crate::i18n::display::context(path.display(), error),
                 });
             }
             registry
@@ -537,7 +516,7 @@ impl Registry {
             .iter()
             .any(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
         {
-            return Err(invalid(i18n!(err_plugin_duplicate_guid, manifest.guid)));
+            return Err(invalid(message::err_plugin_duplicate_guid(&manifest.guid)));
         }
         let plugin = self.manifests.len();
         for (kind, items) in [
@@ -658,11 +637,10 @@ impl Registry {
                 Err(error) => diagnostics.push(Diagnostic {
                     plugin: Some(manifest.guid.clone()),
                     level: DiagnosticLevel::Warning,
-                    message: i18n!(
-                        err_plugin_icon,
-                        localized_text(&manifest.name, manifest.default_language.as_deref()),
-                        directory.join(path).display(),
-                        error = error
+                    message: message::err_plugin_icon(
+                        &(localized_text(&manifest.name, manifest.default_language.as_deref())),
+                        &(directory.join(path).display()),
+                        &error,
                     ),
                 }),
             }
@@ -728,7 +706,7 @@ pub(crate) fn device(
     id: &str,
 ) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
     crate::mapping::gamepad::device::models::find(id)
-        .ok_or_else(|| invalid(i18n!(err_unknown_device, id = id)))
+        .ok_or_else(|| invalid(message::err_unknown_device(&id)))
 }
 
 /// 图标与配置文件的加载时元数据；与清单原文一起构成目录复用判据。
@@ -780,7 +758,7 @@ fn read_configuration(
 
 fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBuf> {
     if file.eq_ignore_ascii_case("manifest.yaml") || file.eq_ignore_ascii_case("main.lua") {
-        return Err(invalid(i18n!(err_plugin_config_path)));
+        return Err(invalid(message::err_plugin_config_path()));
     }
     crate::paths::checked_target(directory, Path::new(file))
 }
@@ -828,7 +806,7 @@ fn validate_configuration(
                 .map_or("", String::as_str),
         )?;
         if !ids.insert(&field.id) {
-            return Err(invalid(i18n!(err_plugin_duplicate_field, field.id)));
+            return Err(invalid(message::err_plugin_duplicate_field(&field.id)));
         }
         match &field.control {
             ConfigControl::Slider {
@@ -845,12 +823,12 @@ fn validate_configuration(
                 || *step > max - min
                 || !(*min..=*max).contains(value) =>
             {
-                return Err(invalid(i18n!(err_plugin_slider, field.id)));
+                return Err(invalid(message::err_plugin_slider(&field.id)));
             }
             ConfigControl::Button {
                 value: Some(control),
             } if !is_physical_config_control(control) => {
-                return Err(invalid(i18n!(err_plugin_physical_control, field.id)));
+                return Err(invalid(message::err_plugin_physical_control(&field.id)));
             }
             _ => {}
         }
@@ -876,7 +854,7 @@ fn validate_configuration(
                     }
                 )
             }) {
-                return Err(invalid(i18n!(err_plugin_slider_pair, field.id)));
+                return Err(invalid(message::err_plugin_slider_pair(&field.id)));
             }
         }
     }
@@ -917,10 +895,9 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         validate_id(&item.id)?;
         validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !ids.insert(&item.id) {
-            return Err(invalid(i18n!(
-                err_plugin_duplicate_control,
-                manifest.id,
-                item.id
+            return Err(invalid(message::err_plugin_duplicate_control(
+                &manifest.id,
+                &item.id,
             )));
         }
     }
@@ -929,7 +906,10 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         validate_id(&item.id)?;
         validate_name(item.name.0.get(language).map_or("", String::as_str))?;
         if !themes.insert(&item.id) {
-            return Err(invalid(i18n!(err_theme_duplicate, manifest.id, item.id)));
+            return Err(invalid(message::err_theme_duplicate(
+                &manifest.id,
+                &item.id,
+            )));
         }
     }
     Ok(())
@@ -938,7 +918,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
 fn validate_relative_file(file: &str) -> io::Result<()> {
     crate::paths::checked_target(None, Path::new(file))
         .map(drop)
-        .map_err(|_| invalid(i18n!(err_plugin_relative_file, file = file)))
+        .map_err(|_| invalid(message::err_plugin_relative_file(&file)))
 }
 
 fn validate_guid(guid: &str) -> io::Result<()> {
@@ -948,21 +928,21 @@ fn validate_guid(guid: &str) -> io::Result<()> {
             .filter(|byte| *byte != b'-')
             .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(invalid(i18n!(err_plugin_invalid_guid, guid = guid)));
+        return Err(invalid(message::err_plugin_invalid_guid(&guid)));
     }
     Ok(())
 }
 
 fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
-        return Err(invalid(i18n!(err_plugin_invalid_id, id = id)));
+        return Err(invalid(message::err_plugin_invalid_id(&id)));
     }
     Ok(())
 }
 
 fn validate_name(name: &str) -> io::Result<()> {
     if name.trim().is_empty() {
-        return Err(invalid(i18n!(err_plugin_empty_name)));
+        return Err(invalid(message::err_plugin_empty_name()));
     }
     Ok(())
 }

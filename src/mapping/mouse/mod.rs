@@ -3,8 +3,6 @@
 #[cfg(windows)]
 pub(crate) mod outputs;
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -33,22 +31,6 @@ impl Action {
         Self::WheelLeft,
         Self::WheelRight,
     ];
-}
-
-impl fmt::Display for Action {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Left => i18n!(mouse_left),
-            Self::Right => i18n!(mouse_right),
-            Self::Middle => i18n!(mouse_middle),
-            Self::X1 => i18n!(mouse_x1),
-            Self::X2 => i18n!(mouse_x2),
-            Self::WheelUp => i18n!(mouse_wheel_up),
-            Self::WheelDown => i18n!(mouse_wheel_down),
-            Self::WheelLeft => i18n!(mouse_wheel_left),
-            Self::WheelRight => i18n!(mouse_wheel_right),
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

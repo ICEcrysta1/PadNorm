@@ -1,5 +1,6 @@
 //! 在线仓库的来源配置、清单获取与插件目录下载；安装和更新由管理模块负责。
 
+use crate::i18n::message;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -47,7 +48,7 @@ impl Sources {
     pub fn add(&mut self, address: &str) -> io::Result<()> {
         let url = index_url(address)?;
         if url == OFFICIAL_URL || self.third_party.iter().any(|source| source.url == url) {
-            return Err(super::invalid(i18n!(err_repository_exists)));
+            return Err(super::invalid(message::err_repository_exists()));
         }
         self.third_party.push(Source { url, enabled: true });
         Ok(())
@@ -59,7 +60,7 @@ impl Sources {
             .third_party
             .iter()
             .position(|source| source.url == url)
-            .ok_or_else(|| super::invalid(i18n!(err_repository_remove)))?;
+            .ok_or_else(|| super::invalid(message::err_repository_remove()))?;
         self.third_party.remove(position);
         Ok(())
     }
@@ -70,7 +71,7 @@ impl Sources {
             .third_party
             .iter_mut()
             .find(|source| source.url == url)
-            .ok_or_else(|| super::invalid(i18n!(err_repository_toggle)))?;
+            .ok_or_else(|| super::invalid(message::err_repository_toggle()))?;
         source.enabled = enabled;
         Ok(())
     }
@@ -80,7 +81,9 @@ impl Sources {
         for source in &mut self.third_party {
             source.url = index_url(&source.url)?;
             if !urls.insert(source.url.clone()) {
-                return Err(super::invalid(i18n!(err_repository_duplicate, source.url)));
+                return Err(super::invalid(message::err_repository_duplicate(
+                    &source.url,
+                )));
             }
         }
         Ok(())
@@ -245,7 +248,7 @@ impl Catalog {
                                 let error = error.to_string();
                                 crate::messages::error(
                                     crate::messages::Category::Plugin,
-                                    format!("{}：{error}", index.source.url),
+                                    crate::i18n::display::context(&index.source.url, &error),
                                 );
                                 index.error = Some(error);
                             }
@@ -296,7 +299,7 @@ impl Catalog {
                             if let Some(error) = &error {
                                 crate::messages::error(
                                     crate::messages::Category::Plugin,
-                                    format!("{}：{error}", source),
+                                    crate::i18n::display::context(source, error),
                                 );
                             }
                             plugin.preview_error = error;
@@ -367,9 +370,8 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
         super::validate_identity(&plugin.id, &plugin.guid, &plugin.name, language)?;
         plugin.guid.make_ascii_lowercase();
         if !guids.insert(plugin.guid.clone()) {
-            return Err(super::invalid(i18n!(
-                err_repository_duplicate_guid,
-                plugin.guid
+            return Err(super::invalid(message::err_repository_duplicate_guid(
+                &plugin.guid,
             )));
         }
         http_url(&plugin.download_url)?;
@@ -392,7 +394,7 @@ impl Plugin {
             serde_saphyr::from_str(&content).map_err(io::Error::other)?;
         super::validate_manifest(&manifest)?;
         if !manifest.guid.eq_ignore_ascii_case(&self.guid) || manifest.version != self.version {
-            return Err(super::invalid(i18n!(err_repository_manifest_mismatch)));
+            return Err(super::invalid(message::err_repository_manifest_mismatch()));
         }
         manifest.guid.make_ascii_lowercase();
         Ok((content, manifest))
@@ -420,7 +422,7 @@ impl Plugin {
         {
             // 只获取声明中的 PNG，能力、配置和主题预览均不调用插件逻辑。
             if !path.to_ascii_lowercase().ends_with(".png") {
-                return Err(super::invalid(i18n!(err_plugin_preview_png)));
+                return Err(super::invalid(message::err_plugin_preview_png()));
             }
             let url = file_url(&self.download_url, path)?;
             let bytes = agent
@@ -433,18 +435,18 @@ impl Plugin {
                 .map_err(io::Error::other)?;
             // 在 PNG 解码分配像素缓冲区前限制尺寸。
             if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-                return Err(super::invalid(i18n!(err_plugin_preview_png)));
+                return Err(super::invalid(message::err_plugin_preview_png()));
             }
             let dimensions = bytes
                 .get(16..24)
-                .ok_or_else(|| super::invalid(i18n!(err_plugin_preview_png)))?;
+                .ok_or_else(|| super::invalid(message::err_plugin_preview_png()))?;
             if dimensions
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .any(|value| u32::from_be_bytes(*value) > 4096)
             {
-                return Err(super::invalid(i18n!(err_plugin_preview_png)));
+                return Err(super::invalid(message::err_plugin_preview_png()));
             }
             let image = resvg::tiny_skia::Pixmap::decode_png(&bytes).map_err(io::Error::other)?;
             self.logo = Some(Arc::new(super::PngIcon::from_pixmap(image)));
@@ -466,7 +468,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
         _ => plugin.fetch_manifest(&agent)?,
     };
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(super::invalid(i18n!(err_repository_missing_main)));
+        return Err(super::invalid(message::err_repository_missing_main()));
     }
     let manifest_path =
         crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
@@ -515,9 +517,9 @@ fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| super::invalid(i18n!(err_repository_invalid_url, error = error)))?;
+        .map_err(|error| super::invalid(message::err_repository_invalid_url(&error)))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
-        return Err(super::invalid(i18n!(err_repository_http)));
+        return Err(super::invalid(message::err_repository_http()));
     }
     Ok(uri)
 }
@@ -535,7 +537,7 @@ fn index_url(address: &str) -> io::Result<String> {
             let owner = parts[0].to_ascii_lowercase();
             let repo = parts[1].trim_end_matches(".git").to_ascii_lowercase();
             if repo.is_empty() {
-                return Err(super::invalid(i18n!(err_repository_github_name)));
+                return Err(super::invalid(message::err_repository_github_name()));
             }
             return Ok(format!(
                 "https://raw.githubusercontent.com/{owner}/{repo}/HEAD/online_repo.yaml"
@@ -549,7 +551,7 @@ fn index_url(address: &str) -> io::Result<String> {
                 parts[3..].join("/")
             ));
         }
-        return Err(super::invalid(i18n!(err_repository_github_root)));
+        return Err(super::invalid(message::err_repository_github_root()));
     }
     Ok(uri.to_string())
 }

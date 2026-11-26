@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::message;
 use padnorm_plugin_api::{
     ButtonState, ConfigControl, ConfigField, ConfigScope, ControlDeclaration, Manifest,
     StickContribution, StickInput,
@@ -157,7 +158,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message.starts_with("Nom français："))
+            .any(|item| item.message == "Nom français : initial:fr")
     );
     let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     crate::i18n::set_language(crate::settings::Language::De);
@@ -173,10 +174,10 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message == "默认名称：changed:de")
+            .any(|item| item.message == "默认名称: changed:de")
     );
     assert_eq!(
-        super::super::localized_text(&registry.manifests[0].name, Some("zh-hans")),
+        crate::i18n::localized_text(&registry.manifests[0].name, Some("zh-hans")),
         "默认名称"
     );
     crate::i18n::set_language(crate::settings::Language::Ko);
@@ -184,10 +185,10 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message == "默认名称：changed:ko")
+            .any(|item| item.message == "默认名称: changed:ko")
     });
     assert_eq!(
-        super::super::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
+        crate::i18n::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
         "默认按钮"
     );
     crate::i18n::set_language(crate::settings::Language::En);
@@ -215,12 +216,10 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         .try_send(Request::Load(crate::settings::Language::En))
         .unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
-    assert!(
-        runtime
-            .diagnostics
-            .iter()
-            .any(|item| item.message.ends_with(i18n!(err_plugin_duplicate_start)))
-    );
+    assert!(runtime.diagnostics.iter().any(|item| {
+        item.message
+            .ends_with(message::err_plugin_duplicate_start())
+    }));
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }
