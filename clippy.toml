@@ -26,7 +26,7 @@ disallowed-methods = [
     { path = "std::fs::OpenOptions::create_new", reason = "配置排他新建请用 save_file 和 WriteMode::CreateNew。" },
     { path = "std::fs::OpenOptions::truncate", reason = "配置变更请走统一保存及原子替换，避免直接截断文件。" },
     { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 checked_target 或 reject_link，同时检查 Windows 联接和其他重解析点。" },
-    { path = "std::thread::sleep", reason = "等待请用 crate::wait::retry、crate::wait::retry_forever，或可中断的 crate::wait::pause / crate::wait::wait_until；确需单次阻塞睡眠时在调用处用 #[expect] 说明原因。" },
+    { path = "std::thread::sleep", reason = "可中断延时请用 crate::wait::pause，可中断事件等待请用 crate::wait::wait_until。重试或就绪探测使用 crate::wait 的 retry、retry_forever 或 wait_for。特殊时序在调用处用 #[expect] 说明原因。" },
     { path = "tokio::task::spawn_blocking", reason = "界面保存、刷新和普通后台工作分别用 save_task、refresh_task、background_task，保存须纳入退出等待和错误上报。", allow-invalid = true },
     { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用 settings::directory 和 plugins::directory。" },
     { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },

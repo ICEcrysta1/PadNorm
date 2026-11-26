@@ -712,33 +712,28 @@ impl ChangeWatch {
     /// 返回前完成或取消本次 I/O，可立即重新武装。
     fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Foundation::WAIT_FAILED;
         use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
         use windows_sys::Win32::System::IO::GetOverlappedResult;
         use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
         let deadline = retry.map(|delay| Instant::now() + delay);
-        // 内核等待本身承担切片；`Ok(None)` 表示本轮超时，继续复查停止标志与截止时间。
         let outcome = crate::wait::wait_until(
             deadline,
-            Duration::from_millis(250),
-            |chunk| -> Result<Option<u32>, std::io::Error> {
-                match unsafe {
-                    WaitForSingleObject(
-                        self.event.as_raw_handle(),
-                        chunk.as_millis().clamp(1, 250) as u32,
-                    )
-                } {
-                    WAIT_OBJECT_0 => Ok(Some(WAIT_OBJECT_0)),
-                    WAIT_FAILED => Err(std::io::Error::last_os_error()),
-                    // WAIT_ABANDONED 等同样视为“未收到通知”，交给下一轮切片。
-                    _ => Ok(None),
+            WATCH_WAIT_SLICE,
+            |chunk| {
+                // Win32 以整毫秒计时，向上取整避免在不足 1ms 时空转。
+                let timeout = chunk.as_nanos().div_ceil(1_000_000) as u32;
+                match unsafe { WaitForSingleObject(self.event.as_raw_handle(), timeout) } {
+                    WAIT_OBJECT_0 => Ok(Some(())),
+                    WAIT_TIMEOUT => Ok(None),
+                    _ => Err(io::Error::last_os_error()),
                 }
             },
             should_stop,
         );
         match outcome {
-            Ok(crate::wait::WaitOutcome::Ready(_)) => unsafe {
+            Ok(crate::wait::WaitOutcome::Ready(())) => unsafe {
                 // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
                 let mut returned = 0;
                 GetOverlappedResult(
@@ -748,17 +743,10 @@ impl ChangeWatch {
                     0,
                 );
             },
-            Ok(crate::wait::WaitOutcome::TimedOut | crate::wait::WaitOutcome::Interrupted) => {
-                self.cancel();
-            }
-            // 等待本身失败：短睡避免空转后取消本次 I/O，让下一轮重新武装。
-            Err(_) => {
-                if !should_stop() {
-                    crate::wait::pause(
-                        Instant::now() + Duration::from_millis(250),
-                        Duration::from_millis(250),
-                        should_stop,
-                    );
+            outcome => {
+                // 内核等待失败时短暂退避，避免重新武装后空转。
+                if outcome.is_err() {
+                    sleep_until_stop(WATCH_WAIT_SLICE, should_stop);
                 }
                 self.cancel();
             }
@@ -841,13 +829,11 @@ pub(crate) fn watch_directory(
     }
 }
 
-/// 退避等待按 250ms 切片轮询停止标志，兼顾及时退出与减少通知故障时的读盘频率。
+const WATCH_WAIT_SLICE: Duration = Duration::from_millis(250);
+
+/// 使用与事件等待一致的切片进行可中断退避。
 fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
-    crate::wait::pause(
-        Instant::now() + timeout,
-        Duration::from_millis(250),
-        should_stop,
-    );
+    crate::wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
 }
 
 /// 文件 I/O 和 YAML 解析只在本线程执行；各型号独立保留上次有效配置。

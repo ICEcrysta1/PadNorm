@@ -2,35 +2,6 @@ use super::*;
 use crate::mapping::gamepad::GamepadButton;
 
 #[test]
-fn open_retries_until_the_selected_hid_interface_is_ready() {
-    let mut attempts = 0;
-    let result = crate::wait::retry(Duration::from_secs(1), Duration::from_millis(1), || {
-        attempts += 1;
-        if attempts == 1 {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "HID 接口未就绪"));
-        }
-        Ok(42)
-    });
-    assert_eq!(result.unwrap(), 42);
-    assert_eq!(attempts, 2);
-}
-
-#[test]
-fn open_returns_the_error_when_there_is_no_retry_window() {
-    let mut attempts = 0;
-    let result = crate::wait::retry(
-        Duration::ZERO,
-        Duration::from_millis(1),
-        || -> io::Result<()> {
-            attempts += 1;
-            Err(io::Error::new(io::ErrorKind::NotFound, "HID 接口未就绪"))
-        },
-    );
-    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);
-    assert_eq!(attempts, 1);
-}
-
-#[test]
 fn startup_uses_the_first_fresh_report_after_draining_stale_edges() {
     let mut bytes = [0; 64];
     bytes[0] = 1;
@@ -63,19 +34,14 @@ fn startup_uses_the_first_fresh_report_after_draining_stale_edges() {
 fn startup_propagates_read_errors_without_retrying_or_masking_them() {
     // 排空积压后读取报错：必须原样上抛，不能被后续空报告改写成未就绪。
     let mut calls = 0;
-    let result = fresh_report(Duration::from_secs(2), false, |buffer, wait| {
+    let result = fresh_report(Duration::from_secs(2), false, |_, wait| {
         assert_eq!(wait, 0);
         calls += 1;
         match calls {
-            // 先返回 0 结束排空，使错误落在等待闭包内，而不是排空循环的 `?`。
+            // 先返回 0 结束排空，再在读取首帧时模拟句柄失效。
             1 => Ok(0),
             2 => Err(io::Error::new(io::ErrorKind::NotFound, "HID 句柄失效")),
-            // 真实实现不会走到这里。若退化回“重试所有错误”，会读到空报告并最终
-            // 返回 Ok(None)，下面的断言随即失败。
-            _ => {
-                buffer[0] = 0;
-                Ok(0)
-            }
+            _ => panic!("读取失败后不得重试"),
         }
     });
     assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);

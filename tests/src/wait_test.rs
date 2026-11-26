@@ -24,7 +24,8 @@ fn wait_until_reports_timeout_after_attempting_once_with_zero_deadline() {
     let outcome = wait_until(
         Some(Instant::now()),
         Duration::from_millis(50),
-        |_| {
+        |chunk| {
+            assert!(chunk.is_zero());
             calls.set(calls.get() + 1);
             Ok::<Option<u8>, io::Error>(None)
         },
@@ -33,6 +34,20 @@ fn wait_until_reports_timeout_after_attempting_once_with_zero_deadline() {
     .unwrap();
     assert_eq!(outcome, WaitOutcome::TimedOut);
     assert_eq!(calls.get(), 1, "零超时仍至少执行一次");
+}
+
+#[test]
+fn wait_until_skips_the_poll_when_already_interrupted() {
+    let outcome = wait_until(
+        None,
+        Duration::from_millis(50),
+        |_| -> io::Result<Option<()>> {
+            panic!("停止标志已置位时不得执行阻塞探测")
+        },
+        || true,
+    )
+    .unwrap();
+    assert_eq!(outcome, WaitOutcome::Interrupted);
 }
 
 #[test]
@@ -71,11 +86,15 @@ fn wait_until_propagates_poll_error_without_retrying() {
 #[test]
 fn wait_until_prefers_ready_over_a_later_stop_flag() {
     // 同一轮内结果与停止标志同时为真时，结果优先，避免丢弃已到达的数据。
+    let stop = Cell::new(false);
     let outcome = wait_until(
         None,
         Duration::from_millis(50),
-        |_| Ok::<_, io::Error>(Some("report")),
-        || true,
+        |_| {
+            stop.set(true);
+            Ok::<_, io::Error>(Some("report"))
+        },
+        || stop.get(),
     )
     .unwrap();
     assert_eq!(outcome, WaitOutcome::Ready("report"));

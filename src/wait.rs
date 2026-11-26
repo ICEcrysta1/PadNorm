@@ -1,41 +1,23 @@
-//! 同步等待与重试原语；全仓的阻塞等待只能经此模块发起。
-//!
-//! 五个入口按语义区分，不互相替代：
-//! - `retry`：有限时间内重试一个可能失败的操作，返回该操作的结果；
-//! - `retry_forever`：持续重试直到成功，用于退出路径上必须完成的清理；
-//! - `wait_until`：等待条件成立，同时支持截止时间与停止标志；
-//! - `pause`：可中断的延时等待；
-//! - `wait_for`：只对尚未就绪的探测重试，就绪或出错立即返回。
-//!
-//! 异步延时（`tokio::time::sleep`）不属于本模块：周期采样、退避重发与插件
-//! `host.sleep` 各有独立语义，不并入同步等待。
+//! 共用的同步重试、就绪探测与可中断等待。
 
 use std::io;
 use std::time::Duration;
 use std::time::Instant;
 
-/// 可中断等待的结束原因。
-///
-/// 真实故障不进入本枚举，而是经 `Result` 向上传递，避免把“超时”“取消”
-/// 与“操作失败”混为一谈。
+/// 可中断等待的结束原因。操作错误由 `Result` 原样返回。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum WaitOutcome<T> {
-    /// 条件成立。
     Ready(T),
-    /// 到达截止时间仍未成立。
     TimedOut,
-    /// 停止标志置位，提前结束。
     Interrupted,
 }
 
-/// 可中断等待：按切片轮询，直到条件成立、停止标志置位或到达截止时间。
+/// 等待事件或条件成立，支持截止时间和停止标志。
 ///
-/// `poll` 接收本轮可用时长并自行消耗它（阻塞等待或睡眠），返回 `Ok(Some)`
-/// 表示条件成立，`Ok(None)` 表示继续等待，`Err` 立即上抛且不再重试。
-/// 至少执行一次 `poll`，因此零超时也会尝试一次。
-///
-/// 契约：`poll` 必须消耗 `chunk`（阻塞在其上或睡满），否则本函数会空转。
-/// 需要无记录截止时间的纯延时等待时用 `pause`，不要用 `deadline: None` 反复空轮询。
+/// 每轮开始前检查停止标志。`poll` 在传入的切片内阻塞，条件成立时返回
+/// `Ok(Some(value))`，本轮超时时返回 `Ok(None)`，操作失败立即返回 `Err`。
+/// 本轮拿到结果时优先返回结果；空切片只做非阻塞探测。
+/// `slice` 应为非零时长，它决定阻塞期间复查停止标志的间隔。
 pub(crate) fn wait_until<T, E>(
     deadline: Option<Instant>,
     slice: Duration,
@@ -43,6 +25,9 @@ pub(crate) fn wait_until<T, E>(
     should_stop: impl Fn() -> bool,
 ) -> Result<WaitOutcome<T>, E> {
     loop {
+        if should_stop() {
+            return Ok(WaitOutcome::Interrupted);
+        }
         let chunk = deadline.map_or(slice, |deadline| {
             deadline
                 .saturating_duration_since(Instant::now())
@@ -51,20 +36,14 @@ pub(crate) fn wait_until<T, E>(
         if let Some(value) = poll(chunk)? {
             return Ok(WaitOutcome::Ready(value));
         }
-        if should_stop() {
-            return Ok(WaitOutcome::Interrupted);
-        }
         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             return Ok(WaitOutcome::TimedOut);
         }
     }
 }
 
-/// 可中断睡眠：按切片分段睡到 `deadline`，停止标志置位时提前返回。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "可中断睡眠即统一等待原语，阻塞睡眠只在本模块实现供全仓复用"
-)]
+/// 分段睡到截止时间，在每段开始前检查停止标志。
+#[expect(clippy::disallowed_methods, reason = "共用的可中断延时入口")]
 pub(crate) fn pause(
     deadline: Instant,
     slice: Duration,
@@ -83,10 +62,7 @@ pub(crate) fn pause(
 }
 
 /// 有限时间内重试：至少尝试一次，未成功则按间隔睡眠，到期返回最后一次结果。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "限时重试即统一等待原语，阻塞睡眠只在本模块实现供全仓复用"
-)]
+#[expect(clippy::disallowed_methods, reason = "设备操作共用的限时重试间隔")]
 pub(crate) fn retry<T, E>(
     timeout: Duration,
     interval: Duration,
@@ -105,10 +81,7 @@ pub(crate) fn retry<T, E>(
 
 /// 无限重试：失败时上报并等待固定间隔直到成功，供退出路径上必须完成的清理复用。
 #[cfg(windows)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "无限重试即统一等待原语，阻塞睡眠只在本模块实现供全仓复用"
-)]
+#[expect(clippy::disallowed_methods, reason = "设备清理共用的无限重试间隔")]
 pub(crate) fn retry_forever<E>(
     interval: Duration,
     mut attempt: impl FnMut() -> Result<(), E>,

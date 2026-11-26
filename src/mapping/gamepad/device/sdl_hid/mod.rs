@@ -262,7 +262,7 @@ impl Control {
     }
 }
 
-/// 丢弃积压报告后，按 1ms 间隔读取首个完整报告，到期返回 None。
+/// 丢弃积压后读取首个完整报告，仅在没有报告时短暂等待。
 fn fresh_report(
     timeout: Duration,
     bluetooth: bool,
@@ -279,15 +279,16 @@ fn fresh_report(
             break;
         }
     }
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    if remaining.is_zero() {
-        return Ok(None);
-    }
-    // 只对“暂无完整报告”重试；真实读取或解码错误立即返回，不被后续空报告覆盖。
-    crate::wait::wait_for(remaining, Duration::from_millis(1), || {
+    while Instant::now() < deadline {
         let length = read(&mut bytes, 0)?;
-        decode_report(&bytes[..length], bluetooth)
-    })
+        if length == 0 {
+            let interval = Duration::from_millis(1);
+            crate::wait::pause(deadline.min(Instant::now() + interval), interval, || false);
+        } else if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
+            return Ok(Some(report));
+        }
+    }
+    Ok(None)
 }
 
 fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
