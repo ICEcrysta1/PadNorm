@@ -26,7 +26,7 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
-│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明i18n、共享素材入口与Windows ui，合并操作和回滚错误
+│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明i18n、共享素材入口与Windows ui，合并操作和回滚错误，提供限时与无限重试公共循环
 │   ├── paths.rs                        构建资源与插件共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
 │   ├── i18n/
 │   │   ├── i18n.rs                     读取统一配置路径应用的语言，分发编译期译文并通知插件
@@ -159,8 +159,8 @@ Vision_output/
 │   │   │   │   ├── buttons.rs          按键绑定、连发、切换及参数校验
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
-│   │   │   │   ├── mod.rs              设备运行入口、连接类型、共享 HID 回调及限时重试
-│   │   │   │   ├── models.rs           内置型号、普通映射源、触摸板与协议目标能力
+│   │   │   │   ├── mod.rs              设备运行入口、连接类型与共享 HID 回调，探测等待复用公共限时重试
+│   │   │   │   ├── models.rs           内置型号、普通映射源、触摸板与协议目标的统一能力判定
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离、设备暂停及重枚举恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 │   │   │   │   ├── sdl.rs              SDL3 运行库、标准手柄事件与震动
 │   │   │   │   ├── sdl_hid/

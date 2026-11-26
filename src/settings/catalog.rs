@@ -832,14 +832,9 @@ pub(crate) fn watch_directory(
 
 /// 退避等待按 250ms 切片轮询停止标志，兼顾及时退出与减少通知故障时的读盘频率。
 fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
-    let deadline = Instant::now() + timeout;
-    while !should_stop() {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return;
-        }
-        thread::sleep(remaining.min(Duration::from_millis(250)));
-    }
+    let _ = crate::retry(timeout, Duration::from_millis(250), || {
+        if should_stop() { Ok(()) } else { Err(()) }
+    });
 }
 
 /// 文件 I/O 和 YAML 解析只在本线程执行；各型号独立保留上次有效配置。

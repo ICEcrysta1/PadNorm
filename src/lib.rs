@@ -55,3 +55,33 @@ fn with_cleanup<T>(
         (operation, cleanup) => cleanup.and(operation),
     }
 }
+
+/// 限时重试：至少尝试一次，未成功则按间隔睡眠，到期返回最后一次尝试结果。
+pub(crate) fn retry<T, E>(
+    timeout: std::time::Duration,
+    interval: std::time::Duration,
+    mut attempt: impl FnMut() -> Result<T, E>,
+) -> Result<T, E> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let result = attempt();
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if result.is_ok() || remaining.is_zero() {
+            return result;
+        }
+        std::thread::sleep(remaining.min(interval));
+    }
+}
+
+/// 无限重试：失败时上报并等待固定间隔直到成功，供退出路径上必须完成的清理复用。
+#[cfg(windows)]
+pub(crate) fn retry_forever<E>(
+    interval: std::time::Duration,
+    mut attempt: impl FnMut() -> Result<(), E>,
+    mut report: impl FnMut(&E),
+) {
+    while let Err(error) = attempt() {
+        report(&error);
+        std::thread::sleep(interval);
+    }
+}

@@ -51,11 +51,14 @@ impl DeviceDefinition {
         self.input_buttons.contains(&GamepadButton::TouchpadClick)
     }
 
-    pub(crate) fn supports_output_button(&self, name: &str) -> bool {
-        self.kind
-            .output_buttons()
-            .iter()
-            .any(|button| button.name() == name)
+    /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
+    pub(crate) fn supports_source_button(&self, button: GamepadButton) -> bool {
+        self.mapping_buttons().any(|source| source == button)
+    }
+
+    /// 输出目标能力；加载过滤与结构校验共用。
+    pub(crate) fn supports_output_button(&self, button: GamepadButton) -> bool {
+        self.kind.output_buttons().contains(&button)
     }
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。

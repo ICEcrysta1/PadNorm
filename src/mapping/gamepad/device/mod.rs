@@ -32,11 +32,7 @@ use std::ffi::c_void;
 #[cfg(windows)]
 use std::io;
 #[cfg(windows)]
-use std::thread;
-#[cfg(windows)]
 use std::time::Duration;
-#[cfg(windows)]
-use std::time::Instant;
 
 #[cfg(windows)]
 pub(super) type HidOutput = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
@@ -54,24 +50,6 @@ pub(super) struct RawCallbacks {
     pub set_feature: HidSetFeature,
 }
 
-/// 至少尝试一次，等待不超过剩余时间，到期时返回最后一次尝试的结果。
-#[cfg(windows)]
-fn retry<T, E>(
-    timeout: Duration,
-    interval: Duration,
-    mut attempt: impl FnMut() -> Result<T, E>,
-) -> Result<T, E> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let result = attempt();
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if result.is_ok() || remaining.is_zero() {
-            return result;
-        }
-        thread::sleep(remaining.min(interval));
-    }
-}
-
 /// 仅对尚未就绪的探测重试，探测错误立即返回。
 #[cfg(windows)]
 pub(super) fn wait_for<T>(
@@ -79,7 +57,7 @@ pub(super) fn wait_for<T>(
     interval: Duration,
     mut probe: impl FnMut() -> io::Result<Option<T>>,
 ) -> io::Result<Option<T>> {
-    retry(timeout, interval, || match probe() {
+    crate::retry(timeout, interval, || match probe() {
         Ok(None) => Err(()),
         result => Ok(result),
     })

@@ -159,7 +159,7 @@ impl HidBackend {
             Transport::Usb => Duration::from_secs(10),
             Transport::Bluetooth => Duration::ZERO,
         };
-        let handle = super::retry(timeout, Duration::from_millis(50), || {
+        let handle = crate::retry(timeout, Duration::from_millis(50), || {
             NonNull::new(unsafe { (self.api.open)(path.as_ptr()) }).ok_or_else(|| self.api.error())
         })?;
         let hid = HidDevice {
@@ -262,6 +262,7 @@ impl Control {
     }
 }
 
+/// 丢弃积压报告后，按 1ms 间隔读取首个完整报告，到期返回 None。
 fn fresh_report(
     timeout: Duration,
     bluetooth: bool,
@@ -278,17 +279,21 @@ fn fresh_report(
             break;
         }
     }
-    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        let length = read(&mut bytes, 0)?;
-        if length == 0 {
-            std::thread::sleep(remaining.min(Duration::from_millis(1)));
-            continue;
-        }
-        if let Some(report) = decode_report(&bytes[..length], bluetooth)? {
-            return Ok(Some(report));
-        }
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Ok(None);
     }
-    Ok(None)
+    // 暂无完整报告时交给公共重试继续等待；真实错误保留原始 IO 类型上抛。
+    match crate::retry(remaining, Duration::from_millis(1), || {
+        let length = read(&mut bytes, 0).map_err(Some)?;
+        decode_report(&bytes[..length], bluetooth)
+            .map_err(Some)?
+            .ok_or(None)
+    }) {
+        Ok(report) => Ok(Some(report)),
+        Err(Some(error)) => Err(error),
+        Err(None) => Ok(None),
+    }
 }
 
 fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
