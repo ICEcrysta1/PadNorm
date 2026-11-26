@@ -10,6 +10,14 @@ rust-version = "1.100"
 license = "GPL-3.0-only"
 publish = false
 
+[package]
+name = "padnorm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
 [workspace.dependencies]
 # 内部
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
@@ -116,14 +124,6 @@ unnecessary_lazy_evaluations = "deny"
 unnecessary_sort_by = "deny"
 unnecessary_to_owned = "deny"
 unwrap_used = "warn"
-
-[package]
-name = "padnorm"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
 
 [lints]
 workspace = true
