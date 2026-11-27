@@ -46,6 +46,7 @@ use crate::i18n::button_label;
 use crate::i18n::milliseconds;
 use crate::i18n::percent;
 use crate::i18n::sensitivity;
+use crate::mapping::gamepad::{Axis, AxisConfig, PressSource};
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
@@ -69,12 +70,13 @@ pub(super) fn view<'a>(
     layer: usize,
     dirty: bool,
     busy: bool,
+    capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
 ) -> Element<'a, Message> {
     let (kind, reset) = match selection {
         Selection::LeftStick | Selection::RightStick => {
             (message::ui_stick(), message::mapping_reset_stick())
         }
-        Selection::Button(button) if button.trigger_index().is_some() => {
+        Selection::Button(button) if button.trigger_axis().is_some() => {
             (message::ui_trigger(), message::mapping_reset_trigger())
         }
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
@@ -106,48 +108,39 @@ pub(super) fn view<'a>(
     let mut content = column![heading, selected, controls::divider(),]
         .spacing(14)
         .width(Fill);
-    content = match selection {
-        Selection::LeftStick => content.push(stick_fields(
-            profile.left_stick(),
-            profile.right_stick().plugin,
-            true,
-            busy,
-        )),
-        Selection::RightStick => content.push(stick_fields(
-            profile.right_stick(),
-            profile.left_stick().plugin,
-            false,
-            busy,
-        )),
-        Selection::Touchpad(side) => {
-            content.push(touchpad_fields(device, side, profile, layer, busy))
-        }
-        Selection::Button(button) if button.trigger_index().is_some() => {
-            let (trigger, other) = if button.trigger_index() == Some(0) {
-                (profile.left_trigger(), profile.right_trigger())
-            } else {
-                (profile.right_trigger(), profile.left_trigger())
-            };
-            content
+    if let Some(axis) = selection.axis() {
+        let others = profile.axes().filter(|(other, _)| *other != axis);
+        content = match profile.axis(axis) {
+            AxisConfig::Stick(config) => content.push(stick_fields(
+                config,
+                &others
+                    .filter_map(|(_, config)| match config {
+                        AxisConfig::Stick(config) => config.plugin,
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                axis == Axis::LeftStick,
+                busy,
+            )),
+            AxisConfig::Trigger(config) => content
                 .push(trigger_fields(
-                    trigger,
-                    other.plugin,
+                    config,
+                    &others
+                        .filter_map(|(_, config)| match config {
+                            AxisConfig::Trigger(config) => config.plugin,
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>(),
                     busy,
                     device.is_xbox(),
                 ))
                 .push(controls::divider())
-                .push(body(message::mapping_press_mapping()).color(theme::text()))
-                .push(
-                    binding_fields(
-                        device,
-                        *profile.binding(button).unwrap(),
-                        button,
-                        layer,
-                        busy,
-                        true,
-                    )
-                    .map(Message::Binding),
-                )
+                .push(body(message::mapping_press_mapping()).color(theme::text())),
+        };
+    }
+    content = match selection {
+        Selection::Touchpad(side) => {
+            content.push(touchpad_fields(device, side, profile, layer, busy))
         }
         Selection::Button(button) => content.push(
             binding_fields(
@@ -158,8 +151,9 @@ pub(super) fn view<'a>(
                 busy,
                 true,
             )
-            .map(Message::Binding),
+            .map(move |edit| Message::Binding(button.into(), edit)),
         ),
+        Selection::LeftStick | Selection::RightStick => content,
     };
 
     if let Ok(registry) = crate::plugins::registry() {
@@ -189,7 +183,7 @@ pub(super) fn view<'a>(
                     titles.then_some(label),
                     &fields,
                     default_language,
-                    Some(device),
+                    Some((device, capabilities)),
                     busy,
                     move |index, control| {
                         Message::PluginConfig(
@@ -264,21 +258,15 @@ fn touchpad_fields(
     layer: usize,
     busy: bool,
 ) -> Column<'static, Message> {
-    let region = profile.touchpad().unwrap().region(side);
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
-    for (action, label, binding) in [
-        (
-            TouchpadAction::Touch,
-            message::mapping_touch(),
-            region.touch,
-        ),
-        (
-            TouchpadAction::Press,
-            message::mapping_press(),
-            region.press,
-        ),
-    ] {
+    for action in TouchpadAction::ALL {
+        let label = match action {
+            TouchpadAction::Touch => message::mapping_touch(),
+            TouchpadAction::Press => message::mapping_press(),
+        };
+        let source = PressSource::Touchpad(side, action);
+        let binding = profile.binding(source).copied();
         let mut behavior = column![controls::field(
             label,
             controls::segmented(
@@ -302,7 +290,7 @@ fn touchpad_fields(
                     busy,
                     false,
                 )
-                .map(move |edit| Message::TouchpadBinding(side, action, edit)),
+                .map(move |edit| Message::Binding(source, edit)),
             );
         }
         content = content.push(behavior);
@@ -516,7 +504,7 @@ fn system_targets(layer: usize) -> &'static [SystemButton] {
 
 fn stick_fields(
     config: &StickConfig,
-    other: Option<crate::plugins::StickTarget>,
+    other: &[crate::plugins::StickTarget],
     left: bool,
     busy: bool,
 ) -> Column<'static, Message> {
@@ -526,7 +514,7 @@ fn stick_fields(
                 .expect("已加载注册表")
                 .sticks()
                 .iter()
-                .filter(|&&target| Some(target) != other)
+                .filter(|&target| !other.contains(target))
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();
@@ -633,7 +621,7 @@ fn stick_fields(
 
 fn trigger_fields(
     config: &TriggerConfig,
-    other: Option<crate::plugins::TriggerTarget>,
+    other: &[crate::plugins::TriggerTarget],
     busy: bool,
     xbox: bool,
 ) -> Column<'static, Message> {
@@ -643,7 +631,7 @@ fn trigger_fields(
                 .expect("已加载注册表")
                 .triggers()
                 .iter()
-                .filter(|&&target| Some(target) != other)
+                .filter(|&target| !other.contains(target))
                 .map(|&target| PluginChoice(Some(target))),
         )
         .collect();

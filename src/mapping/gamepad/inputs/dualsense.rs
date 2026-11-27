@@ -155,16 +155,19 @@ pub(crate) fn dualsense(report: &Report, controls: &[GamepadButton]) -> Input {
                 }
             }
         };
-        button.insert(&mut raw, ButtonState { pressed, value });
+        raw.set_control(button, ButtonState { pressed, value });
     }
-    raw.sticks = [
-        [report.as_bytes()[1], report.as_bytes()[2]],
-        [report.as_bytes()[3], report.as_bytes()[4]],
-    ]
-    .map(|position| {
-        let [x, y] = position.map(decode_stick);
-        Some(StickInput { position: [x, -y] })
-    });
+    for (axis, offset) in [
+        (super::super::Axis::LeftStick, 1),
+        (super::super::Axis::RightStick, 3),
+    ] {
+        let x = decode_stick(report.as_bytes()[offset]);
+        let y = decode_stick(report.as_bytes()[offset + 1]);
+        raw.set_control(
+            axis,
+            super::super::AxisInput::Stick(StickInput { position: [x, -y] }),
+        );
+    }
     let mut touched = [false; 2];
     for side in report.contact_sides().into_iter().flatten() {
         touched[side] = true;

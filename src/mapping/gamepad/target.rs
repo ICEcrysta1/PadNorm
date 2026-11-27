@@ -3,20 +3,18 @@
 use std::io;
 
 use padnorm_plugin_api::Button;
-use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::Control;
-use padnorm_plugin_api::Trigger;
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::super::keyboard::Key as KeyboardKey;
 use super::super::mouse::Action as MouseAction;
 use super::super::system::Button as SystemButton;
-use super::RawInput;
+use super::Axis;
 use super::device::models::DeviceDefinition;
+use super::{TouchpadAction, TouchpadSide};
 use crate::mapping::TargetRole;
 use crate::mapping::ValidationError;
-use crate::settings::profile::PluginSlot;
 
 /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -75,8 +73,16 @@ impl GamepadButton {
         Self::RightPaddle,
     ];
 
-    pub(crate) const fn index(self) -> usize {
+    const fn index(self) -> usize {
         self as usize
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "输出协议的内置范围在控件归属处切分。"
+    )]
+    pub(in crate::mapping::gamepad) const fn before(self) -> &'static [Self] {
+        Self::ALL.split_at(self.index()).0
     }
 
     /// YAML 里的按键名回到抽象身份；名称解析只在本模块维护。
@@ -112,10 +118,6 @@ impl GamepadButton {
         }
     }
 
-    pub(crate) fn plugin_slot(self) -> PluginSlot {
-        PluginSlot::Button(self.index())
-    }
-
     pub(crate) fn control(self) -> Control {
         Control::Button(match self {
             Self::South => Button::South,
@@ -128,8 +130,8 @@ impl GamepadButton {
             Self::DpadLeft => Button::DpadLeft,
             Self::LeftShoulder => Button::LeftShoulder,
             Self::RightShoulder => Button::RightShoulder,
-            Self::LeftTrigger => return Control::Trigger(Trigger::Left),
-            Self::RightTrigger => return Control::Trigger(Trigger::Right),
+            Self::LeftTrigger => return Control::Axis(Axis::LeftTrigger),
+            Self::RightTrigger => return Control::Axis(Axis::RightTrigger),
             Self::LeftStick => Button::LeftStick,
             Self::RightStick => Button::RightStick,
             Self::Select => Button::Select,
@@ -144,20 +146,113 @@ impl GamepadButton {
         })
     }
 
-    pub(crate) fn trigger_index(self) -> Option<usize> {
-        match self {
-            Self::LeftTrigger => Some(0),
-            Self::RightTrigger => Some(1),
+    pub(crate) const fn for_axis(axis: Axis) -> Option<Self> {
+        match axis {
+            Axis::LeftTrigger => Some(Self::LeftTrigger),
+            Axis::RightTrigger => Some(Self::RightTrigger),
             _ => None,
         }
     }
 
-    pub(super) fn state(self, input: &RawInput) -> ButtonState {
-        input.buttons[self.index()].unwrap_or_default()
+    pub(crate) const fn trigger_axis(self) -> Option<Axis> {
+        match self {
+            Self::LeftTrigger => Some(Axis::LeftTrigger),
+            Self::RightTrigger => Some(Axis::RightTrigger),
+            _ => None,
+        }
+    }
+}
+
+/// 可触发按键行为的来源。触摸板动作和实体按键通过这一个身份查找绑定。
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum PressSource {
+    Button(GamepadButton),
+    Touchpad(TouchpadSide, TouchpadAction),
+}
+
+impl PressSource {
+    const TOUCHPAD_ACTIONS: usize = TouchpadAction::ALL.len();
+    pub(in crate::mapping) const COUNT: usize =
+        GamepadButton::COUNT + TouchpadSide::ALL.len() * Self::TOUCHPAD_ACTIONS;
+
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        (0..Self::COUNT).map(Self::from_slot)
     }
 
-    pub(crate) fn insert(self, input: &mut RawInput, state: ButtonState) {
-        input.buttons[self.index()] = Some(state);
+    fn from_slot(index: usize) -> Self {
+        if let Some(&button) = GamepadButton::ALL.get(index) {
+            return Self::Button(button);
+        }
+        let index = index - GamepadButton::COUNT;
+        Self::Touchpad(
+            TouchpadSide::ALL[index / Self::TOUCHPAD_ACTIONS],
+            TouchpadAction::ALL[index % Self::TOUCHPAD_ACTIONS],
+        )
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "只在统一来源表内部将实体按键换算为位置。"
+    )]
+    fn slot(self) -> usize {
+        match self {
+            Self::Button(button) => button.index(),
+            Self::Touchpad(side, action) => {
+                GamepadButton::COUNT + side.index() * Self::TOUCHPAD_ACTIONS + action.index()
+            }
+        }
+    }
+
+    pub(crate) fn key(self) -> String {
+        match self {
+            Self::Button(button) => format!("button_{}", button.name()),
+            Self::Touchpad(side, action) => format!("touchpad_{}_{}", side.name(), action.name()),
+        }
+    }
+
+    pub(crate) fn output_button(self) -> GamepadButton {
+        match self {
+            Self::Button(button) => button,
+            Self::Touchpad(..) => GamepadButton::TouchpadClick,
+        }
+    }
+}
+
+impl From<GamepadButton> for PressSource {
+    fn from(button: GamepadButton) -> Self {
+        Self::Button(button)
+    }
+}
+
+/// 固定容量的逐帧状态，调用者只使用控件身份。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::mapping) struct PressTable<T>([T; PressSource::COUNT]);
+
+impl<T: Default> Default for PressTable<T> {
+    fn default() -> Self {
+        Self::from_fn(|_| T::default())
+    }
+}
+
+impl<T> PressTable<T> {
+    pub(in crate::mapping) fn from_fn(mut build: impl FnMut(PressSource) -> T) -> Self {
+        Self(std::array::from_fn(|slot| {
+            build(PressSource::from_slot(slot))
+        }))
+    }
+}
+
+impl<T> std::ops::Index<PressSource> for PressTable<T> {
+    type Output = T;
+
+    fn index(&self, source: PressSource) -> &T {
+        &self.0[source.slot()]
+    }
+}
+
+impl<T> std::ops::IndexMut<PressSource> for PressTable<T> {
+    fn index_mut(&mut self, source: PressSource) -> &mut T {
+        &mut self.0[source.slot()]
     }
 }
 

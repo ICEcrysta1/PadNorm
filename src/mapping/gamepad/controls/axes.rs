@@ -10,11 +10,95 @@ use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 use padnorm_plugin_api::StickMix;
 use padnorm_plugin_api::StickOutput;
+use padnorm_plugin_api::{Axis, AxisKind};
 use serde::Deserialize;
 use serde::Serialize;
 
 use crate::mapping::ValidationError;
 use crate::mapping::gamepad::NumberParameter;
+
+/// 数组位置是内部细节，读取和写入统一使用轴身份。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::mapping::gamepad) struct AxisTable<T>([T; Axis::ALL.len()]);
+
+impl<T> AxisTable<T> {
+    pub(in crate::mapping::gamepad) fn from_fn(build: impl FnMut(Axis) -> T) -> Self {
+        Self(Axis::ALL.map(build))
+    }
+}
+
+impl<T> std::ops::Index<Axis> for AxisTable<T> {
+    type Output = T;
+
+    fn index(&self, axis: Axis) -> &T {
+        &self.0[axis as usize]
+    }
+}
+
+impl<T> std::ops::IndexMut<Axis> for AxisTable<T> {
+    fn index_mut(&mut self, axis: Axis) -> &mut T {
+        &mut self.0[axis as usize]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum AxisConfig {
+    Stick(StickConfig),
+    Trigger(TriggerConfig),
+}
+
+impl AxisConfig {
+    pub(crate) fn for_axis(axis: Axis) -> Self {
+        match axis.kind() {
+            AxisKind::Stick => Self::Stick(StickConfig::default()),
+            AxisKind::Trigger => Self::Trigger(TriggerConfig::default()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stick(&self) -> &StickConfig {
+        let Self::Stick(config) = self else {
+            panic!("预期摇杆配置")
+        };
+        config
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stick_mut(&mut self) -> &mut StickConfig {
+        let Self::Stick(config) = self else {
+            panic!("预期摇杆配置")
+        };
+        config
+    }
+
+    #[cfg(test)]
+    pub(crate) fn trigger(&self) -> &TriggerConfig {
+        let Self::Trigger(config) = self else {
+            panic!("预期扳机配置")
+        };
+        config
+    }
+
+    #[cfg(test)]
+    pub(crate) fn trigger_mut(&mut self) -> &mut TriggerConfig {
+        let Self::Trigger(config) = self else {
+            panic!("预期扳机配置")
+        };
+        config
+    }
+
+    pub(crate) fn validate(&self, axis: Axis) -> io::Result<()> {
+        match self {
+            Self::Stick(config) if axis.kind() == AxisKind::Stick => config.validate(),
+            Self::Trigger(config) if axis.kind() == AxisKind::Trigger => config.validate(),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} 的轴类型不匹配", axis.name()),
+            )),
+        }
+    }
+}
 
 pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
 pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;

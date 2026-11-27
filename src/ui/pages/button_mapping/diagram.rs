@@ -344,6 +344,7 @@ impl Diagram {
         draft: &'a Layer,
         saved: &'a Layer,
         editable: bool,
+        capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
     ) -> Element<'a, Message> {
         let theme = theme::revision();
         let request =
@@ -374,7 +375,11 @@ impl Diagram {
                 // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
                 let mut hits: Vec<_> = targets
                     .iter()
-                    .filter(|target| editable && target.interactive)
+                    .filter(|target| {
+                        editable
+                            && target.interactive
+                            && target.selection.is_supported(capabilities)
+                    })
                     .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
                     .collect();
                 hits.sort_by(|(_, a), (_, b)| {
@@ -401,7 +406,8 @@ impl Diagram {
                         icon,
                         selected == target.selection,
                         changed(target.selection, draft, saved),
-                        editable.then_some(Message::Select(target.selection)),
+                        (editable && target.selection.is_supported(capabilities))
+                            .then_some(Message::Select(target.selection)),
                     );
                     content.push(
                         pin(control)

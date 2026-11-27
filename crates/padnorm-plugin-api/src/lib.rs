@@ -64,22 +64,78 @@ pub enum Button {
     Plugin(ControlId),
 }
 
-/// 实体左右摇杆与插件声明的逻辑摇杆共用身份类型。
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stick {
-    Left,
-    Right,
-    Plugin(ControlId),
+/// 轴值的类型，由控件身份决定。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AxisKind {
+    Stick,
+    Trigger,
 }
 
-/// 实体左右扳机与插件声明的逻辑扳机共用身份类型。
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Trigger {
-    Left,
-    Right,
-    Plugin(ControlId),
+macro_rules! physical_axes {
+    ($($axis:ident => $kind:ident, $name:literal);+ $(;)?) => {
+        /// 实体轴的稳定身份，宿主和插件共用。
+        #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize)]
+        pub enum Axis {
+            $(#[serde(rename = $name)] $axis),+
+        }
+
+        impl Axis {
+            pub const ALL: [Self; [$(stringify!($axis)),+].len()] = [$(Self::$axis),+];
+
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$axis => $name),+ }
+            }
+
+            pub const fn kind(self) -> AxisKind {
+                match self { $(Self::$axis => AxisKind::$kind),+ }
+            }
+
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(Self::$axis),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+physical_axes! {
+    LeftStick => Stick, "left_stick";
+    RightStick => Stick, "right_stick";
+    LeftTrigger => Trigger, "left_trigger";
+    RightTrigger => Trigger, "right_trigger";
+}
+
+/// 曲线处理前的轴状态。扳机同时提供模拟行程和独立按下位。
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AxisInput {
+    Stick(StickInput),
+    Trigger(ButtonState),
+}
+
+impl AxisInput {
+    pub const fn kind(self) -> AxisKind {
+        match self {
+            Self::Stick(_) => AxisKind::Stick,
+            Self::Trigger(_) => AxisKind::Trigger,
+        }
+    }
+
+    pub fn stick(self) -> Option<StickInput> {
+        match self {
+            Self::Stick(input) => Some(input),
+            Self::Trigger(_) => None,
+        }
+    }
+
+    pub fn trigger(self) -> Option<ButtonState> {
+        match self {
+            Self::Trigger(input) => Some(input),
+            Self::Stick(_) => None,
+        }
+    }
 }
 
 /// 宿主枚举的统一输入项；插件项不会成为物理报告中的新字段。
@@ -87,8 +143,9 @@ pub enum Trigger {
 #[serde(rename_all = "snake_case")]
 pub enum Control {
     Button(Button),
-    Stick(Stick),
-    Trigger(Trigger),
+    Axis(Axis),
+    Stick(ControlId),
+    Trigger(ControlId),
 }
 
 /// 展示文字统一使用以语言代码为键的映射，单语言也只填写对应语言键。
@@ -297,8 +354,7 @@ pub struct BindingConfig {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct InputState {
     pub buttons: std::collections::BTreeMap<Button, ButtonState>,
-    pub sticks: std::collections::BTreeMap<Stick, StickInput>,
-    pub triggers: std::collections::BTreeMap<Trigger, ButtonState>,
+    pub axes: std::collections::BTreeMap<Axis, AxisInput>,
 }
 
 /// 本插件声明 ID 对应的逻辑状态；不携带品牌和注册序号。
@@ -400,6 +456,13 @@ pub enum Quantization {
     Nearest,
     /// 向中立位置截断，避免边界坐标因舍入而越界。
     TowardCenter,
+}
+
+/// 经宿主处理的轴状态，按同一个轴身份交给输出协议。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AxisOutput {
+    Stick(StickOutput),
+    Trigger(ButtonState),
 }
 
 /// 处理器产生的摇杆期望输出，由核心按目标协议精度编码。

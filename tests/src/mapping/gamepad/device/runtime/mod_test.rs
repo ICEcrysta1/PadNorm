@@ -9,6 +9,7 @@ fn device(id: &str) -> DeviceInfo {
         model: None,
         name: String::new(),
         connection: Connection::Wired,
+        capabilities: Default::default(),
         can_takeover: false,
     }
 }

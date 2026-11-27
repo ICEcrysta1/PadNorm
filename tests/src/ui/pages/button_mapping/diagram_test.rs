@@ -31,7 +31,13 @@ fn stick_rings_and_touchpad_halves_select_independently() {
         let profile = Layer::for_device(device);
         {
             let size = SIZES[0];
-            let mut view = diagram.view(Selection::LeftStick, &profile, &profile, false);
+            let mut view = diagram.view(
+                Selection::LeftStick,
+                &profile,
+                &profile,
+                false,
+                device.input_capabilities(),
+            );
             sensor_tree.diff(&view);
             let node = view.as_widget_mut().layout(
                 &mut sensor_tree,
@@ -65,7 +71,13 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             );
             diagram.frame = Some(frame.clone());
             let Layout { image, targets, .. } = frame.layout.as_ref();
-            let mut view = diagram.view(Selection::LeftStick, &profile, &profile, true);
+            let mut view = diagram.view(
+                Selection::LeftStick,
+                &profile,
+                &profile,
+                true,
+                device.input_capabilities(),
+            );
             let mut tree = Tree::new(&view);
             let node =
                 view.as_widget_mut()
@@ -251,7 +263,8 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
-                device.input_buttons.len() + if device.is_xbox() { 2 } else { 3 }
+                device.input_capabilities().buttons().count()
+                    + if device.is_xbox() { 2 } else { 3 }
             );
             for (index, target) in targets.iter().enumerate() {
                 assert!(

@@ -37,7 +37,10 @@ fn imports_for_each_device_without_overwriting_files() {
             Target::Keyboard { keyboard: Key::N };
         layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin { plugin };
         layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
-        layer.left_stick_mut().inner_deadzone = 12.0;
+        layer
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .inner_deadzone = 12.0;
     }
     let content = format!("unknown: true\n{}", profile.to_yaml().unwrap())
         .replace("keyboard: 'n'", "keyboard: n")
@@ -71,7 +74,13 @@ fn imports_for_each_device_without_overwriting_files() {
                 .target,
             GamepadButton::East.into()
         );
-        assert_eq!(imported.profile.layers[0].left_stick().inner_deadzone, 12.0);
+        assert_eq!(
+            imported.profile.layers[0]
+                .axis(crate::mapping::gamepad::Axis::LeftStick)
+                .stick()
+                .inner_deadzone,
+            12.0
+        );
         assert_eq!(
             imported.profile.layers[0]
                 .binding(GamepadButton::West)

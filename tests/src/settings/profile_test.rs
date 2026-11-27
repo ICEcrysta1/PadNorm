@@ -11,8 +11,8 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for layer in &mut profile.layers {
-            for button in device.input_buttons {
-                if let Some(binding) = layer.binding_mut(*button) {
+            for button in device.input_capabilities().buttons() {
+                if let Some(binding) = layer.binding_mut(button) {
                     binding.turbo = true;
                     binding.turbo_jitter_ms = 10;
                 }
@@ -38,7 +38,7 @@ fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for (index, &system) in SystemButton::ALL.iter().enumerate() {
-            let source = device.input_buttons[0];
+            let source = device.input_capabilities().buttons().next().unwrap();
             for layer in 0..4 {
                 profile.layers[layer].binding_mut(source).unwrap().target =
                     Target::System { system };
@@ -111,10 +111,7 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
 #[test]
 fn virtual_target_capability_is_independent_of_physical_buttons() {
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
-    let device = DeviceDefinition {
-        input_buttons: &[GamepadButton::South],
-        ..*xbox
-    };
+    let device = xbox.with_test_inputs(&[GamepadButton::South]);
     let mut profile = Profile::for_device(&device);
     let layer = &mut profile.layers[0];
     assert!(layer.binding(GamepadButton::North).is_none());
@@ -172,8 +169,13 @@ fn yaml_roundtrip_and_invalid_profiles() {
         profile
     );
     let mut invalid = profile;
-    invalid.layers[0].left_stick_mut().inner_deadzone =
-        invalid.layers[0].left_stick().outer_deadzone;
+    invalid.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .inner_deadzone = invalid.layers[0]
+        .axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick()
+        .outer_deadzone;
     assert!(parse(&serde_saphyr::to_string(&invalid).unwrap()).is_err());
     assert!(
         parse(&yaml.replace("  south:", "  south: {target: {gamepad: east}}\n  south:")).is_err()
@@ -245,13 +247,19 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
             };
             layer.binding_mut(GamepadButton::West).unwrap().target =
                 GamepadButton::Microphone.into();
-            layer.left_stick_mut().inner_deadzone = 10.0 + index as f64;
-            layer.right_trigger_mut().quick_trigger = true;
+            layer
+                .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+                .stick_mut()
+                .inner_deadzone = 10.0 + index as f64;
+            layer
+                .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+                .trigger_mut()
+                .quick_trigger = true;
             if let Some(touchpad) = layer.touchpad_mut() {
                 touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::Microphone));
             }
             layer.plugin_config_mut().insert(
-                GamepadButton::South.plugin_slot().key(),
+                crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
                 PluginOverride {
                     target: ControlId {
                         plugin: "missing_plugin".into(),
@@ -281,8 +289,19 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                     layer.binding(GamepadButton::East),
                     original.layers[index].binding(GamepadButton::East)
                 );
-                assert_eq!(layer.left_stick().inner_deadzone, 10.0 + index as f64);
-                assert!(layer.right_trigger().quick_trigger);
+                assert_eq!(
+                    layer
+                        .axis(crate::mapping::gamepad::Axis::LeftStick)
+                        .stick()
+                        .inner_deadzone,
+                    10.0 + index as f64
+                );
+                assert!(
+                    layer
+                        .axis(crate::mapping::gamepad::Axis::RightTrigger)
+                        .trigger()
+                        .quick_trigger
+                );
                 assert_eq!(
                     layer.plugin_config(),
                     original.layers[index].plugin_config()
@@ -325,13 +344,16 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
         .binding_mut(GamepadButton::South)
         .unwrap()
         .turbo = true;
-    profile.layers[0].left_stick_mut().invert_y = true;
+    profile.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .invert_y = true;
     profile.layers[0].touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(Target::Keyboard {
             keyboard: crate::mapping::keyboard::Key::N,
         }));
     profile.layers[0].plugin_config_mut().insert(
-        GamepadButton::South.plugin_slot().key(),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
                 plugin: "example".into(),
@@ -362,15 +384,19 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
 fn loading_discards_unknown_nested_fields_but_rejects_invalid_known_values() {
     let device = device();
     let mut profile = Profile::for_device(device);
-    profile.layers[0].left_stick_mut().curve_parameters.strength = 1.2;
+    profile.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .curve_parameters
+        .strength = 1.2;
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     let extra = yaml
         .replacen("layers:\n", "unknown_root: true\nlayers:\n", 1)
         .replacen("- buttons:\n", "- unknown_layer: true\n  buttons:\n", 1)
         .replacen("    south:\n", "    unknown_button: {target: {gamepad: future}}\n    south:\n      unknown_binding: true\n", 1)
         .replacen("gamepad: south", "gamepad: south\n        unknown_target: true", 1)
-        .replacen("\n  left_stick:\n", "\n  left_stick:\n    unknown_axis: true\n", 1)
-        .replacen("    curve_parameters:\n", "    curve_parameters:\n      unknown_curve: true\n", 1)
+        .replacen("\n    left_stick:\n", "\n    left_stick:\n      unknown_axis: true\n", 1)
+        .replacen("      curve_parameters:\n", "      curve_parameters:\n        unknown_curve: true\n", 1)
         .replacen("    left:\n      touch:", "    left:\n      unknown_region: true\n      touch:", 1);
     for marker in [
         "unknown_root",
@@ -411,10 +437,16 @@ fn loading_preserves_plugin_id_scalar_strings() {
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin: button };
     layer.touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(Target::Plugin { plugin: button }));
-    layer.left_stick_mut().plugin = Some(stick);
-    layer.left_trigger_mut().plugin = Some(trigger);
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .plugin = Some(stick);
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .plugin = Some(trigger);
     layer.plugin_config_mut().insert(
-        GamepadButton::South.plugin_slot().key(),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
                 plugin: "n".into(),
@@ -482,9 +514,12 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
         values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
     };
     for slot in [
-        GamepadButton::South.plugin_slot(),
-        GamepadButton::LeftPaddle.plugin_slot(),
-        PluginSlot::touchpad(TouchpadSide::Left, TouchpadAction::Touch),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::LeftPaddle.into()),
+        PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
+            TouchpadSide::Left,
+            TouchpadAction::Touch,
+        )),
     ] {
         layer.plugin_config_mut().insert(slot.key(), entry.clone());
     }
@@ -509,7 +544,8 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     );
     assert_eq!(loaded.layers[0].plugin_config().len(), 1);
     assert_eq!(
-        loaded.layers[0].plugin_config()[&GamepadButton::South.plugin_slot().key()],
+        loaded.layers[0].plugin_config()
+            [&crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key()],
         entry
     );
 }
@@ -552,8 +588,9 @@ layers:
       south: {target: {plugin: {plugin: 001, id: 1e3}}}
       east: {target: {keyboard: n}, turbo: yes}
       west: {target: {keyboard: y}}
-    left_stick: {invert_y: on, plugin: {plugin: yes, id: no}}
-    left_trigger: {plugin: {plugin: n, id: 0x10}}
+    axes:
+      left_stick: {kind: stick, invert_y: on, plugin: {plugin: yes, id: no}}
+      left_trigger: {kind: trigger, plugin: {plugin: n, id: 0x10}}
     touchpad:
       left: {touch: {target: {keyboard: n}}, press: {target: {gamepad: south}}}
       right: {touch: null, press: {target: {mouse: left}}}
@@ -579,9 +616,18 @@ layers:
     east.target = Target::Keyboard { keyboard: Key::N };
     east.turbo = true;
     layer.binding_mut(GamepadButton::West).unwrap().target = Target::Keyboard { keyboard: Key::Y };
-    layer.left_stick_mut().invert_y = true;
-    layer.left_stick_mut().plugin = Some(stick);
-    layer.left_trigger_mut().plugin = Some(trigger);
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .invert_y = true;
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .plugin = Some(stick);
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .plugin = Some(trigger);
     let touchpad = layer.touchpad_mut().unwrap();
     touchpad.left.touch = Some(ButtonBinding::identity(Target::Keyboard {
         keyboard: Key::N,
@@ -592,7 +638,7 @@ layers:
         mouse: Action::Left,
     }));
     layer.plugin_config_mut().insert(
-        GamepadButton::South.plugin_slot().key(),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
                 plugin: "001".into(),
@@ -665,7 +711,9 @@ fn explicit_tags_preserve_type_and_block_string_restore() {
 "#;
     let profile = Profile::parse_for_device(value_bool, device).unwrap();
     assert_eq!(
-        profile.layers[0].plugin_config()[&GamepadButton::South.plugin_slot().key()].values["enabled"],
+        profile.layers[0].plugin_config()
+            [&crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key()]
+            .values["enabled"],
         ConfigValue::Toggle(true)
     );
 }
@@ -751,17 +799,35 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
 
     // 嵌套轴字段：草稿未动的左摇杆保留外部值，草稿改过的右摇杆用草稿值。
     let mut theirs = base.clone();
-    theirs.layers[0].left_stick_mut().inner_deadzone = 10.0;
+    theirs.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .inner_deadzone = 10.0;
     let mut ours = base.clone();
-    ours.layers[0].right_stick_mut().inner_deadzone = 20.0;
+    ours.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .inner_deadzone = 20.0;
     let merged = Profile::merge_three_way(&base, &ours, &theirs);
-    assert_eq!(merged.layers[0].left_stick().inner_deadzone, 10.0);
-    assert_eq!(merged.layers[0].right_stick().inner_deadzone, 20.0);
+    assert_eq!(
+        merged.layers[0]
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        10.0
+    );
+    assert_eq!(
+        merged.layers[0]
+            .axis(crate::mapping::gamepad::Axis::RightStick)
+            .stick()
+            .inner_deadzone,
+        20.0
+    );
 
     // 基线为空时，草稿和磁盘分别新增不同条目。
     let mut ours = base.clone();
     ours.layers[0].plugin_config_mut().insert(
-        GamepadButton::South.plugin_slot().key(),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
                 plugin: "p".into(),
@@ -772,7 +838,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     );
     let mut theirs = base.clone();
     theirs.layers[0].plugin_config_mut().insert(
-        GamepadButton::East.plugin_slot().key(),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::East.into()).key(),
         PluginOverride {
             target: ControlId {
                 plugin: "p".into(),
@@ -802,14 +868,26 @@ fn merge_three_way_preserves_independent_curve_edits() {
     let base = parse("layers: [{}, {}, {}, {}]").unwrap();
     let mut draft = base.clone();
     let layer = &mut draft.layers[0];
-    layer.left_stick_mut().curve_parameters.strength = 1.5;
-    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .curve_parameters
+        .strength = 1.5;
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .curve_parameters
+        .strength = 2.0;
 
     let mut disk = base.clone();
-    let stick = disk.layers[0].left_stick_mut();
+    let stick = disk.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut();
     stick.curve = Curve::Custom;
     stick.curve_parameters.set_point(0, [None, Some(75.0)], 1.0);
-    let trigger = disk.layers[0].right_trigger_mut();
+    let trigger = disk.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut();
     trigger.curve = Curve::Custom;
     trigger
         .curve_parameters
@@ -818,8 +896,16 @@ fn merge_three_way_preserves_independent_curve_edits() {
     let merged = Profile::merge_three_way(&base, &draft, &disk);
     let mut expected = disk.clone();
     let layer = &mut expected.layers[0];
-    layer.left_stick_mut().curve_parameters.strength = 1.5;
-    layer.right_trigger_mut().curve_parameters.strength = 2.0;
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .curve_parameters
+        .strength = 1.5;
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .curve_parameters
+        .strength = 2.0;
     assert_eq!(merged, expected);
 
     // 草稿把强度恢复默认时，也应保留磁盘上的自定义曲线和控制点。
@@ -828,15 +914,22 @@ fn merge_three_way_preserves_independent_curve_edits() {
     // 控制点没有可持久化的身份，两边编辑时整组取草稿，强度仍可独立合并。
     let mut draft = disk.clone();
     draft.layers[0]
-        .left_stick_mut()
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
         .curve_parameters
         .set_point(0, [Some(30.0), None], 1.0);
     let mut external = disk.clone();
-    let curve = &mut external.layers[0].left_stick_mut().curve_parameters;
+    let curve = &mut external.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .curve_parameters;
     curve.set_point(0, [None, Some(65.0)], 1.0);
     curve.strength = 2.0;
     let merged = Profile::merge_three_way(&disk, &draft, &external);
-    let curve = &merged.layers[0].left_stick().curve_parameters;
+    let curve = &merged.layers[0]
+        .axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick()
+        .curve_parameters;
     assert_eq!(curve.points(), &[[30.0, 75.0]]);
     assert_eq!(curve.strength, 2.0);
 }
@@ -869,9 +962,15 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
         .as_mut()
         .unwrap()
         .target = shift;
-    ours.left_stick_mut().inner_deadzone = 70.0;
-    ours.right_stick_mut().inner_deadzone = 10.0;
-    ours.left_trigger_mut().outer_deadzone = 40.0;
+    ours.edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .inner_deadzone = 70.0;
+    ours.edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .inner_deadzone = 10.0;
+    ours.edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .outer_deadzone = 40.0;
 
     theirs.binding_mut(GamepadButton::South).unwrap().turbo = true;
     theirs
@@ -891,11 +990,26 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
         .as_mut()
         .unwrap()
         .turbo = true;
-    theirs.left_stick_mut().outer_deadzone = 50.0;
-    theirs.left_stick_mut().invert_y = true;
-    theirs.right_stick_mut().outer_deadzone = 90.0;
-    theirs.left_trigger_mut().inner_deadzone = 60.0;
-    theirs.left_trigger_mut().quick_trigger = true;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .outer_deadzone = 50.0;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .invert_y = true;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .outer_deadzone = 90.0;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .inner_deadzone = 60.0;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .quick_trigger = true;
 
     draft.validate_for_device(device).unwrap();
     disk.validate_for_device(device).unwrap();
@@ -912,12 +1026,18 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
     }
     assert!(merged.binding(GamepadButton::North).unwrap().toggle);
     assert_eq!(merged.touchpad(), ours.touchpad());
-    let stick = merged.left_stick();
+    let stick = merged
+        .axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick();
     assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (70.0, 100.0));
     assert!(stick.invert_y);
-    let stick = merged.right_stick();
+    let stick = merged
+        .axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick();
     assert_eq!((stick.inner_deadzone, stick.outer_deadzone), (10.0, 90.0));
-    let trigger = merged.left_trigger();
+    let trigger = merged
+        .axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger();
     assert_eq!(
         (trigger.inner_deadzone, trigger.outer_deadzone),
         (0.0, 40.0)
@@ -938,10 +1058,14 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     };
     let mut base = Profile::for_device(device);
     let layer = &mut base.layers[0];
-    layer.right_stick_mut().plugin =
-        Some(serde_saphyr::from_str("{plugin: alpha, id: old_stick}").unwrap());
-    layer.right_trigger_mut().plugin =
-        Some(serde_saphyr::from_str("{plugin: alpha, id: old_trigger}").unwrap());
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: old_stick}").unwrap());
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: old_trigger}").unwrap());
     layer
         .plugin_config_mut()
         .insert("right_stick".into(), initial("old_stick"));
@@ -952,14 +1076,34 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     let mut disk = base.clone();
     let ours = &mut draft.layers[0];
     let theirs = &mut disk.layers[0];
-    ours.left_stick_mut().plugin =
-        Some(serde_saphyr::from_str("{plugin: alpha, id: new_stick}").unwrap());
-    ours.left_trigger_mut().plugin =
-        Some(serde_saphyr::from_str("{plugin: alpha, id: new_trigger}").unwrap());
-    theirs.right_stick_mut().plugin = ours.left_stick().plugin;
-    theirs.right_trigger_mut().plugin = ours.left_trigger().plugin;
-    theirs.right_stick_mut().sensitivity = 1.5;
-    theirs.right_trigger_mut().quick_trigger = true;
+    ours.edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: new_stick}").unwrap());
+    ours.edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: new_trigger}").unwrap());
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .plugin = ours
+        .axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick()
+        .plugin;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .plugin = ours
+        .axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger()
+        .plugin;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::RightStick)
+        .stick_mut()
+        .sensitivity = 1.5;
+    theirs
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .quick_trigger = true;
     theirs
         .plugin_config_mut()
         .insert("right_stick".into(), initial("new_stick"));
@@ -977,12 +1121,55 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     let merged = &merged.layers[0];
     let ours = &draft.layers[0];
     let theirs = &disk.layers[0];
-    assert_eq!(merged.left_stick().plugin, ours.left_stick().plugin);
-    assert_eq!(merged.right_stick().plugin, ours.right_stick().plugin);
-    assert_eq!(merged.left_trigger().plugin, ours.left_trigger().plugin);
-    assert_eq!(merged.right_trigger().plugin, ours.right_trigger().plugin);
-    assert_eq!(merged.right_stick().sensitivity, 1.5);
-    assert!(merged.right_trigger().quick_trigger);
+    assert_eq!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .plugin,
+        ours.axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .plugin
+    );
+    assert_eq!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::RightStick)
+            .stick()
+            .plugin,
+        ours.axis(crate::mapping::gamepad::Axis::RightStick)
+            .stick()
+            .plugin
+    );
+    assert_eq!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::LeftTrigger)
+            .trigger()
+            .plugin,
+        ours.axis(crate::mapping::gamepad::Axis::LeftTrigger)
+            .trigger()
+            .plugin
+    );
+    assert_eq!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .plugin,
+        ours.axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .plugin
+    );
+    assert_eq!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::RightStick)
+            .stick()
+            .sensitivity,
+        1.5
+    );
+    assert!(
+        merged
+            .axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .quick_trigger
+    );
     for slot in ["right_stick", "right_trigger"] {
         assert_eq!(merged.plugin_config()[slot], ours.plugin_config()[slot]);
     }
@@ -1004,10 +1191,13 @@ fn merge_keeps_complete_plugin_references() {
         parse(&format!(
             "
 layers:
-  - left_stick:
-      plugin: {{plugin: {plugin}, id: {stick}}}
-    right_trigger:
-      plugin: {{plugin: {plugin}, id: {trigger}}}
+  - axes:
+      left_stick:
+        kind: stick
+        plugin: {{plugin: {plugin}, id: {stick}}}
+      right_trigger:
+        kind: trigger
+        plugin: {{plugin: {plugin}, id: {trigger}}}
     plugin_config:
       left_stick:
         target: {{plugin: {plugin}, id: {stick}}}
@@ -1022,8 +1212,14 @@ layers:
     let base = configured("alpha", "stick1", "trigger1");
     let mut draft = configured("alpha", "stick2", "trigger2");
     let mut disk = configured("beta", "stick1", "trigger1");
-    disk.layers[0].left_stick_mut().inner_deadzone = 10.0;
-    disk.layers[0].right_trigger_mut().quick_trigger = true;
+    disk.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .inner_deadzone = 10.0;
+    disk.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .quick_trigger = true;
     disk.layers[0]
         .plugin_config_mut()
         .get_mut("left_stick")
@@ -1040,15 +1236,38 @@ layers:
     let merged = Profile::merge_three_way(&base, &draft, &disk);
     let layer = &merged.layers[0];
     assert_eq!(
-        layer.left_stick().plugin,
-        draft.layers[0].left_stick().plugin
+        layer
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .plugin,
+        draft.layers[0]
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .plugin
     );
     assert_eq!(
-        layer.right_trigger().plugin,
-        draft.layers[0].right_trigger().plugin
+        layer
+            .axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .plugin,
+        draft.layers[0]
+            .axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .plugin
     );
-    assert_eq!(layer.left_stick().inner_deadzone, 10.0);
-    assert!(layer.right_trigger().quick_trigger);
+    assert_eq!(
+        layer
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        10.0
+    );
+    assert!(
+        layer
+            .axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger()
+            .quick_trigger
+    );
     assert_eq!(layer.plugin_config(), draft.layers[0].plugin_config());
     merged.validate_for_device(device()).unwrap();
 }
@@ -1056,8 +1275,6 @@ layers:
 fn merge_preserves_independent_values_for_same_plugin_target() {
     use padnorm_plugin_api::Button;
     use padnorm_plugin_api::Control;
-    use padnorm_plugin_api::Stick;
-    use padnorm_plugin_api::Trigger;
 
     let base = Profile::for_device(device());
     let target = ControlId {
@@ -1089,8 +1306,10 @@ fn merge_preserves_independent_values_for_same_plugin_target() {
         draft.layers[0].plugin_config()["left_stick"].values["source"]
     );
 
-    let draft_source = ConfigValue::Button(Some(Control::Stick(Stick::Left)));
-    let disk_source = ConfigValue::Button(Some(Control::Trigger(Trigger::Right)));
+    let draft_source =
+        ConfigValue::Button(Some(Control::Axis(padnorm_plugin_api::Axis::LeftStick)));
+    let disk_source =
+        ConfigValue::Button(Some(Control::Axis(padnorm_plugin_api::Axis::RightTrigger)));
     let draft = with_value("source", draft_source.clone());
     let disk = with_value("source", disk_source);
     let merged = Profile::merge_three_way(
@@ -1116,13 +1335,22 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
     let layer = &mut base.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = button;
     layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(button));
-    layer.left_stick_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
-    layer.right_trigger_mut().plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .plugin = Some(serde_saphyr::from_str(reference).unwrap());
+    layer
+        .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+        .trigger_mut()
+        .plugin = Some(serde_saphyr::from_str(reference).unwrap());
     let slots = [
-        GamepadButton::South.plugin_slot(),
-        PluginSlot::touchpad(TouchpadSide::Left, TouchpadAction::Touch),
-        PluginSlot::Stick(0),
-        PluginSlot::Trigger(1),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()),
+        PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
+            TouchpadSide::Left,
+            TouchpadAction::Touch,
+        )),
+        PluginSlot::Axis(crate::mapping::gamepad::Axis::LeftStick),
+        PluginSlot::Axis(crate::mapping::gamepad::Axis::RightTrigger),
     ];
     for slot in slots {
         layer.plugin_config_mut().insert(
@@ -1201,7 +1429,13 @@ fn repair_salvages_fields_and_defaults_invalid_values() {
         }
     );
     // 非法左摇杆被跳过，回退默认内死区。
-    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+    assert_eq!(
+        repaired.layers[0]
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        0.0
+    );
     // 彻底乱码：松散解析也失败，抢救不出。
     assert!(Profile::repair("buttons: [", device).is_err());
 }
@@ -1210,7 +1444,7 @@ fn repair_salvages_fields_and_defaults_invalid_values() {
 /// 不被整条打回默认（即便同文件含非法轴值使严格解析失败）。
 fn repair_recovers_unquoted_yaml_scalars() {
     let device = device();
-    let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    left_stick: {inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
+    let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    axes:\n      left_stick: {kind: stick, inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
     assert!(Profile::parse_for_device(yaml, device).is_err());
     let repaired = Profile::repair(yaml, device).unwrap();
     let south = repaired.layers[0].binding(GamepadButton::South).unwrap();
@@ -1221,5 +1455,11 @@ fn repair_recovers_unquoted_yaml_scalars() {
         }
     );
     assert!(south.turbo);
-    assert_eq!(repaired.layers[0].left_stick().inner_deadzone, 0.0);
+    assert_eq!(
+        repaired.layers[0]
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        0.0
+    );
 }

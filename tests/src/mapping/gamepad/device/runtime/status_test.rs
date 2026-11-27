@@ -8,6 +8,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
         arrival: 10,
         model: Some(crate::mapping::gamepad::device::models::DEVICES[2]),
         connection: Connection::Wired,
+        capabilities: Default::default(),
         can_takeover: true,
         name: "Xbox 360".into(),
     };

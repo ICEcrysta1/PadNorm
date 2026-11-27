@@ -84,12 +84,16 @@ impl MainPage {
     pub(super) fn select(
         &mut self,
         device: Option<&'static DeviceDefinition>,
-        connected: bool,
+        connected: Option<&crate::mapping::gamepad::DeviceStatus>,
     ) -> Task<Message> {
-        self.plugin.select_device(device);
+        self.plugin.select_device(connected);
         self.mapping
-            .show_unconfigured(connected && device.is_none());
-        self.mapping.select(device, &self.catalog);
+            .show_unconfigured(connected.is_some() && device.is_none());
+        self.mapping.select(
+            device,
+            connected.map(|device| device.info.capabilities),
+            &self.catalog,
+        );
         self.catalog.select(device).map(Message::Catalog)
     }
 

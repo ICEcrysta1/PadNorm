@@ -15,6 +15,7 @@ use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::{Axis, AxisConfig, PressSource};
 use crate::plugins::Registry;
 use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ConfigControl;
@@ -29,38 +30,15 @@ use std::io;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
-    Button(usize),
-    Stick(usize),
-    Trigger(usize),
+    Button(PressSource),
+    Axis(Axis),
 }
 
-const AXIS_SLOTS: [&str; 4] = ["left_stick", "right_stick", "left_trigger", "right_trigger"];
-const TOUCHPAD_SLOTS: [&str; 4] = [
-    "touchpad_left_touch",
-    "touchpad_left_press",
-    "touchpad_right_touch",
-    "touchpad_right_press",
-];
-
 impl PluginSlot {
-    pub(crate) fn touchpad(side: TouchpadSide, action: TouchpadAction) -> Self {
-        Self::Button(
-            GamepadButton::COUNT
-                + usize::from(side == TouchpadSide::Right) * 2
-                + usize::from(action == TouchpadAction::Press),
-        )
-    }
-
     pub(crate) fn key(self) -> String {
         match self {
-            Self::Button(index) => GamepadButton::ALL.get(index).map_or_else(
-                || TOUCHPAD_SLOTS[index - GamepadButton::COUNT].into(),
-                |button| format!("button_{}", button.name()),
-            ),
-            Self::Stick(0) => "left_stick".into(),
-            Self::Stick(_) => "right_stick".into(),
-            Self::Trigger(0) => "left_trigger".into(),
-            Self::Trigger(_) => "right_trigger".into(),
+            Self::Button(source) => source.key(),
+            Self::Axis(axis) => axis.name().into(),
         }
     }
 }
@@ -78,13 +56,7 @@ pub(crate) struct Layer {
     #[serde(default)]
     pub(crate) buttons: BTreeMap<GamepadButton, ButtonBinding>,
     #[serde(default)]
-    pub(crate) left_stick: StickConfig,
-    #[serde(default)]
-    pub(crate) right_stick: StickConfig,
-    #[serde(default)]
-    pub(crate) left_trigger: TriggerConfig,
-    #[serde(default)]
-    pub(crate) right_trigger: TriggerConfig,
+    axes: BTreeMap<Axis, AxisConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) touchpad: Option<TouchpadConfig>,
     #[serde(default)]
@@ -110,12 +82,12 @@ impl Layer {
         registry: Option<&Registry>,
     ) -> Option<ControlId> {
         Some(match slot {
-            PluginSlot::Stick(0) => self.left_stick().plugin?.key_with_registry(registry),
-            PluginSlot::Stick(_) => self.right_stick().plugin?.key_with_registry(registry),
-            PluginSlot::Trigger(0) => self.left_trigger().plugin?.key_with_registry(registry),
-            PluginSlot::Trigger(_) => self.right_trigger().plugin?.key_with_registry(registry),
-            PluginSlot::Button(index) => {
-                let target = self.explicit_binding(index)?.target;
+            PluginSlot::Axis(axis) => match self.axis(axis) {
+                AxisConfig::Stick(config) => config.plugin?.key_with_registry(registry),
+                AxisConfig::Trigger(config) => config.plugin?.key_with_registry(registry),
+            },
+            PluginSlot::Button(source) => {
+                let target = self.binding(source)?.target;
                 let Target::Plugin { plugin } = target else {
                     return None;
                 };
@@ -220,6 +192,11 @@ impl Layer {
                 .entry(button)
                 .or_insert_with(|| ButtonBinding::identity(button));
         }
+        for axis in Axis::ALL {
+            self.axes
+                .entry(axis)
+                .or_insert_with(|| AxisConfig::for_axis(axis));
+        }
         if device.has_touchpad() {
             self.touchpad.get_or_insert_with(TouchpadConfig::default);
         }
@@ -252,52 +229,65 @@ impl Layer {
                 ));
             }
         }
-        for binding in self
-            .touchpad
-            .iter()
-            .flat_map(TouchpadConfig::bindings)
-            .flatten()
-        {
+        for binding in self.touchpad.iter().flat_map(TouchpadConfig::bindings) {
             binding.validate()?;
             binding
                 .target
                 .validate_for_device(device, TargetRole::Touchpad)?;
         }
-        self.left_stick.validate()?;
-        self.right_stick.validate()?;
-        self.left_trigger.validate()?;
-        self.right_trigger.validate()?;
+        for (&axis, config) in &self.axes {
+            config.validate(axis)?;
+        }
         Ok(())
     }
 
-    fn explicit_binding(&self, index: usize) -> Option<ButtonBinding> {
-        if let Some(button) = GamepadButton::ALL.get(index) {
-            self.buttons.get(button).copied()
-        } else {
-            self.touchpad.as_ref()?.bindings()[index - GamepadButton::COUNT]
-        }
-    }
-
-    pub(crate) fn source_binding(&self, index: usize) -> Option<ButtonBinding> {
-        self.explicit_binding(index).or_else(|| {
-            let click = GamepadButton::TouchpadClick;
-            (self.touchpad.is_some()
-                && [
-                    click.index(),
-                    GamepadButton::COUNT + 1,
-                    GamepadButton::COUNT + 3,
-                ]
-                .contains(&index))
-            .then(|| ButtonBinding::identity(click))
+    pub(crate) fn source_binding(&self, source: PressSource) -> Option<ButtonBinding> {
+        self.binding(source).copied().or_else(|| {
+            use GamepadButton::TouchpadClick;
+            if self.touchpad.is_some()
+                && matches!(
+                    source,
+                    PressSource::Button(TouchpadClick)
+                        | PressSource::Touchpad(_, TouchpadAction::Press)
+                )
+            {
+                Some(ButtonBinding::identity(TouchpadClick))
+            } else {
+                None
+            }
         })
     }
 
-    pub(crate) fn binding(&self, button: GamepadButton) -> Option<&ButtonBinding> {
-        self.buttons.get(&button)
+    pub(crate) fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
+        match source.into() {
+            PressSource::Button(button) => self.buttons.get(&button),
+            PressSource::Touchpad(side, action) => {
+                self.touchpad.as_ref()?.region(side)[action].as_ref()
+            }
+        }
     }
 
-    pub(crate) fn binding_mut(&mut self, button: GamepadButton) -> Option<&mut ButtonBinding> {
-        self.buttons.get_mut(&button)
+    pub(crate) fn binding_mut(
+        &mut self,
+        source: impl Into<PressSource>,
+    ) -> Option<&mut ButtonBinding> {
+        match source.into() {
+            PressSource::Button(button) => self.buttons.get_mut(&button),
+            PressSource::Touchpad(side, action) => {
+                self.touchpad.as_mut()?.region_mut(side)[action].as_mut()
+            }
+        }
+    }
+
+    pub(crate) fn set_touchpad_binding(
+        &mut self,
+        side: TouchpadSide,
+        action: TouchpadAction,
+        binding: Option<ButtonBinding>,
+    ) {
+        if let Some(touchpad) = &mut self.touchpad {
+            touchpad.region_mut(side)[action] = binding;
+        }
     }
 
     pub(crate) fn touchpad(&self) -> Option<&TouchpadConfig> {
@@ -308,32 +298,18 @@ impl Layer {
         self.touchpad.as_mut()
     }
 
-    pub(crate) fn left_stick(&self) -> &StickConfig {
-        &self.left_stick
-    }
-    pub(crate) fn left_stick_mut(&mut self) -> &mut StickConfig {
-        &mut self.left_stick
+    pub(crate) fn axes(&self) -> impl Iterator<Item = (Axis, &AxisConfig)> {
+        self.axes.iter().map(|(&axis, config)| (axis, config))
     }
 
-    pub(crate) fn right_stick(&self) -> &StickConfig {
-        &self.right_stick
-    }
-    pub(crate) fn right_stick_mut(&mut self) -> &mut StickConfig {
-        &mut self.right_stick
+    pub(crate) fn axis(&self, axis: Axis) -> &AxisConfig {
+        &self.axes[&axis]
     }
 
-    pub(crate) fn left_trigger(&self) -> &TriggerConfig {
-        &self.left_trigger
-    }
-    pub(crate) fn left_trigger_mut(&mut self) -> &mut TriggerConfig {
-        &mut self.left_trigger
-    }
-
-    pub(crate) fn right_trigger(&self) -> &TriggerConfig {
-        &self.right_trigger
-    }
-    pub(crate) fn right_trigger_mut(&mut self) -> &mut TriggerConfig {
-        &mut self.right_trigger
+    pub(crate) fn edit_axis(&mut self, axis: Axis) -> &mut AxisConfig {
+        self.axes
+            .entry(axis)
+            .or_insert_with(|| AxisConfig::for_axis(axis))
     }
 }
 
@@ -389,29 +365,15 @@ impl Profile {
                         }
                     }
                 }
-                if let Some(value) = layer_value.get("left_stick")
-                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
-                    && stick.validate().is_ok()
-                {
-                    layer.left_stick = stick;
-                }
-                if let Some(value) = layer_value.get("right_stick")
-                    && let Ok(stick) = serde_json::from_value::<StickConfig>(value.clone())
-                    && stick.validate().is_ok()
-                {
-                    layer.right_stick = stick;
-                }
-                if let Some(value) = layer_value.get("left_trigger")
-                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
-                    && trigger.validate().is_ok()
-                {
-                    layer.left_trigger = trigger;
-                }
-                if let Some(value) = layer_value.get("right_trigger")
-                    && let Ok(trigger) = serde_json::from_value::<TriggerConfig>(value.clone())
-                    && trigger.validate().is_ok()
-                {
-                    layer.right_trigger = trigger;
+                if let Some(axes) = layer_value.get("axes").and_then(Value::as_object) {
+                    for (name, value) in axes {
+                        if let Some(axis) = Axis::from_name(name)
+                            && let Ok(config) = serde_json::from_value::<AxisConfig>(value.clone())
+                            && config.validate(axis).is_ok()
+                        {
+                            *layer.edit_axis(axis) = config;
+                        }
+                    }
                 }
                 if let Some(value) = layer_value.get("touchpad")
                     && let Ok(touchpad) = serde_json::from_value::<TouchpadConfig>(value.clone())
@@ -451,17 +413,13 @@ impl Profile {
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
         for (index, layer) in self.layers.iter().enumerate() {
             layer.validate_for_device(device)?;
-            let duplicate =
-                if !distinct_axis_plugins(layer.left_stick.plugin, layer.right_stick.plugin) {
-                    Some(message::ui_stick())
-                } else if !distinct_axis_plugins(
-                    layer.left_trigger.plugin,
-                    layer.right_trigger.plugin,
-                ) {
-                    Some(message::ui_trigger())
-                } else {
-                    None
-                };
+            let duplicate = if !distinct_axis_plugins(layer, false) {
+                Some(message::ui_stick())
+            } else if !distinct_axis_plugins(layer, true) {
+                Some(message::ui_trigger())
+            } else {
+                None
+            };
             if let Some(axis) = duplicate {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -475,7 +433,7 @@ impl Profile {
                     layer
                         .touchpad()
                         .into_iter()
-                        .flat_map(|touchpad| touchpad.bindings().into_iter().flatten()),
+                        .flat_map(|touchpad| touchpad.bindings().copied()),
                 );
             for binding in bindings {
                 if let Target::System { system } = binding.target
@@ -525,8 +483,18 @@ fn valid_pair<A: Copy, B: Copy>(
     }
 }
 
-fn distinct_axis_plugins<T: Eq>(left: Option<T>, right: Option<T>) -> bool {
-    left.is_none() || left != right
+fn distinct_axis_plugins(layer: &Layer, triggers: bool) -> bool {
+    let mut sticks = BTreeSet::new();
+    let mut pedals = BTreeSet::new();
+    layer.axes().all(|(_, config)| match config {
+        AxisConfig::Stick(config) if !triggers => {
+            config.plugin.is_none_or(|plugin| sticks.insert(plugin))
+        }
+        AxisConfig::Trigger(config) if triggers => {
+            config.plugin.is_none_or(|plugin| pedals.insert(plugin))
+        }
+        _ => true,
+    })
 }
 
 /// 字段默认按完整值比较，独立的子字段可指定合并方法。结构体新增字段时须明确其规则。
@@ -581,23 +549,33 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
                 }
             })
         },
-        left_stick => merge_stick,
-        right_stick => merge_stick,
-        left_trigger => merge_trigger,
-        right_trigger => merge_trigger,
+        axes => |base, ours, theirs| merge_entries(base, ours, theirs, |_, base, ours, theirs| {
+            match (base, ours, theirs) {
+                (Some(AxisConfig::Stick(base)), Some(AxisConfig::Stick(ours)), Some(AxisConfig::Stick(theirs))) =>
+                    Some(AxisConfig::Stick(merge_stick(base, ours, theirs))),
+                (Some(AxisConfig::Trigger(base)), Some(AxisConfig::Trigger(ours)), Some(AxisConfig::Trigger(theirs))) =>
+                    Some(AxisConfig::Trigger(merge_trigger(base, ours, theirs))),
+                _ => apply_draft_diff(&base, &ours, &theirs).cloned(),
+            }
+        }),
         touchpad => |base, ours, theirs| merge_optional(base, ours, theirs, merge_touchpad),
         plugin_config => |_, _, _| PluginOverrides::new(),
     );
-    (merged.left_stick.plugin, merged.right_stick.plugin) = valid_pair(
-        (merged.left_stick.plugin, merged.right_stick.plugin),
-        (ours.left_stick.plugin, ours.right_stick.plugin),
-        distinct_axis_plugins,
-    );
-    (merged.left_trigger.plugin, merged.right_trigger.plugin) = valid_pair(
-        (merged.left_trigger.plugin, merged.right_trigger.plugin),
-        (ours.left_trigger.plugin, ours.right_trigger.plugin),
-        distinct_axis_plugins,
-    );
+    for triggers in [false, true] {
+        if !distinct_axis_plugins(&merged, triggers) && distinct_axis_plugins(ours, triggers) {
+            for (&axis, config) in &mut merged.axes {
+                match (config, ours.axes.get(&axis)) {
+                    (AxisConfig::Stick(config), Some(AxisConfig::Stick(ours))) if !triggers => {
+                        config.plugin = ours.plugin
+                    }
+                    (AxisConfig::Trigger(config), Some(AxisConfig::Trigger(ours))) if triggers => {
+                        config.plugin = ours.plugin
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
     merged.plugin_config = merge_plugin_config(base, ours, theirs, &merged);
     merged
 }
@@ -611,14 +589,9 @@ fn merge_plugin_config(
     if ours.plugin_config.is_empty() && theirs.plugin_config.is_empty() {
         return PluginOverrides::new();
     }
-    let slots = (0..GamepadButton::COUNT + 4)
+    let slots = PressSource::all()
         .map(PluginSlot::Button)
-        .chain([
-            PluginSlot::Stick(0),
-            PluginSlot::Stick(1),
-            PluginSlot::Trigger(0),
-            PluginSlot::Trigger(1),
-        ])
+        .chain(Axis::ALL.into_iter().map(PluginSlot::Axis))
         .map(|slot| (slot.key(), slot))
         .collect::<BTreeMap<_, _>>();
     merge_entries(
@@ -933,22 +906,28 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
             }
         }
     }
-    for axis in AXIS_SLOTS {
-        if let Some(plugin) = fields.get_mut(axis).and_then(|axis| axis.get_mut("plugin")) {
-            filter_control_id(plugin, content);
-        }
+    if let Some(axes) = fields.get_mut("axes").and_then(SourceValue::mapping_mut) {
+        axes.retain(|name, value| {
+            if let Some(plugin) = value.get_mut("plugin") {
+                filter_control_id(plugin, content);
+            }
+            Axis::from_name(name).is_some()
+        });
     }
     if let Some(config) = fields
         .get_mut("plugin_config")
         .and_then(SourceValue::mapping_mut)
     {
         config.retain(|slot, entry| {
-            let supported = AXIS_SLOTS.contains(&slot.as_str())
+            let supported = Axis::from_name(slot).is_some()
                 || slot
                     .strip_prefix("button_")
                     .and_then(GamepadButton::from_name)
                     .is_some_and(|button| device.supports_source_button(button))
-                || (has_touchpad && TOUCHPAD_SLOTS.contains(&slot.as_str()));
+                || (has_touchpad
+                    && PressSource::all().any(|source| {
+                        matches!(source, PressSource::Touchpad(..)) && source.key() == *slot
+                    }));
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
                     filter_control_id(target, content);

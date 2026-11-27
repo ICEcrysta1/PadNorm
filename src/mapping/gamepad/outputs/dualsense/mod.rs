@@ -1,10 +1,10 @@
 //! 将抽象输出叠加到同型号 DualSense 原始报告，保留其他字段。
 
 use super::quantize;
-use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::inputs::Report;
 use crate::mapping::gamepad::inputs::decode_stick;
+use crate::mapping::gamepad::{Axis, GamepadButton};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]
@@ -30,7 +30,8 @@ pub(crate) fn encode(
     if mapped != directions.map(|button| source.pressed(button)) {
         report.set_dpad(mapped);
     }
-    let [left, right] = output.sticks.map(encode_position);
+    let [left, right] =
+        [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
     report.set_axes(
         left,
         right,

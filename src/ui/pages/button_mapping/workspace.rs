@@ -10,7 +10,7 @@ use iced::widget::Space;
 use iced::widget::container;
 
 use super as button_mapping;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
 use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
 use crate::ui::controls;
@@ -21,6 +21,7 @@ pub(in crate::ui) struct Workspace {
     selected: Option<&'static str>,
     pages: BTreeMap<&'static str, button_mapping::Page>,
     unconfigured: bool,
+    capabilities: Option<InputCapabilities>,
 }
 
 #[derive(Debug, Clone)]
@@ -34,6 +35,7 @@ impl Workspace {
             selected: None,
             pages: BTreeMap::new(),
             unconfigured: false,
+            capabilities: None,
         }
     }
 
@@ -45,9 +47,11 @@ impl Workspace {
     pub(in crate::ui) fn select(
         &mut self,
         device: Option<&'static DeviceDefinition>,
+        capabilities: Option<InputCapabilities>,
         catalog: &Catalog,
     ) {
         self.selected = device.map(|device| device.id);
+        self.capabilities = capabilities;
         if let Some(device) = device
             && let Some(baseline) = catalog.snapshot(device.id)
         {
@@ -62,9 +66,12 @@ impl Workspace {
         baseline: &Snapshot,
         directory: &std::path::Path,
     ) {
-        self.pages.entry(device).or_insert_with(|| {
+        let page = self.pages.entry(device).or_insert_with(|| {
             button_mapping::Page::new(directory.to_path_buf(), baseline.device, baseline)
         });
+        if self.selected == Some(device) {
+            page.set_capabilities(self.capabilities);
+        }
     }
 
     /// 基线刷新后同步对应草稿（相对旧基线未脏则跟随，脏则报外部修改）。

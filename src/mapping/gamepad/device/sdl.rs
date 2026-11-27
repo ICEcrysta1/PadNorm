@@ -250,6 +250,7 @@ impl Sdl {
                 name: String::new(),
                 model: None,
                 connection: Connection::Unknown,
+                capabilities: Default::default(),
             },
             input: Input::default(),
             contacts: BTreeMap::new(),
@@ -427,7 +428,9 @@ impl Pad {
         }
         self.input = state;
         self.contacts.clear();
-        for touchpad in 0..unsafe { (api.touchpads)(handle) } {
+        let touchpads = unsafe { (api.touchpads)(handle) };
+        self.info.capabilities = self.input.raw.capabilities(touchpads > 0);
+        for touchpad in 0..touchpads {
             for finger in 0..unsafe { (api.fingers)(handle, touchpad) } {
                 let (mut down, mut x) = (false, 0.0);
                 let read = unsafe {

@@ -5,6 +5,7 @@ use crate::mapping::ButtonBinding;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
 use crate::mapping::Target;
+use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
@@ -24,27 +25,20 @@ fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefin
 struct ButtonFixture(Mapper);
 
 impl ButtonFixture {
-    fn new(bindings: [ButtonBinding; GamepadButton::COUNT], touchpad: &TouchpadConfig) -> Self {
+    fn new(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Self {
         Self(Mapper::new(Self::profile(bindings, touchpad)))
     }
 
-    fn profile(
-        bindings: [ButtonBinding; GamepadButton::COUNT],
-        touchpad: &TouchpadConfig,
-    ) -> Profile {
+    fn profile(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Profile {
         let mut layer = Layer::for_device(edge_model());
         for (&button, binding) in &mut layer.buttons {
-            *binding = bindings[button.index()];
+            *binding = bindings[button.into()];
         }
         layer.touchpad = Some(touchpad.clone());
         layered(layer)
     }
 
-    fn replace(
-        &mut self,
-        bindings: [ButtonBinding; GamepadButton::COUNT],
-        touchpad: &TouchpadConfig,
-    ) {
+    fn replace(&mut self, bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) {
         self.0.replace(Self::profile(bindings, touchpad));
     }
 
@@ -61,8 +55,8 @@ impl ButtonFixture {
             .into_iter()
             .enumerate()
         {
-            button.insert(
-                &mut frame.raw,
+            frame.raw.set_control(
+                button,
                 padnorm_plugin_api::ButtonState {
                     value: values[index],
                     pressed: pressed[index],
@@ -116,11 +110,11 @@ impl Layer {
     }
 }
 
-fn identity() -> [ButtonBinding; GamepadButton::COUNT] {
-    GamepadButton::ALL.map(ButtonBinding::identity)
+fn identity() -> PressTable<ButtonBinding> {
+    PressTable::from_fn(|source| ButtonBinding::identity(source.output_button()))
 }
 
-fn default_engine(bindings: [ButtonBinding; GamepadButton::COUNT]) -> ButtonFixture {
+fn default_engine(bindings: PressTable<ButtonBinding>) -> ButtonFixture {
     ButtonFixture::new(bindings, &TouchpadConfig::default())
 }
 
@@ -171,7 +165,7 @@ fn keyboard_targets_reuse_turbo_toggle_and_consume_mapped_touch_contacts() {
         keyboard: KeyboardKey::N,
     };
     let mut bindings = identity();
-    let binding = &mut bindings[GamepadButton::South.index()];
+    let binding = &mut bindings[GamepadButton::South.into()];
     binding.target = target;
     binding.toggle = true;
     binding.turbo = true;
@@ -353,7 +347,8 @@ fn unmapped_touchpad_press_keeps_native_output_and_merges_with_a_mapped_side() {
 #[test]
 fn identity_keeps_all_report_bytes_including_nonstandard_neutral_hats() {
     let mut bindings = identity();
-    for binding in &mut bindings {
+    for button in GamepadButton::ALL {
+        let binding = &mut bindings[button.into()];
         binding.turbo_interval_ms = 200;
     }
     let mut touchpad = TouchpadConfig::default();
@@ -398,12 +393,12 @@ fn every_button_can_be_source_and_target_without_modifying_other_fields() {
         let mut input = report();
         input.as_bytes_mut()[byte] |= mask;
         let mut bindings = identity();
-        bindings[button.index()].target = GamepadButton::South.into();
+        bindings[button.into()].target = GamepadButton::South.into();
         let mut touchpad = TouchpadConfig::default();
         if button == GamepadButton::TouchpadClick {
-            touchpad.left.press = Some(bindings[button.index()]);
-            touchpad.right.press = Some(bindings[button.index()]);
-            bindings[button.index()] = ButtonBinding::identity(button);
+            touchpad.left.press = Some(bindings[button.into()]);
+            touchpad.right.press = Some(bindings[button.into()]);
+            bindings[button.into()] = ButtonBinding::identity(button);
         }
         let output = process(&mut ButtonFixture::new(bindings, &touchpad), &input, 0);
         assert!(output.pressed(GamepadButton::South), "source {button:?}");
@@ -416,7 +411,7 @@ fn every_button_can_be_source_and_target_without_modifying_other_fields() {
         let mut input = report();
         input.as_bytes_mut()[8] |= 0x20;
         let mut bindings = identity();
-        bindings[GamepadButton::South.index()].target = button.into();
+        bindings[GamepadButton::South.into()].target = button.into();
         let output = process(&mut default_engine(bindings), &input, 0);
         assert_ne!(output.as_bytes()[byte] & mask, 0, "target {button:?}");
     }
@@ -429,12 +424,12 @@ fn every_button_can_be_source_and_target_without_modifying_other_fields() {
         let mut input = report();
         input.as_bytes_mut()[8] = hat;
         let mut bindings = identity();
-        bindings[button.index()].target = GamepadButton::South.into();
+        bindings[button.into()].target = GamepadButton::South.into();
         let output = process(&mut default_engine(bindings), &input, 0);
         assert_eq!(output.as_bytes()[8], 0x28);
         input.as_bytes_mut()[8] = 0x28;
         let mut bindings = identity();
-        bindings[GamepadButton::South.index()].target = button.into();
+        bindings[GamepadButton::South.into()].target = button.into();
         let output = process(&mut default_engine(bindings), &input, 0);
         assert_eq!(output.as_bytes()[8], hat);
     }
@@ -443,8 +438,8 @@ fn every_button_can_be_source_and_target_without_modifying_other_fields() {
 #[test]
 fn swap_is_not_cascaded_and_many_to_one_keeps_other_sources_pressed() {
     let mut bindings = identity();
-    bindings[GamepadButton::South.index()].target = GamepadButton::East.into();
-    bindings[GamepadButton::East.index()].target = GamepadButton::South.into();
+    bindings[GamepadButton::South.into()].target = GamepadButton::East.into();
+    bindings[GamepadButton::East.into()].target = GamepadButton::South.into();
     let mut input = report();
     input.as_bytes_mut()[8] = 0x28;
     assert_eq!(
@@ -452,7 +447,7 @@ fn swap_is_not_cascaded_and_many_to_one_keeps_other_sources_pressed() {
         0x48
     );
 
-    bindings[GamepadButton::East.index()].target = GamepadButton::East.into();
+    bindings[GamepadButton::East.into()].target = GamepadButton::East.into();
     let mut engine = default_engine(bindings);
     for bits in [0x68, 0x28, 0x48] {
         input.as_bytes_mut()[8] = bits;
@@ -465,9 +460,9 @@ fn swap_is_not_cascaded_and_many_to_one_keeps_other_sources_pressed() {
 #[test]
 fn dpad_opposites_cancel_per_axis_and_diagonals_remain() {
     let mut bindings = identity();
-    bindings[GamepadButton::South.index()].target = GamepadButton::DpadUp.into();
-    bindings[GamepadButton::East.index()].target = GamepadButton::DpadDown.into();
-    bindings[GamepadButton::West.index()].target = GamepadButton::DpadRight.into();
+    bindings[GamepadButton::South.into()].target = GamepadButton::DpadUp.into();
+    bindings[GamepadButton::East.into()].target = GamepadButton::DpadDown.into();
+    bindings[GamepadButton::West.into()].target = GamepadButton::DpadRight.into();
     let mut input = report();
     input.as_bytes_mut()[8] = 0x78;
     assert_eq!(
@@ -484,9 +479,9 @@ fn dpad_opposites_cancel_per_axis_and_diagonals_remain() {
 #[test]
 fn toggle_and_turbo_follow_edges_time_and_release() {
     let mut bindings = identity();
-    bindings[GamepadButton::LeftPaddle.index()].target = GamepadButton::South.into();
-    bindings[GamepadButton::LeftPaddle.index()].toggle = true;
-    bindings[GamepadButton::LeftPaddle.index()].turbo = true;
+    bindings[GamepadButton::LeftPaddle.into()].target = GamepadButton::South.into();
+    bindings[GamepadButton::LeftPaddle.into()].toggle = true;
+    bindings[GamepadButton::LeftPaddle.into()].turbo = true;
     let mut engine = default_engine(bindings);
     let mut input = report();
     input.set_button(GamepadButton::LeftPaddle, true);
@@ -502,7 +497,7 @@ fn toggle_and_turbo_follow_edges_time_and_release() {
     assert!(!process(&mut engine, &input, 130).pressed(GamepadButton::South));
     assert!(!process(&mut engine, &input, 200).pressed(GamepadButton::South));
 
-    bindings[GamepadButton::LeftPaddle.index()].toggle = false;
+    bindings[GamepadButton::LeftPaddle.into()].toggle = false;
     engine.replace(bindings, &TouchpadConfig::default());
     assert!(process(&mut engine, &input, 300).pressed(GamepadButton::South));
     input.set_button(GamepadButton::LeftPaddle, false);
@@ -512,12 +507,12 @@ fn toggle_and_turbo_follow_edges_time_and_release() {
 #[test]
 fn reload_clears_latches_without_treating_a_held_source_as_a_new_press() {
     let mut bindings = identity();
-    bindings[GamepadButton::South.index()].toggle = true;
+    bindings[GamepadButton::South.into()].toggle = true;
     let mut engine = default_engine(bindings);
     let mut input = report();
     input.set_button(GamepadButton::South, true);
     assert!(process(&mut engine, &input, 0).pressed(GamepadButton::South));
-    bindings[GamepadButton::South.index()].target = GamepadButton::East.into();
+    bindings[GamepadButton::South.into()].target = GamepadButton::East.into();
     engine.replace(bindings, &TouchpadConfig::default());
     let output = process(&mut engine, &input, 1);
     assert!(!output.pressed(GamepadButton::South));
@@ -531,8 +526,8 @@ fn reload_clears_latches_without_treating_a_held_source_as_a_new_press() {
 #[test]
 fn triggers_keep_analog_travel_and_mix_with_digital_and_latched_sources() {
     let mut bindings = identity();
-    bindings[GamepadButton::LeftTrigger.index()].target = GamepadButton::RightTrigger.into();
-    bindings[GamepadButton::RightTrigger.index()].target = GamepadButton::LeftTrigger.into();
+    bindings[GamepadButton::LeftTrigger.into()].target = GamepadButton::RightTrigger.into();
+    bindings[GamepadButton::RightTrigger.into()].target = GamepadButton::LeftTrigger.into();
     let mut input = report();
     input.as_bytes_mut()[5] = 7;
     input.as_bytes_mut()[6] = 190;
@@ -542,13 +537,13 @@ fn triggers_keep_analog_travel_and_mix_with_digital_and_latched_sources() {
     assert!(output.pressed(GamepadButton::LeftTrigger));
     assert!(!output.pressed(GamepadButton::RightTrigger));
 
-    bindings[GamepadButton::South.index()].target = GamepadButton::LeftTrigger.into();
+    bindings[GamepadButton::South.into()].target = GamepadButton::LeftTrigger.into();
     input.set_button(GamepadButton::South, true);
     let output = process(&mut default_engine(bindings), &input, 0);
     assert_eq!(output.as_bytes()[5], 255);
 
-    bindings[GamepadButton::South.index()] = ButtonBinding::identity(GamepadButton::South);
-    bindings[GamepadButton::RightTrigger.index()].toggle = true;
+    bindings[GamepadButton::South.into()] = ButtonBinding::identity(GamepadButton::South);
+    bindings[GamepadButton::RightTrigger.into()].toggle = true;
     let mut engine = default_engine(bindings);
     process(&mut engine, &input, 0);
     input.as_bytes_mut()[6] = 0;
@@ -727,7 +722,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         mouse: MouseAction::WheelUp,
     };
     let mut bindings = identity();
-    bindings[GamepadButton::South.index()] = ButtonBinding {
+    bindings[GamepadButton::South.into()] = ButtonBinding {
         target,
         turbo: true,
         toggle: true,
@@ -841,7 +836,10 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
 fn changing_trigger_threshold_does_not_create_a_toggle_press() {
     let mut profile =
         Layer::for_device(crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap());
-    profile.left_trigger.actuation = Some(80.0);
+    profile
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .actuation = Some(80.0);
     let binding = profile
         .buttons
         .get_mut(&GamepadButton::LeftTrigger)
@@ -855,7 +853,10 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
     bytes[5] = 128;
     let input = DualSenseInputReport::from_bytes(bytes).unwrap();
     assert_eq!(apply_layered(&mut mapper, &input).as_bytes()[8], 8);
-    profile.left_trigger.actuation = Some(20.0);
+    profile
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .actuation = Some(20.0);
     mapper.replace(layered(profile));
     assert_eq!(apply_layered(&mut mapper, &input).as_bytes()[8], 8);
     bytes[5] = 0;

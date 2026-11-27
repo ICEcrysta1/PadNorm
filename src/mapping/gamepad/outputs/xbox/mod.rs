@@ -1,9 +1,9 @@
 //! 抽象状态到 Xbox 360 按键位、轴量化和原生提交。
 
 use super::quantize;
-use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::{Axis, GamepadButton};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]
@@ -53,7 +53,8 @@ impl OutputReport {
             .copied()
             .filter(|&button| output.button(button).pressed)
             .fold(0, |bits, button| bits | mask(button));
-        let [left_stick, right_stick] = output.sticks.map(encode_position);
+        let [left_stick, right_stick] =
+            [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
         Self {
             buttons,
             left_stick,

@@ -5,6 +5,7 @@ use sdl3_sys::gamepad::SDL_GamepadType;
 
 use super::device::models;
 use super::device::models::DeviceDefinition;
+use super::device::models::InputCapabilities;
 
 pub(super) mod windows;
 
@@ -24,6 +25,7 @@ pub(crate) struct DeviceInfo {
     pub name: String,
     pub model: Option<&'static DeviceDefinition>,
     pub connection: Connection,
+    pub capabilities: InputCapabilities,
 }
 
 pub(super) fn model(

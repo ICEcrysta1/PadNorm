@@ -20,7 +20,13 @@ fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputRep
     encode(
         input,
         device().kind.output_buttons(),
-        &mapper.apply(dualsense_input(input, device().input_buttons), &[]),
+        &mapper.apply(
+            dualsense_input(
+                input,
+                &device().input_capabilities().buttons().collect::<Vec<_>>(),
+            ),
+            &[],
+        ),
     )
 }
 
@@ -236,7 +242,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         let created = original.create(&root, "原件").unwrap();
         let mut edited = created.profile.clone();
         edited.layers[0]
-            .binding_mut(model.input_buttons[0])
+            .binding_mut(model.input_capabilities().buttons().next().unwrap())
             .unwrap()
             .turbo = true;
         let saved = created.save(&root, &edited).unwrap();
@@ -377,8 +383,13 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
     );
 
     let mut invalid = edited.clone();
-    invalid.layers[0].left_stick_mut().inner_deadzone =
-        invalid.layers[0].left_stick().outer_deadzone;
+    invalid.layers[0]
+        .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick_mut()
+        .inner_deadzone = invalid.layers[0]
+        .axis(crate::mapping::gamepad::Axis::LeftStick)
+        .stick()
+        .outer_deadzone;
     assert!(saved.save(&directory, &invalid).is_err());
     assert_eq!(fs::read_to_string(&saved.path).unwrap(), saved.profile_text);
 
@@ -1295,7 +1306,13 @@ fn startup_load_salvages_partially_corrupt_profile() {
             .target,
         GamepadButton::East.into()
     );
-    assert_eq!(loaded.profile.layers[0].left_stick().inner_deadzone, 0.0);
+    assert_eq!(
+        loaded.profile.layers[0]
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        0.0
+    );
     assert!(Profile::parse_for_device(&fs::read_to_string(&path).unwrap(), device()).is_ok());
     fs::remove_dir_all(directory).unwrap();
 }
@@ -1344,7 +1361,13 @@ fn save_salvages_corrupt_disk_and_merges_with_draft() {
         layer.binding(GamepadButton::West).unwrap().target,
         GamepadButton::North.into()
     );
-    assert_eq!(layer.left_stick().inner_deadzone, 0.0);
+    assert_eq!(
+        layer
+            .axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick()
+            .inner_deadzone,
+        0.0
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 

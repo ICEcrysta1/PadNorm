@@ -63,6 +63,14 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(model.id, "xbox_360");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
+    use crate::mapping::gamepad::{Axis, PressSource, TouchpadAction, TouchpadSide};
+    assert!(pad.info.capabilities.supports(GamepadButton::South.into()));
+    assert!(pad.info.capabilities.has_axis(Axis::LeftStick));
+    assert!(pad.info.capabilities.has_axis(Axis::RightTrigger));
+    assert!(!pad.info.capabilities.supports(PressSource::Touchpad(
+        TouchpadSide::Left,
+        TouchpadAction::Touch
+    )));
     let joystick = unsafe { joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
@@ -83,7 +91,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let mut mapper = Mapper::new(profile);
     sdl.poll(|pad, input| {
         if pad.id == format!("sdl:{}", id.0) {
-            let down = input.raw.buttons[GamepadButton::South.index()]
+            let down = input
+                .raw
+                .control(GamepadButton::South)
                 .unwrap_or_default()
                 .pressed;
             let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone(), &[]));
@@ -115,19 +125,26 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     }
     sdl.poll(|_, _| {}).unwrap();
     let state = &sdl.pads[&id.0].input.raw;
-    assert_eq!(state.sticks[0].unwrap().position[1], 1.0);
     assert_eq!(
-        state.buttons[GamepadButton::LeftTrigger.index()]
+        state
+            .control(crate::mapping::gamepad::Axis::LeftStick)
             .unwrap()
-            .value,
+            .stick()
+            .unwrap()
+            .position[1],
+        1.0
+    );
+    assert_eq!(
+        state.control(GamepadButton::LeftTrigger).unwrap().value,
         255
     );
     assert_eq!(
-        state.buttons[GamepadButton::RightTrigger.index()]
-            .unwrap()
-            .value,
-        0
+        state
+            .control(Axis::LeftTrigger)
+            .and_then(crate::mapping::gamepad::AxisInput::trigger),
+        state.control(GamepadButton::LeftTrigger),
     );
+    assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();

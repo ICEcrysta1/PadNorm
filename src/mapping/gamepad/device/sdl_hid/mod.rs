@@ -140,6 +140,7 @@ impl HidBackend {
                 name: model.name.to_owned(),
                 connection,
                 can_takeover: true,
+                capabilities: model.input_capabilities(),
             });
         }
         if !list.is_null() {

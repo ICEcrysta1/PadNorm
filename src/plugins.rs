@@ -34,16 +34,10 @@ pub(crate) struct PluginInput {
     pub(crate) frame: padnorm_plugin_api::InputFrame,
     /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) curves: BTreeMap<String, AxisCurve>,
+    pub(crate) curves: BTreeMap<String, crate::mapping::gamepad::AxisConfig>,
     /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) sources: BTreeMap<String, String>,
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum AxisCurve {
-    Stick(crate::mapping::StickConfig),
-    Trigger(crate::mapping::TriggerConfig),
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -121,8 +115,6 @@ use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
-use padnorm_plugin_api::Stick;
-use padnorm_plugin_api::Trigger;
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -692,7 +684,7 @@ impl Registry {
             manifest
                 .sticks
                 .iter()
-                .map(move |item| (Control::Stick(Stick::Plugin(id(item))), item))
+                .map(move |item| (Control::Stick(id(item)), item))
                 .chain(
                     manifest
                         .buttons
@@ -703,7 +695,7 @@ impl Registry {
                     manifest
                         .triggers
                         .iter()
-                        .map(move |item| (Control::Trigger(Trigger::Plugin(id(item))), item)),
+                        .map(move |item| (Control::Trigger(id(item)), item)),
                 )
         })
     }
@@ -781,7 +773,7 @@ fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBu
 
 fn is_physical_config_control(control: &Control) -> bool {
     matches!(control, Control::Button(button) if !matches!(button, Button::Plugin(_)))
-        || matches!(control, Control::Trigger(Trigger::Left | Trigger::Right))
+        || matches!(control, Control::Axis(axis) if axis.kind() == padnorm_plugin_api::AxisKind::Trigger)
 }
 
 pub(crate) fn apply_config_value(control: &mut ConfigControl, value: &ConfigValue) -> bool {

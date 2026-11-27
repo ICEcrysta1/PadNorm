@@ -27,19 +27,26 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
                 }
             }
         };
-        button.insert(
-            &mut raw,
+        raw.set_control(
+            button,
             ButtonState {
                 pressed: value > XBOX_TRIGGER_THRESHOLD,
                 value,
             },
         );
     }
-    raw.sticks = [report.left_stick, report.right_stick].map(|position| {
-        Some(StickInput {
-            position: position.map(decode_i16),
-        })
-    });
+    use crate::mapping::gamepad::{Axis, AxisInput};
+    for (axis, position) in [
+        (Axis::LeftStick, report.left_stick),
+        (Axis::RightStick, report.right_stick),
+    ] {
+        raw.set_control(
+            axis,
+            AxisInput::Stick(StickInput {
+                position: position.map(decode_i16),
+            }),
+        );
+    }
     Input {
         raw,
         touched: [false; 2],

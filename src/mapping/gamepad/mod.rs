@@ -23,6 +23,7 @@ pub(crate) use device::run;
 pub use device::run_guardian_if_requested;
 
 pub(crate) use controls::NumberParameter;
+pub(crate) use controls::axes::AxisConfig;
 pub(crate) use controls::axes::Curve;
 pub(crate) use controls::axes::StickConfig;
 pub(crate) use controls::axes::TriggerConfig;
@@ -34,9 +35,11 @@ pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Input;
 pub(crate) use mapper::Mapper;
 pub(crate) use mapper::RawInput;
-pub(super) use mapper::SOURCE_COUNT;
 pub(super) use mapper::Sources;
+pub(crate) use padnorm_plugin_api::{Axis, AxisInput, AxisKind};
 pub(crate) use target::GamepadButton;
+pub(crate) use target::PressSource;
+pub(super) use target::PressTable;
 pub(crate) use target::Target;
 
 #[cfg(windows)]

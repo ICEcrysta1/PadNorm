@@ -24,7 +24,6 @@ use iced::widget::text;
 use crate::assets::action;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
-use crate::mapping::GamepadButton;
 use crate::mapping::NumberParameter;
 use crate::mapping::StickConfig;
 use crate::mapping::Target;
@@ -34,7 +33,8 @@ use crate::mapping::TriggerConfig;
 use crate::mapping::TriggerOutput;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
+use crate::mapping::gamepad::{AxisConfig, PressSource};
 use crate::messages::Category;
 use crate::plugins;
 use crate::settings::catalog::Snapshot;
@@ -57,6 +57,7 @@ use selection::Selection;
 pub(in crate::ui) struct Page {
     directory: PathBuf,
     device: &'static DeviceDefinition,
+    capabilities: InputCapabilities,
     /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     saved: Snapshot,
@@ -75,9 +76,8 @@ pub(in crate::ui) enum Message {
     DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
     Select(Selection),
     Layer(usize),
-    Binding(BindingEdit),
+    Binding(PressSource, BindingEdit),
     TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
-    TouchpadBinding(TouchpadSide, TouchpadAction, BindingEdit),
     Curve(CurveEdit),
     StickNumber(NumberParameter<StickConfig>, f32),
     TriggerNumber(NumberParameter<TriggerConfig>, f32),
@@ -178,12 +178,31 @@ impl Page {
         Self {
             directory,
             device,
+            capabilities: device.input_capabilities(),
             saved: baseline.clone(),
             draft: baseline.profile.clone(),
             layer: 0,
-            selected: Selection::Button(device.input_buttons[0]),
+            selected: Selection::Button(crate::mapping::GamepadButton::South),
             diagram: diagram::Diagram::new(device),
             conflict: false,
+        }
+    }
+
+    pub(super) fn set_capabilities(&mut self, capabilities: Option<InputCapabilities>) {
+        self.capabilities = capabilities.unwrap_or_else(|| self.device.input_capabilities());
+        if !self.selected.is_supported(self.capabilities)
+            && let Some(selection) = self
+                .capabilities
+                .buttons()
+                .filter_map(|button| {
+                    self.draft.layers[self.layer]
+                        .binding(button)
+                        .map(|_| Selection::Button(button))
+                })
+                .chain([Selection::LeftStick, Selection::RightStick])
+                .find(|selection| selection.is_supported(self.capabilities))
+        {
+            self.selected = selection;
         }
     }
 
@@ -238,7 +257,8 @@ impl Page {
                 }
             }
             Message::Select(selected) => {
-                if !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
+                if selected.is_supported(self.capabilities)
+                    && !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
                 {
                     self.selected = selected;
                 }
@@ -258,28 +278,15 @@ impl Page {
                         .plugin_config_mut()
                         .remove(&slot.key());
                 }
+                if let Some(axis) = self.selected.axis() {
+                    *self.draft.layers[self.layer].edit_axis(axis) = AxisConfig::for_axis(axis);
+                }
                 match self.selected {
                     Selection::Button(button) => {
                         *self.draft.layers[self.layer].binding_mut(button).unwrap() =
                             ButtonBinding::identity(button);
-                        match button.trigger_index() {
-                            Some(0) => {
-                                *self.draft.layers[self.layer].left_trigger_mut() =
-                                    Default::default()
-                            }
-                            Some(1) => {
-                                *self.draft.layers[self.layer].right_trigger_mut() =
-                                    Default::default()
-                            }
-                            _ => {}
-                        }
                     }
-                    Selection::LeftStick => {
-                        *self.draft.layers[self.layer].left_stick_mut() = Default::default()
-                    }
-                    Selection::RightStick => {
-                        *self.draft.layers[self.layer].right_stick_mut() = Default::default()
-                    }
+                    Selection::LeftStick | Selection::RightStick => {}
                     Selection::Touchpad(side) => {
                         *self.draft.layers[self.layer]
                             .touchpad_mut()
@@ -296,8 +303,7 @@ impl Page {
     fn edit(&mut self, message: Message) {
         let target_changed = matches!(
             &message,
-            Message::Binding(BindingEdit::Target(_))
-                | Message::TouchpadBinding(_, _, BindingEdit::Target(_))
+            Message::Binding(_, BindingEdit::Target(_))
                 | Message::TouchpadEnabled(..)
                 | Message::StickPlugin(_)
                 | Message::TriggerPlugin(_)
@@ -315,55 +321,34 @@ impl Page {
                 }
                 return;
             }
-            Message::Binding(edit) => {
-                if let Selection::Button(source) = self.selected {
-                    edit.apply(
-                        self.draft.layers[self.layer].binding_mut(source).unwrap(),
-                        self.device,
-                        self.layer,
-                    );
+            Message::Binding(source, edit) => {
+                if self.capabilities.supports(source)
+                    && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
+                {
+                    edit.apply(binding, self.device, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {
-                let region = self.draft.layers[self.layer]
-                    .touchpad_mut()
-                    .unwrap()
-                    .region_mut(side);
-                let binding = match action {
-                    TouchpadAction::Touch => &mut region.touch,
-                    TouchpadAction::Press => &mut region.press,
-                };
-                if enabled {
-                    binding.get_or_insert_with(|| {
-                        ButtonBinding::identity(GamepadButton::TouchpadClick)
-                    });
-                } else {
-                    *binding = None;
-                }
-            }
-            Message::TouchpadBinding(side, action, edit) => {
-                let region = self.draft.layers[self.layer]
-                    .touchpad_mut()
-                    .unwrap()
-                    .region_mut(side);
-                let binding = match action {
-                    TouchpadAction::Touch => &mut region.touch,
-                    TouchpadAction::Press => &mut region.press,
-                };
-                if let Some(binding) = binding {
-                    edit.apply(binding, self.device, self.layer);
+                let layer = &mut self.draft.layers[self.layer];
+                let source = PressSource::Touchpad(side, action);
+                if self.capabilities.supports(source) && enabled != layer.binding(source).is_some()
+                {
+                    layer.set_touchpad_binding(
+                        side,
+                        action,
+                        enabled.then(|| ButtonBinding::identity(source.output_button())),
+                    );
                 }
             }
             _ => {}
         }
-        match self.selected {
-            Selection::LeftStick | Selection::RightStick => {
-                let stick = if self.selected == Selection::LeftStick {
-                    self.draft.layers[self.layer].left_stick_mut()
-                } else {
-                    self.draft.layers[self.layer].right_stick_mut()
-                };
-                match message {
+        if let Some(axis) = self
+            .selected
+            .axis()
+            .filter(|axis| self.capabilities.has_axis(*axis))
+        {
+            match self.draft.layers[self.layer].edit_axis(axis) {
+                AxisConfig::Stick(stick) => match message {
                     Message::Curve(edit) => {
                         edit.apply(&mut stick.curve, &mut stick.curve_parameters)
                     }
@@ -372,15 +357,8 @@ impl Page {
                     Message::Circular(value) => stick.circular = value,
                     Message::StickPlugin(value) => stick.plugin = value,
                     _ => {}
-                }
-            }
-            Selection::Button(button) if button.trigger_index().is_some() => {
-                let trigger = if button.trigger_index() == Some(0) {
-                    self.draft.layers[self.layer].left_trigger_mut()
-                } else {
-                    self.draft.layers[self.layer].right_trigger_mut()
-                };
-                match message {
+                },
+                AxisConfig::Trigger(trigger) => match message {
                     Message::Curve(edit) => {
                         edit.apply(&mut trigger.curve, &mut trigger.curve_parameters)
                     }
@@ -392,9 +370,8 @@ impl Page {
                     }
                     Message::QuickTrigger(value) => trigger.quick_trigger = value,
                     _ => {}
-                }
+                },
             }
-            _ => {}
         }
         if target_changed && let Ok(registry) = plugins::registry() {
             let layer = &mut self.draft.layers[self.layer];
@@ -516,6 +493,7 @@ impl Page {
             &self.draft.layers[self.layer],
             &baseline.profile.layers[self.layer],
             !busy,
+            self.capabilities,
         ));
         controls::panel(body, theme::background())
             .padding(20)
@@ -527,6 +505,9 @@ impl Page {
         baseline: &Snapshot,
         busy: bool,
     ) -> Element<'_, Message> {
+        if !self.selected.is_supported(self.capabilities) {
+            return iced::widget::Space::new().into();
+        }
         properties::view(
             self.device,
             self.selected,
@@ -538,6 +519,7 @@ impl Page {
                 &baseline.profile.layers[self.layer],
             ),
             busy,
+            self.capabilities,
         )
     }
 }
@@ -557,40 +539,43 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
     {
         return true;
     }
+    if selection
+        .axis()
+        .is_some_and(|axis| profile.axis(axis) != saved.axis(axis))
+    {
+        return true;
+    }
     match selection {
-        Selection::LeftStick => profile.left_stick() != saved.left_stick(),
-        Selection::RightStick => profile.right_stick() != saved.right_stick(),
         Selection::Touchpad(side) => {
             profile.touchpad().unwrap().region(side) != saved.touchpad().unwrap().region(side)
         }
-        Selection::Button(button) => {
-            profile.binding(button) != saved.binding(button)
-                || match button.trigger_index() {
-                    Some(0) => profile.left_trigger() != saved.left_trigger(),
-                    Some(1) => profile.right_trigger() != saved.right_trigger(),
-                    _ => false,
-                }
-        }
+        Selection::Button(button) => profile.binding(button) != saved.binding(button),
+        Selection::LeftStick | Selection::RightStick => false,
     }
 }
 
 fn plugin_slots(selection: Selection) -> [Option<(PluginSlot, &'static str)>; 2] {
     match selection {
-        Selection::LeftStick => [Some((PluginSlot::Stick(0), "")), None],
-        Selection::RightStick => [Some((PluginSlot::Stick(1), "")), None],
+        Selection::LeftStick | Selection::RightStick => [
+            selection.axis().map(|axis| (PluginSlot::Axis(axis), "")),
+            None,
+        ],
         Selection::Button(button) => [
-            Some((button.plugin_slot(), message::mapping_press_mapping())),
+            Some((
+                PluginSlot::Button(button.into()),
+                message::mapping_press_mapping(),
+            )),
             button
-                .trigger_index()
-                .map(|index| (PluginSlot::Trigger(index), message::ui_trigger())),
+                .trigger_axis()
+                .map(|axis| (PluginSlot::Axis(axis), message::ui_trigger())),
         ],
         Selection::Touchpad(side) => [
             Some((
-                PluginSlot::touchpad(side, TouchpadAction::Touch),
+                PluginSlot::Button(PressSource::Touchpad(side, TouchpadAction::Touch)),
                 message::mapping_touch(),
             )),
             Some((
-                PluginSlot::touchpad(side, TouchpadAction::Press),
+                PluginSlot::Button(PressSource::Touchpad(side, TouchpadAction::Press)),
                 message::mapping_press(),
             )),
         ],

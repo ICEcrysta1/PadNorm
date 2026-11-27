@@ -321,7 +321,7 @@ pub(crate) fn run(
             let load = main_page
                 .select(
                     left_sidebar.selected_model(),
-                    left_sidebar.selected_device().is_some(),
+                    left_sidebar.selected_device(),
                 )
                 .map(Message::MainPage);
             let load_theme = main_page.load_theme().map(Message::MainPage);
@@ -434,7 +434,7 @@ impl Window {
                     self.main_page
                         .select(
                             self.left_sidebar.selected_model(),
-                            self.left_sidebar.selected_device().is_some(),
+                            self.left_sidebar.selected_device(),
                         )
                         .map(Message::MainPage)
                 } else {
@@ -473,7 +473,7 @@ impl Window {
                     .main_page
                     .select(
                         self.left_sidebar.selected_model(),
-                        self.left_sidebar.selected_device().is_some(),
+                        self.left_sidebar.selected_device(),
                     )
                     .map(Message::MainPage);
                 Task::batch([navigation, selection, status])

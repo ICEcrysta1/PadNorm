@@ -9,6 +9,7 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
             name: name.into(),
             model,
             connection: Connection::Wired,
+            capabilities: Default::default(),
         },
         phase: Phase::Released,
         metrics: None,
