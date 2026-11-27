@@ -5,6 +5,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use super::super::models::DeviceDefinition;
+use super::super::models::InputCapabilities;
 use super::super::sdl::Sdl;
 use super::super::session::Session;
 use super::SDL_UPDATE_INTERVAL;
@@ -36,6 +37,7 @@ impl Active {
         model: &'static DeviceDefinition,
         device: Session,
         profile: Profile,
+        capabilities: InputCapabilities,
         registry: std::sync::Arc<crate::plugins::Registry>,
         wake: crate::plugins::runtime::Wake,
     ) -> Self {
@@ -45,7 +47,7 @@ impl Active {
             keyboard: KeyboardOutput::default(),
             mouse: MouseOutput::default(),
             device,
-            mapping: Mapper::new(profile),
+            mapping: Mapper::new(profile, capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),
             previous: None,
             last_submission_time: Duration::ZERO,

@@ -1,6 +1,7 @@
 //! 输出合并、插件帧及同一局部配置目标的按键归属。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ButtonState;
@@ -22,7 +23,7 @@ use crate::settings::profile::PluginSlot;
 
 /// 跨设备目标的期望输出只由共享映射层归并和持有。
 pub(super) struct Output {
-    pub(super) registry: std::sync::Arc<crate::plugins::Registry>,
+    registry: Arc<Registry>,
     /// 各插件是否声明局部配置，随注册表快照缓存，不在逐帧路径重扫。
     local: Vec<bool>,
     pub(super) keyboard: KeyboardState,
@@ -42,9 +43,8 @@ fn local_flags(registry: &Registry) -> Vec<bool> {
         .collect()
 }
 
-impl Default for Output {
-    fn default() -> Self {
-        let registry = crate::plugins::registry().expect("配置加载前已读取插件注册表");
+impl Output {
+    pub(super) fn new(registry: Arc<Registry>) -> Self {
         Self {
             local: local_flags(&registry),
             registry,
@@ -57,9 +57,6 @@ impl Default for Output {
             buttons: PressTable::default(),
         }
     }
-}
-
-impl Output {
     pub(super) fn prepare(&mut self) {
         self.keyboard = KeyboardState::default();
         self.mouse = MouseState::default();
@@ -193,10 +190,7 @@ pub(super) struct LayerPlugins {
 }
 
 impl Mapper {
-    pub(crate) fn set_plugin_registry(
-        &mut self,
-        registry: std::sync::Arc<crate::plugins::Registry>,
-    ) {
+    pub(crate) fn set_plugin_registry(&mut self, registry: Arc<Registry>) {
         self.output.local = local_flags(&registry);
         self.output.registry = registry;
         self.prepare_plugin_bindings();
@@ -220,12 +214,6 @@ impl Mapper {
                 };
             self.plugin_bindings[layer] = LayerPlugins {
                 buttons: PressTable::from_fn(|source| {
-                    if self
-                        .capabilities
-                        .is_some_and(|capabilities| !capabilities.supports(source))
-                    {
-                        return None;
-                    }
                     let Target::Plugin { plugin } = self.bindings[layer][source]?.target else {
                         return None;
                     };
@@ -238,10 +226,7 @@ impl Mapper {
                     ))
                 }),
                 axes: AxisTable::from_fn(|axis| {
-                    if self
-                        .capabilities
-                        .is_some_and(|capabilities| !capabilities.has_axis(axis))
-                    {
+                    if !self.capabilities.has_axis(axis) {
                         return None;
                     }
                     let (plugin, key, curve) = match profile.axis(axis) {
@@ -274,8 +259,8 @@ impl Mapper {
         }
     }
 
-    pub(crate) fn take_invalidated_plugins(&mut self) -> std::collections::BTreeSet<usize> {
-        std::mem::take(&mut self.invalidated_plugins)
+    pub(crate) fn take_invalidated_plugins(&mut self) -> BTreeSet<usize> {
+        std::mem::take(&mut self.state.invalidated_plugins)
     }
 
     pub(super) fn invalidate_layer_plugins(&mut self, layers: &[usize]) {
@@ -290,7 +275,7 @@ impl Mapper {
                     continue;
                 };
                 if let Some(plugin) = plugin.plugin(&registry) {
-                    self.invalidated_plugins.insert(plugin);
+                    self.state.invalidated_plugins.insert(plugin);
                 }
             }
             for (_, axis) in layer.axes() {
@@ -303,7 +288,7 @@ impl Mapper {
                     }
                 };
                 if let Some(plugin) = plugin {
-                    self.invalidated_plugins.insert(plugin);
+                    self.state.invalidated_plugins.insert(plugin);
                 }
             }
         }
@@ -317,7 +302,7 @@ impl Mapper {
             .as_ref()
             .expect("插件输入前已收到实体状态")
             .raw;
-        let bindings = &self.plugin_bindings[self.shifts.layer];
+        let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
         // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。
         let mut raw_state = None;
@@ -361,11 +346,12 @@ impl Mapper {
                 frames[plugin].frame.controls.buttons.insert(id, *state);
             }
         }
-        self.plugin_owners.report += 1;
+        self.state.plugin_owners.report += 1;
         let mut button_owners = BTreeMap::new();
         for source in PressSource::all() {
             let state = self.output.plugin_sources[source];
             let held = self
+                .state
                 .plugin_owners
                 .held_since(source, state.is_some_and(|(_, _, held)| held));
             if let (Some((target, state, _)), Some(since)) = (state, held)

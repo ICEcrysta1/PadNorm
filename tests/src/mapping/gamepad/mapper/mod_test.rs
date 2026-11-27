@@ -46,9 +46,9 @@ pub(crate) struct ReportMapper {
 }
 
 impl ReportMapper {
-    pub(crate) fn new(profile: Profile, device: &DeviceDefinition) -> Self {
+    fn new(profile: Profile, device: &DeviceDefinition, registry: Arc<Registry>) -> Self {
         Self {
-            mapper: Mapper::new(profile),
+            mapper: Mapper::new(profile, device.input_capabilities(), registry),
             input_buttons: device.input_buttons,
             output_buttons: device.kind.output_buttons(),
             last: None,
@@ -101,6 +101,48 @@ impl Mapper {
 }
 
 #[test]
+fn reload_uses_the_same_registry_and_device_capabilities() {
+    let device = crate::mapping::gamepad::device::models::DEVICES[0];
+    let mut registry = Registry::default();
+    registry
+        .register(serde_saphyr::from_str(
+            "id: reload_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Reload}\nbuttons: [{id: action, name: {en: Action}}]\n",
+        ).unwrap())
+        .unwrap();
+    let plugin = registry.button_targets()[0];
+    let capabilities = InputCapabilities::new([GamepadButton::South], [], false);
+    let mut profile = Profile::for_device(device);
+    let mut mapper = Mapper::new(profile.clone(), capabilities, Arc::new(registry));
+    let mut input = Input::default();
+    for button in [GamepadButton::South, GamepadButton::East] {
+        input.raw.set_control(
+            button,
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
+    }
+    assert!(
+        mapper
+            .apply(input, &[])
+            .button(GamepadButton::South)
+            .pressed
+    );
+    profile.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Plugin { plugin };
+
+    mapper.replace(profile);
+
+    assert_eq!(mapper.take_invalidated_plugins(), BTreeSet::from([0]));
+    let output = mapper.reapply(&[]).unwrap();
+    assert!(output.button(GamepadButton::South).pressed);
+    assert_eq!(output.button(GamepadButton::East), ButtonState::default());
+}
+
+#[test]
 #[cfg(windows)]
 fn disabled_plugins_skip_input_frame_construction() {
     use crate::plugins::Registry;
@@ -109,7 +151,8 @@ fn disabled_plugins_skip_input_frame_construction() {
         .register(serde_saphyr::from_str("id: skip\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 停用}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: axis, name: {en: 摇杆}}]\ntriggers: [{id: pedal, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
     let guid = registry.manifests()[0].guid.clone();
-    let mut profile = Profile::for_device(crate::mapping::gamepad::device::models::DEVICES[0]);
+    let device = crate::mapping::gamepad::device::models::DEVICES[0];
+    let mut profile = Profile::for_device(device);
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
         plugin: registry.button_targets()[0],
@@ -122,8 +165,11 @@ fn disabled_plugins_skip_input_frame_construction() {
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
         .plugin = Some(registry.triggers()[0]);
-    let mut mapper = Mapper::new(profile);
-    mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
+    let mut mapper = Mapper::new(
+        profile,
+        device.input_capabilities(),
+        Arc::new(registry.clone()),
+    );
     let mut input = Input::default();
     input.raw.set_control(
         GamepadButton::South,
@@ -232,8 +278,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             padnorm_plugin_api::InputState::from(report.input(device.input_buttons).raw)
         };
         let raw = read(&input);
-        let mut mapper = ReportMapper::new(profile, device);
-        mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
+        let mut mapper = ReportMapper::new(profile, device, std::sync::Arc::new(registry.clone()));
         mapper.apply(&input);
         let frames = mapper.plugin_inputs();
         assert_eq!(frames.len(), 1);
@@ -307,8 +352,7 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     trigger.inner_deadzone = 20.0;
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
-    let mut mapper = Mapper::new(profile);
-    mapper.set_plugin_registry(std::sync::Arc::new(registry));
+    let mut mapper = Mapper::new(profile, DEVICES[0].input_capabilities(), Arc::new(registry));
 
     let input = |value| {
         let mut input = Input::default();
@@ -394,8 +438,11 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
     let registry = std::sync::Arc::new(registry);
-    let mut mapper = Mapper::new(profile.clone());
-    mapper.set_plugin_registry(registry.clone());
+    let mut mapper = Mapper::new(
+        profile.clone(),
+        DEVICES[0].input_capabilities(),
+        registry.clone(),
+    );
     let trigger = GamepadButton::LeftTrigger;
     let input = |value| {
         let mut input = Input::default();
@@ -450,8 +497,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
         .output_mode = crate::mapping::TriggerOutput::Digital;
-    let mut mapper = Mapper::new(profile);
-    mapper.set_plugin_registry(registry);
+    let mut mapper = Mapper::new(profile, DEVICES[0].input_capabilities(), registry);
     mapper.apply(input(100), &[]);
     for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
         let actual = mapper.reapply(&outputs(delta)).unwrap().button(trigger);
@@ -535,8 +581,11 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             bytes[8] = 8;
             TestReport::DualSense(DsReport::from_bytes(bytes).unwrap())
         };
-        let mut mapper = ReportMapper::new(profile.clone(), device);
-        mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
+        let mut mapper = ReportMapper::new(
+            profile.clone(),
+            device,
+            std::sync::Arc::new(registry.clone()),
+        );
         mapper.invalidate_layer_plugins(&[0, 1]);
         assert_eq!(
             mapper.take_invalidated_plugins(),
@@ -811,8 +860,7 @@ fn plugin_local_values_follow_input_arbitration() {
         let yaml = profile.to_yaml().unwrap();
         let profile = Profile::parse_for_device(&yaml, device).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
-        let mut mapper = ReportMapper::new(profile, device);
-        mapper.set_plugin_registry(registry.clone());
+        let mut mapper = ReportMapper::new(profile, device, registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
             if device.is_xbox() {
                 TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
@@ -927,7 +975,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         for source in &device.input_buttons[..2] {
             profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin { plugin };
         }
-        let mut mapper = ReportMapper::new(profile, device);
+        let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
             let input = if device.is_xbox() {
                 TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
@@ -1058,7 +1106,8 @@ mod shift_tests {
     fn nested_shifts_release_in_both_orders_and_release_old_outputs() {
         for device in DEVICES {
             for release_parent_first in [false, true] {
-                let mut mapper = ReportMapper::new(profile(device, false), device);
+                let mut mapper =
+                    ReportMapper::new(profile(device, false), device, Default::default());
                 mapper.apply(&input(device, [false, false, true]));
                 assert_output(&mapper, 0);
                 mapper.apply(&input(device, [true, false, true]));
@@ -1083,7 +1132,7 @@ mod shift_tests {
             profile.layers[1].binding_mut(SOURCES[1]).unwrap().target = Target::System {
                 system: SystemButton::Shift0,
             };
-            let mut mapper = ReportMapper::new(profile, device);
+            let mut mapper = ReportMapper::new(profile, device, Default::default());
             mapper.apply(&input(device, [true, false, true]));
             mapper.apply(&input(device, [false, false, true]));
             assert_output(&mapper, 1);
@@ -1102,7 +1151,7 @@ mod shift_tests {
     fn shift_edges_use_one_layer_and_reload_does_not_reactivate_held_shift() {
         for device in DEVICES {
             let profile = profile(device, false);
-            let mut mapper = ReportMapper::new(profile.clone(), device);
+            let mut mapper = ReportMapper::new(profile.clone(), device, Default::default());
             mapper.apply(&input(device, [true, true, true]));
             assert_output(&mapper, 1);
             mapper.apply(&input(device, [true, true, true]));
@@ -1127,7 +1176,7 @@ mod shift_tests {
             for held_before_shift in [false, true] {
                 let mut profile = profile(device, false);
                 profile.layers[1].binding_mut(SOURCES[2]).unwrap().toggle = true;
-                let mut mapper = ReportMapper::new(profile, device);
+                let mut mapper = ReportMapper::new(profile, device, Default::default());
                 mapper.apply(&input(device, [false, false, held_before_shift]));
                 mapper.apply(&input(device, [true, false, true]));
                 assert_eq!(
@@ -1187,8 +1236,8 @@ mod shift_tests {
                     .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
                     .trigger_mut()
                     .plugin = Some(registry.triggers()[1 - side]);
-                let mut mapper = ReportMapper::new(profile, device);
-                mapper.set_plugin_registry(std::sync::Arc::new(registry.clone()));
+                let mut mapper =
+                    ReportMapper::new(profile, device, std::sync::Arc::new(registry.clone()));
                 for (travel, layer) in [(255, 1), (128, 1), (100, 1), (0, 0)] {
                     let mut input = input(device, [false, false, true]);
                     let mut values = [17; 2];
@@ -1281,7 +1330,7 @@ mod shift_tests {
                     InputReport::DualSense(report) => report.as_bytes()[5 + side],
                     InputReport::Xbox(report) => [report.left_trigger, report.right_trigger][side],
                 };
-                let mut mapper = ReportMapper::new(profile, device);
+                let mut mapper = ReportMapper::new(profile, device, Default::default());
                 for (parent, travel) in [(true, 0), (true, 255), (false, 255), (false, 40)] {
                     let mut report = input(device, [false, false, parent]);
                     match &mut report {
@@ -1303,7 +1352,7 @@ mod shift_tests {
                     }
                     assert_eq!(value(mapper.apply(&report)), 0);
                     if travel == 40 {
-                        assert_eq!(mapper.shifts.layer, 0);
+                        assert_eq!(mapper.state.shifts.layer, 0);
                         for _ in 0..3 {
                             assert_eq!(value(mapper.remix()), 0, "{} side={side}", device.id);
                             assert_eq!(
@@ -1330,7 +1379,7 @@ mod shift_tests {
                 Some(ButtonBinding::identity(Target::System {
                     system: SystemButton::Shift1,
                 }));
-            let mut mapper = ReportMapper::new(profile, device);
+            let mut mapper = ReportMapper::new(profile, device, Default::default());
             let InputReport::DualSense(mut report) = input(device, [false, false, true]) else {
                 unreachable!()
             };
@@ -1358,7 +1407,7 @@ mod shift_tests {
                 Some(ButtonBinding::identity(Target::Keyboard {
                     keyboard: KeyboardKey::W,
                 }));
-            let mut mapper = ReportMapper::new(profile.clone(), device);
+            let mut mapper = ReportMapper::new(profile.clone(), device, Default::default());
             let InputReport::DualSense(mut report) = input(device, [false; 3]) else {
                 unreachable!()
             };

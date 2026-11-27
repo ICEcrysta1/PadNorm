@@ -745,7 +745,11 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                 }
             }
         }
-        let mut mapper = Mapper::new(applied.profile);
+        let mut mapper = Mapper::new(
+            applied.profile,
+            device().input_capabilities(),
+            Default::default(),
+        );
         let mut bytes = [0; 64];
         bytes[0] = 1;
         bytes[8] = 0x28;
