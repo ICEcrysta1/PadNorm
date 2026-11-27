@@ -313,7 +313,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let mut workspace = workspace::Workspace::new();
-    workspace.ensure_page(device.id, &snapshot, &directory);
+    workspace.ensure_page(&snapshot);
     assert!(!workspace.dirty(device.id, &snapshot));
 
     let edit = workspace::Message::ButtonMapping(
@@ -325,11 +325,11 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = crate::plugins::Registry::default();
-    catalog.busy = true;
+    catalog.operation = crate::ui::Operation::Running(());
     drop(workspace.update(edit.clone(), &catalog, &registry));
     assert!(!workspace.dirty(device.id, &snapshot));
     // 解除忙：编辑生效。
-    catalog.busy = false;
+    catalog.operation.finish();
     drop(workspace.update(edit, &catalog, &registry));
     assert!(workspace.dirty(device.id, &snapshot));
 

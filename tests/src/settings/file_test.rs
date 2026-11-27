@@ -17,7 +17,7 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
 
         let (entered, started) = tokio::sync::oneshot::channel();
         let (release, ready) = std::sync::mpsc::channel();
-        let save = save_in_background(Category::Mapping, move || {
+        let save = Background::Save(Category::Mapping).run(move || {
             entered.send(()).unwrap();
             ready.recv().unwrap();
             Err::<(), _>(io::Error::other("模拟保存失败"))

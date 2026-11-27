@@ -76,7 +76,6 @@ impl Wake {
 }
 
 enum Initialization {
-    NotSent,
     Pending(Instant),
     Ready,
 }
@@ -92,10 +91,10 @@ struct Worker {
     stop: oneshot::Sender<()>,
     thread: thread::JoinHandle<()>,
     initialization: Initialization,
-    last_sent: Instant,
+    last_sent: Option<Instant>,
+    update_requested: bool,
     pending: VecDeque<Instant>,
     last_sources: std::collections::BTreeMap<String, String>,
-    generation: Option<u64>,
     context: u64,
 }
 
@@ -117,14 +116,17 @@ impl Worker {
         // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
         let mut language = crate::i18n::subscribe();
         let worker_language = *language.borrow_and_update();
-        let start = theme.map_or(Request::Load(worker_language), |(id, language)| {
-            Request::Theme(
-                manifest.clone(),
-                configuration.clone(),
-                language,
-                id.to_owned(),
-            )
-        });
+        let start = theme.map_or_else(
+            || Request::Start(manifest.clone(), configuration.clone(), worker_language),
+            |(id, language)| {
+                Request::Theme(
+                    manifest.clone(),
+                    configuration.clone(),
+                    language,
+                    id.to_owned(),
+                )
+            },
+        );
         let thread = thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -142,18 +144,18 @@ impl Worker {
         Self {
             directory: worker_directory,
             manifest,
+            init: configuration.clone(),
             configuration,
-            init: Default::default(),
             requests,
             responses,
             warnings: notices,
             stop,
             thread,
-            initialization: Initialization::NotSent,
-            last_sent: Instant::now(),
+            initialization: Initialization::Pending(Instant::now()),
+            last_sent: None,
+            update_requested: false,
             pending: VecDeque::new(),
             last_sources: Default::default(),
-            generation: None,
             context: 0,
         }
     }
@@ -164,18 +166,15 @@ impl Worker {
 
     fn send_init(&mut self, output: &mut OutputFrame) -> bool {
         let init = self.configuration.clone();
-        if self
-            .requests
-            .try_send(Request::Init(self.manifest.clone(), init.clone()))
-            .is_err()
-        {
+        if self.requests.try_send(Request::Init(init.clone())).is_err() {
             return false;
         }
         self.init = init;
         self.initialization = Initialization::Pending(Instant::now());
         self.last_sources.clear();
         self.context += 1;
-        self.generation = None;
+        self.last_sent = None;
+        self.update_requested = false;
         self.pending.clear();
         *output = OutputFrame::default();
         true
@@ -197,10 +196,12 @@ impl Worker {
 
     fn input(
         &mut self,
-        generation: u64,
         input: &Arc<PluginInput>,
         output: &mut OutputFrame,
     ) -> Result<bool, &'static str> {
+        if !self.ready() {
+            return Ok(false);
+        }
         // 未绑定帧保留最后一次有效来源。只有来源变化或首次出现时才复制字符串。
         let mut source_changed = false;
         for (id, source) in &input.sources {
@@ -213,14 +214,11 @@ impl Worker {
                 self.last_sources.insert(id.clone(), source.clone());
             }
         }
-        let reset = if self.generation != Some(generation) {
+        let reset = if self.last_sent.is_none() {
             Some(ResetReason::Session)
         } else {
             source_changed.then_some(ResetReason::InputChanged)
         };
-        if !self.ready() {
-            return Ok(false);
-        }
         let changed = reset == Some(ResetReason::InputChanged);
         if changed {
             // 来源交接撤销离散贡献，并让更早的在途结果失效。
@@ -230,15 +228,14 @@ impl Worker {
         }
         self.requests
             .try_send(Request::Input {
-                generation,
                 context: self.context,
                 reset,
                 input: input.clone(),
             })
             .map_err(|_| message::err_plugin_input_overload())?;
-        self.generation = Some(generation);
         let now = Instant::now();
-        self.last_sent = now;
+        self.last_sent = Some(now);
+        self.update_requested = false;
         self.pending.push_back(now);
         Ok(changed)
     }
@@ -417,7 +414,6 @@ pub(crate) struct Runtime {
     /// 无工作进程的槽位恒为默认值。
     outputs: Vec<OutputFrame>,
     pub(crate) diagnostics: Vec<Diagnostic>,
-    generation: u64,
     previous: Vec<Arc<PluginInput>>,
     configuration: Vec<(Arc<super::Manifest>, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeSet<String>,
@@ -437,7 +433,6 @@ impl Runtime {
             workers: Vec::new(),
             outputs: Vec::new(),
             diagnostics: Vec::new(),
-            generation: 0,
             previous: Vec::new(),
             configuration: Vec::new(),
             failures: Default::default(),
@@ -494,21 +489,21 @@ impl Runtime {
                 .collect()
         };
         let mut previous = std::mem::take(&mut self.workers);
-        self.workers = next
+        let mut previous_outputs = std::mem::take(&mut self.outputs);
+        (self.workers, self.outputs) = next
             .iter()
             .enumerate()
             .map(|(index, config)| {
-                let old = self.configuration.iter().position(|item| item == config);
-                if let Some(old) = old {
+                if let Some(old) = self.configuration.iter().position(|item| item == config) {
                     if let Some(worker) = previous[old].take() {
-                        return Some(worker);
+                        return (Some(worker), std::mem::take(&mut previous_outputs[old]));
                     }
                     if self.failures.contains(&config.0.guid) {
-                        return None;
+                        return (None, OutputFrame::default());
                     }
                 }
                 self.failures.remove(&config.0.guid);
-                config.2.then(|| {
+                let worker = config.2.then(|| {
                     Worker::start(
                         registry,
                         index,
@@ -516,28 +511,14 @@ impl Runtime {
                         self.wake.clone(),
                         None,
                     )
-                })
+                });
+                (worker, OutputFrame::default())
             })
-            .collect();
+            .unzip();
         for worker in previous.into_iter().flatten() {
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
         }
-        let mut previous_outputs = std::mem::take(&mut self.outputs);
-        self.outputs = next
-            .iter()
-            .enumerate()
-            .map(|(index, config)| {
-                if self.workers[index].is_none() {
-                    return OutputFrame::default();
-                }
-                self.configuration
-                    .iter()
-                    .position(|item| item.0.guid == config.0.guid)
-                    .and_then(|old| previous_outputs.get_mut(old).map(std::mem::take))
-                    .unwrap_or_default()
-            })
-            .collect();
         self.configuration = next;
         self.failures.retain(|id| {
             self.configuration
@@ -561,12 +542,7 @@ impl Runtime {
                 worker.configuration = configuration;
                 changed = true;
             }
-            let needs_init = match worker.initialization {
-                Initialization::NotSent => true,
-                Initialization::Pending(_) => false,
-                Initialization::Ready => worker.init != worker.configuration,
-            };
-            if needs_init {
+            if worker.ready() && worker.init != worker.configuration {
                 if worker.send_init(&mut self.outputs[index]) {
                     changed = true;
                 } else {
@@ -661,11 +637,13 @@ impl Runtime {
 
     #[cfg(test)]
     pub(crate) fn reset(&mut self) {
-        self.generation += 1;
         self.previous.clear();
         self.outputs.fill(OutputFrame::default());
         for worker in self.workers.iter_mut().flatten() {
             worker.last_sources.clear();
+            worker.context += 1;
+            worker.last_sent = None;
+            worker.update_requested = false;
         }
     }
 
@@ -690,11 +668,7 @@ impl Runtime {
             let Some(worker) = self.workers[index].as_mut() else {
                 continue;
             };
-            match worker.input(
-                self.generation,
-                &self.previous[index],
-                &mut self.outputs[index],
-            ) {
+            match worker.input(&self.previous[index], &mut self.outputs[index]) {
                 Ok(changed) => recompute |= changed,
                 Err(error) => {
                     self.fail(index, error.into());
@@ -748,19 +722,16 @@ impl Runtime {
                             changed = true;
                         }
                     }
-                    WorkerEvent::Output {
-                        generation,
-                        context,
-                        acknowledges_input,
-                        output,
-                    } => {
-                        if acknowledges_input {
-                            worker.pending.pop_front();
+                    WorkerEvent::UpdateRequested => {
+                        if worker.ready() && worker.last_sent.is_some() {
+                            worker.update_requested = true;
                         }
-                        if worker.ready()
-                            && generation == self.generation
-                            && context == worker.context
-                        {
+                    }
+                    WorkerEvent::Output { context, output } => {
+                        worker.pending.pop_front();
+                        if worker.ready() && context == worker.context {
+                            // 管道有序，后续输入应答表示已在重算通知之后执行。
+                            worker.update_requested = false;
                             changed |= self.outputs[index] != output;
                             self.outputs[index] = output;
                         }
@@ -787,17 +758,20 @@ impl Runtime {
                     .into(),
                 );
             }
-            // 无新样本时，每个插件按各自上次发送时间推进，至多保留一份重复输入。
+            // 主动重算与定期续帧都重用宿主的最近输入，且让已在途的实体报告先完成。
             let replay = (failure.is_none()
                 && worker.ready()
                 && worker.pending.is_empty()
-                && repeat_interval.is_some_and(|interval| {
-                    worker.generation.is_none() || worker.last_sent.elapsed() >= interval
-                }))
+                && (worker.update_requested
+                    || repeat_interval.is_some_and(|interval| {
+                        worker
+                            .last_sent
+                            .is_none_or(|sent| sent.elapsed() >= interval)
+                    })))
             .then(|| self.previous.get(index))
             .flatten();
             if let Some(input) = replay {
-                match worker.input(self.generation, input, &mut self.outputs[index]) {
+                match worker.input(input, &mut self.outputs[index]) {
                     Ok(input_changed) => changed |= input_changed,
                     Err(error) => failure = Some(error.into()),
                 }

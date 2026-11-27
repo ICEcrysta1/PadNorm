@@ -6,7 +6,6 @@ mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Border;
@@ -36,17 +35,16 @@ use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
 use crate::mapping::gamepad::{AxisConfig, PressSource};
-use crate::messages::Category;
 use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
 use crate::settings::profile::Profile;
+use crate::ui::catalog::Catalog;
 use crate::ui::catalog::check_icon;
 use crate::ui::catalog::profile_icon;
 use crate::ui::catalog::profile_name;
 use crate::ui::controls;
-use crate::ui::save_task;
 use crate::ui::theme;
 use controls::caption;
 use controls::label;
@@ -56,7 +54,6 @@ use selection::Selection;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
-    directory: PathBuf,
     device: &'static DeviceDefinition,
     capabilities: InputCapabilities,
     /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
@@ -171,13 +168,9 @@ impl BindingEdit {
 }
 
 impl Page {
-    pub(in crate::ui) fn new(
-        directory: PathBuf,
-        device: &'static DeviceDefinition,
-        baseline: &Snapshot,
-    ) -> Self {
+    pub(in crate::ui) fn new(baseline: &Snapshot) -> Self {
+        let device = baseline.device;
         Self {
-            directory,
             device,
             capabilities: device.input_capabilities(),
             saved: baseline.clone(),
@@ -232,18 +225,20 @@ impl Page {
         }
     }
 
-    pub(super) fn save(&self, baseline: &Snapshot) -> Option<Task<Message>> {
+    pub(super) fn save(&self, catalog: &mut Catalog) -> Task<Message> {
+        let Some(baseline) = catalog.snapshot(self.device.id) else {
+            return Task::none();
+        };
         if !self.dirty(baseline) {
-            return None;
+            return Task::none();
         }
         let saved = self.saved.clone();
         let draft = self.draft.clone();
-        let directory = self.directory.clone();
-        Some(save_task(
-            Category::Mapping,
-            move || saved.save(&directory, &draft).map(Box::new),
+        catalog.operation(
+            Some(self.device.id),
+            move |directory| saved.save(&directory, &draft).map(Box::new),
             Message::Saved,
-        ))
+        )
     }
 
     pub(in crate::ui) fn update(

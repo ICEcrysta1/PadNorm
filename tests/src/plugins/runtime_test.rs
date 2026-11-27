@@ -223,7 +223,11 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         .as_ref()
         .unwrap()
         .requests
-        .try_send(Request::Load(crate::settings::Language::En))
+        .try_send(Request::Start(
+            registry.manifests[0].clone(),
+            Default::default(),
+            crate::settings::Language::En,
+        ))
         .unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
     assert!(runtime.diagnostics.iter().any(|item| {
@@ -267,7 +271,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
             .map(|item| item.guid.clone())
             .collect()
     );
-    let original_generation = runtime.generation;
+    let original_generation = runtime.workers[1].as_ref().unwrap().context;
     registry
         .preferences
         .entry("019b6bae-8fc4-49c9-aef2-2e392d022e7e".into())
@@ -286,7 +290,10 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         runtime.workers[1].as_ref().unwrap().pending.is_empty()
     });
     assert!(!runtime.needs_input());
-    assert_eq!(runtime.generation, original_generation);
+    assert_eq!(
+        runtime.workers[1].as_ref().unwrap().context,
+        original_generation
+    );
     assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 1.0);
     registry
         .preferences
@@ -304,14 +311,14 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         runtime.outputs()[0].buttons.contains_key("action")
     });
     // 仅更新时间不推进代次、不重启，已就绪状态保持。
-    let generation = runtime.generation;
+    let generation = runtime.workers[1].as_ref().unwrap().context;
     registry
         .preferences
         .entry("00000000-0000-4000-8000-000000000001".into())
         .or_default()
         .last_used = 1;
     runtime.configure(&registry);
-    assert_eq!(runtime.generation, generation);
+    assert_eq!(runtime.workers[1].as_ref().unwrap().context, generation);
     // 全局配置值变化只重新 Init，所属插件工作进程和线程保持不变。
     let previous = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     registry.configurations.insert(
@@ -693,7 +700,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
             .is_some_and(|stick| stick.position[0] == 0.5)
     });
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
-    let generation = runtime.workers[0].as_ref().unwrap().generation;
+    let last_sent = runtime.workers[0].as_ref().unwrap().last_sent;
     let context = runtime.workers[0].as_ref().unwrap().context;
     let resets = runtime
         .diagnostics
@@ -701,7 +708,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
         .filter(|item| item.message.contains("reset-call"))
         .count();
     runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
-    assert_eq!(runtime.workers[0].as_ref().unwrap().generation, generation);
+    assert_eq!(runtime.workers[0].as_ref().unwrap().last_sent, last_sent);
     assert_ne!(runtime.workers[0].as_ref().unwrap().context, context);
     assert!(runtime.outputs()[0].sticks.is_empty());
     runtime.input(vec![InputFrame::default()]);
@@ -1283,7 +1290,7 @@ fn slow_initialization_uses_latest_input_without_filling_queues() {
     let worker = runtime.workers[0].as_ref().unwrap();
     assert!(!worker.ready());
     assert!(worker.pending.is_empty());
-    assert!(worker.generation.is_none());
+    assert!(worker.last_sent.is_none());
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
     });
@@ -1401,9 +1408,9 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 0.0]);
     let worker = runtime.workers[0].as_mut().unwrap();
     assert!(worker.pending.is_empty());
-    worker.last_sent = Instant::now() - Duration::from_millis(4);
+    worker.last_sent = Some(Instant::now() - Duration::from_millis(4));
 
-    let generation = runtime.generation;
+    let generation = runtime.workers[0].as_ref().unwrap().context;
     runtime.poll(None);
     assert!(runtime.workers[0].as_ref().unwrap().pending.is_empty());
     runtime.poll(Some(Duration::from_millis(1)));
@@ -1413,7 +1420,7 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     wait_with_repeats(&mut runtime, None, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.0, 0.0]
     });
-    assert_eq!(runtime.generation, generation);
+    assert_eq!(runtime.workers[0].as_ref().unwrap().context, generation);
     assert!(runtime.diagnostics.is_empty());
     for worker in runtime.stop() {
         worker.join().unwrap();
@@ -1620,9 +1627,9 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
 
     input.controls.sticks.get_mut("aim").unwrap().position[0] = 0.8;
-    let generation = runtime.generation;
+    let generation = runtime.workers[0].as_ref().unwrap().context;
     assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
-    assert_eq!(runtime.generation, generation);
+    assert_eq!(runtime.workers[0].as_ref().unwrap().context, generation);
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
@@ -1732,11 +1739,15 @@ fn process_async_reset_and_complete_frames() {
         },
     );
     submit(&mut runtime, input.clone(), "button_south");
-    let generation = runtime.generation;
+    let generation = runtime.workers[0].as_ref().unwrap().context;
     input.controls.buttons.get_mut("action").unwrap().value = 100;
     assert!(!submit(&mut runtime, input.clone(), "button_south"));
-    assert_eq!(runtime.generation, generation, "仅模拟行程变化不得取消任务");
-    wait(&mut runtime, |runtime| {
+    assert_eq!(
+        runtime.workers[0].as_ref().unwrap().context,
+        generation,
+        "仅模拟行程变化不得取消任务"
+    );
+    wait_with_repeats(&mut runtime, None, |runtime| {
         runtime.outputs()[0]
             .buttons
             .get("action")

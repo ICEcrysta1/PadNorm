@@ -204,7 +204,7 @@ pub(super) struct Diagram {
     device: &'static DeviceDefinition,
     frame: Option<Arc<Prepared>>,
     requested: Option<Request>,
-    running: Option<Request>,
+    prepare: crate::ui::Operation<Request>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -293,7 +293,7 @@ impl Diagram {
             device,
             frame: None,
             requested: None,
-            running: None,
+            prepare: crate::ui::Operation::default(),
         }
     }
 
@@ -306,7 +306,8 @@ impl Diagram {
     }
 
     pub(super) fn ready(&mut self, result: Result<Arc<Prepared>, String>) -> Task<Message> {
-        let completed = self.running.take();
+        let completed = self.prepare.active().copied();
+        self.prepare.finish();
         match result {
             Ok(frame) => self.frame = Some(frame),
             Err(error) => crate::messages::error(crate::messages::Category::Mapping, error),
@@ -321,21 +322,22 @@ impl Diagram {
         let Some(request) = self.requested else {
             return Task::none();
         };
-        if self.running.is_some()
-            || self
-                .frame
-                .as_ref()
-                .is_some_and(|frame| frame.request == request)
+        if self
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.request == request)
         {
             return Task::none();
         }
-        self.running = Some(request);
-        let device = self.device;
-        let previous = self.frame.clone();
-        crate::ui::background_task(
-            move || Prepared::build(device, request, previous),
-            |result| Message::DiagramReady(result.map_err(|error| error.to_string())),
-        )
+        self.prepare.run(request, || {
+            let device = self.device;
+            let previous = self.frame.clone();
+            crate::ui::background_task(
+                crate::settings::file::Background::Detached,
+                move |_| Prepared::build(device, request, previous),
+                Message::DiagramReady,
+            )
+        })
     }
 
     pub(super) fn view<'a>(

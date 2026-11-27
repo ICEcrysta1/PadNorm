@@ -57,20 +57,17 @@ impl Workspace {
         if let Some(device) = device
             && let Some(baseline) = catalog.snapshot(device.id)
         {
-            self.ensure_page(device.id, baseline, catalog.directory());
+            self.ensure_page(baseline);
         }
     }
 
     /// 首次基线加载完成后补建草稿页，不触碰已有草稿。
-    pub(in crate::ui) fn ensure_page(
-        &mut self,
-        device: &'static str,
-        baseline: &Snapshot,
-        directory: &std::path::Path,
-    ) {
-        let page = self.pages.entry(device).or_insert_with(|| {
-            button_mapping::Page::new(directory.to_path_buf(), baseline.device, baseline)
-        });
+    pub(in crate::ui) fn ensure_page(&mut self, baseline: &Snapshot) {
+        let device = baseline.device.id;
+        let page = self
+            .pages
+            .entry(device)
+            .or_insert_with(|| button_mapping::Page::new(baseline));
         if self.selected == Some(device) {
             page.set_capabilities(self.capabilities);
         }
@@ -94,17 +91,13 @@ impl Workspace {
         device: &'static str,
         catalog: &mut Catalog,
     ) -> Task<Message> {
-        if catalog.busy() {
-            return Task::none();
-        }
-        if let Some(baseline) = catalog.snapshot(device)
-            && let Some(page) = self.pages.get(device)
-            && let Some(task) = page.save(baseline)
-        {
-            catalog.begin_mapping_save(device);
-            return task.map(move |message| Message::ButtonMapping(device, message));
-        }
-        Task::none()
+        self.pages
+            .get(device)
+            .map(|page| {
+                page.save(catalog)
+                    .map(move |message| Message::ButtonMapping(device, message))
+            })
+            .unwrap_or_else(Task::none)
     }
 
     pub(in crate::ui) fn update(

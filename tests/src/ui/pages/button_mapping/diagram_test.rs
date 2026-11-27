@@ -164,16 +164,16 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let _ = diagram.request(first);
     let _ = diagram.request(intermediate);
     let _ = diagram.request(latest);
-    assert_eq!(diagram.running, Some(first));
+    assert_eq!(diagram.prepare.active().copied(), Some(first));
     let first_frame = Prepared::build(device, first, None).unwrap();
     let _ = diagram.ready(Ok(first_frame.clone()));
-    assert_eq!(diagram.running, Some(latest));
+    assert_eq!(diagram.prepare.active().copied(), Some(latest));
 
     let latest_frame = Prepared::build(device, latest, diagram.frame.clone()).unwrap();
     assert!(Arc::ptr_eq(&first_frame.layout, &latest_frame.layout));
     let _ = diagram.ready(Ok(latest_frame));
     let _ = diagram.request(latest);
-    assert_eq!(diagram.running, None);
+    assert_eq!(diagram.prepare.active().copied(), None);
 }
 
 #[test]

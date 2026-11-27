@@ -12,9 +12,11 @@ use crate::plugins::repository::Update;
 use crate::settings::Language;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
+use crate::settings::file::Background;
+use crate::ui::Operation;
+use crate::ui::background_task;
 use crate::ui::controls;
 use crate::ui::next_retry_delay;
-use crate::ui::save_task;
 use crate::ui::theme;
 use controls::operation_icon;
 use iced::Border;
@@ -27,7 +29,6 @@ use iced::Pixels;
 use iced::Subscription;
 use iced::Task;
 use iced::font;
-use iced::futures::SinkExt;
 use iced::widget::Column;
 use iced::widget::Space;
 use iced::widget::column;
@@ -72,10 +73,10 @@ pub(in crate::ui) struct Page {
     draft_mappings: BTreeMap<String, String>,
     address: String,
     catalog: Catalog,
-    work: Option<Work>,
+    preferences: Operation<Work>,
+    repository_refresh: Operation,
+    external_sync: Operation,
     pending_external: bool,
-    syncing_external: bool,
-    refreshing: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -114,7 +115,7 @@ impl Page {
     }
 
     pub(in crate::ui) fn refreshing(&self) -> bool {
-        self.refreshing
+        self.repository_refresh.running()
     }
 
     pub(in crate::ui) fn new(
@@ -138,10 +139,10 @@ impl Page {
             draft_mappings: BTreeMap::new(),
             address: String::new(),
             catalog: Catalog::default(),
-            work: None,
+            preferences: Operation::default(),
+            repository_refresh: Operation::default(),
+            external_sync: Operation::default(),
             pending_external: false,
-            syncing_external: false,
-            refreshing: false,
         }
     }
 
@@ -156,9 +157,9 @@ impl Page {
             self.draft_theme = None;
         }
         let path = self.path.clone();
-        save_task(
-            Category::Settings,
-            move || {
+        background_task(
+            Background::Save(Category::Settings),
+            move |_| {
                 let settings = Settings::reconcile_theme_at(&path)?;
                 let palette = theme::load(settings.theme.as_ref(), settings.language)?;
                 Ok((settings.theme, Box::new(palette)))
@@ -180,7 +181,7 @@ impl Page {
         &self,
         remembered_devices: &BTreeMap<String, String>,
     ) -> Task<Message> {
-        if self.work.is_none() && &self.saved_mappings != remembered_devices {
+        if !self.preferences.running() && &self.saved_mappings != remembered_devices {
             self.load_mappings()
         } else {
             Task::none()
@@ -190,16 +191,13 @@ impl Page {
     fn load_mappings(&self) -> Task<Message> {
         let path = self.path.clone();
         let baseline = self.saved_mappings.clone();
-        crate::ui::refresh_task(
-            Duration::ZERO,
-            None,
-            move || {
+        background_task(
+            Background::Refresh(Duration::ZERO),
+            move |_| {
                 Settings::current_at(&path)
                     .map(|settings| settings.controller_state.remembered_devices())
             },
-            move |result| {
-                Message::MappingsLoaded(baseline, result.map_err(|error| error.to_string()))
-            },
+            move |result| Message::MappingsLoaded(baseline, result),
         )
     }
 
@@ -208,65 +206,48 @@ impl Page {
     }
 
     pub(in crate::ui) fn refresh(&mut self) -> Task<Message> {
-        if self.refreshing {
-            return Task::none();
-        }
-        self.refreshing = true;
-        let sources = self.saved.clone();
-        let mut catalog = self.catalog.clone();
-        Task::run(
-            iced::stream::channel(16, async move |mut output| {
-                let request = sources.list();
-                let (progress, mut updates) = tokio::sync::mpsc::channel(16);
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "在线仓库刷新通过同一消息流发布增量和最终结果"
-                )]
-                let work = tokio::task::spawn_blocking(move || {
-                    catalog.refresh(&request, |update| {
-                        let _ = progress.blocking_send(update);
+        self.repository_refresh.run((), || {
+            let sources = self.saved.clone();
+            let mut catalog = self.catalog.clone();
+            let request = sources.clone();
+            background_task(
+                Background::Detached,
+                move |publish| {
+                    catalog.refresh(&request.list(), |update| {
+                        publish(Message::CatalogUpdated(request.clone(), update));
                     });
-                    catalog
-                });
-                while let Some(update) = updates.recv().await {
-                    let _ = output
-                        .send(Message::CatalogUpdated(sources.clone(), update))
-                        .await;
-                }
-                // 完成消息沿同一条消息流发送，避免覆盖尚未应用的增量。
-                let result = work.await.map_err(|error| error.to_string());
-                let _ = output.send(Message::Refreshed(sources, result)).await;
-            }),
-            std::convert::identity,
-        )
+                    Ok(catalog)
+                },
+                move |result| Message::Refreshed(sources, result),
+            )
+        })
     }
 
     fn sync_external(&mut self, delay: Duration) -> Task<Message> {
-        if self.work.is_some() || self.syncing_external || !self.pending_external {
+        if self.preferences.running() || !self.pending_external {
             return Task::none();
         }
-        self.pending_external = false;
-        self.syncing_external = true;
-        let path = self.path.clone();
-        crate::ui::refresh_task(
-            delay,
-            None,
-            move || Settings::current_at(&path).map(Box::new),
-            move |result| Message::ExternalSynced(delay, result.map_err(|error| error.to_string())),
-        )
+        self.external_sync.run((), || {
+            self.pending_external = false;
+            let path = self.path.clone();
+            background_task(
+                Background::Refresh(delay),
+                move |_| Settings::current_at(&path).map(Box::new),
+                move |result| Message::ExternalSynced(delay, result),
+            )
+        })
     }
 
-    fn begin_work(&mut self, work: Work) -> PathBuf {
+    fn prepare_preferences(&mut self) -> PathBuf {
         self.theme_request += 1;
-        self.pending_external |= self.syncing_external;
-        self.work = Some(work);
+        self.pending_external |= self.external_sync.running();
         self.path.clone()
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ThemeLoaded(request, result) => {
-                if request == self.theme_request && self.work.is_none() {
+                if request == self.theme_request && !self.preferences.running() {
                     match result {
                         Ok((selection, palette)) => {
                             if !theme::available(selection.as_ref()) {
@@ -287,7 +268,7 @@ impl Page {
             }
             Message::Tick => return Task::none(),
             Message::MappingsLoaded(baseline, result) => {
-                if self.work.is_some() || baseline != self.saved_mappings {
+                if self.preferences.running() || baseline != self.saved_mappings {
                     return Task::none();
                 }
                 match result {
@@ -309,7 +290,7 @@ impl Page {
                 return Task::none();
             }
             Message::Refreshed(sources, result) => {
-                self.refreshing = false;
+                self.repository_refresh.finish();
                 // 保存或重新加载可能先于旧请求完成，只接收当前已应用源的结果。
                 if sources != self.saved {
                     return self.refresh();
@@ -333,7 +314,7 @@ impl Page {
                 return Task::none();
             }
             Message::Saved(result) | Message::Reloaded(result) => {
-                self.work = None;
+                self.preferences.finish();
                 let sync = self.sync_external(Duration::ZERO);
                 match result {
                     Ok((settings, palette)) => {
@@ -381,8 +362,8 @@ impl Page {
                 return self.sync_external(Duration::ZERO);
             }
             Message::ExternalSynced(delay, result) => {
-                self.syncing_external = false;
-                if self.work.is_some() || self.pending_external {
+                self.external_sync.finish();
+                if self.preferences.running() || self.pending_external {
                     self.pending_external = true;
                     return self.sync_external(Duration::ZERO);
                 }
@@ -430,7 +411,7 @@ impl Page {
                 }
                 return load_theme;
             }
-            _ if self.work.is_some() => return Task::none(),
+            _ if self.preferences.running() => return Task::none(),
             Message::Address(value) => {
                 self.address = value;
             }
@@ -473,7 +454,7 @@ impl Page {
                 self.draft_mappings.remove(&id);
             }
             Message::Save => {
-                let path = self.begin_work(Work::Save);
+                let path = self.prepare_preferences();
                 let sources = self.draft.clone();
                 let base_sources = self.saved.clone();
                 let changes = PreferenceChanges {
@@ -489,45 +470,50 @@ impl Page {
                     .filter(|id| !self.draft_mappings.contains_key(*id))
                     .cloned()
                     .collect();
-                return save_task(
-                    Category::Settings,
-                    move || {
-                        let mut palette = theme::Palette::default();
-                        Settings::save_preferences_at(
-                            &path,
-                            &base_sources,
-                            &sources,
-                            changes,
-                            &removed_mappings,
-                            |settings| {
-                                palette = theme::load(settings.theme.as_ref(), settings.language)?;
-                                Ok(())
-                            },
-                        )
-                        .map(|settings| (settings, Box::new(palette)))
-                    },
-                    Message::Saved,
-                );
+                return self.preferences.run(Work::Save, || {
+                    background_task(
+                        Background::Save(Category::Settings),
+                        move |_| {
+                            let mut palette = theme::Palette::default();
+                            Settings::save_preferences_at(
+                                &path,
+                                &base_sources,
+                                &sources,
+                                changes,
+                                &removed_mappings,
+                                |settings| {
+                                    palette =
+                                        theme::load(settings.theme.as_ref(), settings.language)?;
+                                    Ok(())
+                                },
+                            )
+                            .map(|settings| (settings, Box::new(palette)))
+                        },
+                        Message::Saved,
+                    )
+                });
             }
             Message::Reload => {
-                let path = self.begin_work(Work::Reload);
-                return save_task(
-                    Category::Settings,
-                    move || {
-                        Settings::reload_at(&path)?;
-                        let settings = Settings::reconcile_theme_at(&path)?;
-                        let palette = theme::load(settings.theme.as_ref(), settings.language)?;
-                        Ok((settings, Box::new(palette)))
-                    },
-                    Message::Reloaded,
-                );
+                let path = self.prepare_preferences();
+                return self.preferences.run(Work::Reload, || {
+                    background_task(
+                        Background::Save(Category::Settings),
+                        move |_| {
+                            Settings::reload_at(&path)?;
+                            let settings = Settings::reconcile_theme_at(&path)?;
+                            let palette = theme::load(settings.theme.as_ref(), settings.language)?;
+                            Ok((settings, Box::new(palette)))
+                        },
+                        Message::Reloaded,
+                    )
+                });
             }
         }
         Task::none()
     }
 
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
-        let editable = self.work.is_none();
+        let editable = !self.preferences.running();
         let title = row![
             controls::label(message::settings_title())
                 .font(Font {
@@ -564,7 +550,7 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let header = column![controls::caption(message::settings_breadcrumb()), title].spacing(5);
-        let (status, color) = match self.work {
+        let (status, color) = match self.preferences.active() {
             Some(Work::Save) => (message::ui_saving(), theme::warning()),
             Some(Work::Reload) => (message::settings_status_reloading(), theme::warning()),
             None if self.draft != self.saved
@@ -575,7 +561,9 @@ impl Page {
             {
                 (message::settings_status_dirty(), theme::warning())
             }
-            None if self.refreshing => (message::settings_status_loading_sources(), theme::curve()),
+            None if self.refreshing() => {
+                (message::settings_status_loading_sources(), theme::curve())
+            }
             None => (message::settings_status_synced(), theme::success_outline()),
         };
         let status = container(
@@ -839,7 +827,7 @@ impl Page {
     }
 
     fn source_row(&self, source: Source) -> Element<'_, Message> {
-        let editable = self.work.is_none();
+        let editable = !self.preferences.running();
         let official = source.is_official();
         let index = self
             .catalog
@@ -865,7 +853,7 @@ impl Page {
                     &(crate::i18n::display::elapsed(index.fetched_at.unwrap_or_default())),
                 )
             }
-        } else if self.refreshing {
+        } else if self.refreshing() {
             message::ui_reading().to_owned()
         } else {
             message::ui_unread().to_owned()
