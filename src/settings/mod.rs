@@ -76,18 +76,7 @@ pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
 pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
 pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
-/// 由统一配置管理的界面语言。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Language {
-    ZhHans,
-    ZhHant,
-    En,
-    Ja,
-    Ko,
-    Fr,
-    De,
-}
+pub use crate::i18n::Language;
 
 impl Default for Language {
     fn default() -> Self {

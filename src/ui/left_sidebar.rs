@@ -1,12 +1,14 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use crate::i18n::message;
+use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use iced::Border;
 use iced::Element;
@@ -28,8 +30,9 @@ use iced::widget::text;
 
 use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
+use crate::mapping::gamepad::DeviceUpdate;
 use crate::mapping::gamepad::Phase;
-use crate::mapping::gamepad::Status;
+use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
@@ -47,7 +50,8 @@ pub(super) struct Sidebar {
     commands: mpsc::Sender<Command>,
     wake: crate::plugins::runtime::Wake,
     events: Events,
-    status: Status,
+    devices: Vec<DeviceStatus>,
+    remembered_devices: BTreeMap<String, String>,
     selected: Option<Selection>,
     debug: bool,
 }
@@ -62,13 +66,13 @@ pub(super) enum Selection {
 pub(super) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
-    Status(Status),
+    Status(Vec<StatusUpdate>),
     Navigate(Page),
 }
 
 // 订阅只在收到状态变更时发消息，空闲时不触发界面重绘。
 #[derive(Clone)]
-struct Events(Arc<Mutex<mpsc::Receiver<Status>>>);
+struct Events(Arc<Mutex<UnboundedReceiver<StatusUpdate>>>);
 
 impl Hash for Events {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -79,7 +83,7 @@ impl Hash for Events {
 impl Sidebar {
     pub(super) fn new(
         commands: mpsc::Sender<Command>,
-        events: mpsc::Receiver<Status>,
+        events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
         wake: crate::plugins::runtime::Wake,
     ) -> Self {
@@ -87,7 +91,8 @@ impl Sidebar {
             commands,
             wake,
             events: Events(Arc::new(Mutex::new(events))),
-            status: Status::default(),
+            devices: Vec::new(),
+            remembered_devices: BTreeMap::new(),
             selected: DEVICES
                 .first()
                 .filter(|_| debug)
@@ -101,7 +106,6 @@ impl Sidebar {
         self.debug = debug;
         if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
             self.selected = self
-                .status
                 .devices
                 .first()
                 .map(|device| Selection::Device(device.info.id.clone()));
@@ -111,11 +115,7 @@ impl Sidebar {
     pub(super) fn update(&mut self, message: Message) {
         match message {
             Message::SetEnabled(id, enabled) => {
-                let Some(device) = self
-                    .status
-                    .devices
-                    .iter_mut()
-                    .find(|device| device.info.id == id)
+                let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
                 else {
                     return;
                 };
@@ -131,35 +131,12 @@ impl Sidebar {
                 };
                 self.wake.signal();
             }
-            Message::Status(status) => {
-                let selected_model = self.selected_model();
-                self.status = status;
-                if self.selected_device().is_none() {
-                    let preview = selected_model.filter(|_| self.debug);
-                    self.selected = preview
-                        .and_then(|model| {
-                            self.status
-                                .devices
-                                .iter()
-                                .find(|device| device.info.model == Some(model))
-                        })
-                        .map(|device| Selection::Device(device.info.id.clone()))
-                        .or_else(|| preview.map(|model| Selection::Preview(model.id)))
-                        .or_else(|| {
-                            self.status
-                                .devices
-                                .first()
-                                .map(|device| Selection::Device(device.info.id.clone()))
-                        });
-                }
-            }
+            Message::Status(_) => {}
             Message::Select(selection) => {
                 let available = match &selection {
-                    Selection::Device(id) => self
-                        .status
-                        .devices
-                        .iter()
-                        .any(|device| &device.info.id == id),
+                    Selection::Device(id) => {
+                        self.devices.iter().any(|device| &device.info.id == id)
+                    }
                     Selection::Preview(id) => self.previews().any(|model| &model.id == id),
                 };
                 if available {
@@ -171,14 +148,57 @@ impl Sidebar {
         }
     }
 
+    pub(super) fn update_devices(&mut self, updates: impl Iterator<Item = DeviceUpdate>) -> bool {
+        let selected_model = self.selected_model();
+        let mut inventory_changed = false;
+        for update in updates {
+            match update {
+                DeviceUpdate::Inventory(devices) => {
+                    self.devices = devices;
+                    inventory_changed = true;
+                }
+                DeviceUpdate::Session { id, phase, metrics } => {
+                    if let Some(device) =
+                        self.devices.iter_mut().find(|device| device.info.id == id)
+                    {
+                        device.phase = phase;
+                        device.metrics = metrics;
+                    }
+                }
+            }
+        }
+        if inventory_changed && self.selected_device().is_none() {
+            let preview = selected_model.filter(|_| self.debug);
+            self.selected = preview
+                .and_then(|model| {
+                    self.devices
+                        .iter()
+                        .find(|device| device.info.model == Some(model))
+                })
+                .map(|device| Selection::Device(device.info.id.clone()))
+                .or_else(|| preview.map(|model| Selection::Preview(model.id)))
+                .or_else(|| {
+                    self.devices
+                        .first()
+                        .map(|device| Selection::Device(device.info.id.clone()))
+                });
+        }
+        inventory_changed
+    }
+
+    pub(super) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
+        self.remembered_devices = devices;
+    }
+
+    pub(super) fn remembered_devices(&self) -> &BTreeMap<String, String> {
+        &self.remembered_devices
+    }
+
     pub(super) fn selected_device(&self) -> Option<&DeviceStatus> {
         let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;
         };
-        self.status
-            .devices
-            .iter()
-            .find(|device| &device.info.id == id)
+        self.devices.iter().find(|device| &device.info.id == id)
     }
 
     pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
@@ -192,7 +212,6 @@ impl Sidebar {
         DEVICES.iter().copied().filter(|model| {
             self.debug
                 && !self
-                    .status
                     .devices
                     .iter()
                     .any(|device| device.info.model == Some(*model))
@@ -203,13 +222,9 @@ impl Sidebar {
         iced::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
-                events
-                    .0
-                    .lock()
-                    .expect("设备状态接收器未发生异常")
-                    .try_iter()
-                    .last()
-                    .map(Message::Status)
+                let mut receiver = events.0.lock().expect("设备状态接收器未发生异常");
+                let updates: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
+                (!updates.is_empty()).then_some(Message::Status(updates))
             })
     }
 
@@ -266,12 +281,11 @@ impl Sidebar {
         )
         .spacing(6);
 
-        let devices: Element<'_, Message> = if self.status.devices.is_empty() && !self.debug {
+        let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
             controls::caption(message::device_not_found()).into()
         } else {
             column(
-                self.status
-                    .devices
+                self.devices
                     .iter()
                     .map(|device| self.device_card(device))
                     .chain(self.previews().map(|model| self.preview_card(model))),
@@ -352,7 +366,7 @@ impl Sidebar {
         );
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
-                && self.status.remembered_devices.contains_key(&device.info.id));
+                && self.remembered_devices.contains_key(&device.info.id));
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let heading = row![
             text(name)

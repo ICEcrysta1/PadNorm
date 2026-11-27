@@ -566,7 +566,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
-    let (_status_tx, statuses) = std::sync::mpsc::channel();
+    let (_status_tx, statuses) = tokio::sync::mpsc::unbounded_channel();
     let (errors, errors_rx) = mpsc::channel();
     let wake = crate::plugins::runtime::Wake::new().unwrap();
     let window = Window {

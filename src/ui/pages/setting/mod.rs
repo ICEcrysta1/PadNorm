@@ -176,8 +176,11 @@ impl Page {
         Task::batch([catalog, self.load_mappings()])
     }
 
-    pub(in crate::ui) fn status(&self, status: &crate::mapping::gamepad::Status) -> Task<Message> {
-        if self.work.is_none() && self.saved_mappings != status.remembered_devices {
+    pub(in crate::ui) fn status(
+        &self,
+        remembered_devices: &BTreeMap<String, String>,
+    ) -> Task<Message> {
+        if self.work.is_none() && &self.saved_mappings != remembered_devices {
             self.load_mappings()
         } else {
             Task::none()
@@ -690,16 +693,6 @@ impl Page {
                     left: 12.0,
                 }),
             );
-        // 按配置中的语言代码排列。
-        let languages = [
-            Language::De,
-            Language::En,
-            Language::Fr,
-            Language::Ja,
-            Language::Ko,
-            Language::ZhHans,
-            Language::ZhHant,
-        ];
         let mut mapping = column![
             container(controls::caption(message::settings_persistent_mapping())).padding(Padding {
                 bottom: 10.0,
@@ -801,7 +794,7 @@ impl Page {
                     .spacing(3)
                     .width(Fill),
                     container(controls::select(
-                        &languages,
+                        Language::ALL,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
                         ToString::to_string,

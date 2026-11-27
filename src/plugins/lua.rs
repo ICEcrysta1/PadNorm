@@ -145,7 +145,7 @@ impl Session {
         configuration: &padnorm_plugin_api::Configuration,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
-        self.host.set("language", self.lua.to_value(&language)?)?;
+        self.set_language(language)?;
         let values = self.lua.create_table()?;
         for field in &configuration.fields {
             use padnorm_plugin_api::ConfigControl;
@@ -214,7 +214,7 @@ impl Session {
     }
 
     pub(super) fn set_language(&self, language: crate::settings::Language) -> mlua::Result<()> {
-        self.host.set("language", self.lua.to_value(&language)?)
+        self.host.set("language", language.code())
     }
 
     pub(super) async fn language_changed(
@@ -224,7 +224,7 @@ impl Session {
         self.set_language(language)?;
         if let Some(callback) = self.entry.get::<Option<Function>>("language_changed")? {
             callback
-                .call_async::<()>((self.lua.to_value(&language)?, self.host.clone()))
+                .call_async::<()>((language.code(), self.host.clone()))
                 .await?;
         }
         Ok(())

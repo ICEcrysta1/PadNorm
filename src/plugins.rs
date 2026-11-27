@@ -776,13 +776,7 @@ fn validate_configuration(
     let mut ids = BTreeSet::new();
     for field in &configuration.fields {
         validate_id(&field.id)?;
-        validate_name(
-            field
-                .name
-                .0
-                .get(default_language)
-                .map_or("", String::as_str),
-        )?;
+        validate_name(&field.name, default_language)?;
         if !ids.insert(&field.id) {
             return Err(invalid(message::err_plugin_duplicate_field(&field.id)));
         }
@@ -849,7 +843,7 @@ fn validate_identity(
     validate_id(id)?;
     validate_guid(guid)?;
     validate_id(default_language)?;
-    validate_name(name.0.get(default_language).map_or("", String::as_str))
+    validate_name(name, default_language)
 }
 
 /// 仅校验声明数据，在线预览不会分配控件引用或注册插件。
@@ -871,7 +865,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         .chain(&manifest.triggers)
     {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
+        validate_name(&item.name, language)?;
         if !ids.insert(&item.id) {
             return Err(invalid(message::err_plugin_duplicate_control(
                 &manifest.id,
@@ -882,7 +876,7 @@ fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
     let mut themes = BTreeSet::new();
     for item in &manifest.themes {
         validate_id(&item.id)?;
-        validate_name(item.name.0.get(language).map_or("", String::as_str))?;
+        validate_name(&item.name, language)?;
         if !themes.insert(&item.id) {
             return Err(invalid(message::err_theme_duplicate(
                 &manifest.id,
@@ -918,8 +912,8 @@ fn validate_id(id: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn validate_name(name: &str) -> io::Result<()> {
-    if name.trim().is_empty() {
+fn validate_name(name: &padnorm_plugin_api::LocalizedText, language: &str) -> io::Result<()> {
+    if name.translation(language).is_none() {
         return Err(invalid(message::err_plugin_empty_name()));
     }
     Ok(())

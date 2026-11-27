@@ -154,17 +154,27 @@ pub enum Control {
 pub struct LocalizedText(pub std::collections::BTreeMap<String, String>);
 
 impl LocalizedText {
+    /// 读取指定语言的非空译文，校验必填语言时使用。
+    pub fn translation(&self, language: &str) -> Option<&str> {
+        self.0
+            .get(language)
+            .map(String::as_str)
+            .filter(|text| !Self::is_blank(text))
+    }
+
     /// 当前语言的译文缺失或空白时，直接回退到插件默认语言。
     pub fn get(&self, language: &str, default_language: &str) -> &str {
-        [language, default_language]
-            .into_iter()
-            .filter_map(|language| self.0.get(language))
-            .find(|text| !text.trim().is_empty())
-            .map_or("", String::as_str)
+        self.translation(language)
+            .or_else(|| self.translation(default_language))
+            .unwrap_or_default()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.values().all(String::is_empty)
+        self.0.values().all(|text| Self::is_blank(text))
+    }
+
+    fn is_blank(text: &str) -> bool {
+        text.trim().is_empty()
     }
 }
 

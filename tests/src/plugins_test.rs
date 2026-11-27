@@ -142,6 +142,20 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     assert_eq!(manifest.name.get("en", "fr"), "English name");
     assert_eq!(manifest.name.get("ko", "fr"), "Nom par défaut");
     assert_eq!(manifest.name.get("de", "fr"), "Nom par défaut");
+    assert!(manifest.name.translation("de").is_none());
+    let mut blank = manifest.clone();
+    blank.description = serde_saphyr::from_str("{fr: ' ', ko: ''}").unwrap();
+    assert!(blank.description.is_empty());
+    assert!(blank.description.get("ko", "fr").is_empty());
+    assert!(
+        !serde_json::to_value(&blank)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .contains_key("description")
+    );
+    blank.name.0.insert("fr".into(), " ".into());
+    assert!(validate_manifest(&blank).is_err());
     assert_eq!(
         manifest.description.get("ko", "fr"),
         "Description par défaut"

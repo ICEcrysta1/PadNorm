@@ -21,9 +21,11 @@ pub(crate) use runtime::Command;
 #[cfg(windows)]
 pub(crate) use runtime::DeviceStatus;
 #[cfg(windows)]
+pub(crate) use runtime::DeviceUpdate;
+#[cfg(windows)]
 pub(crate) use runtime::Phase;
 #[cfg(windows)]
-pub(crate) use runtime::Status;
+pub(crate) use runtime::StatusUpdate;
 #[cfg(windows)]
 pub(crate) use runtime::run;
 

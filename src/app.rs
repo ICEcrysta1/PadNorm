@@ -71,7 +71,7 @@ fn run_window() -> std::io::Result<()> {
     }
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
-        let (status_sender, statuses) = mpsc::channel();
+        let (status_sender, statuses) = tokio::sync::mpsc::unbounded_channel();
         let (running, finished) = tokio::sync::watch::channel(());
         let device_wake = wake.clone();
         let worker = scope.spawn(move || -> io::Result<()> {

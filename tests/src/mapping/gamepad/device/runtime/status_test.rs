@@ -21,14 +21,32 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
         arrival,
         ..device.clone()
     };
-    let mut status = Status {
-        devices: vec![failed.clone()],
-        ..Status::default()
-    };
+    let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let mut status = Status::new(updates);
+    status.devices.push(failed.clone());
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
     status.refresh(Ok(&[detected(20)]), None, &mut attempts);
     assert_eq!(status.devices[0].phase, failed.phase);
+    assert!(matches!(
+        received.try_recv().unwrap(),
+        StatusUpdate::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
+    ));
+    let metrics = Some(Metrics {
+        frequency_hz: 120,
+        conversion_time: None,
+    });
+    status.set_session(&device.id, Phase::Active, metrics);
+    status.set_session(&device.id, Phase::Active, metrics);
+    assert_eq!(
+        received.try_recv().unwrap(),
+        StatusUpdate::Device(DeviceUpdate::Session {
+            id: device.id.clone(),
+            phase: Phase::Active,
+            metrics,
+        })
+    );
+    assert!(received.try_recv().is_err());
     status.refresh(Ok(&[]), None, &mut attempts);
     assert!(status.devices.is_empty());
     assert!(attempts.contains_key(&device.id));
@@ -39,24 +57,23 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
 
 #[test]
 fn discovery_error_updates_when_its_text_changes() {
-    let mut status = Status::default();
+    let _guard = crate::messages::serial_guard();
+    let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let mut status = Status::new(updates);
     let mut attempts = BTreeMap::new();
-    assert!(status.refresh(
-        Err(std::io::Error::other("第一次失败")),
-        None,
-        &mut attempts
-    ));
-    assert!(!status.refresh(
-        Err(std::io::Error::other("第一次失败")),
-        None,
-        &mut attempts
-    ));
-    assert!(status.refresh(
-        Err(std::io::Error::other("第二次失败")),
-        None,
-        &mut attempts
-    ));
-    assert_eq!(status.discovery_error.as_deref(), Some("第二次失败"));
-    assert!(status.refresh(Ok(&[]), None, &mut attempts));
+    for (message, expected) in [
+        ("盘点设备第一次失败", 1),
+        ("盘点设备第一次失败", 0),
+        ("盘点设备第二次失败", 1),
+    ] {
+        status.refresh(Err(std::io::Error::other(message)), None, &mut attempts);
+        assert_eq!(crate::messages::drain_matching("盘点设备").len(), expected);
+    }
+    assert_eq!(
+        status.discovery_error.as_deref(),
+        Some("盘点设备第二次失败")
+    );
+    status.refresh(Ok(&[]), None, &mut attempts);
     assert!(status.discovery_error.is_none());
+    assert!(received.try_recv().is_err());
 }

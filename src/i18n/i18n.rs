@@ -6,38 +6,57 @@ use std::sync::atomic::Ordering;
 
 use tokio::sync::watch;
 
-use crate::settings::Language;
+// 语言代码同时用于配置、进程通信和插件，表的顺序也是设置页的显示顺序。
+macro_rules! languages {
+    ($apply:ident ($($input:tt)*)) => {
+        $apply! {
+            ($($input)*)
+            De,     "de",      "Deutsch",  de,      "locales/de.rs";
+            En,     "en",      "English",  en,      "locales/en.rs";
+            Fr,     "fr",      "Français", fr,      "locales/fr.rs";
+            Ja,     "ja",      "日本語",     ja,      "locales/ja.rs";
+            Ko,     "ko",      "한국어",     ko,      "locales/ko.rs";
+            ZhHans, "zh-hans", "简体中文",   zh_hans, "locales/zh-hans.rs";
+            ZhHant, "zh-hant", "繁體中文",   zh_hant, "locales/zh-hant.rs";
+        }
+    };
+}
 
-#[path = "locales/de.rs"]
-mod de;
-#[path = "locales/en.rs"]
-mod en;
-#[path = "locales/fr.rs"]
-mod fr;
-#[path = "locales/ja.rs"]
-mod ja;
-#[path = "locales/ko.rs"]
-mod ko;
-#[path = "locales/zh-hans.rs"]
-mod zh_hans;
-#[path = "locales/zh-hant.rs"]
-mod zh_hant;
+macro_rules! declare_languages {
+    (() $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
+        $(#[path = $path] mod $locale;)+
 
-// 由统一配置路径应用语言；显示时只读原子值，插件通过通知接收变化。
-static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+        /// 由统一配置管理的界面语言。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+        #[repr(u8)]
+        pub enum Language {
+            $(#[serde(rename = $code)] $variant,)+
+        }
+
+        impl Language {
+            pub(crate) const ALL: &[Self] = &[$(Self::$variant,)+];
+
+            pub(crate) const fn code(self) -> &'static str {
+                match self { $(Self::$variant => $code,)+ }
+            }
+        }
+
+        impl std::fmt::Display for Language {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(match self { $(Self::$variant => $label,)+ })
+            }
+        }
+    };
+}
+languages!(declare_languages());
+
+// 只有语言枚举可写入原子量，读路径按同一张表取值。
+static LANGUAGE: AtomicU8 = AtomicU8::new(Language::ZhHans as u8);
 static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
     LazyLock::new(|| watch::channel(language()).0);
 
 pub(crate) fn language() -> Language {
-    match LANGUAGE.load(Ordering::Relaxed) {
-        0 => Language::ZhHans,
-        1 => Language::ZhHant,
-        3 => Language::Ja,
-        4 => Language::Ko,
-        5 => Language::Fr,
-        6 => Language::De,
-        _ => Language::En,
-    }
+    Language::ALL[usize::from(LANGUAGE.load(Ordering::Relaxed))]
 }
 
 pub(crate) fn set_language(language: Language) {
@@ -50,23 +69,23 @@ pub(crate) fn subscribe() -> watch::Receiver<Language> {
     LANGUAGE_UPDATES.subscribe()
 }
 
+macro_rules! render_for_language {
+    (($key:ident $args:tt) $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
+        match $crate::i18n::language() {
+            $($crate::i18n::Language::$variant => i18n!(@render $locale $key $args),)+
+        }
+    };
+}
+
 macro_rules! i18n {
-    (@render $locale:ident, $key:ident) => {
+    (@render $locale:ident $key:ident ()) => {
         $crate::i18n::$locale::message!($key)
     };
-    (@render $locale:ident, $key:ident, $($args:tt)*) => {
-        format!($crate::i18n::$locale::message!($key), $($args)*)
+    (@render $locale:ident $key:ident ($($args:tt)+)) => {
+        format!($crate::i18n::$locale::message!($key), $($args)+)
     };
-    ($key:ident $(, $($args:tt)*)?) => {
-        match $crate::i18n::language() {
-            $crate::settings::Language::ZhHans => i18n!(@render zh_hans, $key $(, $($args)*)?),
-            $crate::settings::Language::ZhHant => i18n!(@render zh_hant, $key $(, $($args)*)?),
-            $crate::settings::Language::En => i18n!(@render en, $key $(, $($args)*)?),
-            $crate::settings::Language::Ja => i18n!(@render ja, $key $(, $($args)*)?),
-            $crate::settings::Language::Ko => i18n!(@render ko, $key $(, $($args)*)?),
-            $crate::settings::Language::Fr => i18n!(@render fr, $key $(, $($args)*)?),
-            $crate::settings::Language::De => i18n!(@render de, $key $(, $($args)*)?),
-        }
+    ($key:ident $(, $($args:tt)+)?) => {
+        languages!(render_for_language ($key ($($($args)+)?)))
     };
 }
 

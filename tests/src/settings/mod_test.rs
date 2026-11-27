@@ -124,7 +124,10 @@ fn window_layout_uses_memory_and_overwrites_external_edits() {
         ("ko", Language::Ko),
         ("fr", Language::Fr),
         ("de", Language::De),
+        ("zh-hans", Language::ZhHans),
+        ("zh-hant", Language::ZhHant),
     ] {
+        assert_eq!(language.code(), locale);
         let settings = Settings::parse(&format!("{legacy}language: {locale}\n")).unwrap();
         assert_eq!(settings.language, language);
         assert_eq!(

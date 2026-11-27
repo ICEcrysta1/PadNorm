@@ -16,6 +16,7 @@ disallowed-macros = [
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
+    { path = "tokio::sync::mpsc::UnboundedSender::send", reason = "设备状态发送只能经 mapping::gamepad::device::runtime::status::Status::publish；调用方使用状态层的更新方法。" },
     # 抽象控件按身份访问。协议层使用 RawInput 的写入口，业务以 PressSource / Axis 查能力和映射。
     { path = "padnorm::mapping::gamepad::target::GamepadButton::index", reason = "按键数组位置由统一控件表所有。请使用 PressSource 查绑定、RawInput 查输入或 GamepadOutput 查输出。" },
     { path = "padnorm::mapping::gamepad::mapper::InputKey::read_sample", reason = "按键、摇杆和扳机统一由 RawInput::control 读取。" },

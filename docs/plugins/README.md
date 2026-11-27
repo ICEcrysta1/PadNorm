@@ -48,7 +48,7 @@ sticks: [{id: stick, name: {en: Stick, zh-hans: 摇杆}}]
 | --- | --- |
 | 语言代码 | `de`、`en`、`fr`、`ja`、`ko`、`zh-hans`、`zh-hant` |
 | 语言表 | `{en: Example, zh-hans: 示例}`。单语言也使用语言表。 |
-| 显示回退 | 当前界面语言 → 插件默认语言。省略缺失译文的键。 |
+| 显示回退 | 当前界面语言 → 插件默认语言。缺失或全空白的译文视为未填写，必填名称需要提供非空白的默认语言译文。 |
 | Lua 读取 | `manifest.name` 和 `manifest.description` 是原始语言表，`host.language` 是当前语言。 |
 
 ## 配置项

@@ -17,6 +17,7 @@ use std::sync::mpsc::Sender;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
+use tokio::sync::mpsc::UnboundedSender;
 use windows_sys::Win32::System::Threading::CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
 use windows_sys::Win32::System::Threading::CreateWaitableTimerExW;
 use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
@@ -39,9 +40,11 @@ use crate::settings::catalog::Update;
 use crate::settings::profile::Profile;
 use active::Active;
 pub(crate) use status::DeviceStatus;
+pub(crate) use status::DeviceUpdate;
 use status::Metrics;
 pub(crate) use status::Phase;
-pub(crate) use status::Status;
+use status::Status;
+pub(crate) use status::StatusUpdate;
 
 const SDL_UPDATE_INTERVAL: Duration = Duration::from_millis(1);
 
@@ -62,7 +65,7 @@ pub(crate) enum Command {
 
 pub(crate) fn run(
     commands: Receiver<Command>,
-    updates: Sender<Status>,
+    updates: UnboundedSender<StatusUpdate>,
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
     should_stop: fn() -> bool,
@@ -80,7 +83,7 @@ pub(crate) fn run(
     // 先读代数再取快照：记录的代数不超前于实际持有的快照，期间的发布不会丢失。
     let registry_version = crate::plugins::registry_version();
     let plugin_registry = crate::plugins::registry()?;
-    let mut status = Status::default();
+    let mut status = Status::new(updates);
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
@@ -91,8 +94,7 @@ pub(crate) fn run(
             settings
         }
     };
-    status.remembered_devices = settings.controller_state.remembered_devices();
-    let _ = updates.send(status.clone());
+    status.set_remembered_devices(settings.controller_state.remembered_devices());
     let mut runtime = Runtime {
         profiles,
         plugin_registry,
@@ -100,7 +102,6 @@ pub(crate) fn run(
         status,
         settings,
         settings_path,
-        updates,
         wake,
         active: None,
         sdl,
@@ -174,7 +175,6 @@ struct Runtime {
     sdl: Sdl,
     settings: Settings,
     settings_path: PathBuf,
-    updates: Sender<Status>,
     wake: Wake,
     auto_attempted: BTreeMap<String, u64>,
     metrics_started: Instant,
@@ -228,8 +228,6 @@ impl Runtime {
                     }
                     // 驱动清理失败也不能重新接管已经取消映射的设备。
                     self.settings = next;
-                    self.status.remembered_devices =
-                        self.settings.controller_state.remembered_devices();
                     if self.active.as_ref().is_some_and(|current| {
                         !self
                             .settings
@@ -244,7 +242,6 @@ impl Runtime {
                 if let Err(error) = refreshed {
                     crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
                 }
-                let _ = self.updates.send(self.status.clone());
             }
             Update::Profile(next) => {
                 if let Some(current) = self.active.as_mut()
@@ -258,12 +255,14 @@ impl Runtime {
     }
 
     fn sync_persistence(&mut self) -> io::Result<()> {
-        self.settings = hiding::sync_persistent(
+        let result = hiding::sync_persistent(
             &self.settings_path,
             self.active.as_ref().map(|current| current.id.as_str()),
-        )?;
-        self.status.remembered_devices = self.settings.controller_state.remembered_devices();
-        Ok(())
+        )
+        .map(|settings| self.settings = settings);
+        self.status
+            .set_remembered_devices(self.settings.controller_state.remembered_devices());
+        result
     }
 
     fn auto_command(&self) -> Option<Command> {
@@ -296,11 +295,14 @@ impl Runtime {
         self.registry_version = version;
         let next_registry = crate::plugins::registry()?;
         if !std::sync::Arc::ptr_eq(&self.plugin_registry, &next_registry) {
-            self.status.plugin_diagnostics.retain(|diagnostic| {
-                diagnostic
-                    .plugin
-                    .as_ref()
-                    .is_none_or(|id| self.plugin_registry.enabled(id) == next_registry.enabled(id))
+            self.status.retain_plugin_diagnostics(|diagnostic| {
+                diagnostic.plugin.as_ref().is_some_and(|id| {
+                    self.plugin_registry.enabled(id) == next_registry.enabled(id)
+                        && next_registry
+                            .manifests()
+                            .iter()
+                            .any(|manifest| &manifest.guid == id)
+                })
             });
             self.plugin_registry = next_registry;
             if let Some(current) = self.active.as_mut() {
@@ -309,15 +311,6 @@ impl Runtime {
                     .mapping
                     .set_plugin_registry(self.plugin_registry.clone());
             }
-            self.status.plugin_diagnostics.retain(|item| {
-                item.plugin.as_ref().is_some_and(|id| {
-                    self.plugin_registry
-                        .manifests()
-                        .iter()
-                        .any(|manifest| &manifest.guid == id)
-                })
-            });
-            let _ = self.updates.send(self.status.clone());
         }
         Ok(())
     }
@@ -376,12 +369,11 @@ impl Runtime {
             None
         };
         if let Some(error) = error {
-            self.status
-                .set(&self.updates, &id, Phase::Failed(error), None);
+            self.status.set_session(&id, Phase::Failed(error), None);
             return false;
         }
         let model = model.expect("已确认会话型号");
-        self.status.set(&self.updates, &id, Phase::Starting, None);
+        self.status.set_session(&id, Phase::Starting, None);
         let capabilities = device.capabilities;
         let opened =
             Session::open(&device, model, &mut self.sdl, &self.hid).and_then(|(device, input)| {
@@ -408,14 +400,15 @@ impl Runtime {
                         );
                     }
                 };
-                self.status.remembered_devices = state.remembered_devices();
+                self.status
+                    .set_remembered_devices(state.remembered_devices());
                 self.settings.controller_state = state;
                 Ok(active)
             });
         match opened {
             Ok(active) => {
-                self.status.plugin_diagnostics.clear();
-                self.status.set(&self.updates, &id, Phase::Active, None);
+                self.status.retain_plugin_diagnostics(|_| false);
+                self.status.set_session(&id, Phase::Active, None);
                 self.active = Some(active);
                 self.metrics_started = Instant::now();
                 self.report_count = 0;
@@ -423,7 +416,7 @@ impl Runtime {
             }
             Err(error) => {
                 self.status
-                    .set(&self.updates, &id, Phase::Failed(error.to_string()), None);
+                    .set_session(&id, Phase::Failed(error.to_string()), None);
             }
         }
         // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
@@ -442,25 +435,21 @@ impl Runtime {
         match hiding::remember_mapping(&self.settings_path, &id, None) {
             Ok(state) => {
                 self.settings.controller_state = state;
-                self.status.remembered_devices =
-                    self.settings.controller_state.remembered_devices();
             }
             Err(error) => {
                 self.status
-                    .set(&self.updates, &id, Phase::Failed(error.to_string()), None);
-                let _ = self.updates.send(self.status.clone());
+                    .set_session(&id, Phase::Failed(error.to_string()), None);
                 return false;
             }
         }
         if self.active.as_ref().is_some_and(|current| current.id == id) {
             let _ = self.close_active(None);
         } else {
-            self.status.set(&self.updates, &id, Phase::Released, None);
+            self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
             crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
         }
-        let _ = self.updates.send(self.status.clone());
         true
     }
 
@@ -525,12 +514,8 @@ impl Runtime {
                     Ok(self.inventory.devices.as_slice())
                 }
             };
-            if self
-                .status
-                .refresh(devices, active_id, &mut self.auto_attempted)
-            {
-                let _ = self.updates.send(self.status.clone());
-            }
+            self.status
+                .refresh(devices, active_id, &mut self.auto_attempted);
         }
         if let Some(current) = self.active.as_ref()
             && current.model.is_xbox()
@@ -547,9 +532,8 @@ impl Runtime {
     }
 
     fn forward(&mut self, mut received: bool) {
-        if self.active.is_none() && !self.status.plugin_phases.is_empty() {
-            self.status.plugin_phases.clear();
-            let _ = self.updates.send(self.status.clone());
+        if self.active.is_none() {
+            self.status.set_plugin_phases(&BTreeMap::new());
         }
         if let Some(current) = self.active.as_mut() {
             let result = (|| -> io::Result<()> {
@@ -570,11 +554,7 @@ impl Runtime {
             })();
             match result {
                 Ok(()) => {
-                    let phases = current.plugins.phases();
-                    let phases_changed = self.status.plugin_phases != *phases;
-                    if phases_changed {
-                        self.status.plugin_phases = phases.clone();
-                    }
+                    self.status.set_plugin_phases(current.plugins.phases());
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
@@ -584,18 +564,12 @@ impl Runtime {
                             crate::plugins::manager::record_usage(started, worker_wake)
                         });
                     }
-                    if self
-                        .status
-                        .record_plugin_diagnostics(current.plugins.diagnostics.drain(..))
-                        || phases_changed
-                    {
-                        let _ = self.updates.send(self.status.clone());
-                    }
+                    self.status
+                        .record_plugin_diagnostics(current.plugins.diagnostics.drain(..));
                     let now = Instant::now();
                     let elapsed = now.duration_since(self.metrics_started);
                     if elapsed >= Duration::from_secs(1) {
-                        self.status.set(
-                            &self.updates,
+                        self.status.set_session(
                             &current.id,
                             Phase::Active,
                             Some(Metrics {
@@ -623,7 +597,7 @@ impl Runtime {
             return failure.map_or(Ok(()), Err);
         };
         let id = current.id.clone();
-        self.status.set(&self.updates, &id, Phase::Stopping, None);
+        self.status.set_session(&id, Phase::Stopping, None);
         let result = crate::with_cleanup(
             failure.map_or(Ok(()), Err),
             current.close(&self.sdl),
@@ -633,7 +607,7 @@ impl Runtime {
             Ok(()) => Phase::Released,
             Err(error) => Phase::Failed(error.to_string()),
         };
-        self.status.set(&self.updates, &id, phase, None);
+        self.status.set_session(&id, phase, None);
         result
     }
 }
