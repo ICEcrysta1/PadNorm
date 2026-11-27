@@ -14,7 +14,7 @@ use crate::mapping::ValidationError;
 use crate::mapping::gamepad::NumberParameter;
 use crate::mapping::gamepad::Target;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ButtonBinding {
     pub(crate) target: Target,
     #[serde(default)]
@@ -70,11 +70,11 @@ impl ButtonBinding {
     }
 
     pub(crate) fn validate(&self) -> io::Result<()> {
-        Self::validate_turbo_target(self.target, self.turbo)?;
+        Self::validate_turbo_target(&self.target, self.turbo)?;
         Self::validate_turbo_timing(self.turbo_interval_ms, self.turbo_jitter_ms)
     }
 
-    pub(crate) fn validate_turbo_target(target: Target, turbo: bool) -> io::Result<()> {
+    pub(crate) fn validate_turbo_target(target: &Target, turbo: bool) -> io::Result<()> {
         if matches!(target, Target::System { .. }) && turbo {
             return Err(ValidationError::ShiftTurbo.into());
         }

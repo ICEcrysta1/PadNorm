@@ -44,24 +44,24 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                 if sender.send(message).await.is_err() || failed { break; }
             }
         });
-        let result = async {
+        let result: Result<(), Box<dyn std::error::Error>> = async {
             let (updates, mut requested) = mpsc::channel(1);
             let mut session = match commands.recv().await {
                 Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
                     crate::i18n::set_language(language);
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
-                        return Err(mlua::Error::external(message::err_theme_unavailable(&id)));
+                        return Err(message::err_theme_unavailable(&id).into());
                     }
                     let session = Session::load(directory, updates)?;
                     let colors = session.theme(&id, &configuration, language).await?;
-                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(colors))).await.map_err(mlua::Error::external)?;
+                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(colors))).await?;
                     return Ok(());
                 }
                 Some(Ok(Request::Load(language))) => {
                     crate::i18n::set_language(language);
                     Session::load(directory, updates)?
                 }
-                _ => return Err(mlua::Error::external(message::err_plugin_missing_start())),
+                _ => return Err(message::err_plugin_missing_start().into()),
             };
             let mut started: Option<Instant> = None;
             let mut last = None;
@@ -69,7 +69,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                 let command = tokio::select! {
                     command = commands.recv() => command,
                     warning = session.diagnostic() => {
-                        send_message(&mut writer, &Response::Warning(warning?)).await.map_err(mlua::Error::external)?;
+                        send_message(&mut writer, &Response::Warning(warning?)).await?;
                         continue;
                     }
                     update = requested.recv(), if last.is_some() => {
@@ -78,7 +78,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         let output = session.process(input, started.expect("输入快照在初始化后建立").elapsed().as_millis() as u64)?;
                         send_message(&mut writer, &Response::Event(WorkerEvent::Output {
                             generation: *generation, context: *context, acknowledges_input: false, output,
-                        })).await.map_err(mlua::Error::external)?;
+                        })).await?;
                         continue;
                     }
                 };
@@ -87,7 +87,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         // 语言可能已由先到的 Language 消息更新，Init 不再使用过期快照覆盖。
                         let language = crate::i18n::language();
                         session.init(&manifest, &init, language).await?;
-                        send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await.map_err(mlua::Error::external)?;
+                        send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await?;
                         started = Some(Instant::now());
                         last = None;
                         while requested.try_recv().is_ok() {}
@@ -107,7 +107,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         input,
                     })) => {
                         let Some(started) = started else {
-                            return Err(mlua::Error::external(message::err_plugin_missing_start()));
+                            return Err(message::err_plugin_missing_start().into());
                         };
                         if let Some(reason) = reset {
                             session.reset(&input, reason).await?;
@@ -116,7 +116,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         let output = session.process(&input, started.elapsed().as_millis() as u64)?;
                         send_message(&mut writer, &Response::Event(WorkerEvent::Output {
                             generation, context, acknowledges_input: true, output,
-                        })).await.map_err(mlua::Error::external)?;
+                        })).await?;
                         last = Some((generation, context, input));
                     }
                     Some(Ok(Request::Stop)) | None => {
@@ -125,16 +125,18 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                         }
                         break;
                     }
-                    Some(Err(error)) => return Err(mlua::Error::external(error)),
-                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(mlua::Error::external(message::err_plugin_duplicate_start())),
+                    Some(Err(error)) => return Err(error.into()),
+                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(message::err_plugin_duplicate_start().into()),
                 }
             }
             Ok(())
         }.await;
         reading.abort();
         if let Err(error) = result {
-            let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error.to_string()))).await;
-            crate::messages::diagnostic(message::err_plugin_execution_failed(&error));
+            let error = error.to_string();
+            let diagnostic = message::err_plugin_execution_failed(&error);
+            let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error))).await;
+            crate::messages::diagnostic(diagnostic);
         }
         Ok(())
     })

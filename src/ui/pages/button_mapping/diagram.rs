@@ -397,9 +397,10 @@ impl Diagram {
                 }
                 for target in targets {
                     let icon = match target.selection {
-                        Selection::Button(source) => {
-                            target_icon(draft.binding(source).unwrap().target, frame.builtin.device)
-                        }
+                        Selection::Button(source) => target_icon(
+                            draft.binding(source).unwrap().target.clone(),
+                            frame.builtin.device,
+                        ),
                         _ => target.selection.icon(frame.builtin.device).into(),
                     };
                     let control = controls::mapping_button(

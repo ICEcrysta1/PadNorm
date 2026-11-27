@@ -123,7 +123,7 @@ pub(super) fn target_icon(
     target: Target,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> Icon {
-    if let Target::Plugin { plugin } = target
+    if let Target::Plugin { plugin } = &target
         && let Ok(registry) = crate::plugins::registry()
     {
         #[derive(Default)]
@@ -142,15 +142,15 @@ pub(super) fn target_icon(
             cache.icons = registry
                 .button_targets()
                 .iter()
-                .filter_map(|&target| {
+                .filter_map(|target| {
                     registry
                         .button_icon(target)
-                        .map(|icon| (target, PngHandle::reuse(icon, previous.get(&target))))
+                        .map(|icon| (target.clone(), PngHandle::reuse(icon, previous.get(target))))
                 })
                 .collect();
             cache.registry = current;
         }
-        if let Some(icon) = cache.icons.get(&plugin) {
+        if let Some(icon) = cache.icons.get(plugin) {
             return Icon::Png(icon.handle.clone());
         }
     }

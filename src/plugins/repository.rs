@@ -123,33 +123,88 @@ impl Sources {
     }
 }
 
-/// 对应 online_repo.yaml 的每项；download_url 是能力声明地址，不是压缩包。
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Plugin {
-    pub id: String,
+/// 远端清单的发布身份。只有匹配该身份的预览可复用或用于下载。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+pub(crate) struct Release {
     pub guid: String,
+    pub version: String,
+    pub download_url: String,
+}
+
+/// online_repo.yaml 的展示摘要及发布身份。
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Listing {
+    pub id: String,
     pub name: padnorm_plugin_api::LocalizedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_language: Option<String>,
-    pub version: String,
     #[serde(default)]
     pub author: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub license: String,
     #[serde(default)]
     pub description: padnorm_plugin_api::LocalizedText,
-    pub download_url: String,
-    /// 在线预览只持有声明和 PNG，不进入插件注册表或运行时。
-    #[serde(skip)]
-    pub manifest: Option<Arc<super::Manifest>>,
-    /// 预览校验过的清单原文；安装时直接落盘，不重复下载。
-    #[serde(skip)]
-    pub manifest_text: Option<Arc<str>>,
+    #[serde(flatten)]
+    pub release: Release,
+}
+
+/// 校验后的声明与原文一起缓存，安装直接使用同一份数据。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct VerifiedManifest {
+    manifest: super::Manifest,
+    text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Preview {
+    #[default]
+    Pending,
+    Failed,
+    Ready {
+        package: Arc<VerifiedManifest>,
+        #[cfg(windows)]
+        logo: Option<Arc<super::PngIcon>>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plugin {
+    pub(crate) listing: Listing,
+    preview: Preview,
+}
+
+impl From<Listing> for Plugin {
+    fn from(listing: Listing) -> Self {
+        Self {
+            listing,
+            preview: Preview::Pending,
+        }
+    }
+}
+
+impl Plugin {
+    pub(crate) fn release(&self) -> &Release {
+        &self.listing.release
+    }
+
+    pub(crate) fn manifest(&self) -> Option<&super::Manifest> {
+        match &self.preview {
+            Preview::Ready { package, .. } => Some(&package.manifest),
+            _ => None,
+        }
+    }
+
     #[cfg(windows)]
-    #[serde(skip)]
-    pub logo: Option<Arc<super::PngIcon>>,
-    #[serde(skip)]
-    pub preview_error: Option<String>,
+    pub(crate) fn logo(&self) -> Option<&Arc<super::PngIcon>> {
+        match &self.preview {
+            Preview::Ready { logo, .. } => logo.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_preview_pending(&self) -> bool {
+        matches!(self.preview, Preview::Pending)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -169,7 +224,11 @@ pub struct Catalog {
 #[derive(Clone, Debug)]
 pub(crate) enum Update {
     Index(Index),
-    Plugin(String, Box<Plugin>),
+    Preview {
+        source: String,
+        release: Release,
+        preview: Preview,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -213,23 +272,22 @@ impl Catalog {
                             return index;
                         }
                         match fetch(&agent, &index.source.url) {
-                            Ok(mut plugins) => {
-                                for plugin in &mut plugins {
-                                    // 已发布版本的成功预览按身份、版本和声明地址复用。
-                                    if let Some(cached) = index.plugins.iter().find(|cached| {
-                                        cached.guid == plugin.guid
-                                            && cached.version == plugin.version
-                                            && cached.download_url == plugin.download_url
-                                    }) {
-                                        plugin.manifest = cached.manifest.clone();
-                                        plugin.manifest_text = cached.manifest_text.clone();
-                                        #[cfg(windows)]
+                            Ok(listings) => {
+                                index.plugins = listings
+                                    .into_iter()
+                                    .map(|listing| {
+                                        let mut plugin = Plugin::from(listing);
+                                        if let Some(cached) = index
+                                            .plugins
+                                            .iter()
+                                            .find(|cached| cached.release() == plugin.release())
+                                            && matches!(cached.preview, Preview::Ready { .. })
                                         {
-                                            plugin.logo = cached.logo.clone();
+                                            plugin.preview = cached.preview.clone();
                                         }
-                                    }
-                                }
-                                index.plugins = plugins;
+                                        plugin
+                                    })
+                                    .collect();
                                 index.fetched_at = Some(
                                     SystemTime::now()
                                         .duration_since(UNIX_EPOCH)
@@ -288,19 +346,30 @@ impl Catalog {
                             #[cfg(windows)]
                             PreviewStage::Logo => plugin.load_logo(agent),
                         };
-                        if !matches!(result, Ok(false)) {
-                            let error = result.err().map(|error| error.to_string());
-                            if let Some(error) = &error {
+                        let changed = match result {
+                            Ok(changed) => changed,
+                            Err(error) => {
                                 crate::messages::error(
                                     crate::messages::Category::Plugin,
-                                    crate::i18n::display::context(source, error),
+                                    crate::i18n::display::context(source, &error),
                                 );
+                                if matches!(stage, PreviewStage::Manifest) {
+                                    plugin.preview = Preview::Failed;
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                            plugin.preview_error = error;
-                            publish(Update::Plugin(source.clone(), Box::new(plugin.clone())));
+                        };
+                        if changed {
+                            publish(Update::Preview {
+                                source: source.clone(),
+                                release: plugin.release().clone(),
+                                preview: plugin.preview.clone(),
+                            });
                         }
                         #[cfg(windows)]
-                        if matches!(stage, PreviewStage::Manifest) && plugin.manifest.is_some() {
+                        if matches!(stage, PreviewStage::Manifest) && plugin.manifest().is_some() {
                             // 图标排在尚未开始的能力请求之后，不等待慢能力请求全部结束。
                             pending.lock().expect("插件预览队列锁已中毒").push_back((
                                 PreviewStage::Logo,
@@ -327,27 +396,30 @@ impl Catalog {
                     self.indexes.push(index);
                 }
             }
-            Update::Plugin(source, plugin) => {
+            Update::Preview {
+                source,
+                release,
+                preview,
+            } => {
                 if let Some(current) = self
                     .indexes
                     .iter_mut()
                     .find(|index| index.source.enabled && index.source.url == source)
                     .and_then(|index| {
-                        index.plugins.iter_mut().find(|current| {
-                            current.guid == plugin.guid
-                                && current.version == plugin.version
-                                && current.download_url == plugin.download_url
-                        })
+                        index
+                            .plugins
+                            .iter_mut()
+                            .find(|current| current.release() == &release)
                     })
                 {
-                    *current = *plugin;
+                    current.preview = preview;
                 }
             }
         }
     }
 }
 
-fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
+fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
     let content = agent
         .get(url)
         .header("User-Agent", "PadNorm")
@@ -356,25 +428,25 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Plugin>> {
         .body_mut()
         .read_to_string()
         .map_err(io::Error::other)?;
-    let mut plugins: Vec<Plugin> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
+    let mut plugins: Vec<Listing> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
     let mut guids = BTreeSet::new();
     for plugin in &mut plugins {
         let language = plugin.default_language.as_deref();
         let language = language.unwrap_or(super::DEFAULT_LANGUAGE);
-        super::validate_identity(&plugin.id, &plugin.guid, &plugin.name, language)?;
-        plugin.guid.make_ascii_lowercase();
-        if !guids.insert(plugin.guid.clone()) {
+        super::validate_identity(&plugin.id, &plugin.release.guid, &plugin.name, language)?;
+        plugin.release.guid.make_ascii_lowercase();
+        if !guids.insert(plugin.release.guid.clone()) {
             return Err(super::invalid(message::err_repository_duplicate_guid(
-                &plugin.guid,
+                &plugin.release.guid,
             )));
         }
-        http_url(&plugin.download_url)?;
+        http_url(&plugin.release.download_url)?;
     }
     Ok(plugins)
 }
 
-impl Plugin {
-    fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<(String, super::Manifest)> {
+impl Release {
+    fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<VerifiedManifest> {
         http_url(&self.download_url)?;
         let content = agent
             .get(&self.download_url)
@@ -391,34 +463,40 @@ impl Plugin {
             return Err(super::invalid(message::err_repository_manifest_mismatch()));
         }
         manifest.guid.make_ascii_lowercase();
-        Ok((content, manifest))
+        Ok(VerifiedManifest {
+            manifest,
+            text: content,
+        })
     }
+}
 
+impl Plugin {
     fn load_manifest(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
-        if self.manifest.is_some() {
+        if matches!(self.preview, Preview::Ready { .. }) {
             return Ok(false);
         }
-        let (content, manifest) = self.fetch_manifest(agent)?;
-        self.manifest = Some(Arc::new(manifest));
-        self.manifest_text = Some(Arc::from(content));
+        self.preview = Preview::Ready {
+            package: Arc::new(self.release().fetch_manifest(agent)?),
+            #[cfg(windows)]
+            logo: None,
+        };
         Ok(true)
     }
 
     #[cfg(windows)]
     fn load_logo(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
-        if self.logo.is_some() {
+        let Preview::Ready { package, logo } = &mut self.preview else {
+            return Ok(false);
+        };
+        if logo.is_some() {
             return Ok(false);
         }
-        if let Some(path) = self
-            .manifest
-            .as_ref()
-            .and_then(|manifest| manifest.logo.as_ref())
-        {
+        if let Some(path) = &package.manifest.logo {
             // 只获取声明中的 PNG，能力、配置和主题预览均不调用插件逻辑。
             if !path.to_ascii_lowercase().ends_with(".png") {
                 return Err(super::invalid(message::err_plugin_preview_png()));
             }
-            let url = file_url(&self.download_url, path)?;
+            let url = file_url(&self.listing.release.download_url, path)?;
             let bytes = agent
                 .get(&url)
                 .header("User-Agent", "PadNorm")
@@ -443,7 +521,7 @@ impl Plugin {
                 return Err(super::invalid(message::err_plugin_preview_png()));
             }
             let image = resvg::tiny_skia::Pixmap::decode_png(&bytes).map_err(io::Error::other)?;
-            self.logo = Some(Arc::new(super::PngIcon::from_pixmap(image)));
+            *logo = Some(Arc::new(super::PngIcon::from_pixmap(image)));
             return Ok(true);
         }
         Ok(false)
@@ -461,23 +539,24 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
         .build()
         .into();
     // 预览已下载并校验过清单时直接复用；未预览或预览失败才重新获取。
-    let (content, manifest) = match (&plugin.manifest, &plugin.manifest_text) {
-        (Some(manifest), Some(text)) => (text.to_string(), manifest.as_ref().clone()),
-        _ => plugin.fetch_manifest(&agent)?,
+    let package = match &plugin.preview {
+        Preview::Ready { package, .. } => package.clone(),
+        _ => Arc::new(plugin.release().fetch_manifest(&agent)?),
     };
+    let manifest = &package.manifest;
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(super::invalid(message::err_repository_missing_main()));
     }
     let manifest_path =
         crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
     fs::create_dir_all(destination)?;
-    fs::write(manifest_path, content)?;
+    fs::write(manifest_path, &package.text)?;
     for file in &manifest.files {
         if file.eq_ignore_ascii_case("manifest.yaml") {
             continue;
         }
         let target = crate::paths::checked_target(Some(destination), Path::new(file))?;
-        let url = file_url(&plugin.download_url, file)?;
+        let url = file_url(&plugin.release().download_url, file)?;
         let mut response = agent
             .get(&url)
             .header("User-Agent", "PadNorm")

@@ -356,7 +356,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     );
     assert!(matches!(
         runtime.phases()[&registry.manifests[0].guid],
-        PluginPhase::Failed(_)
+        PluginPhase::Failed
     ));
     assert_eq!(
         runtime.phases()[&registry.manifests[1].guid],

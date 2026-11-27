@@ -132,7 +132,7 @@ impl CurveEdit {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(in crate::ui) enum BindingEdit {
     Target(Target),
     Turbo(bool),
@@ -149,10 +149,10 @@ impl BindingEdit {
                     && !matches!(target, Target::System { system } if system.layer() == layer) =>
             {
                 binding.target = target;
-                if !matches!(target, Target::System { .. }) {
+                if !matches!(binding.target, Target::System { .. }) {
                     binding.pass_through_shift = false;
                 }
-                if matches!(target, Target::System { .. }) {
+                if matches!(binding.target, Target::System { .. }) {
                     binding.turbo = false;
                 }
             }
@@ -321,11 +321,11 @@ impl Page {
                 }
                 return;
             }
-            Message::Binding(source, edit) => {
+            Message::Binding(source, ref edit) => {
                 if self.capabilities.supports(source)
                     && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
                 {
-                    edit.apply(binding, self.device, self.layer);
+                    edit.clone().apply(binding, self.device, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {
@@ -373,12 +373,12 @@ impl Page {
                 },
             }
         }
-        if target_changed && let Ok(registry) = plugins::registry() {
+        if target_changed {
             let layer = &mut self.draft.layers[self.layer];
             for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
                 let key = slot.key();
                 if let Some(entry) = layer.plugin_config().get(&key)
-                    && layer.plugin_target(slot, &registry).as_ref() != Some(&entry.target)
+                    && layer.plugin_target(slot) != Some(&entry.target)
                 {
                     layer.plugin_config_mut().remove(&key);
                 }

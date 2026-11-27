@@ -34,12 +34,6 @@ use contributions::LayerPlugins;
 use contributions::Output;
 use contributions::PluginOwners;
 
-/// 所有协议按固定物理源索引提供快照；只有活动层会生成输出。
-pub(in crate::mapping) struct Sources {
-    pub(in crate::mapping) bindings: PressTable<Option<ButtonBinding>>,
-    pub(in crate::mapping) down: PressTable<bool>,
-}
-
 /// 实体控件集合编译期固定，用定长数组承载；None 表示设备不支持该控件。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct RawInput {
@@ -199,12 +193,7 @@ struct LayerState {
 }
 
 impl LayerState {
-    fn prepare(
-        &mut self,
-        profile: &Layer,
-        physical: &PressTable<ButtonState>,
-        bindings: &PressTable<Option<ButtonBinding>>,
-    ) -> Sources {
+    fn prepare(&mut self, profile: &Layer, physical: &PressTable<ButtonState>) -> PressTable<bool> {
         self.prepared = *physical;
         for (axis, config) in profile.axes() {
             if let (Some(button), AxisConfig::Trigger(config)) =
@@ -217,10 +206,7 @@ impl LayerState {
                         .process(config, state.value, state.pressed);
             }
         }
-        Sources {
-            bindings: *bindings,
-            down: PressTable::from_fn(|source| self.prepared[source].pressed),
-        }
+        PressTable::from_fn(|source| self.prepared[source].pressed)
     }
 
     fn reset(&mut self, previous: &PressTable<bool>) {
@@ -238,7 +224,7 @@ impl LayerState {
 
     fn process(
         &mut self,
-        sources: &Sources,
+        bindings: &PressTable<Option<ButtonBinding>>,
         consumed: &PressTable<bool>,
         raw: &RawInput,
         now: Duration,
@@ -252,7 +238,7 @@ impl LayerState {
         for source in PressSource::all() {
             let state = self.prepared[source];
             self.states[source] =
-                if let Some(binding) = sources.bindings[source].filter(|_| !consumed[source]) {
+                if let Some(binding) = bindings[source].as_ref().filter(|_| !consumed[source]) {
                     let trigger = source.output_button().trigger_axis();
                     let raw = trigger
                         .and_then(|axis| raw.control(axis))
@@ -260,7 +246,7 @@ impl LayerState {
                     let (mapped, travel) = self.behavior[source].process_with_travel(
                         state,
                         raw.map_or(state.value, |state| state.value),
-                        &binding,
+                        binding,
                         now,
                     );
                     if let (Some(axis), Some(raw)) = (trigger, raw) {
@@ -385,12 +371,12 @@ impl Mapper {
             self.invalidate_layer_plugins(&[0, 1, 2, 3]);
         }
         if let Some(sources) = self.prepare() {
-            self.state.shifts.previous = sources.map(|source| source.down);
+            self.state.shifts.previous = sources;
             self.state.layers[0].reset(&self.state.shifts.previous[0]);
         }
     }
 
-    fn prepare(&mut self) -> Option<[Sources; 4]> {
+    fn prepare(&mut self) -> Option<[PressTable<bool>; 4]> {
         let input = self.last_input.as_ref()?;
         let (regions, fallback) = self.touchpad.process(
             input.touched,
@@ -417,11 +403,7 @@ impl Mapper {
             }
         });
         Some(std::array::from_fn(|index| {
-            self.state.layers[index].prepare(
-                &self.profiles[index],
-                &physical,
-                &self.bindings[index],
-            )
+            self.state.layers[index].prepare(&self.profiles[index], &physical)
         }))
     }
 
@@ -438,7 +420,7 @@ impl Mapper {
         let sources = self.prepare()?;
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
-        self.state.consumed = self.state.shifts.update(&sources);
+        self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
         let layer = self.state.shifts.layer;
         let switched = previous != layer;
         if switched {
@@ -448,7 +430,7 @@ impl Mapper {
             self.state.layers[layer].reset(&baseline[layer]);
         }
         let raw = &self.last_input.as_ref().expect("映射前已收到输入").raw;
-        self.state.layers[layer].process(&sources[layer], &self.state.consumed, raw, now);
+        self.state.layers[layer].process(&self.bindings[layer], &self.state.consumed, raw, now);
         // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
         Some(self.remix(if switched { &[] } else { contributions }))
     }
@@ -466,24 +448,27 @@ impl Mapper {
             layer.triggers[axis].direct = None;
         }
         for source in PressSource::all() {
-            let Some(binding) = bindings[source].filter(|_| !self.state.consumed[source]) else {
+            let Some(binding) = bindings[source]
+                .as_ref()
+                .filter(|_| !self.state.consumed[source])
+            else {
                 continue;
             };
             let state = layer.states[source];
             let button = source.output_button();
-            let (target, contribution) = if let Target::Plugin { plugin } = binding.target {
+            let (target, contribution) = if let Target::Plugin { plugin } = &binding.target {
                 output.record_plugin_button(
                     source,
-                    plugin,
+                    plugin.clone(),
                     state,
-                    layer.behavior[source].held(&binding),
+                    layer.behavior[source].held(binding),
                 );
                 (
                     button.into(),
                     output.plugin_button(plugin, source, contributions),
                 )
             } else {
-                (binding.target, ButtonState::default())
+                (binding.target.clone(), ButtonState::default())
             };
             let state =
                 if let Some(trigger) = button.trigger_axis().filter(|_| target == button.into()) {

@@ -43,12 +43,12 @@ Vision_output/
 │   │       ├── ko.rs                   韩文界面及宿主诊断，与其他语言使用相同分组与格式参数
 │   │       ├── fr.rs                   法文界面及宿主诊断，与其他语言使用相同分组与格式参数
 │   │       └── de.rs                   德文界面及宿主诊断，与其他语言使用相同分组与格式参数
-│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、已启用主题枚举及解析、PNG与控件引用、Load/Init/Input/Stop管道消息及静态配置快照
+│   ├── plugins.rs                      offline与online分类扫描及失败条目、GUID跨来源冲突与刷新归属、按当前语言选择插件及控件文字、可发布注册快照及声明式配置校验、已启用主题枚举及解析、PNG与自持GUID和控件ID的引用、Load/Init/Input/Stop管道消息及静态配置快照
 │   ├── plugins/
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
-│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、多语言YAML清单并行获取及独立错误和成功时间、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项加载并复用已校验预览、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、模块加载、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  非阻塞会话、初始化状态及超时、按GUID和静态配置差异重用与原地重新Init、统一输入复位判定、管道直接分流警告、有界贡献队列及Job回收
+│   │   ├── runtime.rs                  非阻塞会话、初始化状态及超时、按GUID和静态配置差异重用与原地重新Init、统一输入复位判定、管道分流警告与故障诊断、独立记录失败状态、有界贡献队列及Job回收
 │   │   └── worker.rs                   隐藏工作进程、LocalSet会话、按Init时刻管理Lua就绪状态、语言更新与回调分派、独立主题求值、输出帧区分输入应答与主动重算
 │   ├── messages/
 │   │   └── mod.rs                      统一通知与报错管线：按来源分类（映射/设置/Hidhide/插件/设备/应用）与级别，唯一push入口去重入队（热路径无启动检查），独立线程聚合投递原生Windows弹窗，退出时排空待投递通知；应用致命错误共用同一原生窗口入口，子进程和清理诊断经diagnostic保留stderr。各域真实报错（配置操作与读监视、设置页、插件操作与仓库抓取、设备发现与会话失败、Hidhide）均已迁入，UI内联报错移除；连接状态/频率/脏/保存中等工作流状态及插件诊断详情（右侧栏内联分级渲染）不弹窗

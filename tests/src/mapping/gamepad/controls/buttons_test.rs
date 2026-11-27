@@ -51,7 +51,7 @@ fn turbo_jitter_is_stable_within_each_cycle_and_independent_between_bindings() {
                     input,
                     &ButtonBinding {
                         toggle: true,
-                        ..binding
+                        ..binding.clone()
                     },
                     now
                 )
@@ -101,7 +101,7 @@ fn turbo_parameter_edits_and_validation_keep_all_sampled_periods_valid() {
     assert_eq!((binding.turbo_interval_ms, binding.turbo_jitter_ms), (2, 0));
     assert_eq!((jitter.range)(&binding), 0.0..=0.0);
     assert!(binding.validate().is_ok());
-    let before = binding;
+    let before = binding.clone();
     interval.edit(&mut binding, f32::NAN);
     assert_eq!(binding, before);
 }

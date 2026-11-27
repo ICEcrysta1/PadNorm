@@ -11,8 +11,8 @@ macro_rules! resolve_target {
             pub(super) fn $resolve(&self, key: &ControlId) -> Option<$name> {
                 self.$field
                     .iter()
-                    .copied()
-                    .find(|target| target.key(self) == *key)
+                    .find(|target| target.key() == key)
+                    .cloned()
             }
         }
     };
@@ -177,9 +177,9 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     missing_default.fields[0].name.0.remove("fr");
     assert!(validate_configuration(&missing_default, "fr").is_err());
     registry.register(manifest).unwrap();
-    assert_eq!(registry.button_targets()[0].key(&registry).id, "action");
-    assert_eq!(registry.sticks()[0].key(&registry).id, "stick");
-    assert_eq!(registry.triggers()[0].key(&registry).id, "trigger");
+    assert_eq!(registry.button_targets()[0].key().id, "action");
+    assert_eq!(registry.sticks()[0].key().id, "stick");
+    assert_eq!(registry.triggers()[0].key().id, "trigger");
 }
 
 #[test]
@@ -189,12 +189,12 @@ fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
     first
         .register(serde_saphyr::from_str(yaml).unwrap())
         .unwrap();
-    let target = first.button_targets()[0];
-    let stick = first.sticks()[0];
-    let trigger = first.triggers()[0];
-    let saved_stick = serde_saphyr::to_string(&stick.key(&first)).unwrap();
-    let saved_trigger = serde_saphyr::to_string(&trigger.key(&first)).unwrap();
-    let saved = serde_saphyr::to_string(&target.key(&first)).unwrap();
+    let target = first.button_targets()[0].clone();
+    let stick = first.sticks()[0].clone();
+    let trigger = first.triggers()[0].clone();
+    let saved_stick = serde_saphyr::to_string(stick.key()).unwrap();
+    let saved_trigger = serde_saphyr::to_string(trigger.key()).unwrap();
+    let saved = serde_saphyr::to_string(target.key()).unwrap();
     assert!(saved.contains("plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e"));
     assert!(saved.contains("id: first"));
     let mut other = manifest();
@@ -220,15 +220,15 @@ fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
     let key: ControlId = serde_saphyr::from_str(&saved).unwrap();
     let resolved = registry.resolve_button(&key).unwrap();
     assert_eq!(resolved, target);
-    assert_eq!(resolved.key(&registry), key);
+    assert_eq!(resolved.key(), &key);
     let key: ControlId = serde_saphyr::from_str(&saved_stick).unwrap();
     let resolved = registry.resolve_stick(&key).unwrap();
     assert_eq!(resolved, stick);
-    assert_eq!(resolved.key(&registry), key);
+    assert_eq!(resolved.key(), &key);
     let key: ControlId = serde_saphyr::from_str(&saved_trigger).unwrap();
     let resolved = registry.resolve_trigger(&key).unwrap();
     assert_eq!(resolved, trigger);
-    assert_eq!(resolved.key(&registry), key);
+    assert_eq!(resolved.key(), &key);
     assert!(
         registry
             .resolve_button(&ControlId {
@@ -332,14 +332,14 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     );
     assert_eq!(metadata.description.get("en", "en"), "列表展示用简介");
     assert_eq!(metadata.buttons[0].id, "action");
-    let key = loaded.button_targets()[0].key(&loaded);
+    let key = loaded.button_targets()[0].key();
     fs::write(
             &path,
             "id: b\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 修改后的名称}\nbuttons: [{id: action, name: {en: 新动作名称}}]\n",
         )
         .unwrap();
     let reloaded = Registry::load(&root).unwrap();
-    assert!(reloaded.resolve_button(&key).is_some());
+    assert!(reloaded.resolve_button(key).is_some());
     assert_eq!(reloaded.manifests()[1].name.get("en", "en"), "修改后的名称");
     assert_eq!(
         reloaded.manifests()[1].buttons[0].name.get("en", "en"),
@@ -425,9 +425,21 @@ fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
     assert_eq!(logo.rgba[3], 128);
     // PNG 解码后的预乘像素必须还原，避免半透明图标在 UI 中二次变暗。
     assert!(logo.rgba[0] >= 238);
-    assert!(registry.button_icon(registry.button_targets()[0]).is_some());
-    assert!(registry.button_icon(registry.button_targets()[1]).is_none());
-    assert!(registry.button_icon(registry.button_targets()[2]).is_none());
+    assert!(
+        registry
+            .button_icon(&registry.button_targets()[0])
+            .is_some()
+    );
+    assert!(
+        registry
+            .button_icon(&registry.button_targets()[1])
+            .is_none()
+    );
+    assert!(
+        registry
+            .button_icon(&registry.button_targets()[2])
+            .is_none()
+    );
     assert_eq!(registry.diagnostics().len(), 2);
     assert!(
         registry
@@ -471,9 +483,10 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
     use crate::settings::profile::Profile;
     let unknown = "{plugin: {plugin: __missing_plugin__, id: button}}";
     let target: Target = serde_saphyr::from_str(unknown).unwrap();
-    let Target::Plugin { plugin } = target else {
+    let Target::Plugin { plugin } = &target else {
         panic!("应保留插件引用")
     };
+    let identity = Arc::downgrade(&plugin.0);
     assert!(plugin.plugin(&Registry::default()).is_none());
     assert!(plugin.to_string().contains("未加载"));
     assert_eq!(serde_saphyr::from_str::<Target>(unknown).unwrap(), target);
@@ -502,22 +515,19 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
                 .stick_mut()
-                .plugin = Some(stick);
+                .plugin = Some(stick.clone());
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
                 .trigger_mut()
-                .plugin = Some(trigger);
+                .plugin = Some(trigger.clone());
         }
         let saved = profile.to_yaml().unwrap();
         assert!(saved.contains("__missing_plugin__"));
         assert_eq!(Profile::parse_for_device(&saved, device).unwrap(), profile);
-        assert!(
-            registry()
-                .unwrap()
-                .resolve_button(&plugin.key(&registry().unwrap()))
-                .is_none()
-        );
+        assert!(registry().unwrap().resolve_button(plugin.key()).is_none());
     }
+    drop(target);
+    assert!(identity.upgrade().is_none());
     assert!(serde_saphyr::from_str::<Target>("{plugin: {plugin: '', id: button}}").is_err());
 }
 
@@ -662,10 +672,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
     assert_eq!(items.len(), 9);
     for (index, target) in registry.button_targets().iter().enumerate() {
         assert_eq!(target.plugin(&registry), Some(index));
-        assert_eq!(
-            target.key(&registry).plugin,
-            registry.manifests()[index].guid
-        );
+        assert_eq!(target.key().plugin, registry.manifests()[index].guid);
     }
     let uppercase: ButtonTarget =
         serde_saphyr::from_str("{plugin: AAAAAAAA-0000-4000-8000-000000000002, id: d}").unwrap();

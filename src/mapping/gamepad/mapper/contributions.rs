@@ -77,13 +77,13 @@ impl Output {
         state: ButtonState,
         held: bool,
     ) {
-        self.plugin_sources[source] = Some((target, state, held || state.value != 0));
+        self.plugin_sources[source] = Some((target.clone(), state, held || state.value != 0));
         self.merge(Target::Plugin { plugin: target }, state);
     }
 
     pub(super) fn plugin_button(
         &self,
-        target: crate::plugins::ButtonTarget,
+        target: &crate::plugins::ButtonTarget,
         source: PressSource,
         contributions: &[OutputFrame],
     ) -> ButtonState {
@@ -91,7 +91,7 @@ impl Output {
         let Some((plugin, control)) = target.location(&self.registry) else {
             return ButtonState::default();
         };
-        if self.local_config(plugin) && self.button_owners.get(&target) != Some(&source) {
+        if self.local_config(plugin) && self.button_owners.get(target) != Some(&source) {
             return ButtonState::default();
         }
         let id = &self.registry.manifests()[plugin].buttons[control].id;
@@ -109,6 +109,7 @@ impl Output {
     ) -> padnorm_plugin_api::StickContribution {
         config
             .plugin
+            .as_ref()
             .and_then(|target| {
                 let (plugin, control) = target.location(&self.registry)?;
                 let id = &self.registry.manifests()[plugin].sticks[control].id;
@@ -123,7 +124,7 @@ impl Output {
         config: &TriggerConfig,
         contributions: &[OutputFrame],
     ) -> Option<TriggerContribution> {
-        config.plugin.and_then(|target| {
+        config.plugin.as_ref().and_then(|target| {
             let (plugin, control) = target.location(&self.registry)?;
             if self.local_config(plugin) {
                 let ButtonState { value, pressed } = self.triggers[axis];
@@ -214,14 +215,15 @@ impl Mapper {
                 };
             self.plugin_bindings[layer] = LayerPlugins {
                 buttons: PressTable::from_fn(|source| {
-                    let Target::Plugin { plugin } = self.bindings[layer][source]?.target else {
+                    let Target::Plugin { plugin } = &self.bindings[layer][source].as_ref()?.target
+                    else {
                         return None;
                     };
                     let index_plugin = plugin.plugin(&registry)?;
                     Some(entry(
                         PluginSlot::Button(source),
                         index_plugin,
-                        plugin.key(&registry),
+                        plugin.key().clone(),
                         None,
                     ))
                 }),
@@ -231,10 +233,10 @@ impl Mapper {
                     }
                     let (plugin, key, curve) = match profile.axis(axis) {
                         AxisConfig::Stick(config) => {
-                            let target = config.plugin?;
+                            let target = config.plugin.as_ref()?;
                             (
                                 target.plugin(&registry)?,
-                                target.key(&registry),
+                                target.key().clone(),
                                 AxisConfig::Stick(StickConfig {
                                     plugin: None,
                                     ..config.clone()
@@ -242,10 +244,10 @@ impl Mapper {
                             )
                         }
                         AxisConfig::Trigger(config) => {
-                            let target = config.plugin?;
+                            let target = config.plugin.as_ref()?;
                             (
                                 target.plugin(&registry)?,
-                                target.key(&registry),
+                                target.key().clone(),
                                 AxisConfig::Trigger(TriggerConfig {
                                     plugin: None,
                                     ..config.clone()
@@ -268,10 +270,10 @@ impl Mapper {
         for &index in layers {
             let layer = &self.profiles[index];
             for source in PressSource::all() {
-                let Some(binding) = self.bindings[index][source] else {
+                let Some(binding) = self.bindings[index][source].as_ref() else {
                     continue;
                 };
-                let Target::Plugin { plugin } = binding.target else {
+                let Target::Plugin { plugin } = &binding.target else {
                     continue;
                 };
                 if let Some(plugin) = plugin.plugin(&registry) {
@@ -280,12 +282,14 @@ impl Mapper {
             }
             for (_, axis) in layer.axes() {
                 let plugin = match axis {
-                    AxisConfig::Stick(config) => {
-                        config.plugin.and_then(|target| target.plugin(&registry))
-                    }
-                    AxisConfig::Trigger(config) => {
-                        config.plugin.and_then(|target| target.plugin(&registry))
-                    }
+                    AxisConfig::Stick(config) => config
+                        .plugin
+                        .as_ref()
+                        .and_then(|target| target.plugin(&registry)),
+                    AxisConfig::Trigger(config) => config
+                        .plugin
+                        .as_ref()
+                        .and_then(|target| target.plugin(&registry)),
                 };
                 if let Some(plugin) = plugin {
                     self.state.invalidated_plugins.insert(plugin);
@@ -349,15 +353,15 @@ impl Mapper {
         self.state.plugin_owners.report += 1;
         let mut button_owners = BTreeMap::new();
         for source in PressSource::all() {
-            let state = self.output.plugin_sources[source];
+            let state = self.output.plugin_sources[source].as_ref();
             let held = self
                 .state
                 .plugin_owners
-                .held_since(source, state.is_some_and(|(_, _, held)| held));
+                .held_since(source, state.is_some_and(|(_, _, held)| *held));
             if let (Some((target, state, _)), Some(since)) = (state, held)
                 && bindings.buttons[source].is_some()
             {
-                let candidate = (since, source, state);
+                let candidate = (since, source, *state);
                 let owner = button_owners.entry(target).or_insert(candidate);
                 if (since, source) < (owner.0, owner.1) {
                     *owner = candidate;
@@ -384,7 +388,7 @@ impl Mapper {
                     .controls
                     .buttons
                     .insert(binding.key.id.clone(), state);
-                self.output.button_owners.insert(target, source);
+                self.output.button_owners.insert(target.clone(), source);
             }
         }
 

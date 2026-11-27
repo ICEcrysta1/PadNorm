@@ -35,7 +35,9 @@ fn imports_for_each_device_without_overwriting_files() {
         layer.binding_mut(GamepadButton::South).unwrap().target = GamepadButton::East.into();
         layer.binding_mut(GamepadButton::East).unwrap().target =
             Target::Keyboard { keyboard: Key::N };
-        layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin { plugin };
+        layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin {
+            plugin: plugin.clone(),
+        };
         layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
@@ -86,7 +88,9 @@ fn imports_for_each_device_without_overwriting_files() {
                 .binding(GamepadButton::West)
                 .unwrap()
                 .target,
-            Target::Plugin { plugin }
+            Target::Plugin {
+                plugin: plugin.clone()
+            }
         );
         assert_eq!(
             imported.profile.layers[0]

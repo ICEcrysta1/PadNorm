@@ -411,7 +411,7 @@ async fn supervise(
 pub(crate) enum PluginPhase {
     Starting,
     Running,
-    Failed(String),
+    Failed,
 }
 
 pub(crate) struct Runtime {
@@ -424,7 +424,7 @@ pub(crate) struct Runtime {
     generation: u64,
     previous: Vec<PluginInput>,
     configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
-    failures: std::collections::BTreeMap<String, String>,
+    failures: std::collections::BTreeSet<String>,
     dirty: bool,
     started: Vec<String>,
     needs_input: bool,
@@ -477,9 +477,7 @@ impl Runtime {
             .collect();
         if self.configuration == next
             && self.workers.iter().enumerate().all(|(index, worker)| {
-                worker.is_some()
-                    || !next[index].2
-                    || self.failures.contains_key(&next[index].0.guid)
+                worker.is_some() || !next[index].2 || self.failures.contains(&next[index].0.guid)
             })
         {
             self.reconcile_configs(registry);
@@ -509,7 +507,7 @@ impl Runtime {
                     if let Some(worker) = previous[old].take() {
                         return Some(worker);
                     }
-                    if self.failures.contains_key(&config.0.guid) {
+                    if self.failures.contains(&config.0.guid) {
                         return None;
                     }
                 }
@@ -545,7 +543,7 @@ impl Runtime {
             })
             .collect();
         self.configuration = next;
-        self.failures.retain(|id, _| {
+        self.failures.retain(|id| {
             self.configuration
                 .iter()
                 .any(|item| &item.0.guid == id && item.2)
@@ -617,8 +615,8 @@ impl Runtime {
                     if !enabled {
                         return None;
                     }
-                    let phase = if let Some(error) = self.failures.get(id) {
-                        PluginPhase::Failed(error.clone())
+                    let phase = if self.failures.contains(id) {
+                        PluginPhase::Failed
                     } else if self.workers[index].as_ref().is_some_and(Worker::ready) {
                         PluginPhase::Running
                     } else {
@@ -828,7 +826,7 @@ impl Runtime {
         if let Some(worker) = self.workers[index].take() {
             self.outputs[index] = OutputFrame::default();
             self.phases_dirty = true;
-            self.failures.insert(worker.guid.clone(), error.clone());
+            self.failures.insert(worker.guid.clone());
             self.diagnostics
                 .push(worker.diagnostic(DiagnosticLevel::Error, error));
             self.retiring
