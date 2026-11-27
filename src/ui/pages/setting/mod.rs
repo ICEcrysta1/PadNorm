@@ -804,6 +804,7 @@ impl Page {
                         &languages,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
+                        ToString::to_string,
                         7,
                         (theme::CAPTION_SIZE, 16.0),
                     ))
@@ -827,6 +828,7 @@ impl Page {
                         &themes,
                         selected_theme,
                         editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),
+                        ToString::to_string,
                         7,
                         (theme::CAPTION_SIZE, 16.0),
                     ))

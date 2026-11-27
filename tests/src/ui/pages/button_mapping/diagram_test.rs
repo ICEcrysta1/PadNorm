@@ -26,6 +26,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
         ))
         .expect("无窗口事件回归需要可用的GPU");
     let mut sensor_tree = Tree::empty();
+    let registry = Arc::new(crate::plugins::Registry::default());
     for device in DEVICES {
         let mut diagram = Diagram::new(device);
         let profile = Layer::for_device(device);
@@ -37,6 +38,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &profile,
                 false,
                 device.input_capabilities(),
+                &registry,
             );
             sensor_tree.diff(&view);
             let node = view.as_widget_mut().layout(
@@ -77,6 +79,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &profile,
                 true,
                 device.input_capabilities(),
+                &registry,
             );
             let mut tree = Tree::new(&view);
             let node =

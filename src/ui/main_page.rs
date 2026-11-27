@@ -148,6 +148,7 @@ impl MainPage {
                             button_mapping::Message::Saved(result.clone()),
                         ),
                         &self.catalog,
+                        self.plugin.registry(),
                     )
                     .map(Message::Mapping);
                 let catalog = self.update(Message::Catalog(catalog::Message::Written(result)));
@@ -155,7 +156,7 @@ impl MainPage {
             }
             Message::Mapping(message) => self
                 .mapping
-                .update(message, &self.catalog)
+                .update(message, &self.catalog, self.plugin.registry())
                 .map(Message::Mapping),
             Message::Catalog(catalog::Message::SettingsChanged(_)) => {
                 // 全局设置外部变更交设置页应用语言主题并保留其草稿，不走配置基线同步。
@@ -225,7 +226,7 @@ impl MainPage {
         Subscription::batch([
             // 配置列表与基线刷新归 Catalog 订阅，跨页可见，不按活动页门控。
             self.catalog.subscription().map(Message::Catalog),
-            if self.active == Page::Plugin {
+            if matches!(self.active, Page::Mapping | Page::Plugin) {
                 self.plugin.subscription().map(Message::Plugin)
             } else {
                 Subscription::none()
@@ -240,7 +241,10 @@ impl MainPage {
 
     pub(super) fn view(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.view(&self.catalog).map(Message::Mapping),
+            Page::Mapping => self
+                .mapping
+                .view(&self.catalog, self.plugin.registry())
+                .map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .view(self.setting.catalog(), self.setting.refreshing())
@@ -251,7 +255,10 @@ impl MainPage {
 
     pub(super) fn properties(&self) -> Element<'_, Message> {
         match self.active {
-            Page::Mapping => self.mapping.properties(&self.catalog).map(Message::Mapping),
+            Page::Mapping => self
+                .mapping
+                .properties(&self.catalog, self.plugin.registry())
+                .map(Message::Mapping),
             Page::Plugin => self
                 .plugin
                 .properties(self.setting.catalog())

@@ -17,6 +17,45 @@ use iced::keyboard;
 use iced::mouse;
 
 #[test]
+fn plugin_labels_follow_the_supplied_registry_snapshot() {
+    let mut declaration: Manifest = serde_saphyr::from_str(
+        "id: test\nguid: 829fec6c-e0d6-4ddd-a608-7319b5c163f3\nname: {en: Original}\n\
+         buttons: [{id: action, name: {en: Action}}]\n\
+         sticks: [{id: axis, name: {en: Stick}}]\n\
+         triggers: [{id: pedal, name: {en: Trigger}}]\n",
+    )
+    .unwrap();
+    let mut original = Registry::default();
+    original.register(declaration.clone()).unwrap();
+    let button = &original.button_targets()[0];
+    let stick = &original.sticks()[0];
+    let trigger = &original.triggers()[0];
+    assert_eq!(
+        plugin_label(button.key(), button.declaration(&original)),
+        "Original / Action"
+    );
+    assert_eq!(
+        plugin_label(stick.key(), stick.declaration(&original)),
+        "Original / Stick"
+    );
+    assert_eq!(
+        plugin_label(trigger.key(), trigger.declaration(&original)),
+        "Original / Trigger"
+    );
+
+    declaration.name.0.insert("en".into(), "Updated".into());
+    let mut updated = Registry::default();
+    updated.register(declaration).unwrap();
+    assert_eq!(
+        plugin_label(button.key(), button.declaration(&updated)),
+        "Updated / Action"
+    );
+    let missing = plugin_label(button.key(), button.declaration(&Registry::default()));
+    assert!(missing.contains(&button.key().plugin));
+    assert!(missing.contains(&button.key().id));
+}
+
+#[test]
 #[ignore = "需要GPU的曲线连续帧回归"]
 fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     use iced::advanced::renderer::Headless;
@@ -320,14 +359,15 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
             .trigger_mut()
             .curve = curve;
+        let registry = Arc::new(Registry::default());
         let mut view = view(
-            device,
+            (device, device.input_capabilities()),
             selection,
             &profile,
             0,
             true,
             false,
-            device.input_capabilities(),
+            &registry,
         );
         tree.diff(&view);
         let node =

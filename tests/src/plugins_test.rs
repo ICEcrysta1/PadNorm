@@ -488,7 +488,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
     };
     let identity = Arc::downgrade(&plugin.0);
     assert!(plugin.plugin(&Registry::default()).is_none());
-    assert!(plugin.to_string().contains("未加载"));
+    assert_eq!(plugin.key().plugin, "__missing_plugin__");
     assert_eq!(serde_saphyr::from_str::<Target>(unknown).unwrap(), target);
     let stick: StickTarget =
         serde_saphyr::from_str("{plugin: __missing_plugin__, id: axis}").unwrap();

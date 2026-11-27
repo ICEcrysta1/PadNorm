@@ -284,6 +284,15 @@ macro_rules! control_target {
             pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
             }
+            #[cfg(windows)]
+            pub(crate) fn declaration<'a>(
+                &self,
+                registry: &'a Registry,
+            ) -> Option<(&'a Manifest, &'a ControlDeclaration)> {
+                let (plugin, control) = self.location(registry)?;
+                let manifest = &registry.manifests[plugin];
+                Some((manifest, &manifest.$field[control]))
+            }
         }
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -299,24 +308,6 @@ macro_rules! control_target {
                     key.plugin.make_ascii_lowercase();
                 }
                 Ok(Self(Arc::new(key)))
-            }
-        }
-        impl std::fmt::Display for $name {
-            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                let registry = registry().map_err(|_| std::fmt::Error)?;
-                if let Some((plugin, control)) = self.location(&registry) {
-                    let manifest = &registry.manifests[plugin];
-                    formatter.write_str(&crate::i18n::display::control_title(
-                        localized_text(&manifest.name, manifest.default_language.as_deref()),
-                        localized_text(
-                            &manifest.$field[control].name,
-                            manifest.default_language.as_deref(),
-                        ),
-                    ))
-                } else {
-                    let key = self.key();
-                    formatter.write_str(&message::err_plugin_unloaded(&key.plugin, &key.id))
-                }
             }
         }
         impl Registry {

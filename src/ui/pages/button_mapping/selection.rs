@@ -28,6 +28,7 @@ use crate::mapping::gamepad::Axis;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
+use crate::plugins::Registry;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::ui) enum Selection {
@@ -120,12 +121,11 @@ impl Selection {
 }
 
 pub(super) fn target_icon(
-    target: Target,
+    target: &Target,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    registry: &Arc<Registry>,
 ) -> Icon {
-    if let Target::Plugin { plugin } = &target
-        && let Ok(registry) = crate::plugins::registry()
-    {
+    if let Target::Plugin { plugin } = target {
         #[derive(Default)]
         struct Cache {
             registry: Weak<crate::plugins::Registry>,
@@ -136,7 +136,7 @@ pub(super) fn target_icon(
             .get_or_init(Mutex::default)
             .lock()
             .expect("插件图标缓存锁已中毒");
-        let current = Arc::downgrade(&registry);
+        let current = Arc::downgrade(registry);
         if !cache.registry.ptr_eq(&current) {
             let previous = std::mem::take(&mut cache.icons);
             cache.icons = registry
@@ -158,7 +158,7 @@ pub(super) fn target_icon(
 }
 
 fn builtin_icon(
-    target: Target,
+    target: &Target,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> svg::Handle {
     match target {
@@ -343,5 +343,5 @@ pub(in crate::ui) fn button_icon(
     button: GamepadButton,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> svg::Handle {
-    builtin_icon(button.into(), device)
+    builtin_icon(&button.into(), device)
 }

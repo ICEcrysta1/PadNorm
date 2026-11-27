@@ -138,6 +138,10 @@ impl Page {
         page
     }
 
+    pub(in crate::ui) fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
     fn refresh(&mut self) {
         let registry = match crate::plugins::registry() {
             Ok(registry) => registry,
@@ -251,7 +255,7 @@ impl Page {
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
         // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
-        // 未变化代数的做法一致）；订阅建立时先发一次，保证切回本页即拿到最新快照。
+        // 未变化代数的做法一致）；订阅建立时先发一次，为插件和映射视图提供当前快照。
         Subscription::run(|| {
             iced::stream::channel(1, async move |mut output| {
                 let mut version = crate::plugins::registry_version();

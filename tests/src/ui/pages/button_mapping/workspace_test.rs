@@ -68,6 +68,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
             ),
         ),
         &catalog,
+        &Registry::default(),
     ));
     assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));
     assert!(!workspace.dirty(second.id, catalog.snapshot(second.id).unwrap()));
@@ -155,6 +156,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     drop(page.update(
         Message::Select(Selection::Button(crate::mapping::GamepadButton::East)),
         &changed,
+        &Registry::default(),
     ));
     drop(page.update(
         Message::Binding(
@@ -162,6 +164,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
             BindingEdit::Turbo(true),
         ),
         &changed,
+        &Registry::default(),
     ));
     assert!(page.dirty(&changed));
     let draft = page.draft.clone();
@@ -222,7 +225,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     assert!(!page.conflict);
 
     // 放弃草稿回到基线：内存权威，不再读盘。
-    drop(page.update(Message::Discard, &index_only));
+    drop(page.update(Message::Discard, &index_only, &Registry::default()));
     assert_eq!(page.draft, index_only.profile);
     assert!(!page.dirty(&index_only));
     std::fs::remove_dir_all(directory).unwrap();

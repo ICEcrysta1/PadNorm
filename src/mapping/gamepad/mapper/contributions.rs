@@ -178,7 +178,7 @@ impl PluginOwners {
 /// 替换时解析一次，逐帧只克隆进输入包。
 pub(super) struct PluginBinding {
     plugin: usize,
-    key: ControlId,
+    control_id: String,
     source: String,
     curve: Option<AxisConfig>,
     config: Option<BindingConfig>,
@@ -203,13 +203,12 @@ impl Mapper {
             let profile = &self.profiles[layer];
             let local = &self.output.local;
             let entry =
-                |slot: PluginSlot, plugin: usize, key: ControlId, curve: Option<AxisConfig>| {
+                |slot: PluginSlot, plugin: usize, key: &ControlId, curve: Option<AxisConfig>| {
                     PluginBinding {
                         plugin,
                         source: slot.key(),
-                        config: local[plugin]
-                            .then(|| profile.binding_config(slot, &key, &registry)),
-                        key,
+                        config: local[plugin].then(|| profile.binding_config(slot, key, &registry)),
+                        control_id: key.id.clone(),
                         curve,
                     }
                 };
@@ -223,7 +222,7 @@ impl Mapper {
                     Some(entry(
                         PluginSlot::Button(source),
                         index_plugin,
-                        plugin.key().clone(),
+                        plugin.key(),
                         None,
                     ))
                 }),
@@ -236,7 +235,7 @@ impl Mapper {
                             let target = config.plugin.as_ref()?;
                             (
                                 target.plugin(&registry)?,
-                                target.key().clone(),
+                                target.key(),
                                 AxisConfig::Stick(StickConfig {
                                     plugin: None,
                                     ..config.clone()
@@ -247,7 +246,7 @@ impl Mapper {
                             let target = config.plugin.as_ref()?;
                             (
                                 target.plugin(&registry)?,
-                                target.key().clone(),
+                                target.key(),
                                 AxisConfig::Trigger(TriggerConfig {
                                     plugin: None,
                                     ..config.clone()
@@ -377,17 +376,17 @@ impl Mapper {
             let input = &mut frames[binding.plugin];
             input
                 .sources
-                .insert(binding.key.id.clone(), binding.source.clone());
+                .insert(binding.control_id.clone(), binding.source.clone());
             if let Some(config) = &binding.config {
                 input
                     .frame
                     .binding_config
-                    .insert(binding.key.id.clone(), config.clone());
+                    .insert(binding.control_id.clone(), config.clone());
                 input
                     .frame
                     .controls
                     .buttons
-                    .insert(binding.key.id.clone(), state);
+                    .insert(binding.control_id.clone(), state);
                 self.output.button_owners.insert(target.clone(), source);
             }
         }
@@ -400,7 +399,7 @@ impl Mapper {
                 continue;
             }
             let input = &mut frames[binding.plugin];
-            let id = &binding.key.id;
+            let id = &binding.control_id;
             input.sources.insert(id.clone(), binding.source.clone());
             let use_config = if axis.kind() == super::super::AxisKind::Trigger {
                 let state = self.output.triggers[axis];

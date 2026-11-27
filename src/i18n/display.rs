@@ -52,6 +52,7 @@ pub(crate) fn context(label: impl fmt::Display, message: impl fmt::Display) -> S
     message::message_context(&label, &message)
 }
 
+#[cfg(windows)]
 pub(crate) fn control_title(plugin: &str, control: &str) -> String {
     format!("{plugin} / {control}")
 }

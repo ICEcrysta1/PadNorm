@@ -7,6 +7,7 @@ pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::Border;
 use iced::Element;
@@ -36,7 +37,7 @@ use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
 use crate::mapping::gamepad::{AxisConfig, PressSource};
 use crate::messages::Category;
-use crate::plugins;
+use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
@@ -245,7 +246,12 @@ impl Page {
         ))
     }
 
-    pub(in crate::ui) fn update(&mut self, message: Message, baseline: &Snapshot) -> Task<Message> {
+    pub(in crate::ui) fn update(
+        &mut self,
+        message: Message,
+        baseline: &Snapshot,
+        registry: &Registry,
+    ) -> Task<Message> {
         match message {
             Message::DiagramRequested(request) => return self.diagram.request(request),
             Message::DiagramReady(result) => return self.diagram.ready(result),
@@ -295,12 +301,12 @@ impl Page {
                     }
                 }
             }
-            edit => self.edit(edit),
+            edit => self.edit(edit, registry),
         }
         Task::none()
     }
 
-    fn edit(&mut self, message: Message) {
+    fn edit(&mut self, message: Message, registry: &Registry) {
         let target_changed = matches!(
             &message,
             Message::Binding(_, BindingEdit::Target(_))
@@ -315,9 +321,8 @@ impl Page {
                         .into_iter()
                         .flatten()
                         .any(|(selected, _)| selected == slot)
-                    && let Ok(registry) = plugins::registry()
                 {
-                    self.draft.layers[layer].set_plugin_value(slot, target, id, value, &registry);
+                    self.draft.layers[layer].set_plugin_value(slot, target, id, value, registry);
                 }
                 return;
             }
@@ -390,6 +395,7 @@ impl Page {
         &'a self,
         baseline: &'a Snapshot,
         busy: bool,
+        registry: &'a Arc<Registry>,
     ) -> Element<'a, Message> {
         let can_save = !busy && self.dirty(baseline);
         let can_discard = !busy && (can_save || self.conflict);
@@ -494,22 +500,24 @@ impl Page {
             &baseline.profile.layers[self.layer],
             !busy,
             self.capabilities,
+            registry,
         ));
         controls::panel(body, theme::background())
             .padding(20)
             .into()
     }
 
-    pub(in crate::ui) fn properties(
-        &self,
+    pub(in crate::ui) fn properties<'a>(
+        &'a self,
         baseline: &Snapshot,
         busy: bool,
-    ) -> Element<'_, Message> {
+        registry: &'a Arc<Registry>,
+    ) -> Element<'a, Message> {
         if !self.selected.is_supported(self.capabilities) {
             return iced::widget::Space::new().into();
         }
         properties::view(
-            self.device,
+            (self.device, self.capabilities),
             self.selected,
             &self.draft.layers[self.layer],
             self.layer,
@@ -519,7 +527,7 @@ impl Page {
                 &baseline.profile.layers[self.layer],
             ),
             busy,
-            self.capabilities,
+            registry,
         )
     }
 }

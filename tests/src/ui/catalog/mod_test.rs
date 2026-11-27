@@ -330,12 +330,13 @@ fn mapping_edits_blocked_while_catalog_busy() {
         ),
     );
     // 置忙：编辑被禁，草稿不变。
+    let registry = crate::plugins::Registry::default();
     catalog.busy = true;
-    drop(workspace.update(edit.clone(), &catalog));
+    drop(workspace.update(edit.clone(), &catalog, &registry));
     assert!(!workspace.dirty(device.id, &snapshot));
     // 解除忙：编辑生效。
     catalog.busy = false;
-    drop(workspace.update(edit, &catalog));
+    drop(workspace.update(edit, &catalog, &registry));
     assert!(workspace.dirty(device.id, &snapshot));
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
@@ -357,6 +358,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
             button_mapping::Message::Saved(Err("模拟保存失败".into())),
         ),
         &catalog,
+        &registry,
     ));
     assert!(
         catalog
