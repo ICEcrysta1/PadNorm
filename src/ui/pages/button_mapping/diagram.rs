@@ -225,6 +225,16 @@ impl Request {
             theme,
         }
     }
+
+    fn same_appearance(self, other: Self) -> bool {
+        self.selection == other.selection && self.theme == other.theme
+    }
+
+    fn layout_size(self, canvas: &Canvas) -> Size {
+        // 高度限制手柄缩放时，多出的横向留白只在绘制时用于居中。
+        let fitted_width = (self.size.height / canvas.height) * canvas.width;
+        Size::new(self.size.width.min(fitted_width), self.size.height)
+    }
 }
 
 pub(in crate::ui) struct Prepared {
@@ -245,6 +255,11 @@ impl fmt::Debug for Prepared {
 }
 
 impl Prepared {
+    fn matches(&self, request: Request) -> bool {
+        self.request.same_appearance(request)
+            && self.layout.size == request.layout_size(&self.builtin.definition.canvas)
+    }
+
     fn build(
         device: &'static DeviceDefinition,
         request: Request,
@@ -254,10 +269,11 @@ impl Prepared {
             Some(previous) => previous.builtin.clone(),
             None => Arc::new(Builtin::load(device)?),
         };
+        let size = request.layout_size(&builtin.definition.canvas);
         let layout = previous
-            .filter(|frame| frame.request.size == request.size)
+            .filter(|frame| frame.layout.size == size)
             .map(|frame| frame.layout.clone())
-            .unwrap_or_else(|| Arc::new(route_layout(request.size, &builtin)));
+            .unwrap_or_else(|| Arc::new(route_layout(size, &builtin)));
         let selected_shape = layout
             .targets
             .iter()
@@ -312,7 +328,14 @@ impl Diagram {
         self.prepare.finish();
         let prepared = match result {
             Ok(frame) => {
-                if self.requested == Some(frame.request) {
+                // 持续缩放时提交已完成的尺寸。选区或配色变化仍须等对应帧。
+                if self.requested.is_some_and(|request| {
+                    frame.request.same_appearance(request)
+                        && self
+                            .frame
+                            .as_ref()
+                            .is_none_or(|visible| !visible.matches(request))
+                }) {
                     self.frame = Some(frame.clone());
                 }
                 Some(frame)
@@ -335,7 +358,7 @@ impl Diagram {
         if self
             .frame
             .as_ref()
-            .is_some_and(|frame| frame.request == request)
+            .is_some_and(|frame| frame.matches(request))
         {
             return Task::none();
         }

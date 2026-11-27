@@ -78,8 +78,8 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             );
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             let offset = Vector::new(
-                (size.width - request.size.width) / 2.0,
-                (size.height - request.size.height) / 2.0,
+                (size.width - frame.layout.size.width) / 2.0,
+                (size.height - frame.layout.size.height) / 2.0,
             );
             diagram.frame = Some(frame.clone());
             let Layout { image, targets, .. } = frame.layout.as_ref();
@@ -160,6 +160,53 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn diagram_displays_completed_sizes_while_resize_requests_keep_arriving() {
+    let device = DEVICES[0];
+    let palette = Palette::default();
+    let mut diagram = Diagram::new(device);
+    let request =
+        |width, height| Request::for_view(Size::new(width, height), Selection::LeftStick, palette);
+    let mut current = request(560.0, 360.0);
+    drop(diagram.request(current));
+    for (width, height) in [(576.0, 376.0), (592.0, 392.0), (608.0, 408.0)] {
+        let next = request(width, height);
+        drop(diagram.request(next));
+        let prepared = Prepared::build(device, current, diagram.frame.clone()).unwrap();
+        drop(diagram.ready(Ok(prepared.clone())));
+        assert!(
+            diagram
+                .frame
+                .as_ref()
+                .is_some_and(|frame| Arc::ptr_eq(frame, &prepared))
+        );
+        assert_eq!(diagram.prepare.active().copied(), Some(next));
+        current = next;
+    }
+    let visible = diagram.frame.clone().unwrap();
+    drop(diagram.request(visible.request));
+    let prepared = Prepared::build(device, current, Some(visible.clone())).unwrap();
+    assert_eq!(diagram.ready(Ok(prepared)).units(), 0);
+    assert!(Arc::ptr_eq(diagram.frame.as_ref().unwrap(), &visible));
+}
+
+#[test]
+fn diagram_reuses_prepared_frame_when_only_horizontal_margin_changes() {
+    let device = DEVICES[0];
+    let palette = Palette::default();
+    let request = |width| Request::for_view(Size::new(width, 360.0), Selection::LeftStick, palette);
+    let mut diagram = Diagram::new(device);
+    let first = request(1200.0);
+    drop(diagram.request(first));
+    let prepared = Prepared::build(device, first, None).unwrap();
+    assert!(prepared.layout.size.width < first.size.width);
+    drop(diagram.ready(Ok(prepared.clone())));
+    for width in (1208..1304).step_by(8) {
+        assert_eq!(diagram.request(request(width as f32)).units(), 0);
+        assert!(Arc::ptr_eq(diagram.frame.as_ref().unwrap(), &prepared));
     }
 }
 
@@ -372,6 +419,8 @@ fn all_controls_keep_a_route_when_resized() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
+            let size = Request::for_view(size, Selection::LeftStick, Palette::default())
+                .layout_size(&builtin.definition.canvas);
             let layout = route_layout(size, &builtin);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {

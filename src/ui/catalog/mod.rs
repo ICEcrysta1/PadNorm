@@ -378,12 +378,15 @@ impl Catalog {
         snapshot: Arc<Snapshot>,
         changed: &mut impl FnMut(Option<&Snapshot>, &Snapshot),
     ) {
-        let old = self.snapshots.insert(snapshot.device.id, snapshot.clone());
+        let id = snapshot.device.id;
+        let old = self.snapshots.insert(id, snapshot.clone());
         // 已写入的配置也会被监视器看到，等价的基线无需再推动草稿同步。
-        if old
-            .as_ref()
-            .is_none_or(|old| old.path != snapshot.path || old.profile != snapshot.profile)
-        {
+        // 保存会校验型号目录索引，即使仍激活同一份映射，也要同步新索引。
+        if old.as_ref().is_none_or(|old| {
+            old.path != snapshot.path
+                || old.profile != snapshot.profile
+                || old.settings.devices.get(id) != snapshot.settings.devices.get(id)
+        }) {
             changed(old.as_deref(), &snapshot);
         }
     }

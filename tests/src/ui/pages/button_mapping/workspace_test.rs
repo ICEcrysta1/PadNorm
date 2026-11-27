@@ -118,6 +118,53 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+#[test]
+fn directory_only_change_advances_the_clean_drafts_save_baseline() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-workspace-directory-{}-{unique}",
+        std::process::id()
+    ));
+    let device = crate::mapping::gamepad::device::models::DEVICES[0];
+    let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
+    let original = Snapshot::read(&directory, device).unwrap();
+    let mut catalog = Catalog::new_test(directory.clone());
+    let mut workspace = Workspace::new();
+    drop(catalog.select(Some(device)));
+    workspace.select(Some(device), None, &catalog);
+    drop(workspace.apply_catalog(
+        &mut catalog,
+        catalog::Message::Written(Ok(Box::new(original.clone()))),
+    ));
+
+    let copied = original.copy(&directory, "default.yaml").unwrap();
+    assert_eq!(copied.path, original.path);
+    assert_eq!(copied.profile, original.profile);
+    drop(workspace.apply_catalog(
+        &mut catalog,
+        catalog::Message::Written(Ok(Box::new(copied))),
+    ));
+
+    let mut edited = original.profile.clone();
+    edited.layers[0]
+        .binding_mut(crate::mapping::GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    assert_eq!(
+        workspace.pages[device.id]
+            .saved
+            .save(&directory, &edited)
+            .unwrap()
+            .profile,
+        edited
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
