@@ -586,6 +586,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
             settings.repositories.clone(),
             settings.restore_mapping,
             settings.theme.clone(),
+            crate::settings::catalog::CatalogFeed::channel().1,
         ),
         panels: Panels::new(settings.window),
         panels_size: Size::new(800.0, 600.0),

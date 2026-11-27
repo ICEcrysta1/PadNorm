@@ -175,13 +175,13 @@ impl PluginOwners {
 }
 
 /// 插件绑定的静态部分：身份、来源、曲线与局部配置只随配置或注册表快照变化，
-/// 替换时解析一次，逐帧只克隆进输入包。
+/// 替换时解析一次，逐帧共享曲线和局部配置。
 pub(super) struct PluginBinding {
     plugin: usize,
     control_id: String,
     source: String,
-    curve: Option<AxisConfig>,
-    config: Option<BindingConfig>,
+    curve: Option<Arc<AxisConfig>>,
+    config: Option<Arc<BindingConfig>>,
 }
 
 #[derive(Default)]
@@ -207,9 +207,10 @@ impl Mapper {
                     PluginBinding {
                         plugin,
                         source: slot.key(),
-                        config: local[plugin].then(|| profile.binding_config(slot, key, &registry)),
+                        config: local[plugin]
+                            .then(|| Arc::new(profile.binding_config(slot, key, &registry))),
                         control_id: key.id.clone(),
-                        curve,
+                        curve: curve.map(Arc::new),
                     }
                 };
             self.plugin_bindings[layer] = LayerPlugins {
@@ -298,7 +299,7 @@ impl Mapper {
     }
 
     pub(crate) fn plugin_inputs(&mut self) -> Vec<PluginInput> {
-        use padnorm_plugin_api::InputFrame;
+        use padnorm_plugin_api::InputFrameData;
         let registry = self.output.registry.clone();
         let raw = self
             .last_input
@@ -322,11 +323,12 @@ impl Mapper {
                 if !enabled {
                     return PluginInput::default();
                 }
-                let raw_state =
-                    raw_state.get_or_insert_with(|| padnorm_plugin_api::InputState::from(raw));
-                let mut frame = InputFrame {
+                let raw_state = raw_state
+                    .get_or_insert_with(|| Arc::new(padnorm_plugin_api::InputState::from(raw)));
+                let mut frame = InputFrameData {
                     raw: raw_state.clone(),
-                    ..InputFrame::default()
+                    controls: Default::default(),
+                    binding_config: BTreeMap::new(),
                 };
                 frame.controls.buttons.extend(
                     manifest
@@ -336,7 +338,8 @@ impl Mapper {
                 );
                 PluginInput {
                     frame,
-                    ..PluginInput::default()
+                    curves: BTreeMap::new(),
+                    sources: BTreeMap::new(),
                 }
             })
             .collect();

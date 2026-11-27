@@ -578,7 +578,7 @@ impl Page {
     fn entry<'a>(&'a self, entry: &'a PluginEntry) -> Element<'a, Message> {
         let selected =
             self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
-        let manifest = entry.manifest.as_ref();
+        let manifest = entry.manifest.as_deref();
         let mut description = column![
             controls::label(entry.name().into_owned())
                 .font(Font {
@@ -713,7 +713,7 @@ impl Page {
                 Space::new(),
             );
         };
-        let manifest = entry.manifest.as_ref();
+        let manifest = entry.manifest.as_deref();
         let summary = controls::selection_summary(
             self.logo(entry, 42),
             entry.name().into_owned(),

@@ -250,8 +250,8 @@ impl Page {
         let path = self.path.clone();
         crate::ui::refresh_task(
             delay,
-            Some(Category::Settings),
-            move || Settings::reload_at(&path).map(Box::new),
+            None,
+            move || Settings::current_at(&path).map(Box::new),
             move |result| Message::ExternalSynced(delay, result.map_err(|error| error.to_string())),
         )
     }
@@ -376,7 +376,7 @@ impl Page {
                 return sync;
             }
             Message::ExternalChanged => {
-                // 通知可能晚于保存完成才送达，重读当前磁盘，不重放通知携带的旧快照。
+                // 通知可能晚于保存完成才送达，读取当前已应用设置，避免重放通知中的旧快照。
                 self.pending_external = true;
                 return self.sync_external(Duration::ZERO);
             }

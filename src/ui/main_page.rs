@@ -50,10 +50,11 @@ impl MainPage {
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
+        catalog_feed: crate::settings::catalog::CatalogFeed,
     ) -> Self {
         Self {
             active: Page::Mapping,
-            catalog: Catalog::new(directory.clone()),
+            catalog: Catalog::new(directory.clone(), catalog_feed),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
                 repositories,
@@ -187,10 +188,8 @@ impl MainPage {
                 if config_op && self.mapping_dirty() {
                     return Task::none();
                 }
-                // 任何成功基线到达（Loaded/Synced/Written）都幂等补建草稿页：
-                // 首次 Loaded 失败后由 Synced 恢复时同样建页，避免主区卡在加载中。
+                // 同步或写入成功即幂等补建草稿页，首轮失败后的恢复也走同一入口。
                 let affected = match &message {
-                    catalog::Message::Loaded(device, _, Ok(_)) => Some(*device),
                     catalog::Message::Synced(device, _, _, _) => Some(*device),
                     catalog::Message::Written(Ok(saved)) => Some(saved.device.id),
                     // 导入成功内部递归 Written 激活导入配置，同样需同步草稿基线。

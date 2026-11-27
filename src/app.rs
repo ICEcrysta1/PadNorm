@@ -26,9 +26,7 @@ fn run_window() -> std::io::Result<()> {
 
     use crate::mapping;
     use crate::settings;
-    use crate::settings::catalog::DeviceProfile;
-    use crate::settings::catalog::load_active;
-    use crate::settings::catalog::watch;
+    use crate::settings::catalog::{CatalogFeed, CatalogWatch};
     use crate::ui;
 
     let settings =
@@ -38,28 +36,12 @@ fn run_window() -> std::io::Result<()> {
     let scan = thread::spawn(|| crate::plugins::registry().map(|_| ()));
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
-    let loaded: Vec<_> = mapping::gamepad::device::models::DEVICES
-        .iter()
-        .filter_map(|device| {
-            match load_active(&config_directory, &settings, device) {
-                Ok(loaded) => Some(loaded),
-                Err(error) => {
-                    // 某型号的错误不妨碍其它设备；经 messages 报错，修复后由配置监视线程恢复。
-                    crate::messages::error(crate::messages::Category::Mapping, error.to_string());
-                    None
-                }
-            }
-        })
-        .collect();
+    let catalog = CatalogWatch::load(config_directory, settings.clone());
     scan.join()
         .map_err(|_| io::Error::other(message::err_plugin_scan_panicked()))??;
-    let profiles: Vec<_> = loaded
-        .iter()
-        .map(|entry| DeviceProfile {
-            device: entry.device,
-            profile: entry.profile.clone(),
-        })
-        .collect();
+    let profiles = catalog.initial_profiles();
+    let (observations, catalog_feed) = CatalogFeed::channel();
+    let revision = catalog_feed.revision.clone();
     static STOP: AtomicBool = AtomicBool::new(false);
     let wake = crate::plugins::runtime::Wake::new()?;
     struct StopOnDrop(crate::plugins::runtime::Wake);
@@ -78,7 +60,7 @@ fn run_window() -> std::io::Result<()> {
             let _running = running;
             thread::scope(|scope| {
                 scope.spawn(move || {
-                    watch(config_directory, loaded, mapping_sender, || {
+                    catalog.run(mapping_sender, observations, revision, || {
                         STOP.load(Ordering::Relaxed)
                     })
                 });
@@ -101,6 +83,7 @@ fn run_window() -> std::io::Result<()> {
             commands,
             statuses,
             &settings,
+            catalog_feed,
             ui::Shutdown {
                 request: || STOP.store(true, Ordering::Relaxed),
                 wake,

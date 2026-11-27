@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use mlua::Function;
@@ -22,11 +23,13 @@ use tokio::task::JoinHandle;
 use super::PluginInput;
 use crate::mapping::gamepad::AxisConfig;
 
+type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
+
 pub(super) struct Session {
     lua: Lua,
     host: Table,
     entry: Table,
-    curves: BTreeMap<String, Rc<RefCell<Option<AxisConfig>>>>,
+    curves: CurveStates,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<mlua::Error>,
     warnings: mpsc::Receiver<String>,
@@ -160,10 +163,7 @@ impl Session {
         Ok(())
     }
 
-    fn build_curves(
-        &self,
-        manifest: &Manifest,
-    ) -> mlua::Result<BTreeMap<String, Rc<RefCell<Option<AxisConfig>>>>> {
+    fn build_curves(&self, manifest: &Manifest) -> mlua::Result<CurveStates> {
         let table = self.lua.create_table()?;
         let mut curves = BTreeMap::new();
         for item in manifest.sticks.iter().chain(&manifest.triggers) {
@@ -174,7 +174,7 @@ impl Session {
                     return Err(mlua::Error::external(message::err_plugin_curve_argument()));
                 }
                 let state = curve.borrow();
-                let Some(curve) = state.as_ref() else {
+                let Some(curve) = state.as_deref() else {
                     return Err(mlua::Error::external(
                         message::err_plugin_curve_unavailable(),
                     ));

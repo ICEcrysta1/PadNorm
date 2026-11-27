@@ -82,11 +82,8 @@ enum Initialization {
 }
 
 struct Worker {
-    guid: String,
-    name: padnorm_plugin_api::LocalizedText,
-    default_language: Option<String>,
     directory: std::path::PathBuf,
-    manifest: super::Manifest,
+    manifest: Arc<super::Manifest>,
     configuration: padnorm_plugin_api::Configuration,
     init: padnorm_plugin_api::Configuration,
     requests: async_mpsc::Sender<Request>,
@@ -112,9 +109,6 @@ impl Worker {
     ) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
-        let guid = manifest.guid.clone();
-        let name = manifest.name.clone();
-        let default_language = manifest.default_language.clone();
         let (requests, receiver) = async_mpsc::channel(256);
         let (sender, responses) = mpsc::sync_channel(256);
         let (warnings, notices) = mpsc::sync_channel(64);
@@ -146,9 +140,6 @@ impl Worker {
             }
         });
         Self {
-            guid,
-            name,
-            default_language,
             directory: worker_directory,
             manifest,
             configuration,
@@ -192,10 +183,13 @@ impl Worker {
 
     fn diagnostic(&self, level: DiagnosticLevel, message: String) -> Diagnostic {
         Diagnostic {
-            plugin: Some(self.guid.clone()),
+            plugin: Some(self.manifest.guid.clone()),
             level,
             message: crate::i18n::display::context(
-                crate::i18n::localized_text(&self.name, self.default_language.as_deref()),
+                crate::i18n::localized_text(
+                    &self.manifest.name,
+                    self.manifest.default_language.as_deref(),
+                ),
                 message,
             ),
         }
@@ -204,24 +198,26 @@ impl Worker {
     fn input(
         &mut self,
         generation: u64,
-        input: &PluginInput,
+        input: &Arc<PluginInput>,
         output: &mut OutputFrame,
     ) -> Result<bool, &'static str> {
+        // 未绑定帧保留最后一次有效来源。只有来源变化或首次出现时才复制字符串。
+        let mut source_changed = false;
+        for (id, source) in &input.sources {
+            if let Some(before) = self.last_sources.get_mut(id) {
+                if before != source {
+                    before.clone_from(source);
+                    source_changed = true;
+                }
+            } else {
+                self.last_sources.insert(id.clone(), source.clone());
+            }
+        }
         let reset = if self.generation != Some(generation) {
             Some(ResetReason::Session)
         } else {
-            self.last_sources
-                .iter()
-                .any(|(id, before)| input.sources.get(id).is_some_and(|now| now != before))
-                .then_some(ResetReason::InputChanged)
+            source_changed.then_some(ResetReason::InputChanged)
         };
-        // 未绑定帧不擦除来源；重新绑定时仍按最后一次有效来源判断交接。
-        self.last_sources.extend(
-            input
-                .sources
-                .iter()
-                .map(|(id, source)| (id.clone(), source.clone())),
-        );
         if !self.ready() {
             return Ok(false);
         }
@@ -422,8 +418,8 @@ pub(crate) struct Runtime {
     outputs: Vec<OutputFrame>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     generation: u64,
-    previous: Vec<PluginInput>,
-    configuration: Vec<(super::Manifest, std::path::PathBuf, bool)>,
+    previous: Vec<Arc<PluginInput>>,
+    configuration: Vec<(Arc<super::Manifest>, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeSet<String>,
     dirty: bool,
     started: Vec<String>,
@@ -527,7 +523,7 @@ impl Runtime {
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
         }
-        let previous_outputs = std::mem::take(&mut self.outputs);
+        let mut previous_outputs = std::mem::take(&mut self.outputs);
         self.outputs = next
             .iter()
             .enumerate()
@@ -538,7 +534,7 @@ impl Runtime {
                 self.configuration
                     .iter()
                     .position(|item| item.0.guid == config.0.guid)
-                    .and_then(|old| previous_outputs.get(old).cloned())
+                    .and_then(|old| previous_outputs.get_mut(old).map(std::mem::take))
                     .unwrap_or_default()
             })
             .collect();
@@ -675,25 +671,20 @@ impl Runtime {
 
     #[cfg(test)]
     pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
-        self.submit_input(
-            frames
-                .into_iter()
-                .map(|frame| PluginInput {
-                    frame,
-                    ..PluginInput::default()
-                })
-                .collect(),
-            true,
-        )
+        self.submit_input(frames.into_iter().map(PluginInput::from).collect(), true)
     }
 
     pub(crate) fn submit_input(&mut self, frames: Vec<PluginInput>, sampled: bool) -> bool {
-        if !sampled && !self.needs_input() && frames == self.previous {
+        if !sampled
+            && !self.needs_input()
+            && frames.iter().eq(self.previous.iter().map(Arc::as_ref))
+        {
             return false;
         }
         self.needs_input = false;
-        // 新帧直接成为下一轮比较的基准；只有就绪插件在发送时才克隆一份。
-        self.previous = frames;
+        // 工作队列与心跳重放共用同一份输入，发送只增加引用计数。
+        self.previous.clear();
+        self.previous.extend(frames.into_iter().map(Arc::new));
         let mut recompute = false;
         for index in 0..self.workers.len() {
             let Some(worker) = self.workers[index].as_mut() else {
@@ -753,7 +744,7 @@ impl Runtime {
                             }
                         } else {
                             worker.initialization = Initialization::Ready;
-                            self.started.push(worker.guid.clone());
+                            self.started.push(worker.manifest.guid.clone());
                             changed = true;
                         }
                     }
@@ -826,7 +817,7 @@ impl Runtime {
         if let Some(worker) = self.workers[index].take() {
             self.outputs[index] = OutputFrame::default();
             self.phases_dirty = true;
-            self.failures.insert(worker.guid.clone());
+            self.failures.insert(worker.manifest.guid.clone());
             self.diagnostics
                 .push(worker.diagnostic(DiagnosticLevel::Error, error));
             self.retiring

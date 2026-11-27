@@ -1,5 +1,6 @@
 //! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
 
+use super::PluginInput;
 use super::Request;
 use super::Response;
 use super::WorkerEvent;
@@ -9,6 +10,7 @@ use super::send_message;
 use crate::i18n::message;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::mpsc;
@@ -64,7 +66,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                 _ => return Err(message::err_plugin_missing_start().into()),
             };
             let mut started: Option<Instant> = None;
-            let mut last = None;
+            let mut last: Option<(u64, u64, Arc<PluginInput>)> = None;
             loop {
                 let command = tokio::select! {
                     command = commands.recv() => command,

@@ -12,6 +12,37 @@ use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::settings::profile::Layer;
 use std::thread;
 
+fn watch(
+    directory: PathBuf,
+    initial: Vec<LoadedProfile>,
+    updates: Sender<Update>,
+    should_stop: impl Fn() -> bool,
+) {
+    let settings = Settings::current_at(&directory.join("settings.yaml")).unwrap();
+    let mut initial: std::collections::BTreeMap<_, _> = initial
+        .into_iter()
+        .map(|entry| (entry.device.id, entry))
+        .collect();
+    let profiles = crate::mapping::gamepad::device::models::DEVICES
+        .iter()
+        .map(|&device| match initial.remove(device.id) {
+            Some(loaded) => ProfileWatch::seed(device, &settings, Ok(loaded)),
+            None => ProfileWatch {
+                device,
+                current: None,
+                error: None,
+            },
+        })
+        .collect();
+    let (observations, feed) = CatalogFeed::channel();
+    CatalogWatch {
+        directory,
+        settings,
+        profiles,
+    }
+    .run(updates, observations, feed.revision, should_stop);
+}
+
 fn ds(profile: &Profile) -> &Layer {
     &profile.layers[0]
 }
@@ -46,11 +77,8 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
     ));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
-    let LoadedProfile {
-        path,
-        profile: initial,
-        ..
-    } = load_active(&directory, &settings, xbox).unwrap();
+    let initial = load_active(&directory, &settings, xbox).unwrap();
+    let path = initial.path.clone();
     let mut source = Profile::for_device(device());
     source.layers[0]
         .binding_mut(GamepadButton::South)
@@ -67,25 +95,15 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
             .target,
         GamepadButton::East.into()
     );
-    let mut watch = ProfileWatch {
-        device: xbox,
-        current: Some(initial),
-        previous: None,
-        error: None,
-    };
-    assert_eq!(
-        watch
-            .refresh(&directory, &settings)
-            .unwrap()
-            .unwrap()
-            .profile,
-        loaded
-    );
-    assert!(watch.refresh(&directory, &settings).unwrap().is_none());
+    let mut watch = ProfileWatch::seed(xbox, &settings, Ok(initial));
+    let refreshed = watch.read(&directory, &settings).unwrap().unwrap();
+    assert_eq!(refreshed.profile, loaded);
+    watch.current = Some(Arc::new(refreshed));
+    assert!(watch.read(&directory, &settings).unwrap().is_none());
     fs::write(&path, "layers: [").unwrap();
     // 损坏配置由热加载用最后好版本（同路径上次原文）原子修复，保持当前有效配置不通知变更。
-    assert!(watch.refresh(&directory, &settings).unwrap().is_none());
-    assert_eq!(watch.current, Some(loaded));
+    assert!(watch.read(&directory, &settings).unwrap().is_none());
+    assert_eq!(watch.current.as_ref().unwrap().profile, loaded);
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
     fs::remove_dir_all(directory).unwrap();
 }
@@ -1096,10 +1114,9 @@ fn fingerprint_tracks_path_text_and_device_catalog_for_background_sync() {
     fs::remove_dir_all(directory).unwrap();
 }
 
-/// UI 基线同步与映射热加载共用循环助手：外部修改经指纹比对即时送达，
-/// 无变化不发消息；停止位置位后即使目录通知挂起，线程也须及时退出。
-#[test]
-fn watch_directory_syncs_external_changes_and_stops_promptly() {
+/// 同一个监视器发布起始界面基线，并把实际变更同时交给设备与界面。
+#[tokio::test]
+async fn watch_directory_syncs_external_changes_and_stops_promptly() {
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -1118,56 +1135,61 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-ui-sync-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    load_active(&directory, &settings, device()).unwrap();
+    let catalog = CatalogWatch::load(directory.clone(), settings);
     let path = directory.join(device().id).join("default.yaml");
     STOP.store(false, Ordering::Relaxed);
     let _stop = StopOnDrop;
     let (sender, receiver) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
-    let watched = directory.clone();
+    let (observations, mut feed) = CatalogFeed::channel();
+    let revision = feed.revision.clone();
     let handle = thread::spawn(move || {
-        // 与 Catalog 订阅相同的刷新策略：读快照、比指纹、仅变化时通知。
-        let mut previous: Option<(PathBuf, String, DeviceProfiles)> = None;
-        watch_directory(
-            &watched,
-            || STOP.load(Ordering::Relaxed),
-            || {
-                let Ok(snapshot) = Snapshot::read(&watched, device()) else {
-                    return WatchRefresh::Retry;
-                };
-                let fingerprint = snapshot.fingerprint();
-                if previous.as_ref() == Some(&fingerprint) {
-                    return WatchRefresh::Ready;
-                }
-                previous = Some(fingerprint);
-                if sender.send(snapshot).is_ok() {
-                    WatchRefresh::Ready
-                } else {
-                    WatchRefresh::Stop
-                }
-            },
-        );
+        catalog.run(sender, observations, revision, || {
+            STOP.load(Ordering::Relaxed)
+        });
         let _ = done_tx.send(());
     });
-    let baseline = receiver.recv_timeout(Duration::from_secs(3)).unwrap();
+    let baseline = tokio::time::timeout(
+        Duration::from_secs(3),
+        feed.updates
+            .wait_for(|view| view.profiles.contains_key(device().id)),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .profiles[device().id]
+        .snapshot
+        .clone();
     assert_eq!(baseline.profile, Profile::for_device(device()));
-    // 无变化不发消息，避免无谓重建界面。
-    assert!(receiver.recv_timeout(Duration::from_millis(600)).is_err());
+    // 仅读取过的启动基线，未重复推送给已有同一配置的设备线程。
+    assert!(
+        tokio::time::timeout(Duration::from_millis(600), feed.updates.changed())
+            .await
+            .is_err()
+    );
+    assert!(receiver.try_recv().is_err());
     let mut changed = Profile::for_device(device());
     changed.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
         .target = GamepadButton::East.into();
     fs::write(&path, changed.to_yaml().unwrap()).unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
-    let synced = loop {
-        match receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
-            Ok(snapshot) if snapshot.profile == changed => break snapshot,
-            Ok(_) => continue,
-            Err(error) => panic!("外部修改未同步到基线：{error}"),
-        }
-    };
+    let synced = tokio::time::timeout(
+        Duration::from_secs(3),
+        feed.updates
+            .wait_for(|view| view.profiles[device().id].snapshot.profile == changed),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .profiles[device().id]
+        .snapshot
+        .clone();
     assert_eq!(synced.path, path);
+    assert!(matches!(
+        receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Update::Profile(applied) if applied.device.id == device().id && applied.profile == synced.profile
+    ));
     STOP.store(true, Ordering::Relaxed);
     assert!(
         done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
