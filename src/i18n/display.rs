@@ -264,36 +264,13 @@ impl fmt::Display for Button {
     }
 }
 
-impl fmt::Display for crate::settings::Language {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::ZhHans => "简体中文",
-            Self::ZhHant => "繁體中文",
-            Self::En => "English",
-            Self::Ja => "日本語",
-            Self::Ko => "한국어",
-            Self::Fr => "Français",
-            Self::De => "Deutsch",
-        })
-    }
-}
-
 /// 展示时使用当前语言，原始译文随声明保留，语言切换无需重读文件。
 pub(crate) fn localized_text<'a>(
     text: &'a padnorm_plugin_api::LocalizedText,
     default_language: Option<&str>,
 ) -> &'a str {
-    let language = match super::language() {
-        crate::settings::Language::ZhHans => "zh-hans",
-        crate::settings::Language::ZhHant => "zh-hant",
-        crate::settings::Language::En => "en",
-        crate::settings::Language::Ja => "ja",
-        crate::settings::Language::Ko => "ko",
-        crate::settings::Language::Fr => "fr",
-        crate::settings::Language::De => "de",
-    };
     text.get(
-        language,
+        super::language().code(),
         default_language.unwrap_or(padnorm_plugin_api::DEFAULT_LANGUAGE),
     )
 }

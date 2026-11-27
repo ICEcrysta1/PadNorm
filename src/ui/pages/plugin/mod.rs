@@ -12,7 +12,6 @@ use crate::i18n::display::plugin_id;
 use crate::i18n::display::version;
 use crate::i18n::localized_text;
 use crate::mapping::gamepad::Command;
-use crate::mapping::gamepad::Status;
 use crate::messages::Category;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
@@ -220,9 +219,17 @@ impl Page {
         }
     }
 
-    pub(in crate::ui) fn status(&mut self, status: &Status) {
-        self.phases.clone_from(&status.plugin_phases);
-        self.diagnostics.clone_from(&status.plugin_diagnostics);
+    pub(in crate::ui) fn status(
+        &mut self,
+        phases: Option<BTreeMap<String, PluginPhase>>,
+        diagnostics: Option<Vec<Diagnostic>>,
+    ) {
+        if let Some(phases) = phases {
+            self.phases = phases;
+        }
+        if let Some(diagnostics) = diagnostics {
+            self.diagnostics = diagnostics;
+        }
     }
 
     pub(in crate::ui) fn refresh_catalog(&mut self, catalog: &repository::Catalog) {

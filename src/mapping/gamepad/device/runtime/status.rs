@@ -1,10 +1,12 @@
 //! 实例状态、发现快照及有界诊断。
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::Sender;
 use std::time::Duration;
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::plugins::runtime::PluginPhase;
+use padnorm_plugin_api::Diagnostic;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Phase {
@@ -22,15 +24,32 @@ pub(crate) struct DeviceStatus {
     pub metrics: Option<Metrics>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Status {
-    pub devices: Vec<DeviceStatus>,
-    pub remembered_devices: BTreeMap<String, String>,
-    /// 发现错误驱动恢复轮刷新（行为态）；错误文本经 messages 弹窗，不再内联显示。
-    pub discovery_error: Option<String>,
-    /// 会话运行诊断；声明诊断归注册表中的插件目录所有。
-    pub plugin_diagnostics: Vec<padnorm_plugin_api::Diagnostic>,
-    pub plugin_phases: BTreeMap<String, crate::plugins::runtime::PluginPhase>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum StatusUpdate {
+    Device(DeviceUpdate),
+    RememberedDevices(BTreeMap<String, String>),
+    PluginPhases(BTreeMap<String, PluginPhase>),
+    PluginDiagnostics(Vec<Diagnostic>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DeviceUpdate {
+    Inventory(Vec<DeviceStatus>),
+    Session {
+        id: String,
+        phase: Phase,
+        metrics: Option<Metrics>,
+    },
+}
+
+pub(super) struct Status {
+    updates: UnboundedSender<StatusUpdate>,
+    pub(super) devices: Vec<DeviceStatus>,
+    /// 发现错误驱动恢复轮刷新；错误文本经 messages 弹窗投递。
+    pub(super) discovery_error: Option<String>,
+    remembered_devices: BTreeMap<String, String>,
+    plugin_diagnostics: Vec<Diagnostic>,
+    plugin_phases: BTreeMap<String, PluginPhase>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,10 +60,51 @@ pub(crate) struct Metrics {
 }
 
 impl Status {
+    pub(super) fn new(updates: UnboundedSender<StatusUpdate>) -> Self {
+        Self {
+            updates,
+            devices: Vec::new(),
+            discovery_error: None,
+            remembered_devices: BTreeMap::new(),
+            plugin_diagnostics: Vec::new(),
+            plugin_phases: BTreeMap::new(),
+        }
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "设备状态唯一发送入口")]
+    fn publish(&self, update: StatusUpdate) {
+        // 窗口可能已关闭；设备线程仍按退出信号负责释放会话。
+        let _ = self.updates.send(update);
+    }
+
+    pub(super) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
+        if self.remembered_devices != devices {
+            self.remembered_devices = devices.clone();
+            self.publish(StatusUpdate::RememberedDevices(devices));
+        }
+    }
+
+    pub(super) fn set_plugin_phases(&mut self, phases: &BTreeMap<String, PluginPhase>) {
+        if &self.plugin_phases != phases {
+            self.plugin_phases.clone_from(phases);
+            self.publish(StatusUpdate::PluginPhases(phases.clone()));
+        }
+    }
+
+    pub(super) fn retain_plugin_diagnostics(&mut self, keep: impl FnMut(&Diagnostic) -> bool) {
+        let previous_len = self.plugin_diagnostics.len();
+        self.plugin_diagnostics.retain(keep);
+        if self.plugin_diagnostics.len() != previous_len {
+            self.publish(StatusUpdate::PluginDiagnostics(
+                self.plugin_diagnostics.clone(),
+            ));
+        }
+    }
+
     pub(super) fn record_plugin_diagnostics(
         &mut self,
-        diagnostics: impl IntoIterator<Item = padnorm_plugin_api::Diagnostic>,
-    ) -> bool {
+        diagnostics: impl IntoIterator<Item = Diagnostic>,
+    ) {
         use padnorm_plugin_api::DiagnosticLevel;
 
         const WARNING_LIMIT: usize = 64;
@@ -72,27 +132,31 @@ impl Status {
             self.plugin_diagnostics.push(diagnostic);
             changed = true;
         }
-        changed
+        if changed {
+            self.publish(StatusUpdate::PluginDiagnostics(
+                self.plugin_diagnostics.clone(),
+            ));
+        }
     }
 
-    pub(super) fn set(
-        &mut self,
-        updates: &Sender<Self>,
-        id: &str,
-        phase: Phase,
-        metrics: Option<Metrics>,
-    ) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
-            && (device.phase != phase || device.metrics != metrics)
-        {
+    pub(super) fn set_session(&mut self, id: &str, phase: Phase, metrics: Option<Metrics>) {
+        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id) {
+            let changed = device.phase != phase || device.metrics != metrics;
+            // 启停结果需要确认界面上的过渡状态，每秒采样只发送变化的数值。
+            if !changed && metrics.is_some() {
+                return;
+            }
             // 会话失败属报错，经 messages 原生弹窗；卡片仅保留失败状态不内联错误文本。
-            if let Phase::Failed(error) = &phase {
+            if changed && let Phase::Failed(error) = &phase {
                 crate::messages::error(crate::messages::Category::Device, error.clone());
             }
-            device.phase = phase;
+            device.phase = phase.clone();
             device.metrics = metrics;
-            // 窗口可能已关闭；资源仍由设备线程按退出信号释放。
-            let _ = updates.send(self.clone());
+            self.publish(StatusUpdate::Device(DeviceUpdate::Session {
+                id: id.to_owned(),
+                phase,
+                metrics,
+            }));
         }
     }
 
@@ -101,20 +165,20 @@ impl Status {
         devices: std::io::Result<&[DeviceInfo]>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
-    ) -> bool {
+    ) {
         let devices = match devices {
             Ok(devices) => devices,
             Err(error) => {
                 let error = error.to_string();
                 if self.discovery_error.as_ref() == Some(&error) {
-                    return false;
+                    return;
                 }
                 crate::messages::error(crate::messages::Category::Device, error.clone());
                 self.discovery_error = Some(error);
-                return true;
+                return;
             }
         };
-        let recovered = self.discovery_error.take().is_some();
+        self.discovery_error = None;
         // LastArrivalDate 与尝试结束时间均为 FILETIME；内部重枚举和排队中的旧快照不能重新授权尝试。
         auto_attempted.retain(|id, completed| {
             devices
@@ -149,11 +213,9 @@ impl Status {
             }
         }
         devices.sort_by(|left, right| left.info.id.cmp(&right.info.id));
-        if self.devices == devices {
-            recovered
-        } else {
-            self.devices = devices;
-            true
+        if self.devices != devices {
+            self.devices.clone_from(&devices);
+            self.publish(StatusUpdate::Device(DeviceUpdate::Inventory(devices)));
         }
     }
 }

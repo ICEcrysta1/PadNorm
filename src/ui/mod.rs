@@ -33,6 +33,7 @@ use iced::widget::responsive;
 use iced::widget::sensor;
 use iced::window;
 
+use crate::mapping::gamepad::StatusUpdate;
 use crate::settings::MIN_LEFT_WIDTH;
 use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
@@ -292,7 +293,7 @@ enum Message {
 pub(crate) fn run(
     should_stop: fn() -> bool,
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
-    statuses: mpsc::Receiver<crate::mapping::gamepad::Status>,
+    statuses: tokio::sync::mpsc::UnboundedReceiver<StatusUpdate>,
     settings: &Settings,
     shutdown: Shutdown,
 ) -> io::Result<()> {
@@ -457,14 +458,47 @@ impl Window {
             }
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
             Message::BackgroundChanged => Task::none(),
-            Message::LeftSidebar(message) => {
-                let navigation = if let left_sidebar::Message::Navigate(page) = &message {
-                    self.main_page.navigate(*page).map(Message::MainPage)
+            Message::LeftSidebar(left_sidebar::Message::Status(updates)) => {
+                let mut remembered = None;
+                let mut phases = None;
+                let mut diagnostics = None;
+                let inventory_changed =
+                    self.left_sidebar
+                        .update_devices(updates.into_iter().filter_map(|update| {
+                            match update {
+                                StatusUpdate::Device(update) => return Some(update),
+                                StatusUpdate::RememberedDevices(devices) => {
+                                    remembered = Some(devices)
+                                }
+                                StatusUpdate::PluginPhases(current) => phases = Some(current),
+                                StatusUpdate::PluginDiagnostics(current) => {
+                                    diagnostics = Some(current)
+                                }
+                            }
+                            None
+                        }));
+                if let Some(devices) = remembered {
+                    self.left_sidebar.set_remembered_devices(devices);
+                }
+                let status = self
+                    .main_page
+                    .status(self.left_sidebar.remembered_devices(), phases, diagnostics)
+                    .map(Message::MainPage);
+                let selection = if inventory_changed {
+                    self.main_page
+                        .select(
+                            self.left_sidebar.selected_model(),
+                            self.left_sidebar.selected_device(),
+                        )
+                        .map(Message::MainPage)
                 } else {
                     Task::none()
                 };
-                let status = if let left_sidebar::Message::Status(status) = &message {
-                    self.main_page.status(status).map(Message::MainPage)
+                Task::batch([status, selection])
+            }
+            Message::LeftSidebar(message) => {
+                let navigation = if let left_sidebar::Message::Navigate(page) = &message {
+                    self.main_page.navigate(*page).map(Message::MainPage)
                 } else {
                     Task::none()
                 };
@@ -476,7 +510,7 @@ impl Window {
                         self.left_sidebar.selected_device(),
                     )
                     .map(Message::MainPage);
-                Task::batch([navigation, selection, status])
+                Task::batch([navigation, selection])
             }
             Message::Titlebar(message) => match self.titlebar.update(message) {
                 Ok(task) => task.map(Message::Titlebar),

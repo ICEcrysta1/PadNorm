@@ -1,5 +1,6 @@
 //! 切换主页面，协调共享 Catalog（配置基线权威）与映射草稿工作区。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use iced::Element;
@@ -14,6 +15,8 @@ use super::pages::button_mapping::workspace;
 use super::pages::plugin;
 use super::pages::setting;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::plugins::runtime::PluginPhase;
+use padnorm_plugin_api::Diagnostic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
@@ -76,9 +79,16 @@ impl MainPage {
         }
     }
 
-    pub(super) fn status(&mut self, status: &crate::mapping::gamepad::Status) -> Task<Message> {
-        self.plugin.status(status);
-        self.setting.status(status).map(Message::Setting)
+    pub(super) fn status(
+        &mut self,
+        remembered_devices: &BTreeMap<String, String>,
+        phases: Option<BTreeMap<String, PluginPhase>>,
+        diagnostics: Option<Vec<Diagnostic>>,
+    ) -> Task<Message> {
+        self.plugin.status(phases, diagnostics);
+        self.setting
+            .status(remembered_devices)
+            .map(Message::Setting)
     }
 
     pub(super) fn select(

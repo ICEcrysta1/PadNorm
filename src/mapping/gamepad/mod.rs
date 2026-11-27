@@ -14,9 +14,11 @@ pub(crate) use device::Command;
 #[cfg(windows)]
 pub(crate) use device::DeviceStatus;
 #[cfg(windows)]
+pub(crate) use device::DeviceUpdate;
+#[cfg(windows)]
 pub(crate) use device::Phase;
 #[cfg(windows)]
-pub(crate) use device::Status;
+pub(crate) use device::StatusUpdate;
 #[cfg(windows)]
 pub(crate) use device::run;
 #[cfg(windows)]
