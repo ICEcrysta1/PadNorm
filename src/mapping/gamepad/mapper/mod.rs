@@ -2,6 +2,8 @@
 
 mod contributions;
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -25,6 +27,7 @@ use super::controls::buttons::ButtonBehavior;
 use super::controls::touchpad;
 use super::device::models::InputCapabilities;
 use super::{Axis, AxisConfig, PressSource, PressTable, TouchpadAction, TouchpadSide};
+use crate::plugins::Registry;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
 use contributions::LayerPlugins;
@@ -280,62 +283,76 @@ impl LayerState {
     }
 }
 
-pub(crate) struct Mapper {
+/// 配置替换时重置的映射状态，与设备会话及输入基线独立。
+struct MappingState {
     layers: [LayerState; 4],
     shifts: system::State,
-    last_input: Option<Input>,
-    touchpad: touchpad::TouchpadState,
     started: Instant,
     consumed: PressTable<bool>,
+    invalidated_plugins: BTreeSet<usize>,
+    plugin_owners: PluginOwners,
+}
+
+impl Default for MappingState {
+    fn default() -> Self {
+        Self {
+            layers: Default::default(),
+            shifts: Default::default(),
+            started: Instant::now(),
+            consumed: Default::default(),
+            invalidated_plugins: BTreeSet::new(),
+            plugin_owners: Default::default(),
+        }
+    }
+}
+
+pub(crate) struct Mapper {
+    state: MappingState,
+    last_input: Option<Input>,
+    touchpad: touchpad::TouchpadState,
     output: Output,
     profiles: [Layer; 4],
-    capabilities: Option<InputCapabilities>,
-    /// 绑定与直通判定只随配置变化，替换时解析一次，逐帧共享。
+    capabilities: InputCapabilities,
+    /// 绑定与直通判定预先解析，逐帧共享。
     bindings: [PressTable<Option<ButtonBinding>>; 4],
     identity: [bool; 4],
     /// 插件绑定的身份、来源、曲线与局部配置随配置或注册表快照预计算。
     plugin_bindings: [LayerPlugins; 4],
-    invalidated_plugins: std::collections::BTreeSet<usize>,
-    plugin_owners: PluginOwners,
 }
 
 impl Mapper {
-    pub(crate) fn new(profile: Profile) -> Self {
+    pub(crate) fn new(
+        profile: Profile,
+        capabilities: InputCapabilities,
+        registry: Arc<Registry>,
+    ) -> Self {
         let identity = profile.layers.each_ref().map(Self::layer_identity);
         let mut mapper = Self {
             profiles: profile.layers,
-            capabilities: None,
-            layers: std::array::from_fn(|_| LayerState::default()),
-            shifts: system::State::default(),
+            capabilities,
+            state: MappingState::default(),
             last_input: None,
             touchpad: touchpad::TouchpadState::default(),
-            started: Instant::now(),
-            consumed: PressTable::default(),
-            output: Output::default(),
+            output: Output::new(registry),
             bindings: Default::default(),
             identity,
             plugin_bindings: Default::default(),
-            invalidated_plugins: std::collections::BTreeSet::new(),
-            plugin_owners: PluginOwners::default(),
         };
-        mapper.prepare_source_bindings();
-        mapper.prepare_plugin_bindings();
+        mapper.prepare_bindings();
         mapper
     }
 
-    fn prepare_source_bindings(&mut self) {
+    fn prepare_bindings(&mut self) {
         self.bindings = self.profiles.each_ref().map(|layer| {
             PressTable::from_fn(|source| {
-                if self
-                    .capabilities
-                    .is_none_or(|capabilities| capabilities.supports(source))
-                {
+                if self.capabilities.supports(source) {
                     layer.source_binding(source)
                 } else {
                     None
                 }
             })
         });
+        self.prepare_plugin_bindings();
     }
 
     /// 直通只取决于配置：所有绑定指向自身且无切换/连发，触摸板无绑定。
@@ -349,33 +366,27 @@ impl Mapper {
     }
 
     pub(crate) fn set_input_capabilities(&mut self, capabilities: InputCapabilities) {
-        if self.capabilities != Some(capabilities) {
-            self.capabilities = Some(capabilities);
-            self.prepare_source_bindings();
-            self.prepare_plugin_bindings();
-            self.invalidate_layer_plugins(&[self.shifts.layer]);
+        if self.capabilities != capabilities {
+            self.capabilities = capabilities;
+            self.prepare_bindings();
+            self.invalidate_layer_plugins(&[self.state.shifts.layer]);
         }
     }
 
     pub(crate) fn replace(&mut self, profile: Profile) {
         let changed = self.profiles != profile.layers;
-        let registry = self.output.registry.clone();
-        let input = self.last_input.take();
-        let touchpad = std::mem::take(&mut self.touchpad);
-        let capabilities = self.capabilities;
-        *self = Self::new(profile);
-        self.capabilities = capabilities;
-        self.prepare_source_bindings();
-        self.set_plugin_registry(registry);
-        self.touchpad = touchpad;
-        self.last_input = input;
+        self.profiles = profile.layers;
+        self.identity = self.profiles.each_ref().map(Self::layer_identity);
+        self.prepare_bindings();
+        self.state = MappingState::default();
+        self.output.prepare();
+        self.output.button_owners.clear();
         if changed {
-            self.invalidated_plugins.clear();
             self.invalidate_layer_plugins(&[0, 1, 2, 3]);
         }
         if let Some(sources) = self.prepare() {
-            self.shifts.previous = sources.map(|source| source.down);
-            self.layers[0].reset(&self.shifts.previous[0]);
+            self.state.shifts.previous = sources.map(|source| source.down);
+            self.state.layers[0].reset(&self.state.shifts.previous[0]);
         }
     }
 
@@ -390,10 +401,7 @@ impl Mapper {
                 .pressed,
         );
         let physical = PressTable::from_fn(|source| {
-            if self
-                .capabilities
-                .is_some_and(|capabilities| !capabilities.supports(source))
-            {
+            if !self.capabilities.supports(source) {
                 return ButtonState::default();
             }
             let pressed = match source {
@@ -409,7 +417,11 @@ impl Mapper {
             }
         });
         Some(std::array::from_fn(|index| {
-            self.layers[index].prepare(&self.profiles[index], &physical, &self.bindings[index])
+            self.state.layers[index].prepare(
+                &self.profiles[index],
+                &physical,
+                &self.bindings[index],
+            )
         }))
     }
 
@@ -419,24 +431,24 @@ impl Mapper {
     }
 
     pub(crate) fn reapply(&mut self, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
-        self.apply_at(self.started.elapsed(), contributions)
+        self.apply_at(self.state.started.elapsed(), contributions)
     }
 
     fn apply_at(&mut self, now: Duration, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
         let sources = self.prepare()?;
-        let previous = self.shifts.layer;
-        let baseline = self.shifts.previous;
-        self.consumed = self.shifts.update(&sources);
-        let layer = self.shifts.layer;
+        let previous = self.state.shifts.layer;
+        let baseline = self.state.shifts.previous;
+        self.state.consumed = self.state.shifts.update(&sources);
+        let layer = self.state.shifts.layer;
         let switched = previous != layer;
         if switched {
             self.invalidate_layer_plugins(&[previous, layer]);
             self.output.button_owners.clear();
-            self.plugin_owners = PluginOwners::default();
-            self.layers[layer].reset(&baseline[layer]);
+            self.state.plugin_owners = PluginOwners::default();
+            self.state.layers[layer].reset(&baseline[layer]);
         }
         let raw = &self.last_input.as_ref().expect("映射前已收到输入").raw;
-        self.layers[layer].process(&sources[layer], &self.consumed, raw, now);
+        self.state.layers[layer].process(&sources[layer], &self.state.consumed, raw, now);
         // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
         Some(self.remix(if switched { &[] } else { contributions }))
     }
@@ -444,16 +456,17 @@ impl Mapper {
     /// 异步插件结果只重做归并，不重复执行切换或连发。
     pub(crate) fn remix(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
         let input = self.last_input.as_ref().expect("映射前已收到输入");
-        let profile = &self.profiles[self.shifts.layer];
-        let bindings = &self.bindings[self.shifts.layer];
-        let layer = &mut self.layers[self.shifts.layer];
+        let active_layer = self.state.shifts.layer;
+        let profile = &self.profiles[active_layer];
+        let bindings = &self.bindings[active_layer];
+        let layer = &mut self.state.layers[active_layer];
         let output = &mut self.output;
         output.prepare();
         for axis in Axis::ALL {
             layer.triggers[axis].direct = None;
         }
         for source in PressSource::all() {
-            let Some(binding) = bindings[source].filter(|_| !self.consumed[source]) else {
+            let Some(binding) = bindings[source].filter(|_| !self.state.consumed[source]) else {
                 continue;
             };
             let state = layer.states[source];
@@ -495,10 +508,7 @@ impl Mapper {
                     .control(axis)
                     .and_then(AxisInput::stick)
                     .unwrap_or_default();
-                let contribution = if self
-                    .capabilities
-                    .is_none_or(|capabilities| capabilities.has_axis(axis))
-                {
+                let contribution = if self.capabilities.has_axis(axis) {
                     output.stick_contribution(config, contributions)
                 } else {
                     Default::default()
@@ -511,11 +521,7 @@ impl Mapper {
                 // 附加插件无结果时，保留实体映射和实体快速触发状态。
                 trigger.output = trigger.input;
                 let source = button.into();
-                if !self.consumed[source]
-                    && self
-                        .capabilities
-                        .is_none_or(|capabilities| capabilities.has_axis(axis))
-                {
+                if !self.state.consumed[source] && self.capabilities.has_axis(axis) {
                     output.triggers[axis] = input
                         .raw
                         .control(axis)
@@ -544,8 +550,8 @@ impl Mapper {
         });
 
         // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。
-        let identity = !PressSource::all().any(|source| self.consumed[source])
-            && self.identity[self.shifts.layer];
+        let identity = !PressSource::all().any(|source| self.state.consumed[source])
+            && self.identity[active_layer];
         if !identity {
             for [a, b] in [
                 [GamepadButton::DpadUp, GamepadButton::DpadDown],
@@ -568,7 +574,7 @@ impl Mapper {
                     .control(GamepadButton::TouchpadClick)
                     .unwrap_or_default()
                     .pressed
-                    && (self.consumed[source] || bindings[source].is_some())
+                    && (self.state.consumed[source] || bindings[source].is_some())
             }),
         }
     }

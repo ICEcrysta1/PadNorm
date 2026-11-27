@@ -71,6 +71,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadSide::Left,
         TouchpadAction::Touch
     )));
+    let capabilities = pad.info.capabilities;
     let joystick = unsafe { joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
@@ -88,7 +89,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         .get_mut(&GamepadButton::South)
         .unwrap()
         .target = GamepadButton::East.into();
-    let mut mapper = Mapper::new(profile);
+    let mut mapper = Mapper::new(profile, capabilities, Default::default());
     sdl.poll(|pad, input| {
         if pad.id == format!("sdl:{}", id.0) {
             let down = input

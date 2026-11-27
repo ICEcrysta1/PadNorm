@@ -26,7 +26,11 @@ struct ButtonFixture(Mapper);
 
 impl ButtonFixture {
     fn new(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Self {
-        Self(Mapper::new(Self::profile(bindings, touchpad)))
+        Self(Mapper::new(
+            Self::profile(bindings, touchpad),
+            edge_model().input_capabilities(),
+            Default::default(),
+        ))
     }
 
     fn profile(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Profile {
@@ -580,7 +584,11 @@ fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fie
     layered(profile.clone())
         .validate_for_device(device)
         .unwrap();
-    let mut mapper = crate::mapping::Mapper::new(layered(profile));
+    let mut mapper = Mapper::new(
+        layered(profile),
+        device.input_capabilities(),
+        Default::default(),
+    );
     for (cross, circle, travel, trigger_pressed) in [
         (true, false, 0, false),
         (true, true, 0, false),
@@ -622,7 +630,11 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
         .target = Target::Keyboard {
         keyboard: KeyboardKey::N,
     };
-    let mut mapper = crate::mapping::Mapper::new(layered(profile.clone()));
+    let mut mapper = Mapper::new(
+        layered(profile.clone()),
+        device.input_capabilities(),
+        Default::default(),
+    );
     let mut bytes = [0; 64];
     bytes[0] = 1;
     bytes[8] = 0x28;
@@ -668,7 +680,11 @@ fn mouse_targets_roundtrip_merge_sources_and_consume_only_mapped_ds_fields() {
         }
         let yaml = profile.to_yaml().unwrap();
         assert_eq!(Layer::parse_for_device(&yaml, device).unwrap(), profile);
-        let mut mapper = crate::mapping::Mapper::new(layered(profile));
+        let mut mapper = Mapper::new(
+            layered(profile),
+            device.input_capabilities(),
+            Default::default(),
+        );
         for (cross, circle, travel, trigger) in [
             (true, false, 0, false),
             (true, true, 0, false),
@@ -758,7 +774,11 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
     profile.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(Target::Mouse {
         mouse: MouseAction::X1,
     }));
-    let mut mapper = crate::mapping::Mapper::new(layered(profile.clone()));
+    let mut mapper = Mapper::new(
+        layered(profile.clone()),
+        device.input_capabilities(),
+        Default::default(),
+    );
     let mut input = report();
     input.set_button(GamepadButton::South, true);
     set_contacts(&mut input, [Some(100), None]);
@@ -791,7 +811,11 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
 fn identity_preserves_complete_reports() {
     for id in ["dualsense_edge", "dualsense_5"] {
         let device = crate::mapping::gamepad::device::models::find(id).unwrap();
-        let mut mapper = Mapper::new(Profile::for_device(device));
+        let mut mapper = Mapper::new(
+            Profile::for_device(device),
+            device.input_capabilities(),
+            Default::default(),
+        );
         for sample in 0..=255u8 {
             let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
             bytes[0] = 1;
@@ -817,7 +841,11 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
     layered(profile.clone())
         .validate_for_device(device)
         .unwrap();
-    let mut mapper = Mapper::new(layered(profile));
+    let mut mapper = Mapper::new(
+        layered(profile),
+        device.input_capabilities(),
+        Default::default(),
+    );
     for sample in 0..=255u8 {
         let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
         bytes[0] = 1;
@@ -834,8 +862,8 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
 
 #[test]
 fn changing_trigger_threshold_does_not_create_a_toggle_press() {
-    let mut profile =
-        Layer::for_device(crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap());
+    let device = edge_model();
+    let mut profile = Layer::for_device(device);
     profile
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
@@ -846,7 +874,11 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
         .unwrap();
     binding.target = GamepadButton::South.into();
     binding.toggle = true;
-    let mut mapper = crate::mapping::Mapper::new(layered(profile.clone()));
+    let mut mapper = Mapper::new(
+        layered(profile.clone()),
+        device.input_capabilities(),
+        Default::default(),
+    );
     let mut bytes = [0; 64];
     bytes[0] = 1;
     bytes[8] = 8;

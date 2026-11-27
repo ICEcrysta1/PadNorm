@@ -65,7 +65,7 @@ Vision_output/
 │           ├── target.rs                  五类绑定目标与抽象按键身份
 │           ├── mapper/
 │           │   ├── mod.rs                 抽象输入、Shift 与插件映射结果合并
-│           │   └── contributions.rs       实时插件帧、当前有效曲线与局部参数、曲线前的轴输入、按键归属及异步贡献
+│           │   └── contributions.rs       会话共享的插件注册快照、实时插件帧、当前有效曲线与局部参数、曲线前的轴输入、按键归属及异步贡献
 │           ├── device/models.rs           实体输入能力与插件抽象控件身份
 │           └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
 └── plugins/                           第三方子模块，不承载宿主注册逻辑

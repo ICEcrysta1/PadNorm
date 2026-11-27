@@ -11,7 +11,7 @@ src/mapping/gamepad/
 │   ├── models.rs                     内置型号、抽象输入能力快照、离线配置能力及协议输出能力
 │   ├── runtime/
 │   │   ├── mod.rs                    SDL 设备线程、配置与会话启停、连接状态发布
-│   │   ├── active.rs                 抽象输入、映射器与插件、键鼠和手柄输出的逐帧衔接
+│   │   ├── active.rs                 以设备能力和插件注册快照初始化映射器、逐帧衔接插件与键鼠及手柄输出
 │   │   └── status.rs                 实体快照、接管阶段、统计和插件诊断
 │   ├── session.rs                    绑定实体输入句柄、HidHide 租约与同型号虚拟输出，按顺序启停
 │   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、实例能力探测、重映射后的快照刷新和震动发送
@@ -26,7 +26,7 @@ src/mapping/gamepad/
 │   ├── mod.rs                        手柄输入转换入口
 │   ├── dualsense.rs                  DualSense USB 报告布局、按键与触点字段读写、原包转换为统一 Input
 │   └── sdl.rs                        SDL 按键与轴转换为统一 Input
-├── mapper/mod.rs                     按键与轴的 RawInput 统一读写入口、逐帧映射与抽象输出
+├── mapper/mod.rs                     按键与轴的 RawInput 统一读写、配置热替换及输入基线恢复、逐帧映射与抽象输出
 ├── target.rs                         抽象按键与映射来源身份、控件表内部位置索引、原生输出目标校验
 └── outputs/
     ├── mod.rs                        原生输出入口及共享摇杆量化约束

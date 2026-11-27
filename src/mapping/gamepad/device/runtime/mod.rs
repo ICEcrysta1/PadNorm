@@ -390,10 +390,10 @@ impl Runtime {
                     model,
                     device,
                     self.profiles[model.id].clone(),
+                    capabilities,
                     self.plugin_registry.clone(),
                     self.wake.clone(),
                 );
-                active.mapping.set_input_capabilities(capabilities);
                 // 首帧提交前只用监护租约隔离，启动失败或中途退出不会留下新的持久接管记录。
                 let started = active.forward(Some(input)).and_then(|()| {
                     hiding::remember_mapping(&self.settings_path, &id, Some(model.name))

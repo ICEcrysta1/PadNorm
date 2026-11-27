@@ -19,7 +19,11 @@ fn device() -> &'static DeviceDefinition {
 
 #[test]
 fn default_preserves_full_precision_and_independent_triggers() {
-    let mut mapper = Mapper::new(Profile::for_device(device()));
+    let mut mapper = Mapper::new(
+        Profile::for_device(device()),
+        device().input_capabilities(),
+        Default::default(),
+    );
     for value in i16::MIN..=i16::MAX {
         let input = OutputReport {
             buttons: 0xf7ff,
@@ -53,7 +57,11 @@ fn mapped_triggers_consume_source_and_reload_uses_held_baseline() {
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
         .actuation = Some(80.0);
-    let mut mapper = crate::mapping::Mapper::new(layered(profile.clone()));
+    let mut mapper = Mapper::new(
+        layered(profile.clone()),
+        device().input_capabilities(),
+        Default::default(),
+    );
     let mut input = OutputReport {
         left_trigger: 128,
         right_trigger: 73,
