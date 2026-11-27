@@ -49,7 +49,10 @@ fn mapped_triggers_consume_source_and_reload_uses_held_baseline() {
         keyboard: KeyboardKey::N,
     };
     binding.toggle = true;
-    profile.left_trigger.actuation = Some(80.0);
+    profile
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .actuation = Some(80.0);
     let mut mapper = crate::mapping::Mapper::new(layered(profile.clone()));
     let mut input = OutputReport {
         left_trigger: 128,
@@ -60,7 +63,10 @@ fn mapped_triggers_consume_source_and_reload_uses_held_baseline() {
     assert_eq!(output.left_trigger, 0);
     assert_eq!(output.right_trigger, 73);
     assert!(!mapper.keyboard_state().pressed(KeyboardKey::N));
-    profile.left_trigger.actuation = Some(20.0);
+    profile
+        .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+        .trigger_mut()
+        .actuation = Some(20.0);
     mapper.replace(layered(profile));
     apply(&mut mapper, &input);
     assert!(!mapper.keyboard_state().pressed(KeyboardKey::N));

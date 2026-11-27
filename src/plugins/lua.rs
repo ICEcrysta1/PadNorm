@@ -19,14 +19,14 @@ use padnorm_plugin_api::ResetReason;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use super::AxisCurve;
 use super::PluginInput;
+use crate::mapping::gamepad::AxisConfig;
 
 pub(super) struct Session {
     lua: Lua,
     host: Table,
     entry: Table,
-    curves: BTreeMap<String, Rc<RefCell<Option<AxisCurve>>>>,
+    curves: BTreeMap<String, Rc<RefCell<Option<AxisConfig>>>>,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<String>,
     warnings: mpsc::Receiver<String>,
@@ -163,7 +163,7 @@ impl Session {
     fn build_curves(
         &self,
         manifest: &Manifest,
-    ) -> mlua::Result<BTreeMap<String, Rc<RefCell<Option<AxisCurve>>>>> {
+    ) -> mlua::Result<BTreeMap<String, Rc<RefCell<Option<AxisConfig>>>>> {
         let table = self.lua.create_table()?;
         let mut curves = BTreeMap::new();
         for item in manifest.sticks.iter().chain(&manifest.triggers) {
@@ -181,8 +181,8 @@ impl Session {
                 };
                 let strength = strength.clamp(0.0, 1.0);
                 Ok(match curve {
-                    AxisCurve::Stick(config) => config.response_at(strength),
-                    AxisCurve::Trigger(config) => config.response_at(strength),
+                    AxisConfig::Stick(config) => config.response_at(strength),
+                    AxisConfig::Trigger(config) => config.response_at(strength),
                 })
             })?;
             table.set(item.id.as_str(), function)?;

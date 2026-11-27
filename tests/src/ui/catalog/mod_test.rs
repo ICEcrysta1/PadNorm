@@ -324,7 +324,10 @@ fn mapping_edits_blocked_while_catalog_busy() {
 
     let edit = workspace::Message::ButtonMapping(
         device.id,
-        button_mapping::Message::Binding(BindingEdit::Turbo(true)),
+        button_mapping::Message::Binding(
+            crate::mapping::GamepadButton::South.into(),
+            BindingEdit::Turbo(true),
+        ),
     );
     // 置忙：编辑被禁，草稿不变。
     catalog.busy = true;

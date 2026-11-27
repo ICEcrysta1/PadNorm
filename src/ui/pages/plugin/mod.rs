@@ -86,8 +86,10 @@ pub(in crate::ui) struct Page {
     online_filter: Filter,
     search: String,
     online_selected: Option<(String, String)>,
-    device: Option<&'static crate::mapping::gamepad::device::models::DeviceDefinition>,
-    connected: Vec<&'static str>,
+    device: Option<(
+        &'static crate::mapping::gamepad::device::models::DeviceDefinition,
+        crate::mapping::gamepad::device::models::InputCapabilities,
+    )>,
     configurations: BTreeMap<PathBuf, Configuration>,
 }
 
@@ -130,7 +132,6 @@ impl Page {
             search: String::new(),
             online_selected: None,
             device: None,
-            connected: Vec::new(),
             configurations: BTreeMap::new(),
         };
         page.refresh();
@@ -216,11 +217,6 @@ impl Page {
     }
 
     pub(in crate::ui) fn status(&mut self, status: &Status) {
-        self.connected = status
-            .devices
-            .iter()
-            .filter_map(|device| device.info.model.map(|model| model.id))
-            .collect();
         self.phases.clone_from(&status.plugin_phases);
         self.diagnostics.clone_from(&status.plugin_diagnostics);
     }
@@ -243,9 +239,14 @@ impl Page {
 
     pub(in crate::ui) fn select_device(
         &mut self,
-        device: Option<&'static crate::mapping::gamepad::device::models::DeviceDefinition>,
+        device: Option<&crate::mapping::gamepad::DeviceStatus>,
     ) {
-        self.device = device;
+        self.device = device.and_then(|device| {
+            device
+                .info
+                .model
+                .map(|model| (model, device.info.capabilities))
+        });
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
@@ -648,14 +649,11 @@ impl Page {
             return None;
         }
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        let device = self
-            .device
-            .filter(|device| self.connected.contains(&device.id));
         Some(configuration::view(
             Some(message::plugin_configuration()),
             &configuration.fields,
             manifest.default_language.as_deref(),
-            device,
+            self.device,
             self.busy,
             |index, control| Message::Configure(entry.directory.clone(), index, control),
         ))

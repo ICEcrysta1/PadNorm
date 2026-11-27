@@ -499,8 +499,14 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
         assert_ne!(unknown, yaml);
         let mut profile = Profile::parse_for_device(&unknown, device).unwrap();
         for layer in &mut profile.layers {
-            layer.left_stick_mut().plugin = Some(stick);
-            layer.left_trigger_mut().plugin = Some(trigger);
+            layer
+                .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+                .stick_mut()
+                .plugin = Some(stick);
+            layer
+                .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+                .trigger_mut()
+                .plugin = Some(trigger);
         }
         let saved = profile.to_yaml().unwrap();
         assert!(saved.contains("__missing_plugin__"));
@@ -530,14 +536,17 @@ fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities(
     assert_eq!(
         controls,
         [
-            (Control::Stick(Stick::Plugin(key("a"))), "摇杆A"),
+            (Control::Stick(key("a")), "摇杆A"),
             (Control::Button(Button::Plugin(key("d"))), "按键D"),
-            (Control::Trigger(Trigger::Plugin(key("g"))), "扳机G"),
+            (Control::Trigger(key("g")), "扳机G"),
         ]
     );
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let items = registry.controls_for_device(device.id).unwrap();
-        assert_eq!(items.len(), device.input_buttons.len() + 2 + controls.len());
+        assert_eq!(
+            items.len(),
+            device.input_capabilities().buttons().count() + 2 + controls.len()
+        );
         assert_eq!(items.iter().collect::<BTreeSet<_>>().len(), items.len());
         assert_eq!(
             &items[items.len() - 3..],
@@ -625,7 +634,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
         "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 0, value: 0}]",
         "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 1, value: 2}]",
         "[{id: a, name: {en: 开关}, type: toggle, value: true}, {id: a, name: {en: 重复}, type: toggle, value: false}]",
-        "[{id: a, name: {en: 按钮}, type: button, value: {stick: left}}]",
+        "[{id: a, name: {en: 按钮}, type: button, value: {axis: left_stick}}]",
         "[{id: a, name: {en: 按钮}, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
     ] {
         let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();

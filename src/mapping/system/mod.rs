@@ -4,9 +4,9 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::gamepad::ButtonBinding;
-use super::gamepad::SOURCE_COUNT;
 use super::gamepad::Sources;
 use super::gamepad::Target;
+use super::gamepad::{PressSource, PressTable};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -43,20 +43,25 @@ struct Capture {
 
 #[derive(Default)]
 pub(super) struct State {
-    captures: [Option<Capture>; SOURCE_COUNT],
-    pub(super) previous: [[bool; SOURCE_COUNT]; 4],
+    captures: PressTable<Option<Capture>>,
+    pub(super) previous: [PressTable<bool>; 4],
     order: u64,
     pub(super) layer: usize,
 }
 
 impl State {
-    pub(super) fn update(&mut self, sources: &[Sources; 4]) -> [bool; SOURCE_COUNT] {
-        let mut consumed = [false; SOURCE_COUNT];
-        for (index, capture) in self.captures.iter_mut().enumerate() {
+    fn captures_for_layer(&self) -> impl Iterator<Item = Capture> + '_ {
+        PressSource::all().filter_map(|source| self.captures[source])
+    }
+
+    pub(super) fn update(&mut self, sources: &[Sources; 4]) -> PressTable<bool> {
+        let mut consumed = PressTable::default();
+        for source in PressSource::all() {
+            let capture = &mut self.captures[source];
             if let Some(held) = capture {
-                let down = sources[held.origin].down[index];
-                let rising = down && !self.previous[held.origin][index];
-                consumed[index] = true;
+                let down = sources[held.origin].down[source];
+                let rising = down && !self.previous[held.origin][source];
+                consumed[source] = true;
                 if held.toggle && held.active && rising {
                     // 解除切换的这次按压仍属于系统键，保持消费直到松开。
                     held.active = false;
@@ -67,10 +72,11 @@ impl State {
             }
         }
         // 一份报告只解释进入时所在层，避免同次按压在新层再次触发。
-        for (index, binding) in sources[self.layer].bindings.iter().enumerate() {
-            if consumed[index]
-                || !sources[self.layer].down[index]
-                || self.previous[self.layer][index]
+        for source in PressSource::all() {
+            let binding = &sources[self.layer].bindings[source];
+            if consumed[source]
+                || !sources[self.layer].down[source]
+                || self.previous[self.layer][source]
             {
                 continue;
             }
@@ -84,7 +90,7 @@ impl State {
                 continue;
             };
             self.order += 1;
-            self.captures[index] = Some(Capture {
+            self.captures[source] = Some(Capture {
                 origin: self.layer,
                 layer: system.layer(),
                 toggle: *toggle,
@@ -92,22 +98,21 @@ impl State {
                 active: true,
                 order: self.order,
             });
-            consumed[index] = true;
+            consumed[source] = true;
         }
         self.layer = self
-            .captures
-            .iter()
-            .flatten()
+            .captures_for_layer()
             .filter(|capture| capture.active)
             .max_by_key(|capture| capture.order)
             .map_or(0, |capture| capture.layer);
-        for (index, capture) in self.captures.iter().enumerate() {
+        for source in PressSource::all() {
+            let capture = self.captures[source];
             if let Some(capture) = capture
                 && capture.active
                 && capture.pass_through
                 && capture.layer == self.layer
             {
-                consumed[index] = false;
+                consumed[source] = false;
             }
         }
         self.previous = std::array::from_fn(|layer| sources[layer].down);

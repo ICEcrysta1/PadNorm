@@ -290,7 +290,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
     drop(dirty.update(
-        pages::button_mapping::Message::Binding(pages::button_mapping::BindingEdit::Turbo(true)),
+        pages::button_mapping::Message::Binding(
+            crate::mapping::GamepadButton::South.into(),
+            pages::button_mapping::BindingEdit::Turbo(true),
+        ),
         &snapshot,
     ));
     let previous_registry = crate::plugins::registry().unwrap();
@@ -595,7 +598,7 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.left_sidebar.selected_model();
     assert!(preview.is_some());
-    drop(window.main_page.select(preview, false));
+    drop(window.main_page.select(preview, None));
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
 
     // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。

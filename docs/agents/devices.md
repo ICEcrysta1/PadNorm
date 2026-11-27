@@ -2,19 +2,21 @@
 
 路径相对仓库根目录。返回[项目目录](./index.md)。
 
+设备后端统一通过 `RawInput::set_control` 写入按键或轴，读取走 `RawInput::control`。连接实例发布 `InputCapabilities`，映射和界面按控件身份查询。SDL 标准控件只在 SDL 设备入口探测，按键位置编号只在控件表内部使用，由 Clippy 限制直接调用。
+
 ## 目录与职责
 
 ```text
 src/mapping/gamepad/
 ├── device/
 │   ├── mod.rs                        连接类型、原生端点与实体 HID 的共享回调、运行入口、清理错误
-│   ├── models.rs                     内置型号、抽象控件与普通映射源、触摸板及协议目标的统一能力判定
+│   ├── models.rs                     内置型号、抽象输入能力快照、离线配置能力及协议输出能力
 │   ├── runtime/
 │   │   ├── mod.rs                    SDL 设备线程、配置与会话启停、连接状态发布
 │   │   ├── active.rs                 抽象输入、映射器与插件、键鼠和手柄输出的逐帧衔接
 │   │   └── status.rs                 实体快照、接管阶段、统计和插件诊断
 │   ├── session.rs                    绑定实体输入句柄、HidHide 租约与同型号虚拟输出，按顺序启停
-│   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、重连后的输入绑定和震动发送
+│   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、实例能力探测、重映射后的快照刷新和震动发送
 │   ├── sdl_hid/
 │   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
 │   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验

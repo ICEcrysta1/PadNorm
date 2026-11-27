@@ -34,7 +34,10 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
             .binding_mut(GamepadButton::South)
             .unwrap()
             .target = GamepadButton::East.into();
-        edited.layers[0].left_stick_mut().inner_deadzone = 12.0;
+        edited.layers[0]
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .inner_deadzone = 12.0;
         // 保存时不能把外来的身份标识写入当前设备的配置。
         edited.device = Some("future_device".into());
         let saved = snapshot.save(&directory, &edited).unwrap();
@@ -220,12 +223,18 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
         south.turbo_interval_ms = 100 + index as u32;
         layer.binding_mut(GamepadButton::East).unwrap().target =
             crate::mapping::Target::Plugin { plugin };
-        layer.left_stick_mut().inner_deadzone = 10.0 + index as f64;
-        layer.right_trigger_mut().quick_trigger = true;
+        layer
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .inner_deadzone = 10.0 + index as f64;
+        layer
+            .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
+            .trigger_mut()
+            .quick_trigger = true;
         layer.touchpad_mut().unwrap().left.touch =
             Some(ButtonBinding::identity(GamepadButton::North));
         layer.plugin_config_mut().insert(
-            GamepadButton::East.plugin_slot().key(),
+            crate::settings::profile::PluginSlot::Button(GamepadButton::East.into()).key(),
             PluginOverride {
                 target: ControlId {
                     plugin: "unavailable_plugin".into(),

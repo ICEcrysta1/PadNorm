@@ -88,7 +88,7 @@ fields:
 | --- | --- | --- |
 | `toggle` | 必填，`true` / `false` | 布尔值 |
 | `slider` | 必填，`min..max` 内的有限数字 | 数字 |
-| `button` | `{button: south}`、`{trigger: left}` 或 `null`，默认 `null` | 实体按钮或扳机表，选中时 `type(v) == "table"`。 |
+| `button` | `{button: south}`、`{axis: left_trigger}` 或 `null`，默认 `null` | 实体按钮或扳机表，选中时 `type(v) == "table"`。 |
 
 | 作用域 | 编辑位置 | Lua 读取 | 覆盖值 |
 | --- | --- | --- | --- |
@@ -206,8 +206,7 @@ return {
 | --- | --- | --- |
 | `input.raw` | 类别 | 曲线处理前的实体输入。 |
 | `input.raw.buttons` | 实体按钮 ID | 按钮状态。 |
-| `input.raw.sticks` | `left` / `right` | 摇杆坐标。 |
-| `input.raw.triggers` | `left` / `right` | 扳机状态。 |
+| `input.raw.axes` | `left_stick`、`right_stick`、`left_trigger`、`right_trigger` | 与 Rust API 的 `Axis` 及宿主配置使用同一身份。 |
 | `input.controls` | 类别 | 当前映射层绑定给插件的控件。 |
 | `input.controls.buttons` | 插件按钮 ID | 映射后的逻辑按钮状态。多来源按 OR / 最大行程合并。 |
 | `input.controls.sticks` | 插件摇杆 ID | 曲线处理前的摇杆坐标。 |
@@ -215,6 +214,7 @@ return {
 
 | 单个控件的字段 | 适用 | 类型 / 取值 | 用途 |
 | --- | --- | --- | --- |
+| `kind` | `input.raw.axes` 中的轴 | `stick` / `trigger` | 表示轴值的结构。 |
 | `pressed` | 按钮、扳机 | 布尔值 | 按下状态，与行程独立。 |
 | `value` | 按钮、扳机 | 整数 `0..255` | 行程。 |
 | `position` | 摇杆 | `{x, y}`，每轴 `-1..1` | X 向右，Y 向上。Lua 从 `1` 索引，方形角落的径向强度可超过 `1`。 |

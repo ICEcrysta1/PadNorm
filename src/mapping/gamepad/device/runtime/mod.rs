@@ -382,6 +382,7 @@ impl Runtime {
         }
         let model = model.expect("已确认会话型号");
         self.status.set(&self.updates, &id, Phase::Starting, None);
+        let capabilities = device.capabilities;
         let opened =
             Session::open(&device, model, &mut self.sdl, &self.hid).and_then(|(device, input)| {
                 let mut active = Active::new(
@@ -392,6 +393,7 @@ impl Runtime {
                     self.plugin_registry.clone(),
                     self.wake.clone(),
                 );
+                active.mapping.set_input_capabilities(capabilities);
                 // 首帧提交前只用监护租约隔离，启动失败或中途退出不会留下新的持久接管记录。
                 let started = active.forward(Some(input)).and_then(|()| {
                     hiding::remember_mapping(&self.settings_path, &id, Some(model.name))
@@ -470,6 +472,7 @@ impl Runtime {
                 && device.id == current.id
                 && failure.is_none()
             {
+                current.mapping.set_input_capabilities(device.capabilities);
                 match current.forward(Some(*input)) {
                     Ok(_) => {
                         received = true;

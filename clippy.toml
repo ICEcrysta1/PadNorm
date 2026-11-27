@@ -16,6 +16,16 @@ disallowed-macros = [
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
+    # 抽象控件按身份访问。协议层使用 RawInput 的写入口，业务以 PressSource / Axis 查能力和映射。
+    { path = "padnorm::mapping::gamepad::target::GamepadButton::index", reason = "按键数组位置由统一控件表所有。请使用 PressSource 查绑定、RawInput 查输入或 GamepadOutput 查输出。" },
+    { path = "padnorm::mapping::gamepad::mapper::InputKey::read_sample", reason = "按键、摇杆和扳机统一由 RawInput::control 读取。" },
+    { path = "padnorm::mapping::gamepad::mapper::InputKey::write_sample", reason = "设备后端统一由 RawInput::set_control 写入按键、摇杆和扳机。" },
+    { path = "sdl3_sys::gamepad::SDL_GamepadHasButton", reason = "标准控件能力由 SDL 设备入口集中探测，调用方请使用 InputCapabilities。", allow-invalid = true },
+    { path = "sdl3_sys::gamepad::SDL_GamepadHasAxis", reason = "摇杆和扳机能力由 SDL 设备入口集中探测，调用方请使用 InputCapabilities。", allow-invalid = true },
+    { path = "sdl3_sys::gamepad::SDL_GetNumGamepadTouchpads", reason = "触摸板能力从 InputCapabilities 获取。", allow-invalid = true },
+    { path = "sdl3_sys::gamepad::SDL_GetGamepadButton", reason = "按键采样归 SDL 设备入口，读取抽象状态请使用 RawInput。", allow-invalid = true },
+    { path = "sdl3_sys::gamepad::SDL_GetGamepadAxis", reason = "轴采样归 SDL 设备入口，按 Axis 从 RawInput 读取摇杆或扳机。", allow-invalid = true },
+    { path = "sdl3_sys::gamepad::SDL_GetGamepadBindings", reason = "请通过 SDL 设备入口发布抽象能力，业务层使用 InputCapabilities。", allow-invalid = true },
     { path = "std::fs::read_to_string", reason = "配置和清单原文请用 crate::settings::file::{read_text, read_if_present}，业务调用方优先使用对应的 Settings 或 Snapshot 读取入口。" },
     { path = "std::fs::write", reason = "配置变更用 save_config，损坏写回用 repair_file，独立新建或导出用 save_file。" },
     { path = "std::fs::File::create", reason = "写入配置请用 crate::settings::file 的保存入口。" },

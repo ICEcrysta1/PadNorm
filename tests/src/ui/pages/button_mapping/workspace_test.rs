@@ -35,13 +35,13 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     )));
     let mut workspace = Workspace::new();
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
-    workspace.select(Some(first), &catalog);
+    workspace.select(Some(first), None, &catalog);
     assert_eq!(workspace.selected, Some(first.id));
     assert_eq!(
         workspace.pages[first.id].draft,
         catalog.snapshot(first.id).unwrap().profile
     );
-    workspace.select(Some(second), &catalog);
+    workspace.select(Some(second), None, &catalog);
     assert!(workspace.pages.contains_key(first.id));
     assert!(!workspace.pages.contains_key(second.id));
     // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
@@ -62,20 +62,23 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     drop(workspace.update(
         Message::ButtonMapping(
             first.id,
-            button_mapping::Message::Binding(button_mapping::BindingEdit::Turbo(true)),
+            button_mapping::Message::Binding(
+                crate::mapping::GamepadButton::South.into(),
+                button_mapping::BindingEdit::Turbo(true),
+            ),
         ),
         &catalog,
     ));
     assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));
     assert!(!workspace.dirty(second.id, catalog.snapshot(second.id).unwrap()));
     // 重复选择保留已有草稿，不重建页面。
-    workspace.select(Some(first), &catalog);
+    workspace.select(Some(first), None, &catalog);
     assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));
 
     // 基线刷新经 Workspace 分发：未脏草稿跟随新基线，脏草稿保留。
     let mut refreshed = catalog.snapshot(second.id).unwrap().profile.clone();
     refreshed.layers[0]
-        .binding_mut(second.input_buttons[0])
+        .binding_mut(second.input_capabilities().buttons().next().unwrap())
         .unwrap()
         .turbo = true;
     std::fs::write(
@@ -97,7 +100,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let draft = workspace.pages[first.id].draft.clone();
     let mut first_refreshed = catalog.snapshot(first.id).unwrap().profile.clone();
     first_refreshed.layers[0]
-        .binding_mut(first.input_buttons[1])
+        .binding_mut(first.input_capabilities().buttons().nth(1).unwrap())
         .unwrap()
         .turbo = true;
     std::fs::write(
@@ -153,7 +156,13 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         Message::Select(Selection::Button(crate::mapping::GamepadButton::East)),
         &changed,
     ));
-    drop(page.update(Message::Binding(BindingEdit::Turbo(true)), &changed));
+    drop(page.update(
+        Message::Binding(
+            crate::mapping::GamepadButton::East.into(),
+            BindingEdit::Turbo(true),
+        ),
+        &changed,
+    ));
     assert!(page.dirty(&changed));
     let draft = page.draft.clone();
     let mut further = external.clone();

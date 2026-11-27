@@ -15,12 +15,13 @@ use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
 use super::super::button_mapping::selection::button_icon;
+use crate::mapping::gamepad::device::models::InputCapabilities;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     title: Option<&str>,
     fields: &[ConfigField],
     default_language: Option<&str>,
-    device: Option<&'a DeviceDefinition>,
+    device: Option<(&'a DeviceDefinition, InputCapabilities)>,
     busy: bool,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -28,7 +29,10 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     if let Some(title) = title {
         content = content.push(controls::label(title.to_owned()).color(theme::text()));
     }
-    let buttons = device.map_or(&[][..], |device| device.input_buttons);
+    let buttons = device
+        .into_iter()
+        .flat_map(|(_, capabilities)| capabilities.buttons())
+        .collect::<Vec<_>>();
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {
         let on_change = on_change.clone();
         let heading = column![controls::label(
@@ -93,9 +97,9 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                         .copied()
                 });
                 let mut editor = column![heading].spacing(10);
-                if let Some(device) = device.filter(|_| !busy && !buttons.is_empty()) {
+                if let Some((device, _)) = device.filter(|_| !busy && !buttons.is_empty()) {
                     editor = editor.push(controls::icon_select(
-                        buttons,
+                        &buttons,
                         selected,
                         Some(move |button: GamepadButton| {
                             on_change(

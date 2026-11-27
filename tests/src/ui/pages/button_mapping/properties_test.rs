@@ -307,10 +307,28 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         (Selection::LeftStick, Curve::Custom),
         (Selection::Button(GamepadButton::LeftTrigger), Curve::Custom),
     ] {
-        profile.left_stick_mut().curve = curve;
-        profile.left_stick_mut().curve_parameters.set_point_count(5);
-        profile.left_trigger_mut().curve = curve;
-        let mut view = view(device, selection, &profile, 0, true, false);
+        profile
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .curve = curve;
+        profile
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .curve_parameters
+            .set_point_count(5);
+        profile
+            .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+            .trigger_mut()
+            .curve = curve;
+        let mut view = view(
+            device,
+            selection,
+            &profile,
+            0,
+            true,
+            false,
+            device.input_capabilities(),
+        );
         tree.diff(&view);
         let node =
             view.as_widget_mut()

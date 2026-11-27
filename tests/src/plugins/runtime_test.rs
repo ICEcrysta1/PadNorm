@@ -620,9 +620,10 @@ fn curve_changes_update_without_reinit_or_reset() {
         .insert("aim".into(), Default::default());
     let mut deadzone = crate::mapping::StickConfig::default();
     deadzone.inner_deadzone = 50.0;
-    input
-        .curves
-        .insert("aim".into(), crate::plugins::AxisCurve::Stick(deadzone));
+    input.curves.insert(
+        "aim".into(),
+        crate::mapping::gamepad::AxisConfig::Stick(deadzone),
+    );
     runtime.submit_input(vec![input.clone()], true);
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0]
@@ -642,7 +643,7 @@ fn curve_changes_update_without_reinit_or_reset() {
         .count();
     input.curves.insert(
         "aim".into(),
-        crate::plugins::AxisCurve::Stick(Default::default()),
+        crate::mapping::gamepad::AxisConfig::Stick(Default::default()),
     );
     runtime.submit_input(vec![input], true);
     wait(&mut runtime, |runtime| {
@@ -767,7 +768,7 @@ fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
     );
     input.curves.insert(
         "aim".into(),
-        crate::plugins::AxisCurve::Stick(crate::mapping::StickConfig::default()),
+        crate::mapping::gamepad::AxisConfig::Stick(crate::mapping::StickConfig::default()),
     );
     runtime.submit_input(vec![input], true);
     wait(&mut runtime, |runtime| {

@@ -24,6 +24,7 @@ use serde::de::IntoDeserializer;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::TouchpadSide;
+use crate::mapping::gamepad::Axis;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
@@ -37,6 +38,31 @@ pub(in crate::ui) enum Selection {
 }
 
 impl Selection {
+    pub(super) const fn axis(self) -> Option<Axis> {
+        match self {
+            Self::LeftStick => Some(Axis::LeftStick),
+            Self::RightStick => Some(Axis::RightStick),
+            Self::Button(button) => button.trigger_axis(),
+            Self::Touchpad(_) => None,
+        }
+    }
+
+    pub(super) fn is_supported(
+        self,
+        capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
+    ) -> bool {
+        use crate::mapping::gamepad::{PressSource, TouchpadAction};
+        match self {
+            Self::Button(button) => capabilities.supports(button.into()),
+            Self::Touchpad(side) => {
+                capabilities.supports(PressSource::Touchpad(side, TouchpadAction::Touch))
+            }
+            Self::LeftStick | Self::RightStick => {
+                self.axis().is_some_and(|axis| capabilities.has_axis(axis))
+            }
+        }
+    }
+
     pub(super) fn is_face_button(self) -> bool {
         matches!(
             self,
