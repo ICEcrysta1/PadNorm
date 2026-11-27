@@ -27,13 +27,13 @@ Vision_output/
 │   │   ├── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查、设备与界面共用的目录监视
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后加载声明与窗口
-│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、目录条目、注册快照与会话共享不可变清单、已启用主题枚举及解析、按当前界面语言选择插件条目名称、按目录读取声明式配置与logo及共用PNG像素转换、自持GUID与控件ID的引用及显式注册快照查询、Load/Init/Input/Stop管道消息及静态配置快照
+│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、目录条目、注册快照与会话共享不可变清单、已启用主题枚举及解析、按当前界面语言选择插件条目名称、按目录读取声明式配置与logo及共用PNG像素转换、自持GUID与控件ID的引用及显式注册快照查询、宿主与子进程之间的启动、重配、输入、重算通知和关闭消息
 │   ├── plugins/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、队列与心跳重放共享输入帧、就绪后统一处理最新输入及复位、直接分流警告与贡献、独立记录失败状态并发布含原因的分级诊断、独立启停和回收
-│   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、以Init时刻判定Lua会话就绪、语言同步与回调分派、独立主题求值、输出帧区分输入应答与主动重算
+│   │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
+│   │   └── worker.rs                  同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── ui/
 │   │   ├── assets/
 │   │   │   ├── plus.svg               安装图标，直接取自Pen

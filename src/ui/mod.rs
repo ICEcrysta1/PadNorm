@@ -26,6 +26,7 @@ use iced::Subscription;
 use iced::Task;
 use iced::Theme;
 use iced::futures::SinkExt;
+use iced::futures::StreamExt;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::pane_grid;
@@ -39,48 +40,77 @@ use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
 use crate::settings::Settings;
 use crate::settings::WindowLayout;
-use crate::settings::file::save_in_background;
+use crate::settings::file::Background;
 use crate::settings::file::stop_refreshes;
 use crate::settings::file::wait_for_saves;
 
-#[expect(clippy::disallowed_methods, reason = "界面后台保存的统一任务入口")]
-fn save_task<T: Send + 'static, Message: Send + 'static>(
-    category: crate::messages::Category,
-    save: impl FnOnce() -> io::Result<T> + Send + 'static,
-    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
-) -> Task<Message> {
-    Task::perform(save_in_background(category, save), done)
-}
-
 #[expect(
     clippy::disallowed_methods,
-    reason = "界面登记可修复文件的后台刷新入口"
+    reason = "界面后台任务共用有序的进度和完成消息流"
 )]
-fn refresh_task<T: Send + 'static, Message: Send + 'static>(
-    delay: Duration,
-    category: Option<crate::messages::Category>,
-    read: impl FnOnce() -> io::Result<T> + Send + 'static,
-    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
+fn background_task<T: Send + 'static, Message: Send + 'static>(
+    policy: Background,
+    work: impl FnOnce(&(dyn Fn(Message) + Sync)) -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
 ) -> Task<Message> {
-    Task::perform(
-        crate::settings::file::PendingSave::refresh_in_background(delay, category, read),
-        done,
-    )
+    Task::stream(background_messages(policy, work, done))
 }
 
-#[expect(clippy::disallowed_methods, reason = "界面普通后台任务的统一调度入口")]
-fn background_task<T: Send + 'static, Message: Send + 'static>(
-    work: impl FnOnce() -> io::Result<T> + Send + 'static,
-    done: impl FnOnce(io::Result<T>) -> Message + Send + 'static,
-) -> Task<Message> {
-    Task::perform(
-        async move {
-            tokio::task::spawn_blocking(work)
-                .await
-                .map_err(io::Error::other)?
-        },
-        done,
-    )
+fn background_messages<T: Send + 'static, Message: Send + 'static>(
+    policy: Background,
+    work: impl FnOnce(&(dyn Fn(Message) + Sync)) -> io::Result<T> + Send + 'static,
+    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+) -> impl iced::futures::Stream<Item = Message> {
+    use iced::futures::stream;
+    let (completion, updates) = tokio::sync::mpsc::channel(16);
+    let progress = completion.clone();
+    let result = policy.run(move || {
+        work(&|message| {
+            let _ = progress.blocking_send(message);
+        })
+    });
+    let updates = stream::unfold(updates, |mut updates| async move {
+        updates.recv().await.map(|message| (message, updates))
+    });
+    let run = stream::once(async move {
+        // 后台工作返回时进度均已入队，完成消息只追加到同一条有界队列。
+        let _ = completion.send(done(result.await)).await;
+    })
+    .filter_map(|()| std::future::ready(None));
+    stream::select(updates, run)
+}
+
+/// 每个可独立运行的界面操作占一个槽位，直至完成消息在界面线程被接收。
+#[derive(Clone, Copy, Default)]
+enum Operation<Kind = ()> {
+    #[default]
+    Idle,
+    Running(Kind),
+}
+
+impl<Kind> Operation<Kind> {
+    fn running(&self) -> bool {
+        self.active().is_some()
+    }
+
+    fn active(&self) -> Option<&Kind> {
+        match self {
+            Self::Idle => None,
+            Self::Running(kind) => Some(kind),
+        }
+    }
+
+    fn run<Message>(&mut self, kind: Kind, task: impl FnOnce() -> Task<Message>) -> Task<Message> {
+        if self.running() {
+            return Task::none();
+        }
+        *self = Self::Running(kind);
+        task()
+    }
+
+    fn finish(&mut self) {
+        *self = Self::Idle;
+    }
 }
 
 fn next_retry_delay(delay: Duration) -> Duration {
@@ -270,11 +300,12 @@ impl Shutdown {
         self.wake.signal();
         let _ = self.finished.changed().await;
         wait_for_saves().await;
-        let _ = save_in_background(crate::messages::Category::App, move || {
-            Settings::save_window_at(&path, window)
-                .map_err(|error| io::Error::other(message::err_ui_save_layout(&error)))
-        })
-        .await;
+        let _ = Background::Save(crate::messages::Category::App)
+            .run(move || {
+                Settings::save_window_at(&path, window)
+                    .map_err(|error| io::Error::other(message::err_ui_save_layout(&error)))
+            })
+            .await;
     }
 }
 
@@ -404,13 +435,16 @@ impl Window {
                     right_width,
                     height: self.height,
                 };
-                Task::future(
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "窗口关闭等待设备线程及布局保存完成"
+                )]
+                let shutdown = Task::future(
                     self.shutdown
                         .clone()
                         .finish(self.settings_path.clone(), window),
-                )
-                .discard()
-                .chain(iced::exit())
+                );
+                shutdown.discard().chain(iced::exit())
             }
             Message::Exit => Task::none(),
             Message::MainPage(_) | Message::LeftSidebar(_) if self.closing => Task::none(),

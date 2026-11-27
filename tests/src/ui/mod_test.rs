@@ -285,7 +285,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::button_mapping::Page::new(directory.clone(), device, &snapshot);
+    let mapping = pages::button_mapping::Page::new(&snapshot);
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
@@ -651,4 +651,30 @@ fn exit_reports_layout_write_failure_through_notifications() {
     assert_eq!(batch[0].message, message::err_ui_save_layout(&error));
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn background_progress_precedes_completion_under_backpressure() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let messages = runtime.block_on(async {
+        let messages = background_messages(
+            Background::Detached,
+            |publish| {
+                for value in 0..64 {
+                    publish(Ok(value));
+                }
+                Err(io::Error::other("模拟后台任务失败"))
+            },
+            std::convert::identity,
+        );
+        tokio::time::timeout(Duration::from_secs(5), messages.collect::<Vec<_>>())
+            .await
+            .unwrap()
+    });
+    assert_eq!(messages.len(), 65);
+    assert!(messages[..64].iter().cloned().eq((0..64).map(Ok)));
+    assert_eq!(messages[64], Err("模拟后台任务失败".into()));
 }

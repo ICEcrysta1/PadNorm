@@ -20,8 +20,9 @@ use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
 use crate::plugins::runtime::Wake;
+use crate::settings::file::Background;
+use crate::ui::Operation;
 use crate::ui::controls;
-use crate::ui::save_task;
 use crate::ui::theme;
 use controls::PngHandle;
 use controls::operation_icon;
@@ -78,7 +79,7 @@ pub(in crate::ui) struct Page {
     local_search: String,
     phases: BTreeMap<String, PluginPhase>,
     diagnostics: Vec<Diagnostic>,
-    busy: bool,
+    operation: Operation,
     logos: BTreeMap<PathBuf, PngHandle>,
     online_logos: BTreeMap<repository::Release, PngHandle>,
     online_entry_indices: BTreeMap<String, usize>,
@@ -123,7 +124,7 @@ impl Page {
             local_search: String::new(),
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
-            busy: false,
+            operation: Operation::default(),
             logos: BTreeMap::new(),
             online_logos: BTreeMap::new(),
             online_entry_indices: BTreeMap::new(),
@@ -325,11 +326,11 @@ impl Page {
                 return Task::none();
             }
             Message::Finished => {
-                self.busy = false;
+                self.operation.finish();
                 self.refresh();
                 return Task::none();
             }
-            _ if self.busy => return Task::none(),
+            _ if self.operation.running() => return Task::none(),
             Message::Configure(path, index, control) => {
                 if let Some(manifest) = self
                     .registry
@@ -350,28 +351,29 @@ impl Page {
             }
             _ => {}
         }
-        self.busy = true;
         let wake = self.wake.clone();
         let commands = self.commands.clone();
-        save_task(
-            Category::Plugin,
-            move || match message {
-                Message::Toggle(id, enabled) => {
-                    manager::set_enabled(&id, enabled, &commands, &wake)
-                }
-                Message::Install => match manager::choose_manifest()? {
-                    Some(path) => manager::install(&path, &wake),
-                    None => Ok(()),
+        self.operation.run((), || {
+            crate::ui::background_task(
+                Background::Save(Category::Plugin),
+                move |_| match message {
+                    Message::Toggle(id, enabled) => {
+                        manager::set_enabled(&id, enabled, &commands, &wake)
+                    }
+                    Message::Install => match manager::choose_manifest()? {
+                        Some(path) => manager::install(&path, &wake),
+                        None => Ok(()),
+                    },
+                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
+                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    Message::SaveConfiguration(path, expected, configuration) => {
+                        manager::save_configuration(&path, &expected, configuration, &wake)
+                    }
+                    _ => unreachable!("仅文件和启停操作进入后台"),
                 },
-                Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
-                Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
-                Message::SaveConfiguration(path, expected, configuration) => {
-                    manager::save_configuration(&path, &expected, configuration, &wake)
-                }
-                _ => unreachable!("仅文件和启停操作进入后台"),
-            },
-            |_| Message::Finished,
-        )
+                |_| Message::Finished,
+            )
+        })
     }
 
     fn enabled(&self, entry: &PluginEntry) -> bool {
@@ -428,7 +430,7 @@ impl Page {
                 controls::ButtonTone::Success
             )
             .height(38)
-            .on_press_maybe((!self.busy).then_some(Message::Install))
+            .on_press_maybe((!self.operation.running()).then_some(Message::Install))
         ]
         .spacing(8)
         .align_y(iced::Center);
@@ -449,7 +451,7 @@ impl Page {
             ]
             .spacing(9)
             .align_y(iced::Center);
-            let state = controls::caption(if self.busy {
+            let state = controls::caption(if self.operation.running() {
                 message::ui_working().to_owned()
             } else {
                 message::plugin_enabled_count(&count)
@@ -622,7 +624,7 @@ impl Page {
             .unwrap_or_default();
         let toggle = controls::toggle(
             self.enabled(entry),
-            (!self.busy && entry.is_registered()).then(|| {
+            (!self.operation.running() && entry.is_registered()).then(|| {
                 Message::Toggle(
                     manifest.expect("有效声明").guid.clone(),
                     !self.enabled(entry),
@@ -665,7 +667,7 @@ impl Page {
             &configuration.fields,
             manifest.default_language.as_deref(),
             self.device,
-            self.busy,
+            self.operation.running(),
             |index, control| Message::Configure(entry.directory.clone(), index, control),
         ))
     }
@@ -890,7 +892,7 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.busy).then_some(action))
+        .on_press_maybe((!self.operation.running()).then_some(action))
         .style(move |_, status| button::Style {
             background: Some(
                 if status == button::Status::Hovered {
@@ -927,7 +929,9 @@ impl Page {
                 )
                 .width(Fill)
                 .height(40)
-                .on_press_maybe((!self.busy).then(|| Message::Download(plugin.clone()))),
+                .on_press_maybe(
+                    (!self.operation.running()).then(|| Message::Download(plugin.clone())),
+                ),
             );
         }
         controls::property_panel(content, footer)

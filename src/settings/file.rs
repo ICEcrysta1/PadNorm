@@ -45,50 +45,6 @@ impl PendingSave {
             })
             .then(|| Self(()))
     }
-
-    #[cfg(windows)]
-    pub(crate) async fn refresh_in_background<T: Send + 'static>(
-        delay: std::time::Duration,
-        category: Option<Category>,
-        read: impl FnOnce() -> io::Result<T> + Send + 'static,
-    ) -> io::Result<T> {
-        if !delay.is_zero() {
-            tokio::time::sleep(delay).await;
-        }
-        let pending = Self::refresh().ok_or(io::ErrorKind::Interrupted)?;
-        pending
-            .run_in_background(category.filter(|_| delay.is_zero()), read)
-            .await
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "在阻塞线程内持有保存登记，统一处理写盘结果和错误投递"
-    )]
-    pub(crate) async fn run_in_background<T: Send + 'static>(
-        self,
-        category: Option<Category>,
-        save: impl FnOnce() -> io::Result<T> + Send + 'static,
-    ) -> io::Result<T> {
-        // 写盘与结果投递都完成后才注销任务；异步调用被取消也不提前放行正在写盘的线程。
-        let pending = Arc::new(self);
-        let worker = Arc::clone(&pending);
-        tokio::task::spawn_blocking(move || {
-            let _pending = worker;
-            save().inspect_err(|error| {
-                if let Some(category) = category {
-                    messages::error(category, error.to_string());
-                }
-            })
-        })
-        .await
-        .map_err(|error| {
-            if let Some(category) = category {
-                messages::error(category, error.to_string());
-            }
-            io::Error::other(error)
-        })?
-    }
 }
 
 impl Drop for PendingSave {
@@ -97,17 +53,57 @@ impl Drop for PendingSave {
     }
 }
 
-/// 任务交给执行器之前即登记，等待期间不会漏掉已经入队、尚未开始的保存。
-pub(crate) fn save_in_background<T: Send + 'static>(
-    category: Category,
-    save: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> impl Future<Output = Result<T, String>> {
-    let pending = PendingSave::start();
-    async move {
-        pending
-            .run_in_background(Some(category), save)
+/// 后台工作的关闭语义由实际影响决定，界面共用结果投递。
+pub(crate) enum Background {
+    Save(Category),
+    Refresh(std::time::Duration),
+    Detached,
+}
+
+impl Background {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "后台阻塞工作与保存登记共用执行入口"
+    )]
+    pub(crate) fn run<T: Send + 'static>(
+        self,
+        work: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> impl Future<Output = Result<T, String>> {
+        // 保存交给执行器之前即登记；退出等待不会漏掉尚未轮询的保存。
+        let queued = matches!(self, Self::Save(_)).then(PendingSave::start);
+        async move {
+            let (pending, category) = match self {
+                Self::Save(category) => (queued, Some(category)),
+                Self::Refresh(delay) => {
+                    if !delay.is_zero() {
+                        tokio::time::sleep(delay).await;
+                    }
+                    let guard = PendingSave::refresh()
+                        .ok_or_else(|| io::Error::from(io::ErrorKind::Interrupted).to_string())?;
+                    (Some(guard), None)
+                }
+                Self::Detached => (None, None),
+            };
+            // 放在阻塞线程内，异步任务被丢弃也会等实际写入结束。
+            let pending = pending.map(Arc::new);
+            let worker = pending.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                let _pending = worker;
+                work().inspect_err(|error| {
+                    if let Some(category) = category {
+                        messages::error(category, error.to_string());
+                    }
+                })
+            })
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| {
+                if let Some(category) = category {
+                    messages::error(category, error.to_string());
+                }
+                error.to_string()
+            })?;
+            result.map_err(|error| error.to_string())
+        }
     }
 }
 

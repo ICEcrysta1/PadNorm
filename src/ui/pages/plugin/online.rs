@@ -325,7 +325,7 @@ impl Page {
         let action: Element<'_, Message> = if let Some(entry) = installed {
             controls::toggle(
                 enabled,
-                (!self.busy && entry.is_registered())
+                (!self.operation.running() && entry.is_registered())
                     .then(|| Message::Toggle(release.guid.clone(), !enabled)),
             )
         } else {
@@ -336,7 +336,7 @@ impl Page {
             .width(30)
             .height(30)
             .padding(0)
-            .on_press_maybe((!self.busy).then(|| Message::Download(plugin.clone())))
+            .on_press_maybe((!self.operation.running()).then(|| Message::Download(plugin.clone())))
             .into()
         };
         container(
@@ -429,7 +429,7 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.busy).then(|| Message::Download(plugin.clone())));
+        .on_press_maybe((!self.operation.running()).then(|| Message::Download(plugin.clone())));
         controls::property_panel(content, footer)
     }
 }

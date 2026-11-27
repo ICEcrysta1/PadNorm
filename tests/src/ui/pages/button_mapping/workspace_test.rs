@@ -53,7 +53,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         std::time::Instant::now(),
         std::sync::Arc::new(second_snapshot.clone()),
     )));
-    workspace.ensure_page(second.id, &second_snapshot, &directory);
+    workspace.ensure_page(&second_snapshot);
     assert_eq!(
         workspace.pages[second.id].draft,
         catalog.snapshot(second.id).unwrap().profile
@@ -136,7 +136,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut page = Page::new(directory.clone(), device, &baseline);
+    let mut page = Page::new(&baseline);
     assert!(!page.dirty(&baseline));
 
     // 未脏：外部修改直接同步草稿，不报冲突。
@@ -249,7 +249,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut page = Page::new(directory.clone(), device, &baseline);
+    let mut page = Page::new(&baseline);
 
     // 用户草稿 B：South turbo（原始基线 saved 仍为 A）。
     let mut draft_b = baseline.profile.clone();

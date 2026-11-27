@@ -192,7 +192,7 @@ return {
 | `host.directory` | 字符串 | 插件目录。 |
 | `host.spawn(fn)` | 函数 | 启动本会话的后台任务，复位或停止时取消。 |
 | `host.sleep(ms)` | 毫秒整数 | 异步等待，供异步回调和后台任务使用。 |
-| `host.request_update()` | 无参数 | 用最近一帧重跑 `process`。 |
+| `host.request_update()` | 无参数 | 通知宿主用最近输入重跑 `process`。在途输入先按序处理，已覆盖的重算请求可合并。 |
 | `host.warn(message)` | 字符串 | 提交警告，继续执行。 |
 | `host.error(message)` | 字符串 | 抛出错误，终止会话并撤销输出。 |
 

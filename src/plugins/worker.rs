@@ -1,16 +1,14 @@
 //! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
 
-use super::PluginInput;
 use super::Request;
 use super::Response;
 use super::WorkerEvent;
-use super::lua::Session;
+use super::lua::{Notification, Session};
 use super::receive_message;
 use super::send_message;
 use crate::i18n::message;
 use std::io;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Instant;
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::mpsc;
@@ -47,91 +45,67 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             }
         });
         let result: Result<(), Box<dyn std::error::Error>> = async {
-            let (updates, mut requested) = mpsc::channel(1);
-            let mut session = match commands.recv().await {
+            let (manifest, mut configuration) = match commands.recv().await {
                 Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
                     crate::i18n::set_language(language);
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(message::err_theme_unavailable(&id).into());
                     }
-                    let session = Session::load(directory, updates)?;
+                    let session = Session::load(directory)?;
                     let colors = session.theme(&id, &configuration, language).await?;
                     send_message(&mut writer, &Response::Event(WorkerEvent::Theme(colors))).await?;
                     return Ok(());
                 }
-                Some(Ok(Request::Load(language))) => {
+                Some(Ok(Request::Start(manifest, configuration, language))) => {
                     crate::i18n::set_language(language);
-                    Session::load(directory, updates)?
+                    (manifest, configuration)
                 }
                 _ => return Err(message::err_plugin_missing_start().into()),
             };
-            let mut started: Option<Instant> = None;
-            let mut last: Option<(u64, u64, Arc<PluginInput>)> = None;
+            let mut session = Session::load(directory)?;
             loop {
-                let command = tokio::select! {
-                    command = commands.recv() => command,
-                    warning = session.diagnostic() => {
-                        send_message(&mut writer, &Response::Warning(warning?)).await?;
-                        continue;
-                    }
-                    update = requested.recv(), if last.is_some() => {
-                        if update.is_none() { break; }
-                        let (generation, context, input) = last.as_ref().unwrap();
-                        let output = session.process(input, started.expect("输入快照在初始化后建立").elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Event(WorkerEvent::Output {
-                            generation: *generation, context: *context, acknowledges_input: false, output,
-                        })).await?;
-                        continue;
+                // Init 与重配共用执行入口，Lua 时钟从本次回调完成时起算。
+                session.init(&manifest, &configuration, crate::i18n::language()).await?;
+                let started = Instant::now();
+                send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await?;
+                configuration = loop {
+                    let command = tokio::select! {
+                        command = commands.recv() => command,
+                        notification = session.notification() => {
+                            let response = match notification? {
+                                Notification::Warning(warning) => Response::Warning(warning),
+                                Notification::UpdateRequested => Response::Event(WorkerEvent::UpdateRequested),
+                            };
+                            send_message(&mut writer, &response).await?;
+                            continue;
+                        }
+                    };
+                    match command {
+                        Some(Ok(Request::Init(configuration))) => break configuration,
+                        Some(Ok(Request::Language(language))) => {
+                            crate::i18n::set_language(language);
+                            session.language_changed(language).await?;
+                        }
+                        Some(Ok(Request::Input { context, reset, input })) => {
+                            if let Some(reason) = reset {
+                                session.reset(&input, reason).await?;
+                            }
+                            let output = session.process(&input, started.elapsed().as_millis() as u64)?;
+                            send_message(&mut writer, &Response::Event(WorkerEvent::Output {
+                                context, output,
+                            })).await?;
+                        }
+                        Some(Ok(Request::Stop)) | None => {
+                            session.shutdown().await?;
+                            return Ok(());
+                        }
+                        Some(Err(error)) => return Err(error.into()),
+                        Some(Ok(Request::Start(..) | Request::Theme(..))) => {
+                            return Err(message::err_plugin_duplicate_start().into());
+                        }
                     }
                 };
-                match command {
-                    Some(Ok(Request::Init(manifest, init))) => {
-                        // 语言可能已由先到的 Language 消息更新，Init 不再使用过期快照覆盖。
-                        let language = crate::i18n::language();
-                        session.init(&manifest, &init, language).await?;
-                        send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await?;
-                        started = Some(Instant::now());
-                        last = None;
-                        while requested.try_recv().is_ok() {}
-                    }
-                    Some(Ok(Request::Language(language))) => {
-                        crate::i18n::set_language(language);
-                        if started.is_some() {
-                            session.language_changed(language).await?;
-                        } else {
-                            session.set_language(language)?;
-                        }
-                    }
-                    Some(Ok(Request::Input {
-                        generation,
-                        context,
-                        reset,
-                        input,
-                    })) => {
-                        let Some(started) = started else {
-                            return Err(message::err_plugin_missing_start().into());
-                        };
-                        if let Some(reason) = reset {
-                            session.reset(&input, reason).await?;
-                            while requested.try_recv().is_ok() {}
-                        }
-                        let output = session.process(&input, started.elapsed().as_millis() as u64)?;
-                        send_message(&mut writer, &Response::Event(WorkerEvent::Output {
-                            generation, context, acknowledges_input: true, output,
-                        })).await?;
-                        last = Some((generation, context, input));
-                    }
-                    Some(Ok(Request::Stop)) | None => {
-                        if started.is_some() {
-                            session.shutdown().await?;
-                        }
-                        break;
-                    }
-                    Some(Err(error)) => return Err(error.into()),
-                    Some(Ok(Request::Load(..) | Request::Theme(..))) => return Err(message::err_plugin_duplicate_start().into()),
-                }
             }
-            Ok(())
         }.await;
         reading.abort();
         if let Err(error) = result {

@@ -39,7 +39,7 @@ pub(crate) struct PluginInput {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) curves: BTreeMap<String, Arc<crate::mapping::gamepad::AxisConfig>>,
     /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(skip)]
     pub(crate) sources: BTreeMap<String, String>,
 }
 
@@ -69,11 +69,14 @@ enum Request {
         crate::settings::Language,
         String,
     ),
-    Load(crate::settings::Language),
-    Init(Arc<Manifest>, padnorm_plugin_api::Configuration),
+    Start(
+        Arc<Manifest>,
+        padnorm_plugin_api::Configuration,
+        crate::settings::Language,
+    ),
+    Init(padnorm_plugin_api::Configuration),
     Language(crate::settings::Language),
     Input {
-        generation: u64,
         context: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
         input: Arc<PluginInput>,
@@ -91,10 +94,9 @@ enum Response {
 enum WorkerEvent {
     Theme(padnorm_plugin_api::ThemeColors),
     Ready,
+    UpdateRequested,
     Output {
-        generation: u64,
         context: u64,
-        acknowledges_input: bool,
         output: padnorm_plugin_api::OutputFrame,
     },
     Error(String),

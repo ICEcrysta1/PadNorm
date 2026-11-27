@@ -288,7 +288,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let saved = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
-    let page = crate::ui::pages::button_mapping::Page::new(directory.clone(), device, &saved);
+    let page = crate::ui::pages::button_mapping::Page::new(&saved);
     let registry = std::sync::Arc::new(crate::plugins::Registry::default());
     let mut properties = page.properties(&saved, false, &registry);
     let mut properties_tree = widget::Tree::new(&properties);

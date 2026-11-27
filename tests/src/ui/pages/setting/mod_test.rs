@@ -83,7 +83,7 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
             );
             assert_eq!(page.saved_theme, Some(selections[1].clone()));
             assert_eq!(page.draft_theme, page.saved_theme);
-            assert!(page.work.is_none());
+            assert!(!page.preferences.running());
         }
     }
     std::fs::remove_dir_all(root).unwrap();
@@ -175,7 +175,7 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     assert!(page.catalog.indexes.is_empty());
     drop(page.update(Message::Refreshed(old, Ok(expired))));
     assert!(page.catalog.indexes.is_empty());
-    assert!(page.refreshing);
+    assert!(page.refreshing());
     let current = Catalog {
         indexes: Sources::default()
             .list()
@@ -195,14 +195,14 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         )));
     }
     assert_eq!(page.catalog.indexes.len(), 1);
-    assert!(page.refreshing);
+    assert!(page.refreshing());
     drop(page.update(Message::Refreshed(Sources::default(), Ok(current))));
     assert_eq!(page.catalog.indexes.len(), 1);
     assert!(page.catalog.indexes[0].source.is_official());
     assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
     assert_eq!(page.draft, draft);
     assert_ne!(page.draft, page.saved);
-    assert!(!page.refreshing);
+    assert!(!page.refreshing());
     let saved_language = page.saved_language;
     let language = if saved_language == Language::Fr {
         Language::De
@@ -231,7 +231,7 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     assert_eq!(page.draft_language, language);
     assert_eq!(page.saved_language, saved_language);
     assert_eq!(crate::i18n::language(), saved_language);
-    assert!(page.work.is_none());
+    assert!(!page.preferences.running());
     assert_eq!(page.draft_theme, None);
     assert_eq!(page.saved_theme, None);
     drop(page.update(Message::ThemeLoaded(
@@ -251,7 +251,7 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         ))),
     ] {
         assert_eq!(page.update(message).units(), 0);
-        assert!(!page.refreshing);
+        assert!(!page.refreshing());
         assert_eq!(page.catalog.indexes.len(), 1);
         assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
     }
@@ -265,7 +265,7 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         .units()
             > 0
     );
-    assert!(page.refreshing);
+    assert!(page.refreshing());
 }
 
 /// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。
@@ -353,22 +353,23 @@ fn external_change_is_resynced_after_save_or_reload() {
         true,
         None,
     );
-    for work in [Work::Save, Work::Reload] {
+    for action in [Message::Save, Message::Reload] {
         page.saved_language = Language::En;
         page.draft_language = Language::En;
-        page.work = Some(work);
+        assert!(page.update(action.clone()).units() > 0);
         assert_eq!(page.update(Message::ExternalChanged).units(), 0);
         assert!(page.pending_external);
         let stale = Ok((
             preferences(Sources::default(), Language::En, true),
             Default::default(),
         ));
-        let completed = match work {
-            Work::Save => Message::Saved(stale),
-            Work::Reload => Message::Reloaded(stale),
+        let completed = match action {
+            Message::Save => Message::Saved(stale),
+            Message::Reload => Message::Reloaded(stale),
+            _ => unreachable!(),
         };
         assert!(page.update(completed).units() > 0);
-        assert!(page.syncing_external);
+        assert!(page.external_sync.running());
         drop(page.update(external_synced(preferences(
             Sources::default(),
             Language::Ja,

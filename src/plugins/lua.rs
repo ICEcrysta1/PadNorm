@@ -25,6 +25,11 @@ use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
 
+pub(super) enum Notification {
+    Warning(String),
+    UpdateRequested,
+}
+
 pub(super) struct Session {
     lua: Lua,
     host: Table,
@@ -33,10 +38,11 @@ pub(super) struct Session {
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<mlua::Error>,
     warnings: mpsc::Receiver<String>,
+    updates: mpsc::Receiver<()>,
 }
 
 impl Session {
-    pub(super) fn load(directory: &Path, updates: mpsc::Sender<()>) -> mlua::Result<Self> {
+    pub(super) fn load(directory: &Path) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
         let package: Table = lua.globals().get("package")?;
@@ -94,6 +100,7 @@ impl Session {
                 Ok(())
             })?,
         )?;
+        let (updates, requested) = mpsc::channel(1);
         host.set(
             "request_update",
             lua.create_function(move |_, ()| {
@@ -118,6 +125,7 @@ impl Session {
             tasks,
             errors: failures,
             warnings: notices,
+            updates: requested,
         })
     }
 
@@ -139,8 +147,10 @@ impl Session {
         }
         self.entry
             .get::<Function>("init")?
-            .call_async((self.lua.to_value(manifest)?, self.host.clone()))
-            .await
+            .call_async::<()>((self.lua.to_value(manifest)?, self.host.clone()))
+            .await?;
+        let _ = self.updates.try_recv();
+        Ok(())
     }
 
     fn configure(
@@ -247,7 +257,13 @@ impl Session {
             .await
     }
 
-    pub(super) fn process(&self, input: &PluginInput, now_ms: u64) -> mlua::Result<OutputFrame> {
+    pub(super) fn process(
+        &mut self,
+        input: &PluginInput,
+        now_ms: u64,
+    ) -> mlua::Result<OutputFrame> {
+        // 这次执行已覆盖尚未转发的重算通知。
+        let _ = self.updates.try_recv();
         self.apply_curves(input);
         let value = self
             .entry
@@ -296,16 +312,17 @@ impl Session {
         Ok(frame)
     }
 
-    pub(super) async fn diagnostic(&mut self) -> mlua::Result<String> {
+    pub(super) async fn notification(&mut self) -> mlua::Result<Notification> {
         tokio::select! {
             error = self.errors.recv() => match error {
                 Some(error) => Err(error),
                 None => std::future::pending().await,
             },
             warning = self.warnings.recv() => match warning {
-                Some(message) => Ok(message),
+                Some(message) => Ok(Notification::Warning(message)),
                 None => std::future::pending().await,
             },
+            Some(()) = self.updates.recv() => Ok(Notification::UpdateRequested),
         }
     }
 

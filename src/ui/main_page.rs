@@ -205,8 +205,7 @@ impl MainPage {
                     // 仅为选中设备建页，避免启动即为所有型号栅格化 SVG 阻塞 UI 线程；
                     // 切换到其它设备时 Workspace::select 会在有基线时补建。
                     if self.catalog.selected() == Some(device) {
-                        self.mapping
-                            .ensure_page(device, baseline, self.catalog.directory());
+                        self.mapping.ensure_page(baseline);
                     }
                     // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
                     if !self.catalog.busy()

@@ -2,7 +2,9 @@
 //! 配置列表视图与配置操作迁自 button_mapping::Page，语义保持一致；
 //! 草稿脏守卫由 main_page 协调，本模块只守 busy 与 profile_edit。
 
+use super::Operation;
 use crate::i18n::message;
+use crate::settings::file::Background;
 mod profile_menu;
 
 use std::collections::BTreeMap;
@@ -47,7 +49,7 @@ pub(super) struct Catalog {
     pending: BTreeSet<&'static str>,
     synced_at: BTreeMap<&'static str, Instant>,
     profile_edit: Option<ProfileNameEdit>,
-    busy: bool,
+    operation: Operation,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
     /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
     revision: Arc<AtomicU64>,
@@ -100,7 +102,7 @@ impl Catalog {
             pending: BTreeSet::new(),
             synced_at: BTreeMap::new(),
             profile_edit: None,
-            busy: false,
+            operation: Operation::default(),
             revision: feed.revision,
         }
     }
@@ -169,7 +171,7 @@ impl Catalog {
                 // busy 期间基线以即将到达的 Written 为权威，此刻不应用；但监视线程已推进
                 // 指纹不会重发，故记入 pending，操作完成后重读补同步，避免外部修改丢失。
                 // 先于代际判断：重读结果在途时若又发起新操作，同样记 pending 待下次完成补同步。
-                if self.busy {
+                if self.busy() {
                     self.pending.insert(id);
                     return Task::none();
                 }
@@ -197,14 +199,14 @@ impl Catalog {
                 self.snapshots.insert(id, snapshot);
             }
             Message::RetrySync(id, delay) => {
-                if self.busy {
+                if self.busy() {
                     self.pending.insert(id);
                 } else {
                     return self.read_pending(id, delay);
                 }
             }
             Message::Written(result) => {
-                self.busy = false;
+                self.operation.finish();
                 // 完成再递增代际：读盘早于本次写盘、送达却晚于 Written 的过期 Synced
                 // 据此丢弃，不得把基线回退到写盘前（失败回滚后的中间态同样丢弃）。
                 self.revision.fetch_add(1, Ordering::Relaxed);
@@ -219,10 +221,10 @@ impl Catalog {
                 return self.update(Message::Written(Ok(saved)));
             }
             Message::Exported | Message::Imported(_) => {
-                self.busy = false;
+                self.operation.finish();
                 return self.flush_pending();
             }
-            _ if self.busy => {}
+            _ if self.busy() => {}
             Message::Activate(name) => {
                 let Some((_, saved)) = self.selected_snapshot() else {
                     return Task::none();
@@ -232,6 +234,7 @@ impl Catalog {
                     return Task::none();
                 }
                 return self.operation(
+                    None,
                     move |directory| saved.activate(&directory, &name).map(Box::new),
                     Message::Written,
                 );
@@ -260,6 +263,7 @@ impl Catalog {
                 }
                 if matches!(action, profile_menu::Action::Export) {
                     return self.operation(
+                        None,
                         move |directory| {
                             if let Some(path) = profile_menu::export_path(&name)? {
                                 saved.export(&directory, &name, &path)?;
@@ -270,6 +274,7 @@ impl Catalog {
                     );
                 }
                 return self.operation(
+                    None,
                     move |directory| {
                         match action {
                             profile_menu::Action::Copy => saved.copy(&directory, &name),
@@ -297,6 +302,7 @@ impl Catalog {
                 };
                 let saved = saved.clone();
                 return self.operation(
+                    None,
                     move |directory| {
                         let Some(path) = profile_menu::import_path()? else {
                             return Ok(None);
@@ -325,6 +331,7 @@ impl Catalog {
                 };
                 let saved = saved.clone();
                 return self.operation(
+                    None,
                     move |directory| {
                         match edit.original {
                             Some(original) => saved.rename(&directory, &original, &edit.name),
@@ -358,10 +365,6 @@ impl Catalog {
         self.snapshots.get(device).map(Arc::as_ref)
     }
 
-    pub(super) fn directory(&self) -> &std::path::Path {
-        &self.directory
-    }
-
     /// 配置列表视图。enabled 由 main_page 综合 busy/dirty/profile_edit 计算传入；
     /// dirty 单独传入用于脏草稿提示，编辑器交互另需排除 busy。
     pub(super) fn profiles(
@@ -375,7 +378,7 @@ impl Catalog {
             return Space::new().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];
-        let editable = enabled || (self.profile_edit.is_some() && !self.busy);
+        let editable = enabled || (self.profile_edit.is_some() && !self.busy());
         let add = profile_menu::add(enabled);
         let mut content = column![
             row![
@@ -391,7 +394,7 @@ impl Catalog {
             if let Some(edit) = &self.profile_edit
                 && edit.original.as_ref() == Some(name)
             {
-                return profile_menu::editor(&edit.name, editable, self.busy);
+                return profile_menu::editor(&edit.name, editable, self.busy());
             }
             let active = name == &catalog.active;
             let entry = controls::button(
@@ -423,7 +426,7 @@ impl Catalog {
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
-            content = content.push(profile_menu::editor(&edit.name, editable, self.busy));
+            content = content.push(profile_menu::editor(&edit.name, editable, self.busy()));
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {
@@ -437,28 +440,26 @@ impl Catalog {
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.busy
+        self.operation.running()
     }
 
-    fn begin_operation(&mut self) {
-        self.busy = true;
-        self.revision.fetch_add(1, Ordering::Relaxed);
-    }
-
-    fn operation<T: Send + 'static>(
+    pub(super) fn operation<T: Send + 'static, M: Send + 'static>(
         &mut self,
-        save: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
-        done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
-    ) -> Task<Message> {
-        self.begin_operation();
-        let directory = self.directory.clone();
-        super::save_task(Category::Mapping, move || save(directory), done)
-    }
-
-    pub(super) fn begin_mapping_save(&mut self, id: &'static str) {
-        self.begin_operation();
-        // 写入通知可能与外部编辑合并，完成后总是核对该型号的最终磁盘状态。
-        self.pending.insert(id);
+        reconcile: Option<&'static str>,
+        work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
+        done: impl FnOnce(Result<T, String>) -> M + Send + 'static,
+    ) -> Task<M> {
+        self.operation.run((), || {
+            self.revision.fetch_add(1, Ordering::Relaxed);
+            // 保存映射的写入通知可能与外部编辑合并，完成后核对该型号的最终磁盘状态。
+            self.pending.extend(reconcile);
+            let directory = self.directory.clone();
+            super::background_task(
+                Background::Save(Category::Mapping),
+                move |_| work(directory),
+                done,
+            )
+        })
     }
 
     /// 当前基线代际，供跨模块测试构造与监视线程同代际的 Synced。
@@ -474,7 +475,7 @@ impl Catalog {
     /// busy 结束后补同步 pending 设备：重新读盘（读操作完成后的磁盘，天然含 busy 期间
     /// 的外部修改），以当前代际投递 Synced 走正常基线刷新。
     fn flush_pending(&mut self) -> Task<Message> {
-        if self.busy {
+        if self.busy() {
             return Task::none();
         }
         Task::batch(
@@ -490,10 +491,9 @@ impl Catalog {
         };
         let directory = self.directory.clone();
         let revision = self.revision.clone();
-        crate::ui::refresh_task(
-            delay,
-            None,
-            move || {
+        crate::ui::background_task(
+            Background::Refresh(delay),
+            move |_| {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
                 let snapshot = Snapshot::read(&directory, device)?;
