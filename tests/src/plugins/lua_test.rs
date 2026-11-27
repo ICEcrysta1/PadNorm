@@ -43,12 +43,12 @@ fn curve_function_is_stable_and_follows_effective_config() {
         let mut deadzone = crate::mapping::StickConfig::default();
         deadzone.inner_deadzone = 50.0;
         let mut input = PluginInput::default();
-        input.curves.insert("aim".into(), AxisConfig::Stick(deadzone));
+        input.curves.insert("aim".into(), AxisConfig::Stick(deadzone).into());
         session.process(&input, 0).unwrap();
         assert_eq!(curve.call::<f64>(0.25).unwrap(), 0.0);
         input
             .curves
-            .insert("aim".into(), AxisConfig::Stick(Default::default()));
+            .insert("aim".into(), AxisConfig::Stick(Default::default()).into());
         session.process(&input, 0).unwrap();
         assert!(
             (curve.call::<f64>(0.25).unwrap() - 0.25).abs() < 1e-12,
@@ -144,7 +144,7 @@ fn external_jit_modules_ffi_async_and_reset() {
             ).unwrap();
             input
                 .curves
-                .insert("aim".into(), AxisConfig::Stick(config.clone()));
+                .insert("aim".into(), AxisConfig::Stick(config.clone()).into());
             let curve: Function = session
                 .host
                 .get::<Table>("curves")
@@ -158,7 +158,7 @@ fn external_jit_modules_ffi_async_and_reset() {
             config.sensitivity = 2.0;
             input
                 .curves
-                .insert("aim".into(), AxisConfig::Stick(config));
+                .insert("aim".into(), AxisConfig::Stick(config).into());
             session.process(&input, 0).unwrap();
             assert!((curve.call::<f64>(0.5).unwrap() - 0.8).abs() < 1e-12);
             fs::remove_dir_all(directory).unwrap();

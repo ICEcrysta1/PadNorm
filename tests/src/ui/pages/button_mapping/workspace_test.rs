@@ -23,7 +23,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let first = crate::mapping::gamepad::device::models::DEVICES[0];
     let second = crate::mapping::gamepad::device::models::DEVICES[1];
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
     crate::settings::catalog::load_active(&directory, &settings, first).unwrap();
     let first_snapshot = Snapshot::read(&directory, first).unwrap();
@@ -31,7 +31,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         first.id,
         catalog.revision(),
         std::time::Instant::now(),
-        Box::new(first_snapshot),
+        std::sync::Arc::new(first_snapshot),
     )));
     let mut workspace = Workspace::new();
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
@@ -51,7 +51,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         second.id,
         catalog.revision(),
         std::time::Instant::now(),
-        Box::new(second_snapshot.clone()),
+        std::sync::Arc::new(second_snapshot.clone()),
     )));
     workspace.ensure_page(second.id, &second_snapshot, &directory);
     assert_eq!(
@@ -93,7 +93,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         second.id,
         catalog.revision(),
         std::time::Instant::now(),
-        Box::new(new_baseline.clone()),
+        std::sync::Arc::new(new_baseline.clone()),
     )));
     workspace.sync_baseline(second.id, &old_second, &new_baseline);
     assert_eq!(workspace.pages[second.id].draft, refreshed);

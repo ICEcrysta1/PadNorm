@@ -7,6 +7,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::time::Instant;
@@ -22,7 +24,7 @@ use super::file::save_file;
 use super::profile::Profile;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
-/// 启动加载结果携带原文与路径，热加载监视器据此种子化，首轮不再重解析。
+/// 已解析的设备配置与其对应的原文。
 pub(crate) struct LoadedProfile {
     pub(crate) device: &'static DeviceDefinition,
     pub(crate) path: PathBuf,
@@ -169,32 +171,6 @@ impl Snapshot {
         )?;
         Ok(Self {
             device: self.device,
-            settings,
-            path,
-            profile,
-            profile_text,
-        })
-    }
-
-    /// 监视热加载专用：读取激活配置，损坏时用最后好版本（同路径上次原文，否则设备默认）
-    /// 原子修复后重读；常规编辑入口仍用 read，不自动重建损坏配置。
-    pub(crate) fn read_or_restore(
-        directory: &Path,
-        device: &'static DeviceDefinition,
-        previous: Option<(&Path, &str)>,
-    ) -> io::Result<Self> {
-        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
-        let path = settings.active_profile_path(directory, device.id)?;
-        let text = read_text(&path)?;
-        let (profile_text, profile) = match parse_at(&path, &text, device) {
-            Ok(profile) => (text, profile),
-            Err(_) => {
-                let last_good = repair_content(device, &path, &text, previous, None)?;
-                repair_profile(&path, &text, &last_good, device)?
-            }
-        };
-        Ok(Self {
-            device,
             settings,
             path,
             profile,
@@ -374,7 +350,8 @@ impl Snapshot {
     }
 
     /// 供 watch 比对内存基线是否变化；经此方法暴露比较所需，不直接公开私有原文字段。
-    pub(crate) fn fingerprint(&self) -> (PathBuf, String, DeviceProfiles) {
+    #[cfg(test)]
+    fn fingerprint(&self) -> (PathBuf, String, DeviceProfiles) {
         (
             self.path.clone(),
             self.profile_text.clone(),
@@ -570,50 +547,153 @@ pub(crate) enum Update {
 
 struct ProfileWatch {
     device: &'static DeviceDefinition,
-    current: Option<Profile>,
-    previous: Option<(PathBuf, String)>,
+    current: Option<Arc<Snapshot>>,
     error: Option<String>,
 }
 
 impl ProfileWatch {
-    fn refresh(
-        &mut self,
-        directory: &Path,
+    fn seed(
+        device: &'static DeviceDefinition,
         settings: &Settings,
-    ) -> io::Result<Option<DeviceProfile>> {
+        loaded: io::Result<LoadedProfile>,
+    ) -> Self {
+        let mut error = None;
+        let current = match loaded {
+            Ok(loaded) => Some(Arc::new(Snapshot {
+                device: loaded.device,
+                path: loaded.path,
+                profile: loaded.profile,
+                profile_text: loaded.text,
+                settings: settings.clone(),
+            })),
+            Err(err) => {
+                report_reload_error(&mut error, Some(err), Some(device.id));
+                None
+            }
+        };
+        Self {
+            device,
+            current,
+            error,
+        }
+    }
+
+    fn read(&self, directory: &Path, settings: &Settings) -> io::Result<Option<Snapshot>> {
         let device = self.device;
         let path = settings.active_profile_path(directory, device.id)?;
         let text = read_text(&path)?;
-        if self
-            .previous
-            .as_ref()
-            .is_some_and(|(previous_path, content)| previous_path == &path && content == &text)
-        {
+        let unchanged = |text: &str| {
+            self.current.as_ref().is_some_and(|current| {
+                current.path == path
+                    && current.profile_text == text
+                    && current.settings.devices[device.id] == settings.devices[device.id]
+            })
+        };
+        if unchanged(&text) {
             return Ok(None);
         }
-        let (text, profile) = match parse_at(&path, &text, device) {
-            Ok(profile) => (text, profile),
-            Err(_) => {
-                // 损坏：用最后好版本（同路径上次原文，否则当前已应用配置，再否则默认）修复，
-                // 保持当前有效配置不通知变更；修复后原文稳定，下一轮指纹相同不再触发。
-                let last_good = repair_content(
-                    device,
-                    &path,
-                    &text,
-                    self.previous
-                        .as_ref()
-                        .map(|(path, text)| (path.as_path(), text.as_str())),
-                    self.current.as_ref(),
-                )?;
-                repair_profile(&path, &text, &last_good, device)?
+        let (profile_text, profile) = if let Some(current) = self
+            .current
+            .as_ref()
+            .filter(|current| current.profile_text == text)
+        {
+            (text, current.profile.clone())
+        } else {
+            match parse_at(&path, &text, device) {
+                Ok(profile) => (text, profile),
+                Err(_) => {
+                    let last_good = repair_content(
+                        device,
+                        &path,
+                        &text,
+                        self.current
+                            .as_ref()
+                            .map(|current| (current.path.as_path(), current.profile_text.as_str())),
+                        self.current.as_ref().map(|current| &current.profile),
+                    )?;
+                    repair_profile(&path, &text, &last_good, device)?
+                }
             }
         };
-        self.previous = Some((path, text));
-        if self.current.as_ref() == Some(&profile) {
-            return Ok(None);
+        Ok((!unchanged(&profile_text)).then(|| Snapshot {
+            device,
+            settings: settings.clone(),
+            path,
+            profile,
+            profile_text,
+        }))
+    }
+}
+
+/// 一轮读取的快照同时供设备线程和界面使用。界面订阅也能读到订阅建立前的最新状态。
+#[derive(Clone, Default)]
+pub(crate) struct Observations {
+    pub(crate) settings: Option<Arc<Settings>>,
+    pub(crate) profiles: std::collections::BTreeMap<&'static str, Observation>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Observation {
+    pub(crate) revision: u64,
+    pub(crate) started: Instant,
+    pub(crate) snapshot: Arc<Snapshot>,
+}
+
+#[derive(Clone)]
+pub(crate) struct CatalogFeed {
+    pub(crate) updates: tokio::sync::watch::Receiver<Observations>,
+    pub(crate) revision: Arc<AtomicU64>,
+}
+
+pub(crate) struct CatalogWatch {
+    directory: PathBuf,
+    settings: Settings,
+    profiles: Vec<ProfileWatch>,
+}
+
+impl CatalogWatch {
+    pub(crate) fn load(directory: PathBuf, settings: Settings) -> Self {
+        let profiles = crate::mapping::gamepad::device::models::DEVICES
+            .iter()
+            .map(|&device| {
+                ProfileWatch::seed(
+                    device,
+                    &settings,
+                    load_active(&directory, &settings, device),
+                )
+            })
+            .collect();
+        Self {
+            directory,
+            settings,
+            profiles,
         }
-        self.current = Some(profile.clone());
-        Ok(Some(DeviceProfile { device, profile }))
+    }
+
+    pub(crate) fn initial_profiles(&self) -> Vec<DeviceProfile> {
+        self.profiles
+            .iter()
+            .filter_map(|profile| {
+                let snapshot = profile.current.as_ref()?;
+                Some(DeviceProfile {
+                    device: snapshot.device,
+                    profile: snapshot.profile.clone(),
+                })
+            })
+            .collect()
+    }
+}
+
+impl CatalogFeed {
+    pub(crate) fn channel() -> (tokio::sync::watch::Sender<Observations>, Self) {
+        let (sender, updates) = tokio::sync::watch::channel(Observations::default());
+        (
+            sender,
+            Self {
+                updates,
+                revision: Arc::new(AtomicU64::new(0)),
+            },
+        )
     }
 }
 
@@ -836,81 +916,120 @@ fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
     crate::wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
 }
 
-/// 文件 I/O 和 YAML 解析只在本线程执行；各型号独立保留上次有效配置。
-pub(crate) fn watch(
-    directory: PathBuf,
-    initial: Vec<LoadedProfile>,
-    updates: Sender<Update>,
-    should_stop: fn() -> bool,
-) {
-    let settings_path = directory.join("settings.yaml");
-    let mut previous_settings: Option<Settings> = None;
-    let mut settings_error = None;
-    let mut profiles: Vec<_> = crate::mapping::gamepad::device::models::DEVICES
-        .iter()
-        .map(|&device| {
-            let loaded = initial
-                .iter()
-                .find(|profile| profile.device.id == device.id);
-            ProfileWatch {
-                device,
-                current: loaded.map(|profile| profile.profile.clone()),
-                // 启动已解析的原文直接作为比较基线，首轮不再重解析。
-                previous: loaded.map(|profile| (profile.path.clone(), profile.text.clone())),
-                error: None,
-            }
-        })
-        .collect();
-    watch_directory(&directory, should_stop, || {
-        // 事件触发才读盘：合法新配置以磁盘为准（含 window），损坏由 reload_at 修复。
-        let result = Settings::reload_at(&settings_path)
-            .map(|settings| {
-                if previous_settings.as_ref().is_some_and(|previous| {
-                    previous.restore_mapping != settings.restore_mapping
-                        || previous.controller_state.mapped != settings.controller_state.mapped
-                        || previous.controller_state.device_names
-                            != settings.controller_state.device_names
-                }) {
-                    let _ = updates.send(Update::Persistence);
+impl CatalogWatch {
+    /// 先发布启动时已解析的配置，再通过单个目录监视器增量刷新两个消费方。
+    pub(crate) fn run(
+        self,
+        updates: Sender<Update>,
+        observations: tokio::sync::watch::Sender<Observations>,
+        revision: Arc<AtomicU64>,
+        should_stop: impl Fn() -> bool,
+    ) {
+        let Self {
+            directory,
+            settings: mut previous_settings,
+            mut profiles,
+        } = self;
+        let settings_path = directory.join("settings.yaml");
+        let mut settings_error = None;
+        let started = Instant::now();
+        observations.send_modify(|view| {
+            for profile in &profiles {
+                if let Some(snapshot) = &profile.current {
+                    view.profiles.insert(
+                        profile.device.id,
+                        Observation {
+                            revision: 0,
+                            started,
+                            snapshot: snapshot.clone(),
+                        },
+                    );
                 }
-                previous_settings = Some(settings);
-            })
-            .map_err(|error| error_at(&settings_path, error));
-        let mut retry = false;
-        match result {
-            Ok(()) => {
-                report_reload_error(&mut settings_error, None, None);
-                let settings = previous_settings.as_ref().unwrap();
-                for profile in &mut profiles {
-                    let result = profile.refresh(&directory, settings);
-                    let device = profile.device;
-                    match result {
-                        Ok(changed) => {
-                            report_reload_error(&mut profile.error, None, Some(device.id));
-                            if let Some(changed) = changed
-                                && updates.send(Update::Profile(Box::new(changed))).is_err()
+            }
+        });
+        watch_directory(&directory, should_stop, || {
+            let rev = revision.load(Ordering::Relaxed);
+            let started = Instant::now();
+            let settings = match Settings::reload_at(&settings_path) {
+                Ok(settings) => {
+                    report_reload_error(&mut settings_error, None, None);
+                    settings
+                }
+                Err(error) => {
+                    report_reload_error(
+                        &mut settings_error,
+                        Some(error_at(&settings_path, error)),
+                        None,
+                    );
+                    return WatchRefresh::Retry;
+                }
+            };
+            if (previous_settings.restore_mapping != settings.restore_mapping
+                || previous_settings.controller_state != settings.controller_state)
+                && updates.send(Update::Persistence).is_err()
+            {
+                return WatchRefresh::Stop;
+            }
+            let global_changed = previous_settings.language != settings.language
+                || previous_settings.theme != settings.theme
+                || previous_settings.repositories != settings.repositories
+                || previous_settings.restore_mapping != settings.restore_mapping
+                || previous_settings.debug != settings.debug;
+            let mut changed = Vec::new();
+            let mut retry = false;
+            for profile in &mut profiles {
+                let device = profile.device;
+                match profile.read(&directory, &settings) {
+                    Ok(next) => {
+                        report_reload_error(&mut profile.error, None, Some(device.id));
+                        if let Some(snapshot) = next {
+                            if profile
+                                .current
+                                .as_ref()
+                                .is_none_or(|current| current.profile != snapshot.profile)
+                                && updates
+                                    .send(Update::Profile(Box::new(DeviceProfile {
+                                        device,
+                                        profile: snapshot.profile.clone(),
+                                    })))
+                                    .is_err()
                             {
                                 return WatchRefresh::Stop;
                             }
+                            let snapshot = Arc::new(snapshot);
+                            profile.current = Some(snapshot.clone());
+                            changed.push((
+                                device.id,
+                                Observation {
+                                    revision: rev,
+                                    started,
+                                    snapshot,
+                                },
+                            ));
                         }
-                        Err(error) => {
-                            report_reload_error(&mut profile.error, Some(error), Some(device.id));
-                            retry = true;
-                        }
+                    }
+                    Err(error) => {
+                        report_reload_error(&mut profile.error, Some(error), Some(device.id));
+                        retry = true;
                     }
                 }
             }
-            Err(error) => {
-                report_reload_error(&mut settings_error, Some(error), None);
-                retry = true;
+            if global_changed || !changed.is_empty() {
+                observations.send_modify(|view| {
+                    if global_changed {
+                        view.settings = Some(Arc::new(settings.clone()));
+                    }
+                    view.profiles.extend(changed);
+                });
             }
-        }
-        if retry {
-            WatchRefresh::Retry
-        } else {
-            WatchRefresh::Ready
-        }
-    });
+            previous_settings = settings;
+            if retry {
+                WatchRefresh::Retry
+            } else {
+                WatchRefresh::Ready
+            }
+        });
+    }
 }
 
 /// 读错误去重后经 messages 原生弹窗投递（设备级归映射、settings 级归设置）；

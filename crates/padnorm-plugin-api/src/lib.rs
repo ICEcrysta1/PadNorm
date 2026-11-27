@@ -367,24 +367,41 @@ pub struct InputState {
     pub axes: std::collections::BTreeMap<Axis, AxisInput>,
 }
 
-/// 本插件声明 ID 对应的逻辑状态；不携带品牌和注册序号。
+/// 按本插件声明 ID 分组的逻辑控件数据。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Controls {
+pub struct ControlState<S, T> {
     pub buttons: std::collections::BTreeMap<String, ButtonState>,
-    pub sticks: std::collections::BTreeMap<String, StickInput>,
-    pub triggers: std::collections::BTreeMap<String, ButtonState>,
+    pub sticks: std::collections::BTreeMap<String, S>,
+    pub triggers: std::collections::BTreeMap<String, T>,
 }
 
-/// 一次调用同时提供实体输入和当前映射层送给本插件的逻辑输入。
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct InputFrame {
-    pub raw: InputState,
+/// 当前映射层送给插件的逻辑状态。
+pub type Controls = ControlState<StickInput, ButtonState>;
+
+/// 插件输入的共同结构，宿主可共享原始输入和已解析的绑定数据。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(bound(deserialize = "R: serde::Deserialize<'de>, C: serde::Deserialize<'de>"))]
+pub struct InputFrameData<R, C> {
+    pub raw: R,
     pub controls: Controls,
     /// 管道携带选中绑定；Lua 将其挂到对应控件的 `config` 与 `binding_source`。
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub binding_config: std::collections::BTreeMap<String, BindingConfig>,
+    pub binding_config: std::collections::BTreeMap<String, C>,
 }
+
+impl<R: Default, C> Default for InputFrameData<R, C> {
+    fn default() -> Self {
+        Self {
+            raw: R::default(),
+            controls: Controls::default(),
+            binding_config: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+/// 一次调用提供实体输入及映射层送给本插件的逻辑输入。
+pub type InputFrame = InputFrameData<InputState, BindingConfig>;
 
 /// 会话基线重建与普通输入边沿分开传递；两者都会取消旧异步任务。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -411,13 +428,7 @@ pub struct StickContribution {
 }
 
 /// 完整贡献帧；按钮为 OR，扳机绝对值取最大值后再加增量。
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct OutputFrame {
-    pub buttons: std::collections::BTreeMap<String, ButtonState>,
-    pub sticks: std::collections::BTreeMap<String, StickContribution>,
-    pub triggers: std::collections::BTreeMap<String, TriggerContribution>,
-}
+pub type OutputFrame = ControlState<StickContribution, TriggerContribution>;
 
 /// 绝对行程使用 0..=255，增量采用同一单位；合成行程进入宿主扳机处理。
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]

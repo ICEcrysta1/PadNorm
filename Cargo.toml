@@ -49,6 +49,7 @@ mlua = { version = "=0.12.2", features = [
 ] }
 serde = { version = "1", features = [
     "derive",
+    "rc",
 ] }
 serde-saphyr = "2.0"
 serde_json = { version = "1", features = [

@@ -40,7 +40,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
             end }
         "#,
     );
-    let manifest = &mut registry.manifests[0];
+    let manifest = Arc::make_mut(&mut registry.manifests[0]);
     manifest.buttons.clear();
     manifest.sticks.clear();
     manifest.triggers.clear();
@@ -148,12 +148,12 @@ fn language_changes_reach_idle_plugin_without_restarting() {
             }
         "#,
     );
-    registry.manifests[0].name =
+    Arc::make_mut(&mut registry.manifests[0]).name =
         serde_saphyr::from_str("{zh-hans: 默认名称, en: English name, fr: Nom français}").unwrap();
-    registry.manifests[0].default_language = Some("zh-hans".into());
-    registry.manifests[0].buttons[0].name =
+    Arc::make_mut(&mut registry.manifests[0]).default_language = Some("zh-hans".into());
+    Arc::make_mut(&mut registry.manifests[0]).buttons[0].name =
         serde_saphyr::from_str("{zh-hans: 默认按钮, fr: Bouton français}").unwrap();
-    registry.manifests[0].sticks[0]
+    Arc::make_mut(&mut registry.manifests[0]).sticks[0]
         .name
         .0
         .insert("zh-hans".into(), "默认摇杆".into());
@@ -239,10 +239,11 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     let script = "local n=0; return {init=function() end,reset=function() n=n+1 end,shutdown=function() end,process=function() return {buttons={action={pressed=true,value=255}},sticks={aim={position={n,0}}}} end}";
     let (mut registry, first) = fixture("managed-first", script);
     let (mut second_registry, second) = fixture("managed-second", script);
-    second_registry.manifests[0].id = registry.manifests[0].id.clone();
-    second_registry.manifests[0].guid = "00000000-0000-4000-8000-000000000001".into();
+    Arc::make_mut(&mut second_registry.manifests[0]).id = registry.manifests[0].id.clone();
+    Arc::make_mut(&mut second_registry.manifests[0]).guid =
+        "00000000-0000-4000-8000-000000000001".into();
     registry
-        .register(second_registry.manifests[0].clone())
+        .register_manifest(second_registry.manifests[0].clone())
         .unwrap();
     registry.directories[1] = second.clone();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
@@ -344,7 +345,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         worker.join().unwrap();
     }
     std::fs::write(first.join("main.lua"), "return {init=function() error('same-id failure') end,reset=function() end,process=function() return {} end,shutdown=function() end}").unwrap();
-    registry.manifests[0]
+    Arc::make_mut(&mut registry.manifests[0])
         .name
         .0
         .insert("en".into(), "初始化失败的同ID插件".into());
@@ -488,7 +489,7 @@ fn reinit_one_plugin_does_not_reset_another() {
     "#;
     let (mut registry, first) = fixture("isolate-first", script);
     let (second_registry, second) = fixture("isolate-second", script);
-    let mut manifest = second_registry.manifests[0].clone();
+    let mut manifest = (*second_registry.manifests[0]).clone();
     manifest.id = "isolate-second".into();
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
     registry.register(manifest).unwrap();
@@ -622,7 +623,7 @@ fn curve_changes_update_without_reinit_or_reset() {
     deadzone.inner_deadzone = 50.0;
     input.curves.insert(
         "aim".into(),
-        crate::mapping::gamepad::AxisConfig::Stick(deadzone),
+        crate::mapping::gamepad::AxisConfig::Stick(deadzone).into(),
     );
     runtime.submit_input(vec![input.clone()], true);
     wait(&mut runtime, |runtime| {
@@ -643,7 +644,7 @@ fn curve_changes_update_without_reinit_or_reset() {
         .count();
     input.curves.insert(
         "aim".into(),
-        crate::mapping::gamepad::AxisConfig::Stick(Default::default()),
+        crate::mapping::gamepad::AxisConfig::Stick(Default::default()).into(),
     );
     runtime.submit_input(vec![input], true);
     wait(&mut runtime, |runtime| {
@@ -764,11 +765,12 @@ fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
         padnorm_plugin_api::BindingConfig {
             source: "left_stick".into(),
             values: Default::default(),
-        },
+        }
+        .into(),
     );
     input.curves.insert(
         "aim".into(),
-        crate::mapping::gamepad::AxisConfig::Stick(crate::mapping::StickConfig::default()),
+        crate::mapping::gamepad::AxisConfig::Stick(crate::mapping::StickConfig::default()).into(),
     );
     runtime.submit_input(vec![input], true);
     wait(&mut runtime, |runtime| {
@@ -841,7 +843,7 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
     let script = "return {init=function() end,reset=function() end,shutdown=function() end,process=function() return {buttons={action={pressed=true,value=255}}} end}";
     let (registry, directory) = fixture("shift-outputs", script);
     let (mut inserted, inserted_directory) = fixture("shift-inserted", script);
-    inserted.manifests[0].guid = "00000000-0000-4000-8000-000000000001".into();
+    Arc::make_mut(&mut inserted.manifests[0]).guid = "00000000-0000-4000-8000-000000000001".into();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
@@ -850,8 +852,10 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
     let survivor = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     // 新插件排在前面，使既有插件索引后移；输出必须随 GUID 迁移而不是留在旧索引。
     let mut next = Registry::default();
-    next.register(inserted.manifests[0].clone()).unwrap();
-    next.register(registry.manifests[0].clone()).unwrap();
+    next.register_manifest(inserted.manifests[0].clone())
+        .unwrap();
+    next.register_manifest(registry.manifests[0].clone())
+        .unwrap();
     next.directories[0] = inserted_directory.clone();
     next.directories[1] = directory.clone();
     runtime.configure(&next);
@@ -1404,13 +1408,7 @@ fn event_input_advances_a_lua_pulse_with_an_unchanged_stick() {
     assert!(runtime.workers[0].as_ref().unwrap().pending.is_empty());
     runtime.poll(Some(Duration::from_millis(1)));
     assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
-    runtime.submit_input(
-        vec![PluginInput {
-            frame,
-            ..PluginInput::default()
-        }],
-        false,
-    );
+    runtime.submit_input(vec![frame.into()], false);
     assert_eq!(runtime.workers[0].as_ref().unwrap().pending.len(), 1);
     wait_with_repeats(&mut runtime, None, |runtime| {
         runtime.outputs()[0].sticks["aim"].position == [0.0, 0.0]
@@ -1463,9 +1461,11 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
             }
         "#,
     );
-    fast.manifests[0].guid = "00000000-0000-4000-8000-000000000001".into();
-    fast.manifests[0].id = registry.manifests[0].id.clone();
-    registry.register(fast.manifests[0].clone()).unwrap();
+    Arc::make_mut(&mut fast.manifests[0]).guid = "00000000-0000-4000-8000-000000000001".into();
+    Arc::make_mut(&mut fast.manifests[0]).id = registry.manifests[0].id.clone();
+    registry
+        .register_manifest(fast.manifests[0].clone())
+        .unwrap();
     registry.directories[1] = fast_directory.clone();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
@@ -1554,9 +1554,8 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         }
         runtime.submit_input(
             vec![crate::plugins::PluginInput {
-                frame: input,
                 sources,
-                ..Default::default()
+                ..input.into()
             }],
             true,
         )
@@ -1711,9 +1710,8 @@ fn process_async_reset_and_complete_frames() {
     let submit = |runtime: &mut Runtime, input: InputFrame, source: &str| {
         runtime.submit_input(
             vec![crate::plugins::PluginInput {
-                frame: input,
                 sources: std::collections::BTreeMap::from([("action".into(), source.into())]),
-                ..Default::default()
+                ..input.into()
             }],
             true,
         )

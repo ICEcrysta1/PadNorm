@@ -639,7 +639,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             );
         }
         let frames = mapper.plugin_inputs();
-        assert_eq!(frames[0].frame.raw, raw);
+        assert_eq!(*frames[0].frame.raw, raw);
         assert_eq!(frames[0].frame.controls.triggers["fire"].value, 50);
         assert!(
             !frames[0].frame.controls.buttons["action"].pressed,
@@ -929,7 +929,14 @@ fn plugin_local_values_follow_input_arbitration() {
             );
             let transported: InputFrame =
                 serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
-            assert_eq!(transported.binding_config, frame.binding_config);
+            assert_eq!(
+                transported.binding_config.iter().collect::<Vec<_>>(),
+                frame
+                    .binding_config
+                    .iter()
+                    .map(|(id, config)| (id, config.as_ref()))
+                    .collect::<Vec<_>>(),
+            );
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
             let report = report(0, 0, value);
@@ -1279,7 +1286,7 @@ mod shift_tests {
                         );
                         let frames = mapper.plugin_inputs();
                         let frame = &frames[0].frame;
-                        assert_eq!(frame.raw, raw);
+                        assert_eq!(*frame.raw, raw);
                         assert_eq!(
                             frame.raw.axes[&[
                                 padnorm_plugin_api::Axis::LeftTrigger,

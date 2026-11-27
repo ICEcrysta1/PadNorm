@@ -295,6 +295,7 @@ pub(crate) fn run(
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
     statuses: tokio::sync::mpsc::UnboundedReceiver<StatusUpdate>,
     settings: &Settings,
+    catalog_feed: crate::settings::catalog::CatalogFeed,
     shutdown: Shutdown,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
@@ -313,6 +314,7 @@ pub(crate) fn run(
         settings.repositories.clone(),
         settings.restore_mapping,
         settings.theme.clone(),
+        catalog_feed,
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);

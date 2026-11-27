@@ -37,48 +37,46 @@ fn revision(catalog: &Catalog) -> u64 {
     catalog.revision.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 模拟启动加载：select 置选中，Select 消息发起加载，再投递 Loaded 结果。
-/// 修订号取发起加载后的 catalog.revision（契约B的过期加载守卫）。
+/// 模拟共享监视器送达已经解析的启动基线。
 fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Snapshot) {
     drop(catalog.select(Some(device)));
-    drop(catalog.update(Message::Select(device.id)));
-    drop(catalog.update(Message::Loaded(
+    drop(catalog.update(Message::Synced(
         device.id,
         revision(catalog),
-        Ok(Box::new(snapshot)),
+        std::time::Instant::now(),
+        std::sync::Arc::new(snapshot),
     )));
 }
 
-/// 报错已迁至 messages 原生通道：取走队列并断言含指定文案的通知。
-fn assert_error(message: &str) {
-    let batch = crate::messages::drain();
-    assert!(
-        batch.iter().any(|item| item.message == message),
-        "期望报错 {message}，实际 {batch:?}"
-    );
-}
-
 #[tokio::test]
-async fn subscription_publishes_settings_from_its_first_read() {
+async fn subscription_reuses_already_published_settings_and_profiles() {
     use iced::advanced::subscription::into_recipes;
     use iced::futures::StreamExt;
     use iced::futures::stream;
     use std::time::Duration;
 
-    let (directory, _, snapshot) = setup();
-    let mut external = snapshot.settings;
+    let (directory, device, snapshot) = setup();
+    let snapshot = std::sync::Arc::new(snapshot);
+    let mut external = snapshot.settings.clone();
     external.language = if external.language == crate::settings::Language::De {
         crate::settings::Language::En
     } else {
         crate::settings::Language::De
     };
     external.debug = !external.debug;
-    std::fs::write(
-        directory.join("settings.yaml"),
-        serde_saphyr::to_string(&external).unwrap(),
-    )
-    .unwrap();
-    let catalog = Catalog::new(directory.clone());
+    let (sender, feed) = crate::settings::catalog::CatalogFeed::channel();
+    sender.send_modify(|view| {
+        view.settings = Some(std::sync::Arc::new(external.clone()));
+        view.profiles.insert(
+            device.id,
+            crate::settings::catalog::Observation {
+                revision: 0,
+                started: std::time::Instant::now(),
+                snapshot: snapshot.clone(),
+            },
+        );
+    });
+    let catalog = Catalog::new(directory.clone(), feed);
     let recipe = into_recipes(catalog.subscription()).pop().unwrap();
     let mut updates = recipe.stream(Box::pin(stream::empty()));
     let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
@@ -87,33 +85,29 @@ async fn subscription_publishes_settings_from_its_first_read() {
         .unwrap();
     assert!(matches!(message, Message::SettingsChanged(settings) if *settings == external));
 
+    let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(message, Message::Synced(id, _, _, loaded) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
+    );
+
     drop(updates);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
-fn select_and_loaded_publish_baselines_and_errors_per_device() {
-    let _guard = crate::messages::serial_guard();
+fn selection_uses_baselines_published_per_device() {
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense_5").unwrap();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     assert!(catalog.snapshot(device.id).is_none());
     assert_eq!(catalog.selected(), None);
 
     drop(catalog.select(Some(device)));
     assert_eq!(catalog.selected(), Some(device.id));
-    drop(catalog.update(Message::Select(device.id)));
-    assert!(catalog.loading.contains(device.id));
-    // 加载失败经 messages 报错，不产出基线。
-    drop(catalog.update(Message::Loaded(
-        device.id,
-        revision(&catalog),
-        Err("配置损坏".into()),
-    )));
-    assert_error("配置损坏");
     assert!(catalog.snapshot(device.id).is_none());
-    assert!(catalog.loading.is_empty());
-    // 无快照时配置列表返回空元素（错误经原生弹窗，不再内联）。
     drop(catalog.profiles(device.id, false, false));
 
     loaded(&mut catalog, device, snapshot.clone());
@@ -139,7 +133,7 @@ fn select_and_loaded_publish_baselines_and_errors_per_device() {
 #[test]
 fn synced_refreshes_baseline_without_mapping_page() {
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     // 外部编辑器修改激活配置；后台 watch 经指纹比对后投递 Synced。
     let mut edited = snapshot.profile.clone();
@@ -153,7 +147,7 @@ fn synced_refreshes_baseline_without_mapping_page() {
         device.id,
         revision(&catalog),
         std::time::Instant::now(),
-        Box::new(refreshed),
+        std::sync::Arc::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     // 全程无映射页参与，列表元素可直接构建。
@@ -167,7 +161,7 @@ fn synced_refreshes_baseline_without_mapping_page() {
 fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     let _guard = crate::messages::serial_guard();
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
 
     // 新建：空名不触发写入；命名提交后置忙。
@@ -249,7 +243,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
 #[test]
 fn rename_edit_keeps_default_protection_and_cancel_semantics() {
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let created = snapshot.create(&directory, "精准瞄准").unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
@@ -300,7 +294,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
 fn switching_device_cancels_profile_name_edit() {
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense_5").unwrap();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot);
     drop(catalog.update(Message::NewProfile));
     assert!(catalog.profile_edit_active());
@@ -316,7 +310,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     use crate::ui::pages::button_mapping::BindingEdit;
     use crate::ui::pages::button_mapping::workspace;
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let mut workspace = workspace::Workspace::new();
     workspace.ensure_page(device.id, &snapshot, &directory);
@@ -349,7 +343,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
         device.id,
         revision(&catalog),
         std::time::Instant::now(),
-        Box::new(snapshot.clone()),
+        std::sync::Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
     drop(workspace.update(
@@ -372,93 +366,12 @@ fn mapping_edits_blocked_while_catalog_busy() {
 }
 
 /// Select 首载在途时 Synced 先送达更新基线，随后到达的旧 Loaded 不得覆盖较新快照。
-#[test]
-fn synced_baseline_not_overwritten_by_stale_loaded() {
-    let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    drop(catalog.select(Some(device)));
-    drop(catalog.update(Message::Select(device.id)));
-    assert!(catalog.loading.contains(device.id));
-
-    // Synced 送达更新基线并取消在途首载。
-    let mut newer = snapshot.clone();
-    newer.profile.layers[0]
-        .binding_mut(GamepadButton::South)
-        .unwrap()
-        .turbo = true;
-    drop(catalog.update(Message::Synced(
-        device.id,
-        revision(&catalog),
-        std::time::Instant::now(),
-        Box::new(newer.clone()),
-    )));
-    assert!(!catalog.loading.contains(device.id));
-    assert_eq!(catalog.snapshot(device.id).unwrap().profile, newer.profile);
-
-    // 旧 Loaded（首载结果）到达：不得覆盖较新 Synced 基线。
-    drop(catalog.update(Message::Loaded(
-        device.id,
-        revision(&catalog),
-        Ok(Box::new(snapshot)),
-    )));
-    assert_eq!(catalog.snapshot(device.id).unwrap().profile, newer.profile);
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-/// 首载失败经 messages 报错并安排低频重试，避免瞬时读失败永久卡在加载中。
-#[test]
-fn loaded_failure_reports_and_schedules_retry() {
-    let _guard = crate::messages::serial_guard();
-    let (directory, device, _snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    drop(catalog.select(Some(device)));
-    drop(catalog.update(Message::Select(device.id)));
-    let task = catalog.update(Message::Loaded(
-        device.id,
-        revision(&catalog),
-        Err("独占锁定".into()),
-    ));
-    assert_error("独占锁定");
-    assert!(task.units() > 0);
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
-/// 首载失败重试指数退避封顶，持续损坏不再每秒空转；成功或切换设备重置。
-#[test]
-fn loaded_failure_retry_backs_off_and_resets() {
-    let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
-    drop(catalog.select(Some(device)));
-    assert_eq!(catalog.retry_delay, std::time::Duration::from_secs(1));
-    for expected in [2u64, 4, 8] {
-        drop(catalog.update(Message::Select(device.id)));
-        drop(catalog.update(Message::Loaded(
-            device.id,
-            revision(&catalog),
-            Err("损坏".into()),
-        )));
-        assert_eq!(
-            catalog.retry_delay,
-            std::time::Duration::from_secs(expected)
-        );
-    }
-    // 成功建立基线后重置退避。
-    drop(catalog.update(Message::Synced(
-        device.id,
-        revision(&catalog),
-        std::time::Instant::now(),
-        Box::new(snapshot),
-    )));
-    assert_eq!(catalog.retry_delay, std::time::Duration::from_secs(1));
-    std::fs::remove_dir_all(directory).unwrap();
-}
-
 /// P1：监视在写盘前读到的旧快照，晚于配置操作完成的 Written 送达时不得回退基线。
 /// 代际在操作发起与完成各递增一次，读盘早于写盘的快照代际必然落后，须丢弃。
 #[test]
 fn stale_synced_after_written_does_not_revert_baseline() {
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
 
     // 发起新建：置忙并递增代际；此刻监视读盘（仍是 default）拿到的代际即 read_rev。
@@ -478,7 +391,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
         device.id,
         read_rev,
         std::time::Instant::now(),
-        Box::new(snapshot),
+        std::sync::Arc::new(snapshot),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
     std::fs::remove_dir_all(directory).unwrap();
@@ -489,7 +402,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
 #[test]
 fn external_change_during_busy_applied_after_resync() {
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
 
     // 发起新建置忙，模拟文件对话框的长 busy 窗口；先算好操作结果（此刻磁盘未变）。
@@ -511,7 +424,7 @@ fn external_change_during_busy_applied_after_resync() {
         device.id,
         revision(&catalog),
         std::time::Instant::now(),
-        Box::new(refreshed.clone()),
+        std::sync::Arc::new(refreshed.clone()),
     )));
     assert_eq!(
         catalog.snapshot(device.id).unwrap().profile,
@@ -527,7 +440,7 @@ fn external_change_during_busy_applied_after_resync() {
         device.id,
         revision(&catalog),
         std::time::Instant::now(),
-        Box::new(refreshed),
+        std::sync::Arc::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, external);
     std::fs::remove_dir_all(directory).unwrap();
@@ -539,7 +452,7 @@ fn external_change_during_busy_applied_after_resync() {
 #[test]
 fn stale_resync_overtaken_by_completed_operation_reschedules() {
     let (directory, device, snapshot) = setup();
-    let mut catalog = Catalog::new(directory.clone());
+    let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let created = snapshot.create(&directory, "副本").unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
@@ -551,7 +464,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
         device.id,
         revision(&catalog),
         std::time::Instant::now(),
-        Box::new(snapshot.clone()),
+        std::sync::Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
     let activated = created.activate(&directory, "default.yaml").unwrap();
@@ -571,7 +484,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
         device.id,
         resync_rev,
         std::time::Instant::now(),
-        Box::new(snapshot),
+        std::sync::Arc::new(snapshot),
     ));
     assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();

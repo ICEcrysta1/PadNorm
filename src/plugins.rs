@@ -31,31 +31,52 @@ pub(crate) use worker::run_if_requested;
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
-    pub(crate) frame: padnorm_plugin_api::InputFrame,
+    pub(crate) frame: padnorm_plugin_api::InputFrameData<
+        Arc<padnorm_plugin_api::InputState>,
+        Arc<padnorm_plugin_api::BindingConfig>,
+    >,
     /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) curves: BTreeMap<String, crate::mapping::gamepad::AxisConfig>,
+    pub(crate) curves: BTreeMap<String, Arc<crate::mapping::gamepad::AxisConfig>>,
     /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) sources: BTreeMap<String, String>,
 }
 
+#[cfg(test)]
+impl From<padnorm_plugin_api::InputFrame> for PluginInput {
+    fn from(frame: padnorm_plugin_api::InputFrame) -> Self {
+        Self {
+            frame: padnorm_plugin_api::InputFrameData {
+                raw: Arc::new(frame.raw),
+                controls: frame.controls,
+                binding_config: frame
+                    .binding_config
+                    .into_iter()
+                    .map(|(id, config)| (id, Arc::new(config)))
+                    .collect(),
+            },
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Request {
     Theme(
-        Manifest,
+        Arc<Manifest>,
         padnorm_plugin_api::Configuration,
         crate::settings::Language,
         String,
     ),
     Load(crate::settings::Language),
-    Init(Manifest, padnorm_plugin_api::Configuration),
+    Init(Arc<Manifest>, padnorm_plugin_api::Configuration),
     Language(crate::settings::Language),
     Input {
         generation: u64,
         context: u64,
         reset: Option<padnorm_plugin_api::ResetReason>,
-        input: PluginInput,
+        input: Arc<PluginInput>,
     },
     Stop,
 }
@@ -120,7 +141,7 @@ use padnorm_plugin_api::Manifest;
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
     entries: Vec<PluginEntry>,
-    manifests: Vec<Manifest>,
+    manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
     directories: Vec<PathBuf>,
     sticks: Vec<StickTarget>,
@@ -155,7 +176,7 @@ impl PluginSource {
 pub struct PluginEntry {
     pub source: PluginSource,
     pub directory: PathBuf,
-    pub manifest: Option<Manifest>,
+    pub manifest: Option<Arc<Manifest>>,
     pub diagnostics: Vec<Diagnostic>,
     /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
     pub(crate) manifest_text: Option<String>,
@@ -369,12 +390,23 @@ impl Registry {
                     .and_then(|path| read_text(&path))
                 {
                     Ok(content) => {
-                        let manifest = serde_saphyr::from_str::<Manifest>(&content)
-                            .map_err(|error| invalid(error.to_string()))
-                            .map(|mut manifest| {
-                                manifest.guid.make_ascii_lowercase();
-                                manifest
-                            });
+                        let cached = previous
+                            .and_then(|previous| {
+                                previous.entries.iter().find(|entry| {
+                                    entry.directory == directory
+                                        && entry.manifest_text.as_deref() == Some(content.as_str())
+                                })
+                            })
+                            .and_then(|entry| entry.manifest.clone());
+                        let manifest = match cached {
+                            Some(manifest) => Ok(manifest),
+                            None => serde_saphyr::from_str::<Manifest>(&content)
+                                .map_err(|error| invalid(error.to_string()))
+                                .map(|mut manifest| {
+                                    manifest.guid.make_ascii_lowercase();
+                                    Arc::new(manifest)
+                                }),
+                        };
                         (Some(content), manifest)
                     }
                     Err(error) => (None, Err(error)),
@@ -464,7 +496,7 @@ impl Registry {
                 entry.manifest_text = content.clone();
                 entry.assets = assets;
                 let guid = manifest.guid.clone();
-                registry.register(manifest)?;
+                registry.register_manifest(manifest)?;
                 registry.configurations.insert(guid, configuration);
                 *registry.directories.last_mut().expect("刚注册的插件") = entry.directory.clone();
                 Ok::<(), io::Error>(())
@@ -489,8 +521,12 @@ impl Registry {
 
     /// 完整校验后一次加入，失败不会留下部分注册项。
     pub fn register(&mut self, mut manifest: Manifest) -> io::Result<()> {
-        validate_manifest(&manifest)?;
         manifest.guid.make_ascii_lowercase();
+        self.register_manifest(Arc::new(manifest))
+    }
+
+    fn register_manifest(&mut self, manifest: Arc<Manifest>) -> io::Result<()> {
+        validate_manifest(&manifest)?;
         if self
             .manifests
             .iter()
@@ -522,7 +558,7 @@ impl Registry {
         Ok(())
     }
 
-    pub fn manifests(&self) -> &[Manifest] {
+    pub fn manifests(&self) -> &[Arc<Manifest>] {
         &self.manifests
     }
 
@@ -539,7 +575,7 @@ impl Registry {
                 .themes
                 .iter()
                 .filter(move |_| enabled)
-                .map(move |theme| (manifest, theme))
+                .map(move |theme| (manifest.as_ref(), theme))
         })
     }
 
