@@ -2,8 +2,6 @@
 
 路径相对仓库根目录。返回[项目目录](./index.md)。
 
-设备后端统一通过 `RawInput::set_control` 写入按键或轴，读取走 `RawInput::control`。连接实例发布 `InputCapabilities`，映射和界面按控件身份查询。SDL 标准控件只在 SDL 设备入口探测，按键位置编号只在控件表内部使用，由 Clippy 限制直接调用。
-
 ## 目录与职责
 
 ```text
@@ -22,12 +20,14 @@ src/mapping/gamepad/
 │   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验
 │   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 ├── discovery/
-│   ├── mod.rs                        实体发现结果、连接类型及 SDL 型号关联
+│   ├── mod.rs                        实体发现结果、连接实例能力快照、连接类型及 SDL 型号关联
 │   └── windows.rs                    Windows 实体分组、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        手柄输入转换入口
 │   ├── dualsense.rs                  DualSense USB 报告布局、按键与触点字段读写、原包转换为统一 Input
 │   └── sdl.rs                        SDL 按键与轴转换为统一 Input
+├── mapper/mod.rs                     按键与轴的 RawInput 统一读写入口、逐帧映射与抽象输出
+├── target.rs                         抽象按键与映射来源身份、控件表内部位置索引、原生输出目标校验
 └── outputs/
     ├── mod.rs                        原生输出入口及共享摇杆量化约束
     ├── viiper.rs                     运行库加载、USB/IP 服务生命周期与端口管理

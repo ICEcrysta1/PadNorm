@@ -15,7 +15,7 @@ Vision_output/
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
-├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知及原生输入入口约束
+├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，缓存准备与向Cargo成品及测试目录增量部署资源和许可证共用路径检查
 ├── crates/
