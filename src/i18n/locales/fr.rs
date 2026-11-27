@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Impossible d'enregistrer la disposition de la fenêtre : {error}" };
     (err_ui_svg_buffer) => { "Impossible de créer le tampon de mesure SVG" };
-    (err_theme_access) => { "Accès aux couleurs du thème impossible" };
     (err_theme_color) => { "La couleur {} doit être un entier RVB de 0x000000 à 0xFFFFFF" };
     (err_ui_svg_empty) => { "Le SVG ne contient aucun élément visible" };
     (err_ui_svg_outline) => { "Contour de bouton introuvable dans le SVG : {id}" };

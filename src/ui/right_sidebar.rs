@@ -3,8 +3,11 @@
 use iced::Element;
 
 use super::controls;
-use super::theme;
+use super::theme::Palette;
 
-pub(super) fn view<'a, Message: 'a>(content: Element<'a, Message>) -> Element<'a, Message> {
-    controls::panel(content, theme::panel()).into()
+pub(super) fn view<'a, Message: 'a>(
+    palette: Palette,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    controls::panel(palette, content, palette.panel).into()
 }

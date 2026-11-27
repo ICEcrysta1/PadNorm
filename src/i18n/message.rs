@@ -419,7 +419,6 @@ messages! {
     err_input_release,
     err_input_output,
     err_ui_svg_buffer,
-    err_theme_access,
     err_ui_svg_empty,
     err_ui_outline_path,
     err_ui_hit_region,

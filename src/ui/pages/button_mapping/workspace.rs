@@ -2,7 +2,6 @@
 
 use crate::i18n::message;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use iced::Element;
 use iced::Fill;
@@ -11,12 +10,15 @@ use iced::widget::Space;
 use iced::widget::container;
 
 use super as button_mapping;
-use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
+use crate::ui::catalog::{self};
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::main_page;
+use crate::ui::theme::Palette;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
@@ -100,46 +102,80 @@ impl Workspace {
             .unwrap_or_else(Task::none)
     }
 
+    pub(in crate::ui) fn selected_dirty(&self, catalog: &Catalog) -> bool {
+        catalog
+            .selected()
+            .and_then(|id| catalog.snapshot(id).map(|base| self.dirty(id, base)))
+            .unwrap_or(false)
+    }
+
+    pub(in crate::ui) fn apply_catalog(
+        &mut self,
+        catalog: &mut Catalog,
+        message: catalog::Message,
+    ) -> Task<catalog::Message> {
+        let selected = catalog.selected();
+        catalog.apply(message, self.selected_dirty(catalog), |old, baseline| {
+            let device = baseline.device.id;
+            if selected == Some(device) {
+                self.ensure_page(baseline);
+            }
+            if let Some(old) = old {
+                self.sync_baseline(device, old, baseline);
+            }
+        })
+    }
+
     pub(in crate::ui) fn update(
         &mut self,
         message: Message,
-        catalog: &Catalog,
+        catalog: &mut Catalog,
         registry: &Registry,
-    ) -> Task<Message> {
-        // 异步保存携带型号标识；切换设备后仍交回原页面，避免串配置。
-        match message {
-            Message::ButtonMapping(device, message) => {
-                // 配置操作在途时禁用映射编辑（Saved 完成除外），沿用拆分前的共享 busy 守卫：
-                // 配置操作不能在草稿脏时发起，编辑又在此期间被禁，草稿遂保持干净，
-                // sync_baseline 跟随新基线而不会把应用内激活/导入误判为外部冲突。
-                if catalog.busy()
-                    && !matches!(
-                        message,
-                        button_mapping::Message::Saved(_)
-                            | button_mapping::Message::DiagramRequested(_)
-                            | button_mapping::Message::DiagramReady(_)
-                    )
-                {
-                    return Task::none();
-                }
-                let Some(baseline) = catalog.snapshot(device) else {
-                    return Task::none();
-                };
-                self.pages
-                    .get_mut(device)
-                    .map(|page| {
-                        page.update(message, baseline, registry)
-                            .map(move |message| Message::ButtonMapping(device, message))
-                    })
-                    .unwrap_or_else(Task::none)
-            }
+    ) -> Task<main_page::Message> {
+        let Message::ButtonMapping(device, message) = message;
+        if matches!(message, button_mapping::Message::Save) {
+            return self.save(device, catalog).map(main_page::Message::Mapping);
         }
+        if let button_mapping::Message::Saved(result) = &message {
+            let result = result.clone();
+            // 保存回执与目录基线在同一轮更新，避免中间帧看到两份配置。
+            if let (Some(page), Some(baseline)) =
+                (self.pages.get_mut(device), catalog.snapshot(device))
+            {
+                drop(page.update(message, baseline, registry));
+            }
+            return self
+                .apply_catalog(catalog, catalog::Message::Written(result))
+                .map(main_page::Message::Catalog);
+        }
+        if catalog.busy()
+            && !matches!(
+                message,
+                button_mapping::Message::DiagramRequested(_)
+                    | button_mapping::Message::DiagramReady(_)
+            )
+        {
+            return Task::none();
+        }
+        let Some(baseline) = catalog.snapshot(device) else {
+            return Task::none();
+        };
+        self.pages
+            .get_mut(device)
+            .map(|page| {
+                page.update(message, baseline, registry)
+                    .map(move |message| {
+                        main_page::Message::Mapping(Message::ButtonMapping(device, message))
+                    })
+            })
+            .unwrap_or_else(Task::none)
     }
 
     pub(in crate::ui) fn view<'a>(
         &'a self,
+        palette: Palette,
         catalog: &'a Catalog,
-        registry: &'a Arc<Registry>,
+        icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         if let Some((id, page)) = self
             .selected
@@ -147,7 +183,7 @@ impl Workspace {
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .view(baseline, catalog.busy(), registry)
+                .view(palette, baseline, catalog.controls_busy(), icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
@@ -159,16 +195,19 @@ impl Workspace {
             message::device_connect_hint()
         };
         controls::panel(
-            container(controls::label(text).color(theme::text())).center(Fill),
-            theme::background(),
+            palette,
+            container(controls::label(palette, text).color(palette.text)).center(Fill),
+            palette.background,
         )
         .into()
     }
 
     pub(in crate::ui) fn properties<'a>(
         &'a self,
+        palette: Palette,
         catalog: &'a Catalog,
-        registry: &'a Arc<Registry>,
+        registry: &'a Registry,
+        icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         if let Some((id, page)) = self
             .selected
@@ -176,7 +215,7 @@ impl Workspace {
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .properties(baseline, catalog.busy(), registry)
+                .properties(palette, baseline, catalog.controls_busy(), registry, icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

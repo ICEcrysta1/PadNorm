@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "창 레이아웃 저장 실패: {error}" };
     (err_ui_svg_buffer) => { "SVG 측정 버퍼를 만들 수 없습니다" };
-    (err_theme_access) => { "테마 색상에 접근할 수 없습니다" };
     (err_theme_color) => { "테마 색상 {}은 0x000000부터 0xFFFFFF까지의 RGB 정수여야 합니다" };
     (err_ui_svg_empty) => { "SVG에 표시할 내용이 없습니다" };
     (err_ui_svg_outline) => { "SVG에서 버튼 윤곽을 찾을 수 없습니다: {id}" };

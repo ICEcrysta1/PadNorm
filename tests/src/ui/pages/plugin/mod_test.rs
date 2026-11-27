@@ -50,7 +50,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
             },
         )
     };
-    let _ = page.update(edit());
+    let _ = page.update(edit(), &mut false);
     page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
     assert!(page.configurations.contains_key(&directory));
 
@@ -78,7 +78,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         ] {
             std::fs::write(directory.join("config.yaml"), original).unwrap();
             page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
-            let _ = page.update(edit());
+            let _ = page.update(edit(), &mut false);
             std::fs::write(directory.join("config.yaml"), updated).unwrap();
             page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
             assert!(page.configurations.is_empty());
@@ -94,7 +94,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
         std::fs::write(directory.join("config.yaml"), original).unwrap();
         page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
-        let _ = page.update(edit());
+        let _ = page.update(edit(), &mut false);
         std::fs::write(directory.join("options.yaml"), original).unwrap();
         std::fs::write(directory.join("manifest.yaml"), updated).unwrap();
         page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));

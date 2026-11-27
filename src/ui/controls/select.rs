@@ -25,7 +25,8 @@ use iced::widget::text;
 
 use crate::assets::navigation;
 
-use super::super::theme;
+use super::super::theme::Palette;
+use super::super::theme::{self};
 use super::anchored::Anchor;
 use super::anchored::Anchored;
 
@@ -35,6 +36,7 @@ use super::anchored::Anchored;
     reason = "公共下拉框自绘触发器并复用锚定弹层"
 )]
 pub(in crate::ui) fn select<'a, T, Message>(
+    palette: Palette,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -49,13 +51,13 @@ where
     let padding = padding.into();
     let selected_text = selected.as_ref().map(&label).unwrap_or_default();
     if on_select.is_none() {
-        let appearance = header_style(button::Status::Disabled);
+        let appearance = header_style(palette, button::Status::Disabled);
         return container(
-            super::label(selected_text)
+            super::label(palette, selected_text)
                 .size(text_size)
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
-                .color(theme::text_primary().scale_alpha(0.5))
+                .color(palette.text_primary.scale_alpha(0.5))
                 .width(Fill),
         )
         .width(Fill)
@@ -72,7 +74,7 @@ where
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
     let header = button(
         row![
-            super::label(selected_text)
+            super::label(palette, selected_text)
                 .size(text_size)
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
@@ -81,7 +83,7 @@ where
                 super::embedded_svg(navigation::TRIANGLE_DOWN),
                 iced::Size::new(arrow_width, arrow_width / 2.0),
             )
-            .color(theme::text()),
+            .color(palette.text),
         ]
         .spacing(8)
         .align_y(iced::Center),
@@ -89,10 +91,11 @@ where
     .width(Fill)
     .padding(padding)
     .clip(true)
-    .style(|_, status| header_style(status));
+    .style(move |_, status| header_style(palette, status));
     let row = move |index, option: &T, is_selected| {
         option_row(
-            super::label(label(option))
+            palette,
+            super::label(palette, label(option))
                 .size(text_size)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .color_maybe(None::<iced::Color>)
@@ -103,7 +106,7 @@ where
         )
         .into()
     };
-    dropdown(options, selected, on_select, header, row)
+    dropdown(palette, options, selected, on_select, header, row)
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
@@ -112,6 +115,7 @@ where
     reason = "公共图标下拉框自绘触发器并复用锚定弹层"
 )]
 pub(in crate::ui) fn with_icon<'a, T, Message>(
+    palette: Palette,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -137,7 +141,7 @@ where
             text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
                 .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
                 .size(12)
-                .color(theme::text()),
+                .color(palette.text),
         ]
         .spacing(8)
         .align_y(iced::Center),
@@ -145,9 +149,10 @@ where
     .width(Fill)
     .height(40)
     .padding([4, 12])
-    .style(|_, status| header_style(status));
+    .style(move |_, status| header_style(palette, status));
     let row = move |index, option: &T, is_selected| {
         option_row(
+            palette,
             row![
                 icon(option.clone()).view(32, 1.0),
                 text(label(option))
@@ -165,18 +170,18 @@ where
         .height(40)
         .into()
     };
-    dropdown(options, selected, on_select, header, row)
+    dropdown(palette, options, selected, on_select, header, row)
 }
 
-fn header_style(status: button::Status) -> button::Style {
+fn header_style(palette: Palette, status: button::Status) -> button::Style {
     button::Style {
-        background: Some(theme::background().into()),
-        text_color: theme::text_primary(),
+        background: Some(palette.background.into()),
+        text_color: palette.text_primary,
         border: Border {
             color: if status == button::Status::Hovered {
-                theme::outline()
+                palette.outline
             } else {
-                theme::control_outline()
+                palette.control_outline
             },
             width: 1.0,
             radius: 6.0.into(),
@@ -190,6 +195,7 @@ fn header_style(status: button::Status) -> button::Style {
     reason = "公共下拉框负责选项原生按钮的交互与样式"
 )]
 fn option_row<'a>(
+    palette: Palette,
     content: impl Into<Element<'a, usize>>,
     index: usize,
     is_selected: bool,
@@ -202,24 +208,25 @@ fn option_row<'a>(
         .style(move |_, status| button::Style {
             background: Some(
                 if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    theme::control_hover()
+                    palette.control_hover
                 } else if is_selected {
-                    theme::accent_background()
+                    palette.accent_background
                 } else {
-                    theme::background()
+                    palette.background
                 }
                 .into(),
             ),
             text_color: if is_selected {
-                theme::blue_text()
+                palette.blue_text
             } else {
-                theme::text_primary()
+                palette.text_primary
             },
             ..button::Style::default()
         })
 }
 
 fn dropdown<'a, T, Message>(
+    palette: Palette,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -246,6 +253,7 @@ where
             .map(|(index, option)| row(index, option, menu_selection.as_ref() == Some(option)));
         let content: Element<'a, usize> = container(
             super::layout::scroll_column(
+                palette,
                 Column::with_children(rows).width(Fill),
                 scrollable::Scrollbar::default().spacing(4),
             )
@@ -253,10 +261,10 @@ where
         )
         .width(Fill)
         .padding(1)
-        .style(|_| container::Style {
-            background: Some(theme::background().into()),
+        .style(move |_| container::Style {
+            background: Some(palette.background.into()),
             border: Border {
-                color: theme::control_outline(),
+                color: palette.control_outline,
                 width: 1.0,
                 radius: 6.0.into(),
             },

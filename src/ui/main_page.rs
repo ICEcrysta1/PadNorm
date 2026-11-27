@@ -8,14 +8,20 @@ use iced::Subscription;
 use iced::Task;
 use iced::widget::Space;
 
+use super::Operation;
+use super::background_task;
 use super::catalog;
 use super::catalog::Catalog;
-use super::pages::button_mapping;
 use super::pages::button_mapping::workspace;
 use super::pages::plugin;
 use super::pages::setting;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::messages::Category;
+use crate::plugins::repository::Sources;
+use crate::plugins::repository::Update;
+use crate::plugins::repository::{self};
 use crate::plugins::runtime::PluginPhase;
+use crate::settings::file::Background;
 use padnorm_plugin_api::Diagnostic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +38,7 @@ pub(super) struct MainPage {
     mapping: workspace::Workspace,
     plugin: plugin::Page,
     setting: setting::Page,
+    online: OnlineCatalog,
 }
 
 #[derive(Debug, Clone)]
@@ -40,6 +47,90 @@ pub(super) enum Message {
     Mapping(workspace::Message),
     Plugin(plugin::Message),
     Setting(setting::Message),
+    RefreshRepositories,
+    RepositoryUpdated(Sources, Update),
+    RepositoriesRefreshed(Sources, Result<repository::Catalog, String>),
+}
+
+/// 两个页面共用的在线仓库目录及正在进行的刷新。
+#[derive(Clone)]
+struct OnlineCatalog {
+    sources: Sources,
+    catalog: repository::Catalog,
+    refresh: Operation,
+}
+
+impl OnlineCatalog {
+    fn new(sources: Sources) -> Self {
+        Self {
+            sources,
+            catalog: repository::Catalog::default(),
+            refresh: Operation::default(),
+        }
+    }
+
+    fn update_sources(&mut self, sources: &Sources) -> bool {
+        if &self.sources == sources {
+            return false;
+        }
+        self.sources = sources.clone();
+        let active = sources.list();
+        self.catalog
+            .indexes
+            .retain(|index| index.source.enabled && active.contains(&index.source));
+        true
+    }
+
+    fn refresh(&mut self) -> Task<Message> {
+        self.refresh.run((), || {
+            let sources = self.sources.clone();
+            let request = sources.clone();
+            let mut catalog = self.catalog.clone();
+            background_task(
+                Background::Detached,
+                move |publish| {
+                    catalog.refresh(&request.list(), |update| {
+                        publish(Message::RepositoryUpdated(request.clone(), update));
+                    });
+                    Ok(catalog)
+                },
+                move |result| Message::RepositoriesRefreshed(sources, result),
+            )
+        })
+    }
+
+    fn apply(&mut self, sources: &Sources, update: Update) -> bool {
+        if sources != &self.sources {
+            return false;
+        }
+        self.catalog.update(update);
+        let order = self.sources.list();
+        self.catalog
+            .indexes
+            .sort_by_key(|index| order.iter().position(|source| source == &index.source));
+        true
+    }
+
+    fn complete(
+        &mut self,
+        sources: Sources,
+        result: Result<repository::Catalog, String>,
+    ) -> (Task<Message>, bool) {
+        self.refresh.finish();
+        if sources != self.sources {
+            return (self.refresh(), false);
+        }
+        match result {
+            Ok(catalog) => {
+                self.catalog = catalog;
+                (Task::none(), true)
+            }
+            Err(error) => {
+                crate::messages::error(Category::Settings, error);
+                (Task::none(), false)
+            }
+        }
+    }
 }
 
 impl MainPage {
@@ -55,6 +146,7 @@ impl MainPage {
         Self {
             active: Page::Mapping,
             catalog: Catalog::new(directory.clone(), catalog_feed),
+            online: OnlineCatalog::new(repositories.clone()),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
                 repositories,
@@ -66,6 +158,10 @@ impl MainPage {
         }
     }
 
+    pub(super) fn palette(&self) -> super::theme::Palette {
+        self.setting.palette
+    }
+
     pub(super) fn load_theme(&mut self) -> Task<Message> {
         self.setting.load_theme().map(Message::Setting)
     }
@@ -73,7 +169,12 @@ impl MainPage {
     pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
         self.active = page;
         if matches!(page, Page::Setting | Page::Plugin) {
-            self.setting.enter().map(Message::Setting)
+            let refresh = if self.online.catalog.indexes.is_empty() {
+                self.online.refresh()
+            } else {
+                Task::none()
+            };
+            Task::batch([refresh, self.setting.enter().map(Message::Setting)])
         } else {
             // 映射基线刷新归 Catalog 订阅，切回映射页无需额外读盘。
             Task::none()
@@ -114,175 +215,127 @@ impl MainPage {
         self.catalog.selected()
     }
 
-    /// 选中映射页相对 Catalog 基线是否有未保存草稿。
-    fn mapping_dirty(&self) -> bool {
-        self.catalog
-            .selected()
-            .and_then(|device| {
-                self.catalog
-                    .snapshot(device)
-                    .map(|baseline| self.mapping.dirty(device, baseline))
-            })
-            .unwrap_or(false)
-    }
-
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Plugin(plugin::Message::CheckUpdates) => {
-                self.setting.refresh().map(Message::Setting)
+            Message::RefreshRepositories => self.online.refresh(),
+            Message::RepositoryUpdated(sources, update) => {
+                if self.online.apply(&sources, update) {
+                    self.plugin.refresh_catalog(&self.online.catalog);
+                }
+                Task::none()
+            }
+            Message::RepositoriesRefreshed(sources, result) => {
+                let (task, applied) = self.online.complete(sources, result);
+                if applied {
+                    self.plugin.refresh_catalog(&self.online.catalog);
+                }
+                task
             }
             Message::Plugin(message) => {
-                let changed = matches!(&message, plugin::Message::Finished);
-                let task = self.plugin.update(message).map(Message::Plugin);
-                if changed {
+                let mut registry_operation_finished = false;
+                let task = self
+                    .plugin
+                    .update(message, &mut registry_operation_finished)
+                    .map(Message::Plugin);
+                if registry_operation_finished {
                     Task::batch([task, self.load_theme()])
                 } else {
                     task
                 }
             }
-            Message::Mapping(workspace::Message::ButtonMapping(
-                device,
-                button_mapping::Message::Save,
-            )) => self
+            Message::Mapping(message) => {
+                self.mapping
+                    .update(message, &mut self.catalog, self.plugin.registry())
+            }
+            Message::Catalog(message) => self
                 .mapping
-                .save(device, &mut self.catalog)
-                .map(Message::Mapping),
-            Message::Mapping(workspace::Message::ButtonMapping(
-                device,
-                button_mapping::Message::Saved(result),
-            )) => {
-                let mapping = self
-                    .mapping
-                    .update(
-                        workspace::Message::ButtonMapping(
-                            device,
-                            button_mapping::Message::Saved(result.clone()),
-                        ),
-                        &self.catalog,
-                        self.plugin.registry(),
-                    )
-                    .map(Message::Mapping);
-                let catalog = self.update(Message::Catalog(catalog::Message::Written(result)));
-                Task::batch([mapping, catalog])
-            }
-            Message::Mapping(message) => self
-                .mapping
-                .update(message, &self.catalog, self.plugin.registry())
-                .map(Message::Mapping),
-            Message::Catalog(catalog::Message::SettingsChanged(_)) => {
-                // 全局设置外部变更交设置页应用语言主题并保留其草稿，不走配置基线同步。
-                self.setting
-                    .update(setting::Message::ExternalChanged)
-                    .map(Message::Setting)
-            }
-            Message::Catalog(message) => {
-                // 配置操作在草稿脏时忽略，避免覆盖未保存修改（沿用原映射页守卫）。
-                let config_op = matches!(
-                    &message,
-                    catalog::Message::Activate(_)
-                        | catalog::Message::ProfileAction(..)
-                        | catalog::Message::NewProfile
-                        | catalog::Message::ImportProfile
-                        | catalog::Message::SubmitProfileName
-                );
-                if config_op && self.mapping_dirty() {
-                    return Task::none();
-                }
-                // 同步或写入成功即幂等补建草稿页，首轮失败后的恢复也走同一入口。
-                let affected = match &message {
-                    catalog::Message::Synced(device, _, _, _) => Some(*device),
-                    catalog::Message::Written(Ok(saved)) => Some(saved.device.id),
-                    // 导入成功内部递归 Written 激活导入配置，同样需同步草稿基线。
-                    catalog::Message::Imported(Ok(Some(saved))) => Some(saved.device.id),
-                    _ => None,
-                };
-                // 更新前快照旧基线，供草稿相对旧基线判脏与冲突比较。
-                let old = affected.and_then(|device| self.catalog.snapshot(device).cloned());
-                let task = self.catalog.update(message).map(Message::Catalog);
-                if let Some(device) = affected
-                    && let Some(baseline) = self.catalog.snapshot(device)
-                {
-                    // 仅为选中设备建页，避免启动即为所有型号栅格化 SVG 阻塞 UI 线程；
-                    // 切换到其它设备时 Workspace::select 会在有基线时补建。
-                    if self.catalog.selected() == Some(device) {
-                        self.mapping.ensure_page(baseline);
-                    }
-                    // 仅已有旧基线时才同步草稿；首次建页草稿即新基线，无需同步。
-                    if !self.catalog.busy()
-                        && let Some(old) = old
-                    {
-                        self.mapping.sync_baseline(device, &old, baseline);
-                    }
-                }
-                task
-            }
+                .apply_catalog(&mut self.catalog, message)
+                .map(Message::Catalog),
             Message::Setting(message) => {
-                let refreshed = matches!(
-                    &message,
-                    setting::Message::Refreshed(..) | setting::Message::CatalogUpdated(..)
-                );
                 let task = self.setting.update(message).map(Message::Setting);
-                if refreshed {
-                    self.plugin.refresh_catalog(self.setting.catalog());
+                if self.online.update_sources(self.setting.sources()) {
+                    self.plugin.refresh_catalog(&self.online.catalog);
+                    Task::batch([task, self.online.refresh()])
+                } else {
+                    task
                 }
-                task
             }
         }
     }
 
+    pub(super) fn observations(&self) -> Subscription<catalog::Observed> {
+        self.catalog.subscription()
+    }
+
+    pub(super) fn settings_changed(&mut self) -> Task<Message> {
+        self.update(Message::Setting(setting::Message::ExternalChanged))
+    }
+
     pub(super) fn subscription(&self) -> Subscription<Message> {
-        Subscription::batch([
-            // 配置列表与基线刷新归 Catalog 订阅，跨页可见，不按活动页门控。
-            self.catalog.subscription().map(Message::Catalog),
-            if matches!(self.active, Page::Mapping | Page::Plugin) {
-                self.plugin.subscription().map(Message::Plugin)
-            } else {
-                Subscription::none()
-            },
-            if self.active == Page::Setting {
-                self.setting.subscription().map(Message::Setting)
-            } else {
-                Subscription::none()
-            },
-        ])
+        if matches!(self.active, Page::Mapping | Page::Plugin) {
+            self.plugin.subscription().map(Message::Plugin)
+        } else {
+            Subscription::none()
+        }
     }
 
     pub(super) fn view(&self) -> Element<'_, Message> {
+        let palette = self.palette();
         match self.active {
             Page::Mapping => self
                 .mapping
-                .view(&self.catalog, self.plugin.registry())
+                .view(palette, &self.catalog, &self.plugin.button_icons)
                 .map(Message::Mapping),
-            Page::Plugin => self
-                .plugin
-                .view(self.setting.catalog(), self.setting.refreshing())
-                .map(Message::Plugin),
-            Page::Setting => self.setting.view().map(Message::Setting),
+            Page::Plugin => {
+                self.plugin
+                    .view(palette, &self.online.catalog, self.online.refresh.running())
+            }
+            Page::Setting => self
+                .setting
+                .view(
+                    palette,
+                    &self.online.catalog,
+                    self.online.refresh.running(),
+                    self.plugin.registry(),
+                )
+                .map(Message::Setting),
         }
     }
 
     pub(super) fn properties(&self) -> Element<'_, Message> {
+        let palette = self.palette();
         match self.active {
             Page::Mapping => self
                 .mapping
-                .properties(&self.catalog, self.plugin.registry())
+                .properties(
+                    palette,
+                    &self.catalog,
+                    self.plugin.registry(),
+                    &self.plugin.button_icons,
+                )
                 .map(Message::Mapping),
             Page::Plugin => self
                 .plugin
-                .properties(self.setting.catalog())
+                .properties(palette, &self.online.catalog)
                 .map(Message::Plugin),
             Page::Setting => Space::new().into(),
         }
     }
 
     pub(super) fn profiles(&self) -> Element<'_, Message> {
+        let palette = self.palette();
         let Some(selected) = self.catalog.selected() else {
             return Space::new().into();
         };
-        let dirty = self.mapping_dirty();
-        let enabled = !self.catalog.busy() && !dirty && !self.catalog.profile_edit_active();
+        let dirty = self.mapping.selected_dirty(&self.catalog);
+        let enabled =
+            !self.catalog.controls_busy() && !dirty && !self.catalog.profile_edit_active();
         self.catalog
-            .profiles(selected, enabled, dirty)
+            .profiles(palette, selected, enabled, dirty)
             .map(Message::Catalog)
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/src/ui/main_page_test.rs"]
+mod tests;

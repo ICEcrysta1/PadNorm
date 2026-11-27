@@ -30,11 +30,12 @@ use crate::assets::status;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
 use crate::settings::Settings;
+use crate::settings::catalog::CatalogFeed;
+use crate::settings::catalog::Observations;
 use crate::settings::catalog::Snapshot;
-use crate::settings::catalog::{CatalogFeed, Observations};
 use crate::ui::controls;
 use crate::ui::next_retry_delay;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
 use controls::caption;
 use controls::label;
 
@@ -49,10 +50,16 @@ pub(super) struct Catalog {
     pending: BTreeSet<&'static str>,
     synced_at: BTreeMap<&'static str, Instant>,
     profile_edit: Option<ProfileNameEdit>,
-    operation: Operation,
+    operation: Operation<OperationKind>,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
     /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
     revision: Arc<AtomicU64>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OperationKind {
+    Activate,
+    Edit,
 }
 
 #[derive(Clone)]
@@ -88,8 +95,12 @@ pub(super) enum Message {
     Written(Result<Box<Snapshot>, String>),
     Exported,
     Imported(Result<Option<Box<Snapshot>>, String>),
-    /// 全局设置（语言/主题/仓库/恢复映射）外部变更，交设置页应用并保留其草稿。
-    SettingsChanged(Box<Settings>),
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum Observed {
+    Profile(Message),
+    Settings(Arc<Settings>),
 }
 
 impl Catalog {
@@ -113,7 +124,7 @@ impl Catalog {
     }
 
     /// 设备与界面共用设置侧的目录监视结果，订阅建立时先接收最新基线。
-    pub(super) fn subscription(&self) -> Subscription<Message> {
+    pub(super) fn subscription(&self) -> Subscription<Observed> {
         let key = WatchKey {
             observations: self.observations.clone(),
             revision: self.revision.clone(),
@@ -132,7 +143,7 @@ impl Catalog {
                             .as_ref()
                             .is_none_or(|old| !Arc::ptr_eq(old, settings))
                         && output
-                            .send(Message::SettingsChanged(Box::new((**settings).clone())))
+                            .send(Observed::Settings(settings.clone()))
                             .await
                             .is_err()
                     {
@@ -144,12 +155,12 @@ impl Catalog {
                             .get(id)
                             .is_none_or(|old| !Arc::ptr_eq(&old.snapshot, &observed.snapshot))
                             && output
-                                .send(Message::Synced(
+                                .send(Observed::Profile(Message::Synced(
                                     id,
                                     observed.revision,
                                     observed.started,
                                     observed.snapshot.clone(),
-                                ))
+                                )))
                                 .await
                                 .is_err()
                         {
@@ -165,7 +176,17 @@ impl Catalog {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        self.apply(message, false, |_, _| {})
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        message: Message,
+        draft_dirty: bool,
+        mut changed: impl FnMut(Option<&Snapshot>, &Snapshot),
+    ) -> Task<Message> {
         match message {
             Message::Synced(id, revision, started, snapshot) => {
                 // busy 期间基线以即将到达的 Written 为权威，此刻不应用；但监视线程已推进
@@ -196,7 +217,7 @@ impl Catalog {
                 {
                     self.profile_edit = None;
                 }
-                self.snapshots.insert(id, snapshot);
+                self.replace_snapshot(snapshot, &mut changed);
             }
             Message::RetrySync(id, delay) => {
                 if self.busy() {
@@ -212,20 +233,20 @@ impl Catalog {
                 self.revision.fetch_add(1, Ordering::Relaxed);
                 if let Ok(saved) = result {
                     // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
-                    self.snapshots.insert(saved.device.id, Arc::from(saved));
+                    self.replace_snapshot(Arc::from(saved), &mut changed);
                     self.profile_edit = None;
                 }
                 return self.flush_pending();
             }
             Message::Imported(Ok(Some(saved))) => {
-                return self.update(Message::Written(Ok(saved)));
+                return self.apply(Message::Written(Ok(saved)), draft_dirty, changed);
             }
             Message::Exported | Message::Imported(_) => {
                 self.operation.finish();
                 return self.flush_pending();
             }
             _ if self.busy() => {}
-            Message::Activate(name) => {
+            Message::Activate(name) if !draft_dirty => {
                 let Some((_, saved)) = self.selected_snapshot() else {
                     return Task::none();
                 };
@@ -234,12 +255,13 @@ impl Catalog {
                     return Task::none();
                 }
                 return self.operation(
+                    OperationKind::Activate,
                     None,
                     move |directory| saved.activate(&directory, &name).map(Box::new),
                     Message::Written,
                 );
             }
-            Message::ProfileAction(name, action) if self.profile_edit.is_none() => {
+            Message::ProfileAction(name, action) if !draft_dirty && self.profile_edit.is_none() => {
                 let Some((_, saved)) = self.selected_snapshot() else {
                     return Task::none();
                 };
@@ -263,6 +285,7 @@ impl Catalog {
                 }
                 if matches!(action, profile_menu::Action::Export) {
                     return self.operation(
+                        OperationKind::Edit,
                         None,
                         move |directory| {
                             if let Some(path) = profile_menu::export_path(&name)? {
@@ -274,6 +297,7 @@ impl Catalog {
                     );
                 }
                 return self.operation(
+                    OperationKind::Edit,
                     None,
                     move |directory| {
                         match action {
@@ -289,19 +313,20 @@ impl Catalog {
                     Message::Written,
                 );
             }
-            Message::NewProfile if self.profile_edit.is_none() => {
+            Message::NewProfile if !draft_dirty && self.profile_edit.is_none() => {
                 self.profile_edit = Some(ProfileNameEdit {
                     original: None,
                     name: String::new(),
                 });
                 return iced::widget::operation::focus("profile-name-editor");
             }
-            Message::ImportProfile if self.profile_edit.is_none() => {
+            Message::ImportProfile if !draft_dirty && self.profile_edit.is_none() => {
                 let Some((_, saved)) = self.selected_snapshot() else {
                     return Task::none();
                 };
                 let saved = saved.clone();
                 return self.operation(
+                    OperationKind::Edit,
                     None,
                     move |directory| {
                         let Some(path) = profile_menu::import_path()? else {
@@ -318,7 +343,7 @@ impl Catalog {
                 self.profile_edit.as_mut().unwrap().name = name;
             }
             Message::CancelProfile => self.profile_edit = None,
-            Message::SubmitProfileName => {
+            Message::SubmitProfileName if !draft_dirty => {
                 let Some(edit) = self
                     .profile_edit
                     .clone()
@@ -331,6 +356,7 @@ impl Catalog {
                 };
                 let saved = saved.clone();
                 return self.operation(
+                    OperationKind::Edit,
                     None,
                     move |directory| {
                         match edit.original {
@@ -345,6 +371,21 @@ impl Catalog {
             _ => {}
         }
         Task::none()
+    }
+
+    fn replace_snapshot(
+        &mut self,
+        snapshot: Arc<Snapshot>,
+        changed: &mut impl FnMut(Option<&Snapshot>, &Snapshot),
+    ) {
+        let old = self.snapshots.insert(snapshot.device.id, snapshot.clone());
+        // 已写入的配置也会被监视器看到，等价的基线无需再推动草稿同步。
+        if old
+            .as_ref()
+            .is_none_or(|old| old.path != snapshot.path || old.profile != snapshot.profile)
+        {
+            changed(old.as_deref(), &snapshot);
+        }
     }
 
     /// 选中设备并加载其基线；已加载或正在加载则不重复读盘。
@@ -369,6 +410,7 @@ impl Catalog {
     /// dirty 单独传入用于脏草稿提示，编辑器交互另需排除 busy。
     pub(super) fn profiles(
         &self,
+        palette: Palette,
         device: &str,
         enabled: bool,
         dirty: bool,
@@ -378,11 +420,11 @@ impl Catalog {
             return Space::new().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];
-        let editable = enabled || (self.profile_edit.is_some() && !self.busy());
-        let add = profile_menu::add(enabled);
+        let editable = enabled || (self.profile_edit.is_some() && !self.controls_busy());
+        let add = profile_menu::add(palette, enabled);
         let mut content = column![
             row![
-                caption(message::profile_list_title()),
+                caption(palette, message::profile_list_title()),
                 Space::new().width(Fill),
                 add
             ]
@@ -394,17 +436,18 @@ impl Catalog {
             if let Some(edit) = &self.profile_edit
                 && edit.original.as_ref() == Some(name)
             {
-                return profile_menu::editor(&edit.name, editable, self.busy());
+                return profile_menu::editor(palette, &edit.name, editable, self.controls_busy());
             }
             let active = name == &catalog.active;
             let entry = controls::button(
+                palette,
                 row![
-                    profile_icon(active),
-                    label(profile_name(name))
+                    profile_icon(palette, active),
+                    label(palette, profile_name(name))
                         .color(if active {
-                            theme::text_primary()
+                            palette.text_primary
                         } else {
-                            theme::text()
+                            palette.text
                         })
                         .width(Fill),
                 ]
@@ -416,7 +459,7 @@ impl Catalog {
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
             row![
                 entry,
-                profile_menu::view(name, enabled, catalog.profiles.len() > 1)
+                profile_menu::view(palette, name, enabled, catalog.profiles.len() > 1)
             ]
             .spacing(8)
             .align_y(iced::Center)
@@ -426,11 +469,16 @@ impl Catalog {
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
-            content = content.push(profile_menu::editor(&edit.name, editable, self.busy()));
+            content = content.push(profile_menu::editor(
+                palette,
+                &edit.name,
+                editable,
+                self.controls_busy(),
+            ));
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {
-            content = content.push(caption(message::profile_actions_hint()));
+            content = content.push(caption(palette, message::profile_actions_hint()));
         }
         content.into()
     }
@@ -443,13 +491,19 @@ impl Catalog {
         self.operation.running()
     }
 
+    /// 激活期间继续显示并保留旧配置的控件，输入消息仍由操作门控拦截。
+    pub(super) fn controls_busy(&self) -> bool {
+        self.operation.active() == Some(&OperationKind::Edit)
+    }
+
     pub(super) fn operation<T: Send + 'static, M: Send + 'static>(
         &mut self,
+        kind: OperationKind,
         reconcile: Option<&'static str>,
         work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
         done: impl FnOnce(Result<T, String>) -> M + Send + 'static,
     ) -> Task<M> {
-        self.operation.run((), || {
+        self.operation.run(kind, || {
             self.revision.fetch_add(1, Ordering::Relaxed);
             // 保存映射的写入通知可能与外部编辑合并，完成后核对该型号的最终磁盘状态。
             self.pending.extend(reconcile);
@@ -531,11 +585,11 @@ pub(super) fn profile_name(filename: &str) -> &str {
     }
 }
 
-pub(super) fn profile_icon(active: bool) -> controls::Graphic {
+pub(super) fn profile_icon(palette: Palette, active: bool) -> controls::Graphic {
     let (icon, color) = if active {
-        (status::CIRCLE_DOT, theme::curve())
+        (status::CIRCLE_DOT, palette.curve)
     } else {
-        (navigation::FILE, theme::axis())
+        (navigation::FILE, palette.axis)
     };
     controls::operation_icon(icon, 14, color)
 }

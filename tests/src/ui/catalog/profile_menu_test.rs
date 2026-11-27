@@ -1,6 +1,7 @@
 #![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
 
 use super::*;
+use crate::ui::theme;
 use iced::Event;
 use iced::Point;
 use iced::Rectangle;
@@ -20,6 +21,7 @@ use iced::advanced::widget;
 #[test]
 #[ignore = "需要GPU的配置菜单消息、关闭及定位回归"]
 fn menu_targets_its_profile_and_closes_after_each_action() {
+    let palette = crate::ui::theme::Palette::default();
     let previous_language = crate::i18n::language();
     crate::i18n::set_language(crate::settings::Language::ZhHans);
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -39,7 +41,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         (4, Action::Reset),
         (5, Action::Delete),
     ] {
-        let mut menu = view("待操作配置.yaml", true, true);
+        let mut menu = view(palette, "待操作配置.yaml", true, true);
         let mut tree = widget::Tree::new(&menu);
         let node = menu
             .as_widget_mut()
@@ -72,7 +74,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: theme::text_primary(),
+                text_color: palette.text_primary,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
@@ -181,7 +183,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: theme::text_primary(),
+                        text_color: palette.text_primary,
                     },
                     Layout::new(&panel_node),
                     mouse::Cursor::Available(target),
@@ -190,7 +192,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut renderer,
                     Size::new(720, 480),
                     1.5,
-                    theme::background(),
+                    palette.background,
                 );
                 let path = std::env::temp_dir()
                     .join(format!("padnorm-profile-menu-{}.png", std::process::id()));
@@ -239,7 +241,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         (true, None),
         (false, None),
     ] {
-        let mut menu = add(enabled);
+        let mut menu = add(palette, enabled);
         let mut tree = widget::Tree::new(&menu);
         let node = menu
             .as_widget_mut()

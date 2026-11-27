@@ -1,12 +1,8 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
 use crate::i18n::message;
-use std::collections::BTreeMap;
+use crate::ui::theme::Palette;
 use std::io;
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::OnceLock;
-use std::sync::Weak;
 
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::playstation;
@@ -15,7 +11,6 @@ use crate::assets::keys::xbox;
 use crate::assets::navigation;
 use crate::i18n::button_label;
 use crate::ui::controls::Icon;
-use crate::ui::controls::PngHandle;
 use crate::ui::controls::mapping_svg;
 use iced::widget::svg;
 use serde::Deserialize;
@@ -28,7 +23,6 @@ use crate::mapping::gamepad::Axis;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
-use crate::plugins::Registry;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::ui) enum Selection {
@@ -52,7 +46,8 @@ impl Selection {
         self,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
     ) -> bool {
-        use crate::mapping::gamepad::{PressSource, TouchpadAction};
+        use crate::mapping::gamepad::PressSource;
+        use crate::mapping::gamepad::TouchpadAction;
         match self {
             Self::Button(button) => capabilities.supports(button.into()),
             Self::Touchpad(side) => {
@@ -102,10 +97,12 @@ impl Selection {
 
     pub(super) fn icon(
         self,
+        palette: Palette,
         device: &crate::mapping::gamepad::device::models::DeviceDefinition,
     ) -> svg::Handle {
+        let mapping_svg = |source| mapping_svg(palette, source);
         match self {
-            Self::Button(button) => button_icon(button, device),
+            Self::Button(button) => button_icon(palette, button, device),
             Self::Touchpad(TouchpadSide::Left) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
             }
@@ -121,46 +118,25 @@ impl Selection {
 }
 
 pub(super) fn target_icon(
+    palette: Palette,
     target: &Target,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-    registry: &Arc<Registry>,
+    icons: &crate::ui::pages::plugin::ButtonIcons,
 ) -> Icon {
-    if let Target::Plugin { plugin } = target {
-        #[derive(Default)]
-        struct Cache {
-            registry: Weak<crate::plugins::Registry>,
-            icons: BTreeMap<crate::plugins::ButtonTarget, PngHandle>,
-        }
-        static ICONS: OnceLock<Mutex<Cache>> = OnceLock::new();
-        let mut cache = ICONS
-            .get_or_init(Mutex::default)
-            .lock()
-            .expect("插件图标缓存锁已中毒");
-        let current = Arc::downgrade(registry);
-        if !cache.registry.ptr_eq(&current) {
-            let previous = std::mem::take(&mut cache.icons);
-            cache.icons = registry
-                .button_targets()
-                .iter()
-                .filter_map(|target| {
-                    registry
-                        .button_icon(target)
-                        .map(|icon| (target.clone(), PngHandle::reuse(icon, previous.get(target))))
-                })
-                .collect();
-            cache.registry = current;
-        }
-        if let Some(icon) = cache.icons.get(plugin) {
-            return Icon::Png(icon.handle.clone());
-        }
+    if let Target::Plugin { plugin } = target
+        && let Some(icon) = icons.get(plugin)
+    {
+        return Icon::Png(icon.handle.clone());
     }
-    builtin_icon(target, device).into()
+    builtin_icon(palette, target, device).into()
 }
 
 fn builtin_icon(
+    palette: Palette,
     target: &Target,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> svg::Handle {
+    let mapping_svg = |source| mapping_svg(palette, source);
     match target {
         Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
             GamepadButton::South => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
@@ -340,8 +316,9 @@ fn builtin_icon(
 }
 
 pub(in crate::ui) fn button_icon(
+    palette: Palette,
     button: GamepadButton,
     device: &crate::mapping::gamepad::device::models::DeviceDefinition,
 ) -> svg::Handle {
-    builtin_icon(&button.into(), device)
+    builtin_icon(palette, &button.into(), device)
 }

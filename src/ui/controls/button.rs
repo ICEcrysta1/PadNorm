@@ -11,7 +11,7 @@ use iced::widget::button;
 use iced::widget::container;
 use iced::widget::stack;
 
-use super::super::theme;
+use super::super::theme::Palette;
 use super::Icon;
 
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +29,7 @@ pub(in crate::ui) enum Tone {
 /// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
 #[expect(clippy::disallowed_methods, reason = "公共操作按钮的原生实现")]
 pub(in crate::ui) fn view<'a, Message: 'a>(
+    palette: Palette,
     content: impl Into<Element<'a, Message>>,
     tone: Tone,
 ) -> Button<'a, Message> {
@@ -39,7 +40,7 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
         } else {
             [9, 13]
         })
-        .style(move |_, status| style(tone, status))
+        .style(move |_, status| style(palette, tone, status))
 }
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
@@ -48,6 +49,7 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
     reason = "映射按钮的图标、选择状态及待保存标记由公共控件绘制"
 )]
 pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
+    palette: Palette,
     icon: Icon,
     selected: bool,
     dirty: bool,
@@ -62,6 +64,7 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let mut style = style(
+                palette,
                 if selected {
                     Tone::Accent
                 } else {
@@ -70,8 +73,8 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
                 status,
             );
             if matches!(status, button::Status::Disabled) {
-                style.background = Some(theme::panel().scale_alpha(opacity).into());
-                style.border.color = theme::control_outline().scale_alpha(opacity);
+                style.background = Some(palette.panel.scale_alpha(opacity).into());
+                style.border.color = palette.control_outline.scale_alpha(opacity);
             }
             style
         });
@@ -80,7 +83,7 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     }
 
     let marker = container(Space::new().width(6).height(6)).style(move |_| container::Style {
-        background: Some(theme::warning().scale_alpha(opacity).into()),
+        background: Some(palette.warning.scale_alpha(opacity).into()),
         border: Border {
             radius: 3.0.into(),
             ..Border::default()
@@ -98,48 +101,48 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     .into()
 }
 
-pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
+pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> button::Style {
     let (background, hover, outline, text) = match tone {
         Tone::Standard => (
-            Some(theme::control()),
-            theme::control_hover(),
-            theme::control_outline(),
-            theme::text_primary(),
+            Some(palette.control),
+            palette.control_hover,
+            palette.control_outline,
+            palette.text_primary,
         ),
         Tone::Success => (
-            Some(theme::success()),
-            theme::success_outline(),
-            theme::success_outline(),
-            theme::success_foreground(),
+            Some(palette.success),
+            palette.success_outline,
+            palette.success_outline,
+            palette.success_foreground,
         ),
         Tone::Outline => (
             None,
-            theme::control(),
-            theme::control_outline(),
-            theme::text_primary(),
+            palette.control,
+            palette.control_outline,
+            palette.text_primary,
         ),
         Tone::Accent => (
-            Some(theme::accent_background()),
-            theme::accent_background(),
-            theme::blue(),
-            theme::blue_text(),
+            Some(palette.accent_background),
+            palette.accent_background,
+            palette.blue,
+            palette.blue_text,
         ),
         Tone::Navigation => (
-            Some(theme::navigation_background()),
-            theme::navigation_background(),
-            theme::navigation_background(),
-            theme::blue_text(),
+            Some(palette.navigation_background),
+            palette.navigation_background,
+            palette.navigation_background,
+            palette.blue_text,
         ),
         Tone::Menu => (
             None,
-            theme::control_hover(),
+            palette.control_hover,
             Color::TRANSPARENT,
-            theme::text_primary(),
+            palette.text_primary,
         ),
-        Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, theme::text()),
+        Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, palette.text),
         Tone::ListEntry => {
             return button::Style {
-                text_color: theme::text_primary(),
+                text_color: palette.text_primary,
                 ..button::Style::default()
             };
         }
@@ -162,7 +165,7 @@ pub(super) fn style(tone: Tone, status: button::Status) -> button::Style {
 
     match status {
         button::Status::Hovered | button::Status::Pressed if matches!(tone, Tone::Text) => {
-            style.text_color = theme::text_bright();
+            style.text_color = palette.text_bright;
         }
         button::Status::Hovered => style.background = Some(hover.into()),
         button::Status::Disabled => {

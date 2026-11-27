@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::i18n::message;
+use crate::ui::theme::Palette;
 use iced::widget::column;
 use repository::Catalog;
 use repository::Plugin;
@@ -33,6 +34,7 @@ impl Page {
 
     pub(super) fn online_view<'a>(
         &'a self,
+        palette: Palette,
         catalog: &'a Catalog,
         refreshing: bool,
     ) -> Element<'a, Message> {
@@ -106,23 +108,30 @@ impl Page {
             .max();
         let elapsed = last_check.map(crate::i18n::display::elapsed);
         let status = iced::widget::responsive(move |size| {
-            let search = search_input(&self.search, size.width, Message::Search);
+            let search = search_input(palette, &self.search, size.width, Message::Search);
             let title = row![
-                operation_icon(navigation::PLUGIN.as_bytes(), 14, theme::curve()),
-                controls::label(message::plugin_online_library()).color(theme::text_bright())
+                operation_icon(navigation::PLUGIN.as_bytes(), 14, palette.curve),
+                controls::label(palette, message::plugin_online_library())
+                    .color(palette.text_bright)
             ]
             .spacing(9)
             .align_y(iced::Center);
-            let checked = controls::caption(if refreshing {
-                message::plugin_checking().to_owned()
-            } else {
-                elapsed.as_ref().map_or_else(
-                    || message::plugin_unchecked().into(),
-                    |age| message::plugin_last_check(&age),
-                )
-            });
-            let state = controls::caption(message::plugin_online_counts(&enabled_count, &updates))
-                .color(theme::success_outline());
+            let checked = controls::caption(
+                palette,
+                if refreshing {
+                    message::plugin_checking().to_owned()
+                } else {
+                    elapsed.as_ref().map_or_else(
+                        || message::plugin_unchecked().into(),
+                        |age| message::plugin_last_check(&age),
+                    )
+                },
+            );
+            let state = controls::caption(
+                palette,
+                message::plugin_online_counts(&enabled_count, &updates),
+            )
+            .color(palette.success_outline);
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
                     row![title, Space::new().width(Fill), state]
@@ -142,8 +151,8 @@ impl Page {
             };
             container(inner)
                 .padding(12)
-                .style(|_| container::Style {
-                    background: Some(theme::control().into()),
+                .style(move |_| container::Style {
+                    background: Some(palette.control.into()),
                     border: Border {
                         radius: 6.0.into(),
                         ..Border::default()
@@ -156,6 +165,7 @@ impl Page {
         let total = plugins.len();
         let filters = iced::widget::responsive(move |size| {
             let tabs = controls::segmented(
+                palette,
                 &[
                     Filter::All,
                     Filter::Enabled,
@@ -168,8 +178,8 @@ impl Page {
             )
             .width(315);
             let sort = row![
-                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, theme::text()),
-                controls::caption(message::plugin_count_recent(&total))
+                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, palette.text),
+                controls::caption(palette, message::plugin_count_recent(&total))
             ]
             .spacing(6)
             .align_y(iced::Center);
@@ -208,14 +218,17 @@ impl Page {
                 continue;
             }
             let mut rows = column![
-                container(controls::caption(detail(
-                    if is_enabled {
-                        message::plugin_filter_enabled()
-                    } else {
-                        message::plugin_filter_disabled()
-                    },
-                    group.len()
-                )))
+                container(controls::caption(
+                    palette,
+                    detail(
+                        if is_enabled {
+                            message::plugin_filter_enabled()
+                        } else {
+                            message::plugin_filter_disabled()
+                        },
+                        group.len()
+                    )
+                ))
                 .padding(iced::Padding {
                     top: 0.0,
                     right: 12.0,
@@ -226,18 +239,19 @@ impl Page {
             .width(Fill);
             for item in group {
                 let row = if let Some((source, plugin)) = item.online {
-                    self.online_entry(source, plugin, item)
+                    self.online_entry(palette, source, plugin, item)
                 } else if let Some(installed) = item.installed {
-                    self.entry(installed)
+                    self.entry(palette, installed)
                 } else {
                     continue;
                 };
-                rows = rows.push(row).push(controls::divider());
+                rows = rows.push(row).push(controls::divider(palette));
             }
             groups = groups.push(rows);
         }
         if empty && !refreshing {
             groups = groups.push(controls::caption(
+                palette,
                 if query.is_empty() && self.online_filter == Filter::All {
                     message::plugin_online_empty()
                 } else {
@@ -250,6 +264,7 @@ impl Page {
 
     fn online_entry<'a>(
         &'a self,
+        palette: Palette,
         source: &'a Source,
         plugin: &'a Plugin,
         item: &Entry<'a>,
@@ -264,51 +279,55 @@ impl Page {
             || (self.online_selected.is_none()
                 && installed.is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)));
         let icon = if let Some(entry) = installed {
-            self.logo(entry, 40)
+            self.logo(palette, entry, 40)
         } else {
-            plugin_logo(self.online_logos.get(release), 40, theme::curve())
+            plugin_logo(self.online_logos.get(release), 40, palette.curve)
         };
         let icon: Element<'_, Message> = if item.has_update {
             iced::widget::stack![
                 icon,
-                container(
-                    container(Space::new().width(6).height(6)).style(|_| container::Style {
-                        background: Some(theme::warning().into()),
+                container(container(Space::new().width(6).height(6)).style(move |_| {
+                    container::Style {
+                        background: Some(palette.warning.into()),
                         border: Border {
                             radius: 3.0.into(),
                             ..Border::default()
                         },
                         ..container::Style::default()
-                    })
-                )
+                    }
+                }))
                 .padding(6)
                 .align_x(iced::Right)
                 .width(40)
                 .height(40)
-                .style(|_| container::Style::default())
+                .style(move |_| container::Style::default())
             ]
             .into()
         } else {
             icon
         };
         let select = controls::button(
+            palette,
             row![
                 icon,
                 column![
-                    controls::label(item.name.clone())
+                    controls::label(palette, item.name.clone())
                         .font(Font {
                             weight: font::Weight::Medium,
                             ..theme::FONT
                         })
                         .color(if installed.is_none() || enabled {
-                            theme::text_primary()
+                            palette.text_primary
                         } else {
-                            theme::text()
+                            palette.text
                         }),
-                    controls::caption(localized_text(
-                        &plugin.listing.description,
-                        plugin.listing.default_language.as_deref()
-                    ))
+                    controls::caption(
+                        palette,
+                        localized_text(
+                            &plugin.listing.description,
+                            plugin.listing.default_language.as_deref()
+                        )
+                    )
                 ]
                 .spacing(3)
                 .width(Fill)
@@ -324,13 +343,15 @@ impl Page {
         ));
         let action: Element<'_, Message> = if let Some(entry) = installed {
             controls::toggle(
+                palette,
                 enabled,
                 (!self.operation.running() && entry.is_registered())
                     .then(|| Message::Toggle(release.guid.clone(), !enabled)),
             )
         } else {
             controls::button(
-                container(operation_icon(action::DOWNLOAD, 14, theme::curve())).center(30),
+                palette,
+                container(operation_icon(action::DOWNLOAD, 14, palette.curve)).center(30),
                 controls::ButtonTone::Standard,
             )
             .width(30)
@@ -343,12 +364,15 @@ impl Page {
             row![
                 select,
                 row![
-                    controls::caption(version(
-                        installed
-                            .and_then(|entry| entry.manifest.as_ref())
-                            .map_or(release.version.as_str(), |item| item.version.as_str())
-                    ))
-                    .color(theme::text_tertiary())
+                    controls::caption(
+                        palette,
+                        version(
+                            installed
+                                .and_then(|entry| entry.manifest.as_ref())
+                                .map_or(release.version.as_str(), |item| item.version.as_str())
+                        )
+                    )
+                    .color(palette.text_tertiary)
                     .width(Fill),
                     action,
                 ]
@@ -361,7 +385,7 @@ impl Page {
         )
         .padding(12)
         .style(move |_| container::Style {
-            background: selected.then_some(theme::navigation_background().into()),
+            background: selected.then_some(palette.navigation_background.into()),
             ..container::Style::default()
         })
         .into()
@@ -369,28 +393,31 @@ impl Page {
 
     pub(super) fn online_properties<'a>(
         &'a self,
+        palette: Palette,
         source: &'a Source,
         plugin: &'a Plugin,
     ) -> Element<'a, Message> {
         let content = column![
             row![
-                controls::label(message::plugin_details())
-                    .color(theme::text_bright())
+                controls::label(palette, message::plugin_details())
+                    .color(palette.text_bright)
                     .width(Fill),
-                operation_icon(status::INFO, 15, theme::text())
+                operation_icon(status::INFO, 15, palette.text)
             ]
             .spacing(8)
             .align_y(iced::Center),
             controls::selection_summary(
-                plugin_logo(self.online_logos.get(plugin.release()), 42, theme::curve()),
+                palette,
+                plugin_logo(self.online_logos.get(plugin.release()), 42, palette.curve),
                 localized_text(
                     &plugin.listing.name,
                     plugin.listing.default_language.as_deref()
                 ),
                 Some(plugin_id(&plugin.listing.id)),
             ),
-            controls::divider(),
+            controls::divider(palette),
             integration(
+                palette,
                 online_source_name(source),
                 &plugin.release().guid,
                 [&plugin.listing.author, ""],
@@ -399,26 +426,28 @@ impl Page {
                     plugin.manifest().map_or("", |item| item.license.as_str()),
                 ],
             ),
-            controls::divider(),
+            controls::divider(palette),
             if plugin.is_preview_pending() {
                 column![
-                    controls::label(message::plugin_capabilities()).color(theme::text()),
-                    controls::caption(message::ui_reading())
+                    controls::label(palette, message::plugin_capabilities()).color(palette.text),
+                    controls::caption(palette, message::ui_reading())
                 ]
                 .spacing(10)
                 .into()
             } else {
-                capabilities(plugin.manifest())
+                capabilities(palette, plugin.manifest())
             },
         ]
         .spacing(14)
         .width(Fill);
         // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
         let footer = controls::button(
+            palette,
             container(
                 row![
-                    operation_icon(action::DOWNLOAD, 14, theme::success_foreground()),
-                    controls::label(message::plugin_install()).color_maybe(None::<iced::Color>)
+                    operation_icon(action::DOWNLOAD, 14, palette.success_foreground),
+                    controls::label(palette, message::plugin_install())
+                        .color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
@@ -430,7 +459,7 @@ impl Page {
         .height(40)
         .padding([10, 0])
         .on_press_maybe((!self.operation.running()).then(|| Message::Download(plugin.clone())));
-        controls::property_panel(content, footer)
+        controls::property_panel(palette, content, footer)
     }
 }
 

@@ -6,8 +6,6 @@ mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
-use std::sync::Arc;
-
 use iced::Border;
 use iced::Element;
 use iced::Fill;
@@ -31,10 +29,12 @@ use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;
 use crate::mapping::TriggerConfig;
 use crate::mapping::TriggerOutput;
+use crate::mapping::gamepad::AxisConfig;
+use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
-use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
-use crate::mapping::gamepad::{AxisConfig, PressSource};
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::settings::profile::Layer;
@@ -45,7 +45,8 @@ use crate::ui::catalog::check_icon;
 use crate::ui::catalog::profile_icon;
 use crate::ui::catalog::profile_name;
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
+use crate::ui::theme::{self};
 use controls::caption;
 use controls::label;
 use padnorm_plugin_api::ConfigValue;
@@ -70,7 +71,7 @@ pub(in crate::ui) struct Page {
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
-    DiagramRequested(diagram::Request),
+    DiagramRequested(Box<diagram::Request>),
     DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
     Select(Selection),
     Layer(usize),
@@ -235,6 +236,7 @@ impl Page {
         let saved = self.saved.clone();
         let draft = self.draft.clone();
         catalog.operation(
+            crate::ui::catalog::OperationKind::Edit,
             Some(self.device.id),
             move |directory| saved.save(&directory, &draft).map(Box::new),
             Message::Saved,
@@ -248,7 +250,7 @@ impl Page {
         registry: &Registry,
     ) -> Task<Message> {
         match message {
-            Message::DiagramRequested(request) => return self.diagram.request(request),
+            Message::DiagramRequested(request) => return self.diagram.request(*request),
             Message::DiagramReady(result) => return self.diagram.ready(result),
             Message::Saved(result) => {
                 if let Ok(saved) = result {
@@ -388,14 +390,15 @@ impl Page {
 
     pub(in crate::ui) fn view<'a>(
         &'a self,
+        palette: Palette,
         baseline: &'a Snapshot,
         busy: bool,
-        registry: &'a Arc<Registry>,
+        icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         let can_save = !busy && self.dirty(baseline);
         let can_discard = !busy && (can_save || self.conflict);
         let header = responsive(move |size| {
-            let breadcrumb = || caption(message::mapping_breadcrumb(&self.device.name));
+            let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
             let title = || {
                 text(message::mapping_title())
                     .font(Font {
@@ -404,16 +407,17 @@ impl Page {
                     })
                     .size(24)
                     .line_height(Pixels(35.0))
-                    .color(theme::text_bright())
+                    .color(palette.text_bright)
             };
             let discard = controls::button(
+                palette,
                 row![
-                    undo_icon(theme::text_primary()).opacity(if can_discard {
+                    undo_icon(palette.text_primary).opacity(if can_discard {
                         1.0_f32
                     } else {
                         0.5_f32
                     }),
-                    label(message::ui_reload()).color_maybe(None::<iced::Color>),
+                    label(palette, message::ui_reload()).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -421,13 +425,14 @@ impl Page {
             )
             .on_press_maybe(can_discard.then_some(Message::Discard));
             let save = controls::button(
+                palette,
                 row![
-                    check_icon(14, theme::success_foreground()).opacity(if can_save {
+                    check_icon(14, palette.success_foreground).opacity(if can_save {
                         1.0_f32
                     } else {
                         0.5_f32
                     }),
-                    label(message::ui_save_apply()).color_maybe(None::<iced::Color>),
+                    label(palette, message::ui_save_apply()).color_maybe(None::<iced::Color>),
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -459,16 +464,17 @@ impl Page {
         .height(iced::Shrink);
         let catalog = &baseline.settings.devices[self.device.id];
         let current = row![
-            profile_icon(true),
-            label(profile_name(&catalog.active)).color(theme::text_bright()),
+            profile_icon(palette, true),
+            label(palette, profile_name(&catalog.active)).color(palette.text_bright),
         ]
         .spacing(9)
         .align_y(iced::Center);
         let bar = container(
             row![
                 current,
-                label(message::mapping_layer()).color(theme::text_bright()),
+                label(palette, message::mapping_layer()).color(palette.text_bright),
                 controls::segmented(
+                    palette,
                     &[0, 1, 2, 3],
                     |layer| layer == self.layer,
                     move |layer| (!busy).then_some(Message::Layer(layer)),
@@ -480,8 +486,8 @@ impl Page {
         )
         .padding(12)
         .width(Fill)
-        .style(|_| container::Style {
-            background: Some(theme::control().into()),
+        .style(move |_| container::Style {
+            background: Some(palette.control.into()),
             border: Border {
                 radius: 6.0.into(),
                 ..Border::default()
@@ -490,28 +496,32 @@ impl Page {
         });
         let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
         body = body.push(self.diagram.view(
+            palette,
             self.selected,
             &self.draft.layers[self.layer],
             &baseline.profile.layers[self.layer],
             !busy,
             self.capabilities,
-            registry,
+            icons,
         ));
-        controls::panel(body, theme::background())
+        controls::panel(palette, body, palette.background)
             .padding(20)
             .into()
     }
 
     pub(in crate::ui) fn properties<'a>(
         &'a self,
+        palette: Palette,
         baseline: &Snapshot,
         busy: bool,
-        registry: &'a Arc<Registry>,
+        registry: &'a Registry,
+        icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         if !self.selected.is_supported(self.capabilities) {
             return iced::widget::Space::new().into();
         }
         properties::view(
+            palette,
             (self.device, self.capabilities),
             self.selected,
             &self.draft.layers[self.layer],
@@ -523,6 +533,7 @@ impl Page {
             ),
             busy,
             registry,
+            icons,
         )
     }
 }

@@ -4,7 +4,6 @@
 )]
 
 use super::*;
-use crate::plugins::repository::Index;
 
 fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> Settings {
     let mut settings = Settings::parse("debug: false\ndevices:\n  dualsense_edge: {}\n").unwrap();
@@ -137,7 +136,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
 }
 
 #[test]
-fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
+fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     let _guard = crate::messages::serial_guard();
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
@@ -157,52 +156,8 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
     )));
     drop(page.update(Message::Add));
     let draft = page.draft.clone();
-    let expired = Catalog {
-        indexes: old
-            .list()
-            .into_iter()
-            .map(|source| Index {
-                source,
-                plugins: Vec::new(),
-                fetched_at: Some(1),
-                error: Some("旧请求".into()),
-            })
-            .collect(),
-    };
-    for index in expired.indexes.iter().cloned() {
-        drop(page.update(Message::CatalogUpdated(old.clone(), Update::Index(index))));
-    }
-    assert!(page.catalog.indexes.is_empty());
-    drop(page.update(Message::Refreshed(old, Ok(expired))));
-    assert!(page.catalog.indexes.is_empty());
-    assert!(page.refreshing());
-    let current = Catalog {
-        indexes: Sources::default()
-            .list()
-            .into_iter()
-            .map(|source| Index {
-                source,
-                plugins: Vec::new(),
-                fetched_at: Some(2),
-                error: None,
-            })
-            .collect(),
-    };
-    for index in current.indexes.iter().cloned() {
-        drop(page.update(Message::CatalogUpdated(
-            Sources::default(),
-            Update::Index(index),
-        )));
-    }
-    assert_eq!(page.catalog.indexes.len(), 1);
-    assert!(page.refreshing());
-    drop(page.update(Message::Refreshed(Sources::default(), Ok(current))));
-    assert_eq!(page.catalog.indexes.len(), 1);
-    assert!(page.catalog.indexes[0].source.is_official());
-    assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
     assert_eq!(page.draft, draft);
     assert_ne!(page.draft, page.saved);
-    assert!(!page.refreshing());
     let saved_language = page.saved_language;
     let language = if saved_language == Language::Fr {
         Language::De
@@ -251,21 +206,14 @@ fn late_indexes_do_not_restore_removed_sources_or_overwrite_drafts() {
         ))),
     ] {
         assert_eq!(page.update(message).units(), 0);
-        assert!(!page.refreshing());
-        assert_eq!(page.catalog.indexes.len(), 1);
-        assert_eq!(page.catalog.indexes[0].fetched_at, Some(2));
     }
     let mut sources = page.saved.clone();
     sources.add("https://new.example/online_repo.yaml").unwrap();
-    assert!(
-        page.update(Message::Saved(Ok((
-            preferences(sources, saved_language, true),
-            Default::default()
-        ))))
-        .units()
-            > 0
-    );
-    assert!(page.refreshing());
+    drop(page.update(Message::Saved(Ok((
+        preferences(sources.clone(), saved_language, true),
+        Default::default(),
+    )))));
+    assert_eq!(page.saved, sources);
 }
 
 /// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。

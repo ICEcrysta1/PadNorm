@@ -13,6 +13,7 @@ const SIZES: [Size; 6] = [
 #[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn stick_rings_and_touchpad_halves_select_independently() {
+    let palette = crate::ui::theme::Palette::default();
     use iced::Event;
     use iced::advanced::Shell;
     use iced::advanced::clipboard;
@@ -26,19 +27,20 @@ fn stick_rings_and_touchpad_halves_select_independently() {
         ))
         .expect("无窗口事件回归需要可用的GPU");
     let mut sensor_tree = Tree::empty();
-    let registry = Arc::new(crate::plugins::Registry::default());
+    let icons = Default::default();
     for device in DEVICES {
         let mut diagram = Diagram::new(device);
         let profile = Layer::for_device(device);
         {
             let size = SIZES[0];
             let mut view = diagram.view(
+                palette,
                 Selection::LeftStick,
                 &profile,
                 &profile,
                 false,
                 device.input_capabilities(),
-                &registry,
+                &icons,
             );
             sensor_tree.diff(&view);
             let node = view.as_widget_mut().layout(
@@ -59,13 +61,21 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &mut Shell::new(&mut messages),
                 &Rectangle::with_size(size),
             );
-            let request = Request::for_view(size, Selection::LeftStick, theme::revision());
+            let request = Request::for_view(
+                size,
+                Selection::LeftStick,
+                crate::ui::theme::Palette::default(),
+            );
             assert!(
-                matches!(messages.as_slice(), [Message::DiagramRequested(value)] if *value == request)
+                matches!(messages.as_slice(), [Message::DiagramRequested(value)] if **value == request)
             );
         }
         for size in SIZES {
-            let request = Request::for_view(size, Selection::LeftStick, theme::revision());
+            let request = Request::for_view(
+                size,
+                Selection::LeftStick,
+                crate::ui::theme::Palette::default(),
+            );
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             let offset = Vector::new(
                 (size.width - request.size.width) / 2.0,
@@ -74,12 +84,13 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             diagram.frame = Some(frame.clone());
             let Layout { image, targets, .. } = frame.layout.as_ref();
             let mut view = diagram.view(
+                palette,
                 Selection::LeftStick,
                 &profile,
                 &profile,
                 true,
                 device.input_capabilities(),
-                &registry,
+                &icons,
             );
             let mut tree = Tree::new(&view);
             let node =
@@ -156,10 +167,10 @@ fn stick_rings_and_touchpad_halves_select_independently() {
 fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let revision = theme::revision();
-    let first = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, revision);
-    let intermediate = Request::for_view(Size::new(575.0, 375.0), Selection::LeftStick, revision);
-    let latest = Request::for_view(Size::new(567.0, 367.0), Selection::RightStick, revision);
+    let palette = Palette::default();
+    let first = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, palette);
+    let intermediate = Request::for_view(Size::new(575.0, 375.0), Selection::LeftStick, palette);
+    let latest = Request::for_view(Size::new(567.0, 367.0), Selection::RightStick, palette);
 
     let _ = diagram.request(first);
     let _ = diagram.request(intermediate);
@@ -169,7 +180,8 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let _ = diagram.ready(Ok(first_frame.clone()));
     assert_eq!(diagram.prepare.active().copied(), Some(latest));
 
-    let latest_frame = Prepared::build(device, latest, diagram.frame.clone()).unwrap();
+    assert!(diagram.frame.is_none(), "过期结果不进入显示树");
+    let latest_frame = Prepared::build(device, latest, Some(first_frame.clone())).unwrap();
     assert!(Arc::ptr_eq(&first_frame.layout, &latest_frame.layout));
     let _ = diagram.ready(Ok(latest_frame));
     let _ = diagram.request(latest);
@@ -179,6 +191,7 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
 #[test]
 #[ignore = "需要GPU的纹理首帧回归"]
 fn every_selected_controller_texture_is_visible_on_its_first_frame() {
+    let palette = crate::ui::theme::Palette::default();
     use iced::advanced::renderer::Headless;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -202,7 +215,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
         ));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin.shapes.iter().flatten() {
-                let image = geometry.prepare(size.width, Some(shape));
+                let image = geometry.prepare(palette, size.width, Some(shape));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
@@ -216,7 +229,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: theme::text(),
+                        text_color: palette.text,
                     },
                     WidgetLayout::new(&node),
                     mouse::Cursor::Unavailable,
@@ -229,7 +242,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                         (bounds.height * dpi).ceil() as u32,
                     ),
                     dpi,
-                    theme::background(),
+                    palette.background,
                 );
                 let visible = pixels
                     .as_chunks::<4>()
@@ -322,6 +335,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 
 #[test]
 fn small_canvases_never_submit_empty_mesh_buffers() {
+    let palette = crate::ui::theme::Palette::default();
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         let mut empty = false;
@@ -337,7 +351,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             let cache = link_mesh(
                 &layout,
                 builtin.selections[0],
-                [theme::blue(), theme::mapping_line()],
+                [palette.blue, palette.mapping_line],
             );
             empty |= cache.is_empty();
             for mesh in cache.batch() {

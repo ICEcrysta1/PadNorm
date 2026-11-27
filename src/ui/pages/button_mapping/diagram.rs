@@ -40,7 +40,8 @@ use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::profile::Layer;
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
+use crate::ui::theme::{self};
 use controls::gamepad_art::GamepadArt;
 use controls::leader;
 use controls::leader::Obstacle;
@@ -211,11 +212,11 @@ pub(super) struct Diagram {
 pub(in crate::ui) struct Request {
     size: Size,
     selection: Selection,
-    theme: u64,
+    theme: theme::Palette,
 }
 
 impl Request {
-    fn for_view(size: Size, selection: Selection, theme: u64) -> Self {
+    fn for_view(size: Size, selection: Selection, theme: theme::Palette) -> Self {
         const LAYOUT_STEP: f32 = 8.0;
         let bucket = |length: f32| (length / LAYOUT_STEP).floor() * LAYOUT_STEP;
         Self {
@@ -264,11 +265,12 @@ impl Prepared {
             .and_then(|target| target.shape.as_ref());
         const TEXTURE_STEP: f32 = 16.0;
         let width = ((layout.image.width / TEXTURE_STEP).round() * TEXTURE_STEP).max(TEXTURE_STEP);
-        let controller = builtin.geometry.prepare(width, selected_shape);
+        let palette = request.theme;
+        let controller = builtin.geometry.prepare(palette, width, selected_shape);
         let links = link_mesh(
             &layout,
             request.selection,
-            [theme::blue(), theme::mapping_line()],
+            [palette.blue, palette.mapping_line],
         );
         Ok(Arc::new(Self {
             request,
@@ -302,23 +304,31 @@ impl Diagram {
             return Task::none();
         }
         self.requested = Some(request);
-        self.start()
+        self.start(None)
     }
 
     pub(super) fn ready(&mut self, result: Result<Arc<Prepared>, String>) -> Task<Message> {
         let completed = self.prepare.active().copied();
         self.prepare.finish();
-        match result {
-            Ok(frame) => self.frame = Some(frame),
-            Err(error) => crate::messages::error(crate::messages::Category::Mapping, error),
-        }
+        let prepared = match result {
+            Ok(frame) => {
+                if self.requested == Some(frame.request) {
+                    self.frame = Some(frame.clone());
+                }
+                Some(frame)
+            }
+            Err(error) => {
+                crate::messages::error(crate::messages::Category::Mapping, error);
+                None
+            }
+        };
         if self.requested == completed {
             self.requested = None;
         }
-        self.start()
+        self.start(prepared)
     }
 
-    fn start(&mut self) -> Task<Message> {
+    fn start(&mut self, prepared: Option<Arc<Prepared>>) -> Task<Message> {
         let Some(request) = self.requested else {
             return Task::none();
         };
@@ -331,7 +341,7 @@ impl Diagram {
         }
         self.prepare.run(request, || {
             let device = self.device;
-            let previous = self.frame.clone();
+            let previous = prepared.or_else(|| self.frame.clone());
             crate::ui::background_task(
                 crate::settings::file::Background::Detached,
                 move |_| Prepared::build(device, request, previous),
@@ -342,16 +352,18 @@ impl Diagram {
 
     pub(super) fn view<'a>(
         &'a self,
+        palette: Palette,
         selected: Selection,
         draft: &'a Layer,
         saved: &'a Layer,
         editable: bool,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
-        registry: &'a Arc<crate::plugins::Registry>,
+        icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
-        let theme = theme::revision();
-        let request =
-            move |size| Message::DiagramRequested(Request::for_view(size, selected, theme));
+        let theme = palette;
+        let request = move |size| {
+            Message::DiagramRequested(Box::new(Request::for_view(size, selected, theme)))
+        };
         sensor(
             responsive(move |size| {
                 let Some(frame) = &self.frame else {
@@ -379,9 +391,7 @@ impl Diagram {
                 let mut hits: Vec<_> = targets
                     .iter()
                     .filter(|target| {
-                        editable
-                            && target.interactive
-                            && target.selection.is_supported(capabilities)
+                        target.interactive && target.selection.is_supported(capabilities)
                     })
                     .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
                     .collect();
@@ -394,20 +404,22 @@ impl Diagram {
                     let hit = shape.hit_area(
                         frame.builtin.geometry.bounds,
                         image.size(),
-                        Message::Select(target.selection),
+                        editable.then_some(Message::Select(target.selection)),
                     );
                     content.push(pin(hit).position(image.position() + offset).into());
                 }
                 for target in targets {
                     let icon = match target.selection {
                         Selection::Button(source) => target_icon(
+                            palette,
                             &draft.binding(source).unwrap().target,
                             frame.builtin.device,
-                            registry,
+                            icons,
                         ),
-                        _ => target.selection.icon(frame.builtin.device).into(),
+                        _ => target.selection.icon(palette, frame.builtin.device).into(),
                     };
                     let control = controls::mapping_button(
+                        palette,
                         icon,
                         selected == target.selection,
                         changed(target.selection, draft, saved),
@@ -430,7 +442,7 @@ impl Diagram {
             })
             .height(Fill),
         )
-        .key((self.device.id, selected, theme))
+        .key((self.device.id, selected, theme.revision()))
         .on_show(request)
         .on_resize(request)
         .into()

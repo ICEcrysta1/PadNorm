@@ -28,7 +28,7 @@ use resvg::tiny_skia;
 use resvg::usvg;
 use serde::Deserialize;
 
-use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 use super::super::graphic::TEXTURE_SCALE;
 use super::super::graphic::rgba_handle;
@@ -97,12 +97,12 @@ struct HighlightColors {
 }
 
 impl HighlightColors {
-    fn current() -> Self {
-        let [r, g, b, _] = theme::blue().into_rgba8();
+    fn current(palette: Palette) -> Self {
+        let [r, g, b, _] = palette.blue.into_rgba8();
         Self {
             outline: [r, g, b],
-            background: theme::background(),
-            glow: theme::controller_inner_glow(),
+            background: palette.background,
+            glow: palette.controller_inner_glow,
         }
     }
 }
@@ -205,11 +205,16 @@ impl SvgGeometry {
     }
 
     /// 调用方在后台准备纹理。外光晕跟随当前线稿的剪影，首份剪影同时生成流光相位。
-    pub fn prepare(&self, width: f32, selected: Option<&Arc<SvgShape>>) -> ControllerImage {
+    pub fn prepare(
+        &self,
+        palette: Palette,
+        width: f32,
+        selected: Option<&Arc<SvgShape>>,
+    ) -> ControllerImage {
         let mut cached = self.image.lock().unwrap();
-        let [r, g, b, _] = theme::controller_foreground().into_rgba8();
+        let [r, g, b, _] = palette.controller_foreground.into_rgba8();
         let foreground = [r, g, b];
-        let highlight = selected.map(|_| HighlightColors::current());
+        let highlight = selected.map(|_| HighlightColors::current(palette));
         let mut glow = self.glow.lock().unwrap();
         if cached.as_ref().is_none_or(|previous| {
             previous.width != width
@@ -273,6 +278,8 @@ impl SvgGeometry {
             flow.clone(),
             glow.mask.clone(),
             cached.as_ref().unwrap().handle.clone(),
+            palette.controller_flow,
+            [palette.background, palette.controller_glow],
         ))
     }
 
@@ -571,7 +578,7 @@ impl SvgShape {
         self: &Arc<Self>,
         viewport: Rectangle,
         size: Size,
-        message: Message,
+        message: Option<Message>,
     ) -> Element<'a, Message> {
         Element::new(ShapeHit {
             shape: self.clone(),
@@ -586,7 +593,7 @@ struct ShapeHit<Message> {
     shape: Arc<SvgShape>,
     viewport: Rectangle,
     size: Size,
-    message: Message,
+    message: Option<Message>,
 }
 
 impl<Message> ShapeHit<Message> {
@@ -637,8 +644,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for ShapeHit<Message> {
             event,
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
         ) && self.contains(layout, cursor, viewport)
+            && let Some(message) = &self.message
         {
-            shell.publish(self.message.clone());
+            shell.publish(message.clone());
             shell.capture_event();
         }
     }
@@ -650,7 +658,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for ShapeHit<Message> {
         viewport: &Rectangle,
         _: &Renderer,
     ) -> mouse::Interaction {
-        if self.contains(layout, cursor, viewport) {
+        if self.message.is_some() && self.contains(layout, cursor, viewport) {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::None

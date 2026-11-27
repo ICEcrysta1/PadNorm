@@ -67,7 +67,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
                 button_mapping::BindingEdit::Turbo(true),
             ),
         ),
-        &catalog,
+        &mut catalog,
         &Registry::default(),
     ));
     assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));

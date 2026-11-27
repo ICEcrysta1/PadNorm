@@ -6,7 +6,7 @@ use crate::i18n::message;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
 use iced::Element;
 use iced::Fill;
 use iced::widget::column;
@@ -18,6 +18,7 @@ use super::super::button_mapping::selection::button_icon;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
+    palette: Palette,
     title: Option<&str>,
     fields: &[ConfigField],
     default_language: Option<&str>,
@@ -27,7 +28,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let mut content = iced::widget::Column::new().spacing(12).width(Fill);
     if let Some(title) = title {
-        content = content.push(controls::label(title.to_owned()).color(theme::text()));
+        content = content.push(controls::label(palette, title.to_owned()).color(palette.text));
     }
     let buttons = device
         .into_iter()
@@ -36,6 +37,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {
         let on_change = on_change.clone();
         let heading = column![controls::label(
+            palette,
             localized_text(&field.name, default_language).to_owned()
         )]
         .spacing(4)
@@ -44,12 +46,13 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
         let heading = if description.is_empty() {
             heading
         } else {
-            heading.push(controls::caption(description.to_owned()))
+            heading.push(controls::caption(palette, description.to_owned()))
         };
         match &field.control {
             ConfigControl::Toggle { value } => row![
                 heading,
                 controls::toggle(
+                    palette,
                     *value,
                     (!busy).then(|| on_change(index, ConfigControl::Toggle { value: !value }))
                 )
@@ -69,6 +72,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     (*min, *max, *step, *value, *pair_with_next);
                 let unit = unit.clone();
                 controls::slider(
+                    palette,
                     heading,
                     min..=max,
                     value,
@@ -99,6 +103,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 let mut editor = column![heading].spacing(10);
                 if let Some((device, _)) = device.filter(|_| !busy && !buttons.is_empty()) {
                     editor = editor.push(controls::icon_select(
+                        palette,
                         &buttons,
                         selected,
                         Some(move |button: GamepadButton| {
@@ -110,19 +115,22 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                             )
                         }),
                         |button| button_label(*button, device).to_owned(),
-                        move |button| controls::Icon::Svg(button_icon(button, device)),
+                        move |button| controls::Icon::Svg(button_icon(palette, button, device)),
                     ));
                 } else {
-                    editor = editor.push(controls::caption(if device.is_none() {
-                        message::plugin_config_connect_hint()
-                    } else {
-                        message::ui_saving()
-                    }));
+                    editor = editor.push(controls::caption(
+                        palette,
+                        if device.is_none() {
+                            message::plugin_config_connect_hint()
+                        } else {
+                            message::ui_saving()
+                        },
+                    ));
                 }
                 if device.is_some() && value.is_some() && selected.is_none() {
                     editor = editor.push(
-                        controls::caption(message::plugin_config_unsupported_button())
-                            .color(theme::warning()),
+                        controls::caption(palette, message::plugin_config_unsupported_button())
+                            .color(palette.warning),
                     );
                 }
                 editor.into()

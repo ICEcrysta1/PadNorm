@@ -47,6 +47,8 @@ pub(super) struct FlowProgram(
     pub(super) Arc<GlowMask>,
     // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) image::Handle,
+    pub(super) Color,
+    pub(super) [Color; 2],
 );
 
 pub(super) struct FlowAnimation {
@@ -105,11 +107,8 @@ impl<Message> shader::Program<Message> for FlowProgram {
             map: self.0.clone(),
             mask: self.1.clone(),
             image: self.2.clone(),
-            color: color::pack(crate::ui::theme::controller_flow()).components(),
-            falloff_colors: [
-                crate::ui::theme::background(),
-                crate::ui::theme::controller_glow(),
-            ],
+            color: color::pack(self.3).components(),
+            falloff_colors: self.4,
             phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
             breath: BREATH_BASE
                 + BREATH_AMPLITUDE

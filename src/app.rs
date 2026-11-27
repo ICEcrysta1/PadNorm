@@ -26,7 +26,8 @@ fn run_window() -> std::io::Result<()> {
 
     use crate::mapping;
     use crate::settings;
-    use crate::settings::catalog::{CatalogFeed, CatalogWatch};
+    use crate::settings::catalog::CatalogFeed;
+    use crate::settings::catalog::CatalogWatch;
     use crate::ui;
 
     let settings =

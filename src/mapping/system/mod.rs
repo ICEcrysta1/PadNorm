@@ -4,8 +4,9 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::gamepad::ButtonBinding;
+use super::gamepad::PressSource;
+use super::gamepad::PressTable;
 use super::gamepad::Target;
-use super::gamepad::{PressSource, PressTable};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

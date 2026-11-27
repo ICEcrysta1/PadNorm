@@ -1,7 +1,11 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::AxisKind;
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::PressSource;
+use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::controls::axes::AxisTable;
-use crate::mapping::gamepad::{Axis, AxisKind, GamepadButton, PressSource, PressTable};
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
