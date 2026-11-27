@@ -29,7 +29,7 @@ use super::super::theme;
 use super::anchored::Anchor;
 use super::anchored::Anchored;
 
-/// 文本下拉共用锚定弹层，文字始终保持一行。
+/// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
 #[expect(
     clippy::disallowed_methods,
     reason = "公共下拉框自绘触发器并复用锚定弹层"
@@ -38,18 +38,16 @@ pub(in crate::ui) fn select<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
+    label: impl Fn(&T) -> String + 'a,
     padding: impl Into<Padding>,
     (text_size, line_height): (f32, f32),
 ) -> Element<'a, Message>
 where
-    T: Clone + PartialEq + ToString + 'a,
+    T: Clone + PartialEq + 'a,
     Message: Clone + 'a,
 {
     let padding = padding.into();
-    let selected_text = selected
-        .as_ref()
-        .map(ToString::to_string)
-        .unwrap_or_default();
+    let selected_text = selected.as_ref().map(&label).unwrap_or_default();
     if on_select.is_none() {
         let appearance = header_style(button::Status::Disabled);
         return container(
@@ -94,7 +92,7 @@ where
     .style(|_, status| header_style(status));
     let row = move |index, option: &T, is_selected| {
         option_row(
-            super::label(option.to_string())
+            super::label(label(option))
                 .size(text_size)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .color_maybe(None::<iced::Color>)

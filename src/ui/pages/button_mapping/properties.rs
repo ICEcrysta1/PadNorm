@@ -1,7 +1,7 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
 use crate::i18n::message;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use iced::Border;
 use iced::Element;
@@ -12,6 +12,7 @@ use iced::widget::Space;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
+use padnorm_plugin_api::{ControlDeclaration, ControlId, Manifest};
 
 use crate::assets::navigation;
 use crate::mapping::ButtonBinding;
@@ -27,9 +28,11 @@ use crate::mapping::TriggerOutput;
 use crate::mapping::gamepad::controls::axes::CURVE_POINT_COUNT;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
+use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
+use crate::plugins::{ButtonTarget, Registry, StickTarget, TriggerTarget};
 use crate::settings::profile::Layer;
 use crate::ui::controls;
 use crate::ui::theme;
@@ -42,35 +45,69 @@ use super::Message;
 use super::selection::Selection;
 use super::selection::button_icon;
 use super::selection::target_icon;
-use crate::i18n::button_label;
 use crate::i18n::milliseconds;
 use crate::i18n::percent;
 use crate::i18n::sensitivity;
+use crate::i18n::{button_label, localized_text};
 use crate::mapping::gamepad::{Axis, AxisConfig, PressSource};
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
-#[derive(Clone, Copy, PartialEq)]
-struct PluginChoice<T>(Option<T>);
-
-impl<T: std::fmt::Display> std::fmt::Display for PluginChoice<T> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.0 {
-            Some(target) => target.fmt(formatter),
-            None => formatter.write_str(message::mapping_no_plugin()),
-        }
-    }
+fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclaration)>) -> String {
+    let Some((manifest, control)) = declaration else {
+        return message::err_plugin_unloaded(&key.plugin, &key.id);
+    };
+    let default_language = manifest.default_language.as_deref();
+    crate::i18n::display::control_title(
+        localized_text(&manifest.name, default_language),
+        localized_text(&control.name, default_language),
+    )
 }
+
+fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
+    options: &[T],
+    selected: Option<&T>,
+    used: &[&T],
+    label: impl Fn(&T) -> String + 'a,
+    on_select: Option<impl Fn(Option<T>) -> Message + 'a>,
+) -> Element<'a, Message> {
+    let options: Vec<_> = std::iter::once(None)
+        .chain(
+            options
+                .iter()
+                .filter(|target| !used.contains(target))
+                .cloned()
+                .map(Some),
+        )
+        .collect();
+    controls::field(
+        message::mapping_additional_plugins(),
+        controls::select(
+            &options,
+            Some(selected.cloned()),
+            on_select,
+            move |target| {
+                target
+                    .as_ref()
+                    .map_or_else(|| message::mapping_no_plugin().to_owned(), &label)
+            },
+            [10, 12],
+            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
+        ),
+    )
+    .into()
+}
+
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
 pub(super) fn view<'a>(
-    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
+    (device, capabilities): (&'static DeviceDefinition, InputCapabilities),
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
     dirty: bool,
     busy: bool,
-    capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
+    registry: &'a Arc<Registry>,
 ) -> Element<'a, Message> {
     let (kind, reset) = match selection {
         Selection::LeftStick | Selection::RightStick => {
@@ -115,87 +152,88 @@ pub(super) fn view<'a>(
                 config,
                 &others
                     .filter_map(|(_, config)| match config {
-                        AxisConfig::Stick(config) => config.plugin,
+                        AxisConfig::Stick(config) => config.plugin.as_ref(),
                         _ => None,
                     })
                     .collect::<Vec<_>>(),
                 axis == Axis::LeftStick,
                 busy,
+                registry,
             )),
             AxisConfig::Trigger(config) => content
                 .push(trigger_fields(
                     config,
                     &others
                         .filter_map(|(_, config)| match config {
-                            AxisConfig::Trigger(config) => config.plugin,
+                            AxisConfig::Trigger(config) => config.plugin.as_ref(),
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
                     busy,
                     device.is_xbox(),
+                    registry,
                 ))
                 .push(controls::divider())
                 .push(body(message::mapping_press_mapping()).color(theme::text())),
         };
     }
     content = match selection {
-        Selection::Touchpad(side) => {
-            content.push(touchpad_fields(device, side, profile, layer, busy))
-        }
+        Selection::Touchpad(side) => content.push(touchpad_fields(
+            device, side, profile, layer, busy, registry,
+        )),
         Selection::Button(button) => content.push(
             binding_fields(
                 device,
-                *profile.binding(button).unwrap(),
+                profile.binding(button).unwrap().clone(),
                 button,
                 layer,
                 busy,
                 true,
+                registry,
             )
             .map(move |edit| Message::Binding(button.into(), edit)),
         ),
         Selection::LeftStick | Selection::RightStick => content,
     };
 
-    if let Ok(registry) = crate::plugins::registry() {
-        let mut forms = Vec::new();
-        for (slot, label) in super::plugin_slots(selection).into_iter().flatten() {
-            let Some(target) = profile.plugin_target(slot, &registry) else {
-                continue;
-            };
-            let fields: Vec<_> = profile.plugin_fields(slot, &target, &registry).collect();
-            if !fields.is_empty() {
-                forms.push((slot, label, target, fields));
-            }
+    let mut forms = Vec::new();
+    for (slot, label) in super::plugin_slots(selection).into_iter().flatten() {
+        let Some(target) = profile.plugin_target(slot) else {
+            continue;
+        };
+        let fields: Vec<_> = profile.plugin_fields(slot, target, registry).collect();
+        if !fields.is_empty() {
+            forms.push((slot, label, target, fields));
         }
-        if !forms.is_empty() {
-            let titles = forms.len() > 1;
-            content = content
-                .push(controls::divider())
-                .push(body(message::plugin_configuration()).color(theme::text()));
-            for (slot, label, target, fields) in forms {
-                let default_language = registry
-                    .manifests()
-                    .iter()
-                    .find(|manifest| manifest.guid == target.plugin)
-                    .and_then(|manifest| manifest.default_language.as_deref());
-                let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
-                content = content.push(super::super::plugin::configuration::view(
-                    titles.then_some(label),
-                    &fields,
-                    default_language,
-                    Some((device, capabilities)),
-                    busy,
-                    move |index, control| {
-                        Message::PluginConfig(
-                            layer,
-                            slot,
-                            target.clone(),
-                            ids[index].clone(),
-                            (&control).into(),
-                        )
-                    },
-                ));
-            }
+    }
+    if !forms.is_empty() {
+        let titles = forms.len() > 1;
+        content = content
+            .push(controls::divider())
+            .push(body(message::plugin_configuration()).color(theme::text()));
+        for (slot, label, target, fields) in forms {
+            let default_language = registry
+                .manifests()
+                .iter()
+                .find(|manifest| manifest.guid == target.plugin)
+                .and_then(|manifest| manifest.default_language.as_deref());
+            let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
+            content = content.push(super::super::plugin::configuration::view(
+                titles.then_some(label),
+                &fields,
+                default_language,
+                Some((device, capabilities)),
+                busy,
+                move |index, control| {
+                    Message::PluginConfig(
+                        layer,
+                        slot,
+                        target.clone(),
+                        ids[index].clone(),
+                        (&control).into(),
+                    )
+                },
+            ));
         }
     }
 
@@ -251,13 +289,14 @@ pub(super) fn view<'a>(
     controls::property_panel(content, footer)
 }
 
-fn touchpad_fields(
-    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
+fn touchpad_fields<'a>(
+    device: &'static DeviceDefinition,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
     busy: bool,
-) -> Column<'static, Message> {
+    registry: &'a Arc<Registry>,
+) -> Column<'a, Message> {
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
     for action in TouchpadAction::ALL {
@@ -266,12 +305,13 @@ fn touchpad_fields(
             TouchpadAction::Press => message::mapping_press(),
         };
         let source = PressSource::Touchpad(side, action);
-        let binding = profile.binding(source).copied();
+        let binding = profile.binding(source).cloned();
+        let is_mapped = binding.is_some();
         let mut behavior = column![controls::field(
             label,
             controls::segmented(
                 &[message::mapping_unmapped(), mapped],
-                move |option| (option == mapped) == binding.is_some(),
+                move |option| (option == mapped) == is_mapped,
                 move |option| {
                     (!busy).then_some(Message::TouchpadEnabled(side, action, option == mapped))
                 },
@@ -289,6 +329,7 @@ fn touchpad_fields(
                     layer,
                     busy,
                     false,
+                    registry,
                 )
                 .map(move |edit| Message::Binding(source, edit)),
             );
@@ -303,6 +344,7 @@ fn output_type(
     default_button: GamepadButton,
     layer: usize,
     busy: bool,
+    first_plugin: Option<ButtonTarget>,
 ) -> Element<'static, BindingEdit> {
     let options = [
         message::mapping_type_gamepad(),
@@ -312,49 +354,47 @@ fn output_type(
         message::mapping_type_plugin(),
     ];
     let [gamepad, keyboard, mouse, system, plugin] = options;
+    let selected = match target {
+        Target::Gamepad { .. } => gamepad,
+        Target::Keyboard { .. } => keyboard,
+        Target::Mouse { .. } => mouse,
+        Target::System { .. } => system,
+        Target::Plugin { .. } => plugin,
+    };
     controls::segmented(
         &options,
-        move |kind| match target {
-            Target::Gamepad { .. } => kind == gamepad,
-            Target::Keyboard { .. } => kind == keyboard,
-            Target::Mouse { .. } => kind == mouse,
-            Target::System { .. } => kind == system,
-            Target::Plugin { .. } => kind == plugin,
-        },
+        move |kind| kind == selected,
         move |kind| {
             if busy {
                 return None;
             }
             match kind {
                 kind if kind == gamepad => Some(BindingEdit::Target(match target {
-                    Target::Gamepad { .. } => target,
+                    Target::Gamepad { .. } => target.clone(),
                     _ => default_button.into(),
                 })),
                 kind if kind == keyboard => Some(BindingEdit::Target(match target {
-                    Target::Keyboard { .. } => target,
+                    Target::Keyboard { .. } => target.clone(),
                     _ => Target::Keyboard {
                         keyboard: KeyboardKey::W,
                     },
                 })),
                 kind if kind == mouse => Some(BindingEdit::Target(match target {
-                    Target::Mouse { .. } => target,
+                    Target::Mouse { .. } => target.clone(),
                     _ => Target::Mouse {
                         mouse: MouseAction::Left,
                     },
                 })),
                 kind if kind == system => Some(BindingEdit::Target(match target {
-                    Target::System { .. } => target,
+                    Target::System { .. } => target.clone(),
                     _ => Target::System {
                         system: system_targets(layer)[0],
                     },
                 })),
                 kind if kind == plugin => match target {
-                    Target::Plugin { .. } => Some(BindingEdit::Target(target)),
-                    _ => crate::plugins::registry()
-                        .expect("启动时已校验插件声明")
-                        .button_targets()
-                        .first()
-                        .copied()
+                    Target::Plugin { .. } => Some(BindingEdit::Target(target.clone())),
+                    _ => first_plugin
+                        .clone()
                         .map(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
                 },
                 _ => None,
@@ -365,14 +405,15 @@ fn output_type(
     .into()
 }
 
-fn binding_fields(
-    device: &'static crate::mapping::gamepad::device::models::DeviceDefinition,
+fn binding_fields<'a>(
+    device: &'static DeviceDefinition,
     binding: ButtonBinding,
     default_button: GamepadButton,
     layer: usize,
     busy: bool,
     show_labels: bool,
-) -> Element<'static, BindingEdit> {
+    registry: &'a Arc<Registry>,
+) -> Element<'a, BindingEdit> {
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior = column![body(message::mapping_behavior()).color(theme::text())].spacing(12);
     if !system_target {
@@ -429,6 +470,13 @@ fn binding_fields(
             busy,
         ));
     }
+    let output_type = output_type(
+        binding.target.clone(),
+        default_button,
+        layer,
+        busy,
+        registry.button_targets().first().cloned(),
+    );
     let target = match binding.target {
         Target::Gamepad { gamepad } => controls::icon_select(
             device.kind.output_buttons(),
@@ -442,33 +490,30 @@ fn binding_fields(
             Some(keyboard),
             (!busy).then_some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             ToString::to_string,
-            move |keyboard| target_icon(Target::Keyboard { keyboard }, device),
+            move |keyboard| target_icon(&Target::Keyboard { keyboard }, device, registry),
         ),
         Target::Mouse { mouse } => controls::icon_select(
             MouseAction::ALL,
             Some(mouse),
             (!busy).then_some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             ToString::to_string,
-            move |mouse| target_icon(Target::Mouse { mouse }, device),
+            move |mouse| target_icon(&Target::Mouse { mouse }, device, registry),
         ),
         Target::System { system } => controls::icon_select(
             system_targets(layer),
             Some(system),
             (!busy).then_some(|system| BindingEdit::Target(Target::System { system })),
             ToString::to_string,
-            move |system| target_icon(Target::System { system }, device),
+            move |system| target_icon(&Target::System { system }, device, registry),
         ),
         Target::Plugin { plugin } => controls::icon_select(
-            crate::plugins::registry()
-                .expect("启动时已校验插件声明")
-                .button_targets(),
+            registry.button_targets(),
             Some(plugin),
             (!busy).then_some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
-            ToString::to_string,
-            move |plugin| target_icon(Target::Plugin { plugin }, device),
+            move |target| plugin_label(target.key(), target.declaration(registry)),
+            move |plugin| target_icon(&Target::Plugin { plugin }, device, registry),
         ),
     };
-    let output_type = output_type(binding.target, default_button, layer, busy);
     let (output_type, target) = if show_labels {
         (
             controls::field(message::mapping_type(), output_type).into(),
@@ -502,22 +547,13 @@ fn system_targets(layer: usize) -> &'static [SystemButton] {
     })[layer]
 }
 
-fn stick_fields(
+fn stick_fields<'a>(
     config: &StickConfig,
-    other: &[crate::plugins::StickTarget],
+    other: &[&StickTarget],
     left: bool,
     busy: bool,
-) -> Column<'static, Message> {
-    let plugins: Vec<_> = std::iter::once(PluginChoice(None))
-        .chain(
-            crate::plugins::registry()
-                .expect("已加载注册表")
-                .sticks()
-                .iter()
-                .filter(|&target| !other.contains(target))
-                .map(|&target| PluginChoice(Some(target))),
-        )
-        .collect();
+    registry: &'a Registry,
+) -> Column<'a, Message> {
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
     let (points, markers) = if config.curve == Curve::Custom {
         config
@@ -547,17 +583,12 @@ fn stick_fields(
             ..container::Style::default()
         });
     column![
-        controls::field(
-            message::mapping_additional_plugins(),
-            controls::select(
-                &plugins,
-                Some(PluginChoice(config.plugin)),
-                (!busy).then_some(|choice: PluginChoice<crate::plugins::StickTarget>| {
-                    Message::StickPlugin(choice.0)
-                }),
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
-            )
+        axis_plugin_picker(
+            registry.sticks(),
+            config.plugin.as_ref(),
+            other,
+            move |target| plugin_label(target.key(), target.declaration(registry)),
+            (!busy).then_some(Message::StickPlugin),
         ),
         controls::field(message::mapping_output_mode(), fixed_output),
         curve_selector(config.curve, busy),
@@ -619,22 +650,13 @@ fn stick_fields(
     .width(Fill)
 }
 
-fn trigger_fields(
+fn trigger_fields<'a>(
     config: &TriggerConfig,
-    other: &[crate::plugins::TriggerTarget],
+    other: &[&TriggerTarget],
     busy: bool,
     xbox: bool,
-) -> Column<'static, Message> {
-    let plugins: Vec<_> = std::iter::once(PluginChoice(None))
-        .chain(
-            crate::plugins::registry()
-                .expect("已加载注册表")
-                .triggers()
-                .iter()
-                .filter(|&target| !other.contains(target))
-                .map(|&target| PluginChoice(Some(target))),
-        )
-        .collect();
+    registry: &'a Registry,
+) -> Column<'a, Message> {
     let native_threshold =
         xbox.then_some(crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
@@ -660,17 +682,12 @@ fn trigger_fields(
         )
     };
     let mut content = column![
-        controls::field(
-            message::mapping_additional_plugins(),
-            controls::select(
-                &plugins,
-                Some(PluginChoice(config.plugin)),
-                (!busy).then_some(|choice: PluginChoice<crate::plugins::TriggerTarget>| {
-                    Message::TriggerPlugin(choice.0)
-                }),
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT)
-            )
+        axis_plugin_picker(
+            registry.triggers(),
+            config.plugin.as_ref(),
+            other,
+            move |target| plugin_label(target.key(), target.declaration(registry)),
+            (!busy).then_some(Message::TriggerPlugin),
         ),
         controls::field(
             message::mapping_output_mode(),
@@ -678,6 +695,7 @@ fn trigger_fields(
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
                 (!busy).then_some(Message::TriggerOutput),
+                ToString::to_string,
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
@@ -766,6 +784,7 @@ fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
             &CURVES,
             Some(curve),
             (!busy).then_some(|kind| Message::Curve(CurveEdit::Kind(kind))),
+            ToString::to_string,
             [10, 12],
             (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),

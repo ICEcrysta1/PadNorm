@@ -345,6 +345,7 @@ impl Diagram {
         saved: &'a Layer,
         editable: bool,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
+        registry: &'a Arc<crate::plugins::Registry>,
     ) -> Element<'a, Message> {
         let theme = theme::revision();
         let request =
@@ -397,9 +398,11 @@ impl Diagram {
                 }
                 for target in targets {
                     let icon = match target.selection {
-                        Selection::Button(source) => {
-                            target_icon(draft.binding(source).unwrap().target, frame.builtin.device)
-                        }
+                        Selection::Button(source) => target_icon(
+                            &draft.binding(source).unwrap().target,
+                            frame.builtin.device,
+                            registry,
+                        ),
                         _ => target.selection.icon(frame.builtin.device).into(),
                     };
                     let control = controls::mapping_button(

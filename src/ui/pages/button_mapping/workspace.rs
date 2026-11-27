@@ -2,6 +2,7 @@
 
 use crate::i18n::message;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use iced::Element;
 use iced::Fill;
@@ -11,6 +12,7 @@ use iced::widget::container;
 
 use super as button_mapping;
 use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
+use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
 use crate::ui::controls;
@@ -105,7 +107,12 @@ impl Workspace {
         Task::none()
     }
 
-    pub(in crate::ui) fn update(&mut self, message: Message, catalog: &Catalog) -> Task<Message> {
+    pub(in crate::ui) fn update(
+        &mut self,
+        message: Message,
+        catalog: &Catalog,
+        registry: &Registry,
+    ) -> Task<Message> {
         // 异步保存携带型号标识；切换设备后仍交回原页面，避免串配置。
         match message {
             Message::ButtonMapping(device, message) => {
@@ -128,7 +135,7 @@ impl Workspace {
                 self.pages
                     .get_mut(device)
                     .map(|page| {
-                        page.update(message, baseline)
+                        page.update(message, baseline, registry)
                             .map(move |message| Message::ButtonMapping(device, message))
                     })
                     .unwrap_or_else(Task::none)
@@ -136,14 +143,18 @@ impl Workspace {
         }
     }
 
-    pub(in crate::ui) fn view<'a>(&'a self, catalog: &'a Catalog) -> Element<'a, Message> {
+    pub(in crate::ui) fn view<'a>(
+        &'a self,
+        catalog: &'a Catalog,
+        registry: &'a Arc<Registry>,
+    ) -> Element<'a, Message> {
         if let Some((id, page)) = self
             .selected
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .view(baseline, catalog.busy())
+                .view(baseline, catalog.busy(), registry)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
@@ -161,14 +172,18 @@ impl Workspace {
         .into()
     }
 
-    pub(in crate::ui) fn properties<'a>(&'a self, catalog: &'a Catalog) -> Element<'a, Message> {
+    pub(in crate::ui) fn properties<'a>(
+        &'a self,
+        catalog: &'a Catalog,
+        registry: &'a Arc<Registry>,
+    ) -> Element<'a, Message> {
         if let Some((id, page)) = self
             .selected
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .properties(baseline, catalog.busy())
+                .properties(baseline, catalog.busy(), registry)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

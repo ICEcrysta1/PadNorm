@@ -131,7 +131,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                 .contains_key("strength")
         );
         assert_eq!(registry().unwrap().configuration(GUID), reset);
-        let target = installed.button_targets()[0];
+        let target = installed.button_targets()[0].clone();
         assert!(install(&source.join("manifest.yaml"), &wake).is_err());
         let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         fs::write(

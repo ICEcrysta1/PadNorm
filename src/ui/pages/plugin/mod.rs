@@ -81,7 +81,7 @@ pub(in crate::ui) struct Page {
     diagnostics: Vec<Diagnostic>,
     busy: bool,
     logos: BTreeMap<PathBuf, PngHandle>,
-    online_logos: BTreeMap<String, PngHandle>,
+    online_logos: BTreeMap<repository::Release, PngHandle>,
     online_entry_indices: BTreeMap<String, usize>,
     online_filter: Filter,
     search: String,
@@ -136,6 +136,10 @@ impl Page {
         };
         page.refresh();
         page
+    }
+
+    pub(in crate::ui) fn registry(&self) -> &Arc<Registry> {
+        &self.registry
     }
 
     fn refresh(&mut self) {
@@ -229,9 +233,9 @@ impl Page {
             .filter(|index| index.source.enabled)
             .flat_map(|index| &index.plugins)
             .filter_map(|plugin| {
-                plugin.logo.as_ref().map(|icon| {
-                    let handle = PngHandle::reuse(icon, previous.get(&plugin.download_url));
-                    (plugin.download_url.clone(), handle)
+                plugin.logo().map(|icon| {
+                    let handle = PngHandle::reuse(icon, previous.get(plugin.release()));
+                    (plugin.release().clone(), handle)
                 })
             })
             .collect();
@@ -251,7 +255,7 @@ impl Page {
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
         // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
-        // 未变化代数的做法一致）；订阅建立时先发一次，保证切回本页即拿到最新快照。
+        // 未变化代数的做法一致）；订阅建立时先发一次，为插件和映射视图提供当前快照。
         Subscription::run(|| {
             iced::stream::channel(1, async move |mut output| {
                 let mut version = crate::plugins::registry_version();
@@ -592,7 +596,7 @@ impl Page {
             description = description
                 .push(controls::caption(message::plugin_load_failed()).color(theme::danger()));
         } else if manifest
-            .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed(_))))
+            .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed)))
         {
             description = description
                 .push(controls::caption(message::plugin_runtime_failed()).color(theme::danger()));
@@ -672,12 +676,12 @@ impl Page {
                     index
                         .plugins
                         .iter()
-                        .find(|plugin| &plugin.guid == guid)
+                        .find(|plugin| &plugin.release().guid == guid)
                         .map(|plugin| (&index.source, plugin))
                 })
         });
         if let Some((source, plugin)) = online
-            && self.installed(&plugin.guid).is_none()
+            && self.installed(&plugin.release().guid).is_none()
         {
             return self.online_properties(source, plugin);
         }
@@ -718,7 +722,7 @@ impl Page {
                 index
                     .plugins
                     .iter()
-                    .find(|plugin| manifest.is_some_and(|item| item.guid == plugin.guid))
+                    .find(|plugin| manifest.is_some_and(|item| item.guid == plugin.release().guid))
                     .map(|plugin| (&index.source, plugin))
             })
         });
@@ -733,11 +737,11 @@ impl Page {
             manifest.map_or(message::ui_unreadable(), |item| item.guid.as_str()),
             [
                 manifest.map_or("", |item| item.author.as_str()),
-                online_metadata.map_or("", |(_, plugin)| plugin.author.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.listing.author.as_str()),
             ],
             [
                 manifest.map_or("", |item| item.license.as_str()),
-                online_metadata.map_or("", |(_, plugin)| plugin.license.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.listing.license.as_str()),
             ],
         );
         let capabilities = capabilities(manifest);
@@ -781,7 +785,7 @@ impl Page {
                         Some((message::plugin_starting(), theme::text()))
                     }
                     // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
-                    Some(PluginPhase::Failed(_)) => None,
+                    Some(PluginPhase::Failed) => None,
                     None => Some((message::plugin_waiting_gamepad(), theme::text())),
                 }
             };
@@ -904,12 +908,12 @@ impl Page {
         .spacing(16)
         .width(Fill);
         if let Some((_, plugin)) = online
-            && self.has_update(plugin)
+            && Self::has_update(plugin, Some(entry))
         {
             footer = footer.push(
                 controls::button(
                     container(controls::label(message::plugin_update_version(
-                        &plugin.version,
+                        &plugin.release().version,
                     )))
                     .center_x(Fill),
                     controls::ButtonTone::Success,

@@ -35,7 +35,6 @@ pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Input;
 pub(crate) use mapper::Mapper;
 pub(crate) use mapper::RawInput;
-pub(super) use mapper::Sources;
 pub(crate) use padnorm_plugin_api::{Axis, AxisInput, AxisKind};
 pub(crate) use target::GamepadButton;
 pub(crate) use target::PressSource;

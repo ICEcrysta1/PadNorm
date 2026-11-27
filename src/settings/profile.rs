@@ -72,26 +72,17 @@ impl Layer {
         &mut self.plugin_config
     }
 
-    pub(crate) fn plugin_target(&self, slot: PluginSlot, registry: &Registry) -> Option<ControlId> {
-        self.plugin_target_with_registry(slot, Some(registry))
-    }
-
-    fn plugin_target_with_registry(
-        &self,
-        slot: PluginSlot,
-        registry: Option<&Registry>,
-    ) -> Option<ControlId> {
+    pub(crate) fn plugin_target(&self, slot: PluginSlot) -> Option<&ControlId> {
         Some(match slot {
             PluginSlot::Axis(axis) => match self.axis(axis) {
-                AxisConfig::Stick(config) => config.plugin?.key_with_registry(registry),
-                AxisConfig::Trigger(config) => config.plugin?.key_with_registry(registry),
+                AxisConfig::Stick(config) => config.plugin.as_ref()?.key(),
+                AxisConfig::Trigger(config) => config.plugin.as_ref()?.key(),
             },
             PluginSlot::Button(source) => {
-                let target = self.binding(source)?.target;
-                let Target::Plugin { plugin } = target else {
+                let Target::Plugin { plugin } = &self.binding(source)?.target else {
                     return None;
                 };
-                plugin.key_with_registry(registry)
+                plugin.key()
             }
         })
     }
@@ -151,7 +142,7 @@ impl Layer {
         value: ConfigValue,
         registry: &Registry,
     ) {
-        if self.plugin_target(slot, registry).as_ref() != Some(&target) {
+        if self.plugin_target(slot) != Some(&target) {
             return;
         }
         let Some(field) = registry
@@ -242,7 +233,7 @@ impl Layer {
     }
 
     pub(crate) fn source_binding(&self, source: PressSource) -> Option<ButtonBinding> {
-        self.binding(source).copied().or_else(|| {
+        self.binding(source).cloned().or_else(|| {
             use GamepadButton::TouchpadClick;
             if self.touchpad.is_some()
                 && matches!(
@@ -428,12 +419,12 @@ impl Profile {
             }
             let bindings = device
                 .mapping_buttons()
-                .filter_map(|button| layer.binding(button).copied())
+                .filter_map(|button| layer.binding(button).cloned())
                 .chain(
                     layer
                         .touchpad()
                         .into_iter()
-                        .flat_map(|touchpad| touchpad.bindings().copied()),
+                        .flat_map(|touchpad| touchpad.bindings().cloned()),
                 );
             for binding in bindings {
                 if let Target::System { system } = binding.target
@@ -487,12 +478,14 @@ fn distinct_axis_plugins(layer: &Layer, triggers: bool) -> bool {
     let mut sticks = BTreeSet::new();
     let mut pedals = BTreeSet::new();
     layer.axes().all(|(_, config)| match config {
-        AxisConfig::Stick(config) if !triggers => {
-            config.plugin.is_none_or(|plugin| sticks.insert(plugin))
-        }
-        AxisConfig::Trigger(config) if triggers => {
-            config.plugin.is_none_or(|plugin| pedals.insert(plugin))
-        }
+        AxisConfig::Stick(config) if !triggers => config
+            .plugin
+            .as_ref()
+            .is_none_or(|plugin| sticks.insert(plugin)),
+        AxisConfig::Trigger(config) if triggers => config
+            .plugin
+            .as_ref()
+            .is_none_or(|plugin| pedals.insert(plugin)),
         _ => true,
     })
 }
@@ -545,7 +538,7 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
             merge_entries(base, ours, theirs, |_, base, ours, theirs| {
                 match (base, ours, theirs) {
                     (Some(base), Some(ours), Some(theirs)) => Some(merge_button(base, ours, theirs)),
-                    _ => apply_draft_diff(&base, &ours, &theirs).copied(),
+                    _ => apply_draft_diff(&base, &ours, &theirs).cloned(),
                 }
             })
         },
@@ -566,10 +559,10 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
             for (&axis, config) in &mut merged.axes {
                 match (config, ours.axes.get(&axis)) {
                     (AxisConfig::Stick(config), Some(AxisConfig::Stick(ours))) if !triggers => {
-                        config.plugin = ours.plugin
+                        config.plugin.clone_from(&ours.plugin)
                     }
                     (AxisConfig::Trigger(config), Some(AxisConfig::Trigger(ours))) if triggers => {
-                        config.plugin = ours.plugin
+                        config.plugin.clone_from(&ours.plugin)
                     }
                     _ => {}
                 }
@@ -603,22 +596,18 @@ fn merge_plugin_config(
             let [old, draft, disk] =
                 [old, draft, disk].map(|entry| entry.filter(|entry| !entry.values.is_empty()));
             if let Some(&slot) = slots.get(key) {
-                let [before, edited, external, target] = [base, ours, theirs, merged]
-                    .map(|layer| layer.plugin_target_with_registry(slot, None));
+                let [before, edited, external, target] =
+                    [base, ours, theirs, merged].map(|layer| layer.plugin_target(slot));
                 if before != target || edited != target || external != target {
                     let target = target?;
                     // 切换到别的控件表示离开原控件，原控件的字段并未被清空。
                     let [draft, disk] =
                         [(draft, edited), (disk, external)].map(|(entry, binding)| {
-                            entry.filter(|entry| entry.target == target).or(
-                                if binding.as_ref() == Some(&target) {
-                                    None
-                                } else {
-                                    old
-                                },
-                            )
+                            entry
+                                .filter(|entry| &entry.target == target)
+                                .or(if binding == Some(target) { None } else { old })
                         });
-                    return merge_override(&target, old, draft, disk);
+                    return merge_override(target, old, draft, disk);
                 }
             }
             // 绑定未切换时也保留休眠的覆盖配置，以完整控件标识区分配置归属。
@@ -636,11 +625,12 @@ fn merge_button(
     let mut merged = merge_fields!(ButtonBinding, base, ours, theirs;
         target, turbo, turbo_interval_ms, turbo_jitter_ms, toggle, pass_through_shift,
     );
-    (merged.target, merged.turbo) = valid_pair(
-        (merged.target, merged.turbo),
-        (ours.target, ours.turbo),
-        |target, turbo| ButtonBinding::validate_turbo_target(target, turbo).is_ok(),
-    );
+    if ButtonBinding::validate_turbo_target(&merged.target, merged.turbo).is_err()
+        && ButtonBinding::validate_turbo_target(&ours.target, ours.turbo).is_ok()
+    {
+        merged.target.clone_from(&ours.target);
+        merged.turbo = ours.turbo;
+    }
     (merged.turbo_interval_ms, merged.turbo_jitter_ms) = valid_pair(
         (merged.turbo_interval_ms, merged.turbo_jitter_ms),
         (ours.turbo_interval_ms, ours.turbo_jitter_ms),

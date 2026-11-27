@@ -269,7 +269,7 @@ impl From<GamepadButton> for Target {
 }
 
 /// 所有映射目标统一使用所属协议或设备类别作为唯一字段。
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
 pub(crate) enum Target {
     Gamepad {
@@ -342,27 +342,27 @@ impl<'de> Deserialize<'de> for Target {
 }
 
 impl Target {
-    pub(crate) fn is_supported_by(self, device: &DeviceDefinition) -> bool {
+    pub(crate) fn is_supported_by(&self, device: &DeviceDefinition) -> bool {
         match self {
-            Self::Gamepad { gamepad } => device.supports_output_button(gamepad),
+            Self::Gamepad { gamepad } => device.supports_output_button(*gamepad),
             _ => true,
         }
     }
 
     /// 共享层检查输出能力；设备配置无需判断其它设备的目标类型。
     pub(crate) fn validate_for_device(
-        self,
+        &self,
         device: &DeviceDefinition,
         role: TargetRole,
     ) -> io::Result<()> {
         let Self::Gamepad { gamepad: button } = self else {
             return Ok(());
         };
-        if !device.supports_output_button(button) {
+        if !device.supports_output_button(*button) {
             return Err(ValidationError::UnsupportedTarget {
                 device: device.name,
                 role,
-                button,
+                button: *button,
             }
             .into());
         }

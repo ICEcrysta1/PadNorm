@@ -27,12 +27,12 @@ Vision_output/
 │   │   ├── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查及热加载
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后加载声明与窗口
-│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、可发布注册快照与已启用主题枚举及解析、按当前界面语言选择插件及控件文字、按目录读取声明式配置与logo及共用PNG像素转换、GUID与控件ID引用及失效引用、Load/Init/Input/Stop管道消息及静态配置快照
+│   ├── plugins.rs                     offline与online分类扫描及失败条目、独立声明及相对文件路径校验、GUID校验及跨来源冲突与刷新归属、可发布注册快照与已启用主题枚举及解析、按当前界面语言选择插件条目名称、按目录读取声明式配置与logo及共用PNG像素转换、自持GUID与控件ID的引用及显式注册快照查询、Load/Init/Input/Stop管道消息及静态配置快照
 │   ├── plugins/
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
-│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML清单及保留结果和错误、分阶段限并发补齐声明能力和PNG的只读预览及按版本复用成功结果且不注册或执行插件、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、就绪后统一处理最新输入及复位、直接分流警告与贡献、发布分级诊断及独立启停和回收
+│   │   ├── runtime.rs                 按GUID重用并按静态配置重新Init、统一初始化状态及响应超时、就绪后统一处理最新输入及复位、直接分流警告与贡献、独立记录失败状态并发布含原因的分级诊断、独立启停和回收
 │   │   └── worker.rs                  同EXE隐藏入口、Tokio LocalSet会话、以Init时刻判定Lua会话就绪、语言同步与回调分派、独立主题求值、输出帧区分输入应答与主动重算
 │   ├── ui/
 │   │   ├── assets/
@@ -58,8 +58,8 @@ Vision_output/
 │   │       ├── setting/
 │   │       │   └── mod.rs             在线仓库与界面语言及主题草稿、增删启停、统一保存应用及撤销重载和恢复默认、保存后即时语言及配色切换、不可用主题回退默认及过期结果校验与插件语言通知、后台流式刷新清单及逐项预览与来源状态
 │   │       └── button_mapping/
-│   │           ├── properties.rs      五类按钮目标、随注册快照刷新的按钮及摇杆和扳机插件选项、复用声明式表单的局部插件配置
-│   │           └── selection.rs       插件按钮显示名称、随注册快照失效的PNG图标缓存、内置SVG中性前景随主题刷新且保留彩色与通用SVG回退
+│   │           ├── properties.rs      五类按钮目标、使用传入注册快照生成按钮及摇杆和扳机选项的本地化标签与未加载提示、复用声明式表单的局部插件配置
+│   │           └── selection.rs       按传入注册快照复用插件PNG图标、内置SVG中性前景随主题刷新且保留彩色与通用SVG回退
 │   └── mapping/
 │       └── gamepad/
 │           ├── target.rs                  五类绑定目标与抽象按键身份

@@ -28,7 +28,7 @@ pub(super) struct Session {
     entry: Table,
     curves: BTreeMap<String, Rc<RefCell<Option<AxisConfig>>>>,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
-    errors: mpsc::Receiver<String>,
+    errors: mpsc::Receiver<mlua::Error>,
     warnings: mpsc::Receiver<String>,
 }
 
@@ -78,7 +78,7 @@ impl Session {
                 tasks.retain(|task| !task.is_finished());
                 tasks.push(tokio::task::spawn_local(async move {
                     if let Err(error) = function.call_async::<()>(()).await {
-                        let _ = errors.send(error.to_string()).await;
+                        let _ = errors.send(error).await;
                     }
                 }));
                 Ok(())
@@ -299,7 +299,7 @@ impl Session {
     pub(super) async fn diagnostic(&mut self) -> mlua::Result<String> {
         tokio::select! {
             error = self.errors.recv() => match error {
-                Some(error) => Err(mlua::Error::external(error)),
+                Some(error) => Err(error),
                 None => std::future::pending().await,
             },
             warning = self.warnings.recv() => match warning {

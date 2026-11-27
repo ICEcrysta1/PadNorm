@@ -4,7 +4,6 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::gamepad::ButtonBinding;
-use super::gamepad::Sources;
 use super::gamepad::Target;
 use super::gamepad::{PressSource, PressTable};
 
@@ -54,30 +53,31 @@ impl State {
         PressSource::all().filter_map(|source| self.captures[source])
     }
 
-    pub(super) fn update(&mut self, sources: &[Sources; 4]) -> PressTable<bool> {
+    pub(super) fn update(
+        &mut self,
+        down: &[PressTable<bool>; 4],
+        bindings: &[PressTable<Option<ButtonBinding>>; 4],
+    ) -> PressTable<bool> {
         let mut consumed = PressTable::default();
         for source in PressSource::all() {
             let capture = &mut self.captures[source];
             if let Some(held) = capture {
-                let down = sources[held.origin].down[source];
-                let rising = down && !self.previous[held.origin][source];
+                let pressed = down[held.origin][source];
+                let rising = pressed && !self.previous[held.origin][source];
                 consumed[source] = true;
                 if held.toggle && held.active && rising {
                     // 解除切换的这次按压仍属于系统键，保持消费直到松开。
                     held.active = false;
                 }
-                if !down && (!held.toggle || !held.active) {
+                if !pressed && (!held.toggle || !held.active) {
                     *capture = None;
                 }
             }
         }
         // 一份报告只解释进入时所在层，避免同次按压在新层再次触发。
         for source in PressSource::all() {
-            let binding = &sources[self.layer].bindings[source];
-            if consumed[source]
-                || !sources[self.layer].down[source]
-                || self.previous[self.layer][source]
-            {
+            let binding = &bindings[self.layer][source];
+            if consumed[source] || !down[self.layer][source] || self.previous[self.layer][source] {
                 continue;
             }
             let Some(ButtonBinding {
@@ -115,7 +115,7 @@ impl State {
                 consumed[source] = false;
             }
         }
-        self.previous = std::array::from_fn(|layer| sources[layer].down);
+        self.previous = *down;
         consumed
     }
 }

@@ -288,7 +288,7 @@ pub(crate) fn install_online(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    super::validate_guid(&plugin.guid)?;
+    super::validate_guid(&plugin.release().guid)?;
     let temporary = std::env::temp_dir();
     let name = format!(
         "padnorm-download-{}-{}",
@@ -300,10 +300,10 @@ pub(crate) fn install_online(
     );
     let relative = Path::new(&name);
     let scratch = checked_target(Some(&temporary), relative)?;
-    let source = scratch.join(&plugin.guid);
+    let source = scratch.join(&plugin.release().guid);
     let result = (|| {
         super::repository::download(plugin, &source)?;
-        install_downloaded(&plugin.guid, &source, commands, wake)
+        install_downloaded(&plugin.release().guid, &source, commands, wake)
     })();
     let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
         if directory.try_exists()? {

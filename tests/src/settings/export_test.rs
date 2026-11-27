@@ -215,14 +215,16 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
     load_active(&root, &settings, device).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
     let mut profile = snapshot.profile.clone();
-    let plugin = serde_saphyr::from_str("{plugin: unavailable_plugin, id: action}").unwrap();
+    let plugin: crate::plugins::ButtonTarget =
+        serde_saphyr::from_str("{plugin: unavailable_plugin, id: action}").unwrap();
     for (index, layer) in profile.layers.iter_mut().enumerate() {
         let south = layer.binding_mut(GamepadButton::South).unwrap();
         south.target = GamepadButton::East.into();
         south.turbo = true;
         south.turbo_interval_ms = 100 + index as u32;
-        layer.binding_mut(GamepadButton::East).unwrap().target =
-            crate::mapping::Target::Plugin { plugin };
+        layer.binding_mut(GamepadButton::East).unwrap().target = crate::mapping::Target::Plugin {
+            plugin: plugin.clone(),
+        };
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()

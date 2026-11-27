@@ -104,39 +104,59 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
         index
             .plugins
             .iter()
-            .all(|plugin| plugin.manifest.is_none() && plugin.logo.is_none())
+            .all(|plugin| plugin.manifest().is_none() && plugin.logo().is_none())
     );
     let mut visible = Catalog::default();
     visible.update(Update::Index(index));
     let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
-    let Update::Plugin(_, plugin) = &update else {
-        panic!("列表后应逐项补齐能力")
+    let Update::Preview {
+        source: preview_source,
+        release: preview_release,
+        preview: Preview::Ready { package, logo },
+    } = &update
+    else {
+        panic!("列表后应逐项补齐能力");
     };
-    assert_eq!(plugin.id, "fast");
-    assert!(plugin.manifest.is_some());
-    assert!(plugin.logo.is_none());
+    assert_eq!(package.manifest.id, "fast");
+    assert!(logo.is_none());
+    let mut outdated = preview_release.clone();
+    outdated.version = "0.0.1".into();
+    visible.update(Update::Preview {
+        source: preview_source.clone(),
+        release: outdated,
+        preview: Preview::Failed,
+    });
+    assert!(visible.indexes[0].plugins[1].is_preview_pending());
     visible.update(update);
-    assert!(visible.indexes[0].plugins[1].manifest.is_some());
-    assert!(visible.indexes[0].plugins[0].manifest.is_none());
+    assert!(visible.indexes[0].plugins[1].manifest().is_some());
+    assert!(visible.indexes[0].plugins[0].manifest().is_none());
     let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
-    let Update::Plugin(_, plugin) = &update else {
-        panic!("能力后应补齐图标")
+    let Update::Preview {
+        preview: Preview::Ready { package, logo },
+        ..
+    } = &update
+    else {
+        panic!("能力后应补齐图标");
     };
-    assert_eq!(plugin.id, "fast");
-    assert!(plugin.logo.is_some());
+    assert_eq!(package.manifest.id, "fast");
+    assert!(logo.is_some());
     visible.update(update);
     release.send(()).unwrap();
     let mut capabilities = BTreeSet::from(["fast".to_owned()]);
     let mut icons = 1;
     for update in updates {
-        let Update::Plugin(_, plugin) = &update else {
-            panic!("清单只发布一次")
+        let Update::Preview {
+            preview: Preview::Ready { package, logo },
+            ..
+        } = &update
+        else {
+            panic!("清单只发布一次");
         };
-        if plugin.logo.is_some() {
-            assert!(capabilities.contains(&plugin.id));
+        if logo.is_some() {
+            assert!(capabilities.contains(&package.manifest.id));
             icons += 1;
         } else {
-            capabilities.insert(plugin.id.clone());
+            capabilities.insert(package.manifest.id.clone());
         }
         visible.update(update);
     }
@@ -148,13 +168,23 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     catalog.refresh(&[source], |update| events.lock().unwrap().push(update));
     assert_eq!(events.lock().unwrap().len(), 1);
     for (before, after) in cached.iter().zip(&catalog.indexes[0].plugins) {
+        let (
+            Preview::Ready {
+                package: before,
+                logo: before_logo,
+            },
+            Preview::Ready {
+                package: after,
+                logo: after_logo,
+            },
+        ) = (&before.preview, &after.preview)
+        else {
+            panic!("已校验预览必须复用")
+        };
+        assert!(Arc::ptr_eq(before, after));
         assert!(Arc::ptr_eq(
-            before.manifest.as_ref().unwrap(),
-            after.manifest.as_ref().unwrap()
-        ));
-        assert!(Arc::ptr_eq(
-            before.logo.as_ref().unwrap(),
-            after.logo.as_ref().unwrap()
+            before_logo.as_ref().unwrap(),
+            after_logo.as_ref().unwrap()
         ));
     }
     server.join().unwrap();
@@ -242,42 +272,35 @@ fn preview_only_reads_manifest_and_png_without_registering_or_loading_logic() {
     let yaml = format!(
         "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
     );
-    let mut plugin: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+    let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
     plugin.load_preview(&agent).unwrap();
-    let preview = plugin.manifest.as_ref().unwrap();
+    let preview = plugin.manifest().unwrap();
     assert_eq!(preview.buttons.len(), 1);
     assert_eq!(preview.sticks.len(), 1);
     assert_eq!(preview.triggers.len(), 1);
     assert_eq!(preview.themes.len(), 1);
-    let logo = plugin.logo.as_ref().unwrap();
+    let logo = plugin.logo().unwrap();
     assert_eq!((logo.width, logo.height), (2, 1));
     assert_eq!(logo.rgba[3], 128);
     assert!(logo.rgba[0] >= 238);
     // 预览数据不参与 YAML 字段解析或序列化。
-    let roundtrip: Plugin =
-        serde_saphyr::from_str(&serde_saphyr::to_string(&plugin).unwrap()).unwrap();
-    assert!(roundtrip.manifest.is_none());
-    assert!(roundtrip.logo.is_none());
+    let roundtrip: Listing =
+        serde_saphyr::from_str(&serde_saphyr::to_string(&plugin.listing).unwrap()).unwrap();
+    assert_eq!(roundtrip, plugin.listing);
+    assert!(Plugin::from(roundtrip).is_preview_pending());
     for _ in 0..invalid_paths.len() + 2 {
-        let mut plugin: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+        let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
         assert!(plugin.load_preview(&agent).is_err());
-        assert!(plugin.manifest.is_some());
-        assert!(plugin.logo.is_none());
+        assert!(plugin.manifest().is_some());
+        assert!(plugin.logo().is_none());
     }
-    let mut without_logo: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+    let mut without_logo = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
     without_logo.load_preview(&agent).unwrap();
-    assert!(without_logo.manifest.is_some());
-    assert!(without_logo.logo.is_none());
-    let mut mismatched: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+    assert!(without_logo.manifest().is_some());
+    assert!(without_logo.logo().is_none());
+    let mut mismatched = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
     assert!(mismatched.load_preview(&agent).is_err());
-    assert!(mismatched.manifest.is_none());
-    assert!(
-        !super::super::REFERENCES
-            .read()
-            .unwrap()
-            .iter()
-            .any(|key| key.plugin == guid)
-    );
+    assert!(mismatched.manifest().is_none());
     server.join().unwrap();
 }
 
@@ -355,24 +378,21 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
             .unwrap()
             .as_nanos()
     ));
-    let mut plugin = Plugin {
+    let mut plugin = Plugin::from(Listing {
         id: "../untrusted-id".into(),
-        guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
-        version: "0.1.0".into(),
         author: String::new(),
         license: String::new(),
         description: Default::default(),
         default_language: None,
-        download_url: String::new(),
-        manifest: None,
-        manifest_text: None,
-        #[cfg(windows)]
-        logo: None,
-        preview_error: None,
-    };
+        release: Release {
+            guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+            version: "0.1.0".into(),
+            download_url: String::new(),
+        },
+    });
     for (index, prefix) in prefixes.iter().enumerate() {
-        plugin.download_url = format!("{base}{prefix}/manifest.yaml");
+        plugin.listing.release.download_url = format!("{base}{prefix}/manifest.yaml");
         let directory = root.join(index.to_string());
         download(&plugin, &directory).unwrap();
         assert_eq!(fs::read(directory.join("main.lua")).unwrap(), b"return {}");
@@ -386,11 +406,11 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         );
     }
     for _ in invalid_paths {
-        plugin.download_url = format!("{base}/invalid/manifest.yaml");
+        plugin.listing.release.download_url = format!("{base}/invalid/manifest.yaml");
         assert!(download(&plugin, &root.join("invalid")).is_err());
         assert!(!root.join("invalid").exists());
     }
-    plugin.download_url = format!("{base}/mismatch/manifest.yaml");
+    plugin.listing.release.download_url = format!("{base}/mismatch/manifest.yaml");
     assert!(download(&plugin, &root.join("mismatch")).is_err());
     assert!(!root.join("mismatch").exists());
     assert!(!root.join("outside.lua").exists());
@@ -440,9 +460,9 @@ fn download_reuses_the_previewed_manifest_without_refetching() {
     let yaml = format!(
         "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {{en: 示例}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
     );
-    let mut plugin: Plugin = serde_saphyr::from_str(&yaml).unwrap();
+    let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
     plugin.load_preview(&agent).unwrap();
-    assert!(plugin.manifest_text.is_some());
+    assert!(plugin.manifest().is_some());
     let root = std::env::temp_dir().join(format!("padnorm-warm-download-{}", std::process::id()));
     download(&plugin, &root).unwrap();
     // 落盘清单与预览原文逐字一致。
@@ -661,7 +681,10 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
         .into();
     let plugins = fetch(&agent, &url).unwrap();
     assert_eq!(plugins.len(), 1);
-    assert_eq!(plugins[0].guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
+    assert_eq!(
+        plugins[0].release.guid,
+        "019b6bae-8fc4-49c9-aef2-2e392d022e7e"
+    );
     assert_eq!(plugins[0].author, "作者");
     assert!(plugins[0].license.is_empty());
     assert_eq!(plugins[0].description.get("en", "en"), "简介");

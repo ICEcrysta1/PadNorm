@@ -109,7 +109,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
             "id: reload_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Reload}\nbuttons: [{id: action, name: {en: Action}}]\n",
         ).unwrap())
         .unwrap();
-    let plugin = registry.button_targets()[0];
+    let plugin = registry.button_targets()[0].clone();
     let capabilities = InputCapabilities::new([GamepadButton::South], [], false);
     let mut profile = Profile::for_device(device);
     let mut mapper = Mapper::new(profile.clone(), capabilities, Arc::new(registry));
@@ -155,16 +155,16 @@ fn disabled_plugins_skip_input_frame_construction() {
     let mut profile = Profile::for_device(device);
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
-        plugin: registry.button_targets()[0],
+        plugin: registry.button_targets()[0].clone(),
     };
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
-        .plugin = Some(registry.sticks()[0]);
+        .plugin = Some(registry.sticks()[0].clone());
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
-        .plugin = Some(registry.triggers()[0]);
+        .plugin = Some(registry.triggers()[0].clone());
     let mut mapper = Mapper::new(
         profile,
         device.input_capabilities(),
@@ -220,33 +220,34 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
     let registry = Box::leak(Box::new(registry));
     let missing: Target =
         serde_saphyr::from_str("{plugin: {plugin: __failed_plugin__, id: button}}").unwrap();
-    let missing_stick = serde_saphyr::from_str("{plugin: __failed_plugin__, id: axis}").unwrap();
-    let missing_trigger =
+    let missing_stick: crate::plugins::StickTarget =
+        serde_saphyr::from_str("{plugin: __failed_plugin__, id: axis}").unwrap();
+    let missing_trigger: crate::plugins::TriggerTarget =
         serde_saphyr::from_str("{plugin: __failed_plugin__, id: trigger}").unwrap();
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         let (south, east) = (GamepadButton::South, GamepadButton::East);
         let layer = &mut profile.layers[0];
-        layer.binding_mut(south).unwrap().target = missing;
+        layer.binding_mut(south).unwrap().target = missing.clone();
         layer.binding_mut(east).unwrap().target = Target::Plugin {
-            plugin: registry.button_targets()[0],
+            plugin: registry.button_targets()[0].clone(),
         };
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()
-            .plugin = Some(missing_stick);
+            .plugin = Some(missing_stick.clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
             .trigger_mut()
-            .plugin = Some(missing_trigger);
+            .plugin = Some(missing_trigger.clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(registry.sticks()[0]);
+            .plugin = Some(registry.sticks()[0].clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
-            .plugin = Some(registry.triggers()[0]);
+            .plugin = Some(registry.triggers()[0].clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
@@ -348,7 +349,7 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     let trigger = layer
         .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
         .trigger_mut();
-    trigger.plugin = Some(registry.triggers()[0]);
+    trigger.plugin = Some(registry.triggers()[0].clone());
     trigger.inner_deadzone = 20.0;
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
@@ -434,7 +435,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     let trigger = profile.layers[0]
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut();
-    trigger.plugin = Some(registry.triggers()[0]);
+    trigger.plugin = Some(registry.triggers()[0].clone());
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
     let registry = std::sync::Arc::new(registry);
@@ -558,13 +559,13 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
                 .stick_mut()
-                .plugin = Some(registry.sticks()[0]);
+                .plugin = Some(registry.sticks()[0].clone());
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
                 .trigger_mut()
-                .plugin = Some(registry.triggers()[0]);
+                .plugin = Some(registry.triggers()[0].clone());
             layer.binding_mut(source).unwrap().target = Target::Plugin {
-                plugin: registry.button_targets()[0],
+                plugin: registry.button_targets()[0].clone(),
             };
         }
         let input = if device.is_xbox() {
@@ -782,25 +783,25 @@ fn plugin_local_values_follow_input_arbitration() {
         "id: other\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Other}\nsticks: [{id: axis, name: {en: Axis}}]\n",
     ).unwrap()).unwrap();
     let registry = std::sync::Arc::new(registry);
-    let action = registry.button_targets()[0];
-    let axis = registry.sticks()[0];
-    let pedal = registry.triggers()[0];
+    let action = registry.button_targets()[0].clone();
+    let axis = registry.sticks()[0].clone();
+    let pedal = registry.triggers()[0].clone();
 
     for device in DEVICES {
         let mut profile = Profile::for_device(device);
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()
-            .plugin = Some(axis);
+            .plugin = Some(axis.clone());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(axis);
+            .plugin = Some(axis.clone());
         assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(registry.sticks()[1]);
+            .plugin = Some(registry.sticks()[1].clone());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
@@ -808,11 +809,11 @@ fn plugin_local_values_follow_input_arbitration() {
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
             .trigger_mut()
-            .plugin = Some(pedal);
+            .plugin = Some(pedal.clone());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
-            .plugin = Some(pedal);
+            .plugin = Some(pedal.clone());
         assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
@@ -821,14 +822,16 @@ fn plugin_local_values_follow_input_arbitration() {
         profile.layers[1]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(axis);
+            .plugin = Some(axis.clone());
 
         let layer = &mut profile.layers[0];
         for (button, speed) in device.input_buttons[..2].iter().zip([21.0, 42.0]) {
-            layer.binding_mut(*button).unwrap().target = Target::Plugin { plugin: action };
+            layer.binding_mut(*button).unwrap().target = Target::Plugin {
+                plugin: action.clone(),
+            };
             layer.set_plugin_value(
                 crate::settings::profile::PluginSlot::Button((*button).into()),
-                action.key(&registry),
+                action.key().clone(),
                 "speed".into(),
                 ConfigValue::Slider(speed),
                 &registry,
@@ -841,7 +844,7 @@ fn plugin_local_values_follow_input_arbitration() {
             .inner_deadzone = 60.0;
         layer.set_plugin_value(
             PluginSlot::Axis(crate::mapping::gamepad::Axis::LeftStick),
-            axis.key(&registry),
+            axis.key().clone(),
             "speed".into(),
             ConfigValue::Slider(110.0),
             &registry,
@@ -856,7 +859,9 @@ fn plugin_local_values_follow_input_arbitration() {
             .iter()
             .find(|button| button.trigger_axis() == Some(Axis::RightTrigger))
             .unwrap();
-        layer.binding_mut(button).unwrap().target = Target::Plugin { plugin: action };
+        layer.binding_mut(button).unwrap().target = Target::Plugin {
+            plugin: action.clone(),
+        };
         let yaml = profile.to_yaml().unwrap();
         let profile = Profile::parse_for_device(&yaml, device).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
@@ -969,11 +974,13 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
                 .unwrap(),
             )
             .unwrap();
-    let plugin = registry.button_targets()[0];
+    let plugin = registry.button_targets()[0].clone();
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for source in &device.input_buttons[..2] {
-            profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin { plugin };
+            profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin {
+                plugin: plugin.clone(),
+            };
         }
         let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
@@ -1231,11 +1238,11 @@ mod shift_tests {
                 profile.layers[1]
                     .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
                     .trigger_mut()
-                    .plugin = Some(registry.triggers()[side]);
+                    .plugin = Some(registry.triggers()[side].clone());
                 profile.layers[1]
                     .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
                     .trigger_mut()
-                    .plugin = Some(registry.triggers()[1 - side]);
+                    .plugin = Some(registry.triggers()[1 - side].clone());
                 let mut mapper =
                     ReportMapper::new(profile, device, std::sync::Arc::new(registry.clone()));
                 for (travel, layer) in [(255, 1), (128, 1), (100, 1), (0, 0)] {

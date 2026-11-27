@@ -8,40 +8,14 @@ use repository::Plugin;
 use repository::Source;
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy)]
-enum Entry<'a> {
-    Available(&'a Source, &'a Plugin),
-    Installed(&'a PluginEntry),
-}
-
-impl<'a> Entry<'a> {
-    fn guid(self) -> Option<&'a str> {
-        match self {
-            Self::Available(_, plugin) => Some(&plugin.guid),
-            Self::Installed(entry) => entry
-                .manifest
-                .as_ref()
-                .map(|manifest| manifest.guid.as_str()),
-        }
-    }
-
-    fn name(self) -> std::borrow::Cow<'a, str> {
-        match self {
-            Self::Available(_, plugin) => std::borrow::Cow::Borrowed(localized_text(
-                &plugin.name,
-                plugin.default_language.as_deref(),
-            )),
-            Self::Installed(entry) => entry.name(),
-        }
-    }
-
-    fn matches(self, query: &str) -> bool {
-        let id = match self {
-            Self::Available(_, plugin) => Some(plugin.id.as_str()),
-            Self::Installed(entry) => entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
-        };
-        matches_search(&self.name(), id, query)
-    }
+struct Entry<'a> {
+    guid: Option<&'a str>,
+    id: Option<&'a str>,
+    name: std::borrow::Cow<'a, str>,
+    online: Option<(&'a Source, &'a Plugin)>,
+    installed: Option<&'a PluginEntry>,
+    enabled: bool,
+    has_update: bool,
 }
 
 impl Page {
@@ -51,10 +25,10 @@ impl Page {
             .map(|&index| &self.registry.entries()[index])
     }
 
-    pub(super) fn has_update(&self, plugin: &Plugin) -> bool {
-        self.installed(&plugin.guid)
+    pub(super) fn has_update(plugin: &Plugin, installed: Option<&PluginEntry>) -> bool {
+        installed
             .and_then(|entry| entry.manifest.as_ref())
-            .is_some_and(|manifest| newer(&plugin.version, &manifest.version))
+            .is_some_and(|manifest| newer(&plugin.release().version, &manifest.version))
     }
 
     pub(super) fn online_view<'a>(
@@ -67,45 +41,61 @@ impl Page {
             .iter()
             .filter(|index| index.source.enabled)
             .flat_map(|index| {
-                index
-                    .plugins
-                    .iter()
-                    .map(|plugin| Entry::Available(&index.source, plugin))
+                index.plugins.iter().map(|plugin| {
+                    let listing = &plugin.listing;
+                    let guid = &listing.release.guid;
+                    let installed = self.installed(guid);
+                    Entry {
+                        guid: Some(guid),
+                        id: Some(&listing.id),
+                        name: localized_text(&listing.name, listing.default_language.as_deref())
+                            .into(),
+                        online: Some((&index.source, plugin)),
+                        installed,
+                        enabled: installed.is_some_and(|entry| self.enabled(entry)),
+                        has_update: Self::has_update(plugin, installed),
+                    }
+                })
             })
             .collect();
-        let mut listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid()).collect();
+        let mut listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid).collect();
         plugins.extend(
             self.registry
                 .entries()
                 .iter()
                 .filter(|entry| entry.source == PluginSource::Online)
-                .map(Entry::Installed)
-                .filter(|item| item.guid().is_none_or(|guid| listed.insert(guid))),
+                .filter_map(|entry| {
+                    let guid = entry
+                        .manifest
+                        .as_ref()
+                        .map(|manifest| manifest.guid.as_str());
+                    guid.is_none_or(|guid| listed.insert(guid)).then(|| Entry {
+                        guid,
+                        id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
+                        name: entry.name(),
+                        online: None,
+                        installed: Some(entry),
+                        enabled: self.enabled(entry),
+                        has_update: false,
+                    })
+                }),
         );
         plugins.sort_by(|a, b| {
             self.registry
-                .last_used(b.guid().unwrap_or_default())
-                .cmp(&self.registry.last_used(a.guid().unwrap_or_default()))
-                .then_with(|| a.name().cmp(&b.name()))
+                .last_used(b.guid.unwrap_or_default())
+                .cmp(&self.registry.last_used(a.guid.unwrap_or_default()))
+                .then_with(|| a.name.cmp(&b.name))
         });
-        let enabled = |item: Entry<'_>| match item {
-            Entry::Available(_, plugin) => self
-                .installed(&plugin.guid)
-                .is_some_and(|entry| self.enabled(entry)),
-            Entry::Installed(entry) => self.enabled(entry),
-        };
-        let has_update =
-            |item| matches!(item, Entry::Available(_, plugin) if self.has_update(plugin));
         let enabled_count = plugins
             .iter()
-            .filter(|item| enabled(**item))
-            .filter_map(|item| item.guid())
+            .filter(|item| item.enabled)
+            .filter_map(|item| item.guid)
             .collect::<BTreeSet<_>>()
             .len();
         let updates = plugins
             .iter()
-            .filter(|item| has_update(**item))
-            .filter_map(|item| item.guid())
+            .filter(|item| item.has_update)
+            .filter_map(|item| item.guid)
             .collect::<BTreeSet<_>>()
             .len();
         let last_check = catalog
@@ -199,12 +189,12 @@ impl Page {
         let content = column![status, filters].spacing(16).width(Fill);
         let query = self.search.trim().to_lowercase();
         plugins.retain(|item| {
-            item.matches(&query)
+            matches_search(&item.name, item.id, &query)
                 && match self.online_filter {
                     Filter::All => true,
-                    Filter::Enabled => enabled(*item),
-                    Filter::Disabled => !enabled(*item),
-                    Filter::Updates => has_update(*item),
+                    Filter::Enabled => item.enabled,
+                    Filter::Disabled => !item.enabled,
+                    Filter::Updates => item.has_update,
                 }
         });
         let empty = plugins.is_empty();
@@ -212,8 +202,7 @@ impl Page {
         for is_enabled in [true, false] {
             let group: Vec<_> = plugins
                 .iter()
-                .copied()
-                .filter(|item| enabled(*item) == is_enabled)
+                .filter(|item| item.enabled == is_enabled)
                 .collect();
             if group.is_empty() {
                 continue;
@@ -236,12 +225,14 @@ impl Page {
             ]
             .width(Fill);
             for item in group {
-                rows = rows
-                    .push(match item {
-                        Entry::Available(source, plugin) => self.online_entry(source, plugin),
-                        Entry::Installed(entry) => self.entry(entry),
-                    })
-                    .push(controls::divider());
+                let row = if let Some((source, plugin)) = item.online {
+                    self.online_entry(source, plugin, item)
+                } else if let Some(installed) = item.installed {
+                    self.entry(installed)
+                } else {
+                    continue;
+                };
+                rows = rows.push(row).push(controls::divider());
             }
             groups = groups.push(rows);
         }
@@ -257,25 +248,27 @@ impl Page {
         content.push(groups).into()
     }
 
-    fn online_entry<'a>(&'a self, source: &'a Source, plugin: &'a Plugin) -> Element<'a, Message> {
-        let installed = self.installed(&plugin.guid);
-        let enabled = installed.is_some_and(|entry| self.enabled(entry));
+    fn online_entry<'a>(
+        &'a self,
+        source: &'a Source,
+        plugin: &'a Plugin,
+        item: &Entry<'a>,
+    ) -> Element<'a, Message> {
+        let installed = item.installed;
+        let enabled = item.enabled;
+        let release = plugin.release();
         let selected = self
             .online_selected
             .as_ref()
-            .is_some_and(|(url, guid)| url == &source.url && guid == &plugin.guid)
+            .is_some_and(|(url, guid)| url == &source.url && guid == &release.guid)
             || (self.online_selected.is_none()
                 && installed.is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)));
         let icon = if let Some(entry) = installed {
             self.logo(entry, 40)
         } else {
-            plugin_logo(
-                self.online_logos.get(&plugin.download_url),
-                40,
-                theme::curve(),
-            )
+            plugin_logo(self.online_logos.get(release), 40, theme::curve())
         };
-        let icon: Element<'_, Message> = if self.has_update(plugin) {
+        let icon: Element<'_, Message> = if item.has_update {
             iced::widget::stack![
                 icon,
                 container(
@@ -302,22 +295,19 @@ impl Page {
             row![
                 icon,
                 column![
-                    controls::label(localized_text(
-                        &plugin.name,
-                        plugin.default_language.as_deref()
-                    ))
-                    .font(Font {
-                        weight: font::Weight::Medium,
-                        ..theme::FONT
-                    })
-                    .color(if installed.is_none() || enabled {
-                        theme::text_primary()
-                    } else {
-                        theme::text()
-                    }),
+                    controls::label(item.name.clone())
+                        .font(Font {
+                            weight: font::Weight::Medium,
+                            ..theme::FONT
+                        })
+                        .color(if installed.is_none() || enabled {
+                            theme::text_primary()
+                        } else {
+                            theme::text()
+                        }),
                     controls::caption(localized_text(
-                        &plugin.description,
-                        plugin.default_language.as_deref()
+                        &plugin.listing.description,
+                        plugin.listing.default_language.as_deref()
                     ))
                 ]
                 .spacing(3)
@@ -330,13 +320,13 @@ impl Page {
         .width(Fill)
         .on_press(Message::SelectOnline(
             source.url.clone(),
-            plugin.guid.clone(),
+            release.guid.clone(),
         ));
         let action: Element<'_, Message> = if let Some(entry) = installed {
             controls::toggle(
                 enabled,
                 (!self.busy && entry.is_registered())
-                    .then(|| Message::Toggle(plugin.guid.clone(), !enabled)),
+                    .then(|| Message::Toggle(release.guid.clone(), !enabled)),
             )
         } else {
             controls::button(
@@ -356,7 +346,7 @@ impl Page {
                     controls::caption(version(
                         installed
                             .and_then(|entry| entry.manifest.as_ref())
-                            .map_or(plugin.version.as_str(), |item| item.version.as_str())
+                            .map_or(release.version.as_str(), |item| item.version.as_str())
                     ))
                     .color(theme::text_tertiary())
                     .width(Fill),
@@ -392,29 +382,25 @@ impl Page {
             .spacing(8)
             .align_y(iced::Center),
             controls::selection_summary(
-                plugin_logo(
-                    self.online_logos.get(&plugin.download_url),
-                    42,
-                    theme::curve()
+                plugin_logo(self.online_logos.get(plugin.release()), 42, theme::curve()),
+                localized_text(
+                    &plugin.listing.name,
+                    plugin.listing.default_language.as_deref()
                 ),
-                localized_text(&plugin.name, plugin.default_language.as_deref()),
-                Some(plugin_id(&plugin.id)),
+                Some(plugin_id(&plugin.listing.id)),
             ),
             controls::divider(),
             integration(
                 online_source_name(source),
-                &plugin.guid,
-                [&plugin.author, ""],
+                &plugin.release().guid,
+                [&plugin.listing.author, ""],
                 [
-                    &plugin.license,
-                    plugin
-                        .manifest
-                        .as_deref()
-                        .map_or("", |item| item.license.as_str()),
+                    &plugin.listing.license,
+                    plugin.manifest().map_or("", |item| item.license.as_str()),
                 ],
             ),
             controls::divider(),
-            if plugin.manifest.is_none() && plugin.preview_error.is_none() {
+            if plugin.is_preview_pending() {
                 column![
                     controls::label(message::plugin_capabilities()).color(theme::text()),
                     controls::caption(message::ui_reading())
@@ -422,7 +408,7 @@ impl Page {
                 .spacing(10)
                 .into()
             } else {
-                capabilities(plugin.manifest.as_deref())
+                capabilities(plugin.manifest())
             },
         ]
         .spacing(14)

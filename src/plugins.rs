@@ -127,8 +127,7 @@ pub struct Registry {
     triggers: Vec<TriggerTarget>,
     diagnostics: Vec<Diagnostic>,
     configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
-    keys: BTreeMap<usize, ControlId>,
-    locations: BTreeMap<(u8, usize), (usize, usize)>,
+    locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
     #[cfg(windows)]
     pub(crate) preferences: BTreeMap<String, manager::Preference>,
     #[cfg(windows)]
@@ -219,8 +218,6 @@ impl PngIcon {
     }
 }
 
-// 进程内按插件 GUID 和控件 ID 分配轻量引用，刷新不改变已有草稿的身份。
-static REFERENCES: RwLock<Vec<ControlId>> = RwLock::new(Vec::new());
 static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
 // 首次扫描失败不缓存错误；初始化串行，后续调用可重试。
 static REGISTRY_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -232,19 +229,6 @@ static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
 #[cfg(windows)]
 pub(crate) fn registry_version() -> u64 {
     REGISTRY_VERSION.load(Ordering::Acquire)
-}
-
-fn retain_reference(mut key: ControlId) -> usize {
-    if validate_guid(&key.plugin).is_ok() {
-        key.plugin.make_ascii_lowercase();
-    }
-    let mut references = REFERENCES.write().expect("插件引用锁已中毒");
-    if let Some(index) = references.iter().position(|item| item == &key) {
-        index
-    } else {
-        references.push(key);
-        references.len() - 1
-    }
 }
 
 pub(crate) fn directory() -> io::Result<PathBuf> {
@@ -287,55 +271,43 @@ pub(crate) fn publish(registry: Registry) -> io::Result<()> {
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
 macro_rules! control_target {
     ($name:ident, $field:ident, $list:ident, $kind:expr) => {
-        #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-        pub(crate) struct $name(usize);
+        #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+        pub(crate) struct $name(Arc<ControlId>);
 
         impl $name {
-            pub(crate) fn key(self, registry: &Registry) -> ControlId {
-                self.key_with_registry(Some(registry))
+            pub(crate) fn key(&self) -> &ControlId {
+                &self.0
             }
-            pub(crate) fn key_with_registry(self, registry: Option<&Registry>) -> ControlId {
-                registry
-                    .and_then(|registry| registry.keys.get(&self.0))
-                    .cloned()
-                    .unwrap_or_else(|| REFERENCES.read().expect("插件引用锁已中毒")[self.0].clone())
+            pub(crate) fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
+                registry.locations[$kind].get(self.key()).copied()
             }
-            pub(crate) fn location(self, registry: &Registry) -> Option<(usize, usize)> {
-                registry.locations.get(&($kind, self.0)).copied()
-            }
-            pub(crate) fn plugin(self, registry: &Registry) -> Option<usize> {
+            pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
+            }
+            #[cfg(windows)]
+            pub(crate) fn declaration<'a>(
+                &self,
+                registry: &'a Registry,
+            ) -> Option<(&'a Manifest, &'a ControlDeclaration)> {
+                let (plugin, control) = self.location(registry)?;
+                let manifest = &registry.manifests[plugin];
+                Some((manifest, &manifest.$field[control]))
             }
         }
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                REFERENCES.read().expect("插件引用锁已中毒")[self.0].serialize(serializer)
+                self.key().serialize(serializer)
             }
         }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let key = ControlId::deserialize(deserializer)?;
+                let mut key = ControlId::deserialize(deserializer)?;
                 validate_id(&key.plugin).map_err(serde::de::Error::custom)?;
                 validate_id(&key.id).map_err(serde::de::Error::custom)?;
-                Ok(Self(retain_reference(key)))
-            }
-        }
-        impl std::fmt::Display for $name {
-            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                let registry = registry().map_err(|_| std::fmt::Error)?;
-                if let Some((plugin, control)) = self.location(&registry) {
-                    let manifest = &registry.manifests[plugin];
-                    formatter.write_str(&crate::i18n::display::control_title(
-                        localized_text(&manifest.name, manifest.default_language.as_deref()),
-                        localized_text(
-                            &manifest.$field[control].name,
-                            manifest.default_language.as_deref(),
-                        ),
-                    ))
-                } else {
-                    let key = self.key(&registry);
-                    formatter.write_str(&message::err_plugin_unloaded(&key.plugin, &key.id))
+                if validate_guid(&key.plugin).is_ok() {
+                    key.plugin.make_ascii_lowercase();
                 }
+                Ok(Self(Arc::new(key)))
             }
         }
         impl Registry {
@@ -533,17 +505,15 @@ impl Registry {
             (2, &manifest.triggers),
         ] {
             for (control, item) in items.iter().enumerate() {
-                let key = ControlId {
+                let key = Arc::new(ControlId {
                     plugin: manifest.guid.clone(),
                     id: item.id.clone(),
-                };
-                let index = retain_reference(key.clone());
-                self.keys.insert(index, key);
-                self.locations.insert((kind, index), (plugin, control));
+                });
+                self.locations[kind].insert(key.clone(), (plugin, control));
                 match kind {
-                    0 => self.buttons.push(ButtonTarget(index)),
-                    1 => self.sticks.push(StickTarget(index)),
-                    _ => self.triggers.push(TriggerTarget(index)),
+                    0 => self.buttons.push(ButtonTarget(key)),
+                    1 => self.sticks.push(StickTarget(key)),
+                    _ => self.triggers.push(TriggerTarget(key)),
                 }
             }
         }
@@ -668,7 +638,7 @@ impl Registry {
     }
 
     #[cfg(windows)]
-    pub(crate) fn button_icon(&self, target: ButtonTarget) -> Option<&Arc<PngIcon>> {
+    pub(crate) fn button_icon(&self, target: &ButtonTarget) -> Option<&Arc<PngIcon>> {
         let (plugin, control) = target.location(self)?;
         let path = self.manifests[plugin].buttons[control].icon.as_ref()?;
         self.icons.get(&self.directories[plugin].join(path))

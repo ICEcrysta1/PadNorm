@@ -20,11 +20,11 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
             if let Some(touchpad) = layer.touchpad_mut() {
                 let binding = Some(ButtonBinding {
                     turbo_jitter_ms: 10,
-                    ..legacy
+                    ..legacy.clone()
                 });
-                touchpad.left.touch = binding;
-                touchpad.left.press = binding;
-                touchpad.right.touch = binding;
+                touchpad.left.touch = binding.clone();
+                touchpad.left.press = binding.clone();
+                touchpad.right.touch = binding.clone();
                 touchpad.right.press = binding;
             }
         }
@@ -241,7 +241,9 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
     for source in devices {
         let mut original = Profile::for_device(source);
         for (index, layer) in original.layers.iter_mut().enumerate() {
-            layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin };
+            layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
+                plugin: plugin.clone(),
+            };
             layer.binding_mut(GamepadButton::East).unwrap().target = Target::Keyboard {
                 keyboard: crate::mapping::keyboard::Key::N,
             };
@@ -283,7 +285,9 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
             for (index, layer) in loaded.layers.iter().enumerate() {
                 assert_eq!(
                     layer.binding(GamepadButton::South).unwrap().target,
-                    Target::Plugin { plugin }
+                    Target::Plugin {
+                        plugin: plugin.clone()
+                    }
                 );
                 assert_eq!(
                     layer.binding(GamepadButton::East),
@@ -313,6 +317,7 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                         .binding(GamepadButton::West)
                         .unwrap()
                         .target
+                        .clone()
                 };
                 assert_eq!(layer.binding(GamepadButton::West).unwrap().target, expected);
                 assert_eq!(layer.touchpad().is_some(), !destination.is_xbox());
@@ -434,7 +439,9 @@ fn loading_preserves_plugin_id_scalar_strings() {
         serde_saphyr::from_str("{plugin: 001, id: no}").unwrap();
     let trigger: crate::plugins::TriggerTarget =
         serde_saphyr::from_str("{plugin: yes, id: 0x10}").unwrap();
-    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin: button };
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
+        plugin: button.clone(),
+    };
     layer.touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(Target::Plugin { plugin: button }));
     layer
@@ -505,7 +512,9 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     let mut profile = Profile::for_device(edge);
     let layer = &mut profile.layers[0];
-    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin };
+    layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
+        plugin: plugin.clone(),
+    };
     let entry = PluginOverride {
         target: ControlId {
             plugin: "missing_plugin".into(),
@@ -948,7 +957,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
     let ours = &mut draft.layers[0];
     let theirs = &mut disk.layers[0];
 
-    ours.binding_mut(GamepadButton::South).unwrap().target = shift;
+    ours.binding_mut(GamepadButton::South).unwrap().target = shift.clone();
     ours.binding_mut(GamepadButton::West)
         .unwrap()
         .turbo_interval_ms = 20;
@@ -1088,14 +1097,16 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
         .plugin = ours
         .axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick()
-        .plugin;
+        .plugin
+        .clone();
     theirs
         .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
         .trigger_mut()
         .plugin = ours
         .axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger()
-        .plugin;
+        .plugin
+        .clone();
     theirs
         .edit_axis(crate::mapping::gamepad::Axis::RightStick)
         .stick_mut()
@@ -1333,7 +1344,7 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
     };
     let mut base = Profile::for_device(device());
     let layer = &mut base.layers[0];
-    layer.binding_mut(GamepadButton::South).unwrap().target = button;
+    layer.binding_mut(GamepadButton::South).unwrap().target = button.clone();
     layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(button));
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)

@@ -289,14 +289,15 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
+    let previous_registry = crate::plugins::registry().unwrap();
     drop(dirty.update(
         pages::button_mapping::Message::Binding(
             crate::mapping::GamepadButton::South.into(),
             pages::button_mapping::BindingEdit::Turbo(true),
         ),
         &snapshot,
+        &previous_registry,
     ));
-    let previous_registry = crate::plugins::registry().unwrap();
     let plugins_directory = directory.join("plugins");
     for (name, guid) in [
         ("GitHub Theme", "21bb14f0-e1fd-4ad6-b150-142cc0591ed0"),
@@ -346,18 +347,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
             check(
-                mapping.view(&snapshot, false),
+                mapping.view(&snapshot, false, plugins.registry()),
                 &mut renderer,
                 Size::new(width, 720.0),
             );
         }
         check(
-            saved.view(&snapshot, false),
+            saved.view(&snapshot, false, plugins.registry()),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(&snapshot, false),
+            dirty.view(&snapshot, false, plugins.registry()),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
@@ -372,7 +373,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             check(plugins.view(&catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(&snapshot, false),
+            mapping.properties(&snapshot, false, plugins.registry()),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -383,9 +384,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Selection::Button(crate::mapping::GamepadButton::LeftTrigger),
             Selection::Touchpad(crate::mapping::TouchpadSide::Left),
         ] {
-            drop(properties.update(pages::button_mapping::Message::Select(selection), &snapshot));
+            drop(properties.update(
+                pages::button_mapping::Message::Select(selection),
+                &snapshot,
+                plugins.registry(),
+            ));
             check(
-                properties.properties(&snapshot, false),
+                properties.properties(&snapshot, false, plugins.registry()),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );
