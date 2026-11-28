@@ -34,7 +34,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     ));
     let metrics = Some(Metrics {
         frequency_hz: 120,
-        conversion_time: None,
+        mapping_time: None,
     });
     status.set_session(&device.id, Phase::Active, metrics);
     status.set_session(&device.id, Phase::Active, metrics);

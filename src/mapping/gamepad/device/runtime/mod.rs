@@ -46,7 +46,7 @@ pub(crate) use status::Phase;
 use status::Status;
 pub(crate) use status::StatusUpdate;
 
-const SDL_UPDATE_INTERVAL: Duration = Duration::from_millis(1);
+const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
@@ -109,7 +109,7 @@ pub(crate) fn run(
         auto_attempted: BTreeMap::new(),
         metrics_started: Instant::now(),
         report_count: 0,
-        submission_time: Duration::ZERO,
+        mapping_time: Duration::ZERO,
         inventory: Inventory::default(),
     };
     let timer = unsafe {
@@ -121,7 +121,7 @@ pub(crate) fn run(
         )
     };
     let timer = (!timer.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(timer) });
-    let due = -(SDL_UPDATE_INTERVAL.as_nanos() as i64 / 100);
+    let due = -(INPUT_POLL_INTERVAL.as_nanos() as i64 / 100);
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         runtime.wake.clear();
@@ -146,11 +146,9 @@ pub(crate) fn run(
             runtime.forward(received);
         }
         unsafe {
-            // SDL 只报告变化，用高分辨率等待推进静止输入；命令和插件结果仍可提前唤醒。
-            if runtime
-                .active
-                .as_ref()
-                .is_some_and(|active| active.model.is_xbox())
+            // SDL 静止时仍需推进映射，DualSense 的非阻塞 HID 读取也依赖主动轮询。
+            // 命令与插件结果仍可提前唤醒设备线程。
+            if runtime.active.is_some()
                 && let Some(timer) = &timer
                 && SetWaitableTimer(timer.as_raw_handle(), &due, 0, None, null(), 0) != 0
             {
@@ -179,7 +177,7 @@ struct Runtime {
     auto_attempted: BTreeMap<String, u64>,
     metrics_started: Instant,
     report_count: u32,
-    submission_time: Duration,
+    mapping_time: Duration,
     inventory: Inventory,
 }
 
@@ -387,7 +385,7 @@ impl Runtime {
                     self.wake.clone(),
                 );
                 // 蓝牙虚拟 USB 在首个映射报告已入队后挂接，宿主可立即读取；随后才记住接管。
-                let started = active.forward(Some(input)).and_then(|()| {
+                let started = active.forward(Some(input)).and_then(|_| {
                     active.device.attach_output()?;
                     hiding::remember_mapping(&self.settings_path, &id, Some(model.name))
                 });
@@ -413,7 +411,7 @@ impl Runtime {
                 self.active = Some(active);
                 self.metrics_started = Instant::now();
                 self.report_count = 0;
-                self.submission_time = Duration::ZERO;
+                self.mapping_time = Duration::ZERO;
             }
             Err(error) => {
                 self.status
@@ -464,10 +462,10 @@ impl Runtime {
             {
                 current.mapping.set_input_capabilities(device.capabilities);
                 match current.forward(Some(*input)) {
-                    Ok(_) => {
+                    Ok(mapping_time) => {
                         received = true;
                         self.report_count += 1;
-                        self.submission_time += current.last_submission_time;
+                        self.mapping_time += mapping_time;
                     }
                     Err(error) => failure = Some(error),
                 }
@@ -542,10 +540,10 @@ impl Runtime {
                     let Some(input) = current.device.read_input()? else {
                         break;
                     };
-                    current.forward(Some(input))?;
+                    let mapping_time = current.forward(Some(input))?;
                     received = true;
                     self.report_count += 1;
-                    self.submission_time += current.last_submission_time;
+                    self.mapping_time += mapping_time;
                 }
                 if !received {
                     current.forward(None)?;
@@ -576,14 +574,12 @@ impl Runtime {
                             Some(Metrics {
                                 frequency_hz: (f64::from(self.report_count) / elapsed.as_secs_f64())
                                     .round() as u32,
-                                conversion_time: self
-                                    .submission_time
-                                    .checked_div(self.report_count),
+                                mapping_time: self.mapping_time.checked_div(self.report_count),
                             }),
                         );
                         self.metrics_started = now;
                         self.report_count = 0;
-                        self.submission_time = Duration::ZERO;
+                        self.mapping_time = Duration::ZERO;
                     }
                 }
                 Err(error) => {
