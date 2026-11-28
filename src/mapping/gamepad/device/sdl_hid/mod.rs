@@ -292,18 +292,16 @@ fn fresh_report(
 }
 
 fn decode_report(bytes: &[u8], bluetooth: bool) -> io::Result<Option<Report>> {
-    match bytes.first() {
-        None => Ok(None),
-        // 蓝牙启用完整报告前，驱动可能已收到一份普通短报告。
-        Some(0x01) if bluetooth => Ok(None),
-        Some(_) if bluetooth => bluetooth::decode_input(bytes).map(Some),
-        Some(_) => {
-            let bytes = bytes
-                .try_into()
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, ReportError))?;
-            Report::from_bytes(bytes).map(Some)
-        }
+    if bluetooth {
+        return Ok(bluetooth::decode_input(bytes));
     }
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    let bytes = bytes
+        .try_into()
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, ReportError))?;
+    Report::from_bytes(bytes).map(Some)
 }
 
 struct Endpoint {

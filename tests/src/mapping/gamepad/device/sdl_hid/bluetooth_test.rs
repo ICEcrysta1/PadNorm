@@ -15,11 +15,11 @@ fn bluetooth_input_preserves_common_state_and_rejects_corruption() {
     assert_eq!(report[54], 0x09);
     assert_eq!(&report[55..], &bytes[56..65]);
     bytes[10] ^= 0x80;
-    assert!(decode_input(&bytes).is_err());
+    assert!(decode_input(&bytes).is_none());
     bytes[0] = 1;
     sign(0xa1, &mut bytes);
-    assert!(decode_input(&bytes).is_err());
-    assert!(decode_input(&bytes[..64]).is_err());
+    assert!(decode_input(&bytes).is_none());
+    assert!(decode_input(&bytes[..64]).is_none());
 }
 
 #[test]

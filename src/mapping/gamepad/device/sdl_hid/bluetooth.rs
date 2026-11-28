@@ -132,9 +132,10 @@ fn invalid_report() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, DeviceError::BluetoothReport)
 }
 
-pub(super) fn decode_input(bytes: &[u8]) -> io::Result<Report> {
+pub(super) fn decode_input(bytes: &[u8]) -> Option<Report> {
+    // 短报告和损坏的报告都无法用于映射，丢弃单帧后继续读取。
     if bytes.len() != 78 || bytes[0] != 0x31 || !check_crc(0xa1, bytes) {
-        return Err(invalid_report());
+        return None;
     }
     // 两种传输共享 63 字节状态，保留序号、触点和时间戳。
     let mut report = [0; 64];
@@ -142,7 +143,7 @@ pub(super) fn decode_input(bytes: &[u8]) -> io::Result<Report> {
     report[1..].copy_from_slice(&bytes[2..65]);
     // 报告的连接状态应与虚拟 USB 传输一致，保留耳机等其他状态位。
     report[54] |= 0x08;
-    Report::from_bytes(report)
+    Report::from_bytes(report).ok()
 }
 
 pub(super) fn encode_output(bytes: &[u8], sequence: u8) -> io::Result<[u8; 78]> {
