@@ -10,7 +10,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut sdl = Sdl::open(&path).unwrap();
     let mut hid = super::super::sdl_hid::HidBackend::load(&path).unwrap();
-    assert!(hid.devices().0.iter().all(|device| device.can_takeover));
+    assert!(hid.devices(None).0.iter().all(|device| device.can_takeover));
     let library = &sdl.api._library;
     let attach = unsafe {
         *library

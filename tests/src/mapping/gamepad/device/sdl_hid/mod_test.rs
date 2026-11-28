@@ -86,11 +86,39 @@ fn bluetooth_startup_skips_bad_input_and_uses_the_next_valid_report() {
 fn unchanged_enumeration_keeps_the_inventory_generation() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut hid = HidBackend::load(&path).unwrap();
-    let (first, generation) = hid.devices();
+    let (first, generation, _) = hid.devices(None);
     let first = first.to_vec();
-    // 强制节流到期触发重枚举；清单内容不变时代数不得递增。
+    // 强制节流到期检查；清单内容不变时代数不得递增。
     hid.next_scan = Instant::now();
-    let (second, next_generation) = hid.devices();
+    let (second, next_generation, _) = hid.devices(None);
     assert_eq!(first, second);
     assert_eq!(generation, next_generation);
+}
+
+#[test]
+fn missing_bluetooth_node_is_removed_without_sdl_notification() {
+    unsafe extern "C" fn unchanged() -> u32 {
+        1
+    }
+
+    let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
+    let mut hid = HidBackend::load(&path).unwrap();
+    Arc::get_mut(&mut hid.api).unwrap().changes = unchanged;
+    hid.changes = 1;
+    let id = r"\\?\HID#VID&0002054c_PID&0df2#padnorm-disconnect-test#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    let model = discovery::model(0x054c, 0x0df2, SDL_GAMEPAD_TYPE_PS5).unwrap();
+    hid.devices.push(DeviceInfo {
+        id: id.into(),
+        model: Some(model),
+        name: model.name.into(),
+        connection: Connection::Wireless,
+        arrival: 1,
+        can_takeover: true,
+        capabilities: model.input_capabilities(),
+    });
+
+    let (devices, revision, disconnected) = hid.devices(Some(id));
+    assert!(devices.is_empty());
+    assert_eq!(revision, 1);
+    assert!(disconnected);
 }

@@ -208,7 +208,7 @@ impl Status {
                     device.metrics = previous.metrics;
                 }
             } else if active_id == Some(previous.info.id.as_str()) {
-                // 独占与 HID 重启期间枚举可能暂时不可见；存活由实际输入句柄判断。
+                // 独占与 HID 重启期间枚举可能暂时不可见；由设备线程判断会话是否已断开。
                 devices.push(previous.clone());
             }
         }

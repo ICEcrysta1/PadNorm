@@ -38,6 +38,7 @@ enum Endpoint {
         native: DualSenseOutput,
         control: Box<Control>,
         model: &'static DeviceDefinition,
+        transport: Transport,
         last: Report,
     },
     Xbox {
@@ -94,6 +95,7 @@ impl Session {
                             native,
                             control,
                             model,
+                            transport,
                             last,
                         },
                         input,
@@ -143,6 +145,16 @@ impl Session {
             Ok((endpoint, input)) => Ok((Self { endpoint, hiding }, input)),
             Err(error) => crate::with_cleanup(Err(error), hiding.release(), crate::Cleanup::Device),
         }
+    }
+
+    pub(super) fn is_bluetooth(&self) -> bool {
+        matches!(
+            self.endpoint,
+            Endpoint::DualSense {
+                transport: Transport::Bluetooth,
+                ..
+            }
+        )
     }
 
     pub(super) fn read_input(&mut self) -> io::Result<Option<Input>> {

@@ -29,6 +29,7 @@ use super::sdl::sdl_api;
 use crate::mapping::gamepad::discovery;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::mapping::gamepad::discovery::windows;
 use crate::mapping::gamepad::discovery::windows::Interface;
 use crate::mapping::gamepad::inputs::Report;
 use crate::mapping::gamepad::inputs::ReportError;
@@ -88,20 +89,33 @@ impl HidBackend {
         })
     }
 
-    /// 返回当前清单及其代数；清单内容变化时代数递增，调用方据此跳过无变化时的重建。
-    pub(super) fn devices(&mut self) -> (&[DeviceInfo], u64) {
+    /// 返回清单、代数以及活动蓝牙实例是否已移除。
+    pub(super) fn devices(&mut self, active_bluetooth: Option<&str>) -> (&[DeviceInfo], u64, bool) {
         let now = Instant::now();
+        if now < self.next_scan {
+            return (&self.devices, self.revision, false);
+        }
+        self.next_scan = now + Duration::from_millis(300);
         let changes = unsafe { (self.api.changes)() };
-        if now >= self.next_scan && (changes == 0 || changes != self.changes) {
+        if changes == 0 || changes != self.changes {
             let devices = self.enumerate();
             if devices != self.devices {
                 self.devices = devices;
                 self.revision += 1;
             }
             self.changes = changes;
-            self.next_scan = now + Duration::from_millis(300);
+        } else {
+            // 蓝牙 HID 输入节点可能已移除，即使 SDL 清单代数没有变化。
+            let count = self.devices.len();
+            self.devices.retain(|device| {
+                device.connection != Connection::Wireless || !windows::interface_missing(&device.id)
+            });
+            self.revision += u64::from(self.devices.len() != count);
         }
-        (&self.devices, self.revision)
+        let disconnected = active_bluetooth.is_some_and(|id| {
+            self.devices.iter().all(|device| device.id != id) && windows::interface_missing(id)
+        });
+        (&self.devices, self.revision, disconnected)
     }
 
     fn enumerate(&self) -> Vec<DeviceInfo> {
@@ -124,7 +138,7 @@ impl HidBackend {
                 SDL_HID_API_BUS_BLUETOOTH => Connection::Wireless,
                 _ => continue,
             };
-            let Interface::Physical(arrival) = discovery::windows::physical_interface(&path) else {
+            let Interface::Physical(arrival) = windows::physical_interface(&path) else {
                 continue;
             };
             if devices

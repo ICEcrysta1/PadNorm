@@ -12,6 +12,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Inte
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Interface_ListW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Parent;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_NORMAL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
@@ -36,6 +37,20 @@ pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
         .ok_or_else(|| io::Error::other(DeviceError::HidPath))
+}
+
+/// 只将 Windows 确认已移除的 HID 实例视为断开。
+pub(in crate::mapping::gamepad) fn interface_missing(path: &str) -> bool {
+    interface_instance(path).is_ok_and(|instance| {
+        let mut node = 0;
+        unsafe {
+            CM_Locate_DevNodeW(
+                &mut node,
+                wide(&instance).as_ptr(),
+                CM_LOCATE_DEVNODE_NORMAL,
+            ) == CR_NO_SUCH_DEVNODE
+        }
+    })
 }
 
 pub(in crate::mapping::gamepad) enum Interface {
