@@ -17,7 +17,7 @@ src/mapping/gamepad/
 │   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、实例能力探测、重映射后的快照刷新和震动发送
 │   ├── sdl_hid/
 │   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
-│   │   └── bluetooth.rs              蓝牙原包封装、Feature 帧与校验
+│   │   └── bluetooth.rs              蓝牙原包封装、启动时预读常用 Feature、校验与反馈
 │   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 ├── discovery/
 │   ├── mod.rs                        实体发现结果、连接实例能力快照、连接类型及 SDL 型号关联
@@ -33,7 +33,7 @@ src/mapping/gamepad/
     ├── viiper.rs                     运行库加载、USB/IP 服务生命周期与端口管理
     ├── dualsense/
     │   ├── mod.rs                    按抽象输出叠加到 DualSense 原帧，保留未参与映射的字段
-    │   ├── native.rs                 选择型号创建符号及虚拟 USB 端点，提交原生报告及注册反馈回调
+    │   ├── native.rs                 选择同型号虚拟 USB 端点，提交原生报告、注册反馈回调，蓝牙来源首帧就绪后挂接
     │   └── viiper/                   raw 扩展 ABI、源码补丁与构建说明
     └── xbox/
         ├── mod.rs                    从抽象输出生成 Xbox 360 报告及量化轴值

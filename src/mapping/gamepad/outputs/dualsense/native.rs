@@ -30,12 +30,14 @@ type CreateRaw = unsafe extern "C" fn(
     HidSetFeature,
 ) -> u8;
 type Submit = unsafe extern "C" fn(usize, *const u8, u32) -> u8;
+type Attach = unsafe extern "C" fn(usize) -> u8;
 type RemoveDevice = unsafe extern "C" fn(usize) -> u8;
 
 pub(crate) struct NativeDevice {
     server: UsbIpServer,
     device: usize,
     submit: Submit,
+    attach: Option<Attach>,
     remove_device: RemoveDevice,
 }
 
@@ -75,6 +77,15 @@ impl NativeDevice {
                     .get(b"SubmitDualSenseEdgeRawInput\0")
                     .map_err(io::Error::other)?
             },
+            attach: if transport == Transport::Bluetooth {
+                Some(unsafe {
+                    *library
+                        .get(b"AttachDualSenseRawDevice\0")
+                        .map_err(io::Error::other)?
+                })
+            } else {
+                None
+            },
             remove_device: unsafe {
                 *library
                     .get(b"RemoveDualSenseDevice\0")
@@ -89,7 +100,7 @@ impl NativeDevice {
                 device.server.handle,
                 &mut device.device,
                 device.server.bus,
-                1,
+                u8::from(device.attach.is_none()),
                 descriptor.as_ptr(),
                 descriptor.len() as u32,
                 speed,
@@ -104,6 +115,15 @@ impl NativeDevice {
             return Err(io::Error::other(DeviceError::RawAttach(model.name)));
         }
         Ok(device)
+    }
+
+    pub fn attach(&self, model: &'static str) -> io::Result<()> {
+        if let Some(attach) = self.attach
+            && unsafe { attach(self.device) } == 0
+        {
+            return Err(io::Error::other(DeviceError::RawAttach(model)));
+        }
+        Ok(())
     }
 
     pub fn submit(&self, report: &Report) -> io::Result<()> {

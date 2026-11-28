@@ -9,6 +9,55 @@
  )
  
  const (
+--- a/device/dualsense/descriptor.go
++++ b/device/dualsense/descriptor.go
+@@ -1,6 +1,8 @@
+ package dualsense
+ 
+ import (
++	"slices"
++
+ 	"github.com/Alia5/VIIPER/usb"
+ 	"github.com/Alia5/VIIPER/usb/hid"
+ )
+@@ -169,3 +171,37 @@
+ 		2: "DualSense Wireless Controller",
+ 	},
+ }
++
++// 普通 DualSense 的 USB 报告长度以实测描述符为准：
++// https://github.com/nondebug/dualsense/blob/main/report-descriptor-usb.txt
++func standardRawReportDescriptor(descriptor hid.ReportDescriptor) hid.ReportDescriptor {
++	descriptor.Items = slices.Clone(descriptor.Items)
++	for i, item := range descriptor.Items {
++		collection, ok := item.(hid.Collection)
++		if !ok {
++			continue
++		}
++		var reportID uint8
++		items := make([]hid.Item, 0, len(collection.Items))
++		for _, item := range collection.Items {
++			switch value := item.(type) {
++			case hid.ReportID:
++				reportID = value.ID
++			case hid.ReportCount:
++				switch reportID {
++				case ReportIDOutput:
++					item = hid.ReportCount{Count: 47}
++				case 0xF2:
++					item = hid.ReportCount{Count: 15}
++				}
++			}
++			// 这个范围内的 Profile 报告属于 Edge。
++			if reportID < 0x60 || reportID > 0x7B {
++				items = append(items, item)
++			}
++		}
++		collection.Items = items
++		descriptor.Items[i] = collection
++	}
++	return descriptor
++}
 --- a/device/dualsense/device.go
 +++ b/device/dualsense/device.go
 @@ -7,6 +7,7 @@
@@ -36,7 +85,7 @@
  	d.descriptor.Device.IDProduct = DefaultPIDDS
  	if edge {
  		d.descriptor.Device.IDProduct = DefaultPIDDSEdge
-@@ -462,3 +466,235 @@
+@@ -462,3 +466,237 @@
  
  	return b
  }
@@ -94,6 +143,8 @@
 +	// 蓝牙实体没有USB描述符；空参数使用型号内置的USB报告布局。
 +	if len(reportDescriptor) != 0 {
 +		hid.ReportDescriptorBytes = append([]byte(nil), reportDescriptor...)
++	} else if !edge {
++		hid.ReportDescriptor = standardRawReportDescriptor(hid.ReportDescriptor)
 +	}
 +	iface.HID = &hid
 +	d.raw = &rawHIDState{notify: make(chan struct{}, 1), done: make(chan struct{}), callbacks: callbacks}
@@ -274,7 +325,7 @@
 +}
 --- /dev/null
 +++ b/device/dualsense/raw_test.go
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,220 @@
 +package dualsense
 +
 +import (
@@ -443,28 +494,56 @@
 +	}
 +}
 +
-+// 空描述符只选内置USB布局，不能污染随后按实体描述符创建的设备。
++// 蓝牙来源使用内置报告描述符，型号之间互不影响。
 +func TestRawBluetoothSourceUsesBuiltInUSBDescriptor(t *testing.T) {
 +	callbacks := RawHIDCallbacks{
-+		Output: func(context.Context, []byte) int32 { return 0 },
++		Output:     func(context.Context, []byte) int32 { return 0 },
 +		GetFeature: func(context.Context, uint8, uint16) ([]byte, int32) { return nil, -32 },
 +		SetFeature: func(context.Context, []byte) int32 { return 0 },
 +	}
-+	for _, create := range []func(*device.CreateOptions, []byte, uint32, uint8, RawHIDCallbacks) (*DualSense, error){NewRaw, NewRawEdge} {
-+		d, err := create(nil, nil, 2, 1, callbacks)
++	for _, model := range []struct {
++		create       func(*device.CreateOptions, []byte, uint32, uint8, RawHIDCallbacks) (*DualSense, error)
++		outputCount  byte
++		featureCount byte
++		edgeProfile  bool
++	}{
++		{NewRaw, 47, 15, false},
++		{NewRawEdge, 63, 52, true},
++	} {
++		d, err := model.create(nil, nil, 2, 1, callbacks)
 +		if err != nil {
 +			t.Fatal(err)
 +		}
++		t.Cleanup(d.CloseRaw)
 +		hid := d.GetDescriptor().Interfaces[0].HID
 +		if len(hid.ReportDescriptorBytes) != 0 || len(hid.ReportDescriptor.Items) == 0 {
-+			t.Fatal("蓝牙来源未使用内置USB报告布局")
++			t.Fatal("蓝牙来源未使用内置 USB 报告布局")
 +		}
-+		report := make([]byte, 64)
++		desc, err := hid.ReportDescriptor.Bytes()
++		if err != nil {
++			t.Fatal(err)
++		}
++		if !bytes.Contains(desc, []byte{0x85, ReportIDOutput, 0x09, 0x23, 0x95, model.outputCount, 0x91, 0x02}) ||
++			!bytes.Contains(desc, []byte{0x85, 0xF2, 0x09, 0x32, 0x95, model.featureCount, 0xB1, 0x02}) ||
++			bytes.Contains(desc, []byte{0x85, 0x60, 0x09, 0x41}) != model.edgeProfile {
++			t.Fatalf("型号 %04x 的输出或 Feature 报告布局错误", d.GetDescriptor().Device.IDProduct)
++		}
++		if !bytes.Contains(desc, []byte{0x05, 0x09, 0x19, 0x01, 0x29, 0x0F}) {
++			t.Fatal("应保留标准按钮 Usage 1–15")
++		}
++		var report [64]byte
 +		report[0] = 1
-+		if !d.SubmitRawInput(report) {
++		if !d.SubmitRawInput(report[:]) {
 +			t.Fatal("转换后的输入被拒绝")
 +		}
-+		d.CloseRaw()
++		got, status, handled := d.HandleRawControl(context.Background(), hidClassIN, hidGetReport, 0x0101, 0, uint16(len(report)), nil)
++		if !handled || status != 0 || !bytes.Equal(got, report[:]) {
++			t.Fatalf("首次 GET_REPORT 应返回已提交的报告：%x (%d)", got, status)
++		}
++		got, status = d.HandleRawTransfer(context.Background(), uint32(EndpointIn&0x7f), usbip.DirIn, nil)
++		if status != 0 || !bytes.Equal(got, report[:]) {
++			t.Fatalf("中断端点应返回完整 64 字节报告：%x (%d)", got, status)
++		}
 +	}
 +}
 --- a/internal/server/usb/descriptor_test.go
@@ -879,7 +958,7 @@
  	}
 --- /dev/null
 +++ b/lib/viiper/dualsense_raw.go
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,169 @@
 +package main
 +
 +/*
@@ -994,18 +1073,38 @@
 +		_ = bus.Remove(d)
 +		return 0
 +	}
++	hw := &deviceHandleWrapper{device: d, exportMeta: exportMeta, usbServer: shw}
 +	if autoAttach != 0 {
-+		if err = api.AttachLocalhostClient(context.Background(), exportMeta, shw.s.GetListenPort(), true, slog.Default()); err != nil {
++		if err = attachRawDualSenseDevice(hw); err != nil {
 +			d.CloseRaw()
 +			_ = bus.Remove(d)
 +			return 0
 +		}
 +	}
-+	handle := cgo.NewHandle(&deviceHandleWrapper{device: d, exportMeta: exportMeta, usbServer: shw})
++	handle := cgo.NewHandle(hw)
 +	shw.mtx.Lock()
 +	shw.deviceHandles[uint32(busID)] = append(shw.deviceHandles[uint32(busID)], deviceHandle(handle))
 +	shw.mtx.Unlock()
 +	*outDevice = C.uintptr_t(handle)
++	return 1
++}
++
++func attachRawDualSenseDevice(hw *deviceHandleWrapper) error {
++	return api.AttachLocalhostClient(context.Background(), hw.exportMeta, hw.usbServer.s.GetListenPort(), true, slog.Default())
++}
++
++// AttachDualSenseRawDevice 在首份报告已经排队后挂接先前创建的 raw 设备。
++//
++//export AttachDualSenseRawDevice
++func AttachDualSenseRawDevice(handle C.uintptr_t) C.uint8_t {
++	hw, ok := cgo.Handle(handle).Value().(*deviceHandleWrapper)
++	if !ok {
++		return 0
++	}
++	d, ok := hw.device.(*dualsense.DualSense)
++	if !ok || !d.RawHIDEnabled() || attachRawDualSenseDevice(hw) != nil {
++		return 0
++	}
 +	return 1
 +}
 +

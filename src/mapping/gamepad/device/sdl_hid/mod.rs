@@ -177,10 +177,9 @@ impl HidBackend {
         }
         descriptor.truncate(size);
         let bluetooth = if transport == Transport::Bluetooth {
-            let codec = bluetooth::Control::from_descriptor(&descriptor)?;
-            let mut firmware = [0; 64];
-            firmware[0] = 0x20;
-            codec.get_feature_report(&hid, &mut firmware)?;
+            let codec = bluetooth::Control::from_descriptor(&descriptor, |bytes| {
+                hid.get_feature_report(bytes)
+            })?;
             descriptor.clear();
             Some(codec)
         } else {
@@ -256,7 +255,7 @@ impl Control {
     pub(super) fn start_input(&self, timeout: Duration) -> io::Result<Option<Report>> {
         let lock = || self.0.lock().map_err(|_| io::Error::other(ReportError));
         let bluetooth = lock()?.bluetooth.is_some();
-        // 虚拟端已经可以请求反馈；锁内只做非阻塞读，等待在锁外进行，回调不被饿死。
+        // 锁内只做非阻塞读，给已经挂接的有线虚拟端留出处理反馈的时间。
         fresh_report(timeout, bluetooth, |bytes, wait| {
             lock()?.read_bytes(bytes, wait)
         })
@@ -271,7 +270,7 @@ fn fresh_report(
 ) -> io::Result<Option<Report>> {
     let deadline = Instant::now() + timeout;
     let mut bytes = [0; 78];
-    // 虚拟端就绪后丢弃积压的报告；短包也算已读，只有返回 0 表示暂无报告。
+    // 创建虚拟端后丢弃积压的报告；短包也算已读，只有返回 0 表示暂无报告。
     loop {
         if Instant::now() >= deadline {
             return Ok(None);
@@ -333,14 +332,18 @@ impl Endpoint {
 
     fn get_feature_report(&self, bytes: &mut [u8]) -> io::Result<usize> {
         match &self.bluetooth {
-            Some(codec) => codec.get_feature_report(&self.hid, bytes),
+            Some(codec) => {
+                codec.get_feature_report(bytes, |report| self.hid.get_feature_report(report))
+            }
             None => self.hid.get_feature_report(bytes),
         }
     }
 
-    fn send_feature_report(&self, bytes: &[u8]) -> io::Result<()> {
-        match &self.bluetooth {
-            Some(codec) => codec.send_feature_report(&self.hid, bytes),
+    fn send_feature_report(&mut self, bytes: &[u8]) -> io::Result<()> {
+        match &mut self.bluetooth {
+            Some(codec) => {
+                codec.send_feature_report(bytes, |report| self.hid.send_feature_report(report))
+            }
             None => self.hid.send_feature_report(bytes),
         }
     }
@@ -390,7 +393,7 @@ unsafe extern "C" fn set_feature(user: *mut c_void, data: *const u8, length: u32
             return -32;
         }
         let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let Ok(device) = (unsafe { control(user) }).lock() else {
+        let Ok(mut device) = (unsafe { control(user) }).lock() else {
             return -5;
         };
         match device.send_feature_report(bytes) {

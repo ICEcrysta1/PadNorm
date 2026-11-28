@@ -386,8 +386,9 @@ impl Runtime {
                     self.plugin_registry.clone(),
                     self.wake.clone(),
                 );
-                // 首帧提交前只用监护租约隔离，启动失败或中途退出不会留下新的持久接管记录。
+                // 蓝牙虚拟 USB 在首个映射报告已入队后挂接，宿主可立即读取；随后才记住接管。
                 let started = active.forward(Some(input)).and_then(|()| {
+                    active.device.attach_output()?;
                     hiding::remember_mapping(&self.settings_path, &id, Some(model.name))
                 });
                 let state = match started {

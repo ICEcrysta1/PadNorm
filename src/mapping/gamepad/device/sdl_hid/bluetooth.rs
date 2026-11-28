@@ -10,6 +10,7 @@ use super::Report;
 /// 蓝牙专有的报告长度和反馈序号；底层 HID 请求由共用 I/O 执行。
 pub(super) struct Control {
     feature_lengths: BTreeMap<u8, usize>,
+    feature_cache: BTreeMap<u8, Vec<u8>>,
     output_length: usize,
     sequence: u8,
     /// 输出缓冲按最大输出长度复用，不在每份报告写出时重新分配。
@@ -17,14 +18,25 @@ pub(super) struct Control {
 }
 
 impl Control {
-    pub(super) fn from_descriptor(descriptor: &[u8]) -> io::Result<Self> {
+    pub(super) fn from_descriptor(
+        descriptor: &[u8],
+        mut read: impl FnMut(&mut [u8]) -> io::Result<usize>,
+    ) -> io::Result<Self> {
         let (feature_lengths, output_length) = report_sizes(descriptor)?;
-        Ok(Self {
+        let mut control = Self {
             feature_lengths,
+            feature_cache: BTreeMap::new(),
             output_length,
             sequence: 0,
             output: Vec::new(),
-        })
+        };
+        // 固件查询可开启增强报告。挂载前预读静态 Feature，避免宿主探测时等待蓝牙往返。
+        for id in [0x20, 0x09, 0x05] {
+            if let Ok(report) = control.read_feature(id, &mut read) {
+                control.feature_cache.insert(id, report);
+            }
+        }
+        Ok(control)
     }
 
     pub(super) fn write(&mut self, io: &HidDevice, bytes: &[u8]) -> io::Result<usize> {
@@ -43,32 +55,60 @@ impl Control {
         Ok(bytes.len())
     }
 
-    pub(super) fn get_feature_report(&self, io: &HidDevice, bytes: &mut [u8]) -> io::Result<usize> {
+    pub(super) fn get_feature_report(
+        &self,
+        bytes: &mut [u8],
+        read: impl FnOnce(&mut [u8]) -> io::Result<usize>,
+    ) -> io::Result<usize> {
         let id = *bytes
             .first()
             .ok_or_else(|| io::Error::other(DeviceError::ReportId))?;
-        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::Unsupported, DeviceError::BluetoothReport)
-        })?;
-        let mut report = vec![0; length];
-        report[0] = id;
-        let received = io.get_feature_report(&mut report)?;
-        if received != length
-            || report[0] != id
-            || (matches!(id, 0x05 | 0x09 | 0x20) && !check_crc(0xa3, &report))
-        {
-            return Err(invalid_report());
-        }
-        virtual_feature(&mut report);
+        let uncached;
+        let report = if let Some(cached) = self.feature_cache.get(&id) {
+            cached
+        } else {
+            uncached = self.read_feature(id, read)?;
+            &uncached
+        };
         let copied = bytes.len().min(report.len());
         bytes[..copied].copy_from_slice(&report[..copied]);
         Ok(copied)
     }
 
-    pub(super) fn send_feature_report(&self, io: &HidDevice, bytes: &[u8]) -> io::Result<()> {
+    fn read_feature(
+        &self,
+        id: u8,
+        read: impl FnOnce(&mut [u8]) -> io::Result<usize>,
+    ) -> io::Result<Vec<u8>> {
+        let length = *self.feature_lengths.get(&id).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::Unsupported, DeviceError::BluetoothReport)
+        })?;
+        let mut report = vec![0; length];
+        report[0] = id;
+        let received = read(&mut report)?;
+        if received != length
+            || report[0] != id
+            || (id == 0x09 && length < 11)
+            || (matches!(id, 0x05 | 0x09 | 0x20) && !check_crc(0xa3, &report))
+        {
+            return Err(invalid_report());
+        }
+        virtual_feature(&mut report);
+        Ok(report)
+    }
+
+    pub(super) fn send_feature_report(
+        &mut self,
+        bytes: &[u8],
+        send: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let id = *bytes
             .first()
             .ok_or_else(|| io::Error::other(DeviceError::ReportId))?;
+        // 有线宿主要求关闭蓝牙时，由虚拟 USB 端确认，保留它依赖的实体连接。
+        if bytes.len() == 48 && bytes.starts_with(&[0x08, 0x02]) {
+            return Ok(());
+        }
         let length = *self.feature_lengths.get(&id).ok_or_else(|| {
             io::Error::new(io::ErrorKind::Unsupported, DeviceError::BluetoothReport)
         })?;
@@ -80,8 +120,11 @@ impl Control {
         }
         let mut report = vec![0; length];
         report[..bytes.len()].copy_from_slice(bytes);
-        sign(0xa3, &mut report);
-        io.send_feature_report(&report)
+        // HID SET_REPORT 与设备返回的 Feature DATA 使用不同事务头。
+        sign(0x53, &mut report);
+        send(&report)?;
+        self.feature_cache.remove(&id);
+        Ok(())
     }
 }
 
@@ -93,10 +136,12 @@ pub(super) fn decode_input(bytes: &[u8]) -> io::Result<Report> {
     if bytes.len() != 78 || bytes[0] != 0x31 || !check_crc(0xa1, bytes) {
         return Err(invalid_report());
     }
-    // 两种传输共享63字节状态；仅替换传输包头，不重建序号、触点或时间戳。
+    // 两种传输共享 63 字节状态，保留序号、触点和时间戳。
     let mut report = [0; 64];
     report[0] = 1;
     report[1..].copy_from_slice(&bytes[2..65]);
+    // 报告的连接状态应与虚拟 USB 传输一致，保留耳机等其他状态位。
+    report[54] |= 0x08;
     Report::from_bytes(report)
 }
 

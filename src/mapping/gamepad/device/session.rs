@@ -174,6 +174,13 @@ impl Session {
         }
     }
 
+    pub(super) fn attach_output(&self) -> io::Result<()> {
+        if let Endpoint::DualSense { native, model, .. } = &self.endpoint {
+            native.attach(model.name)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn feedback(&mut self, sdl: &Sdl, id: &str) {
         if let Endpoint::Xbox {
             feedback,
