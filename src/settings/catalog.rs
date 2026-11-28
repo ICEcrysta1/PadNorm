@@ -39,10 +39,16 @@ pub(crate) fn load_active(
     device: &'static DeviceDefinition,
 ) -> io::Result<LoadedProfile> {
     let path = settings.active_profile_path(directory, device.id)?;
-    if settings.devices[device.id].active == "default.yaml" {
-        create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
-    }
-    let text = read_text(&path)?;
+    let text = match read_text(&path) {
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && settings.devices[device.id].active == "default.yaml" =>
+        {
+            create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
+            read_text(&path)?
+        }
+        result => result?,
+    };
     let (text, profile) = match parse_at(&path, &text, device) {
         Ok(profile) => (text, profile),
         Err(_) => {
@@ -653,15 +659,36 @@ pub(crate) struct CatalogWatch {
 }
 
 impl CatalogWatch {
-    pub(crate) fn load(directory: PathBuf, settings: Settings) -> Self {
+    /// 按型号加载后立即发布同一份启动快照，避免界面等待其余型号或再次解析。
+    pub(crate) fn load(
+        directory: PathBuf,
+        settings: Settings,
+        observations: &tokio::sync::watch::Sender<Observations>,
+        revision: &AtomicU64,
+    ) -> Self {
         let profiles = crate::mapping::gamepad::device::models::DEVICES
             .iter()
             .map(|&device| {
-                ProfileWatch::seed(
+                let revision = revision.load(Ordering::Relaxed);
+                let started = Instant::now();
+                let profile = ProfileWatch::seed(
                     device,
                     &settings,
                     load_active(&directory, &settings, device),
-                )
+                );
+                if let Some(snapshot) = &profile.current {
+                    observations.send_modify(|view| {
+                        view.profiles.insert(
+                            device.id,
+                            Observation {
+                                revision,
+                                started,
+                                snapshot: snapshot.clone(),
+                            },
+                        );
+                    });
+                }
+                profile
             })
             .collect();
         Self {
@@ -918,7 +945,7 @@ fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
 }
 
 impl CatalogWatch {
-    /// 先发布启动时已解析的配置，再通过单个目录监视器增量刷新两个消费方。
+    /// 沿用已发布的启动快照，通过单个目录监视器增量刷新两个消费方。
     pub(crate) fn run(
         self,
         updates: Sender<Update>,
@@ -933,21 +960,6 @@ impl CatalogWatch {
         } = self;
         let settings_path = directory.join("settings.yaml");
         let mut settings_error = None;
-        let started = Instant::now();
-        observations.send_modify(|view| {
-            for profile in &profiles {
-                if let Some(snapshot) = &profile.current {
-                    view.profiles.insert(
-                        profile.device.id,
-                        Observation {
-                            revision: 0,
-                            started,
-                            snapshot: snapshot.clone(),
-                        },
-                    );
-                }
-            }
-        });
         watch_directory(&directory, should_stop, || {
             let rev = revision.load(Ordering::Relaxed);
             let started = Instant::now();

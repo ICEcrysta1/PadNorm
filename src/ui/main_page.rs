@@ -166,6 +166,10 @@ impl MainPage {
         self.setting.load_theme().map(Message::Setting)
     }
 
+    pub(super) fn theme_loading(&self) -> bool {
+        self.setting.theme_loading
+    }
+
     pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
         self.active = page;
         if matches!(page, Page::Setting | Page::Plugin) {
@@ -272,11 +276,7 @@ impl MainPage {
     }
 
     pub(super) fn subscription(&self) -> Subscription<Message> {
-        if matches!(self.active, Page::Mapping | Page::Plugin) {
-            self.plugin.subscription().map(Message::Plugin)
-        } else {
-            Subscription::none()
-        }
+        self.plugin.subscription().map(Message::Plugin)
     }
 
     pub(super) fn view(&self) -> Element<'_, Message> {
@@ -327,7 +327,7 @@ impl MainPage {
         let Some(selected) = self.catalog.selected() else {
             return Space::new().into();
         };
-        let dirty = self.mapping.selected_dirty(&self.catalog);
+        let dirty = self.mapping.selected_dirty();
         let enabled =
             !self.catalog.controls_busy() && !dirty && !self.catalog.profile_edit_active();
         self.catalog

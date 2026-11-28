@@ -1135,7 +1135,6 @@ async fn watch_directory_syncs_external_changes_and_stops_promptly() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-ui-sync-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    let catalog = CatalogWatch::load(directory.clone(), settings);
     let path = directory.join(device().id).join("default.yaml");
     STOP.store(false, Ordering::Relaxed);
     let _stop = StopOnDrop;
@@ -1143,6 +1142,8 @@ async fn watch_directory_syncs_external_changes_and_stops_promptly() {
     let (done_tx, done_rx) = mpsc::channel();
     let (observations, mut feed) = CatalogFeed::channel();
     let revision = feed.revision.clone();
+    let catalog = CatalogWatch::load(directory.clone(), settings, &observations, &revision);
+    assert!(feed.updates.borrow().profiles.contains_key(device().id));
     let handle = thread::spawn(move || {
         catalog.run(sender, observations, revision, || {
             STOP.load(Ordering::Relaxed)

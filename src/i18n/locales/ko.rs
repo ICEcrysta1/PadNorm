@@ -340,7 +340,6 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "장치 스레드가 비정상 종료되었습니다" };
-    (err_plugin_scan_panicked) => { "플러그인 검색 스레드가 비정상 종료되었습니다" };
     (err_windows_usb_required) => { "이 장치 백엔드는 Windows USB만 지원합니다" };
     (err_program_directory) => { "프로그램 디렉터리를 찾을 수 없습니다" };
     (err_settings_finite_width) => { "window.{name}은 유한한 값이어야 합니다" };

@@ -261,21 +261,29 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
         .join("plugins"))
 }
 
-/// 不可变快照可供设备与界面各自持有；管理操作完成后统一发布新快照。
+/// 只读取已发布的不可变快照，界面可在启动扫描期间继续工作。
+pub(crate) fn registry_snapshot() -> Option<Arc<Registry>> {
+    REGISTRY
+        .get()
+        .map(|slot| slot.read().expect("插件注册表锁已中毒").clone())
+}
+
+/// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
-    if let Some(slot) = REGISTRY.get() {
-        return Ok(slot.read().expect("插件注册表锁已中毒").clone());
+    if let Some(registry) = registry_snapshot() {
+        return Ok(registry);
     }
     let _init = REGISTRY_INIT
         .lock()
         .map_err(|error| invalid(error.to_string()))?;
-    if let Some(slot) = REGISTRY.get() {
-        return Ok(slot.read().expect("插件注册表锁已中毒").clone());
+    if let Some(registry) = registry_snapshot() {
+        return Ok(registry);
     }
     let registry = Registry::load(&directory()?)?;
     #[cfg(windows)]
     let registry = manager::with_preferences(registry)?;
     let slot = REGISTRY.get_or_init(|| RwLock::new(Arc::new(registry)));
+    REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     Ok(slot.read().expect("插件注册表锁已中毒").clone())
 }
 

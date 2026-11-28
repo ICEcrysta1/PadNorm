@@ -350,6 +350,7 @@ pub(crate) fn run(
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
+    let wait_for_theme = settings.theme.is_some();
     iced::application(
         move || {
             let mut main_page = main_page.clone();
@@ -365,7 +366,7 @@ pub(crate) fn run(
                     should_stop,
                     shutdown: shutdown.clone(),
                     closing: false,
-                    titlebar: titlebar::Titlebar::default(),
+                    titlebar: titlebar::Titlebar::new(wait_for_theme),
                     left_sidebar: left_sidebar.clone(),
                     main_page,
                     panels: panels.clone(),
@@ -449,7 +450,10 @@ impl Window {
                 shutdown.discard().chain(iced::exit())
             }
             Message::Exit => Task::none(),
-            Message::MainPage(_) | Message::LeftSidebar(_) | Message::SettingsChanged(_)
+            Message::MainPage(_)
+            | Message::LeftSidebar(_)
+            | Message::SettingsChanged(_)
+            | Message::Titlebar(_)
                 if self.closing =>
             {
                 Task::none()
@@ -457,11 +461,14 @@ impl Window {
             Message::MainPage(message) => {
                 let task = self.main_page.update(message).map(Message::MainPage);
                 let next = self.main_page.palette();
-                let theme_task = if palette.background != next.background {
-                    self.titlebar.refresh_theme(next).map(Message::Titlebar)
-                } else {
-                    Task::none()
-                };
+                let theme_task = self
+                    .titlebar
+                    .update_theme(
+                        next,
+                        self.main_page.theme_loading(),
+                        palette.background != next.background,
+                    )
+                    .map(Message::Titlebar);
                 Task::batch([task, theme_task])
             }
             Message::SettingsChanged(settings) => {

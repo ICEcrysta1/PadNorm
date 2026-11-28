@@ -24,7 +24,7 @@ use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::ui) enum Selection {
     Button(GamepadButton),
     Touchpad(TouchpadSide),
@@ -33,6 +33,21 @@ pub(in crate::ui) enum Selection {
 }
 
 impl Selection {
+    pub(super) fn for_device(
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    ) -> impl Iterator<Item = Self> + '_ {
+        device
+            .mapping_buttons()
+            .map(Self::Button)
+            .chain([Self::LeftStick, Self::RightStick])
+            .chain(
+                TouchpadSide::ALL
+                    .into_iter()
+                    .filter(|_| device.has_touchpad())
+                    .map(Self::Touchpad),
+            )
+    }
+
     pub(super) const fn axis(self) -> Option<Axis> {
         match self {
             Self::LeftStick => Some(Axis::LeftStick),

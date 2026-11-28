@@ -117,9 +117,8 @@ pub(in crate::ui) enum Message {
 
 impl Page {
     pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake) -> Self {
-        let registry = crate::plugins::registry().expect("启动时已读取插件目录");
         let mut page = Self {
-            registry,
+            registry: Arc::default(),
             commands,
             wake,
             selected: None,
@@ -147,14 +146,9 @@ impl Page {
     }
 
     fn refresh(&mut self) {
-        let registry = match crate::plugins::registry() {
-            Ok(registry) => registry,
-            Err(error) => {
-                crate::messages::error(crate::messages::Category::Plugin, error.to_string());
-                return;
-            }
-        };
-        self.refresh_registry(registry);
+        if let Some(registry) = crate::plugins::registry_snapshot() {
+            self.refresh_registry(registry);
+        }
     }
 
     fn refresh_registry(&mut self, registry: Arc<Registry>) {

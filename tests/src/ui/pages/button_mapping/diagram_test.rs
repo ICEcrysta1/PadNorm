@@ -28,6 +28,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
         .expect("无窗口事件回归需要可用的GPU");
     let mut sensor_tree = Tree::empty();
     let icons = Default::default();
+    let changed = Default::default();
     for device in DEVICES {
         let mut diagram = Diagram::new(device);
         let profile = Layer::for_device(device);
@@ -37,7 +38,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 palette,
                 Selection::LeftStick,
                 &profile,
-                &profile,
+                &changed,
                 false,
                 device.input_capabilities(),
                 &icons,
@@ -87,7 +88,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 palette,
                 Selection::LeftStick,
                 &profile,
-                &profile,
+                &changed,
                 true,
                 device.input_capabilities(),
                 &icons,

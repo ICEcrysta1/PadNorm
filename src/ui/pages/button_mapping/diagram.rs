@@ -36,7 +36,6 @@ use iced::widget::sensor;
 use serde::Deserialize;
 
 use crate::mapping::GamepadButton;
-use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::profile::Layer;
 use crate::ui::controls;
@@ -54,7 +53,6 @@ use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
 
 use super::Message;
-use super::changed;
 use super::selection::Selection;
 use super::selection::target_icon;
 
@@ -136,21 +134,7 @@ impl Builtin {
         let definition: Definition =
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_svg(art.svg)?;
-        let expected: Vec<_> = device
-            .mapping_buttons()
-            .map(Selection::Button)
-            .chain([Selection::LeftStick, Selection::RightStick])
-            .chain(
-                device
-                    .has_touchpad()
-                    .then_some([
-                        Selection::Touchpad(TouchpadSide::Left),
-                        Selection::Touchpad(TouchpadSide::Right),
-                    ])
-                    .into_iter()
-                    .flatten(),
-            )
-            .collect();
+        let expected: Vec<_> = Selection::for_device(device).collect();
         let mut controls = Vec::new();
         for control in &definition.controls {
             let selection = Selection::parse(&control.control)?;
@@ -378,7 +362,7 @@ impl Diagram {
         palette: Palette,
         selected: Selection,
         draft: &'a Layer,
-        saved: &'a Layer,
+        changed: &'a std::collections::BTreeSet<Selection>,
         editable: bool,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
@@ -445,7 +429,7 @@ impl Diagram {
                         palette,
                         icon,
                         selected == target.selection,
-                        changed(target.selection, draft, saved),
+                        changed.contains(&target.selection),
                         (editable && target.selection.is_supported(capabilities))
                             .then_some(Message::Select(target.selection)),
                     );
