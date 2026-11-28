@@ -447,7 +447,11 @@ impl Window {
                         .clone()
                         .finish(self.settings_path.clone(), window),
                 );
-                shutdown.discard().chain(iced::exit())
+                // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
+                window::latest()
+                    .and_then(|id| window::set_mode(id, window::Mode::Hidden))
+                    .chain(shutdown.discard())
+                    .chain(iced::exit())
             }
             Message::Exit => Task::none(),
             Message::MainPage(_)
