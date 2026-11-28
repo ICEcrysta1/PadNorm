@@ -402,14 +402,14 @@ impl Sidebar {
                 span(metrics.frequency_hz.to_string()).color(palette.success_text),
                 span(crate::i18n::display::HERTZ),
             ];
-            if let Some(duration) = metrics.conversion_time {
+            if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
                     palette.warning
                 } else {
                     palette.success_text
                 };
                 spans.extend([
-                    span(crate::i18n::display::conversion_time(duration)).color(color),
+                    span(crate::i18n::display::mapping_time(duration)).color(color),
                     span(crate::i18n::display::MICROSECONDS),
                 ]);
             }

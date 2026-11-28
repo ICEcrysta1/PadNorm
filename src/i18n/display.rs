@@ -44,7 +44,7 @@ pub(crate) fn status_with_bullet(status: &str) -> String {
 }
 
 #[cfg(windows)]
-pub(crate) fn conversion_time(duration: std::time::Duration) -> String {
+pub(crate) fn mapping_time(duration: std::time::Duration) -> String {
     format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)
 }
 

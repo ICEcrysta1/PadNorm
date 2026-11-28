@@ -55,8 +55,8 @@ pub(super) struct Status {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Metrics {
     pub frequency_hz: u32,
-    // 成功报告提交虚拟输入队列的平均处理耗时，不是端到端输入延迟。
-    pub conversion_time: Option<Duration>,
+    // 输出成功的实体输入在原生提交前的平均映射处理耗时。
+    pub mapping_time: Option<Duration>,
 }
 
 impl Status {

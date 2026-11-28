@@ -8,7 +8,7 @@ use super::super::models::DeviceDefinition;
 use super::super::models::InputCapabilities;
 use super::super::sdl::Sdl;
 use super::super::session::Session;
-use super::SDL_UPDATE_INTERVAL;
+use super::INPUT_POLL_INTERVAL;
 use crate::mapping::GamepadOutput;
 use crate::mapping::Input;
 use crate::mapping::Mapper;
@@ -28,7 +28,6 @@ pub(super) struct Active {
     pub(super) mapping: Mapper,
     pub(super) plugins: PluginRuntime,
     previous: Option<GamepadOutput>,
-    pub(super) last_submission_time: Duration,
 }
 
 impl Active {
@@ -50,28 +49,26 @@ impl Active {
             mapping: Mapper::new(profile, capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),
             previous: None,
-            last_submission_time: Duration::ZERO,
         }
     }
 
-    pub(super) fn forward(&mut self, next: Option<Input>) -> io::Result<()> {
+    pub(super) fn forward(&mut self, next: Option<Input>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
         let received = next.is_some();
         let repeat_interval = if self.model.is_xbox() {
-            SDL_UPDATE_INTERVAL
+            INPUT_POLL_INTERVAL
         } else {
             REPORT_IDLE_INTERVAL
         };
         self.plugins.poll((!received).then_some(repeat_interval));
-        // 包含映射、手柄提交和键鼠输出，不包含等待实体报告或系统消费队列的时间。
         let started = Instant::now();
         let mut mapped = if let Some(input) = next {
             self.mapping.apply(input, self.plugins.outputs())
         } else {
             let Some(mapped) = self.mapping.reapply(self.plugins.outputs()) else {
-                return Ok(());
+                return Ok(Duration::ZERO);
             };
             mapped
         };
@@ -84,14 +81,15 @@ impl Active {
         if self.plugins.submit_input(frames, received) {
             mapped = self.mapping.remix(self.plugins.outputs());
         }
+        // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。
+        let mapping_time = started.elapsed();
         if received || self.previous.as_ref() != Some(&mapped) {
             self.device.submit(&mapped)?;
             self.previous = Some(mapped);
         }
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
-        self.last_submission_time = started.elapsed();
-        Ok(())
+        Ok(mapping_time)
     }
 
     pub(super) fn close(self, sdl: &Sdl) -> io::Result<()> {
