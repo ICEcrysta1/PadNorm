@@ -564,7 +564,6 @@ pub(crate) struct BuiltinStick;
 
 impl Processor for BuiltinStick {
     const ID: &'static str = "builtin_stick";
-    const NAME: &'static str = "内置摇杆";
 
     type Config = StickConfig;
     type Input = StickInput;
