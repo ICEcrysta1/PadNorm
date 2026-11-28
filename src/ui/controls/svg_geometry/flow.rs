@@ -15,6 +15,7 @@ use iced::wgpu;
 use iced::widget::shader;
 use iced::window;
 
+use super::super::graphic::TEXTURE_SCALE;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
 use super::glow::OUTER_BLUR_RADII;
@@ -39,7 +40,7 @@ const FLOW_BEAM_HALF_WIDTH: f32 = 0.3;
 const FLOW_ALPHA_GAIN: f32 = 2.4;
 /// 相位一致性低于此阈值时不绘制流光；用于屏蔽方向相消处的数值噪声。
 const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
-const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * 2.0;
+const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * TEXTURE_SCALE;
 
 #[derive(Clone)]
 pub(super) struct FlowProgram(
@@ -178,8 +179,7 @@ pub(super) struct FlowPipeline {
 }
 
 struct LoadedGlow {
-    map: Arc<FlowMap>,
-    size: [u32; 2],
+    mask: Arc<GlowMask>,
     mask_view: wgpu::TextureView,
     blurred: wgpu::TextureView,
 }
@@ -277,7 +277,13 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
 }
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
-    let foreground = controller_color(vertex.uv);
+    let screen_size = vec2<i32>(textureDimensions(mask));
+    let outline_size = vec2<f32>(textureDimensions(controller));
+    let screen_uv = vertex.uv * vec2<f32>(screen_size);
+    let ratio = (outline_size.x - 2.0 * IMAGE_PADDING) / (f32(screen_size.x) - 2.0 * IMAGE_PADDING);
+    // 先对齐手柄轮廓，再采样各自的留白；线稿换档不改变光效坐标。
+    let outline_uv = ((screen_uv - IMAGE_PADDING) * ratio + IMAGE_PADDING) / outline_size;
+    let foreground = controller_color(outline_uv);
     if foreground.a == 1.0 { return foreground; }
     var interior = textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0).x;
     if interior > 0.0 {
@@ -290,8 +296,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     }
     let exposure = (1.0 - interior) * (1.0 - foreground.a);
     if exposure == 0.0 { return foreground; }
-    let screen_size = vec2<i32>(textureDimensions(mask));
-    let screen_position = vertex.uv * vec2<f32>(screen_size) - 0.5;
+    let screen_position = screen_uv - 0.5;
     let screen_base = vec2<i32>(floor(screen_position));
     let fraction_screen = fract(screen_position);
     let blur_a = textureLoad(blurred, clamp(screen_base, vec2<i32>(0), screen_size - 1), 0).x;
@@ -304,14 +309,11 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let glow = mix(textureLoad(falloff, vec2<i32>(lower, 0), 0).xy, textureLoad(falloff, vec2<i32>(min(lower + 1, 255), 0), 0).xy, fract(lookup));
     if glow.x == 0.0 && glow.y == 0.0 { return foreground; }
     let size = vec2<i32>(textureDimensions(field));
-    let position = (vertex.uv * vec2<f32>(screen_size) - IMAGE_PADDING) * parameters.animation.z + IMAGE_PADDING - 0.5;
-    let base = vec2<i32>(floor(position));
-    let fraction = fract(position);
-    let a = phase_at(base, size);
-    let b = phase_at(base + vec2<i32>(1, 0), size);
-    let c = phase_at(base + vec2<i32>(0, 1), size);
-    let d = phase_at(base + vec2<i32>(1, 1), size);
-    let sample = mix(mix(a, b, fraction.x), mix(c, d, fraction.x), fraction.y);
+    let a = phase_at(screen_base, size);
+    let b = phase_at(screen_base + vec2<i32>(1, 0), size);
+    let c = phase_at(screen_base + vec2<i32>(0, 1), size);
+    let d = phase_at(screen_base + vec2<i32>(1, 1), size);
+    let sample = mix(mix(a, b, fraction_screen.x), mix(c, d, fraction_screen.x), fraction_screen.y);
     let coherence = min(dot(sample.xy, sample.xy), 1.0);
     if coherence < FLOW_COHERENCE_EPSILON {
         return foreground + vec4<f32>(parameters.glow_color.rgb * glow.x, glow.x) * exposure;
@@ -415,8 +417,7 @@ impl shader::Primitive for FlowPrimitive {
             pipeline.bind = None;
         }
         let size = [self.mask.width, self.mask.height];
-        let same_glow =
-            |entry: &LoadedGlow| entry.size == size && Arc::ptr_eq(&entry.map, &self.map);
+        let same_glow = |entry: &LoadedGlow| Arc::ptr_eq(&entry.mask, &self.mask);
         if !pipeline.loaded.front().is_some_and(same_glow) {
             if !promote(&mut pipeline.loaded, same_glow) {
                 let mask = upload_texture(
@@ -430,8 +431,7 @@ impl shader::Primitive for FlowPrimitive {
                 );
                 let blurred = pipeline.blur.render(device, queue, &mask, size);
                 pipeline.loaded.push_front(LoadedGlow {
-                    map: self.map.clone(),
-                    size,
+                    mask: self.mask.clone(),
                     mask_view: mask,
                     blurred,
                 });
@@ -551,8 +551,7 @@ impl shader::Primitive for FlowPrimitive {
             glow_color[3],
             self.phase,
             self.breath,
-            (self.map.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
-                / (self.mask.width as f32 - 2.0 * IMAGE_PADDING_PIXELS),
+            0.0,
             0.0,
             highlight[0],
             highlight[1],

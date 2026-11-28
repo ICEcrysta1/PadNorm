@@ -354,7 +354,6 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
 #[test]
 #[ignore = "需要GPU的纹理首帧回归"]
 fn every_selected_controller_texture_is_visible_on_its_first_frame() {
-    use crate::ui::controls::svg_geometry::IMAGE_PADDING;
     let mut palette = crate::ui::theme::Palette::default();
     palette.controller_glow = palette.background;
     palette.controller_flow = palette.background;
@@ -376,10 +375,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
         );
-        let bounds = Rectangle::with_size(Size::new(
-            size.width + 2.0 * IMAGE_PADDING,
-            size.height + 2.0 * IMAGE_PADDING,
-        ));
+        let padding = 2.0 * ControllerImage::padding(size.width);
+        let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin.shapes.iter().flatten() {
                 let image = geometry.prepare(palette, size.width, Some(shape));
@@ -464,7 +461,16 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                     target.button.y >= 0.0 && target.button.y + target.button.height <= size.height
                 );
                 for other in &targets[index + 1..] {
-                    assert!(target.button.intersection(&other.button).is_none());
+                    assert!(
+                        target
+                            .button
+                            .intersection(&other.button)
+                            .is_none_or(|overlap| overlap.width.min(overlap.height) < 0.001),
+                        "{} {size:?}: {:?} {:?}",
+                        device.id,
+                        target.button,
+                        other.button
+                    );
                 }
             }
         }
@@ -534,6 +540,14 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
                     panic!("引线只使用纯色网格");
                 };
                 assert!(!buffers.vertices.is_empty());
+                assert!(
+                    buffers
+                        .vertices
+                        .iter()
+                        .all(|vertex| vertex.position.iter().all(|value| value.is_finite())),
+                    "{} {size:?}",
+                    device.id
+                );
             }
         }
         assert!(empty, "{} 的零空间应省略引线网格", device.id);
@@ -543,7 +557,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
 #[test]
 fn presentation_follows_individual_resize_pixels() {
     let palette = Palette::default();
-    let size = Size::new(560.0, 360.0);
+    let size = Size::new(640.0, 400.0);
     let request = Request::for_view(size, Selection::LeftStick, palette);
     let previous = Prepared::build(DEVICES[0], request, None).unwrap();
     let next_size = Size::new(size.width + 1.0, size.height + 1.0);
@@ -659,13 +673,55 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 }
 
 #[test]
+fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            let route = |selection| {
+                let index = layout
+                    .targets
+                    .iter()
+                    .position(|target| target.selection == selection)
+                    .unwrap();
+                &layout.routes[index]
+            };
+            for (axis, button) in [
+                (Selection::LeftStick, GamepadButton::LeftStick),
+                (Selection::RightStick, GamepadButton::RightStick),
+            ] {
+                let stick = route(axis);
+                let press = route(Selection::Button(button));
+                let [start, next] = *stick.first_chunk::<2>().unwrap();
+                let direction = (next - start) / start.distance(next);
+                let [press_start, press_next] = *press.first_chunk::<2>().unwrap();
+                let along = |point: Point| {
+                    let delta = point - start;
+                    assert!(
+                        (delta.x * direction.y - delta.y * direction.x).abs() < 0.001,
+                        "{} {size:?} {axis:?}: {stick:?}, {press:?}",
+                        device.id
+                    );
+                    delta.x * direction.x + delta.y * direction.y
+                };
+                // 内外圈分别裁剪，首段仍沿同一条射线出发，有可见的重叠。
+                let from = along(press_start);
+                let to = along(press_next);
+                assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
+                assert_ne!(stick.last(), press.last());
+            }
+        }
+    }
+}
+
+#[test]
 fn all_controls_keep_a_route_when_resized() {
     let mut missing = Vec::new();
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let size =
-                Request::for_view(size, Selection::LeftStick, Palette::default()).layout_size();
+            let size = Request::for_view(size, Selection::LeftStick, Palette::default())
+                .layout_size(&builtin.definition.canvas);
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {

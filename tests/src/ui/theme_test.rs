@@ -48,7 +48,12 @@ fn gpu_glow_refreshes_theme_colors() {
             Some("wgpu"),
         ))
         .unwrap();
-    let size = Size::new(184.0, 184.0);
+    let controller_size = Size::new(100.0, 100.0);
+    let padding = 2.0 * crate::ui::controls::svg_geometry::ControllerImage::padding(100.0);
+    let size = Size::new(
+        controller_size.width + padding,
+        controller_size.height + padding,
+    );
     let bounds = Rectangle::with_size(size);
     for color in [
         iced::Color::from_rgb8(0x45, 0x67, 0x89),
@@ -60,7 +65,7 @@ fn gpu_glow_refreshes_theme_colors() {
             ..Palette::default()
         };
         let image = geometry.prepare(palette, 100.0, None);
-        let mut view: Element<'_, ()> = image.view(Size::new(100.0, 100.0));
+        let mut view: Element<'_, ()> = image.view(controller_size);
         let mut tree = Tree::new(&view);
         let node =
             view.as_widget_mut()
@@ -79,7 +84,7 @@ fn gpu_glow_refreshes_theme_colors() {
         );
         let pixels = Headless::screenshot(
             &mut renderer,
-            Size::new(184, 184),
+            Size::new(size.width.ceil() as u32, size.height.ceil() as u32),
             1.0,
             iced::Color::TRANSPARENT,
         );

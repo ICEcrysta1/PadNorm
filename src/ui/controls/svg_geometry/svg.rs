@@ -42,7 +42,6 @@ use super::glow::GlowMask;
 use super::glow::INNER_BLUR_RADII;
 use super::glow::outer_blur_field;
 use super::glow::render_inner_glow;
-use super::glow::resample_mask;
 use super::glow::silhouette;
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
@@ -51,7 +50,7 @@ pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
 const OUTLINE_PADDING: f32 = 3.0;
 /// 手柄底图与选中轮廓的描边宽度，单位为界面逻辑像素。
 const OUTLINE_WIDTH: f32 = 2.0;
-/// 相位只依赖手柄形状，使用固定参考尺寸生成一次；实时模糊按当前显示尺寸在GPU计算。
+/// 剪影、外发光宽度和相位共用同一手柄参考尺寸。
 const FLOW_MAP_WIDTH: f32 = 320.0;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -74,7 +73,7 @@ pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
     textures: Mutex<Textures>,
-    flow: OnceLock<Arc<FlowMap>>,
+    flow: OnceLock<(Arc<FlowMap>, Arc<GlowMask>)>,
 }
 
 #[derive(Default)]
@@ -87,7 +86,6 @@ struct BaseTexture {
     width: f32,
     foreground: [u8; 3],
     image: iced::advanced::image::Handle,
-    mask: Arc<GlowMask>,
 }
 
 struct SelectedTexture {
@@ -126,7 +124,7 @@ pub(in crate::ui) struct SvgShape {
 }
 
 #[derive(Clone)]
-pub(in crate::ui) struct ControllerImage(FlowProgram, f32);
+pub(in crate::ui) struct ControllerImage(FlowProgram);
 
 impl ControllerImage {
     #[cfg(test)]
@@ -139,12 +137,12 @@ impl ControllerImage {
         self.0.5.as_ref().map(|patch| (patch.origin, &patch.image))
     }
 
-    pub(in crate::ui) fn padding(&self, width: f32) -> f32 {
-        IMAGE_PADDING * width / self.1
+    pub(in crate::ui) fn padding(width: f32) -> f32 {
+        IMAGE_PADDING * width / FLOW_MAP_WIDTH
     }
 
     pub(in crate::ui) fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
-        let padding = 2.0 * self.padding(size.width);
+        let padding = 2.0 * Self::padding(size.width);
         Shader::new(self.0.clone())
             .width(size.width + padding)
             .height(size.height + padding)
@@ -221,7 +219,7 @@ impl SvgGeometry {
         pixmap
     }
 
-    /// 调用方在后台准备纹理。外光晕跟随当前线稿的剪影，首份剪影同时生成流光相位。
+    /// 调用方在后台准备线稿和高亮，并为每个型号复用同一份流光参考剪影。
     pub fn prepare(
         &self,
         palette: Palette,
@@ -235,22 +233,14 @@ impl SvgGeometry {
             base.width == width && base.foreground == foreground
         }) {
             let linework = self.linework(width, foreground);
-            // 线稿颜色不影响剪影，同尺寸换色可以复用模糊和流光数据。
-            let mask = textures
-                .base
-                .iter()
-                .find(|base| base.width == width)
-                .map_or_else(|| Arc::new(silhouette(&linework)), |base| base.mask.clone());
             textures.base.push_front(BaseTexture {
                 width,
                 foreground,
-                mask,
                 image: rgba_handle(linework.width(), linework.height(), linework.take()),
             });
             textures.base.truncate(RESIDENT_SIZES);
         }
         let base = textures.base.front().unwrap();
-        let mask = base.mask.clone();
         let image = base.image.clone();
         let patch = selected.map(|shape| {
             let colors = HighlightColors::current(palette);
@@ -277,31 +267,20 @@ impl SvgGeometry {
             textures.highlights.front().unwrap().patch.clone()
         });
         drop(textures);
-        let flow = self.flow.get_or_init(|| {
-            let reference = (width != FLOW_MAP_WIDTH).then(|| {
-                let (width_pixels, height_pixels, _) = self.raster(FLOW_MAP_WIDTH);
-                resample_mask(
-                    &mask,
-                    [width_pixels, height_pixels],
-                    width / FLOW_MAP_WIDTH,
-                    IMAGE_PADDING * TEXTURE_SCALE,
-                )
-            });
-            let mask = reference.as_ref().unwrap_or(&mask);
-            let field = outer_blur_field(mask);
-            Arc::new(FlowMap::new(&field, (mask.width, mask.height)))
+        let (map, mask) = self.flow.get_or_init(|| {
+            let mask = silhouette(&self.linework(FLOW_MAP_WIDTH, [255; 3]));
+            let field = outer_blur_field(&mask);
+            let map = FlowMap::new(&field, (mask.width, mask.height));
+            (Arc::new(map), Arc::new(mask))
         });
-        ControllerImage(
-            FlowProgram(
-                flow.clone(),
-                mask,
-                image,
-                palette.controller_flow,
-                [palette.background, palette.controller_glow],
-                patch,
-            ),
-            width,
-        )
+        ControllerImage(FlowProgram(
+            map.clone(),
+            mask.clone(),
+            image,
+            palette.controller_flow,
+            [palette.background, palette.controller_glow],
+            patch,
+        ))
     }
 
     pub fn shape(

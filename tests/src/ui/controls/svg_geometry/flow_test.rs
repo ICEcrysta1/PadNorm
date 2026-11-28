@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::ui::controls::svg_geometry::glow::outer_blur_field;
-use crate::ui::controls::svg_geometry::glow::resample_mask;
 use crate::ui::controls::svg_geometry::glow::silhouette;
 use resvg::tiny_skia;
 
@@ -278,7 +277,11 @@ fn gpu_blur_matches_the_cpu_reference() {
     let uploaded_mask = loaded.mask_view.texture().clone();
     let blurred = loaded.blurred.texture().clone();
     primitive.falloff_colors[1] = Color::from_rgb8(0x21, 0x43, 0x65);
-    primitive.mask = Arc::new(resample_mask(&mask, [152, 128], 0.95, 0.0));
+    primitive.mask = Arc::new(GlowMask {
+        width: mask.width,
+        height: mask.height,
+        pixels: vec![0; mask.pixels.len()],
+    });
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
     assert_ne!(
         pipeline.loaded.front().unwrap().mask_view.texture(),

@@ -124,10 +124,9 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         let generation_started = Instant::now();
-        let ControllerImage(FlowProgram(initial_map, ..), _) =
-            geometry.prepare(palette, 192.0, None);
+        let ControllerImage(FlowProgram(initial_map, ..)) = geometry.prepare(palette, 192.0, None);
         let generation_time = generation_started.elapsed();
-        let ControllerImage(FlowProgram(map, mask, ..), _) =
+        let ControllerImage(FlowProgram(map, mask, ..)) =
             geometry.prepare(palette, FLOW_MAP_WIDTH, None);
         assert!(Arc::ptr_eq(&initial_map, &map));
         let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
@@ -293,68 +292,128 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 }
 
 #[test]
+#[ignore = "需要GPU的流光范围缩放回归"]
+fn glow_extent_is_independent_of_the_outline_texture_size() {
+    use iced::advanced::Renderer as _;
+    use iced::advanced::renderer::Headless;
+
+    let geometry = SvgGeometry::from_svg(
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="2"/></svg>"#,
+    )
+    .unwrap();
+    let palette = Palette::default();
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            crate::ui::theme::FONT,
+            crate::ui::theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let size = Size::new(320.0, 320.0);
+    let viewport = Size::new(512, 512);
+    let bounds = Rectangle::with_size(Size::new(512.0, 512.0));
+    let sample = |width, renderer: &mut Renderer| {
+        let image = geometry.prepare(palette, width, None);
+        let padding = ControllerImage::padding(size.width);
+        let mut view: Element<'_, ()> = image.view(size);
+        let mut tree = Tree::new(&view);
+        tree.state.downcast_mut::<FlowAnimation>().elapsed = 1.0;
+        let node = view
+            .as_widget_mut()
+            .layout(
+                &mut tree,
+                renderer,
+                &layout::Limits::new(Size::ZERO, bounds.size()),
+            )
+            .move_to(Point::new(96.0 - padding, 96.0 - padding));
+        renderer.reset(bounds);
+        view.as_widget().draw(
+            &tree,
+            renderer,
+            &Theme::Dark,
+            &renderer::Style {
+                text_color: Color::WHITE,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &bounds,
+        );
+        let pixels = Headless::screenshot(renderer, viewport, 1.0, Color::TRANSPARENT);
+        // 在轮廓外采样，排除线稿抗锯齿差异，只比较同一相位的光效。
+        let row = 256 * 512;
+        pixels[(row + 40) * 4..(row + 92) * 4].to_vec()
+    };
+    let before = sample(512.0, &mut renderer);
+    let after = sample(320.0, &mut renderer);
+    assert!(before.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 20));
+    assert!(
+        before.iter().zip(&after).all(|(a, b)| a.abs_diff(*b) <= 1),
+        "同一个显示尺寸中，切换线稿纹理改变了流光范围"
+    );
+}
+
+#[test]
 fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     let palette = crate::ui::theme::Palette::default();
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
-        let ControllerImage(FlowProgram(reference, ..), _) = geometry.prepare(palette, 192.0, None);
+        let ControllerImage(FlowProgram(reference, reference_mask, ..)) =
+            geometry.prepare(palette, 192.0, None);
         for width in [192.0, 576.0, 1232.0] {
-            let scale = width / geometry.bounds.width;
-            let ControllerImage(FlowProgram(flow, mask, ..), _) =
+            let ControllerImage(FlowProgram(flow, mask, ..)) =
                 geometry.prepare(palette, width, None);
-            let linework = geometry.linework(width, [255; 3]);
             assert!(Arc::ptr_eq(&reference, &flow));
+            assert!(Arc::ptr_eq(&reference_mask, &mask));
+        }
+        let mask = reference_mask;
+        let scale = FLOW_MAP_WIDTH / geometry.bounds.width;
+        assert!(
+            mask.pixels == silhouette(&geometry.linework(FLOW_MAP_WIDTH, [255; 3])).pixels,
+            "{} 的外发光蒙版必须贴合参考线稿",
+            device.id
+        );
+        let pixels = mask.width;
+        let field = outer_blur_field(&mask);
+        assert!(
+            mask.pixels
+                .iter()
+                .zip(&field)
+                .any(|(&coverage, &value)| coverage == 0 && value >= 1.0),
+            "{} 应有外发光",
+            device.id
+        );
+        for (x, y) in [
+            (600.0, 250.0),
+            if device.is_xbox() {
+                (420.0, 90.0)
+            } else {
+                (380.0, 100.0)
+            },
+        ] {
+            let x = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
+            let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
+            let index = (y * pixels + x) as usize;
             assert_eq!(
-                [mask.width, mask.height],
-                [linework.width(), linework.height()]
-            );
-            assert!(
-                mask.pixels == silhouette(&linework).pixels,
-                "{} 宽度{width} 的外发光蒙版必须贴合同尺寸线稿",
+                mask.pixels[index], 255,
+                "{} 在 ({x}, {y}) 未覆盖手柄内部",
                 device.id
             );
-            let pixels = mask.width;
-            let field = outer_blur_field(&mask);
-            assert!(
-                mask.pixels
-                    .iter()
-                    .zip(&field)
-                    .any(|(&coverage, &value)| coverage == 0 && value >= 1.0),
-                "{} 应有外发光",
-                device.id
-            );
-            for (x, y) in [
-                (600.0, 250.0),
-                if device.is_xbox() {
-                    (420.0, 90.0)
-                } else {
-                    (380.0, 100.0)
-                },
-            ] {
-                let x = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
-                let y = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
-                let index = (y * pixels + x) as usize;
-                assert_eq!(
-                    mask.pixels[index], 255,
-                    "{} 宽度{width} 在 ({x}, {y}) 未覆盖手柄内部",
-                    device.id
-                );
-            }
-            if device.id == "dualsense_edge" {
-                for x in [489.0, 711.0] {
-                    for (y, expected_inside) in [(475.0, true), (500.0, false)] {
-                        let px = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
-                        let py = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
-                        let index = (py * pixels + px) as usize;
-                        assert_eq!(
-                            mask.pixels[index] != 0,
-                            expected_inside,
-                            "FN ({x}, {y}) 宽度{width} 剪影覆盖错误"
-                        );
-                        if !expected_inside {
-                            assert!(field[index] >= 1.0, "FN ({x}, {y}) 宽度{width} 无外发光");
-                        }
+        }
+        if device.id == "dualsense_edge" {
+            for x in [489.0, 711.0] {
+                for (y, expected_inside) in [(475.0, true), (500.0, false)] {
+                    let px = ((IMAGE_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as u32;
+                    let py = ((IMAGE_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as u32;
+                    let index = (py * pixels + px) as usize;
+                    assert_eq!(
+                        mask.pixels[index] != 0,
+                        expected_inside,
+                        "FN ({x}, {y}) 剪影覆盖错误"
+                    );
+                    if !expected_inside {
+                        assert!(field[index] >= 1.0, "FN ({x}, {y}) 无外发光");
                     }
                 }
             }

@@ -131,9 +131,6 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
-// 以能容纳两列固定 40px 按钮的紧凑画布走线，放大时复用同一几何。
-const REFERENCE_SIZE: Size = Size::new(560.0, 360.0);
-
 impl Builtin {
     fn load(device: &'static DeviceDefinition) -> io::Result<Self> {
         let art = GamepadArt::for_model(device.id)
@@ -248,9 +245,9 @@ impl Request {
         self.selection == other.selection && self.theme == other.theme
     }
 
-    fn layout_size(self) -> Size {
+    fn layout_size(self, canvas: &Canvas) -> Size {
         // 高度限制手柄缩放时，多出的横向留白只在绘制时用于居中。
-        let fitted_width = (self.size.height / REFERENCE_SIZE.height) * REFERENCE_SIZE.width;
+        let fitted_width = (self.size.height / canvas.height) * canvas.width;
         Size::new(self.size.width.min(fitted_width), self.size.height)
     }
 }
@@ -275,7 +272,8 @@ impl fmt::Debug for Prepared {
 
 impl Prepared {
     fn matches(&self, request: Request) -> bool {
-        self.request.same_appearance(request) && self.layout.size == request.layout_size()
+        self.request.same_appearance(request)
+            && self.layout.size == request.layout_size(&self.builtin.definition.canvas)
     }
 
     fn build(
@@ -287,7 +285,7 @@ impl Prepared {
             Some(previous) => previous.builtin.clone(),
             None => Arc::new(Builtin::load(device)?),
         };
-        let size = request.layout_size();
+        let size = request.layout_size(&builtin.definition.canvas);
         let layout = builtin.routed_layout(size);
         let selected_shape = layout
             .targets
@@ -322,7 +320,7 @@ impl Prepared {
 
     fn presentation(&self, viewport: Size) -> (Arc<Layout>, mesh::Cache) {
         let request = Request::for_view(viewport, self.request.selection, self.request.theme);
-        let size = request.layout_size();
+        let size = request.layout_size(&self.builtin.definition.canvas);
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
         }
@@ -355,10 +353,36 @@ struct Layout {
 
 impl Layout {
     fn project(&self, size: Size) -> Self {
-        let scale = (size.width / self.size.width).min(size.height / self.size.height);
+        let fit = (size.width / self.size.width).min(size.height / self.size.height);
+        let mut previous = [None, None];
+        let mut first = f32::INFINITY;
+        let mut last = f32::NEG_INFINITY;
+        let mut row_scale = 0.0_f32;
+        for target in &self.targets {
+            let column = match target.side {
+                Side::Left => 0,
+                Side::Right => 1,
+                _ => continue,
+            };
+            let center = target.button.center_y();
+            first = first.min(center);
+            last = last.max(center);
+            if let Some(previous) = previous[column].replace(center) {
+                row_scale = row_scale.max(target.button.height / (center - previous).abs());
+            }
+        }
+        // 紧凑画布先收缩外围留白，给固定大小的按钮留出原有的列间距。
+        let button = self.targets[0].button.size();
+        let max_rows = (size.height - button.height) / (last - first);
+        let max_width = (size.width - 2.0 * button.width) / self.image.width;
+        let scale = fit.max(row_scale.min(max_rows).min(max_width));
+        let min_y = button.height / 2.0 - first * scale;
+        let max_y = size.height - button.height / 2.0 - last * scale;
         let offset = Point::new(
             (size.width - self.size.width * scale) / 2.0,
-            (size.height - self.size.height * scale) / 2.0,
+            ((size.height - self.size.height * scale) / 2.0)
+                .max(min_y)
+                .min(max_y),
         );
         let point = |point: Point| offset + Vector::new(point.x * scale, point.y * scale);
         let rect = |rect: Rectangle| {
@@ -367,7 +391,7 @@ impl Layout {
                 Size::new(rect.width * scale, rect.height * scale),
             )
         };
-        let extra = (scale - 1.0).max(0.0);
+        let extra = scale - 1.0;
         let mut targets = self.targets.clone();
         let mut routes = Vec::with_capacity(targets.len());
         for (target, route) in targets.iter_mut().zip(&self.routes) {
@@ -392,8 +416,16 @@ impl Layout {
                     Vector::new(-width / 2.0, 0.0),
                 ),
             };
-            let end = point(reference_end) + outward * extra;
-            target.button = Rectangle::new(end + button_offset, target.button.size());
+            let mut position = point(reference_end) + outward * extra + button_offset;
+            match target.side {
+                Side::Left | Side::Right => {
+                    position.x = position.x.clamp(0.0, (size.width - width).max(0.0));
+                }
+                Side::Top | Side::Bottom => {
+                    position.y = position.y.clamp(0.0, (size.height - height).max(0.0));
+                }
+            }
+            target.button = Rectangle::new(position, target.button.size());
             target.anchor = point(target.anchor);
             target.source = match target.source {
                 Obstacle::Rectangle(bounds) => Obstacle::Rectangle(rect(bounds)),
@@ -518,7 +550,7 @@ impl Diagram {
                     (size.height - presented.size.height) / 2.0,
                 );
                 let image_position = image.position() + offset;
-                let padding = frame.controller.padding(image.width);
+                let padding = ControllerImage::padding(image.width);
                 let mut content: Vec<Element<'a, Message>> = vec![
                     pin(frame.controller.view(image.size()))
                         .position(image_position - Vector::new(padding, padding))
@@ -593,7 +625,9 @@ impl Diagram {
 }
 
 fn route_layout(builtin: &Builtin) -> Layout {
-    let size = REFERENCE_SIZE;
+    // 设计画布决定出线方向，紧凑布局只改变最终投影。
+    let canvas = &builtin.definition.canvas;
+    let size = Size::new(canvas.width, canvas.height);
     let (image, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
     let face_bounds = targets
@@ -786,16 +820,8 @@ impl Widget<Message, Theme, Renderer> for Links {
 }
 
 fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
-    let size = REFERENCE_SIZE;
     let canvas = &builtin.definition.canvas;
-    let fit = (size.width / canvas.width).min(size.height / canvas.height);
-    let board_width = canvas.width * fit;
-    let board_height = canvas.height * fit;
-    let offset = Point::new(
-        (size.width - board_width) / 2.0,
-        (size.height - board_height) / 2.0,
-    );
-    let image_width = (canvas.width - canvas.image_side_space) * fit;
+    let image_width = canvas.width - canvas.image_side_space;
     let shape = &builtin.geometry;
     let Rectangle {
         x: vx,
@@ -805,10 +831,7 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
     } = shape.bounds;
     let scale = image_width / vw;
     let image = Rectangle::new(
-        Point::new(
-            (size.width - image_width) / 2.0,
-            offset.y + canvas.image_top * fit,
-        ),
+        Point::new((canvas.width - image_width) / 2.0, canvas.image_top),
         Size::new(image_width, vh * scale),
     );
     let transform =
@@ -849,41 +872,16 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
                 Obstacle::Rectangle(source_bounds)
             };
             let x = match control.position.side {
-                Edge::Left => offset.x + control.position.x,
-                Edge::Right => offset.x + board_width - control.position.x - canvas.button_size[0],
-                Edge::Top | Edge::Bottom => {
-                    let half = canvas.button_size[0] / 2.0;
-                    size.width / 2.0 + (control.position.x + half) * fit - half
-                }
-            };
-            // 紧凑画布上保留按钮尺寸和顶部/底部边界。
-            let y = offset.y
-                + control.position.y * (board_height - canvas.button_size[1])
-                    / (canvas.height - canvas.button_size[1]);
-            // 保持40px按钮尺寸；矮画布先收缩列内留白，不能让相邻按钮重叠。
-            let y = if matches!(control.position.side, Edge::Left | Edge::Right) {
-                let column = builtin
-                    .definition
-                    .controls
-                    .iter()
-                    .filter(|other| other.position.side == control.position.side);
-                let index = column
-                    .clone()
-                    .filter(|other| other.position.y < control.position.y)
-                    .count();
-                let count = column.count();
-                let minimum = index as f32 * canvas.button_size[1];
-                let spacing = (size.height - count as f32 * canvas.button_size[1]).max(0.0);
-                y.clamp(minimum, minimum + spacing)
-            } else {
-                y
+                Edge::Left => control.position.x,
+                Edge::Right => canvas.width - control.position.x - canvas.button_size[0],
+                Edge::Top | Edge::Bottom => canvas.width / 2.0 + control.position.x,
             };
             Target {
                 selection,
                 anchor,
                 source,
                 button: Rectangle::new(
-                    Point::new(x, y),
+                    Point::new(x, control.position.y),
                     Size::new(canvas.button_size[0], canvas.button_size[1]),
                 ),
                 side: control.position.side.into(),
