@@ -11,8 +11,9 @@ use super::super::keyboard::Key as KeyboardKey;
 use super::super::mouse::Action as MouseAction;
 use super::super::system::Button as SystemButton;
 use super::Axis;
+use super::TouchpadAction;
+use super::TouchpadSide;
 use super::device::models::DeviceDefinition;
-use super::{TouchpadAction, TouchpadSide};
 use crate::mapping::TargetRole;
 use crate::mapping::ValidationError;
 

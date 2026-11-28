@@ -315,6 +315,7 @@ enum Message {
     Titlebar(titlebar::Message),
     LeftSidebar(left_sidebar::Message),
     MainPage(main_page::Message),
+    SettingsChanged(std::sync::Arc<Settings>),
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
     WindowSizeChanged(Size),
@@ -391,9 +392,9 @@ pub(crate) fn run(
         ..window::Settings::default()
     })
     .theme(Theme::Dark)
-    .style(|_, _| iced::theme::Style {
+    .style(|window, _| iced::theme::Style {
         background_color: Color::TRANSPARENT,
-        text_color: theme::text(),
+        text_color: window.main_page.palette().text,
     })
     .subscription(Window::subscription)
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
@@ -424,6 +425,7 @@ fn background_subscription() -> Subscription<Message> {
 
 impl Window {
     fn update(&mut self, message: Message) -> Task<Message> {
+        let palette = self.main_page.palette();
         match message {
             Message::Exit if !self.closing => {
                 self.closing = true;
@@ -447,37 +449,35 @@ impl Window {
                 shutdown.discard().chain(iced::exit())
             }
             Message::Exit => Task::none(),
-            Message::MainPage(_) | Message::LeftSidebar(_) if self.closing => Task::none(),
+            Message::MainPage(_) | Message::LeftSidebar(_) | Message::SettingsChanged(_)
+                if self.closing =>
+            {
+                Task::none()
+            }
             Message::MainPage(message) => {
-                // 全局设置外部变更同步左侧栏 debug 预览开关（设置页应用由 main_page 处理）。
-                let settings_changed = if let main_page::Message::Catalog(
-                    catalog::Message::SettingsChanged(settings),
-                ) = &message
-                {
-                    self.left_sidebar.set_debug(settings.debug);
-                    true
-                } else {
-                    false
-                };
-                let revision = theme::revision();
                 let task = self.main_page.update(message).map(Message::MainPage);
-                let theme_task = if revision != theme::revision() {
-                    self.titlebar.refresh_theme().map(Message::Titlebar)
+                let next = self.main_page.palette();
+                let theme_task = if palette.background != next.background {
+                    self.titlebar.refresh_theme(next).map(Message::Titlebar)
                 } else {
                     Task::none()
                 };
-                // set_debug 可能改变侧栏选区，同步主页面避免左右指向不同设备。
-                let selection = if settings_changed {
-                    self.main_page
-                        .select(
-                            self.left_sidebar.selected_model(),
-                            self.left_sidebar.selected_device(),
-                        )
-                        .map(Message::MainPage)
+                Task::batch([task, theme_task])
+            }
+            Message::SettingsChanged(settings) => {
+                let before = self.left_sidebar.selected_model();
+                self.left_sidebar.set_debug(settings.debug);
+                let task = self.main_page.settings_changed().map(Message::MainPage);
+                let current = self.left_sidebar.selected_model();
+                if before == current {
+                    task
                 } else {
-                    Task::none()
-                };
-                Task::batch([task, theme_task, selection])
+                    let selection = self
+                        .main_page
+                        .select(current, self.left_sidebar.selected_device())
+                        .map(Message::MainPage);
+                    Task::batch([task, selection])
+                }
             }
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
@@ -548,7 +548,7 @@ impl Window {
                     .map(Message::MainPage);
                 Task::batch([navigation, selection])
             }
-            Message::Titlebar(message) => match self.titlebar.update(message) {
+            Message::Titlebar(message) => match self.titlebar.update(palette, message) {
                 Ok(task) => task.map(Message::Titlebar),
                 Err(error) => {
                     let _ = self.errors.send(io::Error::other(error));
@@ -568,6 +568,12 @@ impl Window {
             self.titlebar.subscription().map(Message::Titlebar),
             self.left_sidebar.subscription().map(Message::LeftSidebar),
             self.main_page.subscription().map(Message::MainPage),
+            self.main_page.observations().map(|event| match event {
+                catalog::Observed::Settings(settings) => Message::SettingsChanged(settings),
+                catalog::Observed::Profile(message) => {
+                    Message::MainPage(main_page::Message::Catalog(message))
+                }
+            }),
             iced::time::every(Duration::from_millis(100))
                 .with(self.should_stop)
                 .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
@@ -576,6 +582,7 @@ impl Window {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        let palette = self.main_page.palette();
         let panels = responsive(move |size| {
             let settings = self.main_page.active == main_page::Page::Setting;
             let state = if settings {
@@ -586,23 +593,23 @@ impl Window {
             pane_grid(state, |_, panel, _| {
                 let content = match panel {
                     Panel::Left => self.left_sidebar.view(
+                        palette,
                         self.main_page.active,
                         self.main_page.profiles().map(Message::MainPage),
                         Message::LeftSidebar,
                     ),
                     Panel::Main => self.main_page.view().map(Message::MainPage),
-                    Panel::Right => {
-                        right_sidebar::view(self.main_page.properties()).map(Message::MainPage)
-                    }
+                    Panel::Right => right_sidebar::view(palette, self.main_page.properties())
+                        .map(Message::MainPage),
                 };
                 pane_grid::Content::new(content)
             })
             .spacing(PANE_SPACING)
             .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
-            .style(|iced_theme| {
+            .style(move |iced_theme| {
                 let mut style = pane_grid::default(iced_theme);
-                style.hovered_split.color = theme::drag_handle();
-                style.picked_split.color = theme::drag_handle();
+                style.hovered_split.color = palette.drag_handle;
+                style.picked_split.color = palette.drag_handle;
                 style
             })
             .on_resize(4, move |mut event| {
@@ -620,10 +627,13 @@ impl Window {
                 top: 0.0,
                 ..Padding::new(BODY_PADDING)
             })
-            .style(|_| container::background(theme::background()));
-        sensor(column![self.titlebar.view().map(Message::Titlebar), body])
-            .on_resize(Message::WindowSizeChanged)
-            .into()
+            .style(move |_| container::background(palette.background));
+        sensor(column![
+            self.titlebar.view(palette).map(Message::Titlebar),
+            body
+        ])
+        .on_resize(Message::WindowSizeChanged)
+        .into()
     }
 }
 

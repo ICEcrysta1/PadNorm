@@ -83,7 +83,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCPAINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCXBUTTONDBLCLK;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
-use super::super::theme;
+use super::super::theme::Palette;
 
 pub(super) const HEIGHT: f32 = 32.0;
 const SUBCLASS_ID: usize = 0x4544_4745;
@@ -116,7 +116,7 @@ pub(super) fn background() -> bool {
         )
 }
 
-pub(super) fn install(window: &dyn Window) -> io::Result<()> {
+pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
     let hwnd = hwnd(window)?;
     WINDOW_HWND.store(hwnd as isize, Ordering::Relaxed);
     let mut client = RECT::default();
@@ -132,7 +132,7 @@ pub(super) fn install(window: &dyn Window) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     extend(hwnd)?;
-    apply_theme(hwnd);
+    apply_theme(palette, hwnd);
     if unsafe {
         SetWindowPos(
             hwnd,
@@ -151,8 +151,8 @@ pub(super) fn install(window: &dyn Window) -> io::Result<()> {
     set_client_height(hwnd, client.bottom)
 }
 
-fn apply_theme(hwnd: HWND) {
-    let color = theme::background();
+fn apply_theme(palette: Palette, hwnd: HWND) {
+    let color = palette.background;
     let color = (color.r * 255.0).round() as u32
         | ((color.g * 255.0).round() as u32) << 8
         | ((color.b * 255.0).round() as u32) << 16;
@@ -193,9 +193,9 @@ fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn measure(window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
+pub(super) fn measure(palette: Palette, window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
     let hwnd = hwnd(window)?;
-    apply_theme(hwnd);
+    apply_theme(palette, hwnd);
     // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
     if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
         return Ok(None);

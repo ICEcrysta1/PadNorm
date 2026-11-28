@@ -10,6 +10,7 @@ use iced::keyboard;
 
 #[test]
 fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
+    let palette = crate::ui::theme::Palette::default();
     use crate::mapping::GamepadButton;
     use crate::ui::pages::button_mapping::selection::button_icon;
 
@@ -17,6 +18,7 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let labels = std::cell::RefCell::new(Vec::new());
     let icons = std::cell::RefCell::new(Vec::new());
     let menu = super::with_icon(
+        palette,
         &[GamepadButton::South, GamepadButton::North],
         Some(GamepadButton::North),
         Some(|button| button),
@@ -31,7 +33,7 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         },
         |button| {
             icons.borrow_mut().push(button);
-            button_icon(button, device).into()
+            button_icon(palette, button, device).into()
         },
     );
     let mut tree = widget::Tree::new(&menu);
@@ -43,6 +45,7 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
 #[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
+    let palette = crate::ui::theme::Palette::default();
     #[derive(Default)]
     struct Offset(f32, Rectangle);
 
@@ -75,6 +78,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     // 保存期间的下拉框与数值轨道不接受输入，也不能打开菜单。
     let mut readonly: Element<'_, usize> = iced::widget::column![
         super::select(
+            palette,
             &[0, 1],
             Some(0),
             None::<fn(i32) -> usize>,
@@ -83,6 +87,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),
         super::select(
+            palette,
             &[0, 1],
             Some(0),
             None::<fn(i32) -> usize>,
@@ -91,7 +96,8 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             (theme::CAPTION_SIZE, 16.0),
         ),
         crate::ui::controls::slider(
-            crate::ui::controls::label("测试滑块"),
+            palette,
+            crate::ui::controls::label(palette, "测试滑块"),
             0.0..=100.0,
             50.0,
             1.0,
@@ -148,6 +154,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     }
     let make_selector = || {
         super::select(
+            palette,
             &[0, 1],
             Some(0),
             Some(|value| value),
@@ -290,7 +297,8 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let saved = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
     let page = crate::ui::pages::button_mapping::Page::new(&saved);
     let registry = std::sync::Arc::new(crate::plugins::Registry::default());
-    let mut properties = page.properties(&saved, false, &registry);
+    let icons = Default::default();
+    let mut properties = page.properties(palette, &saved, false, &registry, &icons);
     let mut properties_tree = widget::Tree::new(&properties);
     let viewport = Rectangle::with_size(Size::new(280.0, 480.0));
     let properties_node = properties.as_widget_mut().layout(

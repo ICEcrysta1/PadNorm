@@ -2,9 +2,6 @@
 
 use crate::i18n::message;
 use std::io;
-use std::sync::RwLock;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 
 use iced::Color;
 use iced::Font;
@@ -29,23 +26,19 @@ macro_rules! palette {
     ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq)]
         pub(in crate::ui) struct Palette {
-            $($name: Color,)*
+            revision: u64,
+            $($(#[$doc])* pub(in crate::ui) $name: Color,)*
         }
 
         #[expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "由主题字段表生成默认调色板，Iced 颜色宏展开为 RGBA 构造")]
         const DEFAULT: Palette = Palette {
+            revision: 0,
             $($name: iced::color!($value),)*
         };
-        static COLORS: RwLock<Palette> = RwLock::new(DEFAULT);
 
         impl Default for Palette {
             fn default() -> Self { DEFAULT }
         }
-
-        $($(#[$doc])*
-        pub(in crate::ui) fn $name() -> Color {
-            COLORS.read().expect(message::err_theme_access()).$name
-        })*
 
         impl Palette {
             #[expect(clippy::disallowed_methods, reason = "将插件校验后的 RGB 转为主题色")]
@@ -137,17 +130,17 @@ palette! {
     danger = 0xe4777f;
 }
 
-static REVISION: AtomicU64 = AtomicU64::new(0);
+impl Palette {
+    pub(in crate::ui) fn revision(self) -> u64 {
+        self.revision
+    }
 
-pub(in crate::ui) fn revision() -> u64 {
-    REVISION.load(Ordering::Acquire)
-}
-
-pub(in crate::ui) fn apply(palette: Palette) {
-    let mut colors = COLORS.write().expect(message::err_theme_access());
-    if *colors != palette {
-        *colors = palette;
-        REVISION.fetch_add(1, Ordering::Release);
+    pub(in crate::ui) fn apply(&mut self, mut palette: Self) {
+        palette.revision = self.revision;
+        if *self != palette {
+            palette.revision += 1;
+            *self = palette;
+        }
     }
 }
 

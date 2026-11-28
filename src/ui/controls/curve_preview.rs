@@ -32,10 +32,11 @@ use iced::widget::container;
 use iced::widget::row;
 use iced::window;
 
-use super::super::theme;
+use super::super::theme::Palette;
 use super::caption;
 
 pub(in crate::ui) fn curve_preview<Message: 'static>(
+    palette: Palette,
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
@@ -44,6 +45,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
 ) -> Element<'static, Message> {
     let (minimum, maximum, output_maximum) = crate::i18n::display::PERCENT_SCALE_LABELS;
     let graph = Element::new(Plot {
+        palette,
         points,
         markers,
         digital,
@@ -53,21 +55,24 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     container(
         column![
             row![
-                caption(message::mapping_curve_output()).width(Fill),
-                caption(output_maximum)
+                caption(palette, message::mapping_curve_output()).width(Fill),
+                caption(palette, output_maximum)
             ],
             graph,
-            row![caption(minimum).width(Fill), caption(maximum)],
+            row![
+                caption(palette, minimum).width(Fill),
+                caption(palette, maximum)
+            ],
         ]
         .spacing(8)
         .width(Fill),
     )
     .padding(12)
     .width(Fill)
-    .style(|_| container::Style {
-        background: Some(theme::background().into()),
+    .style(move |_| container::Style {
+        background: Some(palette.background.into()),
         border: Border {
-            color: theme::control_outline(),
+            color: palette.control_outline,
             width: 1.0,
             radius: 6.0.into(),
         },
@@ -86,6 +91,7 @@ pub(in crate::ui) enum MarkerEdit {
 }
 
 struct Plot<F> {
+    palette: Palette,
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
@@ -265,6 +271,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         _: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        let palette = self.palette;
         let bounds = layout.bounds();
         if bounds.width <= MARKER_RADIUS * 2.0 || !bounds.intersects(viewport) {
             return;
@@ -294,23 +301,23 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             origin.y,
             start - origin.x,
             side,
-            theme::warning().scale_alpha(0.15),
+            palette.warning.scale_alpha(0.15),
         );
         rect(
             end,
             origin.y,
             right - end,
             side,
-            theme::curve().scale_alpha(0.10),
+            palette.curve.scale_alpha(0.10),
         );
         for fraction in [0.25, 0.5, 0.75, 1.0] {
-            let grid = theme::control_outline().scale_alpha(0.55);
+            let grid = palette.control_outline.scale_alpha(0.55);
             rect(origin.x + fraction * side - 0.5, origin.y, 1.0, side, grid);
             rect(origin.x, origin.y + fraction * side - 0.5, side, 1.0, grid);
         }
-        rect(origin.x - 0.5, origin.y, 1.0, side, theme::axis());
-        rect(origin.x, bottom - 0.5, side, 1.0, theme::axis());
-        for (x, color) in [(start, theme::warning()), (end, theme::blue_text())] {
+        rect(origin.x - 0.5, origin.y, 1.0, side, palette.axis);
+        rect(origin.x, bottom - 0.5, side, 1.0, palette.axis);
+        for (x, color) in [(start, palette.warning), (end, palette.blue_text)] {
             for offset in (0..side.ceil() as u32).step_by(10) {
                 let height = (side - offset as f32).clamp(0.0, 5.0);
                 rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
@@ -325,12 +332,12 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         stroke(
             &mut buffers,
             self.digital.iter().copied().map(position),
-            theme::blue_text().scale_alpha(0.55),
+            palette.blue_text.scale_alpha(0.55),
         );
         stroke(
             &mut buffers,
             self.points.iter().copied().map(position),
-            theme::curve(),
+            palette.curve,
         );
         let pending = tree
             .state
@@ -354,9 +361,9 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                     ..renderer::Quad::default()
                 },
                 if pending == Some(id) {
-                    theme::danger()
+                    palette.danger
                 } else {
-                    theme::curve()
+                    palette.curve
                 },
             );
         }

@@ -1,5 +1,6 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
+use crate::ui::theme::Palette;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -42,8 +43,8 @@ pub(in crate::ui) fn embedded_svg(data: &'static [u8]) -> svg::Handle {
 }
 
 /// 仅替换内置映射素材的中性前景，保留彩色符号。
-pub(in crate::ui) fn mapping_svg(source: &'static str) -> svg::Handle {
-    let [red, green, blue, _] = super::super::theme::mapping_icon_foreground().into_rgba8();
+pub(in crate::ui) fn mapping_svg(palette: Palette, source: &'static str) -> svg::Handle {
+    let [red, green, blue, _] = palette.mapping_icon_foreground.into_rgba8();
     cached_svg(source.as_bytes(), Some([red, green, blue]), || {
         let color = format!("#{red:02x}{green:02x}{blue:02x}");
         Cow::Owned(

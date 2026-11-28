@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "儲存視窗布局失敗：{error}" };
     (err_ui_svg_buffer) => { "無法創建 SVG 測量緩衝" };
-    (err_theme_access) => { "無法存取主題配色" };
     (err_theme_color) => { "主題顏色 {} 必須是 0x000000 到 0xFFFFFF 的 RGB 整數" };
     (err_ui_svg_empty) => { "SVG 沒有可見內容" };
     (err_ui_svg_outline) => { "SVG 找不到按鈕輪廓：{id}" };

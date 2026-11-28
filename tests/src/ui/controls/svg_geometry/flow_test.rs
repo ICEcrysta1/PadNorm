@@ -31,6 +31,8 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
             pixels: vec![0],
         }),
         image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
+        Color::WHITE,
+        [Color::BLACK, Color::WHITE],
     );
     crate::ui::set_background(false);
     let mut state = FlowAnimation::default();
@@ -88,6 +90,8 @@ fn flow_advances_under_foreground_load() {
             pixels: vec![0],
         }),
         image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
+        Color::WHITE,
+        [Color::BLACK, Color::WHITE],
     );
     crate::ui::set_background(false);
     let mut state = FlowAnimation::default();
@@ -141,6 +145,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
     let extent = width as u32;
     let size = Size::new(width as f32, width as f32);
     let bounds = Rectangle::with_size(size);
+    let palette = crate::ui::theme::Palette::default();
     let mut view: Element<'_, ()> = shader::Shader::new(FlowProgram(
         Arc::new(FlowMap {
             width: extent,
@@ -153,6 +158,8 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
             pixels: mask,
         }),
         image::Handle::from_rgba(extent, extent, texture.into_flattened()),
+        palette.controller_flow,
+        [palette.background, palette.controller_glow],
     ))
     .width(size.width)
     .height(size.height)

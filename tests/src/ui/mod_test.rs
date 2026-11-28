@@ -10,6 +10,7 @@ use crate::i18n::message;
 #[test]
 #[ignore = "需要GPU的多语言页面布局回归"]
 fn localized_pages_keep_controls_single_line_at_minimum_width() {
+    let palette = crate::ui::theme::Palette::default();
     use iced::Rectangle;
     use iced::Renderer;
     use iced::advanced::Layout;
@@ -244,14 +245,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: theme::text(),
+                text_color: crate::ui::theme::Palette::default().text,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
             &viewport,
         );
         let physical = Size::new((size.width * 1.5) as u32, (size.height * 1.5) as u32);
-        let pixels = renderer::Headless::screenshot(renderer, physical, 1.5, theme::background());
+        let pixels = renderer::Headless::screenshot(
+            renderer,
+            physical,
+            1.5,
+            crate::ui::theme::Palette::default().background,
+        );
         assert_eq!(
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
@@ -347,33 +353,43 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
             check(
-                mapping.view(&snapshot, false, plugins.registry()),
+                mapping.view(palette, &snapshot, false, &plugins.button_icons),
                 &mut renderer,
                 Size::new(width, 720.0),
             );
         }
         check(
-            saved.view(&snapshot, false, plugins.registry()),
+            saved.view(palette, &snapshot, false, &plugins.button_icons),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(&snapshot, false, plugins.registry()),
+            dirty.view(palette, &snapshot, false, &plugins.button_icons),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         let merged = Size::new(MIN_MAIN_WIDTH + PANE_SPACING + MIN_RIGHT_WIDTH, 720.0);
-        check(settings.view(), &mut renderer, merged);
+        check(
+            settings.view(palette, &Default::default(), false, plugins.registry()),
+            &mut renderer,
+            merged,
+        );
         for size in [
             merged,
             Size::new(800.0, 800.0),
             Size::new(900.0, 800.0),
             Size::new(1280.0, 800.0),
         ] {
-            check(plugins.view(&catalog, false), &mut renderer, size);
+            check(plugins.view(palette, &catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(&snapshot, false, plugins.registry()),
+            mapping.properties(
+                palette,
+                &snapshot,
+                false,
+                plugins.registry(),
+                &plugins.button_icons,
+            ),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -390,7 +406,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 plugins.registry(),
             ));
             check(
-                properties.properties(&snapshot, false, plugins.registry()),
+                properties.properties(
+                    palette,
+                    &snapshot,
+                    false,
+                    plugins.registry(),
+                    &plugins.button_icons,
+                ),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );
@@ -610,9 +632,7 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
     let mut external = Settings::current_at(&window.settings_path).unwrap();
     external.debug = false;
-    drop(window.update(Message::MainPage(main_page::Message::Catalog(
-        catalog::Message::SettingsChanged(Box::new(external)),
-    ))));
+    drop(window.update(Message::SettingsChanged(std::sync::Arc::new(external))));
     assert!(window.left_sidebar.selected_model().is_none());
     assert_eq!(
         window.main_page.selected(),

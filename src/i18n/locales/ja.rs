@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "ウィンドウのレイアウトを保存できません：{error}" };
     (err_ui_svg_buffer) => { "SVG 計測バッファーを作成できません" };
-    (err_theme_access) => { "テーマの配色にアクセスできません" };
     (err_theme_color) => { "テーマ色 {} は 0x000000 から 0xFFFFFF の RGB 整数で指定してください" };
     (err_ui_svg_empty) => { "SVG に表示可能な内容がありません" };
     (err_ui_svg_outline) => { "SVG にボタンの輪郭がありません：{id}" };

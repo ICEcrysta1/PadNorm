@@ -58,6 +58,7 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
 #[test]
 #[ignore = "需要GPU的曲线连续帧回归"]
 fn wide_curve_preview_displays_each_changed_frame_and_marker() {
+    let palette = theme::Palette::default();
     use iced::advanced::renderer::Headless;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -80,6 +81,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
         };
         let has_marker = !markers.is_empty();
         let mut view = controls::curve_preview::<()>(
+            palette,
             vec![[0.0, y], [1.0, y]],
             markers,
             vec![],
@@ -112,10 +114,10 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             mouse::Cursor::Unavailable,
             &bounds,
         );
-        let frame = Headless::screenshot(&mut renderer, pixels, 1.0, theme::background());
+        let frame = Headless::screenshot(&mut renderer, pixels, 1.0, palette.background);
         let x = plot.center_x() as usize;
         let y = plot.y + 2.5 + (1.0 - y as f32) * (plot.height - 5.0);
-        let tint = theme::curve().into_rgba8();
+        let tint = palette.curve.into_rgba8();
         let is_curve_color = |row: f32| {
             let offset = (row as usize * pixels.width as usize + x) * 4;
             frame[offset..offset + 3]
@@ -135,6 +137,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
 #[test]
 #[ignore = "需要GPU的曲线拖动事件回归"]
 fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
+    let palette = theme::Palette::default();
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
@@ -164,13 +167,14 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         let (points, markers) = parameters.preview(boundaries, gain, |x| config.response_at(x));
         iced::widget::column![
             controls::curve_preview(
+                palette,
                 points,
                 markers,
                 Vec::new(),
                 boundaries,
                 curve_drag(Curve::Custom, boundaries, gain, busy)
             ),
-            curve_fields(Curve::Custom, parameters, busy),
+            curve_fields(palette, Curve::Custom, parameters, busy),
         ]
         .width(Fill)
         .into()
@@ -340,6 +344,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let bounds = Rectangle::with_size(size);
     let mut profile = Layer::for_device(device);
     let mut tree = widget::Tree::empty();
+    let palette = theme::Palette::default();
     for (selection, curve) in [
         (Selection::Button(GamepadButton::South), Curve::Linear),
         (Selection::LeftStick, Curve::Linear),
@@ -359,8 +364,10 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
             .trigger_mut()
             .curve = curve;
-        let registry = Arc::new(Registry::default());
+        let registry = Registry::default();
+        let icons = Default::default();
         let mut view = view(
+            palette,
             (device, device.input_capabilities()),
             selection,
             &profile,
@@ -368,6 +375,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             true,
             false,
             &registry,
+            &icons,
         );
         tree.diff(&view);
         let node =
@@ -385,7 +393,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         );
     }
 
-    let mut editor = curve_fields(Curve::Linear, &CurveParameters::default(), false);
+    let mut editor = curve_fields(palette, Curve::Linear, &CurveParameters::default(), false);
     let mut tree = widget::Tree::new(&editor);
     let limits = layout::Limits::new(Size::ZERO, size);
     let mut node = editor.as_widget_mut().layout(&mut tree, &renderer, &limits);

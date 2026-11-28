@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Fensterlayout konnte nicht gespeichert werden: {error}" };
     (err_ui_svg_buffer) => { "SVG-Messpuffer konnte nicht erstellt werden" };
-    (err_theme_access) => { "Zugriff auf die Themefarben nicht möglich" };
     (err_theme_color) => { "Die Farbe {} muss eine RGB-Ganzzahl von 0x000000 bis 0xFFFFFF sein" };
     (err_ui_svg_empty) => { "SVG enthält keinen sichtbaren Inhalt" };
     (err_ui_svg_outline) => { "Tastenumriss im SVG nicht gefunden: {id}" };

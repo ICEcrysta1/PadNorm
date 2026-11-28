@@ -538,7 +538,6 @@ macro_rules! message {
     // 诊断：界面资源与原生窗口。
     (err_ui_save_layout) => { "Failed to save window layout: {error}" };
     (err_ui_svg_buffer) => { "Cannot create SVG measurement buffer" };
-    (err_theme_access) => { "Unable to access theme colors" };
     (err_theme_color) => { "Theme color {} must be an RGB integer from 0x000000 to 0xFFFFFF" };
     (err_ui_svg_empty) => { "SVG has no visible content" };
     (err_ui_svg_outline) => { "Button outline not found in SVG: {id}" };

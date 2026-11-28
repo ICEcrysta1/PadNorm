@@ -1,6 +1,7 @@
 //! 输出合并、插件帧及同一局部配置目标的按键归属。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use padnorm_plugin_api::BindingConfig;
@@ -9,12 +10,16 @@ use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::TriggerContribution;
 
+use super::Axis;
+use super::AxisConfig;
+use super::AxisInput;
+use super::AxisTable;
 use super::KeyboardState;
 use super::Mapper;
 use super::MouseState;
+use super::PressSource;
+use super::PressTable;
 use super::Target;
-use super::{Axis, AxisConfig, AxisInput, AxisTable};
-use super::{PressSource, PressTable};
 use crate::mapping::StickConfig;
 use crate::mapping::TriggerConfig;
 use crate::plugins::PluginInput;

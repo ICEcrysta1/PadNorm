@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 use super::Message;
 
@@ -26,21 +26,23 @@ pub(in crate::ui) enum Action {
 }
 
 fn item(
+    palette: Palette,
     title: &'static str,
     data: &'static [u8],
     message: Option<Message>,
     danger: bool,
 ) -> Button<'static, Message> {
     let color = if danger {
-        theme::danger()
+        palette.danger
     } else {
-        theme::text_primary()
+        palette.text_primary
     }
     .scale_alpha(if message.is_some() { 1.0 } else { 0.5 });
     controls::button(
+        palette,
         row![
             controls::operation_icon(data, 16, color),
-            controls::label(title).color(color),
+            controls::label(palette, title).color(color),
         ]
         .spacing(10)
         .align_y(iced::Center),
@@ -129,23 +131,27 @@ fn profile_path(name: Option<&str>) -> io::Result<Option<PathBuf>> {
     ))))
 }
 
-pub(super) fn add(enabled: bool) -> Element<'static, Message> {
+pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> {
     let trigger = controls::button(
-        controls::operation_icon(action::PLUS, 16, theme::text()),
+        palette,
+        controls::operation_icon(action::PLUS, 16, palette.text),
         controls::ButtonTone::Text,
     )
     .padding(6)
     .on_press_maybe(enabled.then_some(()));
     controls::popup_panel(
+        palette,
         trigger,
         column![
             item(
+                palette,
                 message::profile_add(),
                 action::PLUS,
                 Some(Message::NewProfile),
                 false
             ),
             item(
+                palette,
                 message::profile_import(),
                 action::DOWNLOAD,
                 Some(Message::ImportProfile),
@@ -157,9 +163,15 @@ pub(super) fn add(enabled: bool) -> Element<'static, Message> {
     )
 }
 
-pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'static, Message> {
+pub(super) fn view(
+    palette: Palette,
+    name: &str,
+    enabled: bool,
+    can_delete: bool,
+) -> Element<'static, Message> {
     let trigger = controls::button(
-        controls::operation_icon(navigation::ELLIPSIS, 16, theme::axis()).opacity(if enabled {
+        palette,
+        controls::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
             1.0_f32
         } else {
             0.4_f32
@@ -171,6 +183,7 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
     let protected = super::is_default(name);
     let action_item = |title, data, action, allowed: bool, danger| {
         item(
+            palette,
             title,
             data,
             allowed.then(|| Message::ProfileAction(name.to_owned(), action)),
@@ -178,6 +191,7 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
         )
     };
     controls::popup_panel(
+        palette,
         trigger,
         column![
             action_item(
@@ -201,7 +215,7 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
                 enabled,
                 false
             ),
-            controls::divider(),
+            controls::divider(palette),
             action_item(
                 message::profile_reset(),
                 action::ROTATE_CCW,
@@ -222,14 +236,20 @@ pub(super) fn view(name: &str, enabled: bool, can_delete: bool) -> Element<'stat
     )
 }
 
-pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a, Message> {
+pub(super) fn editor<'a>(
+    palette: Palette,
+    name: &'a str,
+    enabled: bool,
+    busy: bool,
+) -> Element<'a, Message> {
     let can_submit = enabled && !name.trim().is_empty();
-    let input = controls::input(message::profile_name(), name)
+    let input = controls::input(palette, message::profile_name(), name)
         .id("profile-name-editor")
         .on_input_maybe((!busy).then_some(Message::ProfileName))
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
     let confirm = controls::button(
-        super::check_icon(16, theme::success_text()).opacity(if can_submit {
+        palette,
+        super::check_icon(16, palette.success_text).opacity(if can_submit {
             1.0_f32
         } else {
             0.4_f32
@@ -239,7 +259,8 @@ pub(super) fn editor<'a>(name: &'a str, enabled: bool, busy: bool) -> Element<'a
     .padding(6)
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = controls::button(
-        controls::operation_icon(action::X, 16, theme::danger()).opacity(if busy {
+        palette,
+        controls::operation_icon(action::X, 16, palette.danger).opacity(if busy {
             0.4_f32
         } else {
             1.0_f32

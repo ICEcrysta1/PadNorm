@@ -8,7 +8,8 @@ use iced::widget::button;
 use iced::widget::container;
 use iced::widget::row;
 
-use super::super::theme;
+use super::super::theme::Palette;
+use super::super::theme::{self};
 
 /// 值由调用方维护；没有消息时轨道和滑块同时进入禁用样式。
 #[expect(
@@ -16,6 +17,7 @@ use super::super::theme;
     reason = "公共开关使用原生按钮维持既定交互和尺寸"
 )]
 pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
+    palette: Palette,
     value: bool,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
@@ -27,7 +29,7 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
             if value && enabled {
                 theme::ACTIVE_TOGGLE_KNOB
             } else {
-                theme::text()
+                palette.text
             }
             .scale_alpha(opacity)
             .into(),
@@ -52,19 +54,19 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let background = if value {
-                theme::accent_emphasis()
+                palette.accent_emphasis
             } else {
-                theme::control_outline()
+                palette.control_outline
             };
             button::Style {
                 background: Some(
                     match status {
-                        button::Status::Disabled => theme::control_hover().scale_alpha(opacity),
+                        button::Status::Disabled => palette.control_hover.scale_alpha(opacity),
                         button::Status::Hovered => {
                             if value {
-                                theme::blue()
+                                palette.blue
                             } else {
-                                theme::outline()
+                                palette.outline
                             }
                         }
                         button::Status::Active | button::Status::Pressed => background,

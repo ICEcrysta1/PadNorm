@@ -1,7 +1,7 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
 use crate::i18n::message;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use iced::Border;
 use iced::Element;
@@ -12,7 +12,9 @@ use iced::widget::Space;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
-use padnorm_plugin_api::{ControlDeclaration, ControlId, Manifest};
+use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::Manifest;
 
 use crate::assets::navigation;
 use crate::mapping::ButtonBinding;
@@ -28,14 +30,19 @@ use crate::mapping::TriggerOutput;
 use crate::mapping::gamepad::controls::axes::CURVE_POINT_COUNT;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
-use crate::mapping::gamepad::device::models::{DeviceDefinition, InputCapabilities};
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
-use crate::plugins::{ButtonTarget, Registry, StickTarget, TriggerTarget};
+use crate::plugins::ButtonTarget;
+use crate::plugins::Registry;
+use crate::plugins::StickTarget;
+use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
 use crate::ui::controls;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
+use crate::ui::theme::{self};
 use controls::caption;
 use controls::label as body;
 
@@ -45,11 +52,14 @@ use super::Message;
 use super::selection::Selection;
 use super::selection::button_icon;
 use super::selection::target_icon;
+use crate::i18n::button_label;
+use crate::i18n::localized_text;
 use crate::i18n::milliseconds;
 use crate::i18n::percent;
 use crate::i18n::sensitivity;
-use crate::i18n::{button_label, localized_text};
-use crate::mapping::gamepad::{Axis, AxisConfig, PressSource};
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::AxisConfig;
+use crate::mapping::gamepad::PressSource;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
@@ -65,6 +75,7 @@ fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclara
 }
 
 fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
+    palette: Palette,
     options: &[T],
     selected: Option<&T>,
     used: &[&T],
@@ -81,8 +92,10 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
         )
         .collect();
     controls::field(
+        palette,
         message::mapping_additional_plugins(),
         controls::select(
+            palette,
             &options,
             Some(selected.cloned()),
             on_select,
@@ -101,13 +114,15 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
 pub(super) fn view<'a>(
+    palette: Palette,
     (device, capabilities): (&'static DeviceDefinition, InputCapabilities),
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
     dirty: bool,
     busy: bool,
-    registry: &'a Arc<Registry>,
+    registry: &'a Registry,
+    icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, Message> {
     let (kind, reset) = match selection {
         Selection::LeftStick | Selection::RightStick => {
@@ -130,25 +145,27 @@ pub(super) fn view<'a>(
         _ => kind,
     };
     let selected = controls::selection_summary(
-        controls::Graphic::square(selection.icon(device), 42).into(),
+        palette,
+        controls::Graphic::square(selection.icon(palette, device), 42).into(),
         selection.label(device),
         None::<&str>,
     );
 
     let heading = row![
-        body(message::mapping_properties(&kind)).color(theme::text_bright()),
+        body(palette, message::mapping_properties(&kind)).color(palette.text_bright),
         Space::new().width(Fill),
-        controls::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, theme::text()),
+        controls::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, palette.text),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);
-    let mut content = column![heading, selected, controls::divider(),]
+    let mut content = column![heading, selected, controls::divider(palette),]
         .spacing(14)
         .width(Fill);
     if let Some(axis) = selection.axis() {
         let others = profile.axes().filter(|(other, _)| *other != axis);
         content = match profile.axis(axis) {
             AxisConfig::Stick(config) => content.push(stick_fields(
+                palette,
                 config,
                 &others
                     .filter_map(|(_, config)| match config {
@@ -162,6 +179,7 @@ pub(super) fn view<'a>(
             )),
             AxisConfig::Trigger(config) => content
                 .push(trigger_fields(
+                    palette,
                     config,
                     &others
                         .filter_map(|(_, config)| match config {
@@ -173,16 +191,17 @@ pub(super) fn view<'a>(
                     device.is_xbox(),
                     registry,
                 ))
-                .push(controls::divider())
-                .push(body(message::mapping_press_mapping()).color(theme::text())),
+                .push(controls::divider(palette))
+                .push(body(palette, message::mapping_press_mapping()).color(palette.text)),
         };
     }
     content = match selection {
         Selection::Touchpad(side) => content.push(touchpad_fields(
-            device, side, profile, layer, busy, registry,
+            palette, device, side, profile, layer, busy, registry, icons,
         )),
         Selection::Button(button) => content.push(
             binding_fields(
+                palette,
                 device,
                 profile.binding(button).unwrap().clone(),
                 button,
@@ -190,6 +209,7 @@ pub(super) fn view<'a>(
                 busy,
                 true,
                 registry,
+                icons,
             )
             .map(move |edit| Message::Binding(button.into(), edit)),
         ),
@@ -209,8 +229,8 @@ pub(super) fn view<'a>(
     if !forms.is_empty() {
         let titles = forms.len() > 1;
         content = content
-            .push(controls::divider())
-            .push(body(message::plugin_configuration()).color(theme::text()));
+            .push(controls::divider(palette))
+            .push(body(palette, message::plugin_configuration()).color(palette.text));
         for (slot, label, target, fields) in forms {
             let default_language = registry
                 .manifests()
@@ -219,6 +239,7 @@ pub(super) fn view<'a>(
                 .and_then(|manifest| manifest.default_language.as_deref());
             let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
             content = content.push(super::super::plugin::configuration::view(
+                palette,
                 titles.then_some(label),
                 &fields,
                 default_language,
@@ -239,6 +260,7 @@ pub(super) fn view<'a>(
 
     let status: Element<'_, Message> = if dirty {
         controls::notice(
+            palette,
             if matches!(selection, Selection::Touchpad(_)) {
                 message::mapping_region_dirty()
             } else {
@@ -249,8 +271,8 @@ pub(super) fn view<'a>(
         .into()
     } else {
         column![
-            caption(message::mapping_settings_saved()).color(theme::success_text()),
-            caption(message::mapping_edit_apply_hint()),
+            caption(palette, message::mapping_settings_saved()).color(palette.success_text),
+            caption(palette, message::mapping_edit_apply_hint()),
         ]
         .spacing(5)
         .into()
@@ -258,8 +280,8 @@ pub(super) fn view<'a>(
     let footer = column![
         if busy {
             column![
-                caption(message::profile_processing()),
-                caption(message::ui_please_wait())
+                caption(palette, message::profile_processing()),
+                caption(palette, message::ui_please_wait())
             ]
             .spacing(5)
             .into()
@@ -267,10 +289,11 @@ pub(super) fn view<'a>(
             status
         },
         controls::button(
+            palette,
             container(
                 row![
-                    super::undo_icon(theme::text()).opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
-                    body(reset),
+                    super::undo_icon(palette.text).opacity(if busy { 0.5_f32 } else { 1.0_f32 }),
+                    body(palette, reset),
                 ]
                 .spacing(8)
                 .align_y(alignment::Vertical::Center)
@@ -286,16 +309,18 @@ pub(super) fn view<'a>(
     .spacing(16)
     .width(Fill);
 
-    controls::property_panel(content, footer)
+    controls::property_panel(palette, content, footer)
 }
 
 fn touchpad_fields<'a>(
+    palette: Palette,
     device: &'static DeviceDefinition,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
     busy: bool,
-    registry: &'a Arc<Registry>,
+    registry: &'a Registry,
+    icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Column<'a, Message> {
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
@@ -308,8 +333,10 @@ fn touchpad_fields<'a>(
         let binding = profile.binding(source).cloned();
         let is_mapped = binding.is_some();
         let mut behavior = column![controls::field(
+            palette,
             label,
             controls::segmented(
+                palette,
                 &[message::mapping_unmapped(), mapped],
                 move |option| (option == mapped) == is_mapped,
                 move |option| {
@@ -323,6 +350,7 @@ fn touchpad_fields<'a>(
         if let Some(binding) = binding {
             behavior = behavior.push(
                 binding_fields(
+                    palette,
                     device,
                     binding,
                     GamepadButton::TouchpadClick,
@@ -330,6 +358,7 @@ fn touchpad_fields<'a>(
                     busy,
                     false,
                     registry,
+                    icons,
                 )
                 .map(move |edit| Message::Binding(source, edit)),
             );
@@ -340,6 +369,7 @@ fn touchpad_fields<'a>(
 }
 
 fn output_type(
+    palette: Palette,
     target: Target,
     default_button: GamepadButton,
     layer: usize,
@@ -362,6 +392,7 @@ fn output_type(
         Target::Plugin { .. } => plugin,
     };
     controls::segmented(
+        palette,
         &options,
         move |kind| kind == selected,
         move |kind| {
@@ -406,18 +437,22 @@ fn output_type(
 }
 
 fn binding_fields<'a>(
+    palette: Palette,
     device: &'static DeviceDefinition,
     binding: ButtonBinding,
     default_button: GamepadButton,
     layer: usize,
     busy: bool,
     show_labels: bool,
-    registry: &'a Arc<Registry>,
+    registry: &'a Registry,
+    icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior = column![body(message::mapping_behavior()).color(theme::text())].spacing(12);
+    let mut behavior =
+        column![body(palette, message::mapping_behavior()).color(palette.text)].spacing(12);
     if !system_target {
         behavior = behavior.push(toggle_row(
+            palette,
             message::mapping_turbo(),
             message::mapping_turbo_hint(),
             binding.turbo,
@@ -428,6 +463,7 @@ fn binding_fields<'a>(
     if binding.turbo && !system_target {
         behavior = behavior.push(
             number_fields(
+                palette,
                 &binding,
                 &[
                     NumberField::new(
@@ -451,6 +487,7 @@ fn binding_fields<'a>(
         );
     }
     behavior = behavior.push(toggle_row(
+        palette,
         message::mapping_toggle_mode(),
         if system_target {
             message::mapping_shift_toggle_hint()
@@ -463,6 +500,7 @@ fn binding_fields<'a>(
     ));
     if system_target {
         behavior = behavior.push(toggle_row(
+            palette,
             message::mapping_pass_through_shift(),
             message::mapping_pass_through_shift_hint(),
             binding.pass_through_shift,
@@ -471,6 +509,7 @@ fn binding_fields<'a>(
         ));
     }
     let output_type = output_type(
+        palette,
         binding.target.clone(),
         default_button,
         layer,
@@ -479,45 +518,50 @@ fn binding_fields<'a>(
     );
     let target = match binding.target {
         Target::Gamepad { gamepad } => controls::icon_select(
+            palette,
             device.kind.output_buttons(),
             Some(gamepad),
             (!busy).then_some(|button: GamepadButton| BindingEdit::Target(button.into())),
             |button| button_label(*button, device).to_owned(),
-            move |button| button_icon(button, device).into(),
+            move |button| button_icon(palette, button, device).into(),
         ),
         Target::Keyboard { keyboard } => controls::icon_select(
+            palette,
             KeyboardKey::ALL,
             Some(keyboard),
             (!busy).then_some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             ToString::to_string,
-            move |keyboard| target_icon(&Target::Keyboard { keyboard }, device, registry),
+            move |keyboard| target_icon(palette, &Target::Keyboard { keyboard }, device, icons),
         ),
         Target::Mouse { mouse } => controls::icon_select(
+            palette,
             MouseAction::ALL,
             Some(mouse),
             (!busy).then_some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             ToString::to_string,
-            move |mouse| target_icon(&Target::Mouse { mouse }, device, registry),
+            move |mouse| target_icon(palette, &Target::Mouse { mouse }, device, icons),
         ),
         Target::System { system } => controls::icon_select(
+            palette,
             system_targets(layer),
             Some(system),
             (!busy).then_some(|system| BindingEdit::Target(Target::System { system })),
             ToString::to_string,
-            move |system| target_icon(&Target::System { system }, device, registry),
+            move |system| target_icon(palette, &Target::System { system }, device, icons),
         ),
         Target::Plugin { plugin } => controls::icon_select(
+            palette,
             registry.button_targets(),
             Some(plugin),
             (!busy).then_some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
             move |target| plugin_label(target.key(), target.declaration(registry)),
-            move |plugin| target_icon(&Target::Plugin { plugin }, device, registry),
+            move |plugin| target_icon(palette, &Target::Plugin { plugin }, device, icons),
         ),
     };
     let (output_type, target) = if show_labels {
         (
-            controls::field(message::mapping_type(), output_type).into(),
-            controls::field(message::mapping_mapped_to(), target).into(),
+            controls::field(palette, message::mapping_type(), output_type).into(),
+            controls::field(palette, message::mapping_mapped_to(), target).into(),
         )
     } else {
         (output_type, target)
@@ -526,7 +570,7 @@ fn binding_fields<'a>(
         column![output_type, target]
             .spacing(if show_labels { 14 } else { 9 })
             .width(Fill),
-        controls::divider(),
+        controls::divider(palette),
         behavior,
     ]
     .spacing(14)
@@ -548,6 +592,7 @@ fn system_targets(layer: usize) -> &'static [SystemButton] {
 }
 
 fn stick_fields<'a>(
+    palette: Palette,
     config: &StickConfig,
     other: &[&StickTarget],
     left: bool,
@@ -569,14 +614,14 @@ fn stick_fields<'a>(
     } else {
         message::mapping_right_stick()
     };
-    let fixed_output = container(body(output))
+    let fixed_output = container(body(palette, output))
         .width(Fill)
         .height(40)
         .padding([10, 12])
-        .style(|_| container::Style {
-            background: Some(theme::background().into()),
+        .style(move |_| container::Style {
+            background: Some(palette.background.into()),
             border: Border {
-                color: theme::control_outline(),
+                color: palette.control_outline,
                 width: 1.0,
                 radius: 6.0.into(),
             },
@@ -584,24 +629,27 @@ fn stick_fields<'a>(
         });
     column![
         axis_plugin_picker(
+            palette,
             registry.sticks(),
             config.plugin.as_ref(),
             other,
             move |target| plugin_label(target.key(), target.declaration(registry)),
             (!busy).then_some(Message::StickPlugin),
         ),
-        controls::field(message::mapping_output_mode(), fixed_output),
-        curve_selector(config.curve, busy),
+        controls::field(palette, message::mapping_output_mode(), fixed_output),
+        curve_selector(palette, config.curve, busy),
         controls::curve_preview(
+            palette,
             points,
             markers,
             Vec::new(),
             boundaries,
             curve_drag(config.curve, boundaries, config.sensitivity, busy),
         ),
-        curve_fields(config.curve, &config.curve_parameters, busy),
-        controls::divider(),
+        curve_fields(palette, config.curve, &config.curve_parameters, busy),
+        controls::divider(palette),
         number_fields(
+            palette,
             config,
             &[
                 NumberField::new(
@@ -628,8 +676,9 @@ fn stick_fields<'a>(
             busy,
         ),
         column![
-            body(message::mapping_stick_advanced()).color(theme::text()),
+            body(palette, message::mapping_stick_advanced()).color(palette.text),
             toggle_row(
+                palette,
                 message::mapping_invert_y(),
                 message::mapping_invert_y_hint(),
                 config.invert_y,
@@ -637,6 +686,7 @@ fn stick_fields<'a>(
                 busy,
             ),
             toggle_row(
+                palette,
                 message::mapping_circular(),
                 message::mapping_circular_hint(),
                 config.circular,
@@ -651,6 +701,7 @@ fn stick_fields<'a>(
 }
 
 fn trigger_fields<'a>(
+    palette: Palette,
     config: &TriggerConfig,
     other: &[&TriggerTarget],
     busy: bool,
@@ -683,6 +734,7 @@ fn trigger_fields<'a>(
     };
     let mut content = column![
         axis_plugin_picker(
+            palette,
             registry.triggers(),
             config.plugin.as_ref(),
             other,
@@ -690,8 +742,10 @@ fn trigger_fields<'a>(
             (!busy).then_some(Message::TriggerPlugin),
         ),
         controls::field(
+            palette,
             message::mapping_output_mode(),
             controls::select(
+                palette,
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
                 (!busy).then_some(Message::TriggerOutput),
@@ -700,8 +754,9 @@ fn trigger_fields<'a>(
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
         ),
-        curve_selector(config.curve, busy),
+        curve_selector(palette, config.curve, busy),
         controls::curve_preview(
+            palette,
             points,
             markers,
             digital,
@@ -712,16 +767,17 @@ fn trigger_fields<'a>(
     .spacing(14)
     .width(Fill);
     if output_unknown {
-        content = content.push(caption(message::mapping_digital_trigger_hint()));
+        content = content.push(caption(palette, message::mapping_digital_trigger_hint()));
     } else if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
-        content = content.push(caption(message::mapping_custom_digital_preview()));
+        content = content.push(caption(palette, message::mapping_custom_digital_preview()));
     } else if config.quick_trigger {
-        content = content.push(caption(message::mapping_trigger_preview_hint()));
+        content = content.push(caption(palette, message::mapping_trigger_preview_hint()));
     }
     content.extend([
-        curve_fields(config.curve, &config.curve_parameters, busy),
-        controls::divider().into(),
+        curve_fields(palette, config.curve, &config.curve_parameters, busy),
+        controls::divider(palette).into(),
         number_fields(
+            palette,
             config,
             &[
                 NumberField::new(
@@ -748,8 +804,9 @@ fn trigger_fields<'a>(
         )
         .into(),
         column![
-            body(message::mapping_trigger_advanced()).color(theme::text()),
+            body(palette, message::mapping_trigger_advanced()).color(palette.text),
             toggle_row(
+                palette,
                 if xbox {
                     message::mapping_default_actuation()
                 } else {
@@ -765,6 +822,7 @@ fn trigger_fields<'a>(
                 busy,
             ),
             toggle_row(
+                palette,
                 message::mapping_quick_trigger(),
                 message::mapping_quick_trigger_hint(),
                 config.quick_trigger,
@@ -777,10 +835,12 @@ fn trigger_fields<'a>(
     ])
 }
 
-fn curve_selector(curve: Curve, busy: bool) -> Column<'static, Message> {
+fn curve_selector(palette: Palette, curve: Curve, busy: bool) -> Column<'static, Message> {
     controls::field(
+        palette,
         message::mapping_response_curve(),
         controls::select(
+            palette,
             &CURVES,
             Some(curve),
             (!busy).then_some(|kind| Message::Curve(CurveEdit::Kind(kind))),
@@ -813,13 +873,15 @@ fn curve_drag(
 }
 
 fn curve_fields(
+    palette: Palette,
     curve: Curve,
     parameters: &CurveParameters,
     busy: bool,
 ) -> Element<'static, Message> {
     if curve != Curve::Custom {
         return controls::slider(
-            body(message::mapping_curve_strength()),
+            palette,
+            body(palette, message::mapping_curve_strength()),
             *CURVE_STRENGTH.start() as f32..=*CURVE_STRENGTH.end() as f32,
             parameters.strength as f32,
             0.01,
@@ -830,7 +892,8 @@ fn curve_fields(
 
     let points = parameters.points();
     let count = controls::slider(
-        body(message::mapping_curve_point_count()),
+        palette,
+        body(palette, message::mapping_curve_point_count()),
         *CURVE_POINT_COUNT.start() as f32..=*CURVE_POINT_COUNT.end() as f32,
         points.len() as f32,
         1.0,
@@ -847,7 +910,8 @@ fn curve_fields(
             let point_number = index + 1;
             let coordinate = |axis: usize, name, value| {
                 controls::slider(
-                    body(message::mapping_curve_point(&point_number, &name)),
+                    palette,
+                    body(palette, message::mapping_curve_point(&point_number, &name)),
                     0.0..=100.0,
                     value as f32,
                     0.01,
@@ -879,6 +943,7 @@ fn curve_fields(
 }
 
 fn toggle_row<Message: Clone + 'static>(
+    palette: Palette,
     label: &'static str,
     description: &'static str,
     value: bool,
@@ -886,10 +951,10 @@ fn toggle_row<Message: Clone + 'static>(
     busy: bool,
 ) -> Element<'static, Message> {
     row![
-        column![body(label), caption(description)]
+        column![body(palette, label), caption(palette, description)]
             .spacing(4)
             .width(Fill),
-        controls::toggle(value, (!busy).then_some(message)),
+        controls::toggle(palette, value, (!busy).then_some(message)),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center)
@@ -927,6 +992,7 @@ impl<Config> NumberField<Config> {
 }
 
 fn number_fields<Config: 'static, Message: Clone + 'static>(
+    palette: Palette,
     config: &Config,
     parameters: &[NumberField<Config>],
     on_change: impl Fn(NumberParameter<Config>, f32) -> Message + Copy + 'static,
@@ -944,7 +1010,8 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
             .min(field.slider_max.max(value))
             .min(f64::from(f32::MAX)) as f32;
         fields = fields.push(controls::slider(
-            body(field.label),
+            palette,
+            body(palette, field.label),
             *range.start() as f32..=maximum,
             (value as f32).min(maximum),
             field.step,

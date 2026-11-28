@@ -41,7 +41,8 @@ use crate::assets::navigation;
 
 use super::controls;
 use super::main_page::Page;
-use super::theme;
+use super::theme::Palette;
+use super::theme::{self};
 
 use super::theme::FONT;
 
@@ -230,12 +231,13 @@ impl Sidebar {
 
     pub(super) fn view<'a, M: Clone + 'a>(
         &'a self,
+        palette: Palette,
         active: Page,
         profiles: Element<'a, M>,
         on_message: impl Fn(Message) -> M + 'a,
     ) -> Element<'a, M> {
         let brand = row![
-            gamepad(25),
+            gamepad(palette, 25),
             text(crate::i18n::APP_BRAND)
                 .size(15)
                 .font(Font {
@@ -243,7 +245,7 @@ impl Sidebar {
                     ..FONT
                 })
                 .line_height(Pixels(22.0))
-                .color(theme::text_bright()),
+                .color(palette.text_bright),
         ]
         .spacing(10)
         .align_y(alignment::Vertical::Center);
@@ -256,11 +258,12 @@ impl Sidebar {
             .into_iter()
             .map(|(page, title)| {
                 controls::button(
+                    palette,
                     row![
-                        navigation_icon(page).color(if active == page {
-                            theme::curve()
+                        navigation_icon(palette, page).color(if active == page {
+                            palette.curve
                         } else {
-                            theme::text()
+                            palette.text
                         }),
                         text(title).size(14).font(FONT).line_height(Pixels(20.0)),
                     ]
@@ -282,13 +285,16 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
-            controls::caption(message::device_not_found()).into()
+            controls::caption(palette, message::device_not_found()).into()
         } else {
             column(
                 self.devices
                     .iter()
-                    .map(|device| self.device_card(device))
-                    .chain(self.previews().map(|model| self.preview_card(model))),
+                    .map(|device| self.device_card(palette, device))
+                    .chain(
+                        self.previews()
+                            .map(|model| self.preview_card(palette, model)),
+                    ),
             )
             .spacing(8)
             .into()
@@ -298,19 +304,20 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                controls::caption(message::ui_workspace()).into(),
+                controls::caption(palette, message::ui_workspace()).into(),
                 navigation.into(),
             ])
             .into();
         let scrollbar_inset = controls::PANEL_SCROLL_INSET;
         let settings = controls::button(
+            palette,
             row![
-                navigation_icon(Page::Setting).color(theme::text()),
+                navigation_icon(palette, Page::Setting).color(palette.text),
                 text(message::settings_title())
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                controls::caption(crate::i18n::APP_VERSION).color(theme::text_tertiary()),
+                controls::caption(palette, crate::i18n::APP_VERSION).color(palette.text_tertiary),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
@@ -321,6 +328,7 @@ impl Sidebar {
         .padding(0)
         .on_press(on_message(Message::Navigate(Page::Setting)));
         let content = controls::panel_scroll(
+            palette,
             column![navigation.map(on_message), profiles].spacing(24),
             Padding::ZERO
                 .top(20.0 - scrollbar_inset)
@@ -335,14 +343,14 @@ impl Sidebar {
             bottom: 20.0 - scrollbar_inset,
             left: 20.0,
         });
-        controls::panel(column![content, footer], theme::panel())
+        controls::panel(palette, column![content, footer], palette.panel)
             .padding(Padding::ZERO.top(scrollbar_inset).bottom(scrollbar_inset))
             .into()
     }
 
-    fn device_card<'a>(&self, device: &'a DeviceStatus) -> Element<'a, Message> {
-        let online = container(Space::new().width(5).height(5)).style(|_| container::Style {
-            background: Some(theme::success_outline().into()),
+    fn device_card<'a>(&self, palette: Palette, device: &'a DeviceStatus) -> Element<'a, Message> {
+        let online = container(Space::new().width(5).height(5)).style(move |_| container::Style {
+            background: Some(palette.success_outline.into()),
             border: Border {
                 radius: 2.5.into(),
                 ..Border::default()
@@ -376,28 +384,29 @@ impl Sidebar {
                     weight: font::Weight::Medium,
                     ..FONT
                 })
-                .color(theme::text_bright())
+                .color(palette.text_bright)
                 .width(Fill),
             controls::toggle(
+                palette,
                 enabled,
                 (!busy && (device.info.can_takeover || enabled))
                     .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
             ),
         ]
         .align_y(alignment::Vertical::Center);
-        let mut info = row![online, controls::caption(connection)]
+        let mut info = row![online, controls::caption(palette, connection)]
             .spacing(5)
             .align_y(alignment::Vertical::Center);
         if let Some(metrics) = device.metrics {
             let mut spans = vec![
-                span(metrics.frequency_hz.to_string()).color(theme::success_text()),
+                span(metrics.frequency_hz.to_string()).color(palette.success_text),
                 span(crate::i18n::display::HERTZ),
             ];
             if let Some(duration) = metrics.conversion_time {
                 let color = if duration > Duration::from_micros(100) {
-                    theme::warning()
+                    palette.warning
                 } else {
-                    theme::success_text()
+                    palette.success_text
                 };
                 spans.extend([
                     span(crate::i18n::display::conversion_time(duration)).color(color),
@@ -409,7 +418,7 @@ impl Sidebar {
                     .font(FONT)
                     .size(theme::CAPTION_SIZE)
                     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                    .color(theme::text()),
+                    .color(palette.text),
             );
         }
         let mut content = column![heading, info].spacing(6);
@@ -424,13 +433,22 @@ impl Sidebar {
             Phase::Released | Phase::Active => None,
         };
         if let Some(detail) = detail {
-            content = content.push(controls::caption(detail));
+            content = content.push(controls::caption(palette, detail));
         }
-        self.selectable_card(content.into(), Selection::Device(device.info.id.clone()))
+        self.selectable_card(
+            palette,
+            content.into(),
+            Selection::Device(device.info.id.clone()),
+        )
     }
 
-    fn preview_card(&self, model: &'static DeviceDefinition) -> Element<'_, Message> {
+    fn preview_card(
+        &self,
+        palette: Palette,
+        model: &'static DeviceDefinition,
+    ) -> Element<'_, Message> {
         self.selectable_card(
+            palette,
             column![
                 text(model.name)
                     .size(14)
@@ -439,8 +457,8 @@ impl Sidebar {
                         weight: font::Weight::Medium,
                         ..FONT
                     })
-                    .color(theme::text_bright()),
-                controls::caption(message::device_debug_preview()),
+                    .color(palette.text_bright),
+                controls::caption(palette, message::device_debug_preview()),
             ]
             .spacing(6)
             .into(),
@@ -450,6 +468,7 @@ impl Sidebar {
 
     fn selectable_card<'a>(
         &self,
+        palette: Palette,
         content: Element<'a, Message>,
         selection: Selection,
     ) -> Element<'a, Message> {
@@ -459,12 +478,12 @@ impl Sidebar {
                 .width(Fill)
                 .padding(10)
                 .style(move |_| container::Style {
-                    background: Some(theme::background().into()),
+                    background: Some(palette.background.into()),
                     border: Border {
                         color: if selected {
-                            theme::blue()
+                            palette.blue
                         } else {
-                            theme::control_outline()
+                            palette.control_outline
                         },
                         width: 1.0,
                         radius: 6.0.into(),
@@ -477,13 +496,13 @@ impl Sidebar {
     }
 }
 
-fn gamepad(size: u32) -> controls::Graphic {
-    controls::operation_icon(navigation::GAMEPAD, size, theme::curve())
+fn gamepad(palette: Palette, size: u32) -> controls::Graphic {
+    controls::operation_icon(navigation::GAMEPAD, size, palette.curve)
 }
 
-fn navigation_icon(page: Page) -> controls::Graphic {
+fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
     let data = match page {
-        Page::Mapping => return gamepad(17),
+        Page::Mapping => return gamepad(palette, 17),
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };

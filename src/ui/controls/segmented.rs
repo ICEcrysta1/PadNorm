@@ -11,7 +11,8 @@ use iced::widget::button;
 use iced::widget::container;
 use iced::widget::text;
 
-use super::super::theme;
+use super::super::theme::Palette;
+use super::super::theme::{self};
 use super::button as action_button;
 use super::button::Tone;
 
@@ -23,6 +24,7 @@ pub(in crate::ui) enum Appearance {
 
 /// 任意数量的选项共享布局；点击已选项仍发送消息，选中结果由调用方决定。
 pub(in crate::ui) fn view<'a, T, Message>(
+    palette: Palette,
     options: &[T],
     is_selected: impl Fn(T) -> bool,
     on_press: impl Fn(T) -> Option<Message>,
@@ -45,6 +47,7 @@ where
     let options = options.iter().copied().map(|option| {
         let selected = is_selected(option);
         action_button::view(
+            palette,
             container(
                 text(option.to_string())
                     .font(theme::FONT)
@@ -62,7 +65,7 @@ where
         .height(height)
         .padding(0)
         .on_press_maybe(on_press(option))
-        .style(move |_, status| style(appearance, selected, status))
+        .style(move |_, status| style(palette, appearance, selected, status))
         .into()
     });
 
@@ -71,8 +74,8 @@ where
         .width(Fill)
         .style(move |_| container::Style {
             background: match appearance {
-                Appearance::Inset => Some(theme::background().into()),
-                Appearance::Tabs => Some(theme::panel().into()),
+                Appearance::Inset => Some(palette.background.into()),
+                Appearance::Tabs => Some(palette.panel.into()),
             },
             border: Border {
                 radius: 6.0.into(),
@@ -82,8 +85,14 @@ where
         })
 }
 
-fn style(appearance: Appearance, selected: bool, status: button::Status) -> button::Style {
+fn style(
+    palette: Palette,
+    appearance: Appearance,
+    selected: bool,
+    status: button::Status,
+) -> button::Style {
     let mut style = action_button::style(
+        palette,
         if selected {
             Tone::Accent
         } else {
@@ -93,25 +102,25 @@ fn style(appearance: Appearance, selected: bool, status: button::Status) -> butt
     );
 
     let background = if selected {
-        theme::control_hover()
+        palette.control_hover
     } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-        theme::control()
+        palette.control
     } else if matches!(appearance, Appearance::Tabs) {
-        theme::panel()
+        palette.panel
     } else {
-        theme::background()
+        palette.background
     };
     style.background = Some(background.into());
     style.text_color = if selected {
-        theme::text_bright()
+        palette.text_bright
     } else {
-        theme::text()
+        palette.text
     };
     style.border.width = 0.0;
     style.border.radius = 4.0.into();
 
     if matches!(status, button::Status::Disabled) {
-        style.text_color = theme::text().scale_alpha(0.45);
+        style.text_color = palette.text.scale_alpha(0.45);
     }
 
     style

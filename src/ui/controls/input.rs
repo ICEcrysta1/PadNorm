@@ -27,11 +27,13 @@ use iced::widget::TextInput;
 use iced::widget::text;
 use iced::widget::text_input;
 
-use super::super::theme;
+use super::super::theme::Palette;
+use super::super::theme::{self};
 use super::anchored::forward_requests;
 
 #[expect(clippy::disallowed_methods, reason = "公共文本输入的原生控件入口")]
 pub(in crate::ui) fn input<'a, Message: Clone>(
+    palette: Palette,
     placeholder: &str,
     value: &str,
 ) -> TextInput<'a, Message> {
@@ -41,35 +43,40 @@ pub(in crate::ui) fn input<'a, Message: Clone>(
         .font(theme::FONT)
         .size(theme::TEXT_SIZE)
         .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
-        .style(style)
+        .style(move |theme, status| style(palette, theme, status))
 }
 
-pub(in crate::ui) fn style(_: &iced::Theme, status: text_input::Status) -> text_input::Style {
+pub(in crate::ui) fn style(
+    palette: Palette,
+    _: &iced::Theme,
+    status: text_input::Status,
+) -> text_input::Style {
     text_input::Style {
-        background: theme::background().into(),
+        background: palette.background.into(),
         border: Border {
             color: match status {
-                text_input::Status::Focused { .. } => theme::blue(),
-                text_input::Status::Hovered => theme::outline(),
+                text_input::Status::Focused { .. } => palette.blue,
+                text_input::Status::Hovered => palette.outline,
                 text_input::Status::Active | text_input::Status::Disabled => {
-                    theme::control_outline()
+                    palette.control_outline
                 }
             },
             width: 1.0,
             radius: 6.0.into(),
         },
-        icon: theme::text(),
-        placeholder: theme::text(),
+        icon: palette.text,
+        placeholder: palette.text,
         value: if matches!(status, text_input::Status::Disabled) {
-            theme::text()
+            palette.text
         } else {
-            theme::text_primary()
+            palette.text_primary
         },
-        selection: theme::accent_background(),
+        selection: palette.accent_background,
     }
 }
 
 pub(super) fn number_input<'a, Message: 'a>(
+    palette: Palette,
     value: f32,
     display: String,
     range: RangeInclusive<f32>,
@@ -77,7 +84,8 @@ pub(super) fn number_input<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let width = (display.chars().count().max(5) as f32 * theme::TEXT_SIZE * 0.65 + 8.0).ceil();
     Element::new(NumberInput {
-        child: number_editor(&display, width),
+        palette,
+        child: number_editor(palette, &display, width),
         value,
         display,
         width,
@@ -92,18 +100,18 @@ enum NumberEdit {
     Submit,
 }
 
-fn number_editor(value: &str, width: f32) -> TextInput<'static, NumberEdit> {
-    input("", value)
+fn number_editor(palette: Palette, value: &str, width: f32) -> TextInput<'static, NumberEdit> {
+    input(palette, "", value)
         .width(width)
         .padding([0, 4])
         .align_x(iced::alignment::Horizontal::Right)
         .on_input(NumberEdit::Input)
         .on_submit(NumberEdit::Submit)
-        .style(|theme, status| {
-            let mut appearance = style(theme, status);
+        .style(move |theme, status| {
+            let mut appearance = style(palette, theme, status);
             if !matches!(status, text_input::Status::Focused { .. }) {
                 appearance.background = Color::TRANSPARENT.into();
-                appearance.value = theme::blue_text();
+                appearance.value = palette.blue_text;
                 if status != text_input::Status::Hovered {
                     appearance.border.width = 0.0;
                 }
@@ -113,6 +121,7 @@ fn number_editor(value: &str, width: f32) -> TextInput<'static, NumberEdit> {
 }
 
 struct NumberInput<'a, Message> {
+    palette: Palette,
     child: TextInput<'static, NumberEdit>,
     value: f32,
     display: String,
@@ -161,7 +170,11 @@ impl<Message> Widget<Message, Theme, Renderer> for NumberInput<'_, Message> {
         if !child.state.downcast_ref::<NativeInputState>().is_focused() {
             draft.0 = None;
         }
-        self.child = number_editor(draft.0.as_deref().unwrap_or(&self.display), self.width);
+        self.child = number_editor(
+            self.palette,
+            draft.0.as_deref().unwrap_or(&self.display),
+            self.width,
+        );
         self.child.layout(child, renderer, limits, None)
     }
 

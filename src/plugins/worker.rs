@@ -3,7 +3,8 @@
 use super::Request;
 use super::Response;
 use super::WorkerEvent;
-use super::lua::{Notification, Session};
+use super::lua::Notification;
+use super::lua::Session;
 use super::receive_message;
 use super::send_message;
 use crate::i18n::message;

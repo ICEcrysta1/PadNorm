@@ -16,13 +16,14 @@ use iced::advanced::image;
 use std::time::Instant;
 
 fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectangle) {
+    let palette = crate::ui::theme::Palette::default();
     let bounds = shape.display_bounds(scale);
     let mut pixmap = tiny_skia::Pixmap::new(
         (bounds.width * scale * 2.0).ceil() as u32,
         (bounds.height * scale * 2.0).ceil() as u32,
     )
     .unwrap();
-    let colors = HighlightColors::current();
+    let colors = HighlightColors::current(palette);
     shape.draw_highlight(
         scale,
         tiny_skia::Transform::from_row(
@@ -63,6 +64,7 @@ fn flow_falloff_remains_visible_when_base_glow_matches_background() {
 #[test]
 #[ignore = "需要GPU的轮廓流光与循环回归"]
 fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
+    let palette = crate::ui::theme::Palette::default();
     use iced::advanced::Renderer as _;
     use iced::advanced::renderer::Headless;
 
@@ -78,9 +80,10 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         let generation_started = Instant::now();
-        let ControllerImage(FlowProgram(initial_map, _, _)) = geometry.prepare(192.0, None);
+        let ControllerImage(FlowProgram(initial_map, ..)) = geometry.prepare(palette, 192.0, None);
         let generation_time = generation_started.elapsed();
-        let ControllerImage(FlowProgram(map, mask, _)) = geometry.prepare(FLOW_MAP_WIDTH, None);
+        let ControllerImage(FlowProgram(map, mask, ..)) =
+            geometry.prepare(palette, FLOW_MAP_WIDTH, None);
         assert!(Arc::ptr_eq(&initial_map, &map));
         let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
         let bounds = Rectangle::with_size(size);
@@ -89,10 +92,16 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             map.height,
             vec![0; (map.width * map.height * 4) as usize],
         );
-        let mut view: Element<'_, ()> = Shader::new(FlowProgram(map, mask, empty))
-            .width(size.width)
-            .height(size.height)
-            .into();
+        let mut view: Element<'_, ()> = Shader::new(FlowProgram(
+            map,
+            mask,
+            empty,
+            palette.controller_flow,
+            [palette.background, palette.controller_glow],
+        ))
+        .width(size.width)
+        .height(size.height)
+        .into();
         let mut tree = Tree::new(&view);
         let node =
             view.as_widget_mut()
@@ -239,13 +248,15 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 
 #[test]
 fn controller_glow_mask_and_field_follow_each_model_silhouette() {
+    let palette = crate::ui::theme::Palette::default();
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
-        let ControllerImage(FlowProgram(reference, _, _)) = geometry.prepare(192.0, None);
+        let ControllerImage(FlowProgram(reference, ..)) = geometry.prepare(palette, 192.0, None);
         for width in [192.0, 576.0, 1232.0] {
             let scale = width / geometry.bounds.width;
-            let ControllerImage(FlowProgram(flow, mask, _)) = geometry.prepare(width, None);
+            let ControllerImage(FlowProgram(flow, mask, ..)) =
+                geometry.prepare(palette, width, None);
             let linework = geometry.linework(width, [255; 3]);
             assert!(Arc::ptr_eq(&reference, &flow));
             assert_eq!(
@@ -307,6 +318,7 @@ fn controller_glow_mask_and_field_follow_each_model_silhouette() {
 
 #[test]
 fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache() {
+    let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="160"><g transform="translate(20.35 17.65) rotate(13)"><path id="first" d="M10.125 10.375L90.875 70.625" fill="none" stroke="black" stroke-width="3"/></g><path id="second" d="M30.25 125.75H140.5" fill="none" stroke="black" stroke-width="3"/></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     let first = geometry
@@ -318,11 +330,11 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
         .unwrap()
         .unwrap();
     for width in [157.25, 313.6, 533.25, 799.75] {
-        let base = geometry.prepare(width, None).handle();
-        let selected = geometry.prepare(width, Some(&first)).handle();
+        let base = geometry.prepare(palette, width, None).handle();
+        let selected = geometry.prepare(palette, width, Some(&first)).handle();
         assert_eq!(
             selected.id(),
-            geometry.prepare(width, Some(&first)).handle().id()
+            geometry.prepare(palette, width, Some(&first)).handle().id()
         );
         let (
             iced::advanced::image::Handle::Rgba {
@@ -344,14 +356,17 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
             if before[3] == 0 {
                 assert!(after[3] <= 1, "宽度{width}时高亮不能偏离原描边");
             }
-            highlighted |= *after == crate::ui::theme::blue().into_rgba8();
+            highlighted |= *after == palette.blue.into_rgba8();
         }
         assert!(highlighted, "必须使用主题强调色绘制高亮");
         assert_ne!(
             selected.id(),
-            geometry.prepare(width, Some(&second)).handle().id()
+            geometry
+                .prepare(palette, width, Some(&second))
+                .handle()
+                .id()
         );
-        let restored = geometry.prepare(width, None).handle();
+        let restored = geometry.prepare(palette, width, None).handle();
         assert_ne!(selected.id(), restored.id());
         let iced::advanced::image::Handle::Rgba {
             pixels: restored, ..
@@ -396,6 +411,7 @@ fn selected_inner_glow_fades_inside_the_shape_without_spilling() {
 
 #[test]
 fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
+    let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g transform="translate(10 10)"><path id="outline" d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="3"/><path d="M20 50H80" fill="none" stroke="black" stroke-width="1.25"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     let shape = geometry
@@ -451,7 +467,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
             HighlightColors {
                 outline: [255; 3],
                 glow: Color::BLACK,
-                ..HighlightColors::current()
+                ..HighlightColors::current(palette)
             },
         );
         let center = ((IMAGE_PADDING + (20.0 - geometry.bounds.y) * scale) * 2.0) as i32;
@@ -464,6 +480,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
 
 #[test]
 fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
+    let palette = crate::ui::theme::Palette::default();
     for device in crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .filter(|device| !device.is_xbox())
@@ -471,7 +488,7 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         for width in [300.0, 600.0, 900.0] {
-            let image = geometry.prepare(width, None).handle();
+            let image = geometry.prepare(palette, width, None).handle();
             let iced::advanced::image::Handle::Rgba {
                 width: pixels_width,
                 pixels,
@@ -512,6 +529,7 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
 
 #[test]
 fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
+    let palette = crate::ui::theme::Palette::default();
     for device in crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .filter(|device| !device.is_xbox())
@@ -531,8 +549,8 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
             .collect();
         let original = SvgGeometry::from_svg(original.as_bytes()).unwrap();
         assert_eq!(geometry.bounds, original.bounds);
-        let image = geometry.prepare(600.0, None).handle();
-        let original_image = original.prepare(600.0, None).handle();
+        let image = geometry.prepare(palette, 600.0, None).handle();
+        let original_image = original.prepare(palette, 600.0, None).handle();
         let (
             iced::advanced::image::Handle::Rgba { pixels, .. },
             iced::advanced::image::Handle::Rgba {
@@ -566,8 +584,8 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
                 "不能跨过左右分区中线"
             );
             for width in [317.25, 633.5] {
-                let base = geometry.prepare(width, None).handle();
-                let selected = geometry.prepare(width, Some(&shape)).handle();
+                let base = geometry.prepare(palette, width, None).handle();
+                let selected = geometry.prepare(palette, width, Some(&shape)).handle();
                 let (
                     image::Handle::Rgba {
                         pixels: original, ..
@@ -632,6 +650,7 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
 
 #[test]
 fn visible_bounds_follow_svg_transforms() {
+    let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g transform="translate(20 30)"><path d="M0 0H100V100H70V40H30V100H0Z"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     assert_eq!(
@@ -639,8 +658,11 @@ fn visible_bounds_follow_svg_transforms() {
         Rectangle::new(Point::new(20.0, 30.0), Size::new(100.0, 100.0))
     );
     assert!(geometry.image.lock().unwrap().is_none());
-    let image = geometry.prepare(100.0, None).handle();
-    assert_eq!(image.id(), geometry.prepare(100.0, None).handle().id());
+    let image = geometry.prepare(palette, 100.0, None).handle();
+    assert_eq!(
+        image.id(),
+        geometry.prepare(palette, 100.0, None).handle().id()
+    );
     let iced::advanced::image::Handle::Rgba {
         width,
         height,
@@ -655,17 +677,20 @@ fn visible_bounds_follow_svg_transforms() {
     let filled = (((padding + 26) * width + padding + 26) * 4) as usize;
     assert_eq!(
         &pixels[filled..filled + 4],
-        &crate::ui::theme::controller_foreground().into_rgba8()
+        &palette.controller_foreground.into_rgba8()
     );
     // 外光晕由GPU独立绘制，底图只保留SVG及选区，避免重复保存整幅光晕。
     assert_eq!(
         pixels[(((padding + 160) * width + padding + 100) * 4 + 3) as usize],
         0
     );
-    assert_ne!(image.id(), geometry.prepare(200.0, None).handle().id());
     assert_ne!(
         image.id(),
-        geometry.prepare(100.0, None).handle().id(),
+        geometry.prepare(palette, 200.0, None).handle().id()
+    );
+    assert_ne!(
+        image.id(),
+        geometry.prepare(palette, 100.0, None).handle().id(),
         "不保留历史分辨率纹理"
     );
     assert!(

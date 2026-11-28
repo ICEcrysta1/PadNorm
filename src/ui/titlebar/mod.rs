@@ -17,7 +17,8 @@ use iced::widget::row;
 use iced::widget::text;
 use iced::window;
 
-use super::theme;
+use super::theme::Palette;
+use super::theme::{self};
 
 /// 窗口是否处于后台（最小化或前台全屏），供流光停表轮询。
 pub(super) fn background() -> bool {
@@ -49,14 +50,18 @@ pub(super) enum Message {
 }
 
 impl Titlebar {
-    pub(super) fn refresh_theme(&self) -> Task<Message> {
-        window::latest().and_then(Self::measure)
+    pub(super) fn refresh_theme(&self, palette: Palette) -> Task<Message> {
+        window::latest().and_then(move |id| Self::measure(palette, id))
     }
 
-    pub(super) fn update(&mut self, message: Message) -> Result<Task<Message>, String> {
+    pub(super) fn update(
+        &mut self,
+        palette: Palette,
+        message: Message,
+    ) -> Result<Task<Message>, String> {
         Ok(match message {
-            Message::Opened(id) => window::run(id, |window| {
-                native::install(window).map_err(|error| error.to_string())
+            Message::Opened(id) => window::run(id, move |window| {
+                native::install(palette, window).map_err(|error| error.to_string())
             })
             .map(move |result| Message::Installed(id, result)),
             Message::Installed(id, result) => {
@@ -64,9 +69,9 @@ impl Titlebar {
                 // 安装原生边框后再显示，避免闪出完整的系统标题栏。
                 window::set_mode(id, window::Mode::Windowed)
                     .chain(window::gain_focus(id))
-                    .chain(Self::measure(id))
+                    .chain(Self::measure(palette, id))
             }
-            Message::Refresh(id) => Self::measure(id),
+            Message::Refresh(id) => Self::measure(palette, id),
             Message::Measured(result) => {
                 if let Some((height, buttons_width)) = result? {
                     self.height = height;
@@ -87,14 +92,14 @@ impl Titlebar {
         })
     }
 
-    fn measure(id: window::Id) -> Task<Message> {
-        window::run(id, |window| {
-            native::measure(window).map_err(|error| error.to_string())
+    fn measure(palette: Palette, id: window::Id) -> Task<Message> {
+        window::run(id, move |window| {
+            native::measure(palette, window).map_err(|error| error.to_string())
         })
         .map(Message::Measured)
     }
 
-    pub(super) fn view(&self) -> Element<'_, Message> {
+    pub(super) fn view(&self, palette: Palette) -> Element<'_, Message> {
         let content = container(
             text(crate::i18n::APP_BRAND)
                 .size(theme::TEXT_SIZE)
@@ -102,7 +107,7 @@ impl Titlebar {
                     weight: font::Weight::Medium,
                     ..theme::FONT
                 })
-                .color(theme::text()),
+                .color(palette.text),
         )
         .width(Fill)
         .height(self.height)
@@ -111,7 +116,7 @@ impl Titlebar {
             ..Padding::ZERO
         })
         .align_y(alignment::Vertical::Center)
-        .style(|_| container::background(theme::background()));
+        .style(move |_| container::background(palette.background));
 
         row![
             mouse_area(content)

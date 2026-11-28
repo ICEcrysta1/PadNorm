@@ -8,7 +8,6 @@ use crate::messages::Category;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Source;
 use crate::plugins::repository::Sources;
-use crate::plugins::repository::Update;
 use crate::settings::Language;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
@@ -17,7 +16,8 @@ use crate::ui::Operation;
 use crate::ui::background_task;
 use crate::ui::controls;
 use crate::ui::next_retry_delay;
-use crate::ui::theme;
+use crate::ui::theme::Palette;
+use crate::ui::theme::{self};
 use controls::operation_icon;
 use iced::Border;
 use iced::Color;
@@ -26,7 +26,6 @@ use iced::Fill;
 use iced::Font;
 use iced::Padding;
 use iced::Pixels;
-use iced::Subscription;
 use iced::Task;
 use iced::font;
 use iced::widget::Column;
@@ -67,14 +66,13 @@ pub(in crate::ui) struct Page {
     saved_theme: Option<padnorm_plugin_api::ControlId>,
     draft_theme: Option<padnorm_plugin_api::ControlId>,
     theme_request: u64,
+    pub(in crate::ui) palette: theme::Palette,
     saved_restore_mapping: bool,
     draft_restore_mapping: bool,
     saved_mappings: BTreeMap<String, String>,
     draft_mappings: BTreeMap<String, String>,
     address: String,
-    catalog: Catalog,
     preferences: Operation<Work>,
-    repository_refresh: Operation,
     external_sync: Operation,
     pending_external: bool,
 }
@@ -104,18 +102,11 @@ pub(in crate::ui) enum Message {
         BTreeMap<String, String>,
         Result<BTreeMap<String, String>, String>,
     ),
-    Refreshed(Sources, Result<Catalog, String>),
-    CatalogUpdated(Sources, Update),
-    Tick,
 }
 
 impl Page {
-    pub(in crate::ui) fn catalog(&self) -> &Catalog {
-        &self.catalog
-    }
-
-    pub(in crate::ui) fn refreshing(&self) -> bool {
-        self.repository_refresh.running()
+    pub(in crate::ui) fn sources(&self) -> &Sources {
+        &self.saved
     }
 
     pub(in crate::ui) fn new(
@@ -133,14 +124,13 @@ impl Page {
             saved_theme: selected_theme.clone(),
             draft_theme: selected_theme,
             theme_request: 0,
+            palette: theme::Palette::default(),
             saved_restore_mapping: restore_mapping,
             draft_restore_mapping: restore_mapping,
             saved_mappings: BTreeMap::new(),
             draft_mappings: BTreeMap::new(),
             address: String::new(),
-            catalog: Catalog::default(),
             preferences: Operation::default(),
-            repository_refresh: Operation::default(),
             external_sync: Operation::default(),
             pending_external: false,
         }
@@ -151,7 +141,7 @@ impl Page {
         let request = self.theme_request;
         if !theme::available(self.saved_theme.as_ref()) {
             self.saved_theme = None;
-            theme::apply(theme::Palette::default());
+            self.palette.apply(theme::Palette::default());
         }
         if !theme::available(self.draft_theme.as_ref()) {
             self.draft_theme = None;
@@ -168,13 +158,8 @@ impl Page {
         )
     }
 
-    pub(in crate::ui) fn enter(&mut self) -> Task<Message> {
-        let catalog = if self.catalog.indexes.is_empty() {
-            self.refresh()
-        } else {
-            Task::none()
-        };
-        Task::batch([catalog, self.load_mappings()])
+    pub(in crate::ui) fn enter(&self) -> Task<Message> {
+        self.load_mappings()
     }
 
     pub(in crate::ui) fn status(
@@ -199,28 +184,6 @@ impl Page {
             },
             move |result| Message::MappingsLoaded(baseline, result),
         )
-    }
-
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced::time::every(Duration::from_secs(60)).map(|_| Message::Tick)
-    }
-
-    pub(in crate::ui) fn refresh(&mut self) -> Task<Message> {
-        self.repository_refresh.run((), || {
-            let sources = self.saved.clone();
-            let mut catalog = self.catalog.clone();
-            let request = sources.clone();
-            background_task(
-                Background::Detached,
-                move |publish| {
-                    catalog.refresh(&request.list(), |update| {
-                        publish(Message::CatalogUpdated(request.clone(), update));
-                    });
-                    Ok(catalog)
-                },
-                move |result| Message::Refreshed(sources, result),
-            )
-        })
     }
 
     fn sync_external(&mut self, delay: Duration) -> Task<Message> {
@@ -257,16 +220,15 @@ impl Page {
                                 self.draft_theme = selection.clone();
                             }
                             self.saved_theme = selection;
-                            theme::apply(*palette);
+                            self.palette.apply(*palette);
                         }
                         Err(_) => {
-                            theme::apply(theme::Palette::default());
+                            self.palette.apply(theme::Palette::default());
                         }
                     }
                 }
                 return Task::none();
             }
-            Message::Tick => return Task::none(),
             Message::MappingsLoaded(baseline, result) => {
                 if self.preferences.running() || baseline != self.saved_mappings {
                     return Task::none();
@@ -289,30 +251,6 @@ impl Page {
                 }
                 return Task::none();
             }
-            Message::Refreshed(sources, result) => {
-                self.repository_refresh.finish();
-                // 保存或重新加载可能先于旧请求完成，只接收当前已应用源的结果。
-                if sources != self.saved {
-                    return self.refresh();
-                }
-                match result {
-                    Ok(catalog) => self.catalog = catalog,
-                    Err(error) => {
-                        crate::messages::error(crate::messages::Category::Settings, error);
-                    }
-                }
-                return Task::none();
-            }
-            Message::CatalogUpdated(sources, update) => {
-                if sources == self.saved {
-                    self.catalog.update(update);
-                    let order = self.saved.list();
-                    self.catalog.indexes.sort_by_key(|index| {
-                        order.iter().position(|source| source == &index.source)
-                    });
-                }
-                return Task::none();
-            }
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.preferences.finish();
                 let sync = self.sync_external(Duration::ZERO);
@@ -322,7 +260,6 @@ impl Page {
                         let sources = settings.repositories;
                         let language = settings.language;
                         let restore_mapping = settings.restore_mapping;
-                        let sources_changed = sources != self.saved;
                         self.saved = sources.clone();
                         self.draft = sources;
                         self.saved_language = language;
@@ -336,7 +273,7 @@ impl Page {
                         crate::i18n::set_language(language);
                         let available = theme::available(self.saved_theme.as_ref());
                         if available {
-                            theme::apply(*palette);
+                            self.palette.apply(*palette);
                         }
                         self.address.clear();
                         let load_theme = if available {
@@ -344,12 +281,6 @@ impl Page {
                         } else {
                             self.load_theme()
                         };
-                        if sources_changed {
-                            self.catalog.indexes.retain(|index| {
-                                self.saved.list().contains(&index.source) && index.source.enabled
-                            });
-                            return Task::batch([self.refresh(), load_theme, sync]);
-                        }
                         return Task::batch([load_theme, sync]);
                     }
                     Err(_) => {}
@@ -390,7 +321,6 @@ impl Page {
                     self.draft_restore_mapping = settings.restore_mapping;
                 }
                 self.saved_restore_mapping = settings.restore_mapping;
-                let sources_changed = settings.repositories != self.saved;
                 // 仓库按 url 三方合并：草稿改过的仓库优先，外部其它仓库改动保留，
                 // 避免整份保留脏草稿导致保存时撤销外部对其它仓库的修改。
                 self.draft =
@@ -403,12 +333,6 @@ impl Page {
                 } else {
                     Task::none()
                 };
-                if sources_changed {
-                    self.catalog.indexes.retain(|index| {
-                        self.saved.list().contains(&index.source) && index.source.enabled
-                    });
-                    return Task::batch([self.refresh(), load_theme]);
-                }
                 return load_theme;
             }
             _ if self.preferences.running() => return Task::none(),
@@ -512,22 +436,29 @@ impl Page {
         Task::none()
     }
 
-    pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
+    pub(in crate::ui) fn view<'a>(
+        &'a self,
+        palette: Palette,
+        catalog: &'a Catalog,
+        refreshing: bool,
+        registry: &crate::plugins::Registry,
+    ) -> Element<'a, Message> {
         let editable = !self.preferences.running();
         let title = row![
-            controls::label(message::settings_title())
+            controls::label(palette, message::settings_title())
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
                 })
                 .size(24)
                 .line_height(Pixels(35.0))
-                .color(theme::text_bright())
+                .color(palette.text_bright)
                 .width(Fill),
             controls::button(
+                palette,
                 row![
-                    operation_icon(action::ROTATE_CCW, 14, theme::text_primary()),
-                    controls::label(message::ui_reload())
+                    operation_icon(action::ROTATE_CCW, 14, palette.text_primary),
+                    controls::label(palette, message::ui_reload())
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -536,9 +467,10 @@ impl Page {
             .height(38)
             .on_press_maybe(editable.then_some(Message::Reload)),
             controls::button(
+                palette,
                 row![
-                    operation_icon(action::CHECK, 14, theme::success_foreground()),
-                    controls::label(message::ui_save_apply()).color_maybe(None::<Color>)
+                    operation_icon(action::CHECK, 14, palette.success_foreground),
+                    controls::label(palette, message::ui_save_apply()).color_maybe(None::<Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
@@ -549,36 +481,40 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced::Center);
-        let header = column![controls::caption(message::settings_breadcrumb()), title].spacing(5);
+        let header = column![
+            controls::caption(palette, message::settings_breadcrumb()),
+            title
+        ]
+        .spacing(5);
         let (status, color) = match self.preferences.active() {
-            Some(Work::Save) => (message::ui_saving(), theme::warning()),
-            Some(Work::Reload) => (message::settings_status_reloading(), theme::warning()),
+            Some(Work::Save) => (message::ui_saving(), palette.warning),
+            Some(Work::Reload) => (message::settings_status_reloading(), palette.warning),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
                 || self.draft_theme != self.saved_theme
                 || self.draft_restore_mapping != self.saved_restore_mapping
                 || self.draft_mappings != self.saved_mappings =>
             {
-                (message::settings_status_dirty(), theme::warning())
+                (message::settings_status_dirty(), palette.warning)
             }
-            None if self.refreshing() => {
-                (message::settings_status_loading_sources(), theme::curve())
-            }
-            None => (message::settings_status_synced(), theme::success_outline()),
+            None if refreshing => (message::settings_status_loading_sources(), palette.curve),
+            None => (message::settings_status_synced(), palette.success_outline),
         };
         let status = container(
             row![
                 row![
-                    operation_icon(navigation::LAYERS, 14, theme::curve()),
-                    controls::label(message::settings_global_configuration())
-                        .color(theme::text_bright())
+                    operation_icon(navigation::LAYERS, 14, palette.curve),
+                    controls::label(palette, message::settings_global_configuration())
+                        .color(palette.text_bright)
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
-                controls::caption(crate::i18n::display::status_with_bullet(status)).color(color),
+                controls::caption(palette, crate::i18n::display::status_with_bullet(status))
+                    .color(color),
                 controls::button(
-                    controls::caption(message::ui_defaults()),
+                    palette,
+                    controls::caption(palette, message::ui_defaults()),
                     controls::ButtonTone::Text
                 )
                 .on_press_maybe(editable.then_some(Message::Defaults)),
@@ -587,8 +523,8 @@ impl Page {
             .align_y(iced::Center),
         )
         .padding(12)
-        .style(|_| container::Style {
-            background: Some(theme::control().into()),
+        .style(move |_| container::Style {
+            background: Some(palette.control.into()),
             border: Border {
                 radius: 6.0.into(),
                 ..Border::default()
@@ -596,33 +532,42 @@ impl Page {
             ..container::Style::default()
         });
         let mut list = Column::new().width(Fill).push(
-            container(controls::caption(message::settings_online_repositories())).padding(
-                Padding {
-                    bottom: 10.0,
-                    ..Padding::ZERO
-                },
-            ),
+            container(controls::caption(
+                palette,
+                message::settings_online_repositories(),
+            ))
+            .padding(Padding {
+                bottom: 10.0,
+                ..Padding::ZERO
+            }),
         );
         for source in self.draft.list() {
-            list = list.push(self.source_row(source)).push(controls::divider());
+            list = list
+                .push(self.source_row(palette, catalog, refreshing, source))
+                .push(controls::divider(palette));
         }
-        let input = controls::input("https://example.com/online_repo.yaml", &self.address)
-            .width(340)
-            .size(12)
-            .line_height(Pixels(17.0))
-            .padding([6.5, 12.0])
-            .on_input_maybe(editable.then_some(Message::Address))
-            .on_submit_maybe(editable.then_some(Message::Add))
-            .style(|theme, status| {
-                let mut style = controls::input_style(theme, status);
-                style.background = crate::ui::theme::panel().into();
-                style.placeholder = crate::ui::theme::text_tertiary();
-                style
-            });
+        let input = controls::input(
+            palette,
+            "https://example.com/online_repo.yaml",
+            &self.address,
+        )
+        .width(340)
+        .size(12)
+        .line_height(Pixels(17.0))
+        .padding([6.5, 12.0])
+        .on_input_maybe(editable.then_some(Message::Address))
+        .on_submit_maybe(editable.then_some(Message::Add))
+        .style(move |theme, status| {
+            let mut style = controls::input_style(palette, theme, status);
+            style.background = palette.panel.into();
+            style.placeholder = palette.text_tertiary;
+            style
+        });
         let add = row![
             column![
-                controls::label(message::settings_add_repository()).line_height(Pixels(19.0)),
-                controls::caption(message::settings_repository_address_hint())
+                controls::label(palette, message::settings_add_repository())
+                    .line_height(Pixels(19.0)),
+                controls::caption(palette, message::settings_repository_address_hint())
                     .line_height(Pixels(16.0)),
             ]
             .spacing(3)
@@ -630,6 +575,7 @@ impl Page {
             row![
                 input,
                 controls::button(
+                    palette,
                     column![
                         container(
                             row![
@@ -637,11 +583,12 @@ impl Page {
                                 container(operation_icon(
                                     action::PLUS,
                                     13,
-                                    theme::success_foreground()
+                                    palette.success_foreground
                                 ))
                                 .width(14)
                                 .height(14),
-                                controls::caption(message::ui_add()).color_maybe(None::<Color>)
+                                controls::caption(palette, message::ui_add())
+                                    .color_maybe(None::<Color>)
                             ]
                             .spacing(6)
                             .align_y(iced::Center)
@@ -664,12 +611,13 @@ impl Page {
         .align_y(iced::Center);
         list = list
             .push(container(add).padding(12))
-            .push(controls::divider())
+            .push(controls::divider(palette))
             .push(
                 container(
                     row![
-                        operation_icon(status::SHIELD_ALERT, 13, theme::warning()),
-                        controls::caption(message::settings_repository_warning()).width(Fill),
+                        operation_icon(status::SHIELD_ALERT, 13, palette.warning),
+                        controls::caption(palette, message::settings_repository_warning())
+                            .width(Fill),
                     ]
                     .spacing(8)
                     .align_y(iced::Center),
@@ -682,21 +630,26 @@ impl Page {
                 }),
             );
         let mut mapping = column![
-            container(controls::caption(message::settings_persistent_mapping())).padding(Padding {
+            container(controls::caption(
+                palette,
+                message::settings_persistent_mapping()
+            ))
+            .padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
             container(
                 row![
                     column![
-                        controls::label(message::settings_restore_mapping())
+                        controls::label(palette, message::settings_restore_mapping())
                             .line_height(Pixels(19.0)),
-                        controls::caption(message::settings_restore_mapping_hint())
+                        controls::caption(palette, message::settings_restore_mapping_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
                     controls::toggle(
+                        palette,
                         self.draft_restore_mapping,
                         editable.then_some(Message::RestoreMapping(!self.draft_restore_mapping))
                     ),
@@ -705,22 +658,26 @@ impl Page {
                 .align_y(iced::Center),
             )
             .padding(12),
-            controls::divider(),
+            controls::divider(palette),
         ];
         for (id, name) in &self.draft_mappings {
             mapping = mapping
                 .push(
                     container(
                         row![
-                            controls::label(if name.is_empty() {
-                                message::settings_remembered_controller()
-                            } else {
-                                name.as_str()
-                            })
+                            controls::label(
+                                palette,
+                                if name.is_empty() {
+                                    message::settings_remembered_controller()
+                                } else {
+                                    name.as_str()
+                                }
+                            )
                             .line_height(Pixels(19.0))
                             .width(Fill),
                             controls::button(
-                                container(operation_icon(action::TRASH, 13, theme::text()))
+                                palette,
+                                container(operation_icon(action::TRASH, 13, palette.text))
                                     .center(30),
                                 controls::ButtonTone::Outline,
                             )
@@ -734,32 +691,31 @@ impl Page {
                     )
                     .padding(12),
                 )
-                .push(controls::divider());
+                .push(controls::divider(palette));
         }
         if self.draft_mappings.is_empty() {
             mapping = mapping.push(
-                container(controls::caption(message::settings_no_remembered_devices())).padding(12),
+                container(controls::caption(
+                    palette,
+                    message::settings_no_remembered_devices(),
+                ))
+                .padding(12),
             );
         }
         let mut themes = vec![ThemeChoice {
             selection: None,
             name: message::settings_default_theme().to_owned(),
         }];
-        if let Ok(registry) = crate::plugins::registry() {
-            themes.extend(registry.themes().map(|(manifest, item)| {
-                ThemeChoice {
-                    selection: Some(padnorm_plugin_api::ControlId {
-                        plugin: manifest.guid.clone(),
-                        id: item.id.clone(),
-                    }),
-                    name: crate::i18n::localized_text(
-                        &item.name,
-                        manifest.default_language.as_deref(),
-                    )
+        themes.extend(registry.themes().map(|(manifest, item)| {
+            ThemeChoice {
+                selection: Some(padnorm_plugin_api::ControlId {
+                    plugin: manifest.guid.clone(),
+                    id: item.id.clone(),
+                }),
+                name: crate::i18n::localized_text(&item.name, manifest.default_language.as_deref())
                     .to_owned(),
-                }
-            }));
-        }
+            }
+        }));
         // 默认配色固定在首位，其余配色按当前显示名称排序，忽略大小写。
         themes[1..].sort_by_cached_key(|theme| theme.name.to_lowercase());
         let selected_theme = themes
@@ -767,21 +723,22 @@ impl Page {
             .find(|theme| theme.selection == self.draft_theme)
             .cloned();
         let other = column![
-            container(controls::caption(message::settings_other())).padding(Padding {
+            container(controls::caption(palette, message::settings_other())).padding(Padding {
                 bottom: 10.0,
                 ..Padding::ZERO
             }),
             container(
                 row![
                     column![
-                        controls::label(message::settings_interface_language())
+                        controls::label(palette, message::settings_interface_language())
                             .line_height(Pixels(19.0)),
-                        controls::caption(message::settings_interface_language_hint())
+                        controls::caption(palette, message::settings_interface_language_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
                     container(controls::select(
+                        palette,
                         Language::ALL,
                         Some(self.draft_language),
                         editable.then_some(Message::Language),
@@ -795,17 +752,19 @@ impl Page {
                 .align_y(iced::Center),
             )
             .padding(12),
-            controls::divider(),
+            controls::divider(palette),
             container(
                 row![
                     column![
-                        controls::label(message::settings_color_theme()).line_height(Pixels(19.0)),
-                        controls::caption(message::settings_color_theme_hint())
+                        controls::label(palette, message::settings_color_theme())
+                            .line_height(Pixels(19.0)),
+                        controls::caption(palette, message::settings_color_theme_hint())
                             .line_height(Pixels(16.0)),
                     ]
                     .spacing(3)
                     .width(Fill),
                     container(controls::select(
+                        palette,
                         &themes,
                         selected_theme,
                         editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),
@@ -819,21 +778,23 @@ impl Page {
                 .align_y(iced::Center),
             )
             .padding(12),
-            controls::divider(),
+            controls::divider(palette),
         ];
         let list = column![list, mapping, other].spacing(20);
         let content = column![header, status].spacing(20);
-        controls::list_panel(content, list)
+        controls::list_panel(palette, content, list)
     }
 
-    fn source_row(&self, source: Source) -> Element<'_, Message> {
+    fn source_row(
+        &self,
+        palette: Palette,
+        catalog: &Catalog,
+        refreshing: bool,
+        source: Source,
+    ) -> Element<'_, Message> {
         let editable = !self.preferences.running();
         let official = source.is_official();
-        let index = self
-            .catalog
-            .indexes
-            .iter()
-            .find(|index| index.source == source);
+        let index = catalog.indexes.iter().find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
         let detail = if !applied {
             message::settings_pending_apply().to_owned()
@@ -853,7 +814,7 @@ impl Page {
                     &(crate::i18n::display::elapsed(index.fetched_at.unwrap_or_default())),
                 )
             }
-        } else if self.refreshing() {
+        } else if refreshing {
             message::ui_reading().to_owned()
         } else {
             message::ui_unread().to_owned()
@@ -869,8 +830,8 @@ impl Page {
                 .unwrap_or_else(|| message::plugin_third_party_repository().into())
         };
         let description = column![
-            controls::label(name).line_height(Pixels(19.0)),
-            controls::caption(crate::i18n::display::detail(&source.url, detail))
+            controls::label(palette, name).line_height(Pixels(19.0)),
+            controls::caption(palette, crate::i18n::display::detail(&source.url, detail))
                 .line_height(Pixels(16.0)),
         ]
         .spacing(3)
@@ -878,8 +839,8 @@ impl Page {
         let actions: Element<'_, Message> = if official {
             container(
                 row![
-                    operation_icon(status::SHIELD_CHECK, 12, theme::blue_text()),
-                    controls::caption(message::ui_official()).color(theme::blue_text()),
+                    operation_icon(status::SHIELD_CHECK, 12, palette.blue_text),
+                    controls::caption(palette, message::ui_official()).color(palette.blue_text),
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
@@ -889,8 +850,8 @@ impl Page {
             .padding([5, 9])
             .align_x(iced::Center)
             .align_y(iced::Center)
-            .style(|_| container::Style {
-                background: Some(theme::accent_background().into()),
+            .style(move |_| container::Style {
+                background: Some(palette.accent_background.into()),
                 border: Border {
                     radius: 6.0.into(),
                     ..Border::default()
@@ -901,12 +862,14 @@ impl Page {
         } else {
             row![
                 controls::toggle(
+                    palette,
                     source.enabled,
                     editable.then(|| Message::Toggle(source.url.clone(), !source.enabled))
                 ),
                 Space::new().width(Fill),
                 controls::button(
-                    container(operation_icon(action::TRASH, 13, theme::text())).center(30),
+                    palette,
+                    container(operation_icon(action::TRASH, 13, palette.text)).center(30),
                     controls::ButtonTone::Outline
                 )
                 .width(30)

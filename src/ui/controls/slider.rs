@@ -13,7 +13,7 @@ use iced::widget::progress_bar;
 use iced::widget::row;
 use iced::widget::slider as native_slider;
 
-use super::super::theme;
+use super::super::theme::Palette;
 use super::input::number_input;
 use super::label;
 
@@ -30,6 +30,7 @@ pub(in crate::ui) fn parallel_sliders<'a, Message: 'a>(
 }
 
 pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
+    palette: Palette,
     heading: impl Into<Element<'a, Message>>,
     range: RangeInclusive<f32>,
     value: f32,
@@ -44,15 +45,15 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
         (range, value, on_change)
     };
     let number = if let Some(change) = on_change.clone() {
-        number_input(value, display, range.clone(), change)
+        number_input(palette, value, display, range.clone(), change)
     } else {
-        label(display).color(theme::blue_text()).into()
+        label(palette, display).color(palette.blue_text).into()
     };
     column![
         row![container(heading).width(Fill), number]
             .spacing(8)
             .align_y(iced::Center),
-        track(range, value, step, on_change),
+        track(palette, range, value, step, on_change),
     ]
     .width(Fill)
     .spacing(5)
@@ -61,6 +62,7 @@ pub(in crate::ui) fn slider<'a, Message: Clone + 'a>(
 
 #[expect(clippy::disallowed_methods, reason = "公共滑条负责原生拖动与范围限制")]
 fn track<'a, Message: Clone + 'a>(
+    palette: Palette,
     range: RangeInclusive<f32>,
     value: f32,
     step: f32,
@@ -68,18 +70,16 @@ fn track<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let Some(on_change) = on_change else {
         // 原生滑块没有禁用接口；只读时显示同样的轨道，不保留鼠标或键盘交互。
-        return container(
-            progress_bar(range, value)
-                .girth(4)
-                .style(|_| progress_bar::Style {
-                    background: theme::control_outline().scale_alpha(0.5).into(),
-                    bar: theme::blue().scale_alpha(0.5).into(),
-                    border: Border {
-                        radius: 2.0.into(),
-                        ..Border::default()
-                    },
-                }),
-        )
+        return container(progress_bar(range, value).girth(4).style(move |_| {
+            progress_bar::Style {
+                background: palette.control_outline.scale_alpha(0.5).into(),
+                bar: palette.blue.scale_alpha(0.5).into(),
+                border: Border {
+                    radius: 2.0.into(),
+                    ..Border::default()
+                },
+            }
+        }))
         .width(Fill)
         .center_y(14)
         .into();
@@ -88,9 +88,9 @@ fn track<'a, Message: Clone + 'a>(
         .step(step)
         .width(Fill)
         .height(14)
-        .style(|_, _| native_slider::Style {
+        .style(move |_, _| native_slider::Style {
             rail: native_slider::Rail {
-                backgrounds: (theme::blue().into(), theme::control_outline().into()),
+                backgrounds: (palette.blue.into(), palette.control_outline.into()),
                 width: 4.0,
                 border: Border {
                     radius: 2.0.into(),

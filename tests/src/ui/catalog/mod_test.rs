@@ -83,14 +83,14 @@ async fn subscription_reuses_already_published_settings_and_profiles() {
         .await
         .unwrap()
         .unwrap();
-    assert!(matches!(message, Message::SettingsChanged(settings) if *settings == external));
+    assert!(matches!(message, super::Observed::Settings(settings) if *settings == external));
 
     let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
         .await
         .unwrap()
         .unwrap();
     assert!(
-        matches!(message, Message::Synced(id, _, _, loaded) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
+        matches!(message, super::Observed::Profile(Message::Synced(id, _, _, loaded)) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
     );
 
     drop(updates);
@@ -99,6 +99,7 @@ async fn subscription_reuses_already_published_settings_and_profiles() {
 
 #[test]
 fn selection_uses_baselines_published_per_device() {
+    let palette = crate::ui::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense_5").unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
@@ -108,7 +109,7 @@ fn selection_uses_baselines_published_per_device() {
     drop(catalog.select(Some(device)));
     assert_eq!(catalog.selected(), Some(device.id));
     assert!(catalog.snapshot(device.id).is_none());
-    drop(catalog.profiles(device.id, false, false));
+    drop(catalog.profiles(palette, device.id, false, false));
 
     loaded(&mut catalog, device, snapshot.clone());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
@@ -132,6 +133,7 @@ fn selection_uses_baselines_published_per_device() {
 /// 左侧配置列表直接由 Catalog 渲染。
 #[test]
 fn synced_refreshes_baseline_without_mapping_page() {
+    let palette = crate::ui::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -151,8 +153,8 @@ fn synced_refreshes_baseline_without_mapping_page() {
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     // 全程无映射页参与，列表元素可直接构建。
-    let _enabled = catalog.profiles(device.id, true, false);
-    let _disabled = catalog.profiles(device.id, false, true);
+    let _enabled = catalog.profiles(palette, device.id, true, false);
+    let _disabled = catalog.profiles(palette, device.id, false, true);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -187,6 +189,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
+    assert!(!catalog.controls_busy(), "切换完成前保持现有控件外观");
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
         profile_menu::Action::Copy,
@@ -325,12 +328,12 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = crate::plugins::Registry::default();
-    catalog.operation = crate::ui::Operation::Running(());
-    drop(workspace.update(edit.clone(), &catalog, &registry));
+    catalog.operation = crate::ui::Operation::Running(super::OperationKind::Edit);
+    drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id, &snapshot));
     // 解除忙：编辑生效。
     catalog.operation.finish();
-    drop(workspace.update(edit, &catalog, &registry));
+    drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id, &snapshot));
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
@@ -346,20 +349,15 @@ fn mapping_edits_blocked_while_catalog_busy() {
         std::sync::Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
-    drop(workspace.update(
+    let completion = workspace.update(
         workspace::Message::ButtonMapping(
             device.id,
             button_mapping::Message::Saved(Err("模拟保存失败".into())),
         ),
-        &catalog,
+        &mut catalog,
         &registry,
-    ));
-    assert!(
-        catalog
-            .update(Message::Written(Err("模拟保存失败".into())))
-            .units()
-            > 0
     );
+    assert!(completion.units() > 0);
     assert!(!catalog.busy());
     assert!(workspace.dirty(device.id, &snapshot));
     std::fs::remove_dir_all(directory).unwrap();

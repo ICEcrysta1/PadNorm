@@ -11,13 +11,14 @@ use iced::advanced::layout;
 use iced::advanced::widget;
 use iced::widget::Button;
 
-use super::super::theme;
+use super::super::theme::Palette;
 use super::anchored::Anchor;
 use super::anchored::Anchored;
 
 pub(in crate::ui) const CONTENT_PADDING: f32 = 10.0;
 
 pub(in crate::ui) fn popup_panel<'a, Message: 'a>(
+    palette: Palette,
     trigger: Button<'a, ()>,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
@@ -25,7 +26,7 @@ pub(in crate::ui) fn popup_panel<'a, Message: 'a>(
     Element::new(Anchored::new(
         trigger,
         move || {
-            super::panel(content, theme::panel())
+            super::panel(palette, content, palette.panel)
                 .width(Length::Shrink)
                 .height(Length::Shrink)
                 .padding(CONTENT_PADDING)

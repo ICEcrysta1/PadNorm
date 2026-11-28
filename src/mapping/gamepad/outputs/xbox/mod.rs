@@ -1,9 +1,10 @@
 //! 抽象状态到 Xbox 360 按键位、轴量化和原生提交。
 
 use super::quantize;
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;
-use crate::mapping::gamepad::{Axis, GamepadButton};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]

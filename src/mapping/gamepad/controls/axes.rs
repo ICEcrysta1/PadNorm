@@ -3,6 +3,8 @@
 use std::io;
 use std::time::Duration;
 
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisKind;
 use padnorm_plugin_api::Processor;
 use padnorm_plugin_api::Quantization;
 use padnorm_plugin_api::StickBoundary;
@@ -10,7 +12,6 @@ use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 use padnorm_plugin_api::StickMix;
 use padnorm_plugin_api::StickOutput;
-use padnorm_plugin_api::{Axis, AxisKind};
 use serde::Deserialize;
 use serde::Serialize;
 

@@ -35,7 +35,8 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
             },
         );
     }
-    use crate::mapping::gamepad::{Axis, AxisInput};
+    use crate::mapping::gamepad::Axis;
+    use crate::mapping::gamepad::AxisInput;
     for (axis, position) in [
         (Axis::LeftStick, report.left_stick),
         (Axis::RightStick, report.right_stick),

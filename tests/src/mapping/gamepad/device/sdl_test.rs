@@ -63,7 +63,10 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(model.id, "xbox_360");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
-    use crate::mapping::gamepad::{Axis, PressSource, TouchpadAction, TouchpadSide};
+    use crate::mapping::gamepad::Axis;
+    use crate::mapping::gamepad::PressSource;
+    use crate::mapping::gamepad::TouchpadAction;
+    use crate::mapping::gamepad::TouchpadSide;
     assert!(pad.info.capabilities.supports(GamepadButton::South.into()));
     assert!(pad.info.capabilities.has_axis(Axis::LeftStick));
     assert!(pad.info.capabilities.has_axis(Axis::RightTrigger));

@@ -54,12 +54,12 @@ fn gpu_glow_refreshes_theme_colors() {
         iced::Color::from_rgb8(0x45, 0x67, 0x89),
         iced::Color::from_rgb8(0xa0, 0x50, 0x30),
     ] {
-        apply(Palette {
+        let palette = Palette {
             controller_glow: color,
             controller_flow: color,
             ..Palette::default()
-        });
-        let image = geometry.prepare(100.0, None);
+        };
+        let image = geometry.prepare(palette, 100.0, None);
         let mut view: Element<'_, ()> = image.view(Size::new(100.0, 100.0));
         let mut tree = Tree::new(&view);
         let node =
@@ -120,26 +120,31 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
-    let selected = geometry.prepare(100.0, Some(&shape)).handle();
+    let mut palette = DEFAULT;
+    let selected = geometry.prepare(palette, 100.0, Some(&shape)).handle();
     let warning_only = Palette {
         warning: Color::BLACK,
         ..DEFAULT
     };
-    apply(warning_only);
+    palette.apply(warning_only);
     assert_eq!(
         selected.id(),
-        geometry.prepare(100.0, Some(&shape)).handle().id()
+        geometry.prepare(palette, 100.0, Some(&shape)).handle().id()
     );
-    let original = geometry.prepare(100.0, None).handle();
-    apply(DEFAULT);
-    assert_eq!(original.id(), geometry.prepare(100.0, None).handle().id());
-    let dpad_icon = || {
+    let original = geometry.prepare(palette, 100.0, None).handle();
+    palette.apply(DEFAULT);
+    assert_eq!(
+        original.id(),
+        geometry.prepare(palette, 100.0, None).handle().id()
+    );
+    let dpad_icon = |palette| {
         crate::ui::pages::button_mapping::selection::button_icon(
+            palette,
             crate::mapping::GamepadButton::DpadUp,
             crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap(),
         )
     };
-    let original_icon = dpad_icon();
+    let original_icon = dpad_icon(palette);
     let root = std::env::temp_dir().join(format!("padnorm-theme-ui-{}", std::process::id()));
     let directory = root.join("offline/colors");
     std::fs::create_dir_all(&directory).unwrap();
@@ -166,25 +171,37 @@ themes: [{id: sample, name: {en: Sample}}]
         id: declared.id.clone(),
     };
     crate::plugins::publish(registry).unwrap();
-    let palette = load(Some(&selection), crate::settings::Language::En).unwrap();
-    assert_eq!(palette.background, DEFAULT.background);
-    let previous_revision = revision();
-    apply(palette);
-    assert!(revision() > previous_revision);
-    assert_eq!(text_bright().into_rgba8(), [0xab, 0xcd, 0xef, 255]);
-    assert_eq!(control_outline().into_rgba8(), [0x01, 0x02, 0x03, 255]);
-    assert_eq!(mapping_line().into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
-    assert_eq!(controller_glow().into_rgba8(), [0x45, 0x67, 0x89, 255]);
+    let selected_palette = load(Some(&selection), crate::settings::Language::En).unwrap();
+    assert_eq!(selected_palette.background, DEFAULT.background);
+    let previous_revision = palette.revision();
+    palette.apply(selected_palette);
+    assert!(palette.revision() > previous_revision);
+    assert_eq!(palette.text_bright.into_rgba8(), [0xab, 0xcd, 0xef, 255]);
     assert_eq!(
-        controller_inner_glow().into_rgba8(),
+        palette.control_outline.into_rgba8(),
+        [0x01, 0x02, 0x03, 255]
+    );
+    assert_eq!(palette.mapping_line.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
+    assert_eq!(
+        palette.controller_glow.into_rgba8(),
+        [0x45, 0x67, 0x89, 255]
+    );
+    assert_eq!(
+        palette.controller_inner_glow.into_rgba8(),
         [0x78, 0x9a, 0xbc, 255]
     );
-    assert_eq!(controller_flow().into_rgba8(), [0x98, 0x76, 0xba, 255]);
-    assert_eq!(blue().into_rgba8(), [0x12, 0x34, 0x56, 255]);
-    assert_eq!(success_foreground().into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
-    let changed = geometry.prepare(100.0, None).handle();
+    assert_eq!(
+        palette.controller_flow.into_rgba8(),
+        [0x98, 0x76, 0xba, 255]
+    );
+    assert_eq!(palette.blue.into_rgba8(), [0x12, 0x34, 0x56, 255]);
+    assert_eq!(
+        palette.success_foreground.into_rgba8(),
+        [0x0a, 0x0c, 0x10, 255]
+    );
+    let changed = geometry.prepare(palette, 100.0, None).handle();
     assert_ne!(original.id(), changed.id());
-    let changed_highlight = geometry.prepare(100.0, Some(&shape)).handle();
+    let changed_highlight = geometry.prepare(palette, 100.0, Some(&shape)).handle();
     let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed_highlight else {
         panic!("预期 RGBA 纹理");
     };
@@ -197,7 +214,9 @@ themes: [{id: sample, name: {en: Sample}}]
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
-    let inner = inner_geometry.prepare(100.0, Some(&inner_shape)).handle();
+    let inner = inner_geometry
+        .prepare(palette, 100.0, Some(&inner_shape))
+        .handle();
     let iced::advanced::image::Handle::Rgba { width, pixels, .. } = &inner else {
         panic!("预期 RGBA 纹理");
     };
@@ -211,13 +230,16 @@ themes: [{id: sample, name: {en: Sample}}]
         let expected = (u16::from(pixel[3]) * channel).div_euclid(255) as u8;
         assert!(actual.abs_diff(expected) <= 1);
     }
-    let changed = geometry.prepare(100.0, None).handle();
-    assert_eq!(changed.id(), geometry.prepare(100.0, None).handle().id());
+    let changed = geometry.prepare(palette, 100.0, None).handle();
+    assert_eq!(
+        changed.id(),
+        geometry.prepare(palette, 100.0, None).handle().id()
+    );
     let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
         panic!("预期 RGBA 纹理");
     };
     assert!(pixels.as_chunks::<4>().0.contains(&[0x34, 0x56, 0x78, 255]));
-    let changed_icon = dpad_icon();
+    let changed_icon = dpad_icon(palette);
     assert_ne!(original_icon.id(), changed_icon.id());
     let iced::advanced::svg::Data::Bytes(bytes) = changed_icon.data() else {
         panic!("按钮图标必须来自内存");
@@ -243,20 +265,24 @@ themes: [{id: sample, name: {en: Sample}}]
         .enabled = false;
     crate::plugins::publish(disabled).unwrap();
     assert!(!available(Some(&selection)));
+    page.palette.apply(selected_palette);
     drop(page.load_theme());
-    assert_eq!(text_bright(), DEFAULT.text_bright);
-    assert_eq!(success_foreground(), Color::WHITE);
-    assert_eq!(controller_foreground(), DEFAULT.controller_foreground);
-    assert_eq!(controller_glow(), DEFAULT.controller_glow);
+    assert_eq!(page.palette.text_bright, DEFAULT.text_bright);
+    assert_eq!(page.palette.success_foreground, Color::WHITE);
     assert_eq!(
-        controller_inner_glow().into_rgba8(),
+        page.palette.controller_foreground,
+        DEFAULT.controller_foreground
+    );
+    assert_eq!(page.palette.controller_glow, DEFAULT.controller_glow);
+    assert_eq!(
+        page.palette.controller_inner_glow.into_rgba8(),
         [0x62, 0x6e, 0xab, 255]
     );
-    assert_eq!(controller_flow(), DEFAULT.controller_flow);
-    assert_eq!(mapping_line(), DEFAULT.mapping_line);
+    assert_eq!(page.palette.controller_flow, DEFAULT.controller_flow);
+    assert_eq!(page.palette.mapping_line, DEFAULT.mapping_line);
     assert_eq!(DEFAULT.mapping_line, DEFAULT.control_outline);
-    assert_eq!(mapping_icon_foreground(), Color::WHITE);
-    let restored_icon = dpad_icon();
+    assert_eq!(page.palette.mapping_icon_foreground, Color::WHITE);
+    let restored_icon = dpad_icon(page.palette);
     assert_ne!(restored_icon.id(), changed_icon.id());
     let iced::advanced::svg::Data::Bytes(bytes) = restored_icon.data() else {
         panic!("按钮图标必须来自内存");
@@ -266,9 +292,9 @@ themes: [{id: sample, name: {en: Sample}}]
     for request in [1, 2] {
         drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
             request,
-            Ok((Some(selection.clone()), Box::new(palette))),
+            Ok((Some(selection.clone()), Box::new(selected_palette))),
         )));
-        assert_eq!(blue(), DEFAULT.blue);
+        assert_eq!(page.palette.blue, DEFAULT.blue);
     }
     let border_only = Palette::from_plugin(ThemeColors {
         control_outline: Some(0x010203),
@@ -328,8 +354,8 @@ themes: [{id: sample, name: {en: Sample}}]
         })
         .is_err()
     );
-    apply(DEFAULT);
-    let restored = geometry.prepare(100.0, None).handle();
+    palette.apply(DEFAULT);
+    let restored = geometry.prepare(palette, 100.0, None).handle();
     let (
         iced::advanced::image::Handle::Rgba {
             pixels: original, ..

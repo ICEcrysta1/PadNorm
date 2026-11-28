@@ -1,10 +1,11 @@
 //! 将抽象输出叠加到同型号 DualSense 原始报告，保留其他字段。
 
 use super::quantize;
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::inputs::Report;
 use crate::mapping::gamepad::inputs::decode_stick;
-use crate::mapping::gamepad::{Axis, GamepadButton};
 use padnorm_plugin_api::StickOutput;
 
 #[cfg(windows)]
