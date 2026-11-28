@@ -1,9 +1,11 @@
 //! 内置型号布局决定控件身份与位置；SVG 轮廓负责高亮和命中，引线在布局后计算。
 
 use crate::i18n::message;
+use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use iced::Color;
 use iced::Element;
@@ -44,11 +46,11 @@ use crate::ui::theme::{self};
 use controls::gamepad_art::GamepadArt;
 use controls::leader;
 use controls::leader::Obstacle;
+use controls::leader::Search;
 use controls::leader::Side;
 use controls::svg_geometry::ControllerImage;
 use controls::svg_geometry::DpadSector;
 use controls::svg_geometry::HorizontalHalf;
-use controls::svg_geometry::IMAGE_PADDING;
 use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
 
@@ -125,6 +127,7 @@ struct Builtin {
     definition: Definition,
     geometry: SvgGeometry,
     shapes: Vec<Option<Arc<SvgShape>>>,
+    layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
 impl Builtin {
@@ -168,7 +171,20 @@ impl Builtin {
             definition,
             geometry,
             shapes,
+            layouts: Mutex::default(),
         })
+    }
+
+    fn routed_layout(&self, size: Size) -> Arc<Layout> {
+        let mut layouts = self.layouts.lock().unwrap();
+        let layout = layouts
+            .iter()
+            .position(|layout| layout.size == size)
+            .and_then(|index| layouts.remove(index))
+            .unwrap_or_else(|| Arc::new(route_layout(size, self, Search::Full)));
+        layouts.push_front(layout.clone());
+        layouts.truncate(4);
+        layout
     }
 }
 
@@ -181,6 +197,18 @@ struct Target {
     side: Side,
     shape: Option<Arc<SvgShape>>,
     interactive: bool,
+}
+
+impl Target {
+    fn link_end(&self) -> Point {
+        let button = self.button;
+        match self.side {
+            Side::Left => Point::new(button.x + button.width, button.center_y()),
+            Side::Right => Point::new(button.x, button.center_y()),
+            Side::Top => Point::new(button.center_x(), button.y + button.height),
+            Side::Bottom => Point::new(button.center_x(), button.y),
+        }
+    }
 }
 
 /// 引线、纹理和光晕共用一次后台准备。快速变化只保留最后一个尚未开始的请求。
@@ -201,10 +229,8 @@ pub(in crate::ui) struct Request {
 
 impl Request {
     fn for_view(size: Size, selection: Selection, theme: theme::Palette) -> Self {
-        const LAYOUT_STEP: f32 = 8.0;
-        let bucket = |length: f32| (length / LAYOUT_STEP).floor() * LAYOUT_STEP;
         Self {
-            size: Size::new(bucket(size.width), bucket(size.height)),
+            size,
             selection,
             theme,
         }
@@ -227,6 +253,7 @@ pub(in crate::ui) struct Prepared {
     layout: Arc<Layout>,
     controller: ControllerImage,
     links: mesh::Cache,
+    preview: Mutex<Option<(Arc<Layout>, mesh::Cache)>>,
 }
 
 impl fmt::Debug for Prepared {
@@ -254,31 +281,59 @@ impl Prepared {
             None => Arc::new(Builtin::load(device)?),
         };
         let size = request.layout_size(&builtin.definition.canvas);
-        let layout = previous
-            .filter(|frame| frame.layout.size == size)
-            .map(|frame| frame.layout.clone())
-            .unwrap_or_else(|| Arc::new(route_layout(size, &builtin)));
+        let layout = builtin.routed_layout(size);
         let selected_shape = layout
             .targets
             .iter()
             .find(|target| target.selection == request.selection)
             .and_then(|target| target.shape.as_ref());
-        const TEXTURE_STEP: f32 = 16.0;
+        const TEXTURE_STEP: f32 = 32.0;
         let width = ((layout.image.width / TEXTURE_STEP).round() * TEXTURE_STEP).max(TEXTURE_STEP);
         let palette = request.theme;
         let controller = builtin.geometry.prepare(palette, width, selected_shape);
-        let links = link_mesh(
-            &layout,
-            request.selection,
-            [palette.blue, palette.mapping_line],
-        );
+        let colors = [palette.blue, palette.mapping_line];
+        let links = previous
+            .as_ref()
+            .filter(|frame| {
+                Arc::ptr_eq(&frame.layout, &layout)
+                    && frame.request.selection == request.selection
+                    && [frame.request.theme.blue, frame.request.theme.mapping_line] == colors
+            })
+            .map_or_else(
+                || link_mesh(&layout, request.selection, colors),
+                |frame| frame.links.clone(),
+            );
         Ok(Arc::new(Self {
             request,
             builtin,
             layout,
             controller,
             links,
+            preview: Mutex::default(),
         }))
+    }
+
+    fn presentation(&self, viewport: Size) -> (Arc<Layout>, mesh::Cache) {
+        let request = Request::for_view(viewport, self.request.selection, self.request.theme);
+        let size = request.layout_size(&self.builtin.definition.canvas);
+        if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
+            return (self.layout.clone(), self.links.clone());
+        }
+        let mut preview = self.preview.lock().unwrap();
+        if let Some((layout, links)) = preview.as_ref().filter(|(layout, _)| layout.size == size) {
+            return (layout.clone(), links.clone());
+        }
+
+        // 手柄、按钮和引线都以当前尺寸为准。后台完成后只替换走线与纹理。
+        let layout = Arc::new(route_layout(size, &self.builtin, Search::Preview));
+        let palette = request.theme;
+        let links = link_mesh(
+            &layout,
+            request.selection,
+            [palette.blue, palette.mapping_line],
+        );
+        *preview = Some((layout.clone(), links.clone()));
+        (layout, links)
     }
 }
 
@@ -376,20 +431,24 @@ impl Diagram {
                 let Some(frame) = &self.frame else {
                     return Space::new().width(Fill).height(Fill).into();
                 };
+                if size.width <= 0.0 || size.height <= 0.0 {
+                    return Space::new().width(Fill).height(Fill).into();
+                }
+                let (presented, links) = frame.presentation(size);
+                let Layout { image, targets, .. } = presented.as_ref();
                 let offset = Vector::new(
-                    (size.width - frame.layout.size.width) / 2.0,
-                    (size.height - frame.layout.size.height) / 2.0,
+                    (size.width - presented.size.width) / 2.0,
+                    (size.height - presented.size.height) / 2.0,
                 );
-                let Layout { image, targets, .. } = frame.layout.as_ref();
+                let image_position = image.position() + offset;
+                let padding = frame.controller.padding(image.width);
                 let mut content: Vec<Element<'a, Message>> = vec![
                     pin(frame.controller.view(image.size()))
-                        .position(
-                            image.position() + offset - Vector::new(IMAGE_PADDING, IMAGE_PADDING),
-                        )
+                        .position(image_position - Vector::new(padding, padding))
                         .into(),
                     pin(Element::new(Links {
-                        size: frame.layout.size,
-                        mesh: frame.links.clone(),
+                        size: presented.size,
+                        mesh: links,
                     }))
                     .position(Point::ORIGIN + offset)
                     .into(),
@@ -413,7 +472,7 @@ impl Diagram {
                         image.size(),
                         editable.then_some(Message::Select(target.selection)),
                     );
-                    content.push(pin(hit).position(image.position() + offset).into());
+                    content.push(pin(hit).position(image_position).into());
                 }
                 for target in targets {
                     let icon = match target.selection {
@@ -456,7 +515,7 @@ impl Diagram {
     }
 }
 
-fn route_layout(size: Size, builtin: &Builtin) -> Layout {
+fn route_layout(size: Size, builtin: &Builtin, search: Search) -> Layout {
     let (image, targets) = layout(size, builtin);
     let Size { width, height } = size;
     let face_bounds = targets
@@ -467,18 +526,7 @@ fn route_layout(size: Size, builtin: &Builtin) -> Layout {
     let mut routes: Vec<Vec<Point>> = Vec::with_capacity(targets.len());
     for target in &targets {
         let face_button = target.selection.is_face_button();
-        let end = match target.side {
-            Side::Left => Point::new(
-                target.button.x + target.button.width,
-                target.button.center_y(),
-            ),
-            Side::Right => Point::new(target.button.x, target.button.center_y()),
-            Side::Top => Point::new(
-                target.button.center_x(),
-                target.button.y + target.button.height,
-            ),
-            Side::Bottom => Point::new(target.button.center_x(), target.button.y),
-        };
+        let end = target.link_end();
         let mut obstacles: Vec<_> = targets
             .iter()
             .flat_map(|other| {
@@ -528,6 +576,7 @@ fn route_layout(size: Size, builtin: &Builtin) -> Layout {
             target.side,
             &obstacles,
             &occupied,
+            search,
         ));
     }
     // 路由全部完成后统一裁剪，保留避障计算所需的原始共享起点；尺寸不变时直接复用。

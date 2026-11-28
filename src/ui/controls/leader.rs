@@ -36,6 +36,12 @@ impl Side {
 
 const EPSILON: f32 = 0.02;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum Search {
+    Preview,
+    Full,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) enum Obstacle {
     Rectangle(Rectangle),
@@ -79,13 +85,14 @@ impl Obstacle {
 /// 调用方排除起点自身的按钮，以及与它共用起点的路径。
 /// 优先沿终点方向垂直出发，再以最大可行 45° 倒角接水平尾段。
 /// 此模板无解时才水平出发或使用直角骨架；按钮不可穿越、共线不可重合，交叉允许。
-/// 若按钮布局阻断所有通道，返回空路径，不用穿过按钮的线掩盖布局问题。
+/// 完整搜索在通道受阻时返回空路径。预览用有限的折线候选维持可见，等待后台的避障结果。
 pub(in crate::ui) fn route(
     start: Point,
     end: Point,
     side: Side,
     obstacles: &[Obstacle],
     occupied: &[Vec<Point>],
+    search: Search,
 ) -> Vec<Point> {
     let start = side.local(start);
     let end = side.local(end);
@@ -138,7 +145,7 @@ pub(in crate::ui) fn route(
     let tail = 24.0_f32.min(span / 2.0);
     let tail_start = Point::new(end.x - tail, end.y);
     // 尾段独立保留，后续倒角和骨架都不能让斜线直接抵达按钮。
-    if !scene.clear(&[tail_start, end]) {
+    if search == Search::Full && !scene.clear(&[tail_start, end]) {
         return Vec::new();
     }
     if dy == 0.0 && scene.clear(&[start, end]) {
@@ -146,14 +153,63 @@ pub(in crate::ui) fn route(
     }
     // 最大倒角可行时无需收集、排序其它候选；它已经是此模板的最短路径。
     let limit = dy.abs().min(span - tail);
-    let direct = simplify(vec![
-        start,
-        Point::new(start.x, end.y - direction * limit),
-        Point::new(start.x + limit, end.y),
-        end,
-    ]);
+    let chamfer = |radius| {
+        simplify(vec![
+            start,
+            Point::new(start.x, end.y - direction * radius),
+            Point::new(start.x + radius, end.y),
+            end,
+        ])
+    };
+    let direct = chamfer(limit);
     if scene.clear(&direct) {
         return direct.into_iter().map(|point| side.world(point)).collect();
+    }
+    if search == Search::Preview {
+        // 预览只检查少量当前尺寸的折线。精确避障留给后台，但所有候选都保持 45° 倒角和直线尾段。
+        let diagonal = dy.abs();
+        let departure_limit = span - tail - diagonal;
+        let mut candidates = vec![direct, chamfer(limit * 0.75), chamfer(limit * 0.5)];
+        if departure_limit >= 0.0 && diagonal > 0.0 {
+            candidates.extend([0.0, 0.5, 1.0].map(|fraction| {
+                let departure = start.x + departure_limit * fraction;
+                simplify(vec![
+                    start,
+                    Point::new(departure, start.y),
+                    Point::new(departure + diagonal, end.y),
+                    end,
+                ])
+            }));
+        }
+        // 纵向差较大时，两次短斜切之间保留绕行空间。
+        candidates.extend([0.25, 0.5, 0.75].map(|fraction| {
+            let run = (span - tail) * fraction;
+            let bevel = run.min(span - tail - run).min(diagonal * 0.5) * 0.5;
+            let middle = start.x + run;
+            simplify(vec![
+                start,
+                Point::new(middle - bevel, start.y),
+                Point::new(middle, start.y + direction * bevel),
+                Point::new(middle, end.y - direction * bevel),
+                Point::new(middle + bevel, end.y),
+                end,
+            ])
+        }));
+        let obstacles_only = Scene {
+            obstacles: scene.obstacles,
+            occupied: &[],
+        };
+        let points = candidates
+            .iter()
+            .skip(1)
+            .find(|points| scene.clear(points))
+            .or_else(|| {
+                candidates
+                    .iter()
+                    .find(|points| obstacles_only.clear(points))
+            })
+            .unwrap_or(&candidates[0]);
+        return points.iter().map(|&point| side.world(point)).collect();
     }
     // 按障碍边界与圆的切线支撑点枚举候选，避免逐像素缩小倒角。
     let vertices = scene.vertices(true);
@@ -168,12 +224,7 @@ pub(in crate::ui) fn route(
     // 半径不超过纵向差，首段始终朝终点方向，不允许反向或越过终点再折返。
     // 在此区间内半径越大路径越短，可行后立即返回，不让 H-D-H 抢占。
     for radius in candidates(radii, 0.0, limit).into_iter().rev() {
-        let points = simplify(vec![
-            start,
-            Point::new(start.x, end.y - direction * radius),
-            Point::new(start.x + radius, end.y),
-            end,
-        ]);
+        let points = chamfer(radius);
         if scene.clear(&points) {
             return points.into_iter().map(|point| side.world(point)).collect();
         }

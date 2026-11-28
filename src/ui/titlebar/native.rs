@@ -5,6 +5,7 @@ use std::io;
 use std::mem::size_of;
 use std::ptr;
 use std::sync::atomic::AtomicIsize;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 use iced::window::Window;
@@ -30,6 +31,7 @@ use windows_sys::Win32::Graphics::Gdi::GetStockObject;
 use windows_sys::Win32::Graphics::Gdi::HDC;
 use windows_sys::Win32::Graphics::Gdi::RDW_ERASE;
 use windows_sys::Win32::Graphics::Gdi::RDW_ERASENOW;
+use windows_sys::Win32::Graphics::Gdi::RDW_INTERNALPAINT;
 use windows_sys::Win32::Graphics::Gdi::RDW_INVALIDATE;
 use windows_sys::Win32::Graphics::Gdi::RedrawWindow;
 use windows_sys::Win32::Graphics::Gdi::SetDCBrushColor;
@@ -61,6 +63,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPRIGHT;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
+use windows_sys::Win32::UI::WindowsAndMessaging::KillTimer;
 use windows_sys::Win32::UI::WindowsAndMessaging::MINMAXINFO;
 use windows_sys::Win32::UI::WindowsAndMessaging::NCCALCSIZE_PARAMS;
 use windows_sys::Win32::UI::WindowsAndMessaging::RemovePropW;
@@ -74,12 +77,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOSIZE;
 use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
 use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetPropW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos;
 use windows_sys::Win32::UI::WindowsAndMessaging::TITLEBARINFOEX;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_DPICHANGED;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_DWMCOMPOSITIONCHANGED;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ERASEBKGND;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_EXITSIZEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETMINMAXINFO;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETTITLEBARINFOEX;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCACTIVATE;
@@ -91,15 +96,24 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSELEAVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCPAINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCXBUTTONDBLCLK;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_SIZING;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
 use super::super::theme::Palette;
 
 pub(super) const HEIGHT: f32 = 32.0;
 const SUBCLASS_ID: usize = 0x4544_4745;
+const RESIZE_TIMER: usize = 0x504E_525A;
 const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.BackgroundColor");
 // 安装原生边框时缓存窗口句柄，供后台态轮询跨线程查询最小化状态。
 static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
+static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn resize_state() -> (u64, bool) {
+    let generation = RESIZE_GENERATION.load(Ordering::Relaxed);
+    (generation, generation % 2 != 0)
+}
 
 fn hwnd(window: &dyn Window) -> io::Result<HWND> {
     match window.window_handle().map_err(io::Error::other)?.as_raw() {
@@ -276,6 +290,27 @@ unsafe extern "system" fn subclass(
     _: usize,
     previous_dpi: usize,
 ) -> LRESULT {
+    match message {
+        WM_SIZING if !resize_state().1 => {
+            RESIZE_GENERATION.fetch_add(1, Ordering::Relaxed);
+            // 原生拖窗循环也要继续发出绘制请求，交给 winit 的 WM_PAINT 路径。
+            unsafe { SetTimer(hwnd, RESIZE_TIMER, 16, None) };
+        }
+        WM_TIMER if wparam == RESIZE_TIMER => {
+            if resize_state().1 {
+                unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
+            }
+            return 0;
+        }
+        WM_EXITSIZEMOVE | WM_NCDESTROY if resize_state().1 => {
+            RESIZE_GENERATION.fetch_add(1, Ordering::Relaxed);
+            unsafe { KillTimer(hwnd, RESIZE_TIMER) };
+            if message == WM_EXITSIZEMOVE {
+                unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
+            }
+        }
+        _ => {}
+    }
     if message == WM_NCDESTROY {
         unsafe {
             RemovePropW(hwnd, BACKGROUND_PROPERTY);

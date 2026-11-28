@@ -33,6 +33,7 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
         image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
         Color::WHITE,
         [Color::BLACK, Color::WHITE],
+        None,
     );
     crate::ui::set_background(false);
     let mut state = FlowAnimation::default();
@@ -92,6 +93,7 @@ fn flow_advances_under_foreground_load() {
         image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
         Color::WHITE,
         [Color::BLACK, Color::WHITE],
+        None,
     );
     crate::ui::set_background(false);
     let mut state = FlowAnimation::default();
@@ -110,6 +112,35 @@ fn flow_advances_under_foreground_load() {
     assert!(act(&mut state, &redraw(now + Duration::from_millis(400))).is_some());
     assert!(state.elapsed > first + 0.1);
     crate::ui::set_background(false);
+}
+
+#[test]
+fn flow_does_not_catch_up_on_a_delayed_resize_frame() {
+    let mut flow = FlowAnimation::default();
+    let start = flow.start;
+    let background = (flow.background_gen, false);
+    let generation = flow.resize_gen;
+    assert!(flow.advance(start, background, (generation, false)));
+
+    let dragging = start + Duration::from_millis(600);
+    assert!(flow.advance(dragging, background, (generation + 1, true)));
+    assert!((flow.elapsed - 0.032).abs() < 0.001);
+    assert!(flow.advance(
+        dragging + Duration::from_millis(16),
+        background,
+        (generation + 1, true)
+    ));
+    assert!((flow.elapsed - 0.048).abs() < 0.001);
+
+    let released = dragging + Duration::from_millis(500);
+    assert!(flow.advance(released, background, (generation + 2, false)));
+    assert!((flow.elapsed - 0.080).abs() < 0.001);
+    assert!(flow.advance(
+        released + Duration::from_millis(200),
+        background,
+        (generation + 2, false)
+    ));
+    assert!((flow.elapsed - 0.280).abs() < 0.001);
 }
 
 #[test]
@@ -160,6 +191,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
         image::Handle::from_rgba(extent, extent, texture.into_flattened()),
         palette.controller_flow,
         [palette.background, palette.controller_glow],
+        None,
     ))
     .width(size.width)
     .height(size.height)
@@ -231,6 +263,7 @@ fn gpu_blur_matches_the_cpu_reference() {
         map: Arc::new(FlowMap::new(&expected, (mask.width, mask.height))),
         mask: mask.clone(),
         image: image::Handle::from_rgba(1, 1, vec![0; 4]),
+        highlight: None,
         color: [1.0; 4],
         falloff_colors: [Color::BLACK, Color::WHITE],
         phase: 0.0,

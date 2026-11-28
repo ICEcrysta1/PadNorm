@@ -15,6 +15,49 @@ use crate::ui::controls::gamepad_art::GamepadArt;
 use iced::advanced::image;
 use std::time::Instant;
 
+fn draw_highlight(
+    shape: &SvgShape,
+    scale: f32,
+    transform: tiny_skia::Transform,
+    target: &mut tiny_skia::Pixmap,
+    colors: HighlightColors,
+) {
+    let ([x, y], glow) =
+        shape.raster_highlight(scale, transform, [target.width(), target.height()], colors);
+    target.draw_pixmap(
+        x as i32,
+        y as i32,
+        glow.as_ref(),
+        &tiny_skia::PixmapPaint::default(),
+        tiny_skia::Transform::identity(),
+        None,
+    );
+}
+
+fn composed_pixels(image: &ControllerImage) -> Vec<u8> {
+    let image::Handle::Rgba { width, pixels, .. } = image.handle() else {
+        panic!("预期 RGBA 底图");
+    };
+    let Some((
+        [x, y],
+        image::Handle::Rgba {
+            width: patch_width,
+            pixels: patch,
+            ..
+        },
+    )) = image.highlight()
+    else {
+        return pixels.to_vec();
+    };
+    let mut pixels = pixels.to_vec();
+    let patch_stride = *patch_width as usize * 4;
+    for (row, bytes) in patch.chunks_exact(patch_stride).enumerate() {
+        let start = ((y as usize + row) * width as usize + x as usize) * 4;
+        pixels[start..start + patch_stride].copy_from_slice(bytes);
+    }
+    pixels
+}
+
 fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectangle) {
     let palette = crate::ui::theme::Palette::default();
     let bounds = shape.display_bounds(scale);
@@ -24,7 +67,8 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
     )
     .unwrap();
     let colors = HighlightColors::current(palette);
-    shape.draw_highlight(
+    draw_highlight(
+        shape,
         scale,
         tiny_skia::Transform::from_row(
             scale * 2.0,
@@ -80,9 +124,10 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         let generation_started = Instant::now();
-        let ControllerImage(FlowProgram(initial_map, ..)) = geometry.prepare(palette, 192.0, None);
+        let ControllerImage(FlowProgram(initial_map, ..), _) =
+            geometry.prepare(palette, 192.0, None);
         let generation_time = generation_started.elapsed();
-        let ControllerImage(FlowProgram(map, mask, ..)) =
+        let ControllerImage(FlowProgram(map, mask, ..), _) =
             geometry.prepare(palette, FLOW_MAP_WIDTH, None);
         assert!(Arc::ptr_eq(&initial_map, &map));
         let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
@@ -98,6 +143,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             empty,
             palette.controller_flow,
             [palette.background, palette.controller_glow],
+            None,
         ))
         .width(size.width)
         .height(size.height)
@@ -252,10 +298,10 @@ fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     for device in crate::mapping::gamepad::device::models::DEVICES {
         let geometry =
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
-        let ControllerImage(FlowProgram(reference, ..)) = geometry.prepare(palette, 192.0, None);
+        let ControllerImage(FlowProgram(reference, ..), _) = geometry.prepare(palette, 192.0, None);
         for width in [192.0, 576.0, 1232.0] {
             let scale = width / geometry.bounds.width;
-            let ControllerImage(FlowProgram(flow, mask, ..)) =
+            let ControllerImage(FlowProgram(flow, mask, ..), _) =
                 geometry.prepare(palette, width, None);
             let linework = geometry.linework(width, [255; 3]);
             assert!(Arc::ptr_eq(&reference, &flow));
@@ -317,7 +363,7 @@ fn controller_glow_mask_and_field_follow_each_model_silhouette() {
 }
 
 #[test]
-fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache() {
+fn selected_strokes_reuse_the_base_and_update_only_the_local_patch() {
     let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="160"><g transform="translate(20.35 17.65) rotate(13)"><path id="first" d="M10.125 10.375L90.875 70.625" fill="none" stroke="black" stroke-width="3"/></g><path id="second" d="M30.25 125.75H140.5" fill="none" stroke="black" stroke-width="3"/></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
@@ -331,21 +377,39 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
         .unwrap();
     for width in [157.25, 313.6, 533.25, 799.75] {
         let base = geometry.prepare(palette, width, None).handle();
-        let selected = geometry.prepare(palette, width, Some(&first)).handle();
+        let selected = geometry.prepare(palette, width, Some(&first));
+        assert_eq!(selected.handle().id(), base.id());
+        let (origin, patch) = selected.highlight().unwrap();
+        let first_patch = patch.id();
         assert_eq!(
-            selected.id(),
-            geometry.prepare(palette, width, Some(&first)).handle().id()
+            first_patch,
+            geometry
+                .prepare(palette, width, Some(&first))
+                .highlight()
+                .unwrap()
+                .1
+                .id()
         );
-        let (
-            iced::advanced::image::Handle::Rgba {
-                pixels: original, ..
-            },
-            iced::advanced::image::Handle::Rgba { pixels, .. },
-        ) = (&base, &selected)
+        let image::Handle::Rgba {
+            width: full_width,
+            height,
+            pixels: original,
+            ..
+        } = &base
         else {
-            panic!("预期RGBA")
+            panic!("预期 RGBA 底图");
         };
-        assert_eq!(original.len(), pixels.len());
+        let image::Handle::Rgba {
+            width: patch_width,
+            height: patch_height,
+            ..
+        } = patch
+        else {
+            panic!("预期 RGBA 高亮");
+        };
+        assert!(patch_width * patch_height < full_width * height);
+        assert!(origin[0] + patch_width <= *full_width && origin[1] + patch_height <= *height);
+        let pixels = composed_pixels(&selected);
         let mut highlighted = false;
         for (before, after) in original
             .as_chunks::<4>()
@@ -359,22 +423,12 @@ fn selected_strokes_share_base_pixels_and_selection_invalidates_the_image_cache(
             highlighted |= *after == palette.blue.into_rgba8();
         }
         assert!(highlighted, "必须使用主题强调色绘制高亮");
-        assert_ne!(
-            selected.id(),
-            geometry
-                .prepare(palette, width, Some(&second))
-                .handle()
-                .id()
-        );
-        let restored = geometry.prepare(palette, width, None).handle();
-        assert_ne!(selected.id(), restored.id());
-        let iced::advanced::image::Handle::Rgba {
-            pixels: restored, ..
-        } = restored
-        else {
-            panic!("预期RGBA")
-        };
-        assert_eq!(original, &restored, "取消选择后恢复原底图");
+        let other = geometry.prepare(palette, width, Some(&second));
+        assert_ne!(first_patch, other.highlight().unwrap().1.id());
+        assert_eq!(other.handle().id(), base.id());
+        let restored = geometry.prepare(palette, width, None);
+        assert!(restored.highlight().is_none());
+        assert_eq!(restored.handle().id(), base.id());
     }
 }
 
@@ -460,7 +514,8 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
             (IMAGE_PADDING - geometry.bounds.y * scale) * 2.0,
         );
         let mut highlight = tiny_skia::Pixmap::new(pixels_width, height).unwrap();
-        shape.draw_highlight(
+        draw_highlight(
+            &shape,
             scale,
             transform,
             &mut highlight,
@@ -585,20 +640,17 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
             );
             for width in [317.25, 633.5] {
                 let base = geometry.prepare(palette, width, None).handle();
-                let selected = geometry.prepare(palette, width, Some(&shape)).handle();
-                let (
-                    image::Handle::Rgba {
-                        pixels: original, ..
-                    },
-                    image::Handle::Rgba {
-                        width: pixels_width,
-                        pixels,
-                        ..
-                    },
-                ) = (&base, &selected)
+                let selected = geometry.prepare(palette, width, Some(&shape));
+                assert_eq!(selected.handle().id(), base.id());
+                let image::Handle::Rgba {
+                    width: pixels_width,
+                    pixels: original,
+                    ..
+                } = &base
                 else {
-                    panic!("预期RGBA")
+                    panic!("预期 RGBA 底图");
                 };
+                let pixels = composed_pixels(&selected);
                 let scale = width / geometry.bounds.width;
                 for (source_x, highlighted) in [(x, true), (other_x, false)] {
                     let px =
@@ -657,7 +709,7 @@ fn visible_bounds_follow_svg_transforms() {
         geometry.bounds,
         Rectangle::new(Point::new(20.0, 30.0), Size::new(100.0, 100.0))
     );
-    assert!(geometry.image.lock().unwrap().is_none());
+    assert!(geometry.textures.lock().unwrap().base.is_empty());
     let image = geometry.prepare(palette, 100.0, None).handle();
     assert_eq!(
         image.id(),
@@ -688,10 +740,10 @@ fn visible_bounds_follow_svg_transforms() {
         image.id(),
         geometry.prepare(palette, 200.0, None).handle().id()
     );
-    assert_ne!(
+    assert_eq!(
         image.id(),
         geometry.prepare(palette, 100.0, None).handle().id(),
-        "不保留历史分辨率纹理"
+        "返回上一分档应复用底图"
     );
     assert!(
         SvgGeometry::from_svg(

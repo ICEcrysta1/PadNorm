@@ -18,17 +18,20 @@ fn maximum_chamfer_keeps_the_shortest_path_through_the_controller() {
     let start = Point::ORIGIN;
     let end = Point::new(20.0, 10.0);
     assert_eq!(
-        route(start, end, Side::Right, &[], &[]),
+        route(start, end, Side::Right, &[], &[], Search::Full),
         [start, Point::new(10.0, 10.0), end]
     );
     // 原先位于手柄内部的 (4,4) 转折不再受轮廓限制，无须增加首段绕行。
     let end = Point::new(20.0, 4.0);
     assert_eq!(
-        route(start, end, Side::Right, &[], &[]),
+        route(start, end, Side::Right, &[], &[], Search::Full),
         [start, Point::new(4.0, 4.0), end]
     );
     let end = Point::new(20.0, 0.0);
-    assert_eq!(route(start, end, Side::Right, &[], &[]), [start, end]);
+    assert_eq!(
+        route(start, end, Side::Right, &[], &[], Search::Full),
+        [start, end]
+    );
 }
 
 #[test]
@@ -45,6 +48,7 @@ fn other_buttons_limit_the_chamfer() {
         Side::Right,
         &obstacles.map(Obstacle::Rectangle),
         &[],
+        Search::Full,
     );
     assert_angles(&points);
     assert!(
@@ -75,6 +79,7 @@ fn shared_rows_do_not_overlap_existing_lines() {
         Side::Right,
         &[],
         &occupied,
+        Search::Full,
     );
     assert_angles(&points);
     assert!(
@@ -95,7 +100,7 @@ fn crossing_and_nearby_lines_do_not_force_a_longer_route() {
         vec![Point::new(1.0, 1.01), Point::new(9.0, 9.01)],
     ] {
         assert_eq!(
-            route(start, end, Side::Right, &[], &[occupied]),
+            route(start, end, Side::Right, &[], &[occupied], Search::Full),
             [start, Point::new(10.0, 10.0), end]
         );
     }
@@ -117,7 +122,7 @@ fn vertical_departure_follows_the_target_and_keeps_a_horizontal_tail() {
             Point::new(76.0, 0.0),
         ),
     ] {
-        let points = route(start, end, Side::Right, &[], &[]);
+        let points = route(start, end, Side::Right, &[], &[], Search::Full);
         assert_eq!(points, [start, departure, bend, end]);
         assert_eq!(bend.distance(end), 24.0);
         assert_angles(&points);
@@ -141,6 +146,7 @@ fn horizontal_departure_is_only_used_when_the_vertical_template_is_blocked() {
         Side::Right,
         &[Obstacle::Rectangle(diagonal_obstacle)],
         &[],
+        Search::Full,
     );
     assert_eq!(
         points,
@@ -159,6 +165,7 @@ fn horizontal_departure_is_only_used_when_the_vertical_template_is_blocked() {
         Side::Right,
         &obstacles.map(Obstacle::Rectangle),
         &[],
+        Search::Full,
     );
     assert_eq!(
         points,
@@ -194,6 +201,7 @@ fn round_buttons_keep_vertical_departure_through_clear_corners() {
         Side::Right,
         &obstacles,
         &[],
+        Search::Full,
     );
     assert_angles(&points);
     assert_eq!(points.len(), 4);
@@ -229,6 +237,7 @@ fn mirrored_and_rotated_routes_keep_the_same_geometry() {
         Side::Right,
         &[Obstacle::Rectangle(obstacle)],
         &[],
+        Search::Full,
     );
     for side in [Side::Left, Side::Top, Side::Bottom] {
         let a = side.world(obstacle.position());
@@ -248,6 +257,7 @@ fn mirrored_and_rotated_routes_keep_the_same_geometry() {
             side,
             &[Obstacle::Rectangle(obstacle)],
             &[],
+            Search::Full,
         );
         let expected: Vec<_> = original.iter().map(|&p| side.world(p)).collect();
         assert_eq!(actual, expected);

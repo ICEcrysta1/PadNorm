@@ -121,15 +121,25 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .unwrap()
         .unwrap();
     let mut palette = DEFAULT;
-    let selected = geometry.prepare(palette, 100.0, Some(&shape)).handle();
+    let selected = geometry
+        .prepare(palette, 100.0, Some(&shape))
+        .highlight()
+        .unwrap()
+        .1
+        .id();
     let warning_only = Palette {
         warning: Color::BLACK,
         ..DEFAULT
     };
     palette.apply(warning_only);
     assert_eq!(
-        selected.id(),
-        geometry.prepare(palette, 100.0, Some(&shape)).handle().id()
+        selected,
+        geometry
+            .prepare(palette, 100.0, Some(&shape))
+            .highlight()
+            .unwrap()
+            .1
+            .id()
     );
     let original = geometry.prepare(palette, 100.0, None).handle();
     palette.apply(DEFAULT);
@@ -201,12 +211,14 @@ themes: [{id: sample, name: {en: Sample}}]
     );
     let changed = geometry.prepare(palette, 100.0, None).handle();
     assert_ne!(original.id(), changed.id());
-    let changed_highlight = geometry.prepare(palette, 100.0, Some(&shape)).handle();
-    let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed_highlight else {
+    let changed_highlight = geometry.prepare(palette, 100.0, Some(&shape));
+    assert_eq!(changed_highlight.handle().id(), changed.id());
+    let (_, changed_highlight) = changed_highlight.highlight().unwrap();
+    let iced::advanced::image::Handle::Rgba { pixels, .. } = changed_highlight else {
         panic!("预期 RGBA 纹理");
     };
     assert!(pixels.as_chunks::<4>().0.contains(&[0x12, 0x34, 0x56, 255]));
-    assert_ne!(selected.id(), changed_highlight.id());
+    assert_ne!(selected, changed_highlight.id());
     let inner_geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
@@ -214,17 +226,17 @@ themes: [{id: sample, name: {en: Sample}}]
         .shape(&["button".into()], None, None)
         .unwrap()
         .unwrap();
-    let inner = inner_geometry
-        .prepare(palette, 100.0, Some(&inner_shape))
-        .handle();
-    let iced::advanced::image::Handle::Rgba { width, pixels, .. } = &inner else {
+    let inner = inner_geometry.prepare(palette, 100.0, Some(&inner_shape));
+    let ([origin_x, origin_y], patch) = inner.highlight().unwrap();
+    let iced::advanced::image::Handle::Rgba { width, pixels, .. } = patch else {
         panic!("预期 RGBA 纹理");
     };
     let scale = 100.0 / inner_geometry.bounds.width;
     let padding = crate::ui::controls::svg_geometry::IMAGE_PADDING;
     let x = ((padding + (14.0 - inner_geometry.bounds.x) * scale) * 2.0) as usize;
     let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
-    let pixel = &pixels[(y * *width as usize + x) * 4..][..4];
+    let pixel =
+        &pixels[((y - origin_y as usize) * *width as usize + x - origin_x as usize) * 4..][..4];
     assert!(pixel[3] > 0, "内发光必须可见");
     for (actual, channel) in pixel[..3].iter().zip([0x78, 0x9a, 0xbc]) {
         let expected = (u16::from(pixel[3]) * channel).div_euclid(255) as u8;
