@@ -543,11 +543,8 @@ impl Output for StickOutput {}
 /// 宿主为每个绑定创建独立实例，在同一映射线程调用；`Send` 只允许转移实例所有权，
 /// 不要求或允许宿主并发调用同一实例。
 pub trait Processor: Default + Send {
-    /// 稳定的唯一处理器标识，供配置引用，不随显示名称改变。
+    /// 稳定的唯一处理器标识。
     const ID: &'static str;
-
-    /// 面向用户显示的处理器名称。
-    const NAME: &'static str;
 
     /// 由宿主在处理前解析并校验的具名配置类型。
     ///

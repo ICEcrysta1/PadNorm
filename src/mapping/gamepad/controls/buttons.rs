@@ -104,7 +104,6 @@ pub(in crate::mapping::gamepad) struct ButtonBehavior {
 
 impl Processor for ButtonBehavior {
     const ID: &'static str = "builtin_button";
-    const NAME: &'static str = "内置按键";
 
     type Config = ButtonBinding;
     type Input = ButtonState;
