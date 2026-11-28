@@ -448,7 +448,8 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             }
         }
         for size in SIZES {
-            let (image, targets) = layout(size, &builtin);
+            let layout = builtin.routed_layout(size);
+            let Layout { image, targets, .. } = layout.as_ref();
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
@@ -475,7 +476,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let layout = route_layout(size, &builtin, Search::Full);
+            let layout = builtin.routed_layout(size);
             let face_bounds = layout
                 .targets
                 .iter()
@@ -520,7 +521,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             Size::new(0.0, 200.0),
             Size::ZERO,
         ] {
-            let layout = route_layout(size, &builtin, Search::Full);
+            let layout = builtin.routed_layout(size);
             let cache = link_mesh(
                 &layout,
                 builtin.selections[0],
@@ -561,11 +562,26 @@ fn presentation_follows_individual_resize_pixels() {
 }
 
 #[test]
-fn rapid_shrinking_preserves_leader_angles_before_background_layout_arrives() {
+fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
     let palette = Palette::default();
     let large = Request::for_view(SIZES[5], Selection::LeftStick, palette);
     for device in DEVICES {
         let previous = Prepared::build(device, large, None).unwrap();
+        let mut last = previous.presentation(Size::new(704.0, 450.0)).0;
+        for width in 705..=720 {
+            let (current, _) = previous.presentation(Size::new(width as f32, 450.0));
+            for (before, after) in last.routes.iter().zip(&current.routes) {
+                assert_eq!(before.len(), after.len(), "{} {width}px", device.id);
+                for (from, to) in before.iter().zip(after) {
+                    assert!(
+                        from.distance(*to) <= 2.0,
+                        "{} {width}px：折点从 {from:?} 跳到 {to:?}",
+                        device.id
+                    );
+                }
+            }
+            last = current;
+        }
         for size in [
             SIZES[4],
             SIZES[3],
@@ -576,6 +592,19 @@ fn rapid_shrinking_preserves_leader_angles_before_background_layout_arrives() {
         ] {
             let (preview, _) = previous.presentation(size);
             assert_ne!(preview.size, previous.layout.size);
+            let request = Request::for_view(size, large.selection, palette);
+            let settled = Prepared::build(device, request, Some(previous.clone())).unwrap();
+            for (target, (before, after)) in preview
+                .targets
+                .iter()
+                .zip(preview.routes.iter().zip(&settled.layout.routes))
+            {
+                assert_eq!(
+                    before, after,
+                    "{} {size:?} {:?} 在后台结果到达后改变了走线",
+                    device.id, target.selection
+                );
+            }
             for (target, route) in preview.targets.iter().zip(&preview.routes) {
                 let [from, end] = route.as_slice().last_chunk::<2>().unwrap_or_else(|| {
                     panic!(
@@ -635,9 +664,9 @@ fn all_controls_keep_a_route_when_resized() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let size = Request::for_view(size, Selection::LeftStick, Palette::default())
-                .layout_size(&builtin.definition.canvas);
-            let layout = route_layout(size, &builtin, Search::Full);
+            let size =
+                Request::for_view(size, Selection::LeftStick, Palette::default()).layout_size();
+            let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {
                     missing.push((device.id, size, target.selection));

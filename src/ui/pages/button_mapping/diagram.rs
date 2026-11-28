@@ -6,6 +6,7 @@ use std::fmt;
 use std::io;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::OnceLock;
 
 use iced::Color;
 use iced::Element;
@@ -46,7 +47,6 @@ use crate::ui::theme::{self};
 use controls::gamepad_art::GamepadArt;
 use controls::leader;
 use controls::leader::Obstacle;
-use controls::leader::Search;
 use controls::leader::Side;
 use controls::svg_geometry::ControllerImage;
 use controls::svg_geometry::DpadSector;
@@ -127,8 +127,12 @@ struct Builtin {
     definition: Definition,
     geometry: SvgGeometry,
     shapes: Vec<Option<Arc<SvgShape>>>,
+    reference: OnceLock<Layout>,
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
+
+// 以能容纳两列固定 40px 按钮的紧凑画布走线，放大时复用同一几何。
+const REFERENCE_SIZE: Size = Size::new(560.0, 360.0);
 
 impl Builtin {
     fn load(device: &'static DeviceDefinition) -> io::Result<Self> {
@@ -171,6 +175,7 @@ impl Builtin {
             definition,
             geometry,
             shapes,
+            reference: OnceLock::new(),
             layouts: Mutex::default(),
         })
     }
@@ -181,7 +186,10 @@ impl Builtin {
             .iter()
             .position(|layout| layout.size == size)
             .and_then(|index| layouts.remove(index))
-            .unwrap_or_else(|| Arc::new(route_layout(size, self, Search::Full)));
+            .unwrap_or_else(|| {
+                let reference = self.reference.get_or_init(|| route_layout(self));
+                Arc::new(reference.project(size))
+            });
         layouts.push_front(layout.clone());
         layouts.truncate(4);
         layout
@@ -240,9 +248,9 @@ impl Request {
         self.selection == other.selection && self.theme == other.theme
     }
 
-    fn layout_size(self, canvas: &Canvas) -> Size {
+    fn layout_size(self) -> Size {
         // 高度限制手柄缩放时，多出的横向留白只在绘制时用于居中。
-        let fitted_width = (self.size.height / canvas.height) * canvas.width;
+        let fitted_width = (self.size.height / REFERENCE_SIZE.height) * REFERENCE_SIZE.width;
         Size::new(self.size.width.min(fitted_width), self.size.height)
     }
 }
@@ -253,7 +261,7 @@ pub(in crate::ui) struct Prepared {
     layout: Arc<Layout>,
     controller: ControllerImage,
     links: mesh::Cache,
-    preview: Mutex<Option<(Arc<Layout>, mesh::Cache)>>,
+    presentation: Mutex<Option<(Arc<Layout>, mesh::Cache)>>,
 }
 
 impl fmt::Debug for Prepared {
@@ -267,8 +275,7 @@ impl fmt::Debug for Prepared {
 
 impl Prepared {
     fn matches(&self, request: Request) -> bool {
-        self.request.same_appearance(request)
-            && self.layout.size == request.layout_size(&self.builtin.definition.canvas)
+        self.request.same_appearance(request) && self.layout.size == request.layout_size()
     }
 
     fn build(
@@ -280,7 +287,7 @@ impl Prepared {
             Some(previous) => previous.builtin.clone(),
             None => Arc::new(Builtin::load(device)?),
         };
-        let size = request.layout_size(&builtin.definition.canvas);
+        let size = request.layout_size();
         let layout = builtin.routed_layout(size);
         let selected_shape = layout
             .targets
@@ -309,30 +316,32 @@ impl Prepared {
             layout,
             controller,
             links,
-            preview: Mutex::default(),
+            presentation: Mutex::default(),
         }))
     }
 
     fn presentation(&self, viewport: Size) -> (Arc<Layout>, mesh::Cache) {
         let request = Request::for_view(viewport, self.request.selection, self.request.theme);
-        let size = request.layout_size(&self.builtin.definition.canvas);
+        let size = request.layout_size();
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
         }
-        let mut preview = self.preview.lock().unwrap();
-        if let Some((layout, links)) = preview.as_ref().filter(|(layout, _)| layout.size == size) {
+        let mut presentation = self.presentation.lock().unwrap();
+        if let Some((layout, links)) = presentation
+            .as_ref()
+            .filter(|(layout, _)| layout.size == size)
+        {
             return (layout.clone(), links.clone());
         }
 
-        // 手柄、按钮和引线都以当前尺寸为准。后台完成后只替换走线与纹理。
-        let layout = Arc::new(route_layout(size, &self.builtin, Search::Preview));
+        let layout = self.builtin.routed_layout(size);
         let palette = request.theme;
         let links = link_mesh(
             &layout,
             request.selection,
             [palette.blue, palette.mapping_line],
         );
-        *preview = Some((layout.clone(), links.clone()));
+        *presentation = Some((layout.clone(), links.clone()));
         (layout, links)
     }
 }
@@ -342,6 +351,74 @@ struct Layout {
     image: Rectangle,
     targets: Vec<Target>,
     routes: Vec<Vec<Point>>,
+}
+
+impl Layout {
+    fn project(&self, size: Size) -> Self {
+        let scale = (size.width / self.size.width).min(size.height / self.size.height);
+        let offset = Point::new(
+            (size.width - self.size.width * scale) / 2.0,
+            (size.height - self.size.height * scale) / 2.0,
+        );
+        let point = |point: Point| offset + Vector::new(point.x * scale, point.y * scale);
+        let rect = |rect: Rectangle| {
+            Rectangle::new(
+                point(rect.position()),
+                Size::new(rect.width * scale, rect.height * scale),
+            )
+        };
+        let extra = (scale - 1.0).max(0.0);
+        let mut targets = self.targets.clone();
+        let mut routes = Vec::with_capacity(targets.len());
+        for (target, route) in targets.iter_mut().zip(&self.routes) {
+            let reference_end = target.link_end();
+            let Size { width, height } = target.button.size();
+            // 按钮固定尺寸，放大时沿原线尾向外延伸，保持画布边距。
+            let (outward, button_offset) = match target.side {
+                Side::Left => (
+                    Vector::new(-reference_end.x, 0.0),
+                    Vector::new(-width, -height / 2.0),
+                ),
+                Side::Right => (
+                    Vector::new(self.size.width - reference_end.x, 0.0),
+                    Vector::new(0.0, -height / 2.0),
+                ),
+                Side::Top => (
+                    Vector::new(0.0, -reference_end.y),
+                    Vector::new(-width / 2.0, -height),
+                ),
+                Side::Bottom => (
+                    Vector::new(0.0, self.size.height - reference_end.y),
+                    Vector::new(-width / 2.0, 0.0),
+                ),
+            };
+            let end = point(reference_end) + outward * extra;
+            target.button = Rectangle::new(end + button_offset, target.button.size());
+            target.anchor = point(target.anchor);
+            target.source = match target.source {
+                Obstacle::Rectangle(bounds) => Obstacle::Rectangle(rect(bounds)),
+                Obstacle::Circle { center, radius } => Obstacle::Circle {
+                    center: point(center),
+                    radius: radius * scale,
+                },
+            };
+            let mut route = if scale > 0.0 {
+                route.iter().copied().map(point).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            if let Some(last) = route.last_mut() {
+                *last = target.link_end();
+            }
+            routes.push(route);
+        }
+        Self {
+            size,
+            image: rect(self.image),
+            targets,
+            routes,
+        }
+    }
 }
 
 impl Diagram {
@@ -515,8 +592,9 @@ impl Diagram {
     }
 }
 
-fn route_layout(size: Size, builtin: &Builtin, search: Search) -> Layout {
-    let (image, targets) = layout(size, builtin);
+fn route_layout(builtin: &Builtin) -> Layout {
+    let size = REFERENCE_SIZE;
+    let (image, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
     let face_bounds = targets
         .iter()
@@ -541,9 +619,9 @@ fn route_layout(size: Size, builtin: &Builtin, search: Search) -> Layout {
                 .flatten()
             })
             .collect();
-        // 外部控件避开整个四主键区域；主键自身仍按单个圆形轮廓出线。
+        // 给四主键外框保留少量间隙，避免缩放时贴边的线路因坐标舍入进入区域。
         if !face_button && let Some(bounds) = face_bounds {
-            obstacles.push(Obstacle::Rectangle(bounds));
+            obstacles.push(Obstacle::Rectangle(bounds.expand(0.25)));
         }
         obstacles.extend(
             [
@@ -576,7 +654,6 @@ fn route_layout(size: Size, builtin: &Builtin, search: Search) -> Layout {
             target.side,
             &obstacles,
             &occupied,
-            search,
         ));
     }
     // 路由全部完成后统一裁剪，保留避障计算所需的原始共享起点；尺寸不变时直接复用。
@@ -708,7 +785,8 @@ impl Widget<Message, Theme, Renderer> for Links {
     }
 }
 
-fn layout(size: Size, builtin: &Builtin) -> (Rectangle, Vec<Target>) {
+fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
+    let size = REFERENCE_SIZE;
     let canvas = &builtin.definition.canvas;
     let fit = (size.width / canvas.width).min(size.height / canvas.height);
     let board_width = canvas.width * fit;
@@ -773,9 +851,12 @@ fn layout(size: Size, builtin: &Builtin) -> (Rectangle, Vec<Target>) {
             let x = match control.position.side {
                 Edge::Left => offset.x + control.position.x,
                 Edge::Right => offset.x + board_width - control.position.x - canvas.button_size[0],
-                Edge::Top | Edge::Bottom => size.width / 2.0 + control.position.x,
+                Edge::Top | Edge::Bottom => {
+                    let half = canvas.button_size[0] / 2.0;
+                    size.width / 2.0 + (control.position.x + half) * fit - half
+                }
             };
-            // 保留按钮尺寸和顶部/底部边界，图像等比缩放后重新生成45度引线。
+            // 紧凑画布上保留按钮尺寸和顶部/底部边界。
             let y = offset.y
                 + control.position.y * (board_height - canvas.button_size[1])
                     / (canvas.height - canvas.button_size[1]);
