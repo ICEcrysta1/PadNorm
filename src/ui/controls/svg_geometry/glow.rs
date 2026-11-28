@@ -8,7 +8,7 @@ use resvg::tiny_skia;
 
 // 模糊半径使用双倍分辨率纹理的像素；内外发光共用三次盒式模糊和指数映射。
 /// 外发光三次盒式模糊的半径；调大会扩大轮廓向外的扩散范围。
-pub(super) const OUTER_BLUR_RADII: [usize; 3] = [26, 27, 27];
+pub(super) const OUTER_BLUR_RADII: [usize; 3] = [17, 18, 18];
 /// 外发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
 pub(super) const OUTER_GLOW_OPACITY: f32 = 0.4;
 /// 内发光三次盒式模糊的半径；调大会增加向选区内部扩散的宽度。
