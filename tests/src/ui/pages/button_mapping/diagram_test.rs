@@ -13,13 +13,23 @@ const SIZES: [Size; 6] = [
 #[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn stick_rings_and_touchpad_halves_select_independently() {
-    let palette = crate::ui::theme::Palette::default();
+    let mut palette = crate::ui::theme::Palette::default();
+    palette.mapping_line = palette.success_text;
     use iced::Event;
     use iced::advanced::Shell;
     use iced::advanced::clipboard;
+    use iced::advanced::renderer::Headless;
+
+    fn contains_bounds(layout: WidgetLayout<'_>, expected: Rectangle) -> bool {
+        let bounds = layout.bounds();
+        (bounds.position().distance(expected.position()) < 0.01 && bounds.size() == expected.size())
+            || layout
+                .children()
+                .any(|child| contains_bounds(child, expected))
+    }
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
-    let renderer = runtime
+    let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,
             theme::TEXT_SIZE.into(),
@@ -62,28 +72,25 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &mut Shell::new(&mut messages),
                 &Rectangle::with_size(size),
             );
-            let request = Request::for_view(
-                size,
-                Selection::LeftStick,
-                crate::ui::theme::Palette::default(),
-            );
+            let request = Request::for_view(size, Selection::LeftStick, palette);
             assert!(
                 matches!(messages.as_slice(), [Message::DiagramRequested(value)] if **value == request)
             );
         }
-        for size in SIZES {
-            let request = Request::for_view(
-                size,
-                Selection::LeftStick,
-                crate::ui::theme::Palette::default(),
-            );
+        for (prepared_size, size) in SIZES
+            .into_iter()
+            .map(|size| (size, size))
+            .chain([(SIZES[5], SIZES[0])])
+        {
+            let request = Request::for_view(prepared_size, Selection::LeftStick, palette);
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
-            let offset = Vector::new(
-                (size.width - frame.layout.size.width) / 2.0,
-                (size.height - frame.layout.size.height) / 2.0,
-            );
+            let (presentation, _) = frame.presentation(size);
             diagram.frame = Some(frame.clone());
-            let Layout { image, targets, .. } = frame.layout.as_ref();
+            let Layout { image, targets, .. } = presentation.as_ref();
+            let offset = Vector::new(
+                (size.width - presentation.size.width) / 2.0,
+                (size.height - presentation.size.height) / 2.0,
+            );
             let mut view = diagram.view(
                 palette,
                 Selection::LeftStick,
@@ -99,6 +106,93 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                     .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
             let viewport = Rectangle::with_size(size);
             let scale = image.width / frame.builtin.geometry.bounds.width;
+            if size != prepared_size {
+                renderer.reset(viewport);
+                view.as_widget().draw(
+                    &tree,
+                    &mut renderer,
+                    &Theme::Dark,
+                    &renderer::Style {
+                        text_color: palette.text,
+                    },
+                    WidgetLayout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    &viewport,
+                );
+                const DPI: f32 = 2.0;
+                let width = (size.width * DPI) as u32;
+                let pixels = Headless::screenshot(
+                    &mut renderer,
+                    Size::new(width, (size.height * DPI) as u32),
+                    DPI,
+                    palette.background,
+                );
+                let target = targets
+                    .iter()
+                    .find(|target| {
+                        !target.selection.is_face_button()
+                            && target.selection != Selection::LeftStick
+                            && matches!(target.side, Side::Left)
+                            && target.selection.is_supported(device.input_capabilities())
+                    })
+                    .unwrap();
+                let index = targets
+                    .iter()
+                    .position(|item| item.selection == target.selection)
+                    .unwrap();
+                assert!(
+                    contains_bounds(
+                        WidgetLayout::new(&node),
+                        Rectangle::new(target.button.position() + offset, Size::new(40.0, 40.0),)
+                    ),
+                    "拖拽期间映射按钮仍占 40×40",
+                );
+                assert!(
+                    contains_bounds(
+                        WidgetLayout::new(&node),
+                        Rectangle::new(
+                            target.button.center() + offset - Vector::new(16.0, 16.0),
+                            Size::new(32.0, 32.0),
+                        )
+                    ),
+                    "拖拽期间按钮图标仍占 32×32",
+                );
+                let [from, end] = presentation.routes[index]
+                    .as_slice()
+                    .last_chunk::<2>()
+                    .unwrap();
+                assert_eq!(*end, target.link_end());
+                let point = *end + (*from - *end) * 0.5 + offset;
+                let visible = (-2..=2).any(|dy| {
+                    (-2..=2).any(|dx| {
+                        let x = ((point.x * DPI) as i32 + dx) as usize;
+                        let y = ((point.y * DPI) as i32 + dy) as usize;
+                        let pixel = &pixels[(y * width as usize + x) * 4..][..4];
+                        pixel[1] > pixel[0].saturating_add(20)
+                            && pixel[1] > pixel[2].saturating_add(10)
+                    })
+                });
+                assert!(visible, "{} 等待新布局仍应画出与按钮相连的引线", device.id);
+                let mut messages = Vec::new();
+                for event in [
+                    mouse::Event::ButtonPressed(mouse::Button::Left),
+                    mouse::Event::ButtonReleased(mouse::Button::Left),
+                ] {
+                    view.as_widget_mut().update(
+                        &mut tree,
+                        &Event::Mouse(event),
+                        WidgetLayout::new(&node),
+                        mouse::Cursor::Available(target.button.center() + offset),
+                        &renderer,
+                        &mut clipboard::Null,
+                        &mut Shell::new(&mut messages),
+                        &viewport,
+                    );
+                }
+                assert!(
+                    matches!(messages.as_slice(), [Message::Select(selected)] if *selected == target.selection)
+                );
+            }
             for (axis, press) in [
                 (Selection::LeftStick, "left_stick_press"),
                 (Selection::RightStick, "right_stick_press"),
@@ -212,13 +306,34 @@ fn diagram_reuses_prepared_frame_when_only_horizontal_margin_changes() {
 }
 
 #[test]
+fn returning_to_a_recent_size_reuses_routes_and_base_texture() {
+    let device = DEVICES[0];
+    let palette = Palette::default();
+    let a = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, palette);
+    let b = Request::for_view(Size::new(720.0, 446.0), Selection::LeftStick, palette);
+    let first = Prepared::build(device, a, None).unwrap();
+    let second = Prepared::build(device, b, Some(first.clone())).unwrap();
+    assert!(!Arc::ptr_eq(&first.layout, &second.layout));
+    assert_ne!(
+        first.controller.handle().id(),
+        second.controller.handle().id()
+    );
+    let restored = Prepared::build(device, a, Some(second)).unwrap();
+    assert!(Arc::ptr_eq(&restored.layout, &first.layout));
+    assert_eq!(
+        restored.controller.handle().id(),
+        first.controller.handle().id()
+    );
+}
+
+#[test]
 fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
     let palette = Palette::default();
     let first = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, palette);
     let intermediate = Request::for_view(Size::new(575.0, 375.0), Selection::LeftStick, palette);
-    let latest = Request::for_view(Size::new(567.0, 367.0), Selection::RightStick, palette);
+    let latest = Request::for_view(first.size, Selection::RightStick, palette);
 
     let _ = diagram.request(first);
     let _ = diagram.request(intermediate);
@@ -239,7 +354,10 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
 #[test]
 #[ignore = "需要GPU的纹理首帧回归"]
 fn every_selected_controller_texture_is_visible_on_its_first_frame() {
-    let palette = crate::ui::theme::Palette::default();
+    let mut palette = crate::ui::theme::Palette::default();
+    palette.controller_glow = palette.background;
+    palette.controller_flow = palette.background;
+    palette.blue = palette.warning;
     use iced::advanced::renderer::Headless;
 
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
@@ -257,10 +375,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
         );
-        let bounds = Rectangle::with_size(Size::new(
-            size.width + 2.0 * IMAGE_PADDING,
-            size.height + 2.0 * IMAGE_PADDING,
-        ));
+        let padding = 2.0 * ControllerImage::padding(size.width);
+        let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin.shapes.iter().flatten() {
                 let image = geometry.prepare(palette, size.width, Some(shape));
@@ -298,11 +414,17 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                     .iter()
                     .filter(|pixel| pixel[0] > 180 && pixel[1] > 180 && pixel[2] > 180)
                     .count();
+                let highlighted = pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[0] > pixel[2].saturating_add(60));
                 assert!(
                     visible > 500,
                     "{} DPI={dpi} 切换选区的第一帧不能丢失手柄底图，实际亮色像素{visible}",
                     device.id
                 );
+                assert!(highlighted, "{} DPI={dpi} 首帧必须包含局部高亮", device.id);
             }
         }
     }
@@ -323,7 +445,8 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             }
         }
         for size in SIZES {
-            let (image, targets) = layout(size, &builtin);
+            let layout = builtin.routed_layout(size);
+            let Layout { image, targets, .. } = layout.as_ref();
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
@@ -338,7 +461,16 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                     target.button.y >= 0.0 && target.button.y + target.button.height <= size.height
                 );
                 for other in &targets[index + 1..] {
-                    assert!(target.button.intersection(&other.button).is_none());
+                    assert!(
+                        target
+                            .button
+                            .intersection(&other.button)
+                            .is_none_or(|overlap| overlap.width.min(overlap.height) < 0.001),
+                        "{} {size:?}: {:?} {:?}",
+                        device.id,
+                        target.button,
+                        other.button
+                    );
                 }
             }
         }
@@ -350,7 +482,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let layout = route_layout(size, &builtin);
+            let layout = builtin.routed_layout(size);
             let face_bounds = layout
                 .targets
                 .iter()
@@ -382,6 +514,43 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 }
 
 #[test]
+fn triangle_leader_points_to_its_center_and_clears_circle() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            let triangle = layout
+                .targets
+                .iter()
+                .position(|target| target.selection == Selection::Button(GamepadButton::North))
+                .unwrap();
+            let circle = layout
+                .targets
+                .iter()
+                .find(|target| target.selection == Selection::Button(GamepadButton::East))
+                .unwrap();
+            let route = &layout.routes[triangle];
+            let [start, next] = *route.first_chunk::<2>().unwrap();
+            let radial = start - layout.targets[triangle].anchor;
+            let segment = next - start;
+            let miss = (radial.x * segment.y - radial.y * segment.x).abs() / start.distance(next);
+            assert!(
+                miss < 0.5,
+                "{} {size:?} 起点偏离三角键圆心 {miss}px: {route:?}",
+                device.id
+            );
+            assert!(
+                route
+                    .array_windows::<2>()
+                    .all(|[from, to]| !circle.source.hits(*from, *to)),
+                "{} {size:?} 三角引线穿过圆圈键: {route:?}",
+                device.id
+            );
+        }
+    }
+}
+
+#[test]
 fn small_canvases_never_submit_empty_mesh_buffers() {
     let palette = crate::ui::theme::Palette::default();
     for device in DEVICES {
@@ -395,7 +564,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             Size::new(0.0, 200.0),
             Size::ZERO,
         ] {
-            let layout = route_layout(size, &builtin);
+            let layout = builtin.routed_layout(size);
             let cache = link_mesh(
                 &layout,
                 builtin.selections[0],
@@ -408,9 +577,292 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
                     panic!("引线只使用纯色网格");
                 };
                 assert!(!buffers.vertices.is_empty());
+                assert!(
+                    buffers
+                        .vertices
+                        .iter()
+                        .all(|vertex| vertex.position.iter().all(|value| value.is_finite())),
+                    "{} {size:?}",
+                    device.id
+                );
             }
         }
         assert!(empty, "{} 的零空间应省略引线网格", device.id);
+    }
+}
+
+#[test]
+fn presentation_follows_individual_resize_pixels() {
+    let palette = Palette::default();
+    let size = Size::new(640.0, 400.0);
+    let request = Request::for_view(size, Selection::LeftStick, palette);
+    let previous = Prepared::build(DEVICES[0], request, None).unwrap();
+    let next_size = Size::new(size.width + 1.0, size.height + 1.0);
+    let (preview, _) = previous.presentation(next_size);
+    let next_request = Request::for_view(next_size, request.selection, palette);
+    let next = Prepared::build(DEVICES[0], next_request, Some(previous.clone())).unwrap();
+    assert!(preview.image.width > previous.layout.image.width);
+    assert_eq!(preview.image, next.layout.image);
+    assert_ne!(preview.targets[0].button, previous.layout.targets[0].button);
+    assert_eq!(preview.targets[0].button, next.layout.targets[0].button);
+    assert_eq!(preview.targets[0].button.size(), Size::new(40.0, 40.0));
+    assert_eq!(
+        previous.controller.handle().id(),
+        next.controller.handle().id()
+    );
+}
+
+#[test]
+fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
+    let palette = Palette::default();
+    let large = Request::for_view(SIZES[5], Selection::LeftStick, palette);
+    for device in DEVICES {
+        let previous = Prepared::build(device, large, None).unwrap();
+        let mut last = previous.presentation(Size::new(704.0, 450.0)).0;
+        for width in 705..=720 {
+            let (current, _) = previous.presentation(Size::new(width as f32, 450.0));
+            for (before, after) in last.routes.iter().zip(&current.routes) {
+                assert_eq!(before.len(), after.len(), "{} {width}px", device.id);
+                for (from, to) in before.iter().zip(after) {
+                    assert!(
+                        from.distance(*to) <= 2.0,
+                        "{} {width}px：折点从 {from:?} 跳到 {to:?}",
+                        device.id
+                    );
+                }
+            }
+            last = current;
+        }
+        for size in [
+            SIZES[4],
+            SIZES[3],
+            SIZES[1],
+            SIZES[0],
+            Size::new(620.0, SIZES[5].height),
+            Size::new(SIZES[5].width, 390.0),
+        ] {
+            let (preview, _) = previous.presentation(size);
+            assert_ne!(preview.size, previous.layout.size);
+            let request = Request::for_view(size, large.selection, palette);
+            let settled = Prepared::build(device, request, Some(previous.clone())).unwrap();
+            for (target, (before, after)) in preview
+                .targets
+                .iter()
+                .zip(preview.routes.iter().zip(&settled.layout.routes))
+            {
+                assert_eq!(
+                    before, after,
+                    "{} {size:?} {:?} 在后台结果到达后改变了走线",
+                    device.id, target.selection
+                );
+            }
+            for (target, route) in preview.targets.iter().zip(&preview.routes) {
+                let [from, end] = route.as_slice().last_chunk::<2>().unwrap_or_else(|| {
+                    panic!(
+                        "{} {size:?} {:?} 缩放期间缺少引线",
+                        device.id, target.selection
+                    )
+                });
+                assert_eq!(*end, target.link_end());
+                let tail = *end - *from;
+                for [before, corner, after] in route.array_windows::<3>() {
+                    let incoming = *corner - *before;
+                    let outgoing = *after - *corner;
+                    assert!(
+                        incoming.x * outgoing.x + incoming.y * outgoing.y > 0.0,
+                        "{} {size:?} {:?} 的预览引线出现直角：{route:?}",
+                        device.id,
+                        target.selection
+                    );
+                }
+                for [start, end] in route.array_windows::<2>() {
+                    let delta = *end - *start;
+                    assert!(
+                        delta.x.abs() < 0.001
+                            || delta.y.abs() < 0.001
+                            || (delta.x.abs() - delta.y.abs()).abs() < 0.001,
+                        "{} {size:?} {:?} 出现非 45° 的斜线：{route:?}",
+                        device.id,
+                        target.selection
+                    );
+                    assert!(
+                        preview.targets.iter().all(|other| {
+                            other.selection == target.selection
+                                || !Obstacle::Rectangle(other.button).hits(*start, *end)
+                        }),
+                        "{} {size:?} {:?} 的预览引线穿过其他按钮",
+                        device.id,
+                        target.selection
+                    );
+                }
+                assert!(
+                    match target.side {
+                        Side::Left | Side::Right => tail.y.abs() < 0.001,
+                        Side::Top | Side::Bottom => tail.x.abs() < 0.001,
+                    },
+                    "{} {size:?} {:?} 的尾段必须垂直抵达按钮边缘",
+                    device.id,
+                    target.selection
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            let route = |selection| {
+                let index = layout
+                    .targets
+                    .iter()
+                    .position(|target| target.selection == selection)
+                    .unwrap();
+                &layout.routes[index]
+            };
+            for (axis, button) in [
+                (Selection::LeftStick, GamepadButton::LeftStick),
+                (Selection::RightStick, GamepadButton::RightStick),
+            ] {
+                let stick = route(axis);
+                let press = route(Selection::Button(button));
+                let [start, next] = *stick.first_chunk::<2>().unwrap();
+                let direction = (next - start) / start.distance(next);
+                let [press_start, press_next] = *press.first_chunk::<2>().unwrap();
+                let along = |point: Point| {
+                    let delta = point - start;
+                    assert!(
+                        (delta.x * direction.y - delta.y * direction.x).abs() < 0.001,
+                        "{} {size:?} {axis:?}: {stick:?}, {press:?}",
+                        device.id
+                    );
+                    delta.x * direction.x + delta.y * direction.y
+                };
+                // 内外圈分别裁剪，首段仍沿同一条射线出发，有可见的重叠。
+                let from = along(press_start);
+                let to = along(press_next);
+                assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
+                assert_ne!(stick.last(), press.last());
+                for (selected, route) in [(axis, stick), (Selection::Button(button), press)] {
+                    let mesh = link_mesh(&layout, selected, [Color::WHITE, Color::BLACK]);
+                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.batch() else {
+                        panic!("引线应共用一份网格");
+                    };
+                    let highlight = (route.len() - 1) * 6;
+                    let start = buffers.indices.len() - highlight;
+                    assert!(
+                        buffers.indices[start..].iter().all(|&index| {
+                            buffers.vertices[index as usize].color == color::pack(Color::WHITE)
+                        }),
+                        "{} {size:?} {selected:?} 高亮引线应最后绘制",
+                        device.id
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "需要 GPU 的引线与高亮轮廓接缝回归"]
+fn right_stick_press_leader_touches_its_highlighted_outline() {
+    use iced::advanced::renderer::Headless;
+    let mut palette = Palette::default();
+    palette.blue = Color::from_rgb8(240, 10, 20);
+    palette.mapping_line = Color::BLACK;
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            theme::FONT,
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let device = DEVICES[0];
+    let selected = Selection::Button(GamepadButton::RightStick);
+    let mut diagram = Diagram::new(device);
+    let layer = Layer::for_device(device);
+    let changed = Default::default();
+    let icons = Default::default();
+    for (prepared_size, size) in SIZES
+        .into_iter()
+        .map(|size| (size, size))
+        .chain([(SIZES[5], SIZES[0])])
+    {
+        let frame = Prepared::build(
+            device,
+            Request::for_view(prepared_size, selected, palette),
+            diagram.frame.clone(),
+        )
+        .unwrap();
+        let (layout, _) = frame.presentation(size);
+        diagram.frame = Some(frame);
+        let index = layout
+            .targets
+            .iter()
+            .position(|target| target.selection == selected)
+            .unwrap();
+        let [origin, next] = *layout.routes[index].first_chunk::<2>().unwrap();
+        let direction = (next - origin) / origin.distance(next);
+        let origin = origin
+            + Vector::new(
+                (size.width - layout.size.width) / 2.0,
+                (size.height - layout.size.height) / 2.0,
+            );
+        let mut view = diagram.view(
+            palette,
+            selected,
+            &layer,
+            &changed,
+            true,
+            device.input_capabilities(),
+            &icons,
+        );
+        let mut tree = Tree::new(&view);
+        let node =
+            view.as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+        let viewport = Rectangle::with_size(size);
+        for dpi in [1.0, 1.25, 1.5, 2.0] {
+            renderer.reset(viewport);
+            view.as_widget().draw(
+                &tree,
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style {
+                    text_color: palette.text,
+                },
+                WidgetLayout::new(&node),
+                mouse::Cursor::Unavailable,
+                &viewport,
+            );
+            let physical = Size::new(
+                (size.width * dpi).ceil() as u32,
+                (size.height * dpi).ceil() as u32,
+            );
+            let pixels = Headless::screenshot(&mut renderer, physical, dpi, palette.background);
+            let normal = Vector::new(-direction.y, direction.x);
+            let samples: Vec<_> = (-5..=8)
+                .map(|step| {
+                    (-1..=1).any(|across| {
+                        let point =
+                            origin + (direction * step as f32 + normal * across as f32) / dpi;
+                        let x = (point.x * dpi).floor() as usize;
+                        let y = (point.y * dpi).floor() as usize;
+                        let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
+                        pixel[0] > pixel[2].saturating_add(20)
+                    })
+                })
+                .collect();
+            let first = samples.iter().position(|hit| *hit).unwrap();
+            assert!(
+                first <= 5 && samples[first..].iter().all(|hit| *hit),
+                "{prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
+            );
+        }
     }
 }
 
@@ -422,7 +874,7 @@ fn all_controls_keep_a_route_when_resized() {
         for size in SIZES {
             let size = Request::for_view(size, Selection::LeftStick, Palette::default())
                 .layout_size(&builtin.definition.canvas);
-            let layout = route_layout(size, &builtin);
+            let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {
                     missing.push((device.id, size, target.selection));

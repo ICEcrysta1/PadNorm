@@ -25,6 +25,10 @@ pub(super) fn background() -> bool {
     native::background()
 }
 
+pub(super) fn resize_state() -> (u64, bool) {
+    native::resize_state()
+}
+
 pub(super) struct Titlebar {
     height: f32,
     buttons_width: f32,

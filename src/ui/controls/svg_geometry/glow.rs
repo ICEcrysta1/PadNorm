@@ -440,28 +440,6 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
 }
 
 /// 保持绘制留白的像素宽度，只缩放轮廓本身。
-pub(super) fn resample_mask(
-    source: &GlowMask,
-    [width, height]: [u32; 2],
-    ratio: f32,
-    padding: f32,
-) -> GlowMask {
-    let index = |pixel: u32, limit: u32| {
-        ((pixel as f32 + 0.5 - padding) * ratio + padding).clamp(0.0, (limit - 1) as f32) as usize
-    };
-    let columns: Vec<_> = (0..width).map(|x| index(x, source.width)).collect();
-    let mut pixels = Vec::with_capacity(width as usize * height as usize);
-    for y in 0..height {
-        let row = index(y, source.height) * source.width as usize;
-        pixels.extend(columns.iter().map(|x| source.pixels[row + x]));
-    }
-    GlowMask {
-        width,
-        height,
-        pixels,
-    }
-}
-
 /// 生成流光等高线需要的模糊场，与 GPU 外发光卷积使用相同的半径。
 pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
     let mut field: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();

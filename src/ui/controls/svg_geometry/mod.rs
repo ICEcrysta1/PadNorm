@@ -7,6 +7,7 @@ mod svg;
 pub(in crate::ui) use svg::ControllerImage;
 pub(in crate::ui) use svg::DpadSector;
 pub(in crate::ui) use svg::HorizontalHalf;
+#[cfg(test)]
 pub(in crate::ui) use svg::IMAGE_PADDING;
 pub(in crate::ui) use svg::SvgGeometry;
 pub(in crate::ui) use svg::SvgShape;

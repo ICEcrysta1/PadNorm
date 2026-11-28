@@ -79,7 +79,7 @@ impl Obstacle {
 /// 调用方排除起点自身的按钮，以及与它共用起点的路径。
 /// 优先沿终点方向垂直出发，再以最大可行 45° 倒角接水平尾段。
 /// 此模板无解时才水平出发或使用直角骨架；按钮不可穿越、共线不可重合，交叉允许。
-/// 若按钮布局阻断所有通道，返回空路径，不用穿过按钮的线掩盖布局问题。
+/// 通道受阻时返回空路径。
 pub(in crate::ui) fn route(
     start: Point,
     end: Point,
@@ -146,12 +146,15 @@ pub(in crate::ui) fn route(
     }
     // 最大倒角可行时无需收集、排序其它候选；它已经是此模板的最短路径。
     let limit = dy.abs().min(span - tail);
-    let direct = simplify(vec![
-        start,
-        Point::new(start.x, end.y - direction * limit),
-        Point::new(start.x + limit, end.y),
-        end,
-    ]);
+    let chamfer = |radius| {
+        simplify(vec![
+            start,
+            Point::new(start.x, end.y - direction * radius),
+            Point::new(start.x + radius, end.y),
+            end,
+        ])
+    };
+    let direct = chamfer(limit);
     if scene.clear(&direct) {
         return direct.into_iter().map(|point| side.world(point)).collect();
     }
@@ -168,12 +171,7 @@ pub(in crate::ui) fn route(
     // 半径不超过纵向差，首段始终朝终点方向，不允许反向或越过终点再折返。
     // 在此区间内半径越大路径越短，可行后立即返回，不让 H-D-H 抢占。
     for radius in candidates(radii, 0.0, limit).into_iter().rev() {
-        let points = simplify(vec![
-            start,
-            Point::new(start.x, end.y - direction * radius),
-            Point::new(start.x + radius, end.y),
-            end,
-        ]);
+        let points = chamfer(radius);
         if scene.clear(&points) {
             return points.into_iter().map(|point| side.world(point)).collect();
         }

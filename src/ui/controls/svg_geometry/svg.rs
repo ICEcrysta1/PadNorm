@@ -1,6 +1,7 @@
 //! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
 
 use crate::i18n::message;
+use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -33,12 +34,14 @@ use crate::ui::theme::Palette;
 use super::super::graphic::TEXTURE_SCALE;
 use super::super::graphic::rgba_handle;
 use super::flow::FlowProgram;
+use super::flow::HighlightPatch;
+use super::flow::RESIDENT_SIZES;
+use super::flow::promote;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
 use super::glow::INNER_BLUR_RADII;
 use super::glow::outer_blur_field;
 use super::glow::render_inner_glow;
-use super::glow::resample_mask;
 use super::glow::silhouette;
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
@@ -47,7 +50,7 @@ pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
 const OUTLINE_PADDING: f32 = 3.0;
 /// 手柄底图与选中轮廓的描边宽度，单位为界面逻辑像素。
 const OUTLINE_WIDTH: f32 = 2.0;
-/// 相位只依赖手柄形状，使用固定参考尺寸生成一次；实时模糊按当前显示尺寸在GPU计算。
+/// 剪影、外发光宽度和相位共用同一手柄参考尺寸。
 const FLOW_MAP_WIDTH: f32 = 320.0;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -69,24 +72,27 @@ pub(in crate::ui) enum DpadSector {
 pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
-    glow: Mutex<Option<RenderedGlow>>,
-    image: Mutex<Option<RenderedImage>>,
-    flow: OnceLock<Arc<FlowMap>>,
+    textures: Mutex<Textures>,
+    flow: OnceLock<(Arc<FlowMap>, Arc<GlowMask>)>,
 }
 
-struct RenderedGlow {
-    width: f32,
-    foreground: [u8; 3],
-    pixmap: tiny_skia::Pixmap,
-    mask: Arc<GlowMask>,
+#[derive(Default)]
+struct Textures {
+    base: VecDeque<BaseTexture>,
+    highlights: VecDeque<SelectedTexture>,
 }
 
-struct RenderedImage {
+struct BaseTexture {
     width: f32,
     foreground: [u8; 3],
-    selected: Option<Arc<SvgShape>>,
-    highlight: Option<HighlightColors>,
-    handle: iced::advanced::image::Handle,
+    image: iced::advanced::image::Handle,
+}
+
+struct SelectedTexture {
+    base: iced::advanced::image::Id,
+    shape: Arc<SvgShape>,
+    colors: HighlightColors,
+    patch: HighlightPatch,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -126,10 +132,23 @@ impl ControllerImage {
         self.0.2.clone()
     }
 
-    pub fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
-        Shader::new(self.0.clone())
-            .width(size.width + 2.0 * IMAGE_PADDING)
-            .height(size.height + 2.0 * IMAGE_PADDING)
+    #[cfg(test)]
+    pub(in crate::ui) fn highlight(&self) -> Option<([u32; 2], &iced::advanced::image::Handle)> {
+        self.0.5.as_ref().map(|patch| (patch.origin, &patch.image))
+    }
+
+    pub(in crate::ui) fn padding(width: f32) -> f32 {
+        IMAGE_PADDING * width / FLOW_MAP_WIDTH
+    }
+
+    pub(in crate::ui) fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
+        let padding = 2.0 * Self::padding(size.width);
+        let full = Size::new(size.width + padding, size.height + padding);
+        let mut program = self.0.clone();
+        program.6 = Some(full.width);
+        Shader::new(program)
+            .width(full.width)
+            .height(full.height)
             .into()
     }
 }
@@ -175,8 +194,7 @@ impl SvgGeometry {
         Ok(Self {
             bounds,
             tree,
-            glow: Mutex::new(None),
-            image: Mutex::new(None),
+            textures: Mutex::new(Textures::default()),
             flow: OnceLock::new(),
         })
     }
@@ -204,82 +222,68 @@ impl SvgGeometry {
         pixmap
     }
 
-    /// 调用方在后台准备纹理。外光晕跟随当前线稿的剪影，首份剪影同时生成流光相位。
+    /// 调用方在后台准备线稿和高亮，并为每个型号复用同一份流光参考剪影。
     pub fn prepare(
         &self,
         palette: Palette,
         width: f32,
         selected: Option<&Arc<SvgShape>>,
     ) -> ControllerImage {
-        let mut cached = self.image.lock().unwrap();
+        let mut textures = self.textures.lock().unwrap();
         let [r, g, b, _] = palette.controller_foreground.into_rgba8();
         let foreground = [r, g, b];
-        let highlight = selected.map(|_| HighlightColors::current(palette));
-        let mut glow = self.glow.lock().unwrap();
-        if cached.as_ref().is_none_or(|previous| {
-            previous.width != width
-                || previous.foreground != foreground
-                || previous.highlight != highlight
-                || previous.selected.as_ref().map(Arc::as_ptr) != selected.map(Arc::as_ptr)
+        if !promote(&mut textures.base, |base| {
+            base.width == width && base.foreground == foreground
         }) {
-            if glow
-                .as_ref()
-                .is_none_or(|previous| previous.width != width || previous.foreground != foreground)
-            {
-                let pixmap = self.linework(width, foreground);
-                // 描边宽度在栅格尺寸之间保持固定，蒙版必须取同尺寸线稿才能贴合轮廓。
-                let mask = glow
-                    .as_ref()
-                    .filter(|previous| previous.width == width)
-                    .map_or_else(
-                        || Arc::new(silhouette(&pixmap)),
-                        |previous| previous.mask.clone(),
-                    );
-                *glow = Some(RenderedGlow {
-                    width,
-                    foreground,
-                    pixmap,
-                    mask,
-                });
-            }
-            let mut pixmap = glow.as_ref().unwrap().pixmap.clone();
-            if let (Some(shape), Some(colors)) = (selected, highlight) {
-                shape.draw_highlight(
-                    width / self.bounds.width,
-                    self.raster(width).2,
-                    &mut pixmap,
-                    colors,
-                );
-            }
-            *cached = Some(RenderedImage {
+            let linework = self.linework(width, foreground);
+            textures.base.push_front(BaseTexture {
                 width,
                 foreground,
-                selected: selected.cloned(),
-                highlight,
-                handle: rgba_handle(pixmap.width(), pixmap.height(), pixmap.take()),
+                image: rgba_handle(linework.width(), linework.height(), linework.take()),
             });
+            textures.base.truncate(RESIDENT_SIZES);
         }
-        let glow = glow.as_ref().unwrap();
-        let flow = self.flow.get_or_init(|| {
-            let reference = (width != FLOW_MAP_WIDTH).then(|| {
-                let (width_pixels, height_pixels, _) = self.raster(FLOW_MAP_WIDTH);
-                resample_mask(
-                    &glow.mask,
+        let base = textures.base.front().unwrap();
+        let image = base.image.clone();
+        let patch = selected.map(|shape| {
+            let colors = HighlightColors::current(palette);
+            if !promote(&mut textures.highlights, |entry| {
+                entry.base == image.id()
+                    && Arc::ptr_eq(&entry.shape, shape)
+                    && entry.colors == colors
+            }) {
+                let (width_pixels, height_pixels, transform) = self.raster(width);
+                let (origin, glow) = shape.raster_highlight(
+                    width / self.bounds.width,
+                    transform,
                     [width_pixels, height_pixels],
-                    width / FLOW_MAP_WIDTH,
-                    IMAGE_PADDING * TEXTURE_SCALE,
-                )
-            });
-            let mask = reference.as_ref().unwrap_or(&glow.mask);
-            let field = outer_blur_field(mask);
-            Arc::new(FlowMap::new(&field, (mask.width, mask.height)))
+                    colors,
+                );
+                textures.highlights.push_front(SelectedTexture {
+                    base: image.id(),
+                    shape: shape.clone(),
+                    colors,
+                    patch: highlight_patch(&image, origin, glow),
+                });
+                textures.highlights.truncate(2 * RESIDENT_SIZES);
+            }
+            textures.highlights.front().unwrap().patch.clone()
+        });
+        drop(textures);
+        let (map, mask) = self.flow.get_or_init(|| {
+            let mask = silhouette(&self.linework(FLOW_MAP_WIDTH, [255; 3]));
+            let field = outer_blur_field(&mask);
+            let map = FlowMap::new(&field, (mask.width, mask.height));
+            (Arc::new(map), Arc::new(mask))
         });
         ControllerImage(FlowProgram(
-            flow.clone(),
-            glow.mask.clone(),
-            cached.as_ref().unwrap().handle.clone(),
+            map.clone(),
+            mask.clone(),
+            image,
             palette.controller_flow,
             [palette.background, palette.controller_glow],
+            patch,
+            None,
         ))
     }
 
@@ -457,15 +461,46 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> io::Res
     Ok(())
 }
 
+/// 只拷贝高亮覆盖区域，保留原来先做预乘合成再插值的像素关系。
+fn highlight_patch(
+    base: &iced::advanced::image::Handle,
+    origin: [u32; 2],
+    overlay: tiny_skia::Pixmap,
+) -> HighlightPatch {
+    let iced::advanced::image::Handle::Rgba { width, pixels, .. } = base else {
+        unreachable!("手柄底图必须是已解码RGBA");
+    };
+    let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height()).unwrap();
+    let row_bytes = size.width() as usize * 4;
+    let mut local = Vec::with_capacity(row_bytes * size.height() as usize);
+    for row in origin[1]..origin[1] + size.height() {
+        let start = ((row * *width + origin[0]) * 4) as usize;
+        local.extend_from_slice(&pixels[start..start + row_bytes]);
+    }
+    let mut local = tiny_skia::Pixmap::from_vec(local, size).unwrap();
+    local.draw_pixmap(
+        0,
+        0,
+        overlay.as_ref(),
+        &tiny_skia::PixmapPaint::default(),
+        tiny_skia::Transform::identity(),
+        None,
+    );
+    HighlightPatch {
+        origin,
+        image: rgba_handle(size.width(), size.height(), local.take()),
+    }
+}
+
 impl SvgShape {
-    /// 只在生成选中纹理时绘制；局部缓冲区按全图像素对齐，避免高亮边缘发生位移。
-    fn draw_highlight(
+    /// 局部高亮沿用底图的像素网格。
+    fn raster_highlight(
         &self,
         scale: f32,
         transform: tiny_skia::Transform,
-        target: &mut tiny_skia::Pixmap,
+        [width, height]: [u32; 2],
         colors: HighlightColors,
-    ) {
+    ) -> ([u32; 2], tiny_skia::Pixmap) {
         let bounds = self.display_bounds(scale);
         // 跨过裁剪中线保留完整卷积邻域，不能先裁掉相邻轮廓再模糊。
         let padding = (INNER_BLUR_RADII.into_iter().sum::<usize>() + 1) as f32;
@@ -477,10 +512,10 @@ impl SvgShape {
             .max(0.0) as u32;
         let right = ((bounds.x + bounds.width) * transform.sx + transform.tx + padding)
             .ceil()
-            .min(target.width() as f32) as u32;
+            .min(width as f32) as u32;
         let bottom = ((bounds.y + bounds.height) * transform.sy + transform.ty + padding)
             .ceil()
-            .min(target.height() as f32) as u32;
+            .min(height as f32) as u32;
         let mut local = transform;
         local.tx -= x as f32;
         local.ty -= y as f32;
@@ -524,14 +559,7 @@ impl SvgShape {
             }
             glow.apply_mask(&clip);
         }
-        target.draw_pixmap(
-            x as i32,
-            y as i32,
-            glow.as_ref(),
-            &tiny_skia::PixmapPaint::default(),
-            tiny_skia::Transform::identity(),
-            None,
-        );
+        ([x, y], glow)
     }
 
     pub fn bounds(&self) -> Rectangle {
