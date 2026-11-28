@@ -514,6 +514,43 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 }
 
 #[test]
+fn triangle_leader_points_to_its_center_and_clears_circle() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            let triangle = layout
+                .targets
+                .iter()
+                .position(|target| target.selection == Selection::Button(GamepadButton::North))
+                .unwrap();
+            let circle = layout
+                .targets
+                .iter()
+                .find(|target| target.selection == Selection::Button(GamepadButton::East))
+                .unwrap();
+            let route = &layout.routes[triangle];
+            let [start, next] = *route.first_chunk::<2>().unwrap();
+            let radial = start - layout.targets[triangle].anchor;
+            let segment = next - start;
+            let miss = (radial.x * segment.y - radial.y * segment.x).abs() / start.distance(next);
+            assert!(
+                miss < 0.5,
+                "{} {size:?} 起点偏离三角键圆心 {miss}px: {route:?}",
+                device.id
+            );
+            assert!(
+                route
+                    .array_windows::<2>()
+                    .all(|[from, to]| !circle.source.hits(*from, *to)),
+                "{} {size:?} 三角引线穿过圆圈键: {route:?}",
+                device.id
+            );
+        }
+    }
+}
+
+#[test]
 fn small_canvases_never_submit_empty_mesh_buffers() {
     let palette = crate::ui::theme::Palette::default();
     for device in DEVICES {
@@ -709,7 +746,122 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                 let to = along(press_next);
                 assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
                 assert_ne!(stick.last(), press.last());
+                for (selected, route) in [(axis, stick), (Selection::Button(button), press)] {
+                    let mesh = link_mesh(&layout, selected, [Color::WHITE, Color::BLACK]);
+                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.batch() else {
+                        panic!("引线应共用一份网格");
+                    };
+                    let highlight = (route.len() - 1) * 6;
+                    let start = buffers.indices.len() - highlight;
+                    assert!(
+                        buffers.indices[start..].iter().all(|&index| {
+                            buffers.vertices[index as usize].color == color::pack(Color::WHITE)
+                        }),
+                        "{} {size:?} {selected:?} 高亮引线应最后绘制",
+                        device.id
+                    );
+                }
             }
+        }
+    }
+}
+
+#[test]
+#[ignore = "需要 GPU 的引线与高亮轮廓接缝回归"]
+fn right_stick_press_leader_touches_its_highlighted_outline() {
+    use iced::advanced::renderer::Headless;
+    let mut palette = Palette::default();
+    palette.blue = Color::from_rgb8(240, 10, 20);
+    palette.mapping_line = Color::BLACK;
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            theme::FONT,
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let device = DEVICES[0];
+    let selected = Selection::Button(GamepadButton::RightStick);
+    let mut diagram = Diagram::new(device);
+    let layer = Layer::for_device(device);
+    let changed = Default::default();
+    let icons = Default::default();
+    for (prepared_size, size) in SIZES
+        .into_iter()
+        .map(|size| (size, size))
+        .chain([(SIZES[5], SIZES[0])])
+    {
+        let frame = Prepared::build(
+            device,
+            Request::for_view(prepared_size, selected, palette),
+            diagram.frame.clone(),
+        )
+        .unwrap();
+        let (layout, _) = frame.presentation(size);
+        diagram.frame = Some(frame);
+        let index = layout
+            .targets
+            .iter()
+            .position(|target| target.selection == selected)
+            .unwrap();
+        let [origin, next] = *layout.routes[index].first_chunk::<2>().unwrap();
+        let direction = (next - origin) / origin.distance(next);
+        let origin = origin
+            + Vector::new(
+                (size.width - layout.size.width) / 2.0,
+                (size.height - layout.size.height) / 2.0,
+            );
+        let mut view = diagram.view(
+            palette,
+            selected,
+            &layer,
+            &changed,
+            true,
+            device.input_capabilities(),
+            &icons,
+        );
+        let mut tree = Tree::new(&view);
+        let node =
+            view.as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+        let viewport = Rectangle::with_size(size);
+        for dpi in [1.0, 1.25, 1.5, 2.0] {
+            renderer.reset(viewport);
+            view.as_widget().draw(
+                &tree,
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style {
+                    text_color: palette.text,
+                },
+                WidgetLayout::new(&node),
+                mouse::Cursor::Unavailable,
+                &viewport,
+            );
+            let physical = Size::new(
+                (size.width * dpi).ceil() as u32,
+                (size.height * dpi).ceil() as u32,
+            );
+            let pixels = Headless::screenshot(&mut renderer, physical, dpi, palette.background);
+            let normal = Vector::new(-direction.y, direction.x);
+            let samples: Vec<_> = (-5..=8)
+                .map(|step| {
+                    (-1..=1).any(|across| {
+                        let point =
+                            origin + (direction * step as f32 + normal * across as f32) / dpi;
+                        let x = (point.x * dpi).floor() as usize;
+                        let y = (point.y * dpi).floor() as usize;
+                        let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
+                        pixel[0] > pixel[2].saturating_add(20)
+                    })
+                })
+                .collect();
+            let first = samples.iter().position(|hit| *hit).unwrap();
+            assert!(
+                first <= 5 && samples[first..].iter().all(|hit| *hit),
+                "{prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
+            );
         }
     }
 }

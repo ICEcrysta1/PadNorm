@@ -624,6 +624,8 @@ impl Diagram {
     }
 }
 
+const HIGHLIGHTED_LEADER_HALF_WIDTH: f32 = 1.0;
+
 fn route_layout(builtin: &Builtin) -> Layout {
     // 设计画布决定出线方向，紧凑布局只改变最终投影。
     let canvas = &builtin.definition.canvas;
@@ -643,9 +645,17 @@ fn route_layout(builtin: &Builtin) -> Layout {
             .iter()
             .flat_map(|other| {
                 let same_source = other.anchor.distance(target.anchor) < 0.1;
+                let mut source = other.source;
+                // 相邻主键需要避开高亮引线的整个线宽，不能只按中心线相切。
+                if face_button
+                    && other.selection.is_face_button()
+                    && let Obstacle::Circle { radius, .. } = &mut source
+                {
+                    *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
+                }
                 [
                     (!same_source && (face_button || !other.selection.is_face_button()))
-                        .then_some(other.source),
+                        .then_some(source),
                     (other.selection != target.selection)
                         .then_some(Obstacle::Rectangle(other.button)),
                 ]
@@ -708,13 +718,23 @@ fn route_layout(builtin: &Builtin) -> Layout {
 fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -> mesh::Cache {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
-    for (target, route) in layout.targets.iter().zip(&layout.routes) {
+    let routes = layout.targets.iter().zip(&layout.routes);
+    let highlighted = routes
+        .clone()
+        .filter(|(target, _)| target.selection == selected);
+    let normal = routes.filter(|(target, _)| target.selection != selected);
+    // 选中引线最后绘制，重叠段也保留高亮色。
+    for (target, route) in normal.chain(highlighted) {
         if route.len() < 2 {
             continue;
         }
         let active = target.selection == selected;
         let tint = if active { accent } else { line };
-        let half_width = if active { 1.0 } else { 0.5 };
+        let half_width = if active {
+            HIGHLIGHTED_LEADER_HALF_WIDTH
+        } else {
+            0.5
+        };
         let base = vertices.len() as u32;
         let normal = |a: Point, b: Point| {
             let delta = b - a;

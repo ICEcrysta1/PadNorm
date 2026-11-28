@@ -143,9 +143,12 @@ impl ControllerImage {
 
     pub(in crate::ui) fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
         let padding = 2.0 * Self::padding(size.width);
-        Shader::new(self.0.clone())
-            .width(size.width + padding)
-            .height(size.height + padding)
+        let full = Size::new(size.width + padding, size.height + padding);
+        let mut program = self.0.clone();
+        program.6 = Some(full.width);
+        Shader::new(program)
+            .width(full.width)
+            .height(full.height)
             .into()
     }
 }
@@ -280,6 +283,7 @@ impl SvgGeometry {
             palette.controller_flow,
             [palette.background, palette.controller_glow],
             patch,
+            None,
         ))
     }
 

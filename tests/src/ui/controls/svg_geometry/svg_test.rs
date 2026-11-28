@@ -143,6 +143,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             palette.controller_flow,
             [palette.background, palette.controller_glow],
             None,
+            None,
         ))
         .width(size.width)
         .height(size.height)

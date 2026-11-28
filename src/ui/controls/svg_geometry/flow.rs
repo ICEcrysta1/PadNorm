@@ -51,6 +51,8 @@ pub(super) struct FlowProgram(
     pub(super) Color,
     pub(super) [Color; 2],
     pub(super) Option<HighlightPatch>,
+    // 放置前没有画布尺寸；视图提供含留白的宽度作为等比采样基准。
+    pub(super) Option<f32>,
 );
 
 #[derive(Clone, Debug)]
@@ -134,7 +136,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
         }
     }
 
-    fn draw(&self, state: &Self::State, _: mouse::Cursor, _: Rectangle) -> FlowPrimitive {
+    fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
         FlowPrimitive {
             map: self.0.clone(),
             mask: self.1.clone(),
@@ -146,6 +148,14 @@ impl<Message> shader::Program<Message> for FlowProgram {
             breath: BREATH_BASE
                 + BREATH_AMPLITUDE
                     * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin(),
+            visible_uv: self.6.map_or([1.0; 2], |full_width| {
+                // 纹理高度向上取整，横纵都按同一个纹理像素比例采样。
+                let pixels_per_unit = self.1.width as f32 / full_width;
+                [
+                    bounds.width / full_width,
+                    bounds.height * pixels_per_unit / self.1.height as f32,
+                ]
+            }),
         }
     }
 }
@@ -160,6 +170,7 @@ pub(super) struct FlowPrimitive {
     falloff_colors: [Color; 2],
     phase: f32,
     breath: f32,
+    visible_uv: [f32; 2],
 }
 
 pub(super) struct FlowPipeline {
@@ -279,20 +290,22 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
     let screen_size = vec2<i32>(textureDimensions(mask));
     let outline_size = vec2<f32>(textureDimensions(controller));
-    let screen_uv = vertex.uv * vec2<f32>(screen_size);
+    // 父布局截短留白时，纹理只取可见部分，手柄仍使用完整画布的坐标。
+    let uv = vertex.uv * parameters.animation.zw;
+    let screen_uv = uv * vec2<f32>(screen_size);
     let ratio = (outline_size.x - 2.0 * IMAGE_PADDING) / (f32(screen_size.x) - 2.0 * IMAGE_PADDING);
     // 先对齐手柄轮廓，再采样各自的留白；线稿换档不改变光效坐标。
     let outline_uv = ((screen_uv - IMAGE_PADDING) * ratio + IMAGE_PADDING) / outline_size;
     let foreground = controller_color(outline_uv);
     if foreground.a == 1.0 { return foreground; }
-    var interior = textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0).x;
+    var interior = textureSampleLevel(mask, linear_sampler, uv, 0.0).x;
     if interior > 0.0 {
         // 双倍分辨率下退让一逻辑像素，让光覆盖描边外侧的抗锯齿边缘。
         interior = min(interior, min(
-            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2, -2)).x,
-                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2, -2)).x),
-            min(textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>(-2,  2)).x,
-                textureSampleLevel(mask, linear_sampler, vertex.uv, 0.0, vec2<i32>( 2,  2)).x)));
+            min(textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>(-2, -2)).x,
+                textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>( 2, -2)).x),
+            min(textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>(-2,  2)).x,
+                textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>( 2,  2)).x)));
     }
     let exposure = (1.0 - interior) * (1.0 - foreground.a);
     if exposure == 0.0 { return foreground; }
@@ -551,8 +564,8 @@ impl shader::Primitive for FlowPrimitive {
             glow_color[3],
             self.phase,
             self.breath,
-            0.0,
-            0.0,
+            self.visible_uv[0],
+            self.visible_uv[1],
             highlight[0],
             highlight[1],
             highlight[2],

@@ -33,6 +33,7 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
         Color::WHITE,
         [Color::BLACK, Color::WHITE],
         None,
+        None,
     );
     crate::ui::set_background(false);
     let mut state = FlowAnimation::default();
@@ -92,6 +93,7 @@ fn flow_advances_under_foreground_load() {
         image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0]),
         Color::WHITE,
         [Color::BLACK, Color::WHITE],
+        None,
         None,
     );
     crate::ui::set_background(false);
@@ -191,6 +193,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
         palette.controller_flow,
         [palette.background, palette.controller_glow],
         None,
+        None,
     ))
     .width(size.width)
     .height(size.height)
@@ -267,6 +270,7 @@ fn gpu_blur_matches_the_cpu_reference() {
         falloff_colors: [Color::BLACK, Color::WHITE],
         phase: 0.0,
         breath: 1.0,
+        visible_uv: [1.0; 2],
     };
     let size = iced::Size::new(mask.width, mask.height);
     let viewport = shader::Viewport::with_physical_size(size, 1.0);
