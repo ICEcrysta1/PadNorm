@@ -61,6 +61,28 @@ fn startup_propagates_read_errors_without_retrying_or_masking_them() {
 }
 
 #[test]
+fn bluetooth_startup_skips_bad_input_and_uses_the_next_valid_report() {
+    let mut valid = [0; 78];
+    valid[0] = 0x31;
+    valid[8] = 42;
+    bluetooth::sign(0xa1, &mut valid);
+    let mut corrupt = valid;
+    corrupt[8] ^= 1;
+    let mut reads = [&[][..], &corrupt, &[0x31, 0], &valid].into_iter();
+
+    let initial = fresh_report(Duration::from_secs(2), true, |buffer, _| {
+        let report = reads.next().unwrap();
+        buffer[..report.len()].copy_from_slice(report);
+        Ok(report.len())
+    })
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(initial.as_bytes()[7], 42);
+    assert!(reads.next().is_none());
+}
+
+#[test]
 fn unchanged_enumeration_keeps_the_inventory_generation() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut hid = HidBackend::load(&path).unwrap();

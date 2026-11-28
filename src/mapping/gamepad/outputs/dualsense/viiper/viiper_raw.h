@@ -37,6 +37,8 @@ uint8_t CreateDualSenseEdgeRawDevice(uintptr_t server, uintptr_t* out_device,
     uint32_t descriptor_length, uint32_t usb_speed, uint8_t b_interval,
     void* userdata, VIIPERRawOutputCallback output,
     VIIPERRawGetFeatureCallback get_feature, VIIPERRawSetFeatureCallback set_feature);
+/* 对 auto_attach=0 的设备先提交首帧，再调用此函数挂接到本机。 */
+uint8_t AttachDualSenseRawDevice(uintptr_t device);
 /* 保留原提交 ABI；两种创建入口返回的设备均使用此函数。 */
 uint8_t SubmitDualSenseEdgeRawInput(uintptr_t device, const uint8_t* report, uint32_t length);
 

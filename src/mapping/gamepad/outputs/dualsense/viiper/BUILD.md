@@ -16,7 +16,7 @@ cargo build
 
 `CreateDualSenseRawDevice` 创建标准 DualSense（054c:0ce6），`CreateDualSenseEdgeRawDevice` 保留 Edge（054c:0df2）身份与原 ABI；两者参数相同，都接收 HID 报告描述符、USB speed 和 bInterval，并在挂接前注册原始控制回调。USB 来源传入实体描述符；蓝牙来源传入长度0以选择内置USB布局，由Rust负责转换输入、反馈及feature。标准与 Edge 的产品字符串、报告描述符和端点参数各自独立，不共享可变描述符。两种设备继续共用 `SubmitDualSenseEdgeRawInput` 和原有移除入口。
 
-输入报告使用 4096 帧的 FIFO，满时提交返回失败，不覆盖旧帧；只接受 USB DualSense / Edge 的完整 64 字节、ID 1 报告。等待输入不使用轮询超时，也不重建或重放输入。输出和 feature 请求以原始字节回调，负 USB errno 传回 USB/IP 客户端。移除设备、总线或服务时，先关闭 raw 队列并等待正在执行的回调返回；调用者必须保证回调有界，并保持 userdata 存活至移除完成。Go DLL 不可卸载。
+蓝牙来源先以 `auto_attach=0` 创建设备，提交首帧后调用 `AttachDualSenseRawDevice` 挂接到本机。输入报告使用 4096 帧的 FIFO，满时提交返回失败，不覆盖旧帧；只接受 USB DualSense / Edge 的完整 64 字节、ID 1 报告。等待输入不使用轮询超时，也不重建或重放输入。输出和 feature 请求以原始字节回调，负 USB errno 传回 USB/IP 客户端。移除设备、总线或服务时，先关闭 raw 队列并等待正在执行的回调返回；调用者必须保证回调有界，并保持 userdata 存活至移除完成。Go DLL 不可卸载。
 
 此后端只代理 HID 接口；不会创建实体手柄的 USB 音频接口。实际报告频率仍须通过实体与虚拟设备的读回进行验证。
 
