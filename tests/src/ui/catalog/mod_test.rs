@@ -317,7 +317,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     loaded(&mut catalog, device, snapshot.clone());
     let mut workspace = workspace::Workspace::new();
     workspace.ensure_page(&snapshot);
-    assert!(!workspace.dirty(device.id, &snapshot));
+    assert!(!workspace.dirty(device.id));
 
     let edit = workspace::Message::ButtonMapping(
         device.id,
@@ -330,11 +330,11 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let registry = crate::plugins::Registry::default();
     catalog.operation = crate::ui::Operation::Running(super::OperationKind::Edit);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
-    assert!(!workspace.dirty(device.id, &snapshot));
+    assert!(!workspace.dirty(device.id));
     // 解除忙：编辑生效。
     catalog.operation.finish();
     drop(workspace.update(edit, &mut catalog, &registry));
-    assert!(workspace.dirty(device.id, &snapshot));
+    assert!(workspace.dirty(device.id));
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
     let initial_revision = revision(&catalog);
@@ -359,7 +359,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     assert!(completion.units() > 0);
     assert!(!catalog.busy());
-    assert!(workspace.dirty(device.id, &snapshot));
+    assert!(workspace.dirty(device.id));
     std::fs::remove_dir_all(directory).unwrap();
 }
 

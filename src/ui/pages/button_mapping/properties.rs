@@ -40,6 +40,7 @@ use crate::plugins::Registry;
 use crate::plugins::StickTarget;
 use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
+use crate::settings::profile::PluginSlot;
 use crate::ui::controls;
 use crate::ui::theme::Palette;
 use crate::ui::theme::{self};
@@ -217,9 +218,22 @@ pub(super) fn view<'a>(
     };
 
     let mut forms = Vec::new();
-    for (slot, label) in super::plugin_slots(selection).into_iter().flatten() {
+    for slot in super::plugin_slots(selection).into_iter().flatten() {
         let Some(target) = profile.plugin_target(slot) else {
             continue;
+        };
+        let label = match slot {
+            PluginSlot::Axis(axis) if axis.kind() == padnorm_plugin_api::AxisKind::Trigger => {
+                message::ui_trigger()
+            }
+            PluginSlot::Axis(_) => "",
+            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Touch)) => {
+                message::mapping_touch()
+            }
+            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Press)) => {
+                message::mapping_press()
+            }
+            PluginSlot::Button(_) => message::mapping_press_mapping(),
         };
         let fields: Vec<_> = profile.plugin_fields(slot, target, registry).collect();
         if !fields.is_empty() {

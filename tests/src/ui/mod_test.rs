@@ -383,13 +383,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             check(plugins.view(palette, &catalog, false), &mut renderer, size);
         }
         check(
-            mapping.properties(
-                palette,
-                &snapshot,
-                false,
-                plugins.registry(),
-                &plugins.button_icons,
-            ),
+            mapping.properties(palette, false, plugins.registry(), &plugins.button_icons),
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
@@ -406,13 +400,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 plugins.registry(),
             ));
             check(
-                properties.properties(
-                    palette,
-                    &snapshot,
-                    false,
-                    plugins.registry(),
-                    &plugins.button_icons,
-                ),
+                properties.properties(palette, false, plugins.registry(), &plugins.button_icons),
                 &mut renderer,
                 Size::new(MIN_RIGHT_WIDTH, 720.0),
             );
@@ -599,7 +587,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
             finished: tokio::sync::watch::channel(()).1,
         },
         closing: false,
-        titlebar: titlebar::Titlebar::default(),
+        titlebar: titlebar::Titlebar::new(false),
         left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
         main_page: main_page::MainPage::new(
             directory.clone(),
@@ -617,6 +605,45 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         errors,
     };
     (window, errors_rx)
+}
+
+#[test]
+fn first_window_uses_the_resolved_palette() {
+    let id = window::Id::unique();
+    let palette = theme::Palette::default();
+    let mut custom = palette;
+    custom.background = palette.panel;
+
+    let mut default = titlebar::Titlebar::new(false);
+    assert!(
+        default
+            .update(palette, titlebar::Message::Opened(id))
+            .unwrap()
+            .units()
+            > 0
+    );
+
+    let mut window_first = titlebar::Titlebar::new(true);
+    assert_eq!(
+        window_first
+            .update(palette, titlebar::Message::Opened(id))
+            .unwrap()
+            .units(),
+        0
+    );
+    assert_eq!(window_first.update_theme(palette, true, false).units(), 0);
+    assert!(window_first.update_theme(custom, false, true).units() > 0);
+    assert_eq!(window_first.update_theme(custom, false, false).units(), 0);
+
+    let mut theme_first = titlebar::Titlebar::new(true);
+    assert_eq!(theme_first.update_theme(custom, false, true).units(), 0);
+    assert!(
+        theme_first
+            .update(custom, titlebar::Message::Opened(id))
+            .unwrap()
+            .units()
+            > 0
+    );
 }
 
 /// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。

@@ -6,6 +6,8 @@ mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
 
+use std::collections::BTreeSet;
+
 use iced::Border;
 use iced::Element;
 use iced::Fill;
@@ -61,12 +63,34 @@ pub(in crate::ui) struct Page {
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     saved: Snapshot,
     draft: Profile,
+    differences: [LayerDiff; 4],
+    device_changed: bool,
     layer: usize,
     selected: Selection,
     diagram: diagram::Diagram,
     /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
     /// messages 原生弹窗通知，不再内联报错。
     conflict: bool,
+}
+
+#[derive(Clone, Default)]
+struct LayerDiff {
+    dirty: bool,
+    selections: BTreeSet<Selection>,
+}
+
+impl LayerDiff {
+    fn between(device: &DeviceDefinition, draft: &Layer, current: &Layer) -> Self {
+        if draft == current {
+            return Self::default();
+        }
+        Self {
+            dirty: true,
+            selections: Selection::for_device(device)
+                .filter(|&selection| changed(selection, draft, current))
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -176,6 +200,8 @@ impl Page {
             capabilities: device.input_capabilities(),
             saved: baseline.clone(),
             draft: baseline.profile.clone(),
+            differences: Default::default(),
+            device_changed: false,
             layer: 0,
             selected: Selection::Button(crate::mapping::GamepadButton::South),
             diagram: diagram::Diagram::new(device),
@@ -201,8 +227,25 @@ impl Page {
         }
     }
 
-    pub(in crate::ui) fn dirty(&self, baseline: &Snapshot) -> bool {
-        self.draft != baseline.profile
+    pub(in crate::ui) fn dirty(&self) -> bool {
+        self.device_changed || self.differences.iter().any(|layer| layer.dirty)
+    }
+
+    fn replace_draft(&mut self, baseline: Snapshot) {
+        self.draft = baseline.profile.clone();
+        self.saved = baseline;
+        self.differences = Default::default();
+        self.device_changed = false;
+        self.conflict = false;
+    }
+
+    fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
+        let layer = self.layer;
+        self.differences[layer] = LayerDiff::between(
+            self.device,
+            &self.draft.layers[layer],
+            &baseline.profile.layers[layer],
+        );
     }
 
     /// 基线刷新：按草稿原始基线 saved 判脏（而非 Catalog 旧快照，避免连续外部修改
@@ -210,10 +253,25 @@ impl Page {
     /// 内容才报外部修改冲突（仅目录索引变化不报），草稿始终不被覆盖。
     pub(in crate::ui) fn sync_baseline(&mut self, old: &Snapshot, new: &Snapshot) {
         if self.draft == self.saved.profile {
-            self.draft = new.profile.clone();
-            self.saved = new.clone();
-            self.conflict = false;
-        } else if new.path != old.path || new.profile != old.profile {
+            self.replace_draft(new.clone());
+            return;
+        }
+        let mut profile_changed = old.profile.device != new.profile.device;
+        self.device_changed = self.draft.device != new.profile.device;
+        for (index, (old_layer, new_layer)) in old
+            .profile
+            .layers
+            .iter()
+            .zip(&new.profile.layers)
+            .enumerate()
+        {
+            if old_layer != new_layer {
+                profile_changed = true;
+                self.differences[index] =
+                    LayerDiff::between(self.device, &self.draft.layers[index], new_layer);
+            }
+        }
+        if new.path != old.path || profile_changed {
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
             // 冲突经 messages 通知一次，避免每次基线刷新重复弹窗。
             if !self.conflict {
@@ -227,10 +285,7 @@ impl Page {
     }
 
     pub(super) fn save(&self, catalog: &mut Catalog) -> Task<Message> {
-        let Some(baseline) = catalog.snapshot(self.device.id) else {
-            return Task::none();
-        };
-        if !self.dirty(baseline) {
+        if !self.dirty() {
             return Task::none();
         }
         let saved = self.saved.clone();
@@ -254,9 +309,7 @@ impl Page {
             Message::DiagramReady(result) => return self.diagram.ready(result),
             Message::Saved(result) => {
                 if let Ok(saved) = result {
-                    self.draft = saved.profile.clone();
-                    self.saved = *saved;
-                    self.conflict = false;
+                    self.replace_draft(*saved);
                 }
             }
             Message::Select(selected) => {
@@ -271,12 +324,10 @@ impl Page {
             Message::Save => {}
             // 放弃草稿直接回到内存基线，零读盘；基线由 Catalog 监视保持新鲜。
             Message::Discard => {
-                self.draft = baseline.profile.clone();
-                self.saved = baseline.clone();
-                self.conflict = false;
+                self.replace_draft(baseline.clone());
             }
             Message::ResetSelected => {
-                for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
+                for slot in plugin_slots(self.selected).into_iter().flatten() {
                     self.draft.layers[self.layer]
                         .plugin_config_mut()
                         .remove(&slot.key());
@@ -297,8 +348,12 @@ impl Page {
                             .region_mut(side) = Default::default()
                     }
                 }
+                self.refresh_layer_diff(baseline);
             }
-            edit => self.edit(edit, registry),
+            edit => {
+                self.edit(edit, registry);
+                self.refresh_layer_diff(baseline);
+            }
         }
         Task::none()
     }
@@ -313,12 +368,7 @@ impl Page {
         );
         match message {
             Message::PluginConfig(layer, slot, target, id, value) => {
-                if layer == self.layer
-                    && plugin_slots(self.selected)
-                        .into_iter()
-                        .flatten()
-                        .any(|(selected, _)| selected == slot)
-                {
+                if layer == self.layer && plugin_slots(self.selected).contains(&Some(slot)) {
                     self.draft.layers[layer].set_plugin_value(slot, target, id, value, registry);
                 }
                 return;
@@ -377,7 +427,7 @@ impl Page {
         }
         if target_changed {
             let layer = &mut self.draft.layers[self.layer];
-            for (slot, _) in plugin_slots(self.selected).into_iter().flatten() {
+            for slot in plugin_slots(self.selected).into_iter().flatten() {
                 let key = slot.key();
                 if let Some(entry) = layer.plugin_config().get(&key)
                     && layer.plugin_target(slot) != Some(&entry.target)
@@ -395,7 +445,7 @@ impl Page {
         busy: bool,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
-        let can_save = !busy && self.dirty(baseline);
+        let can_save = !busy && self.dirty();
         let can_discard = !busy && (can_save || self.conflict);
         let header = responsive(move |size| {
             let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
@@ -499,7 +549,7 @@ impl Page {
             palette,
             self.selected,
             &self.draft.layers[self.layer],
-            &baseline.profile.layers[self.layer],
+            &self.differences[self.layer].selections,
             !busy,
             self.capabilities,
             icons,
@@ -512,7 +562,6 @@ impl Page {
     pub(in crate::ui) fn properties<'a>(
         &'a self,
         palette: Palette,
-        baseline: &Snapshot,
         busy: bool,
         registry: &'a Registry,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
@@ -526,11 +575,9 @@ impl Page {
             self.selected,
             &self.draft.layers[self.layer],
             self.layer,
-            changed(
-                self.selected,
-                &self.draft.layers[self.layer],
-                &baseline.profile.layers[self.layer],
-            ),
+            self.differences[self.layer]
+                .selections
+                .contains(&self.selected),
             busy,
             registry,
             icons,
@@ -543,14 +590,10 @@ fn undo_icon(color: iced::Color) -> controls::Graphic {
 }
 
 fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
-    if plugin_slots(selection)
-        .into_iter()
-        .flatten()
-        .any(|(slot, _)| {
-            let key = slot.key();
-            profile.plugin_config().get(&key) != saved.plugin_config().get(&key)
-        })
-    {
+    if plugin_slots(selection).into_iter().flatten().any(|slot| {
+        let key = slot.key();
+        profile.plugin_config().get(&key) != saved.plugin_config().get(&key)
+    }) {
         return true;
     }
     if selection
@@ -561,37 +604,32 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
     }
     match selection {
         Selection::Touchpad(side) => {
-            profile.touchpad().unwrap().region(side) != saved.touchpad().unwrap().region(side)
+            profile.touchpad().map(|touchpad| touchpad.region(side))
+                != saved.touchpad().map(|touchpad| touchpad.region(side))
         }
         Selection::Button(button) => profile.binding(button) != saved.binding(button),
         Selection::LeftStick | Selection::RightStick => false,
     }
 }
 
-fn plugin_slots(selection: Selection) -> [Option<(PluginSlot, &'static str)>; 2] {
+fn plugin_slots(selection: Selection) -> [Option<PluginSlot>; 2] {
     match selection {
-        Selection::LeftStick | Selection::RightStick => [
-            selection.axis().map(|axis| (PluginSlot::Axis(axis), "")),
-            None,
-        ],
+        Selection::LeftStick | Selection::RightStick => {
+            [selection.axis().map(PluginSlot::Axis), None]
+        }
         Selection::Button(button) => [
-            Some((
-                PluginSlot::Button(button.into()),
-                message::mapping_press_mapping(),
-            )),
-            button
-                .trigger_axis()
-                .map(|axis| (PluginSlot::Axis(axis), message::ui_trigger())),
+            Some(PluginSlot::Button(button.into())),
+            button.trigger_axis().map(PluginSlot::Axis),
         ],
         Selection::Touchpad(side) => [
-            Some((
-                PluginSlot::Button(PressSource::Touchpad(side, TouchpadAction::Touch)),
-                message::mapping_touch(),
-            )),
-            Some((
-                PluginSlot::Button(PressSource::Touchpad(side, TouchpadAction::Press)),
-                message::mapping_press(),
-            )),
+            Some(PluginSlot::Button(PressSource::Touchpad(
+                side,
+                TouchpadAction::Touch,
+            ))),
+            Some(PluginSlot::Button(PressSource::Touchpad(
+                side,
+                TouchpadAction::Press,
+            ))),
         ],
     }
 }

@@ -28,15 +28,12 @@ pub(super) fn background() -> bool {
 pub(super) struct Titlebar {
     height: f32,
     buttons_width: f32,
+    opening: Opening,
 }
 
-impl Default for Titlebar {
-    fn default() -> Self {
-        Self {
-            height: native::HEIGHT,
-            buttons_width: 0.0,
-        }
-    }
+enum Opening {
+    Ready,
+    WaitingForTheme(Option<window::Id>),
 }
 
 #[derive(Debug, Clone)]
@@ -50,8 +47,36 @@ pub(super) enum Message {
 }
 
 impl Titlebar {
-    pub(super) fn refresh_theme(&self, palette: Palette) -> Task<Message> {
-        window::latest().and_then(move |id| Self::measure(palette, id))
+    pub(super) fn new(wait_for_theme: bool) -> Self {
+        Self {
+            height: native::HEIGHT,
+            buttons_width: 0.0,
+            opening: if wait_for_theme {
+                Opening::WaitingForTheme(None)
+            } else {
+                Opening::Ready
+            },
+        }
+    }
+
+    pub(super) fn update_theme(
+        &mut self,
+        palette: Palette,
+        loading: bool,
+        changed: bool,
+    ) -> Task<Message> {
+        if let Opening::WaitingForTheme(id) = self.opening {
+            if loading {
+                return Task::none();
+            }
+            self.opening = Opening::Ready;
+            return id.map_or_else(Task::none, |id| Self::install(palette, id));
+        }
+        if changed {
+            window::latest().and_then(move |id| Self::measure(palette, id))
+        } else {
+            Task::none()
+        }
     }
 
     pub(super) fn update(
@@ -60,13 +85,16 @@ impl Titlebar {
         message: Message,
     ) -> Result<Task<Message>, String> {
         Ok(match message {
-            Message::Opened(id) => window::run(id, move |window| {
-                native::install(palette, window).map_err(|error| error.to_string())
-            })
-            .map(move |result| Message::Installed(id, result)),
+            Message::Opened(id) => match &mut self.opening {
+                Opening::Ready => Self::install(palette, id),
+                Opening::WaitingForTheme(opened) => {
+                    *opened = Some(id);
+                    Task::none()
+                }
+            },
             Message::Installed(id, result) => {
                 result?;
-                // 安装原生边框后再显示，避免闪出完整的系统标题栏。
+                // 主题底色和原生边框已就绪，再让窗口可见。
                 window::set_mode(id, window::Mode::Windowed)
                     .chain(window::gain_focus(id))
                     .chain(Self::measure(palette, id))
@@ -82,6 +110,13 @@ impl Titlebar {
             Message::Drag => window::latest().and_then(window::drag),
             Message::Maximize => window::latest().and_then(window::toggle_maximize),
         })
+    }
+
+    fn install(palette: Palette, id: window::Id) -> Task<Message> {
+        window::run(id, move |window| {
+            native::install(palette, window).map_err(|error| error.to_string())
+        })
+        .map(move |result| Message::Installed(id, result))
     }
 
     pub(super) fn subscription(&self) -> Subscription<Message> {

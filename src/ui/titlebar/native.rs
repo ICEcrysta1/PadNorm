@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 
 use iced::window::Window;
 use iced::window::raw_window_handle::RawWindowHandle;
+use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Foundation::LPARAM;
 use windows_sys::Win32::Foundation::LRESULT;
@@ -23,9 +24,15 @@ use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::Graphics::Gdi::DC_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::FillRect;
 use windows_sys::Win32::Graphics::Gdi::GetStockObject;
 use windows_sys::Win32::Graphics::Gdi::HDC;
+use windows_sys::Win32::Graphics::Gdi::RDW_ERASE;
+use windows_sys::Win32::Graphics::Gdi::RDW_ERASENOW;
+use windows_sys::Win32::Graphics::Gdi::RDW_INVALIDATE;
+use windows_sys::Win32::Graphics::Gdi::RedrawWindow;
+use windows_sys::Win32::Graphics::Gdi::SetDCBrushColor;
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
@@ -42,6 +49,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GWL_STYLE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetMenu;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetPropW;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTCLOSE;
@@ -55,6 +63,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
 use windows_sys::Win32::UI::WindowsAndMessaging::MINMAXINFO;
 use windows_sys::Win32::UI::WindowsAndMessaging::NCCALCSIZE_PARAMS;
+use windows_sys::Win32::UI::WindowsAndMessaging::RemovePropW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXPADDEDBORDER;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSIZEFRAME;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CYSIZEFRAME;
@@ -64,6 +73,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOSIZE;
 use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
 use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetPropW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos;
 use windows_sys::Win32::UI::WindowsAndMessaging::TITLEBARINFOEX;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE;
@@ -87,6 +97,7 @@ use super::super::theme::Palette;
 
 pub(super) const HEIGHT: f32 = 32.0;
 const SUBCLASS_ID: usize = 0x4544_4745;
+const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.BackgroundColor");
 // 安装原生边框时缓存窗口句柄，供后台态轮询跨线程查询最小化状态。
 static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 
@@ -127,12 +138,12 @@ pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
     if dpi == 0 {
         return Err(io::Error::last_os_error());
     }
-    // window::run 保证此处与窗口过程在同一线程，无跨线程 HWND 所有权。
+    // window::run 保证此处与窗口过程在同一线程。
     if unsafe { SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, dpi as usize) } == 0 {
         return Err(io::Error::last_os_error());
     }
     extend(hwnd)?;
-    apply_theme(palette, hwnd);
+    apply_theme(palette, hwnd)?;
     if unsafe {
         SetWindowPos(
             hwnd,
@@ -148,14 +159,28 @@ pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     // 仅移除原生标题区，不改变应用最初请求的客户区高度。
-    set_client_height(hwnd, client.bottom)
+    set_client_height(hwnd, client.bottom)?;
+    // 显示前先铺好原生底色，覆盖交换链首次提交前的空窗期。
+    unsafe {
+        RedrawWindow(
+            hwnd,
+            ptr::null(),
+            ptr::null_mut(),
+            RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW,
+        );
+    }
+    Ok(())
 }
 
-fn apply_theme(palette: Palette, hwnd: HWND) {
+fn apply_theme(palette: Palette, hwnd: HWND) -> io::Result<()> {
     let color = palette.background;
     let color = (color.r * 255.0).round() as u32
         | ((color.g * 255.0).round() as u32) << 8
         | ((color.b * 255.0).round() as u32) << 16;
+    // 用加一编码区分全黑（0）和尚未设置的窗口属性。
+    if unsafe { SetPropW(hwnd, BACKGROUND_PROPERTY, (color as usize + 1) as HANDLE) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
     // 仅影响外观；不支持颜色属性的系统仍使用原生默认颜色。
     unsafe {
         DwmSetWindowAttribute(
@@ -165,6 +190,7 @@ fn apply_theme(palette: Palette, hwnd: HWND) {
             4,
         );
     }
+    Ok(())
 }
 
 fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
@@ -195,7 +221,7 @@ fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
 
 pub(super) fn measure(palette: Palette, window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
     let hwnd = hwnd(window)?;
-    apply_theme(palette, hwnd);
+    apply_theme(palette, hwnd)?;
     // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
     if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
         return Ok(None);
@@ -251,16 +277,34 @@ unsafe extern "system" fn subclass(
     previous_dpi: usize,
 ) -> LRESULT {
     if message == WM_NCDESTROY {
-        unsafe { RemoveWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID) };
+        unsafe {
+            RemovePropW(hwnd, BACKGROUND_PROPERTY);
+            RemoveWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID);
+        }
         return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
     }
     if message == WM_ERASEBKGND {
-        let mut frame = RECT::default();
-        unsafe { GetClientRect(hwnd, &mut frame) };
-        frame.bottom = (HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32;
-        // winit 没有背景刷；玻璃顶栏需清成 alpha=0，供 DWM 绘制系统按钮。
-        // 此处清理原生底图，Iced 的透明清屏只作用于 GPU 交换链。
-        return unsafe { FillRect(wparam as HDC, &frame, GetStockObject(BLACK_BRUSH)) } as LRESULT;
+        let mut body = RECT::default();
+        unsafe { GetClientRect(hwnd, &mut body) };
+        body.top = ((HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32)
+            .min(body.bottom);
+        // 客户区用主题色；玻璃顶栏保留 alpha=0，由 DWM 绘制原生按钮。
+        let title = RECT {
+            top: 0,
+            bottom: body.top,
+            ..body
+        };
+        let dc = wparam as HDC;
+        return unsafe {
+            let mut filled = FillRect(dc, &title, GetStockObject(BLACK_BRUSH));
+            let color = GetPropW(hwnd, BACKGROUND_PROPERTY) as u32;
+            if color != 0 {
+                let previous = SetDCBrushColor(dc, color - 1);
+                filled |= FillRect(dc, &body, GetStockObject(DC_BRUSH));
+                SetDCBrushColor(dc, previous);
+            }
+            filled
+        } as LRESULT;
     }
     if message == WM_NCCALCSIZE && wparam != 0 {
         let params = unsafe { &mut *(lparam as *mut NCCALCSIZE_PARAMS) };
@@ -387,3 +431,7 @@ unsafe extern "system" fn subclass(
     }
     result
 }
+
+#[cfg(test)]
+#[path = "../../../tests/src/ui/titlebar/native_test.rs"]
+mod tests;

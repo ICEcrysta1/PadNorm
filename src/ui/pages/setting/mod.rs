@@ -66,6 +66,7 @@ pub(in crate::ui) struct Page {
     saved_theme: Option<padnorm_plugin_api::ControlId>,
     draft_theme: Option<padnorm_plugin_api::ControlId>,
     theme_request: u64,
+    pub(in crate::ui) theme_loading: bool,
     pub(in crate::ui) palette: theme::Palette,
     saved_restore_mapping: bool,
     draft_restore_mapping: bool,
@@ -124,6 +125,7 @@ impl Page {
             saved_theme: selected_theme.clone(),
             draft_theme: selected_theme,
             theme_request: 0,
+            theme_loading: false,
             palette: theme::Palette::default(),
             saved_restore_mapping: restore_mapping,
             draft_restore_mapping: restore_mapping,
@@ -138,13 +140,20 @@ impl Page {
 
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
         self.theme_request += 1;
+        self.theme_loading = true;
         let request = self.theme_request;
-        if !theme::available(self.saved_theme.as_ref()) {
-            self.saved_theme = None;
-            self.palette.apply(theme::Palette::default());
-        }
-        if !theme::available(self.draft_theme.as_ref()) {
-            self.draft_theme = None;
+        // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
+        if let Some(registry) = crate::plugins::registry_snapshot() {
+            let missing = |selection: &padnorm_plugin_api::ControlId| {
+                registry.theme_plugin(selection).is_none()
+            };
+            if self.saved_theme.as_ref().is_some_and(missing) {
+                self.saved_theme = None;
+                self.palette.apply(theme::Palette::default());
+            }
+            if self.draft_theme.as_ref().is_some_and(missing) {
+                self.draft_theme = None;
+            }
         }
         let path = self.path.clone();
         background_task(
@@ -203,6 +212,7 @@ impl Page {
 
     fn prepare_preferences(&mut self) -> PathBuf {
         self.theme_request += 1;
+        self.theme_loading = false;
         self.pending_external |= self.external_sync.running();
         self.path.clone()
     }
@@ -226,6 +236,7 @@ impl Page {
                             self.palette.apply(theme::Palette::default());
                         }
                     }
+                    self.theme_loading = false;
                 }
                 return Task::none();
             }
@@ -257,6 +268,7 @@ impl Page {
                 match result {
                     Ok((settings, palette)) => {
                         self.theme_request += 1;
+                        self.theme_loading = false;
                         let sources = settings.repositories;
                         let language = settings.language;
                         let restore_mapping = settings.restore_mapping;

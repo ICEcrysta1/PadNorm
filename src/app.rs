@@ -33,14 +33,8 @@ fn run_window() -> std::io::Result<()> {
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
     crate::i18n::set_language(settings.language);
-    // 插件扫描与逐设备加载互不依赖，并行推进，首屏不再串行等待两者。
-    let scan = thread::spawn(|| crate::plugins::registry().map(|_| ()));
     let config_directory = settings::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
-    let catalog = CatalogWatch::load(config_directory, settings.clone());
-    scan.join()
-        .map_err(|_| io::Error::other(message::err_plugin_scan_panicked()))??;
-    let profiles = catalog.initial_profiles();
     let (observations, catalog_feed) = CatalogFeed::channel();
     let revision = catalog_feed.revision.clone();
     static STOP: AtomicBool = AtomicBool::new(false);
@@ -57,15 +51,23 @@ fn run_window() -> std::io::Result<()> {
         let (status_sender, statuses) = tokio::sync::mpsc::unbounded_channel();
         let (running, finished) = tokio::sync::watch::channel(());
         let device_wake = wake.clone();
+        let initial_settings = settings.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
             let _running = running;
+            let stop_on_exit = StopOnDrop(device_wake.clone());
+            let catalog =
+                CatalogWatch::load(config_directory, initial_settings, &observations, &revision);
+            if STOP.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
+                let _stop_on_exit = stop_on_exit;
                 scope.spawn(move || {
                     catalog.run(mapping_sender, observations, revision, || {
                         STOP.load(Ordering::Relaxed)
                     })
                 });
-                let _stop_on_exit = StopOnDrop(device_wake.clone());
                 // 设备会话的创建、转发与释放均在此线程完成。
                 mapping::gamepad::run(
                     command_receiver,

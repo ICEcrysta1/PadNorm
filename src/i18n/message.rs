@@ -299,7 +299,6 @@ messages! {
     mouse_wheel_right,
     app_error_title,
     err_device_thread_panicked,
-    err_plugin_scan_panicked,
     #[cfg(not(windows))]
     err_windows_usb_required,
     err_program_directory,

@@ -70,11 +70,11 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         &mut catalog,
         &Registry::default(),
     ));
-    assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));
-    assert!(!workspace.dirty(second.id, catalog.snapshot(second.id).unwrap()));
+    assert!(workspace.dirty(first.id));
+    assert!(!workspace.dirty(second.id));
     // 重复选择保留已有草稿，不重建页面。
     workspace.select(Some(first), None, &catalog);
-    assert!(workspace.dirty(first.id, catalog.snapshot(first.id).unwrap()));
+    assert!(workspace.dirty(first.id));
 
     // 基线刷新经 Workspace 分发：未脏草稿跟随新基线，脏草稿保留。
     let mut refreshed = catalog.snapshot(second.id).unwrap().profile.clone();
@@ -97,7 +97,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     )));
     workspace.sync_baseline(second.id, &old_second, &new_baseline);
     assert_eq!(workspace.pages[second.id].draft, refreshed);
-    assert!(!workspace.dirty(second.id, &new_baseline));
+    assert!(!workspace.dirty(second.id));
     let draft = workspace.pages[first.id].draft.clone();
     let mut first_refreshed = catalog.snapshot(first.id).unwrap().profile.clone();
     first_refreshed.layers[0]
@@ -113,7 +113,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let old_first = catalog.snapshot(first.id).unwrap().clone();
     workspace.sync_baseline(first.id, &old_first, &first_baseline);
     assert_eq!(workspace.pages[first.id].draft, draft);
-    assert!(workspace.dirty(first.id, &first_baseline));
+    assert!(workspace.dirty(first.id));
     assert!(workspace.pages[first.id].conflict);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -149,7 +149,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         catalog::Message::Written(Ok(Box::new(copied))),
     ));
 
-    let mut edited = original.profile.clone();
+    let mut edited = original.profile;
     edited.layers[0]
         .binding_mut(crate::mapping::GamepadButton::South)
         .unwrap()
@@ -184,7 +184,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
     let mut page = Page::new(&baseline);
-    assert!(!page.dirty(&baseline));
+    assert!(!page.dirty());
 
     // 未脏：外部修改直接同步草稿，不报冲突。
     let mut external = baseline.profile.clone();
@@ -196,7 +196,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let changed = Snapshot::read(&directory, device).unwrap();
     page.sync_baseline(&baseline, &changed);
     assert_eq!(page.draft, external);
-    assert!(!page.dirty(&changed));
+    assert!(!page.dirty());
     assert!(!page.conflict);
 
     // 草稿脏：外部修改不得覆盖草稿，且必须报冲突。
@@ -213,7 +213,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         &changed,
         &Registry::default(),
     ));
-    assert!(page.dirty(&changed));
+    assert!(page.dirty());
     let draft = page.draft.clone();
     let mut further = external.clone();
     further.layers[0]
@@ -224,7 +224,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let conflict = Snapshot::read(&directory, device).unwrap();
     page.sync_baseline(&changed, &conflict);
     assert_eq!(page.draft, draft);
-    assert!(page.dirty(&conflict));
+    assert!(page.dirty());
     assert!(page.conflict);
     // 草稿原始基线不被外部刷新覆盖；保存以原始基线为 base 三方合并，
     // 草稿改过的字段（East）与外部改动（West）都保留，不再整份覆盖或拒绝。
@@ -274,7 +274,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     // 放弃草稿回到基线：内存权威，不再读盘。
     drop(page.update(Message::Discard, &index_only, &Registry::default()));
     assert_eq!(page.draft, index_only.profile);
-    assert!(!page.dirty(&index_only));
+    assert!(!page.dirty());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -299,12 +299,19 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     let mut page = Page::new(&baseline);
 
     // 用户草稿 B：South turbo（原始基线 saved 仍为 A）。
-    let mut draft_b = baseline.profile.clone();
-    draft_b.layers[0]
-        .binding_mut(crate::mapping::GamepadButton::South)
-        .unwrap()
-        .turbo = true;
-    page.draft = draft_b.clone();
+    let south = crate::mapping::GamepadButton::South;
+    drop(page.update(
+        button_mapping::Message::Binding(south.into(), button_mapping::BindingEdit::Turbo(true)),
+        &baseline,
+        &Registry::default(),
+    ));
+    let draft_b = page.draft.clone();
+    assert!(page.dirty());
+    assert_eq!(
+        page.differences[0].selections,
+        [button_mapping::Selection::Button(south)].into()
+    );
+    assert!(page.differences[1..].iter().all(|layer| !layer.dirty));
 
     // 外部第一次改成 B（与草稿同内容）：old=A new=B，草稿相对 saved A 仍脏，保留。
     std::fs::write(&baseline.path, draft_b.to_yaml().unwrap()).unwrap();
@@ -312,6 +319,8 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     page.sync_baseline(&baseline, &external_b);
     assert_eq!(page.draft, draft_b);
     assert_eq!(page.saved.profile, baseline.profile);
+    assert!(!page.dirty());
+    assert!(page.differences[0].selections.is_empty());
 
     // 外部第二次改成 C：old=B new=C，草稿相对 saved A 仍脏，不得被跟随成 C。
     let mut profile_c = draft_b.clone();
@@ -324,5 +333,13 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     page.sync_baseline(&external_b, &external_c);
     assert_eq!(page.draft, draft_b);
     assert_eq!(page.saved.profile, baseline.profile);
+    assert!(page.dirty());
+    assert_eq!(
+        page.differences[0].selections,
+        [button_mapping::Selection::Button(
+            crate::mapping::GamepadButton::West
+        )]
+        .into()
+    );
     std::fs::remove_dir_all(directory).unwrap();
 }

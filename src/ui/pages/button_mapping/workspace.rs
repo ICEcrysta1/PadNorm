@@ -82,12 +82,6 @@ impl Workspace {
         }
     }
 
-    pub(in crate::ui) fn dirty(&self, device: &str, baseline: &Snapshot) -> bool {
-        self.pages
-            .get(device)
-            .is_some_and(|page| page.dirty(baseline))
-    }
-
     pub(in crate::ui) fn save(
         &mut self,
         device: &'static str,
@@ -102,11 +96,14 @@ impl Workspace {
             .unwrap_or_else(Task::none)
     }
 
-    pub(in crate::ui) fn selected_dirty(&self, catalog: &Catalog) -> bool {
-        catalog
-            .selected()
-            .and_then(|id| catalog.snapshot(id).map(|base| self.dirty(id, base)))
-            .unwrap_or(false)
+    pub(in crate::ui) fn selected_dirty(&self) -> bool {
+        self.selected.is_some_and(|id| self.dirty(id))
+    }
+
+    pub(in crate::ui) fn dirty(&self, device: &str) -> bool {
+        self.pages
+            .get(device)
+            .is_some_and(button_mapping::Page::dirty)
     }
 
     pub(in crate::ui) fn apply_catalog(
@@ -115,7 +112,7 @@ impl Workspace {
         message: catalog::Message,
     ) -> Task<catalog::Message> {
         let selected = catalog.selected();
-        catalog.apply(message, self.selected_dirty(catalog), |old, baseline| {
+        catalog.apply(message, self.selected_dirty(), |old, baseline| {
             let device = baseline.device.id;
             if selected == Some(device) {
                 self.ensure_page(baseline);
@@ -212,10 +209,9 @@ impl Workspace {
         if let Some((id, page)) = self
             .selected
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
-            && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .properties(palette, baseline, catalog.controls_busy(), registry, icons)
+                .properties(palette, catalog.controls_busy(), registry, icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

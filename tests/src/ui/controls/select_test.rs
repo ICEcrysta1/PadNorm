@@ -298,7 +298,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let page = crate::ui::pages::button_mapping::Page::new(&saved);
     let registry = std::sync::Arc::new(crate::plugins::Registry::default());
     let icons = Default::default();
-    let mut properties = page.properties(palette, &saved, false, &registry, &icons);
+    let mut properties = page.properties(palette, false, &registry, &icons);
     let mut properties_tree = widget::Tree::new(&properties);
     let viewport = Rectangle::with_size(Size::new(280.0, 480.0));
     let properties_node = properties.as_widget_mut().layout(
