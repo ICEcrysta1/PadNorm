@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "Verwerfen & neu laden" };
     (ui_save_apply) => { "Speichern & anwenden" };
     (ui_defaults) => { "Standard wiederherstellen" };
-    (ui_please_wait) => { "Bitte warten." };
     (ui_working) => { "Wird verarbeitet…" };
     (ui_saving) => { "Wird gespeichert…" };
     (ui_unreadable) => { "Nicht lesbar" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "Profilname" };
     (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
     (profile_default) => { "Standardprofil" };
-    (profile_processing) => { "Profil wird verarbeitet…" };
     (mapping_loading) => { "Belegungsprofil wird geladen…" };
 
     // 映射类型、编辑与触发行为。

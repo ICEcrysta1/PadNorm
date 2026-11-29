@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "復原並重新載入" };
     (ui_save_apply) => { "儲存並套用" };
     (ui_defaults) => { "恢復預設" };
-    (ui_please_wait) => { "請稍候。" };
     (ui_working) => { "正在處理…" };
     (ui_saving) => { "正在儲存…" };
     (ui_unreadable) => { "無法讀取" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
     (profile_default) => { "預設設定檔" };
-    (profile_processing) => { "正在處理設定檔…" };
     (mapping_loading) => { "正在載入映射設定檔…" };
 
     // 映射类型、编辑与触发行为。

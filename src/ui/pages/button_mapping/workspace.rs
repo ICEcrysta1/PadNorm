@@ -211,7 +211,7 @@ impl Workspace {
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
         {
             return page
-                .properties(palette, catalog.controls_busy(), registry, icons)
+                .properties(palette, catalog.mapping_busy(), registry, icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "Revert & Reload" };
     (ui_save_apply) => { "Save & Apply" };
     (ui_defaults) => { "Restore Defaults" };
-    (ui_please_wait) => { "Please wait." };
     (ui_working) => { "Working…" };
     (ui_saving) => { "Saving…" };
     (ui_unreadable) => { "Cannot read" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "Profile name" };
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
     (profile_default) => { "Default Profile" };
-    (profile_processing) => { "Processing profile…" };
     (mapping_loading) => { "Loading mapping profile…" };
 
     // 映射类型、编辑与触发行为。

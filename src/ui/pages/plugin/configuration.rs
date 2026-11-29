@@ -23,7 +23,6 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     fields: &[ConfigField],
     default_language: Option<&str>,
     device: Option<(&'a DeviceDefinition, InputCapabilities)>,
-    busy: bool,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let mut content = iced::widget::Column::new().spacing(12).width(Fill);
@@ -54,7 +53,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 controls::toggle(
                     palette,
                     *value,
-                    (!busy).then(|| on_change(index, ConfigControl::Toggle { value: !value }))
+                    Some(on_change(index, ConfigControl::Toggle { value: !value }))
                 )
             ]
             .spacing(8)
@@ -78,7 +77,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     value,
                     step,
                     crate::i18n::display::with_unit(value, &unit),
-                    (!busy).then_some(move |value| {
+                    Some(move |value| {
                         on_change(
                             index,
                             ConfigControl::Slider {
@@ -101,7 +100,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                         .copied()
                 });
                 let mut editor = column![heading].spacing(10);
-                if let Some((device, _)) = device.filter(|_| !busy && !buttons.is_empty()) {
+                if let Some((device, _)) = device.filter(|_| !buttons.is_empty()) {
                     editor = editor.push(controls::icon_select(
                         palette,
                         &buttons,
@@ -120,11 +119,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 } else {
                     editor = editor.push(controls::caption(
                         palette,
-                        if device.is_none() {
-                            message::plugin_config_connect_hint()
-                        } else {
-                            message::ui_saving()
-                        },
+                        message::plugin_config_connect_hint(),
                     ));
                 }
                 if device.is_some() && value.is_some() && selected.is_none() {

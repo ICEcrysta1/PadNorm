@@ -431,13 +431,11 @@ impl Catalog {
         self.snapshots.get(device).map(Arc::as_ref)
     }
 
-    /// 配置列表视图。enabled 由 main_page 综合 busy/dirty/profile_edit 计算传入；
-    /// dirty 单独传入用于脏草稿提示，编辑器交互另需排除 busy。
+    /// 配置列表保留输入控件，后台目录操作只锁定输入。
     pub(super) fn profiles(
         &self,
         palette: Palette,
         device: &str,
-        enabled: bool,
         dirty: bool,
     ) -> Element<'_, Message> {
         let Some(snapshot) = self.snapshots.get(device) else {
@@ -453,8 +451,7 @@ impl Catalog {
                 .is_some_and(|name| is_default_profile(name)),
         );
         let reordering = self.operation.active() == Some(&OperationKind::Reorder);
-        let enabled = enabled && !reordering;
-        let editable = enabled || (self.profile_edit.is_some() && !self.controls_busy());
+        let enabled = !dirty && self.profile_edit.is_none();
         let add = profile_menu::add(palette, enabled);
         let mut content = column![
             row![
@@ -471,10 +468,7 @@ impl Catalog {
             if let Some(edit) = &self.profile_edit
                 && edit.original.as_ref() == Some(name)
             {
-                return (
-                    key,
-                    profile_menu::editor(palette, &edit.name, editable, self.controls_busy()),
-                );
+                return (key, profile_menu::editor(palette, &edit.name, !dirty));
             }
             let active = name == &catalog.active;
             let entry = controls::button(
@@ -519,18 +513,13 @@ impl Catalog {
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
-            content = content.push(profile_menu::editor(
-                palette,
-                &edit.name,
-                editable,
-                self.controls_busy(),
-            ));
+            content = content.push(profile_menu::editor(palette, &edit.name, !dirty));
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {
             content = content.push(caption(palette, message::profile_actions_hint()));
         }
-        content.into()
+        controls::lock_input(self.busy(), content)
     }
 
     pub(super) fn selected(&self) -> Option<&'static str> {
@@ -539,11 +528,6 @@ impl Catalog {
 
     pub(super) fn busy(&self) -> bool {
         self.operation.running()
-    }
-
-    /// 激活期间继续显示并保留旧配置的控件，输入消息仍由操作门控拦截。
-    pub(super) fn controls_busy(&self) -> bool {
-        self.operation.active() == Some(&OperationKind::Edit)
     }
 
     /// 排序只占用写入槽位，仍可编辑映射草稿。
@@ -580,6 +564,7 @@ impl Catalog {
         self.revision.load(Ordering::Relaxed)
     }
 
+    #[cfg(test)]
     pub(super) fn profile_edit_active(&self) -> bool {
         self.profile_edit.is_some()
     }

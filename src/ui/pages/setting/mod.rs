@@ -455,7 +455,6 @@ impl Page {
         refreshing: bool,
         registry: &crate::plugins::Registry,
     ) -> Element<'a, Message> {
-        let editable = !self.preferences.running();
         let title = row![
             controls::label(palette, message::settings_title())
                 .font(Font {
@@ -477,7 +476,7 @@ impl Page {
                 controls::ButtonTone::Standard,
             )
             .height(38)
-            .on_press_maybe(editable.then_some(Message::Reload)),
+            .on_press(Message::Reload),
             controls::button(
                 palette,
                 row![
@@ -489,7 +488,7 @@ impl Page {
                 controls::ButtonTone::Success,
             )
             .height(38)
-            .on_press_maybe(editable.then_some(Message::Save)),
+            .on_press(Message::Save),
         ]
         .spacing(8)
         .align_y(iced::Center);
@@ -529,7 +528,7 @@ impl Page {
                     controls::caption(palette, message::ui_defaults()),
                     controls::ButtonTone::Text
                 )
-                .on_press_maybe(editable.then_some(Message::Defaults)),
+                .on_press(Message::Defaults),
             ]
             .spacing(10)
             .align_y(iced::Center),
@@ -567,8 +566,8 @@ impl Page {
         .size(12)
         .line_height(Pixels(17.0))
         .padding([6.5, 12.0])
-        .on_input_maybe(editable.then_some(Message::Address))
-        .on_submit_maybe(editable.then_some(Message::Add))
+        .on_input(Message::Address)
+        .on_submit(Message::Add)
         .style(move |theme, status| {
             let mut style = controls::input_style(palette, theme, status);
             style.background = palette.panel.into();
@@ -614,7 +613,7 @@ impl Page {
                 )
                 .height(30)
                 .padding([6.5, 0.0])
-                .on_press_maybe(editable.then_some(Message::Add)),
+                .on_press(Message::Add),
             ]
             .spacing(8)
             .align_y(iced::Center),
@@ -663,7 +662,7 @@ impl Page {
                     controls::toggle(
                         palette,
                         self.draft_restore_mapping,
-                        editable.then_some(Message::RestoreMapping(!self.draft_restore_mapping))
+                        Some(Message::RestoreMapping(!self.draft_restore_mapping))
                     ),
                 ]
                 .spacing(12)
@@ -696,7 +695,7 @@ impl Page {
                             .width(30)
                             .height(30)
                             .padding(0)
-                            .on_press_maybe(editable.then(|| Message::RemoveMapping(id.clone()))),
+                            .on_press(Message::RemoveMapping(id.clone())),
                         ]
                         .spacing(12)
                         .align_y(iced::Center),
@@ -753,7 +752,7 @@ impl Page {
                         palette,
                         Language::ALL,
                         Some(self.draft_language),
-                        editable.then_some(Message::Language),
+                        Some(Message::Language),
                         ToString::to_string,
                         7,
                         (theme::CAPTION_SIZE, 16.0),
@@ -779,7 +778,7 @@ impl Page {
                         palette,
                         &themes,
                         selected_theme,
-                        editable.then_some(|theme: ThemeChoice| Message::Theme(theme.selection)),
+                        Some(|theme: ThemeChoice| Message::Theme(theme.selection)),
                         ToString::to_string,
                         7,
                         (theme::CAPTION_SIZE, 16.0),
@@ -794,7 +793,12 @@ impl Page {
         ];
         let list = column![list, mapping, other].spacing(20);
         let content = column![header, status].spacing(20);
-        controls::list_panel(palette, content, list)
+        let locked = self.preferences.running();
+        controls::list_panel(
+            palette,
+            controls::lock_input(locked, content),
+            controls::lock_input(locked, list),
+        )
     }
 
     fn source_row(
@@ -804,7 +808,6 @@ impl Page {
         refreshing: bool,
         source: Source,
     ) -> Element<'_, Message> {
-        let editable = !self.preferences.running();
         let official = source.is_official();
         let index = catalog.indexes.iter().find(|index| index.source == source);
         let applied = self.saved.list().contains(&source);
@@ -876,7 +879,7 @@ impl Page {
                 controls::toggle(
                     palette,
                     source.enabled,
-                    editable.then(|| Message::Toggle(source.url.clone(), !source.enabled))
+                    Some(Message::Toggle(source.url.clone(), !source.enabled))
                 ),
                 Space::new().width(Fill),
                 controls::button(
@@ -887,7 +890,7 @@ impl Page {
                 .width(30)
                 .height(30)
                 .padding(0)
-                .on_press_maybe(editable.then(|| Message::Remove(source.url.clone()))),
+                .on_press(Message::Remove(source.url.clone())),
             ]
             .width(100)
             .align_y(iced::Center)

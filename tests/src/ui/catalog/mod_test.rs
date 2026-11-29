@@ -109,7 +109,7 @@ fn selection_uses_baselines_published_per_device() {
     drop(catalog.select(Some(device)));
     assert_eq!(catalog.selected(), Some(device.id));
     assert!(catalog.snapshot(device.id).is_none());
-    drop(catalog.profiles(palette, device.id, false, false));
+    drop(catalog.profiles(palette, device.id, false));
 
     loaded(&mut catalog, device, snapshot.clone());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
@@ -153,8 +153,8 @@ fn synced_refreshes_baseline_without_mapping_page() {
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     // 全程无映射页参与，列表元素可直接构建。
-    let _enabled = catalog.profiles(palette, device.id, true, false);
-    let _disabled = catalog.profiles(palette, device.id, false, true);
+    let _enabled = catalog.profiles(palette, device.id, false);
+    let _disabled = catalog.profiles(palette, device.id, true);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -189,7 +189,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
-    assert!(!catalog.controls_busy(), "切换完成前保持现有控件外观");
+    assert!(catalog.mapping_busy());
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
         profile_menu::Action::Copy,
@@ -278,7 +278,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let size = Size::new(240.0, 320.0);
     let limits = layout::Limits::new(Size::ZERO, size);
     let viewport = Rectangle::with_size(size);
-    let mut view = catalog.profiles(palette, device.id, true, false);
+    let mut view = catalog.profiles(palette, device.id, false);
     let mut tree = Tree::new(&view);
     let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let entry = |node: &layout::Node, index| {
@@ -383,14 +383,14 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
 
     drop(catalog.update(message.clone()));
     assert!(catalog.busy());
-    let mut saving = catalog.profiles(palette, device.id, false, false);
+    let mut saving = catalog.profiles(palette, device.id, false);
     tree.diff(&saving);
     let pending = saving.as_widget_mut().layout(&mut tree, &renderer, &limits);
     assert_eq!(entry(&pending, 2), first);
     drop(saving);
     let saved = snapshot.move_profile(&directory, source, target).unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(saved)))));
-    let mut view = catalog.profiles(palette, device.id, true, false);
+    let mut view = catalog.profiles(palette, device.id, false);
     tree.diff(&view);
     let end = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     assert_eq!(entry(&end, 0), default);
@@ -489,7 +489,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
     catalog.operation = crate::ui::Operation::Running(super::OperationKind::Reorder);
-    assert!(!catalog.controls_busy());
+    assert!(!catalog.mapping_busy());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
     assert_eq!(workspace.save(device.id, &mut catalog).units(), 0);
