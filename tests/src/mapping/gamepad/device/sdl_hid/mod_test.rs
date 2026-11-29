@@ -96,7 +96,7 @@ fn unchanged_enumeration_keeps_the_inventory_generation() {
 }
 
 #[test]
-fn missing_bluetooth_node_is_removed_without_sdl_notification() {
+fn bluetooth_disconnect_and_reconnect_refresh_the_same_candidate() {
     unsafe extern "C" fn unchanged() -> u32 {
         1
     }
@@ -107,7 +107,7 @@ fn missing_bluetooth_node_is_removed_without_sdl_notification() {
     hid.changes = 1;
     let id = r"\\?\HID#VID&0002054c_PID&0df2#padnorm-disconnect-test#{4d1e55b2-f16f-11cf-88cb-001111000030}";
     let model = discovery::model(0x054c, 0x0df2, SDL_GAMEPAD_TYPE_PS5).unwrap();
-    hid.devices.push(DeviceInfo {
+    hid.candidates.push(DeviceInfo {
         id: id.into(),
         model: Some(model),
         name: model.name.into(),
@@ -117,8 +117,16 @@ fn missing_bluetooth_node_is_removed_without_sdl_notification() {
         capabilities: model.input_capabilities(),
     });
 
+    assert!(!hid.refresh_devices(Some(id), |_| false));
+    assert_eq!(hid.devices[0].id, id);
     let (devices, revision, disconnected) = hid.devices(Some(id));
     assert!(devices.is_empty());
-    assert_eq!(revision, 1);
+    assert_eq!(revision, 2);
     assert!(disconnected);
+
+    // SDL 候选和到达时间未变，连接恢复后仍应重新显示同一实例。
+    assert!(!hid.refresh_devices(None, |_| false));
+    assert_eq!(hid.revision, 3);
+    assert_eq!(hid.devices[0].id, id);
+    assert_eq!(hid.devices[0].arrival, 1);
 }

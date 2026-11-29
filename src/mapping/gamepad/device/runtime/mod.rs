@@ -266,23 +266,30 @@ impl Runtime {
     }
 
     fn auto_command(&self) -> Option<Command> {
-        if self.active.is_some() || !self.settings.restore_mapping {
+        if self.active.is_some()
+            || !self.settings.restore_mapping
+            || self.status.discovery_error.is_some()
+        {
             return None;
         }
-        let device = self.status.devices.iter().find(|device| {
-            self.settings
-                .controller_state
-                .mapped
-                .contains_key(&device.info.id)
-                && !self.auto_attempted.contains_key(&device.info.id)
-                && device.info.can_takeover
-                && device
-                    .info
-                    .model
-                    .is_some_and(|model| self.profiles.contains_key(model.id))
-        })?;
+        let device = self
+            .inventory
+            .devices
+            .iter()
+            .filter(|device| {
+                self.settings
+                    .controller_state
+                    .mapped
+                    .contains_key(&device.id)
+                    && !self.auto_attempted.contains_key(&device.id)
+                    && device.can_takeover
+                    && device
+                        .model
+                        .is_some_and(|model| self.profiles.contains_key(model.id))
+            })
+            .min_by_key(|device| &device.id)?;
         Some(Command::SetEnabled {
-            id: device.info.id.clone(),
+            id: device.id.clone(),
             enabled: true,
         })
     }
@@ -375,9 +382,9 @@ impl Runtime {
         let model = model.expect("已确认会话型号");
         if !model.is_xbox()
             && device.connection == Connection::Wireless
-            && windows::interface_missing(&id)
+            && windows::bluetooth_disconnected(&id)
         {
-            // 点击到达时清单可能尚未刷新；已移除的节点不再尝试接管。
+            // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
             return false;
         }
         self.status.set_session(&id, Phase::Starting, None);
@@ -541,6 +548,10 @@ impl Runtime {
         if let Some(error) = failure {
             let _ = self.close_active(Some(error));
         } else if bluetooth_disconnected {
+            if let Some(current) = &self.active {
+                // 蓝牙重连可复用 HID 节点；已确认断开后不再依赖节点到达时间解除尝试限制。
+                self.auto_attempted.remove(&current.id);
+            }
             let _ = self.close_active(None);
         }
         received
