@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn battery_color_interpolates_hue_for_fill_and_text() {
+    let palette = Palette::default();
+    for colors in [
+        [palette.danger, palette.warning, palette.success],
+        [
+            palette.danger_text,
+            palette.warning_text,
+            palette.success_text,
+        ],
+    ] {
+        assert_eq!(battery_color(0, colors), colors[0]);
+        assert_eq!(battery_color(50, colors), colors[1]);
+        assert_eq!(battery_color(100, colors), colors[2]);
+
+        let orange = battery_color(25, colors);
+        assert!(orange.r > orange.g && orange.g > orange.b);
+        let yellow_green = battery_color(65, colors);
+        assert!(yellow_green.g > yellow_green.r && yellow_green.r > yellow_green.b);
+    }
+}
+
+#[test]
 fn battery_fill_reaches_the_svg_outline() {
     use resvg::tiny_skia;
     use resvg::usvg;

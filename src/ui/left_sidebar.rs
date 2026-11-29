@@ -550,17 +550,57 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
 }
 
 fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
-    let (start, end, amount) = if percent <= 50 {
-        (low, middle, f32::from(percent) / 50.0)
-    } else {
-        (middle, high, f32::from(percent - 50) / 50.0)
+    let (start, end, amount) = match percent {
+        0 => return low,
+        50 => return middle,
+        100 => return high,
+        1..=49 => (low, middle, f32::from(percent) / 50.0),
+        _ => (middle, high, f32::from(percent - 50) / 50.0),
     };
-    let channel = |start, end| start + (end - start) * amount;
+    let hsv = |color: Color| {
+        let value = color.r.max(color.g).max(color.b);
+        let chroma = value - color.r.min(color.g).min(color.b);
+        if chroma == 0.0 {
+            return (0.0, 0.0, value);
+        }
+        let hue = if value == color.r {
+            (color.g - color.b) / chroma
+        } else if value == color.g {
+            (color.b - color.r) / chroma + 2.0
+        } else {
+            (color.r - color.g) / chroma + 4.0
+        };
+        (hue, chroma / value, value)
+    };
+    let (mut start_hue, start_saturation, start_value) = hsv(start);
+    let (mut end_hue, end_saturation, end_value) = hsv(end);
+    if start_saturation == 0.0 {
+        start_hue = end_hue;
+    }
+    if end_saturation == 0.0 {
+        end_hue = start_hue;
+    }
+    // 色相按六个区间表示，沿圆周最短路径插值，避免 RGB 直混时颜色发灰。
+    let hue_offset = (end_hue - start_hue + 3.0).rem_euclid(6.0) - 3.0;
+    let hue = (start_hue + hue_offset * amount).rem_euclid(6.0);
+    let mix = |start, end| start + (end - start) * amount;
+    let value = mix(start_value, end_value);
+    let chroma = value * mix(start_saturation, end_saturation);
+    let secondary = chroma * (1.0 - (hue % 2.0 - 1.0).abs());
+    let (red, green, blue) = match hue as u8 {
+        0 => (chroma, secondary, 0.0),
+        1 => (secondary, chroma, 0.0),
+        2 => (0.0, chroma, secondary),
+        3 => (0.0, secondary, chroma),
+        4 => (secondary, 0.0, chroma),
+        _ => (chroma, 0.0, secondary),
+    };
+    let offset = value - chroma;
     Color {
-        r: channel(start.r, end.r),
-        g: channel(start.g, end.g),
-        b: channel(start.b, end.b),
-        a: channel(start.a, end.a),
+        r: red + offset,
+        g: green + offset,
+        b: blue + offset,
+        a: mix(start.a, end.a),
     }
 }
 
