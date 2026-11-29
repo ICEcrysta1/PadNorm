@@ -6,6 +6,7 @@ use std::ffi::c_char;
 use std::ffi::c_void;
 use std::io;
 use std::mem::MaybeUninit;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::ptr::null_mut;
@@ -19,6 +20,7 @@ use sdl3_sys::joystick::*;
 use sdl3_sys::sensor::*;
 
 use super::models::DeviceDefinition;
+use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery;
 use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::inputs::sdl as input;
@@ -192,6 +194,11 @@ impl Sdl {
             .map(|pad| &pad.sample)
     }
 
+    pub(super) fn take_report_count(&mut self, id: &str) -> Option<NonZeroU32> {
+        let pad = self.pads.values_mut().find(|pad| pad.info.id == id)?;
+        NonZeroU32::new(std::mem::take(&mut pad.report_count))
+    }
+
     pub(super) fn wait_for_sample(
         &mut self,
         id: &str,
@@ -291,6 +298,7 @@ impl Sdl {
                 capabilities: Default::default(),
             },
             sample: Sample::default(),
+            report_count: 0,
             contacts: BTreeMap::new(),
         };
         for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
@@ -419,7 +427,16 @@ impl Sdl {
                 let event = unsafe { event.gsensor };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
                     match SDL_SensorType(event.sensor) {
-                        SDL_SENSOR_GYRO => pad.sample.gyro = event.data,
+                        SDL_SENSOR_GYRO => {
+                            pad.sample.gyro = event.data;
+                            // SDL 的 PS5 驱动每份扩展报告都发送一对陀螺仪和加速度事件。
+                            if matches!(
+                                pad.info.model.map(|model| model.kind),
+                                Some(DeviceKind::DualSense5 | DeviceKind::DualSenseEdge)
+                            ) {
+                                pad.report_count = pad.report_count.saturating_add(1);
+                            }
+                        }
                         SDL_SENSOR_ACCEL => pad.sample.accel = event.data,
                         _ => return,
                     }
@@ -442,6 +459,7 @@ struct Pad {
     handle: NonNull<SDL_Gamepad>,
     info: DeviceInfo,
     sample: Sample,
+    report_count: u32,
     contacts: BTreeMap<(i32, i32), [f32; 2]>,
 }
 

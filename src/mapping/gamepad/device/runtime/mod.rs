@@ -107,7 +107,7 @@ pub(crate) fn run(
         sdl,
         auto_attempted: BTreeMap::new(),
         metrics_started: Instant::now(),
-        report_count: 0,
+        mapping_count: 0,
         mapping_time: Duration::ZERO,
         inventory: Inventory::default(),
     };
@@ -173,7 +173,7 @@ struct Runtime {
     wake: Wake,
     auto_attempted: BTreeMap<String, u64>,
     metrics_started: Instant,
-    report_count: u32,
+    mapping_count: u32,
     mapping_time: Duration,
     inventory: Inventory,
 }
@@ -415,8 +415,9 @@ impl Runtime {
                 self.status.retain_plugin_diagnostics(|_| false);
                 self.status.set_session(&id, Phase::Active, None);
                 self.active = Some(active);
+                let _ = self.sdl.take_report_count(&id);
                 self.metrics_started = Instant::now();
-                self.report_count = 0;
+                self.mapping_count = 0;
                 self.mapping_time = Duration::ZERO;
             }
             Err(error) => {
@@ -470,7 +471,7 @@ impl Runtime {
                 match current.forward(Some(*sample)) {
                     Ok(mapping_time) => {
                         received = true;
-                        self.report_count += 1;
+                        self.mapping_count += 1;
                         self.mapping_time += mapping_time;
                     }
                     Err(error) => failure = Some(error),
@@ -552,17 +553,19 @@ impl Runtime {
                     let now = Instant::now();
                     let elapsed = now.duration_since(self.metrics_started);
                     if elapsed >= Duration::from_secs(1) {
+                        let frequency_hz = self.sdl.take_report_count(&current.id).map(|count| {
+                            (f64::from(count.get()) / elapsed.as_secs_f64()).round() as u32
+                        });
                         self.status.set_session(
                             &current.id,
                             Phase::Active,
                             Some(Metrics {
-                                frequency_hz: (f64::from(self.report_count) / elapsed.as_secs_f64())
-                                    .round() as u32,
-                                mapping_time: self.mapping_time.checked_div(self.report_count),
+                                frequency_hz,
+                                mapping_time: self.mapping_time.checked_div(self.mapping_count),
                             }),
                         );
                         self.metrics_started = now;
-                        self.report_count = 0;
+                        self.mapping_count = 0;
                         self.mapping_time = Duration::ZERO;
                     }
                 }

@@ -399,17 +399,23 @@ impl Sidebar {
         let mut info = row![connection.map(|label| controls::caption(palette, label))]
             .spacing(6)
             .align_y(alignment::Vertical::Center);
+        let metrics = device
+            .metrics
+            .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
         if let Some(detail) = detail {
             info = info.push(
                 container(controls::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
                     .clip(true),
             );
-        } else if let Some(metrics) = device.metrics {
-            let mut spans = vec![
-                span(metrics.frequency_hz.to_string()).color(palette.success_text),
-                span(crate::i18n::display::HERTZ),
-            ];
+        } else if let Some(metrics) = metrics {
+            let mut spans = Vec::new();
+            if let Some(frequency_hz) = metrics.frequency_hz {
+                spans.extend([
+                    span(frequency_hz.to_string()).color(palette.success_text),
+                    span(crate::i18n::display::HERTZ),
+                ]);
+            }
             if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
                     palette.warning
@@ -430,7 +436,7 @@ impl Sidebar {
             );
         }
         let mut content = column![heading].spacing(6);
-        if connection.is_some() || detail.is_some() || device.metrics.is_some() {
+        if connection.is_some() || detail.is_some() || metrics.is_some() {
             content = content.push(info);
         }
         self.selectable_card(

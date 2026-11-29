@@ -28,6 +28,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Service;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_STRING;
@@ -103,6 +104,25 @@ pub(in crate::mapping::gamepad) enum Interface {
     Unknown,
 }
 
+const USBIP_UDE_SERVICE: &[u8] = b"usbip2_ude\0";
+
+fn is_virtual_ancestor(
+    instance: &str,
+    service: impl FnOnce() -> io::Result<[u8; USBIP_UDE_SERVICE.len() * 2]>,
+) -> bool {
+    instance.contains("USBIP")
+        || instance.starts_with("ROOT\\VIGEM")
+        // USBip-win2 的主控节点可用 ROOT\USB\编号 枚举，服务名仍为 usbip2_ude。
+        || (instance.starts_with("ROOT\\USB\\")
+            && service().is_ok_and(|name| {
+                name.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(USBIP_UDE_SERVICE)
+                    .all(|(&[low, high], expected)| high == 0 && low.eq_ignore_ascii_case(expected))
+            }))
+}
+
 /// SDL 路径必须解析到有实体 USB 或蓝牙祖先的节点，USB/IP 输出不进入输入候选。
 pub(in crate::mapping::gamepad) fn physical_interface(path: &str) -> Interface {
     let Ok(instance) = interface_instance(path) else {
@@ -122,7 +142,9 @@ pub(in crate::mapping::gamepad) fn physical_interface(path: &str) -> Interface {
             return Interface::Unknown;
         };
         let id = id.to_ascii_uppercase();
-        if id.contains("USBIP") || id.starts_with("ROOT\\VIGEM") {
+        if is_virtual_ancestor(&id, || {
+            device_property(node, &DEVPKEY_Device_Service, DEVPROP_TYPE_STRING)
+        }) {
             return Interface::Virtual;
         }
         hardware_bus |= id.starts_with("USB\\ROOT_HUB");

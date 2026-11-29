@@ -148,6 +148,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         state.control(GamepadButton::LeftTrigger),
     );
     assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
+    assert_eq!(sdl.take_report_count(&format!("sdl:{}", id.0)), None);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();
@@ -157,10 +158,10 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         nfingers: 2,
         ..Default::default()
     };
-    let sensor = SDL_VirtualJoystickSensorDesc {
-        r#type: SDL_SENSOR_GYRO,
+    let sensors = [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL].map(|sensor| SDL_VirtualJoystickSensorDesc {
+        r#type: sensor,
         rate: 250.0,
-    };
+    });
     unsafe extern "C" fn enable_sensors(_: *mut c_void, _: bool) -> bool {
         true
     }
@@ -169,9 +170,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         product_id: 0x0df2,
         name: c"PadNorm Test DualSense Edge".as_ptr(),
         ntouchpads: 1,
-        nsensors: 1,
+        nsensors: sensors.len() as u16,
         touchpads: &touchpad,
-        sensors: &sensor,
+        sensors: sensors.as_ptr(),
         SetSensorsEnabled: Some(enable_sensors),
         ..descriptor
     };
@@ -195,13 +196,36 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         ).unwrap()
     };
     let gyro = [0.5, -0.25, 1.0];
+    let accel = [0.0, 9.8, 0.0];
     assert!(unsafe { touch(joystick, 0, 1, true, 0.75, 0.25, 1.0) });
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 1, gyro.as_ptr(), 3) });
+    assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
     assert_eq!(sample.contacts, [None, Some([0.75, 0.25])]);
     assert_eq!(sample.input.touched, [false, true]);
     assert_eq!(sample.gyro, gyro);
+    assert_eq!(sample.accel, accel);
+    let path = format!("sdl:{}", id.0);
+    assert_eq!(
+        sdl.take_report_count(&path).map(|count| count.get()),
+        Some(1)
+    );
+    assert_eq!(sdl.take_report_count(&path), None);
+
+    // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
+    assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
+    assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(sdl.take_report_count(&path), None);
+
+    // 保持相同的陀螺仪读值，新到的报告仍然计入。
+    assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(
+        sdl.take_report_count(&path).map(|count| count.get()),
+        Some(1)
+    );
 
     let library = &sdl.api._library;
     let was_init = unsafe {

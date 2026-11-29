@@ -54,8 +54,9 @@ pub(super) struct Status {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Metrics {
-    pub frequency_hz: u32,
-    // 输出成功的实体输入在原生提交前的平均映射处理耗时。
+    /// SDL 后端提供可逐份计数的实体报告时才显示频率。
+    pub frequency_hz: Option<u32>,
+    // 映射事件在原生提交前的平均处理耗时。
     pub mapping_time: Option<Duration>,
 }
 
