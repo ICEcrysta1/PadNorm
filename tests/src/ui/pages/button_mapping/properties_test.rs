@@ -216,6 +216,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
             &mut shell,
             &viewport,
         );
+        assert!(!shell.is_layout_invalid());
         (shell.is_event_captured(), messages)
     };
     let row_y = |node: &layout::Node, index| {
@@ -281,13 +282,26 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         .1
         .is_empty()
     );
-    node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    assert_eq!(row_y(&node, 2), original_row);
     #[expect(
         clippy::disallowed_methods,
         reason = "等待行内重排动画推进后再核对布局，属单次时序等待而非重试循环"
     )]
     std::thread::sleep(std::time::Duration::from_millis(180));
+    let mut messages = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    view.as_widget_mut().update(
+        &mut tree,
+        &Event::Window(iced::window::Event::RedrawRequested(
+            std::time::Instant::now(),
+        )),
+        Layout::new(&node),
+        mouse::Cursor::Available(marker),
+        &renderer,
+        &mut clipboard::Null,
+        &mut shell,
+        &viewport,
+    );
+    assert!(!shell.is_layout_invalid());
     node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     assert!(row_y(&node, 2) > original_row);
 

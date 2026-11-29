@@ -950,10 +950,13 @@ fn curve_fields(
                 ),
             )
         });
-    column![count, controls::reorder_column(rows, 9.0)]
-        .spacing(9)
-        .width(Fill)
-        .into()
+    column![
+        count,
+        controls::reorder_column(rows, 9.0, controls::ReorderDrag::Disabled)
+    ]
+    .spacing(9)
+    .width(Fill)
+    .into()
 }
 
 fn toggle_row<Message: Clone + 'static>(

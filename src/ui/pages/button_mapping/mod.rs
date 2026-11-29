@@ -442,11 +442,13 @@ impl Page {
         &'a self,
         palette: Palette,
         baseline: &'a Snapshot,
-        busy: bool,
+        catalog: &Catalog,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
-        let can_save = !busy && self.dirty();
-        let can_discard = !busy && (can_save || self.conflict);
+        let busy = catalog.controls_busy();
+        let dirty = self.dirty();
+        let can_save = !catalog.busy() && dirty;
+        let can_discard = !busy && (dirty || self.conflict);
         let header = responsive(move |size| {
             let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
             let title = || {

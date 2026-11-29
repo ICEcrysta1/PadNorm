@@ -292,6 +292,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
     let mapping = pages::button_mapping::Page::new(&snapshot);
+    let profiles = catalog::Catalog::new_test(directory.clone());
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
@@ -353,18 +354,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
             check(
-                mapping.view(palette, &snapshot, false, &plugins.button_icons),
+                mapping.view(palette, &snapshot, &profiles, &plugins.button_icons),
                 &mut renderer,
                 Size::new(width, 720.0),
             );
         }
         check(
-            saved.view(palette, &snapshot, false, &plugins.button_icons),
+            saved.view(palette, &snapshot, &profiles, &plugins.button_icons),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(palette, &snapshot, false, &plugins.button_icons),
+            dirty.view(palette, &snapshot, &profiles, &plugins.button_icons),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );

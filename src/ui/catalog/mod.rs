@@ -33,6 +33,7 @@ use crate::settings::Settings;
 use crate::settings::catalog::CatalogFeed;
 use crate::settings::catalog::Observations;
 use crate::settings::catalog::Snapshot;
+use crate::settings::is_default_profile;
 use crate::ui::controls;
 use crate::ui::next_retry_delay;
 use crate::ui::theme::Palette;
@@ -60,6 +61,7 @@ pub(super) struct Catalog {
 pub(super) enum OperationKind {
     Activate,
     Edit,
+    Reorder,
 }
 
 #[derive(Clone)]
@@ -86,6 +88,7 @@ pub(super) enum Message {
     Synced(&'static str, u64, Instant, Arc<Snapshot>),
     RetrySync(&'static str, Duration),
     Activate(String),
+    MoveProfile(&'static str, String, String),
     ProfileAction(String, profile_menu::Action),
     NewProfile,
     ImportProfile,
@@ -261,6 +264,25 @@ impl Catalog {
                     Message::Written,
                 );
             }
+            Message::MoveProfile(id, source, target)
+                if !draft_dirty && self.profile_edit.is_none() =>
+            {
+                let Some((_, saved)) = self.selected_snapshot().filter(|(device, _)| *device == id)
+                else {
+                    return Task::none();
+                };
+                let saved = saved.clone();
+                return self.operation(
+                    OperationKind::Reorder,
+                    Some(id),
+                    move |directory| {
+                        saved
+                            .move_profile(&directory, &source, &target)
+                            .map(Box::new)
+                    },
+                    Message::Written,
+                );
+            }
             Message::ProfileAction(name, action) if !draft_dirty && self.profile_edit.is_none() => {
                 let Some((_, saved)) = self.selected_snapshot() else {
                     return Task::none();
@@ -273,7 +295,7 @@ impl Catalog {
                     return Task::none();
                 }
                 if matches!(action, profile_menu::Action::Rename) {
-                    if !is_default(&name) {
+                    if !is_default_profile(&name) {
                         self.profile_edit = Some(ProfileNameEdit {
                             name: profile_name(&name).to_owned(),
                             original: Some(name),
@@ -423,6 +445,15 @@ impl Catalog {
             return Space::new().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];
+        let device = snapshot.device.id;
+        let pinned = usize::from(
+            catalog
+                .profiles
+                .first()
+                .is_some_and(|name| is_default_profile(name)),
+        );
+        let reordering = self.operation.active() == Some(&OperationKind::Reorder);
+        let enabled = enabled && !reordering;
         let editable = enabled || (self.profile_edit.is_some() && !self.controls_busy());
         let add = profile_menu::add(palette, enabled);
         let mut content = column![
@@ -436,10 +467,14 @@ impl Catalog {
         .spacing(14)
         .width(Fill);
         let entries = catalog.profiles.iter().map(|name| {
+            let key = (device, name.clone());
             if let Some(edit) = &self.profile_edit
                 && edit.original.as_ref() == Some(name)
             {
-                return profile_menu::editor(palette, &edit.name, editable, self.controls_busy());
+                return (
+                    key,
+                    profile_menu::editor(palette, &edit.name, editable, self.controls_busy()),
+                );
             }
             let active = name == &catalog.active;
             let entry = controls::button(
@@ -460,15 +495,27 @@ impl Catalog {
             )
             .width(Fill)
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
-            row![
+            let item = row![
                 entry,
                 profile_menu::view(palette, name, enabled, catalog.profiles.len() > 1)
             ]
             .spacing(8)
-            .align_y(iced::Center)
-            .into()
+            .align_y(iced::Center);
+            (key, item.into())
         });
-        content = content.push(column(entries).spacing(14));
+        let drag = if reordering {
+            controls::ReorderDrag::Saving
+        } else if enabled && !self.busy() && catalog.profiles.len() > pinned + 1 {
+            controls::ReorderDrag::Enabled {
+                pinned,
+                on_drop: |(device, source): &(&'static str, String), (_, target)| {
+                    Message::MoveProfile(device, source.clone(), target.clone())
+                },
+            }
+        } else {
+            controls::ReorderDrag::Disabled
+        };
+        content = content.push(controls::reorder_column(entries, 14.0, drag));
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
@@ -497,6 +544,14 @@ impl Catalog {
     /// 激活期间继续显示并保留旧配置的控件，输入消息仍由操作门控拦截。
     pub(super) fn controls_busy(&self) -> bool {
         self.operation.active() == Some(&OperationKind::Edit)
+    }
+
+    /// 排序只占用写入槽位，仍可编辑映射草稿。
+    pub(super) fn mapping_busy(&self) -> bool {
+        matches!(
+            self.operation.active(),
+            Some(OperationKind::Activate | OperationKind::Edit)
+        )
     }
 
     pub(super) fn operation<T: Send + 'static, M: Send + 'static>(
@@ -575,13 +630,8 @@ pub(super) fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
     controls::operation_icon(action::CHECK, size, color)
 }
 
-/// 默认配置名判定统一忽略大小写（Windows 文件名不区分大小写）。
-pub(super) fn is_default(name: &str) -> bool {
-    name.eq_ignore_ascii_case("default.yaml")
-}
-
 pub(super) fn profile_name(filename: &str) -> &str {
-    if is_default(filename) {
+    if is_default_profile(filename) {
         message::profile_default()
     } else {
         filename.strip_suffix(".yaml").unwrap_or(filename)

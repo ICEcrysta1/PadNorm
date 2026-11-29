@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::settings::is_default_profile;
 use crate::ui::controls;
 use crate::ui::theme::Palette;
 
@@ -180,7 +181,7 @@ pub(super) fn view(
     )
     .padding(6)
     .on_press_maybe(enabled.then_some(()));
-    let protected = super::is_default(name);
+    let protected = is_default_profile(name);
     let action_item = |title, data, action, allowed: bool, danger| {
         item(
             palette,

@@ -43,6 +43,7 @@ pub(in crate::ui) use layout::property_panel;
 pub(in crate::ui) use layout::selection_summary;
 pub(in crate::ui) use popup::CONTENT_PADDING as POPUP_PADDING;
 pub(in crate::ui) use popup::popup_panel;
+pub(in crate::ui) use reorder::ReorderDrag;
 pub(in crate::ui) use reorder::reorder_column;
 pub(in crate::ui) use segmented::Appearance as SegmentedAppearance;
 pub(in crate::ui) use segmented::view as segmented;

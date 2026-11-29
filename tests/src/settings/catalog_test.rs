@@ -243,6 +243,75 @@ fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() 
 }
 
 #[test]
+fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-catalog-order-{}", std::process::id()));
+    let settings_path = directory.join("settings.yaml");
+    let model = device();
+    let settings = Settings::load_at(&settings_path).unwrap();
+    load_active(&directory, &settings, model).unwrap();
+    let snapshot = Snapshot::read(&directory, model)
+        .unwrap()
+        .create(&directory, "A")
+        .unwrap()
+        .create(&directory, "B")
+        .unwrap()
+        .create(&directory, "C")
+        .unwrap();
+    let mut legacy = snapshot.settings;
+    let catalog = legacy.devices.get_mut(model.id).unwrap();
+    catalog.profiles.rotate_left(1);
+    catalog.profiles[3] = "DEFAULT.yaml".into();
+    fs::write(&settings_path, serde_saphyr::to_string(&legacy).unwrap()).unwrap();
+    let normalized = Settings::reload_at(&settings_path).unwrap();
+    assert_eq!(
+        normalized.devices[model.id].profiles,
+        ["DEFAULT.yaml", "A.yaml", "B.yaml", "C.yaml"]
+    );
+
+    let snapshot = Snapshot::read(&directory, model).unwrap();
+    // 排序与映射文件内容无关，外部编辑后仍可提交目录顺序。
+    let active_text = format!("{}\n# 外部编辑\n", read_text(&snapshot.path).unwrap());
+    fs::write(&snapshot.path, &active_text).unwrap();
+    let moved = snapshot
+        .move_profile(&directory, "A.yaml", "C.yaml")
+        .unwrap();
+    let settings = Settings::parse(&read_text(&settings_path).unwrap()).unwrap();
+    assert_eq!(
+        settings.devices[model.id].profiles,
+        ["DEFAULT.yaml", "B.yaml", "C.yaml", "A.yaml"]
+    );
+    assert_eq!(settings.devices[model.id].active, "C.yaml");
+    assert_eq!(moved.path, snapshot.path);
+    assert_eq!(moved.profile, snapshot.profile);
+    assert_eq!(read_text(&moved.path).unwrap(), active_text);
+    let mut draft = snapshot.profile.clone();
+    draft.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let saved = snapshot.save(&directory, &draft).unwrap();
+    assert_eq!(saved.profile, draft);
+    assert_eq!(saved.settings.devices[model.id], settings.devices[model.id]);
+    assert!(
+        snapshot
+            .move_profile(&directory, "B.yaml", "C.yaml")
+            .is_err()
+    );
+    assert_eq!(
+        moved
+            .move_profile(&directory, "A.yaml", "DEFAULT.yaml")
+            .unwrap()
+            .settings,
+        settings
+    );
+    let moved = moved.move_profile(&directory, "A.yaml", "B.yaml").unwrap();
+    assert_eq!(moved.settings, normalized);
+
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn profile_menu_operations_preserve_content_active_selection_and_existing_files() {
     let root = std::env::temp_dir().join(format!(
         "padnorm-profile-menu-{}-{}",

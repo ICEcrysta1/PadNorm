@@ -22,6 +22,7 @@ use super::file::read_text;
 use super::file::repair_file;
 use super::file::save_config;
 use super::file::save_file;
+use super::is_default_profile;
 use super::profile::Profile;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
@@ -42,7 +43,7 @@ pub(crate) fn load_active(
     let text = match read_text(&path) {
         Err(error)
             if error.kind() == io::ErrorKind::NotFound
-                && settings.devices[device.id].active == "default.yaml" =>
+                && is_default_profile(&settings.devices[device.id].active) =>
         {
             create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
             read_text(&path)?
@@ -168,7 +169,14 @@ impl Snapshot {
                 let content = profile.to_yaml()?;
                 settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
                 // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
-                if settings.devices.get(device.id) != self.settings.devices.get(device.id)
+                // 目录顺序变化不改变映射草稿所属的配置。
+                let expected = &self.settings.devices[device.id];
+                let current = &settings.devices[device.id];
+                if current.profiles.len() != expected.profiles.len()
+                    || !current
+                        .profiles
+                        .iter()
+                        .all(|name| expected.profiles.contains(name))
                     || settings.active_profile_path(directory, device.id)? != path
                 {
                     return Err(io::Error::other(message::err_mapping_external_change()));
@@ -193,6 +201,44 @@ impl Snapshot {
         )
     }
 
+    pub(crate) fn move_profile(
+        &self,
+        directory: &Path,
+        source: &str,
+        target: &str,
+    ) -> io::Result<Self> {
+        if source == target || is_default_profile(source) || is_default_profile(target) {
+            return Ok(self.clone());
+        }
+        let expected = &self.settings.devices[self.device.id];
+        let mut catalog = expected.clone();
+        let index = |name| {
+            catalog
+                .profiles
+                .iter()
+                .position(|profile| profile == name)
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        message::err_mapping_registered(),
+                    )
+                })
+        };
+        let (from, to) = (index(source)?, index(target)?);
+        let profile = catalog.profiles.remove(from);
+        catalog.profiles.insert(to, profile);
+        let settings = Settings::save_device_profiles_at(
+            &directory.join("settings.yaml"),
+            self.device.id,
+            expected,
+            catalog,
+        )?;
+        Ok(Self {
+            settings,
+            ..self.clone()
+        })
+    }
+
     pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let profile = Profile::for_device(self.device);
         self.check_current(directory)?.create_profile(
@@ -215,7 +261,7 @@ impl Snapshot {
     pub(crate) fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let source_path = current.profile_path(directory, source)?;
-        if source.eq_ignore_ascii_case("default.yaml") {
+        if is_default_profile(source) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 message::err_mapping_rename_default(),
@@ -307,7 +353,7 @@ impl Snapshot {
                     message::err_mapping_delete_registered(),
                 )
             })?;
-        if name.eq_ignore_ascii_case("default.yaml") || catalog.profiles.len() == 1 {
+        if is_default_profile(name) || catalog.profiles.len() == 1 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 message::err_mapping_delete_default(),
@@ -318,7 +364,7 @@ impl Snapshot {
             catalog.active = catalog
                 .profiles
                 .iter()
-                .find(|profile| profile.eq_ignore_ascii_case("default.yaml"))
+                .find(|profile| is_default_profile(profile))
                 .unwrap_or(&catalog.profiles[0])
                 .clone();
         }
