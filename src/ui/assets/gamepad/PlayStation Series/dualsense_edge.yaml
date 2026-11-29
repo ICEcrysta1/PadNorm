@@ -22,37 +22,37 @@ controls:
     anchor: [437.38, 214.178]
     hit_size: [16, 30]
     shape_ids: [create_outline]
-    position: {side: left, x: 16, y: 108.5}
+    position: {side: top, x: -98, y: 0}
   - control: dpad_up
     anchor: [383, 251]
     hit_size: [36, 40]
     shape_ids: [_十字_按钮-3]
-    position: {side: left, x: 16, y: 157.75}
+    position: {side: left, x: 16, y: 108.5}
   - control: dpad_left
     anchor: [344, 290.083]
     hit_size: [40, 36]
     shape_ids: [_十字_按钮-2]
-    position: {side: left, x: 16, y: 207}
+    position: {side: left, x: 16, y: 157.75}
   - control: dpad_down
     anchor: [383, 329]
     hit_size: [36, 40]
     shape_ids: [_十字_按钮]
-    position: {side: left, x: 16, y: 256.25}
+    position: {side: left, x: 16, y: 207}
   - control: dpad_right
     anchor: [422, 290.083]
     hit_size: [40, 36]
     shape_ids: [_十字_按钮-4]
-    position: {side: left, x: 16, y: 305.5}
+    position: {side: left, x: 16, y: 256.25}
   - control: left_stick
     anchor: [488, 386.277]
     hit_size: [101, 101]
     shape_ids: [_摇杆_本体-2]
-    position: {side: left, x: 16, y: 354.75}
+    position: {side: left, x: 16, y: 305.5}
   - control: left_stick_press
     anchor: [488, 386.277]
     hit_size: [101, 101]
     shape_ids: [_摇杆_底座-2]
-    position: {side: left, x: 16, y: 404}
+    position: {side: left, x: 16, y: 354.75}
   - control: right_trigger
     anchor: [816.936, 106.650]
     hit_size: [80.669, 82.901]
@@ -67,37 +67,37 @@ controls:
     anchor: [762.618, 214.178]
     hit_size: [16, 30]
     shape_ids: [options_outline]
-    position: {side: right, x: 16, y: 108.5}
+    position: {side: top, x: 58, y: 0}
   - control: north
     anchor: [817.349, 239.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-3]
-    position: {side: right, x: 16, y: 157.75}
+    position: {side: right, x: 16, y: 108.5}
   - control: east
     anchor: [868.348, 290.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-4]
-    position: {side: right, x: 16, y: 207}
+    position: {side: right, x: 16, y: 157.75}
   - control: south
     anchor: [817.349, 341.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮]
-    position: {side: right, x: 16, y: 256.25}
+    position: {side: right, x: 16, y: 207}
   - control: west
     anchor: [766.349, 290.537]
     hit_size: [44, 44]
     shape_ids: [_索尼4色_按钮-2]
-    position: {side: right, x: 16, y: 305.5}
+    position: {side: right, x: 16, y: 256.25}
   - control: right_stick
     anchor: [712, 386.277]
     hit_size: [101, 101]
     shape_ids: [_摇杆_本体]
-    position: {side: right, x: 16, y: 354.75}
+    position: {side: right, x: 16, y: 305.5}
   - control: right_stick_press
     anchor: [712, 386.277]
     hit_size: [101, 101]
     shape_ids: [_摇杆_底座]
-    position: {side: right, x: 16, y: 404}
+    position: {side: right, x: 16, y: 354.75}
   - control: touchpad_left
     shape_ids: [touchpad_region]
     half: left

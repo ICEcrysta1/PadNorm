@@ -21,41 +21,41 @@ controls:
     anchor: [547.5, 271.3]
     hit_size: [32, 32]
     shape_ids: [_选择]
-    position: {side: left, x: 16, y: 108.5}
+    position: {side: top, x: -72, y: 0}
   - control: left_stick
     anchor: [416.045, 270.8]
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆本体]
-    position: {side: left, x: 16, y: 157.75}
+    position: {side: left, x: 16, y: 108.5}
   - control: left_stick_press
     anchor: [416.045, 270.8]
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆_底座]
-    position: {side: left, x: 16, y: 207}
+    position: {side: left, x: 16, y: 157.75}
   - control: dpad_up
     anchor: [505, 354]
     hit_size: [32, 32]
     shape_ids: [xbox_dpad]
     sector: up
-    position: {side: left, x: 16, y: 256.25}
+    position: {side: left, x: 16, y: 207}
   - control: dpad_left
     anchor: [470, 389.09]
     hit_size: [32, 32]
     shape_ids: [xbox_dpad]
     sector: left
-    position: {side: left, x: 16, y: 305.5}
+    position: {side: left, x: 16, y: 256.25}
   - control: dpad_down
     anchor: [505, 424]
     hit_size: [32, 32]
     shape_ids: [xbox_dpad]
     sector: down
-    position: {side: left, x: 16, y: 354.75}
+    position: {side: left, x: 16, y: 305.5}
   - control: dpad_right
     anchor: [540, 389.09]
     hit_size: [32, 32]
     shape_ids: [xbox_dpad]
     sector: right
-    position: {side: left, x: 16, y: 404}
+    position: {side: left, x: 16, y: 354.75}
   - control: right_trigger
     anchor: [770, 90]
     hit_size: [65, 75]
@@ -70,37 +70,37 @@ controls:
     anchor: [652.5, 271.3]
     hit_size: [32, 32]
     shape_ids: [_菜单]
-    position: {side: right, x: 16, y: 108.5}
+    position: {side: top, x: 32, y: 0}
   - control: north
     anchor: [784.619, 224.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_y]
-    position: {side: right, x: 16, y: 157.75}
+    position: {side: right, x: 16, y: 108.5}
   - control: east
     anchor: [832.619, 272.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_b]
-    position: {side: right, x: 16, y: 207}
+    position: {side: right, x: 16, y: 157.75}
   - control: south
     anchor: [784.619, 320.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_a]
-    position: {side: right, x: 16, y: 256.25}
+    position: {side: right, x: 16, y: 207}
   - control: west
     anchor: [736.619, 272.693]
     hit_size: [48, 48]
     shape_ids: [xbox_button_x]
-    position: {side: right, x: 16, y: 305.5}
+    position: {side: right, x: 16, y: 256.25}
   - control: right_stick
     anchor: [693.632, 379.788]
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆本体-2]
-    position: {side: right, x: 16, y: 354.75}
+    position: {side: right, x: 16, y: 305.5}
   - control: right_stick_press
     anchor: [693.632, 379.788]
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆_底座-2]
-    position: {side: right, x: 16, y: 404}
+    position: {side: right, x: 16, y: 354.75}
   - control: home
     anchor: [600, 204]
     hit_size: [45, 45]

@@ -512,6 +512,37 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 }
 
 #[test]
+fn dualsense_create_and_options_routes_use_one_diagonal() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            for (target, route) in layout.targets.iter().zip(&layout.routes) {
+                if matches!(
+                    target.selection,
+                    Selection::Button(GamepadButton::Select | GamepadButton::Start)
+                ) {
+                    let [source, departure, bend, end] = route.as_slice() else {
+                        panic!(
+                            "{} {size:?} {:?} 的引线应为竖线、斜线、竖线：{route:?}",
+                            device.id, target.selection
+                        );
+                    };
+                    assert_eq!(source.x, departure.x);
+                    assert_eq!(bend.x, end.x);
+                    assert!(
+                        source.y > departure.y && departure.y > bend.y && bend.y > end.y,
+                        "{} {size:?} {:?} 的引线应持续向上：{route:?}",
+                        device.id,
+                        target.selection
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn triangle_leader_points_to_its_center_and_clears_circle() {
     for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();

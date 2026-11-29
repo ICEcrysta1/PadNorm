@@ -137,10 +137,6 @@ pub(in crate::ui) fn route(
     let direction = if dy < 0.0 { -1.0 } else { 1.0 };
     let tail = 24.0_f32.min(span / 2.0);
     let tail_start = Point::new(end.x - tail, end.y);
-    // 尾段独立保留，后续倒角和骨架都不能让斜线直接抵达按钮。
-    if !scene.clear(&[tail_start, end]) {
-        return Vec::new();
-    }
     if dy == 0.0 && scene.clear(&[start, end]) {
         return vec![side.world(start), side.world(end)];
     }
@@ -177,7 +173,8 @@ pub(in crate::ui) fn route(
         }
     }
     let diagonal = dy.abs();
-    let departure_limit = span - tail - diagonal;
+    // 从起点附近开始尝试斜线，空间不足时缩短尾段，仍保留一半长度供缩放时对齐按钮。
+    let departure_limit = span - diagonal - tail / 2.0;
     if departure_limit >= 0.0 && diagonal > 0.0 {
         let mut departures = vec![0.0, departure_limit];
         for p in &vertices {
@@ -197,7 +194,9 @@ pub(in crate::ui) fn route(
         }
     }
     // 三段路径确实无解时才增加直角避让段；交叉不构成绕路理由。
-    if let Some(points) = scene.rectangular(start, tail_start) {
+    if scene.clear(&[tail_start, end])
+        && let Some(points) = scene.rectangular(start, tail_start)
+    {
         let mut points = scene.chamfer(points);
         points.push(end);
         let points = simplify(points);
