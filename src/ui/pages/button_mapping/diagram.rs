@@ -1,4 +1,4 @@
-//! 内置型号布局决定控件身份与位置；SVG 轮廓负责高亮和命中，引线在布局后计算。
+//! 组装控件几何、SVG 命中与高亮、引线及实时缩放。
 
 use crate::i18n::message;
 use std::collections::VecDeque;
@@ -55,24 +55,19 @@ use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
 
 use super::Message;
+use super::layout::CANVAS;
+use super::layout::Groups;
+use super::layout::IMAGE_TOP;
+use super::layout::IMAGE_WIDTH;
+use super::layout::ROW_PITCH;
 use super::selection::Selection;
 use super::selection::target_icon;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Definition {
-    canvas: Canvas,
+    layout: Groups,
     controls: Vec<Control>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Canvas {
-    width: f32,
-    height: f32,
-    image_top: f32,
-    image_side_space: f32,
-    button_size: [f32; 2],
 }
 
 #[derive(Deserialize)]
@@ -86,47 +81,24 @@ struct Control {
     sector: Option<DpadSector>,
     #[serde(default = "enabled")]
     interactive: bool,
-    position: Position,
 }
 
 fn enabled() -> bool {
     true
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Position {
-    side: Edge,
-    x: f32,
-    y: f32,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Edge {
-    Left,
-    Right,
-    Top,
-    Bottom,
-}
-
-impl From<Edge> for Side {
-    fn from(edge: Edge) -> Self {
-        match edge {
-            Edge::Left => Self::Left,
-            Edge::Right => Self::Right,
-            Edge::Top => Self::Top,
-            Edge::Bottom => Self::Bottom,
-        }
-    }
+struct PlacedControl {
+    definition: Control,
+    selection: Selection,
+    shape: Option<Arc<SvgShape>>,
+    side: Side,
+    button: Rectangle,
 }
 
 struct Builtin {
     device: &'static DeviceDefinition,
-    selections: Vec<Selection>,
-    definition: Definition,
+    controls: Vec<PlacedControl>,
     geometry: SvgGeometry,
-    shapes: Vec<Option<Arc<SvgShape>>>,
     reference: OnceLock<Layout>,
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
@@ -135,14 +107,14 @@ impl Builtin {
     fn load(device: &'static DeviceDefinition) -> io::Result<Self> {
         let art = GamepadArt::for_model(device.id)
             .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
-        let definition: Definition =
+        let Definition { layout, controls } =
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_svg(art.svg)?;
         let expected: Vec<_> = Selection::for_device(device).collect();
-        let mut controls = Vec::new();
-        for control in &definition.controls {
+        let mut selections = Vec::new();
+        for control in &controls {
             let selection = Selection::parse(&control.control)?;
-            if controls.contains(&selection) {
+            if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
             }
             if !expected.contains(&selection) {
@@ -154,24 +126,32 @@ impl Builtin {
             if control.half.is_none() && (control.anchor.is_none() || control.hit_size.is_none()) {
                 return Err(io::Error::other(message::err_ui_layout_anchor()));
             }
-            controls.push(selection);
+            selections.push(selection);
         }
-        if controls.len() != expected.len()
-            || expected.iter().any(|control| !controls.contains(control))
-        {
+        if selections.len() != expected.len() {
             return Err(io::Error::other(message::err_ui_layout_incomplete()));
         }
-        let shapes = definition
-            .controls
-            .iter()
-            .map(|control| geometry.shape(&control.shape_ids, control.half, control.sector))
+        let positions = layout.positions(&selections)?;
+        let controls = controls
+            .into_iter()
+            .zip(selections)
+            .zip(positions)
+            .map(|((definition, selection), (side, button))| {
+                let shape =
+                    geometry.shape(&definition.shape_ids, definition.half, definition.sector)?;
+                Ok(PlacedControl {
+                    definition,
+                    selection,
+                    shape,
+                    side,
+                    button,
+                })
+            })
             .collect::<io::Result<_>>()?;
         Ok(Self {
             device,
-            selections: controls,
-            definition,
+            controls,
             geometry,
-            shapes,
             reference: OnceLock::new(),
             layouts: Mutex::default(),
         })
@@ -245,9 +225,9 @@ impl Request {
         self.selection == other.selection && self.theme == other.theme
     }
 
-    fn layout_size(self, canvas: &Canvas) -> Size {
+    fn layout_size(self) -> Size {
         // 高度限制手柄缩放时，多出的横向留白只在绘制时用于居中。
-        let fitted_width = (self.size.height / canvas.height) * canvas.width;
+        let fitted_width = (self.size.height / CANVAS.height) * CANVAS.width;
         Size::new(self.size.width.min(fitted_width), self.size.height)
     }
 }
@@ -272,8 +252,7 @@ impl fmt::Debug for Prepared {
 
 impl Prepared {
     fn matches(&self, request: Request) -> bool {
-        self.request.same_appearance(request)
-            && self.layout.size == request.layout_size(&self.builtin.definition.canvas)
+        self.request.same_appearance(request) && self.layout.size == request.layout_size()
     }
 
     fn build(
@@ -285,7 +264,7 @@ impl Prepared {
             Some(previous) => previous.builtin.clone(),
             None => Arc::new(Builtin::load(device)?),
         };
-        let size = request.layout_size(&builtin.definition.canvas);
+        let size = request.layout_size();
         let layout = builtin.routed_layout(size);
         let selected_shape = layout
             .targets
@@ -320,7 +299,7 @@ impl Prepared {
 
     fn presentation(&self, viewport: Size) -> (Arc<Layout>, mesh::Cache) {
         let request = Request::for_view(viewport, self.request.selection, self.request.theme);
-        let size = request.layout_size(&self.builtin.definition.canvas);
+        let size = request.layout_size();
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
         }
@@ -354,36 +333,31 @@ struct Layout {
 impl Layout {
     fn project(&self, size: Size) -> Self {
         let fit = (size.width / self.size.width).min(size.height / self.size.height);
-        let mut previous = [None, None];
         let mut first = f32::INFINITY;
         let mut last = f32::NEG_INFINITY;
-        let mut row_scale = 0.0_f32;
         for target in &self.targets {
-            let column = match target.side {
-                Side::Left => 0,
-                Side::Right => 1,
-                _ => continue,
-            };
-            let center = target.button.center_y();
-            first = first.min(center);
-            last = last.max(center);
-            if let Some(previous) = previous[column].replace(center) {
-                row_scale = row_scale.max(target.button.height / (center - previous).abs());
+            if matches!(target.side, Side::Left | Side::Right) {
+                let center = target.button.center_y();
+                first = first.min(center);
+                last = last.max(center);
             }
         }
         // 紧凑画布先收缩外围留白，给固定大小的按钮留出原有的列间距。
         let button = self.targets[0].button.size();
-        let max_rows = (size.height - button.height) / (last - first);
-        let max_width = (size.width - 2.0 * button.width) / self.image.width;
-        let scale = fit.max(row_scale.min(max_rows).min(max_width));
-        let min_y = button.height / 2.0 - first * scale;
-        let max_y = size.height - button.height / 2.0 - last * scale;
-        let offset = Point::new(
-            (size.width - self.size.width * scale) / 2.0,
-            ((size.height - self.size.height * scale) / 2.0)
-                .max(min_y)
-                .min(max_y),
-        );
+        let scale = if last > first {
+            let max_rows = (size.height - button.height) / (last - first);
+            let max_width = (size.width - 2.0 * button.width) / self.image.width;
+            fit.max((button.height / ROW_PITCH).min(max_rows).min(max_width))
+        } else {
+            fit
+        };
+        let mut offset_y = (size.height - self.size.height * scale) / 2.0;
+        if first <= last {
+            let min_y = button.height / 2.0 - first * scale;
+            let max_y = size.height - button.height / 2.0 - last * scale;
+            offset_y = offset_y.max(min_y).min(max_y);
+        }
+        let offset = Point::new((size.width - self.size.width * scale) / 2.0, offset_y);
         let point = |point: Point| offset + Vector::new(point.x * scale, point.y * scale);
         let rect = |rect: Rectangle| {
             Rectangle::new(
@@ -629,8 +603,7 @@ const HIGHLIGHTED_LEADER_HALF_WIDTH: f32 = 1.0;
 
 fn route_layout(builtin: &Builtin) -> Layout {
     // 设计画布决定出线方向，紧凑布局只改变最终投影。
-    let canvas = &builtin.definition.canvas;
-    let size = Size::new(canvas.width, canvas.height);
+    let size = CANVAS;
     let (image, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
     let face_bounds = targets
@@ -841,8 +814,6 @@ impl Widget<Message, Theme, Renderer> for Links {
 }
 
 fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
-    let canvas = &builtin.definition.canvas;
-    let image_width = canvas.width - canvas.image_side_space;
     let shape = &builtin.geometry;
     let Rectangle {
         x: vx,
@@ -850,22 +821,20 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
         width: vw,
         height: vh,
     } = shape.bounds;
-    let scale = image_width / vw;
+    let scale = IMAGE_WIDTH / vw;
     let image = Rectangle::new(
-        Point::new((canvas.width - image_width) / 2.0, canvas.image_top),
-        Size::new(image_width, vh * scale),
+        Point::new((CANVAS.width - IMAGE_WIDTH) / 2.0, IMAGE_TOP),
+        Size::new(IMAGE_WIDTH, vh * scale),
     );
     let transform =
         |[x, y]: [f32; 2]| Point::new(image.x + (x - vx) * scale, image.y + (y - vy) * scale);
     let targets = builtin
-        .definition
         .controls
         .iter()
-        .zip(&builtin.shapes)
-        .zip(&builtin.selections)
-        .map(|((control, shape), &selection)| {
+        .map(|control| {
+            let selection = control.selection;
             let (anchor, [source_width, source_height]) =
-                source_geometry(control, shape.as_deref());
+                source_geometry(&control.definition, control.shape.as_deref());
             let anchor = transform(anchor);
             let padding = 1.5 * scale + 0.5;
             let source_bounds = Rectangle::new(
@@ -892,22 +861,14 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
             } else {
                 Obstacle::Rectangle(source_bounds)
             };
-            let x = match control.position.side {
-                Edge::Left => control.position.x,
-                Edge::Right => canvas.width - control.position.x - canvas.button_size[0],
-                Edge::Top | Edge::Bottom => canvas.width / 2.0 + control.position.x,
-            };
             Target {
                 selection,
                 anchor,
                 source,
-                button: Rectangle::new(
-                    Point::new(x, control.position.y),
-                    Size::new(canvas.button_size[0], canvas.button_size[1]),
-                ),
-                side: control.position.side.into(),
-                shape: shape.clone(),
-                interactive: control.interactive,
+                button: control.button,
+                side: control.side,
+                shape: control.shape.clone(),
+                interactive: control.definition.interactive,
             }
         })
         .collect();

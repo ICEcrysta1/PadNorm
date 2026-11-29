@@ -41,7 +41,7 @@ src/mapping/
 └── send_input.rs                     键鼠共用的边沿同步、失败处理与 Win32 事件提交
 
 src/ui/
-├── assets/gamepad/                   手柄轮廓 SVG 与交互布局 YAML
+├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 └── controls/gamepad_art.rs           从型号 ID 选择手柄轮廓与布局
 ```
 

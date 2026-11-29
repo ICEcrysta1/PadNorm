@@ -45,6 +45,8 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
         .style(move |_, status| style(palette, tone, status))
 }
 
+pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
+
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
 #[expect(
     clippy::disallowed_methods,
@@ -58,10 +60,10 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let opacity = if on_press.is_some() { 1.0 } else { 0.4 };
-    let icon = container(icon.view(32, opacity)).center(40);
+    let icon = container(icon.view(32, opacity)).center(MAPPING_BUTTON_SIZE);
     let button = button(icon)
-        .width(40)
-        .height(40)
+        .width(MAPPING_BUTTON_SIZE)
+        .height(MAPPING_BUTTON_SIZE)
         .padding(0)
         .on_press_maybe(on_press)
         .style(move |_, status| {
@@ -91,8 +93,8 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     stack![
         button,
         container(marker)
-            .width(40)
-            .height(40)
+            .width(MAPPING_BUTTON_SIZE)
+            .height(MAPPING_BUTTON_SIZE)
             .padding(3)
             .align_x(alignment::Horizontal::Right),
     ]

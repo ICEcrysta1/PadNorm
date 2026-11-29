@@ -17,6 +17,7 @@ mod slider;
 pub(in crate::ui) mod svg_geometry;
 mod toggle;
 
+pub(in crate::ui) use button::MAPPING_BUTTON_SIZE;
 pub(in crate::ui) use button::Tone as ButtonTone;
 pub(in crate::ui) use button::mapping as mapping_button;
 pub(in crate::ui) use button::view as button;

@@ -376,7 +376,11 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
         let padding = 2.0 * ControllerImage::padding(size.width);
         let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
-            for shape in builtin.shapes.iter().flatten() {
+            for shape in builtin
+                .controls
+                .iter()
+                .filter_map(|control| control.shape.as_ref())
+            {
                 let image = geometry.prepare(palette, size.width, Some(shape));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
@@ -432,13 +436,14 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
-        for (control, shape) in builtin.definition.controls.iter().zip(&builtin.shapes) {
-            if let Some(shape) = shape {
+        for control in &builtin.controls {
+            if let Some(shape) = &control.shape {
+                let (anchor, _) = source_geometry(&control.definition, Some(shape));
                 assert!(
-                    shape.contains(Point::from(source_geometry(control, Some(shape)).0)),
+                    shape.contains(Point::from(anchor)),
                     "{} 的 {:?} 连接点不在对应 SVG 轮廓内",
                     device.id,
-                    control.control
+                    control.selection
                 );
             }
         }
@@ -596,7 +601,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             let layout = builtin.routed_layout(size);
             let cache = link_mesh(
                 &layout,
-                builtin.selections[0],
+                builtin.controls[0].selection,
                 [palette.blue, palette.mapping_line],
             );
             empty |= cache.is_empty();
@@ -900,8 +905,8 @@ fn all_controls_keep_a_route_when_resized() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let size = Request::for_view(size, Selection::LeftStick, Palette::default())
-                .layout_size(&builtin.definition.canvas);
+            let size =
+                Request::for_view(size, Selection::LeftStick, Palette::default()).layout_size();
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {
