@@ -355,6 +355,66 @@ fn glow_extent_is_independent_of_the_outline_texture_size() {
 }
 
 #[test]
+#[ignore = "需要GPU的 Xbox 扳机与肩键间隙回归"]
+fn xbox_trigger_gaps_keep_the_outer_glow() {
+    use iced::advanced::Renderer as _;
+    use iced::advanced::renderer::Headless;
+
+    let geometry = SvgGeometry::from_svg(GamepadArt::for_model("xbox_360").unwrap().svg).unwrap();
+    let mut palette = Palette::default();
+    palette.background = Color::BLACK;
+    palette.controller_foreground = Color::BLACK;
+    palette.controller_flow = Color::BLACK;
+    palette.controller_glow = Color::from_rgb8(255, 0, 0);
+    let ControllerImage(program) = geometry.prepare(palette, FLOW_MAP_WIDTH, None);
+    let (width, height, transform) = geometry.raster(FLOW_MAP_WIDTH);
+    let size = Size::new(width as f32 / TEXTURE_SCALE, height as f32 / TEXTURE_SCALE);
+    let bounds = Rectangle::with_size(size);
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            crate::ui::theme::FONT,
+            crate::ui::theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let mut view: Element<'_, ()> = Shader::new(program)
+        .width(size.width)
+        .height(size.height)
+        .into();
+    let mut tree = Tree::new(&view);
+    let node = view
+        .as_widget_mut()
+        .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+    renderer.reset(bounds);
+    view.as_widget().draw(
+        &tree,
+        &mut renderer,
+        &Theme::Dark,
+        &renderer::Style {
+            text_color: Color::WHITE,
+        },
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &bounds,
+    );
+    let pixels = Headless::screenshot(
+        &mut renderer,
+        Size::new(width, height),
+        TEXTURE_SCALE,
+        Color::BLACK,
+    );
+    for (x, y) in [(756.0, 133.3), (770.4, 135.5), (785.0, 138.9)] {
+        for x in [x, 1200.0 - x] {
+            let px = (x * transform.sx + transform.tx) as u32;
+            let py = (y * transform.sy + transform.ty) as u32;
+            let red = pixels[((py * width + px) * 4) as usize];
+            assert!(red > 20, "Xbox 扳机与肩键间隙 ({x}, {y}) 失去外发光：{red}");
+        }
+    }
+}
+
+#[test]
 fn controller_glow_mask_and_field_follow_each_model_silhouette() {
     let palette = crate::ui::theme::Palette::default();
     for device in crate::mapping::gamepad::device::models::DEVICES {

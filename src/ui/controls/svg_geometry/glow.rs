@@ -21,8 +21,6 @@ const FALLOFF_TAIL: f32 = 0.01;
 pub(super) const FALLOFF_LUT_SIZE: usize = 256;
 /// 从目标线性亮度反算透明度的二分次数；调大提高精度，只影响缓存生成耗时。
 const FALLOFF_SOLVE_STEPS: usize = 12;
-/// 线稿闭运算半径，单位为纹理像素；调大会弥合更大的断口，也可能合并邻近细节。
-const SILHOUETTE_CLOSE_RADIUS: usize = 2;
 
 // 流光空间场精度及跨离散轮廓的平滑参数。
 /// 相位网格采样步长，单位为纹理像素；调大可降低生成耗时，但会减少轮廓细节。
@@ -345,59 +343,9 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
         .iter()
         .map(|pixel| u8::from(pixel.alpha() > 0))
         .collect();
-    let mut scratch_mask = vec![0; width * height];
-    let mut columns = vec![0_usize; width];
 
-    // 闭运算弥合线稿中抗锯齿或端点造成的微小断口，再从外部泛洪，得到实体剪影。
-    for dilate in [true, false] {
-        for y in 0..height {
-            let row = y * width;
-            let mut count: usize = mask[row..row + (SILHOUETTE_CLOSE_RADIUS + 1).min(width)]
-                .iter()
-                .map(|&value| value as usize)
-                .sum();
-            for x in 0..width {
-                let samples = (x + SILHOUETTE_CLOSE_RADIUS + 1).min(width)
-                    - x.saturating_sub(SILHOUETTE_CLOSE_RADIUS);
-                scratch_mask[y * width + x] =
-                    u8::from(if dilate { count > 0 } else { count == samples });
-                if x >= SILHOUETTE_CLOSE_RADIUS {
-                    count -= mask[row + x - SILHOUETTE_CLOSE_RADIUS] as usize;
-                }
-                if x + SILHOUETTE_CLOSE_RADIUS + 1 < width {
-                    count += mask[row + x + SILHOUETTE_CLOSE_RADIUS + 1] as usize;
-                }
-            }
-        }
-        columns.fill(0);
-        for row in scratch_mask
-            .chunks_exact(width)
-            .take((SILHOUETTE_CLOSE_RADIUS + 1).min(height))
-        {
-            for (count, &value) in columns.iter_mut().zip(row) {
-                *count += value as usize;
-            }
-        }
-        for y in 0..height {
-            let samples = (y + SILHOUETTE_CLOSE_RADIUS + 1).min(height)
-                - y.saturating_sub(SILHOUETTE_CLOSE_RADIUS);
-            for x in 0..width {
-                mask[y * width + x] = u8::from(if dilate {
-                    columns[x] > 0
-                } else {
-                    columns[x] == samples
-                });
-                if y >= SILHOUETTE_CLOSE_RADIUS {
-                    columns[x] -= scratch_mask[(y - SILHOUETTE_CLOSE_RADIUS) * width + x] as usize;
-                }
-                if y + SILHOUETTE_CLOSE_RADIUS + 1 < height {
-                    columns[x] +=
-                        scratch_mask[(y + SILHOUETTE_CLOSE_RADIUS + 1) * width + x] as usize;
-                }
-            }
-        }
-    }
-    // 按连续行段泛洪，复用二值蒙版的第三个值标记外部，避免为每个像素维护四邻域队列。
+    // 沿原始线稿的透明区域泛洪，保留扳机和肩键等部件之间通向外部的窄缝。
+    // 按连续行段标记外部，复用二值蒙版的第三个值。
     let mut queue = VecDeque::new();
     queue.push_back(0);
     while let Some(index) = queue.pop_front() {
