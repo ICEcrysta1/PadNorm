@@ -1,14 +1,13 @@
 //! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
 
-use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
-use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use super::OutputReport;
+use crate::mapping::gamepad::outputs::viiper::Feedback;
+use crate::mapping::gamepad::outputs::viiper::FeedbackTarget;
 use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
 
 type Create = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
@@ -30,15 +29,12 @@ struct DeviceState {
     reserved: [u8; 6],
 }
 
-// VIIPER 的反馈 ABI 只有设备句柄，没有 userdata。
-type Rumble = Box<dyn Fn(u8, u8) -> io::Result<()> + Send>;
-static RUMBLE_TARGETS: Mutex<BTreeMap<usize, Rumble>> = Mutex::new(BTreeMap::new());
-
 pub(crate) struct NativeDevice {
     server: UsbIpServer,
     device: usize,
     submit: Submit,
     remove_device: RemoveDevice,
+    feedback: Option<FeedbackTarget>,
 }
 
 impl NativeDevice {
@@ -82,6 +78,7 @@ impl NativeDevice {
             },
             server,
             device: 0,
+            feedback: None,
         };
         device.server.start(port)?;
         // 输出始终使用虚拟 Xbox 360 的 VID/PID。
@@ -99,6 +96,7 @@ impl NativeDevice {
         {
             return Err(io::Error::other(DeviceError::XboxAttach));
         }
+        device.feedback = Some(FeedbackTarget::new(device.device)?);
         if unsafe { set_rumble(device.device, Some(rumble)) } == 0 {
             return Err(io::Error::other(DeviceError::XboxFeedback));
         }
@@ -111,15 +109,10 @@ impl NativeDevice {
         Ok(device)
     }
 
-    pub fn bind_rumble(
-        &self,
-        feedback: impl Fn(u8, u8) -> io::Result<()> + Send + 'static,
-    ) -> io::Result<()> {
-        RUMBLE_TARGETS
-            .lock()
-            .map_err(|_| io::Error::other(DeviceError::XboxFeedbackLock))?
-            .insert(self.device, Box::new(feedback));
-        Ok(())
+    pub fn feedback(&self) -> Feedback {
+        self.feedback
+            .as_ref()
+            .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
     pub fn submit(&self, input: &OutputReport) -> io::Result<()> {
@@ -143,10 +136,7 @@ impl NativeDevice {
 impl Drop for NativeDevice {
     fn drop(&mut self) {
         if self.device != 0 {
-            // 回调在同一把锁内完成 I/O；移除目标时已等待在途反馈，之后不会再访问实体。
-            if let Ok(mut targets) = RUMBLE_TARGETS.lock() {
-                targets.remove(&self.device);
-            }
+            self.feedback.take();
             unsafe {
                 (self.remove_device)(self.device);
             }
@@ -155,17 +145,11 @@ impl Drop for NativeDevice {
 }
 
 unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
-    // Rust panic 不跨越 Go/C 的回调边界。
-    let _ = std::panic::catch_unwind(|| {
-        let Ok(targets) = RUMBLE_TARGETS.lock() else {
-            return;
-        };
-        if let Some(feedback) = targets.get(&handle)
-            && let Err(error) = feedback(left, right)
-        {
-            crate::messages::diagnostic(message::err_device_xbox_rumble(&error));
-        }
-    });
+    FeedbackTarget::update(
+        handle,
+        Feedback {
+            motors: [left, right],
+            color: None,
+        },
+    );
 }
-
-const _: () = assert!(std::mem::size_of::<DeviceState>() == 20);

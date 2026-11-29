@@ -10,11 +10,10 @@ use super::super::sdl::Sdl;
 use super::super::session::Session;
 use super::INPUT_POLL_INTERVAL;
 use crate::mapping::GamepadOutput;
-use crate::mapping::Input;
 use crate::mapping::Mapper;
+use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::keyboard::outputs::KeyboardOutput;
 use crate::mapping::mouse::outputs::MouseOutput;
-use crate::plugins::runtime::REPORT_IDLE_INTERVAL;
 use crate::plugins::runtime::Runtime as PluginRuntime;
 use crate::settings::profile::Profile;
 
@@ -28,6 +27,7 @@ pub(super) struct Active {
     pub(super) mapping: Mapper,
     pub(super) plugins: PluginRuntime,
     previous: Option<GamepadOutput>,
+    sample: Sample,
 }
 
 impl Active {
@@ -49,23 +49,21 @@ impl Active {
             mapping: Mapper::new(profile, capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),
             previous: None,
+            sample: Sample::default(),
         }
     }
 
-    pub(super) fn forward(&mut self, next: Option<Input>) -> io::Result<Duration> {
+    pub(super) fn forward(&mut self, next: Option<Sample>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
         self.mouse.sync(self.mapping.mouse_state())?;
         let received = next.is_some();
-        let repeat_interval = if self.model.is_xbox() {
-            INPUT_POLL_INTERVAL
-        } else {
-            REPORT_IDLE_INTERVAL
-        };
-        self.plugins.poll((!received).then_some(repeat_interval));
+        self.plugins
+            .poll((!received).then_some(INPUT_POLL_INTERVAL));
         let started = Instant::now();
-        let mut mapped = if let Some(input) = next {
-            self.mapping.apply(input, self.plugins.outputs())
+        let mut mapped = if let Some(sample) = next {
+            self.sample = sample;
+            self.mapping.apply(sample.input, self.plugins.outputs())
         } else {
             let Some(mapped) = self.mapping.reapply(self.plugins.outputs()) else {
                 return Ok(Duration::ZERO);
@@ -84,7 +82,7 @@ impl Active {
         // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。
         let mapping_time = started.elapsed();
         if received || self.previous.as_ref() != Some(&mapped) {
-            self.device.submit(&mapped)?;
+            self.device.submit(self.model, &mapped, &self.sample)?;
             self.previous = Some(mapped);
         }
         self.keyboard.sync(self.mapping.keyboard_state())?;

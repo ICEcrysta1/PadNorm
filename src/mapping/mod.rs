@@ -9,7 +9,6 @@ pub(crate) use gamepad::ButtonBinding;
 pub(crate) use gamepad::Curve;
 pub(crate) use gamepad::GamepadButton;
 pub(crate) use gamepad::GamepadOutput;
-pub(crate) use gamepad::Input;
 pub(crate) use gamepad::Mapper;
 pub(crate) use gamepad::NumberParameter;
 pub(crate) use gamepad::StickConfig;

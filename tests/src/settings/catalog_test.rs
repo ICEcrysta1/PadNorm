@@ -6,9 +6,9 @@
 use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
-use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
-use crate::mapping::gamepad::outputs::dualsense::encode;
+use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
+use crate::mapping::gamepad::outputs::tests::encode_dualsense as encode;
 use crate::settings::profile::Layer;
 use std::thread;
 

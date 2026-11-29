@@ -1,4 +1,4 @@
-﻿# 在项目缓存中构建本项目的原始 HID 扩展，保留 third_party 内的官方发行包。
+﻿# 在项目缓存中构建带 USB/IP 修正的 VIIPER，保留 third_party 内的官方发行包。
 param([string]$OutputDirectory = (Join-Path $PSScriptRoot '..\target\viiper_raw'))
 
 $ErrorActionPreference = 'Stop'
@@ -122,10 +122,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '源码补丁预检失败。' }
     & git.exe apply $patch
     if ($LASTEXITCODE -ne 0) { throw '源码补丁应用失败。' }
-    & $go test -mod=readonly ./device/dualsense ./internal/server/usb -run 'TestRaw|TestBuildConfigDescriptor' -count=1 -timeout=30s
-    if ($LASTEXITCODE -ne 0) { throw '原始 HID 回归验证失败。' }
+    & $go test -mod=readonly ./device/dualsense ./internal/server/usb -count=1 -timeout=30s
+    if ($LASTEXITCODE -ne 0) { throw 'VIIPER 回归验证失败。' }
     & $go build -mod=readonly -trimpath '-ldflags=-buildid=' -buildmode=c-shared -o $library ./lib/viiper
-    if ($LASTEXITCODE -ne 0) { throw '原始 HID DLL 构建失败。' }
+    if ($LASTEXITCODE -ne 0) { throw 'VIIPER DLL 构建失败。' }
     $signature = $buildSignature + ':' + (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
     [IO.File]::WriteAllText($stamp, "$signature`n", [Text.UTF8Encoding]::new($false))
     Publish-Runtime $signature

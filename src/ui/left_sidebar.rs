@@ -386,9 +386,26 @@ impl Sidebar {
             ),
         ]
         .align_y(alignment::Vertical::Center);
+        let detail = match &device.phase {
+            Phase::Starting => Some(message::device_starting()),
+            Phase::Stopping => Some(message::device_stopping()),
+            // 失败仅显示状态；OS 错误详情经 messages 原生弹窗投递。
+            Phase::Failed(_) => Some(message::device_failed()),
+            Phase::Released if !device.info.can_takeover => {
+                Some(message::device_takeover_unavailable())
+            }
+            Phase::Released | Phase::Active => None,
+        };
         let mut info = row![connection.map(|label| controls::caption(palette, label))]
+            .spacing(6)
             .align_y(alignment::Vertical::Center);
-        if let Some(metrics) = device.metrics {
+        if let Some(detail) = detail {
+            info = info.push(
+                container(controls::caption(palette, detail).wrapping(text::Wrapping::None))
+                    .align_right(Fill)
+                    .clip(true),
+            );
+        } else if let Some(metrics) = device.metrics {
             let mut spans = vec![
                 span(metrics.frequency_hz.to_string()).color(palette.success_text),
                 span(crate::i18n::display::HERTZ),
@@ -413,21 +430,8 @@ impl Sidebar {
             );
         }
         let mut content = column![heading].spacing(6);
-        if connection.is_some() || device.metrics.is_some() {
+        if connection.is_some() || detail.is_some() || device.metrics.is_some() {
             content = content.push(info);
-        }
-        let detail = match &device.phase {
-            Phase::Starting => Some(message::device_starting()),
-            Phase::Stopping => Some(message::device_stopping()),
-            // 失败仅显示状态；OS 错误详情经 messages 原生弹窗投递。
-            Phase::Failed(_) => Some(message::device_failed()),
-            Phase::Released if !device.info.can_takeover => {
-                Some(message::device_takeover_unavailable())
-            }
-            Phase::Released | Phase::Active => None,
-        };
-        if let Some(detail) = detail {
-            content = content.push(controls::caption(palette, detail));
         }
         self.selectable_card(
             palette,

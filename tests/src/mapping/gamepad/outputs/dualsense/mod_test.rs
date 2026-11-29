@@ -1,6 +1,7 @@
-//! DualSense映射行为回归，覆盖协议字段保真、输入边沿与跨设备输出。
+//! DualSense映射行为回归，覆盖结构化输出、输入边沿与跨设备映射。
 
-use super::encode;
+use super::Contact;
+use super::DeviceState;
 use crate::mapping::ButtonBinding;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
@@ -8,8 +9,10 @@ use crate::mapping::Target;
 use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
-use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
+use crate::mapping::gamepad::inputs::Sample;
+use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
+use crate::mapping::gamepad::outputs::tests::encode_dualsense as encode;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::keyboard::State as KeyboardState;
 use crate::mapping::mouse::Action as MouseAction;
@@ -349,28 +352,6 @@ fn unmapped_touchpad_press_keeps_native_output_and_merges_with_a_mapped_side() {
 }
 
 #[test]
-fn identity_keeps_all_report_bytes_including_nonstandard_neutral_hats() {
-    let mut bindings = identity();
-    for button in GamepadButton::ALL {
-        let binding = &mut bindings[button.into()];
-        binding.turbo_interval_ms = 200;
-    }
-    let mut touchpad = TouchpadConfig::default();
-    touchpad.left.press = Some(ButtonBinding {
-        turbo_interval_ms: 300,
-        ..ButtonBinding::identity(GamepadButton::TouchpadClick)
-    });
-    let mut engine = ButtonFixture::new(bindings, &touchpad);
-    for byte in 0..=255 {
-        let mut input = report();
-        input.as_bytes_mut()[5] = byte;
-        input.as_bytes_mut()[6] = 255 - byte;
-        input.as_bytes_mut()[8..=10].fill(byte);
-        assert_eq!(process(&mut engine, &input, 0), input);
-    }
-}
-
-#[test]
 fn every_button_can_be_source_and_target_without_modifying_other_fields() {
     let encodings = [
         (GamepadButton::South, 8, 0x20),
@@ -569,7 +550,7 @@ fn turbo_period_requires_both_press_and_release_intervals() {
 }
 
 #[test]
-fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fields() {
+fn keyboard_targets_merge_sources_and_preserve_unmapped_dualsense_controls() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     for button in [
@@ -603,7 +584,7 @@ fn keyboard_targets_merge_sources_and_consume_ds_bits_without_changing_other_fie
         bytes[6] = 0;
         bytes[8] = 8 | if cross { 0x20 } else { 0 } | if circle { 0x40 } else { 0 };
         bytes[9] = if trigger_pressed { 4 } else { 0 };
-        bytes[10] = 0xf8;
+        bytes[10] = 0x04;
         bytes[33] |= 0x80;
         bytes[37] |= 0x80;
         let input = DualSenseInputReport::from_bytes(bytes).unwrap();
@@ -808,29 +789,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
 }
 
 #[test]
-fn identity_preserves_complete_reports() {
-    for id in ["dualsense_edge", "dualsense_5"] {
-        let device = crate::mapping::gamepad::device::models::find(id).unwrap();
-        let mut mapper = Mapper::new(
-            Profile::for_device(device),
-            device.input_capabilities(),
-            Default::default(),
-        );
-        for sample in 0..=255u8 {
-            let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
-            bytes[0] = 1;
-            let input = DualSenseInputReport::from_bytes(bytes).unwrap();
-            assert_eq!(
-                apply(&mut mapper, &input, device.input_buttons),
-                input,
-                "{id}"
-            );
-        }
-    }
-}
-
-#[test]
-fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
+fn standard_dualsense_does_not_encode_edge_buttons() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let mut profile = Layer::for_device(device);
     profile
@@ -846,18 +805,12 @@ fn dualsense_mapping_preserves_undeclared_edge_bits_and_other_fields() {
         device.input_capabilities(),
         Default::default(),
     );
-    for sample in 0..=255u8 {
-        let mut bytes = std::array::from_fn(|index| sample.wrapping_add(index as u8));
-        bytes[0] = 1;
-        bytes[8] = 0x28;
-        bytes[10] = sample;
-        let input = DualSenseInputReport::from_bytes(bytes).unwrap();
-        bytes[8] = 0x48;
-        assert_eq!(
-            apply(&mut mapper, &input, device.input_buttons).as_bytes(),
-            &bytes
-        );
-    }
+    let mut input = report();
+    input.as_bytes_mut()[8] = 0x28;
+    input.as_bytes_mut()[10] = 0xf0;
+    let output = apply(&mut mapper, &input, device.input_buttons);
+    assert!(output.pressed(GamepadButton::East));
+    assert_eq!(output.as_bytes()[10] & 0xf0, 0);
 }
 
 #[test]
@@ -952,4 +905,46 @@ fn targets_roundtrip_with_one_explicit_device_field() {
             .is_err()
         );
     }
+}
+
+#[test]
+fn viiper_state_keeps_touch_positions_and_calibrated_motion() {
+    use std::mem::offset_of;
+    use std::mem::size_of;
+
+    assert_eq!(size_of::<DeviceState>(), 36);
+    assert_eq!(offset_of!(DeviceState, contacts), 12);
+    assert_eq!(offset_of!(DeviceState, gyro), 24);
+    let device = edge_model();
+    let mut mapper = Mapper::new(
+        Profile::for_device(device),
+        device.input_capabilities(),
+        Default::default(),
+    );
+    let sample = Sample {
+        contacts: [Some([0.25, 0.75]), Some([0.75, 0.5])],
+        gyro: [std::f32::consts::PI, 0.0, 0.0],
+        accel: [0.0, 9.80665, -9.80665],
+        ..Sample::default()
+    };
+    let mut output = mapper.apply(sample.input, &[]);
+    output.suppress_touch = [true, false];
+    let state = DeviceState::from_mapped(device.kind.output_buttons(), &output, &sample);
+    assert_eq!(
+        state.contacts,
+        [
+            Contact {
+                x: 480,
+                y: 803,
+                active: 0
+            },
+            Contact {
+                x: 1440,
+                y: 535,
+                active: 1
+            },
+        ]
+    );
+    assert_eq!(state.gyro, [2949, 0, 0]);
+    assert_eq!(state.accel, [0, 8192, -8192]);
 }

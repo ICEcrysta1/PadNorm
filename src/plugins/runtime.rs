@@ -45,6 +45,7 @@ use windows_sys::Win32::System::Threading::SetEvent;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
+#[cfg(test)]
 pub(crate) const REPORT_IDLE_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Clone)]

@@ -6,9 +6,13 @@ use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisInput;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::Input;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
 
-pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
+pub(crate) fn button(
+    control: SDL_GamepadButton,
+    kind: Option<DeviceKind>,
+) -> Option<GamepadButton> {
     use GamepadButton::*;
     Some(match control {
         SDL_GAMEPAD_BUTTON_SOUTH => South,
@@ -29,6 +33,18 @@ pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
         SDL_GAMEPAD_BUTTON_TOUCHPAD => TouchpadClick,
         SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle,
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if kind == Some(DeviceKind::DualSenseEdge) => LeftFunction,
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if kind == Some(DeviceKind::DualSenseEdge) => {
+            RightFunction
+        }
+        SDL_GAMEPAD_BUTTON_MISC1
+            if matches!(
+                kind,
+                Some(DeviceKind::DualSense5 | DeviceKind::DualSenseEdge)
+            ) =>
+        {
+            Microphone
+        }
         _ => return None,
     })
 }

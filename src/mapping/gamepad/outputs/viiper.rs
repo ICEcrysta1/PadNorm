@@ -3,6 +3,85 @@
 use crate::i18n::message;
 #[cfg(windows)]
 use crate::mapping::gamepad::DeviceError;
+#[cfg(windows)]
+use std::collections::BTreeMap;
+#[cfg(windows)]
+use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::Mutex;
+#[cfg(windows)]
+use std::sync::atomic::AtomicU64;
+#[cfg(windows)]
+use std::sync::atomic::Ordering;
+
+#[cfg(windows)]
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Feedback {
+    pub motors: [u8; 2],
+    pub color: Option<[u8; 3]>,
+}
+
+// VIIPER 的反馈回调只携带设备句柄。设备线程读取最新状态并调用 SDL。
+#[cfg(windows)]
+static FEEDBACK: Mutex<BTreeMap<usize, Arc<AtomicU64>>> = Mutex::new(BTreeMap::new());
+
+#[cfg(windows)]
+pub(super) struct FeedbackTarget {
+    device: usize,
+    state: Arc<AtomicU64>,
+}
+
+#[cfg(windows)]
+impl FeedbackTarget {
+    pub(super) fn new(device: usize) -> std::io::Result<Self> {
+        let state = Arc::new(AtomicU64::new(0));
+        FEEDBACK
+            .lock()
+            .map_err(|_| std::io::Error::other(DeviceError::FeedbackLock))?
+            .insert(device, state.clone());
+        Ok(Self { device, state })
+    }
+
+    pub(super) fn latest(&self) -> Feedback {
+        let [left, right, red, green, blue, has_color, _, _] =
+            self.state.load(Ordering::Relaxed).to_le_bytes();
+        Feedback {
+            motors: [left, right],
+            color: (has_color != 0).then_some([red, green, blue]),
+        }
+    }
+
+    pub(super) fn update(device: usize, value: Feedback) {
+        if let Ok(targets) = FEEDBACK.lock()
+            && let Some(state) = targets.get(&device)
+        {
+            let [left, right] = value.motors;
+            let [red, green, blue] = value.color.unwrap_or_default();
+            state.store(
+                u64::from_le_bytes([
+                    left,
+                    right,
+                    red,
+                    green,
+                    blue,
+                    u8::from(value.color.is_some()),
+                    0,
+                    0,
+                ]),
+                Ordering::Relaxed,
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for FeedbackTarget {
+    fn drop(&mut self) {
+        if let Ok(mut targets) = FEEDBACK.lock() {
+            targets.remove(&self.device);
+        }
+    }
+}
 
 #[cfg(windows)]
 pub(crate) struct UsbIpServer {

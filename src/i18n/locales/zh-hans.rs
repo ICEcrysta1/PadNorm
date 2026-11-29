@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "取消本次 USBip 重连失败：{status}" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重连超时" };
     (err_device_usbip_cleanup) => { "无法执行 USBip 设备清理：{error}" };
-    (err_device_dualsense_backend) => { "不是 DualSense USB 后端" };
-    (err_device_raw_attach) => { "创建或挂接 raw {} 失败" };
-    (err_device_raw_queue) => { "raw 输入队列无法接收报告，已停止转发，避免静默丢帧" };
+    (err_device_dualsense_attach) => { "无法挂接虚拟 DualSense" };
+    (err_device_dualsense_feedback) => { "无法注册 DualSense 反馈" };
+    (err_device_dualsense_submit) => { "无法提交 DualSense 状态" };
     (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
-    (err_device_hid_descriptor) => { "无法完整读取实体手柄的 HID 描述符" };
-    (err_device_report_id) => { "HID 报告必须包含 report ID" };
-    (err_device_bluetooth_report) => { "蓝牙 DualSense 报告的 ID、长度或 CRC 无效" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_hid_path) => { "实体 HID 路径格式无效" };
-    (err_device_dualsense_report) => { "不是 DualSense USB 输入报告" };
     (err_device_xinput_slots) => { "没有可用的 XInput 手柄槽位" };
     (err_device_xbox_attach) => { "创建或挂接虚拟 Xbox 360 失败" };
     (err_device_xbox_feedback) => { "注册 Xbox 360 双电机反馈失败" };
     (err_device_xinput_ready) => { "等待虚拟 Xbox 的 XInput 槽位就绪超时" };
-    (err_device_xbox_feedback_lock) => { "Xbox 反馈状态锁已损坏" };
+    (err_device_feedback_lock) => { "手柄反馈锁已损坏" };
     (err_device_xbox_submit) => { "提交虚拟 Xbox 360 状态失败" };
-    (err_device_xbox_rumble) => { "转发 Xbox 360 震动失败：{error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失败：{error}" };

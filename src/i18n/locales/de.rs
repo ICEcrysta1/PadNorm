@@ -41,9 +41,9 @@ macro_rules! message {
     (device_sdl_unknown_model) => { "Unbenannter Controller" };
     (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout." };
     (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
-    (device_starting) => { "Neustart und Übernahme der Steuerung…" };
-    (device_stopping) => { "Controller-Steuerung wird freigegeben…" };
-    (device_takeover_unavailable) => { "Dieses Gerät kann nicht übernommen werden" };
+    (device_starting) => { "Neustart und Übernahme…" };
+    (device_stopping) => { "Wird freigegeben…" };
+    (device_takeover_unavailable) => { "Übernahme nicht möglich" };
     (device_debug_preview) => { "Debug-Vorschau · Nicht verbunden" };
     (device_connect_hint) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
 
@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "Diese USBip-Wiederverbindung konnte nicht abgebrochen werden: {status}" };
     (err_device_usbip_cancel_timeout) => { "Zeitüberschreitung beim Abbrechen der USBip-Wiederverbindung" };
     (err_device_usbip_cleanup) => { "USBip-Gerät konnte nicht bereinigt werden: {error}" };
-    (err_device_dualsense_backend) => { "Kein DualSense-USB-Backend" };
-    (err_device_raw_attach) => { "raw {} konnte nicht erstellt oder verbunden werden" };
-    (err_device_raw_queue) => { "Die raw-Eingabewarteschlange nimmt keine Berichte an. Weiterleitung wurde zum Verhindern unbemerkter Frameverluste gestoppt" };
+    (err_device_dualsense_attach) => { "Virtueller DualSense konnte nicht eingebunden werden" };
+    (err_device_dualsense_feedback) => { "DualSense-Rückmeldung konnte nicht registriert werden" };
+    (err_device_dualsense_submit) => { "DualSense-Zustand konnte nicht übertragen werden" };
     (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
-    (err_device_hid_descriptor) => { "Der HID-Deskriptor des physischen Controllers kann nicht vollständig gelesen werden" };
-    (err_device_report_id) => { "Der HID-Bericht muss eine report ID enthalten" };
-    (err_device_bluetooth_report) => { "Ungültige ID, Länge oder CRC des Bluetooth-DualSense-Berichts" };
     (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
     (err_device_hid_path) => { "Ungültiger physischer HID-Pfad" };
-    (err_device_dualsense_report) => { "Kein DualSense-USB-Eingabebericht" };
     (err_device_xinput_slots) => { "Keine XInput-Controller-Steckplätze verfügbar" };
     (err_device_xbox_attach) => { "Virtueller Xbox-360-Controller konnte nicht erstellt oder verbunden werden" };
     (err_device_xbox_feedback) => { "Xbox-360-Doppelmotor-Feedback konnte nicht registriert werden" };
     (err_device_xinput_ready) => { "Zeitüberschreitung beim Warten auf den XInput-Steckplatz der virtuellen Xbox" };
-    (err_device_xbox_feedback_lock) => { "Die Sperre des Xbox-Feedback-Zustands ist beschädigt" };
+    (err_device_feedback_lock) => { "Controller-Rückmeldesperre ist beschädigt" };
     (err_device_xbox_submit) => { "Zustand des virtuellen Xbox-360-Controllers konnte nicht übermittelt werden" };
-    (err_device_xbox_rumble) => { "Xbox-360-Vibration konnte nicht weitergeleitet werden: {error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} fehlgeschlagen: {error}" };

@@ -1,52 +1,34 @@
-//! 实体隔离、SDL 会话和原生虚拟输出的共同生命周期。
+//! HidHide 隔离、SDL 实体与 VIIPER 虚拟输出的共同会话。
 
 use std::io;
-use std::sync::Arc;
-use std::sync::atomic::AtomicU16;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use super::Transport;
 use super::hiding;
 use super::sdl::Sdl;
-use super::sdl_hid::Control;
-use super::sdl_hid::HidBackend;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::Input;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::discovery::windows::interface_instance;
-use crate::mapping::gamepad::inputs::Report;
-use crate::mapping::gamepad::inputs::dualsense;
+use crate::mapping::gamepad::inputs::Sample;
+use crate::mapping::gamepad::outputs::dualsense::DeviceState;
 use crate::mapping::gamepad::outputs::dualsense::NativeDevice as DualSenseOutput;
-use crate::mapping::gamepad::outputs::dualsense::encode;
 use crate::mapping::gamepad::outputs::xbox::NativeDevice as XboxOutput;
 use crate::mapping::gamepad::outputs::xbox::OutputReport;
 
 pub(super) struct Session {
-    // native 结束回调后才释放实体句柄，最后归还 HidHide 租约。
     endpoint: Endpoint,
     hiding: hiding::HidingLease,
+    motors: [u8; 2],
+    color: Option<[u8; 3]>,
+    next_rumble: Option<Instant>,
 }
 
 enum Endpoint {
-    DualSense {
-        native: DualSenseOutput,
-        control: Box<Control>,
-        model: &'static DeviceDefinition,
-        transport: Transport,
-        last: Report,
-    },
-    Xbox {
-        native: XboxOutput,
-        feedback: Arc<AtomicU16>,
-        motors: u16,
-        next_rumble: Option<Instant>,
-    },
+    DualSense(DualSenseOutput),
+    Xbox(XboxOutput),
 }
 
 impl Session {
@@ -54,165 +36,116 @@ impl Session {
         device: &DeviceInfo,
         model: &'static DeviceDefinition,
         sdl: &mut Sdl,
-        hid: &HidBackend,
-    ) -> io::Result<(Self, Input)> {
+    ) -> io::Result<(Self, Sample)> {
         let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let instance = interface_instance(&device.id)?;
-        match model.kind {
-            DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
-                let transport = if device.connection == Connection::Wireless {
-                    Transport::Bluetooth
-                } else {
-                    Transport::Usb
-                };
-                let (mut lease, ()) = hiding::activate(&instance, |instance| match transport {
-                    Transport::Usb => hiding::reconnect_device(instance),
-                    Transport::Bluetooth => Ok(()),
-                })?;
-                let opened = (|| {
-                    let (control, descriptor) = hid.open(&device.id, transport)?;
-                    // 父节点启动后，等待选中的 HID 接口重新可用，再让监护登记其子设备。
-                    lease.refresh()?;
-                    let native = unsafe {
-                        DualSenseOutput::open(
-                            &library,
-                            0,
-                            model,
-                            transport,
-                            &descriptor,
-                            control.callbacks(),
-                        )
-                    }?;
-                    let last = control
-                        .start_input(Duration::from_secs(2))?
-                        .ok_or_else(|| not_ready(model))?;
-                    let input = dualsense(&last, model.input_buttons);
-                    Ok((
-                        Endpoint::DualSense {
-                            native,
-                            control,
-                            model,
-                            transport,
-                            last,
-                        },
-                        input,
-                    ))
-                })();
-                Self::finish_open(lease, opened)
-            }
-            DeviceKind::Xbox360 => {
-                let (mut lease, mut suspended) =
-                    hiding::activate(&instance, hiding::suspend_device)?;
-                let opened = (|| {
-                    sdl.forget(&device.id);
-                    sdl.poll(|_, _| {})?;
-                    let native = XboxOutput::open(&library, 0)?;
-                    let feedback = Arc::new(AtomicU16::new(0));
-                    let signals = feedback.clone();
-                    native.bind_rumble(move |left, right| {
-                        signals.store(u16::from_le_bytes([left, right]), Ordering::Relaxed);
-                        Ok(())
-                    })?;
+        let xbox = model.is_xbox();
+        let restart = xbox || device.connection != Connection::Wireless;
+        let prepare = || -> io::Result<_> {
+            let (mut lease, mut suspended) = hiding::activate(&instance, |instance| {
+                if xbox {
+                    return hiding::suspend_device(instance).map(Some);
+                }
+                if restart {
+                    hiding::reconnect_device(instance)?;
+                }
+                Ok(None)
+            })?;
+            let output = if let Some(suspended) = &mut suspended {
+                // 虚拟 Xbox 先取得 XInput 槽位，实体随后恢复。
+                XboxOutput::open(&library, 0).and_then(|output| {
                     suspended.resume()?;
-                    let input = sdl
-                        .wait_for_input(&device.id, Duration::from_secs(10))?
-                        .ok_or_else(|| not_ready(model))?;
-                    lease.refresh()?;
-                    Ok((
-                        Endpoint::Xbox {
-                            native,
-                            feedback,
-                            motors: 0,
-                            next_rumble: None,
-                        },
-                        input,
-                    ))
-                })();
-                drop(suspended);
-                Self::finish_open(lease, opened)
+                    Ok(Some(Endpoint::Xbox(output)))
+                })
+            } else {
+                Ok(None)
+            };
+            drop(suspended);
+            match output {
+                Ok(output) => Ok((lease, output)),
+                Err(error) => {
+                    crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device)
+                }
             }
-        }
-    }
-
-    fn finish_open(
-        mut hiding: hiding::HidingLease,
-        opened: io::Result<(Endpoint, Input)>,
-    ) -> io::Result<(Self, Input)> {
-        match opened {
-            Ok((endpoint, input)) => Ok((Self { endpoint, hiding }, input)),
-            Err(error) => crate::with_cleanup(Err(error), hiding.release(), crate::Cleanup::Device),
-        }
-    }
-
-    pub(super) fn is_bluetooth(&self) -> bool {
-        matches!(
-            self.endpoint,
-            Endpoint::DualSense {
-                transport: Transport::Bluetooth,
-                ..
-            }
-        )
-    }
-
-    pub(super) fn read_input(&mut self) -> io::Result<Option<Input>> {
-        let Endpoint::DualSense {
-            control,
-            model,
-            last,
-            ..
-        } = &mut self.endpoint
-        else {
-            return Ok(None);
         };
-        Ok(control.read()?.map(|report| {
-            let input = dualsense(&report, model.input_buttons);
-            *last = report;
-            input
-        }))
+        let (mut lease, early_output) = if restart {
+            sdl.with_gamepads_closed(prepare)?
+        } else {
+            prepare()?
+        };
+        let opened = (|| {
+            // SDL 重新打开接口后再刷新 HidHide 的子设备清单。
+            let sample = sdl
+                .wait_for_sample(&device.id, Duration::from_secs(10), restart)?
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        DeviceError::Disconnected(model.name),
+                    )
+                })?;
+            lease.refresh()?;
+            // 实体输入就绪后才挂接同型号 DualSense。
+            let endpoint = match early_output {
+                Some(output) => output,
+                None => Endpoint::DualSense(DualSenseOutput::open(&library, model.kind)?),
+            };
+            Ok((endpoint, sample))
+        })();
+        match opened {
+            Ok((endpoint, sample)) => Ok((
+                Self {
+                    endpoint,
+                    hiding: lease,
+                    motors: [0; 2],
+                    color: None,
+                    next_rumble: None,
+                },
+                sample,
+            )),
+            Err(error) => crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device),
+        }
     }
 
-    pub(super) fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
+    pub(super) fn submit(
+        &self,
+        model: &'static DeviceDefinition,
+        output: &GamepadOutput,
+        sample: &Sample,
+    ) -> io::Result<()> {
         match &self.endpoint {
-            Endpoint::DualSense {
-                native,
-                model,
-                last,
-                ..
-            } => native.submit(&encode(last, model.kind.output_buttons(), output)),
-            Endpoint::Xbox { native, .. } => native.submit(&OutputReport::from_mapped(output)),
+            Endpoint::DualSense(native) => native.submit(DeviceState::from_mapped(
+                model.kind.output_buttons(),
+                output,
+                sample,
+            )),
+            Endpoint::Xbox(native) => native.submit(&OutputReport::from_mapped(output)),
         }
-    }
-
-    pub(super) fn attach_output(&self) -> io::Result<()> {
-        if let Endpoint::DualSense { native, model, .. } = &self.endpoint {
-            native.attach(model.name)?;
-        }
-        Ok(())
     }
 
     pub(super) fn feedback(&mut self, sdl: &Sdl, id: &str) {
-        if let Endpoint::Xbox {
-            feedback,
-            motors,
-            next_rumble,
-            ..
-        } = &mut self.endpoint
+        let desired = match &self.endpoint {
+            Endpoint::DualSense(native) => native.feedback(),
+            Endpoint::Xbox(native) => native.feedback(),
+        };
+        let now = Instant::now();
+        if desired.motors != self.motors || self.next_rumble.is_some_and(|next| now >= next) {
+            let [left, right] = desired.motors;
+            self.next_rumble = if sdl.rumble(id, left, right) {
+                (desired.motors != [0; 2]).then_some(now + Duration::from_secs(2))
+            } else {
+                // SDL 在刚重连时可能尚未关联震动端点。
+                Some(now + Duration::from_millis(100))
+            };
+            self.motors = desired.motors;
+        }
+        if let Some(color) = desired.color
+            && Some(color) != self.color
         {
-            let desired = feedback.load(Ordering::Relaxed);
-            let now = Instant::now();
-            if desired != *motors || next_rumble.is_some_and(|next| now >= next) {
-                let [left, right] = desired.to_le_bytes();
-                *next_rumble = if sdl.rumble(id, left, right) {
-                    (desired != 0).then_some(now + Duration::from_secs(2))
-                } else {
-                    // SDL 在刚重连时可能尚未关联实体的震动端点。
-                    Some(now + Duration::from_millis(100))
-                };
-                *motors = desired;
-            }
+            sdl.set_led(id, color);
+            self.color = Some(color);
         }
     }
 
@@ -220,19 +153,10 @@ impl Session {
         let Self {
             endpoint,
             mut hiding,
+            ..
         } = self;
-        let xbox = matches!(endpoint, Endpoint::Xbox { .. });
         drop(endpoint);
-        if xbox {
-            sdl.rumble(id, 0, 0);
-        }
+        sdl.rumble(id, 0, 0);
         hiding.release()
     }
-}
-
-fn not_ready(model: &DeviceDefinition) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::TimedOut,
-        DeviceError::Disconnected(model.name),
-    )
 }

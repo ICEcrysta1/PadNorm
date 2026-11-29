@@ -1,5 +1,6 @@
 //! 抽象手柄状态到各原生协议的编码与虚拟输出。
 
+#[cfg(any(windows, test))]
 pub(crate) mod dualsense;
 #[cfg(windows)]
 pub(crate) mod viiper;

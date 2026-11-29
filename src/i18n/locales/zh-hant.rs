@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "取消本次 USBip 重新連線失敗：{status}" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重新連線超時" };
     (err_device_usbip_cleanup) => { "無法執行 USBip 裝置清理：{error}" };
-    (err_device_dualsense_backend) => { "不是 DualSense USB 後端" };
-    (err_device_raw_attach) => { "創建或掛接 raw {} 失敗" };
-    (err_device_raw_queue) => { "raw 輸入隊列無法接收報告，已停止轉發，避免靜默丟幀" };
+    (err_device_dualsense_attach) => { "無法掛接虛擬 DualSense" };
+    (err_device_dualsense_feedback) => { "無法註冊 DualSense 回饋" };
+    (err_device_dualsense_submit) => { "無法提交 DualSense 狀態" };
     (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
-    (err_device_hid_descriptor) => { "無法完整讀取實體控制器的 HID 描述符" };
-    (err_device_report_id) => { "HID 報告必須包含 report ID" };
-    (err_device_bluetooth_report) => { "藍牙 DualSense 報告的 ID、長度或 CRC 無效" };
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_hid_path) => { "實體 HID 路徑格式無效" };
-    (err_device_dualsense_report) => { "不是 DualSense USB 輸入報告" };
     (err_device_xinput_slots) => { "沒有可用的 XInput 控制器槽位" };
     (err_device_xbox_attach) => { "創建或掛接虛擬 Xbox 360 失敗" };
     (err_device_xbox_feedback) => { "註冊 Xbox 360 雙電機反饋失敗" };
     (err_device_xinput_ready) => { "等待虛擬 Xbox 的 XInput 槽位就緒超時" };
-    (err_device_xbox_feedback_lock) => { "Xbox 反饋狀態鎖已損壞" };
+    (err_device_feedback_lock) => { "控制器回饋鎖已損壞" };
     (err_device_xbox_submit) => { "提交虛擬 Xbox 360 狀態失敗" };
-    (err_device_xbox_rumble) => { "轉發 Xbox 360 震動失敗：{error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失敗：{error}" };
