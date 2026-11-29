@@ -23,6 +23,8 @@ use iced::keyboard;
 use iced::touch;
 use iced::widget::Button;
 
+use super::interaction::forward_requests;
+
 #[derive(Clone, Copy)]
 pub(super) struct Anchor {
     pub(super) bounds: Rectangle,
@@ -389,23 +391,5 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             .as_widget()
             .mouse_interaction(self.tree, layout, cursor, &layout.bounds(), renderer)
             .max(mouse::Interaction::Idle)
-    }
-}
-
-/// 消费控件内部消息时，保留其重绘、布局、输入法和事件处理结果。
-pub(super) fn forward_requests<A, B>(
-    source: &iced::advanced::Shell<'_, A>,
-    target: &mut iced::advanced::Shell<'_, B>,
-) {
-    if source.is_event_captured() {
-        target.capture_event();
-    }
-    target.request_redraw_at(source.redraw_request());
-    target.request_input_method(source.input_method());
-    if source.is_layout_invalid() {
-        target.invalidate_layout();
-    }
-    if source.are_widgets_invalid() {
-        target.invalidate_widgets();
     }
 }

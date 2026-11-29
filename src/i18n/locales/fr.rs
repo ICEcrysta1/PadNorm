@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "Annuler et recharger" };
     (ui_save_apply) => { "Enregistrer et appliquer" };
     (ui_defaults) => { "Rétablir les valeurs par défaut" };
-    (ui_please_wait) => { "Veuillez patienter." };
     (ui_working) => { "Traitement en cours…" };
     (ui_saving) => { "Enregistrement…" };
     (ui_unreadable) => { "Illisible" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
     (profile_default) => { "Profil par défaut" };
-    (profile_processing) => { "Traitement du profil…" };
     (mapping_loading) => { "Chargement du profil d'affectation…" };
 
     // 映射类型、编辑与触发行为。

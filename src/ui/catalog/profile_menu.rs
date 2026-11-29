@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::settings::is_default_profile;
 use crate::ui::controls;
 use crate::ui::theme::Palette;
 
@@ -180,7 +181,7 @@ pub(super) fn view(
     )
     .padding(6)
     .on_press_maybe(enabled.then_some(()));
-    let protected = super::is_default(name);
+    let protected = is_default_profile(name);
     let action_item = |title, data, action, allowed: bool, danger| {
         item(
             palette,
@@ -236,16 +237,11 @@ pub(super) fn view(
     )
 }
 
-pub(super) fn editor<'a>(
-    palette: Palette,
-    name: &'a str,
-    enabled: bool,
-    busy: bool,
-) -> Element<'a, Message> {
+pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Element<'a, Message> {
     let can_submit = enabled && !name.trim().is_empty();
     let input = controls::input(palette, message::profile_name(), name)
         .id("profile-name-editor")
-        .on_input_maybe((!busy).then_some(Message::ProfileName))
+        .on_input(Message::ProfileName)
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
     let confirm = controls::button(
         palette,
@@ -260,15 +256,11 @@ pub(super) fn editor<'a>(
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = controls::button(
         palette,
-        controls::operation_icon(action::X, 16, palette.danger).opacity(if busy {
-            0.4_f32
-        } else {
-            1.0_f32
-        }),
+        controls::operation_icon(action::X, 16, palette.danger),
         controls::ButtonTone::Text,
     )
     .padding(6)
-    .on_press_maybe((!busy).then_some(Message::CancelProfile));
+    .on_press(Message::CancelProfile);
     row![input, confirm, cancel]
         .spacing(6)
         .align_y(iced::Center)

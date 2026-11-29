@@ -242,21 +242,13 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
     fn mouse_interaction(
         &self,
         tree: &Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
+        _: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
         _: &Renderer,
     ) -> mouse::Interaction {
-        if self.on_drag.is_some() {
-            if tree.state.downcast_ref::<Option<Drag>>().is_some() {
-                return mouse::Interaction::Grabbing;
-            }
-            let bounds = layout.bounds();
-            if cursor.position_over(bounds).is_some_and(|point| {
-                viewport.contains(point) && self.marker_at(plot_area(bounds), point).is_some()
-            }) {
-                return mouse::Interaction::Grab;
-            }
+        if self.on_drag.is_some() && tree.state.downcast_ref::<Option<Drag>>().is_some() {
+            return mouse::Interaction::Grabbing;
         }
         mouse::Interaction::None
     }

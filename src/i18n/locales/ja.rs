@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "破棄して再読み込み" };
     (ui_save_apply) => { "保存して適用" };
     (ui_defaults) => { "既定値に戻す" };
-    (ui_please_wait) => { "しばらくお待ちください。" };
     (ui_working) => { "処理しています…" };
     (ui_saving) => { "保存しています…" };
     (ui_unreadable) => { "読み取れません" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "プロファイル名" };
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
     (profile_default) => { "既定のプロファイル" };
-    (profile_processing) => { "プロファイルを処理しています…" };
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
     // 映射类型、编辑与触发行为。

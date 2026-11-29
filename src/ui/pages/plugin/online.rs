@@ -345,7 +345,8 @@ impl Page {
             controls::toggle(
                 palette,
                 enabled,
-                (!self.operation.running() && entry.is_registered())
+                entry
+                    .is_registered()
                     .then(|| Message::Toggle(release.guid.clone(), !enabled)),
             )
         } else {
@@ -357,7 +358,7 @@ impl Page {
             .width(30)
             .height(30)
             .padding(0)
-            .on_press_maybe((!self.operation.running()).then(|| Message::Download(plugin.clone())))
+            .on_press(Message::Download(plugin.clone()))
             .into()
         };
         container(
@@ -374,7 +375,7 @@ impl Page {
                     )
                     .color(palette.text_tertiary)
                     .width(Fill),
-                    action,
+                    controls::lock_input(self.operation.running(), action),
                 ]
                 .width(100)
                 .spacing(14)
@@ -458,8 +459,12 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.operation.running()).then(|| Message::Download(plugin.clone())));
-        controls::property_panel(palette, content, footer)
+        .on_press(Message::Download(plugin.clone()));
+        controls::property_panel(
+            palette,
+            content,
+            controls::lock_input(self.operation.running(), footer),
+        )
     }
 }
 

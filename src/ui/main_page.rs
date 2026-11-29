@@ -328,10 +328,8 @@ impl MainPage {
             return Space::new().into();
         };
         let dirty = self.mapping.selected_dirty();
-        let enabled =
-            !self.catalog.controls_busy() && !dirty && !self.catalog.profile_edit_active();
         self.catalog
-            .profiles(palette, selected, enabled, dirty)
+            .profiles(palette, selected, dirty)
             .map(Message::Catalog)
     }
 }

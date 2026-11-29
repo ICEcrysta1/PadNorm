@@ -295,7 +295,10 @@ impl Page {
     ) -> Task<Message> {
         match message {
             Message::Tick => {
-                self.refresh();
+                // 写入结果由 Finished 一次发布，避免保存按钮先切换动作再解除锁定。
+                if !self.operation.running() {
+                    self.refresh();
+                }
                 return Task::none();
             }
             Message::Select(path) => {
@@ -421,32 +424,36 @@ impl Page {
                 .line_height(Pixels(35.0))
                 .color(palette.text_bright)
                 .width(Fill),
-            controls::button(
-                palette,
-                row![
-                    operation_icon(action::REFRESH_CW, 14, palette.text_primary),
-                    controls::label(palette, message::plugin_check_updates())
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Standard,
-            )
-            .height(38)
-            .on_press_maybe((!refreshing).then_some(MainMessage::RefreshRepositories)),
-            controls::button(
-                palette,
-                row![
-                    operation_icon(action::PLUS, 14, palette.success_foreground),
-                    controls::label(palette, message::plugin_install_file())
-                        .color_maybe(None::<iced::Color>)
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Success
-            )
-            .height(38)
-            .on_press_maybe(
-                (!self.operation.running()).then_some(MainMessage::Plugin(Message::Install))
+            controls::lock_input(
+                refreshing,
+                controls::button(
+                    palette,
+                    row![
+                        operation_icon(action::REFRESH_CW, 14, palette.text_primary),
+                        controls::label(palette, message::plugin_check_updates())
+                    ]
+                    .spacing(7)
+                    .align_y(iced::Center),
+                    controls::ButtonTone::Standard,
+                )
+                .height(38)
+                .on_press(MainMessage::RefreshRepositories)
+            ),
+            controls::lock_input(
+                self.operation.running(),
+                controls::button(
+                    palette,
+                    row![
+                        operation_icon(action::PLUS, 14, palette.success_foreground),
+                        controls::label(palette, message::plugin_install_file())
+                            .color_maybe(None::<iced::Color>)
+                    ]
+                    .spacing(7)
+                    .align_y(iced::Center),
+                    controls::ButtonTone::Success
+                )
+                .height(38)
+                .on_press(MainMessage::Plugin(Message::Install))
             )
         ]
         .spacing(8)
@@ -669,7 +676,7 @@ impl Page {
         let toggle = controls::toggle(
             palette,
             self.enabled(entry),
-            (!self.operation.running() && entry.is_registered()).then(|| {
+            entry.is_registered().then(|| {
                 Message::Toggle(
                     manifest.expect("有效声明").guid.clone(),
                     !self.enabled(entry),
@@ -683,7 +690,7 @@ impl Page {
                     controls::caption(palette, version)
                         .color(palette.text_tertiary)
                         .width(Fill),
-                    toggle,
+                    controls::lock_input(self.operation.running(), toggle),
                 ]
                 .width(100)
                 .spacing(14)
@@ -717,7 +724,6 @@ impl Page {
             &configuration.fields,
             manifest.default_language.as_deref(),
             self.device,
-            self.operation.running(),
             |index, control| Message::Configure(entry.directory.clone(), index, control),
         ))
     }
@@ -950,7 +956,7 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press_maybe((!self.operation.running()).then_some(action))
+        .on_press(action)
         .style(move |_, status| button::Style {
             background: Some(
                 if status == button::Status::Hovered {
@@ -989,12 +995,15 @@ impl Page {
                 )
                 .width(Fill)
                 .height(40)
-                .on_press_maybe(
-                    (!self.operation.running()).then(|| Message::Download(plugin.clone())),
-                ),
+                .on_press(Message::Download(plugin.clone())),
             );
         }
-        controls::property_panel(palette, content, footer)
+        let locked = self.operation.running();
+        controls::property_panel(
+            palette,
+            controls::lock_input(locked, content),
+            controls::lock_input(locked, footer),
+        )
     }
 }
 

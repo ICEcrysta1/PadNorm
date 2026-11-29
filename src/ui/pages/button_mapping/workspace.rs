@@ -145,7 +145,7 @@ impl Workspace {
                 .apply_catalog(catalog, catalog::Message::Written(result))
                 .map(main_page::Message::Catalog);
         }
-        if catalog.busy()
+        if catalog.mapping_busy()
             && !matches!(
                 message,
                 button_mapping::Message::DiagramRequested(_)
@@ -180,7 +180,7 @@ impl Workspace {
             && let Some(baseline) = catalog.snapshot(id)
         {
             return page
-                .view(palette, baseline, catalog.controls_busy(), icons)
+                .view(palette, baseline, catalog, icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
@@ -211,7 +211,7 @@ impl Workspace {
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
         {
             return page
-                .properties(palette, catalog.controls_busy(), registry, icons)
+                .properties(palette, catalog.mapping_busy(), registry, icons)
                 .map(move |message| Message::ButtonMapping(id, message));
         }
         Space::new().into()

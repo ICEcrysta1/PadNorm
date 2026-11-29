@@ -109,7 +109,7 @@ fn selection_uses_baselines_published_per_device() {
     drop(catalog.select(Some(device)));
     assert_eq!(catalog.selected(), Some(device.id));
     assert!(catalog.snapshot(device.id).is_none());
-    drop(catalog.profiles(palette, device.id, false, false));
+    drop(catalog.profiles(palette, device.id, false));
 
     loaded(&mut catalog, device, snapshot.clone());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
@@ -153,8 +153,8 @@ fn synced_refreshes_baseline_without_mapping_page() {
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     // 全程无映射页参与，列表元素可直接构建。
-    let _enabled = catalog.profiles(palette, device.id, true, false);
-    let _disabled = catalog.profiles(palette, device.id, false, true);
+    let _enabled = catalog.profiles(palette, device.id, false);
+    let _disabled = catalog.profiles(palette, device.id, true);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -189,7 +189,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
-    assert!(!catalog.controls_busy(), "切换完成前保持现有控件外观");
+    assert!(catalog.mapping_busy());
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
         profile_menu::Action::Copy,
@@ -239,6 +239,162 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::Exported));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+#[ignore = "需要 GPU 的配置拖动事件回归"]
+fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
+    use iced::Event;
+    use iced::Point;
+    use iced::Rectangle;
+    use iced::Renderer;
+    use iced::Size;
+    use iced::advanced::Shell;
+    use iced::advanced::clipboard;
+    use iced::advanced::layout;
+    use iced::advanced::renderer::Headless;
+    use iced::advanced::widget;
+    use iced::advanced::widget::Tree;
+    use iced::mouse;
+
+    let (directory, device, snapshot) = setup();
+    let snapshot = snapshot
+        .create(&directory, "A")
+        .unwrap()
+        .create(&directory, "B")
+        .unwrap();
+    let mut catalog = Catalog::new_test(directory.clone());
+    loaded(&mut catalog, device, snapshot.clone());
+    let palette = crate::ui::theme::Palette::default();
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            crate::ui::theme::FONT,
+            crate::ui::theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let size = Size::new(240.0, 320.0);
+    let limits = layout::Limits::new(Size::ZERO, size);
+    let viewport = Rectangle::with_size(size);
+    let mut view = catalog.profiles(palette, device.id, false);
+    let mut tree = Tree::new(&view);
+    let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    let entry = |node: &layout::Node, index| {
+        layout::Layout::new(node)
+            .children()
+            .nth(1)
+            .unwrap()
+            .children()
+            .nth(index)
+            .unwrap()
+            .children()
+            .next()
+            .unwrap()
+            .bounds()
+            .center()
+    };
+    let default = entry(&node, 0);
+    let first = entry(&node, 1);
+    let second = entry(&node, 2);
+    #[derive(Default)]
+    struct ProfilePositions([f32; 2]);
+
+    impl widget::Operation for ProfilePositions {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+            operate(self);
+        }
+
+        fn text(&mut self, _: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+            match text {
+                "A" => self.0[0] = bounds.center_y(),
+                "B" => self.0[1] = bounds.center_y(),
+                _ => {}
+            }
+        }
+    }
+    let mut send = |event, point| {
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        view.as_widget_mut().update(
+            &mut tree,
+            &event,
+            layout::Layout::new(&node),
+            mouse::Cursor::Available(point),
+            &renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &viewport,
+        );
+        assert!(!shell.is_layout_invalid());
+        let mut positions = ProfilePositions::default();
+        view.as_widget_mut().operate(
+            &mut tree,
+            layout::Layout::new(&node),
+            &renderer,
+            &mut positions,
+        );
+        (messages, positions.0)
+    };
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+    assert!(send(press.clone(), first).0.is_empty());
+    assert!(
+        matches!(send(release.clone(), first).0.as_slice(), [Message::Activate(name)] if name == "A.yaml")
+    );
+    for (source, target, destination) in [
+        (default, second, second),
+        (first, Point::new(first.x + 8.0, first.y), first),
+    ] {
+        assert!(send(press.clone(), source).0.is_empty());
+        assert!(send(moved(target), target).0.is_empty());
+        assert!(send(release.clone(), destination).0.is_empty());
+    }
+    assert!(send(press, second).0.is_empty());
+    assert!(send(moved(default), default).0.is_empty());
+    std::thread::sleep(std::time::Duration::from_millis(180));
+    let (messages, positions) = send(
+        Event::Window(iced::window::Event::RedrawRequested(
+            std::time::Instant::now(),
+        )),
+        default,
+    );
+    assert!(messages.is_empty());
+    assert!(positions[1] < positions[0]);
+    let settings_path = directory.join("settings.yaml");
+    let before = Settings::read_existing_at(&settings_path).unwrap();
+    assert_eq!(
+        before.devices[device.id].profiles,
+        ["default.yaml", "A.yaml", "B.yaml"]
+    );
+
+    let (messages, positions) = send(release, default);
+    assert!(positions[1] < positions[0]);
+    let [message @ Message::MoveProfile(id, source, target)] = messages.as_slice() else {
+        panic!("松手应提交配置排序：{messages:?}");
+    };
+    assert_eq!(
+        (*id, source.as_str(), target.as_str()),
+        (device.id, "B.yaml", "A.yaml")
+    );
+    drop(view);
+
+    drop(catalog.update(message.clone()));
+    assert!(catalog.busy());
+    let mut saving = catalog.profiles(palette, device.id, false);
+    tree.diff(&saving);
+    let pending = saving.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    assert_eq!(entry(&pending, 2), first);
+    drop(saving);
+    let saved = snapshot.move_profile(&directory, source, target).unwrap();
+    drop(catalog.update(Message::Written(Ok(Box::new(saved)))));
+    let mut view = catalog.profiles(palette, device.id, false);
+    tree.diff(&view);
+    let end = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    assert_eq!(entry(&end, 0), default);
+    assert_eq!(entry(&end, 1), first);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -331,10 +487,13 @@ fn mapping_edits_blocked_while_catalog_busy() {
     catalog.operation = crate::ui::Operation::Running(super::OperationKind::Edit);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
-    // 解除忙：编辑生效。
-    catalog.operation.finish();
+    // 排序只占用写入槽位，映射界面可以继续编辑草稿。
+    catalog.operation = crate::ui::Operation::Running(super::OperationKind::Reorder);
+    assert!(!catalog.mapping_busy());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
+    assert_eq!(workspace.save(device.id, &mut catalog).units(), 0);
+    catalog.operation.finish();
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
     let initial_revision = revision(&catalog);

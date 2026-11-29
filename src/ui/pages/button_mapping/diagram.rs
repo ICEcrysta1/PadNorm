@@ -527,7 +527,6 @@ impl Diagram {
         selected: Selection,
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
-        editable: bool,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
@@ -579,7 +578,7 @@ impl Diagram {
                     let hit = shape.hit_area(
                         frame.builtin.geometry.bounds,
                         image.size(),
-                        editable.then_some(Message::Select(target.selection)),
+                        Some(Message::Select(target.selection)),
                     );
                     content.push(pin(hit).position(image_position).into());
                 }
@@ -598,7 +597,9 @@ impl Diagram {
                         icon,
                         selected == target.selection,
                         changed.contains(&target.selection),
-                        (editable && target.selection.is_supported(capabilities))
+                        target
+                            .selection
+                            .is_supported(capabilities)
                             .then_some(Message::Select(target.selection)),
                     );
                     content.push(

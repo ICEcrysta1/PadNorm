@@ -78,12 +78,8 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
             }
             style
         });
-    if !dirty {
-        return button.into();
-    }
-
     let marker = container(Space::new().width(6).height(6)).style(move |_| container::Style {
-        background: Some(palette.warning.scale_alpha(opacity).into()),
+        background: dirty.then(|| palette.warning.scale_alpha(opacity).into()),
         border: Border {
             radius: 3.0.into(),
             ..Border::default()

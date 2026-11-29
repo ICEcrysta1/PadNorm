@@ -5,7 +5,6 @@ macro_rules! message {
     (ui_reload) => { "취소 후 다시 불러오기" };
     (ui_save_apply) => { "저장 후 적용" };
     (ui_defaults) => { "기본값 복원" };
-    (ui_please_wait) => { "잠시 기다려 주세요." };
     (ui_working) => { "처리하는 중…" };
     (ui_saving) => { "저장 중…" };
     (ui_unreadable) => { "읽을 수 없음" };
@@ -81,7 +80,6 @@ macro_rules! message {
     (profile_name) => { "프로필 이름" };
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
     (profile_default) => { "기본 프로필" };
-    (profile_processing) => { "프로필 처리 중…" };
     (mapping_loading) => { "매핑 프로필을 불러오는 중…" };
 
     // 映射类型、编辑与触发行为。

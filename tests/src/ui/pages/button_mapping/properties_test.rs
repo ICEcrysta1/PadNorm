@@ -56,6 +56,123 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
 }
 
 #[test]
+#[ignore = "需要 GPU 的保存期间控件连续帧回归"]
+fn saving_keeps_property_editor_pixels_and_guards_actions() {
+    use iced::advanced::renderer::Headless;
+
+    #[derive(Default)]
+    struct ResetBounds(Option<Rectangle>);
+
+    impl widget::Operation for ResetBounds {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+            operate(self);
+        }
+
+        fn text(&mut self, _: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+            if text == message::mapping_reset_stick() {
+                self.0 = Some(bounds);
+            }
+        }
+    }
+
+    let palette = theme::Palette::default();
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            theme::FONT,
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
+    let mut layer = Layer::for_device(device);
+    let AxisConfig::Stick(config) = layer.edit_axis(Axis::LeftStick) else {
+        unreachable!()
+    };
+    config.curve = Curve::Custom;
+    config.curve_parameters.set_point_count(3);
+    let registry = Registry::default();
+    let icons = crate::ui::pages::plugin::ButtonIcons::default();
+    let physical = Size::new(420_u32, 720_u32);
+    let size = Size::new(physical.width as f32, physical.height as f32);
+    let viewport = Rectangle::with_size(size);
+    let mut tree = widget::Tree::empty();
+    let mut before = None;
+
+    for locked in [false, true, false] {
+        let mut editor = view(
+            palette,
+            (device, device.input_capabilities()),
+            Selection::LeftStick,
+            &layer,
+            0,
+            true,
+            locked,
+            &registry,
+            &icons,
+        );
+        tree.diff(&editor);
+        let node =
+            editor
+                .as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+        let layout = Layout::new(&node);
+        let mut reset = ResetBounds::default();
+        editor
+            .as_widget_mut()
+            .operate(&mut tree, layout, &renderer, &mut reset);
+        let cursor = mouse::Cursor::Available(reset.0.unwrap().center());
+        let mut messages = Vec::new();
+        editor.as_widget_mut().update(
+            &mut tree,
+            &Event::Window(iced::window::Event::RedrawRequested(
+                std::time::Instant::now(),
+            )),
+            layout,
+            cursor,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+            &viewport,
+        );
+        renderer.reset(viewport);
+        editor.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            layout,
+            cursor,
+            &viewport,
+        );
+        let pixels = Headless::screenshot(&mut renderer, physical, 1.0, palette.background);
+        let expected = before.get_or_insert_with(|| pixels.clone());
+        assert!(pixels == *expected, "保存期间的属性栏画面与原画面不同");
+
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            editor.as_widget_mut().update(
+                &mut tree,
+                &Event::Mouse(event),
+                layout,
+                cursor,
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+                &viewport,
+            );
+        }
+        if locked {
+            assert!(messages.is_empty());
+        } else {
+            assert!(matches!(messages.as_slice(), [Message::ResetSelected]));
+        }
+    }
+}
+
+#[test]
 #[ignore = "需要GPU的曲线连续帧回归"]
 fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     let palette = theme::Palette::default();
@@ -155,7 +272,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let mut parameters = CurveParameters::default();
     parameters.set_point_count(3);
     let [left, moved, right] = <[usize; 3]>::try_from(parameters.point_ids()).unwrap();
-    let preview = |parameters: &CurveParameters, busy| -> Element<'static, Message> {
+    let preview = |parameters: &CurveParameters| -> Element<'static, Message> {
         let config = StickConfig {
             curve: Curve::Custom,
             curve_parameters: parameters.clone(),
@@ -172,14 +289,14 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
                 markers,
                 Vec::new(),
                 boundaries,
-                curve_drag(Curve::Custom, boundaries, gain, busy)
+                curve_drag(Curve::Custom, boundaries, gain)
             ),
-            curve_fields(palette, Curve::Custom, parameters, busy),
+            curve_fields(palette, Curve::Custom, parameters),
         ]
         .width(Fill)
         .into()
     };
-    let mut view = preview(&parameters, false);
+    let mut view = preview(&parameters);
     let mut tree = widget::Tree::new(&view);
     let mut node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let plot = Layout::new(&node)
@@ -216,6 +333,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
             &mut shell,
             &viewport,
         );
+        assert!(!shell.is_layout_invalid());
         (shell.is_event_captured(), messages)
     };
     let row_y = |node: &layout::Node, index| {
@@ -263,7 +381,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         edit.apply(&mut kind, &mut parameters);
         assert_eq!(parameters.point_ids(), [left, right, moved]);
         assert_eq!(parameters.points()[2], [x, 65.0]);
-        view = preview(&parameters, false);
+        view = preview(&parameters);
         tree.diff(&view);
         node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
         assert_eq!(row_y(&node, 2), original_row);
@@ -281,13 +399,26 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         .1
         .is_empty()
     );
-    node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    assert_eq!(row_y(&node, 2), original_row);
     #[expect(
         clippy::disallowed_methods,
         reason = "等待行内重排动画推进后再核对布局，属单次时序等待而非重试循环"
     )]
     std::thread::sleep(std::time::Duration::from_millis(180));
+    let mut messages = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    view.as_widget_mut().update(
+        &mut tree,
+        &Event::Window(iced::window::Event::RedrawRequested(
+            std::time::Instant::now(),
+        )),
+        Layout::new(&node),
+        mouse::Cursor::Available(marker),
+        &renderer,
+        &mut clipboard::Null,
+        &mut shell,
+        &viewport,
+    );
+    assert!(!shell.is_layout_invalid());
     node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     assert!(row_y(&node, 2) > original_row);
 
@@ -393,7 +524,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         );
     }
 
-    let mut editor = curve_fields(palette, Curve::Linear, &CurveParameters::default(), false);
+    let mut editor = curve_fields(palette, Curve::Linear, &CurveParameters::default());
     let mut tree = widget::Tree::new(&editor);
     let limits = layout::Limits::new(Size::ZERO, size);
     let mut node = editor.as_widget_mut().layout(&mut tree, &renderer, &limits);

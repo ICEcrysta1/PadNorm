@@ -211,7 +211,7 @@ impl Default for WindowLayout {
     }
 }
 
-/// 文件名相对于对应设备目录，激活项必须属于配置列表。
+/// 文件名相对于对应设备目录，顺序用于侧栏展示，激活项必须属于配置列表。
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DeviceProfiles {
@@ -226,6 +226,10 @@ impl Default for DeviceProfiles {
             active: "default.yaml".into(),
         }
     }
+}
+
+pub(crate) fn is_default_profile(name: &str) -> bool {
+    name.eq_ignore_ascii_case("default.yaml")
 }
 
 impl Settings {
@@ -348,7 +352,7 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 修正过小的分区宽度并补齐缺失设备条目，返回是否需要写回。
+    /// 修正分区宽度和设备目录，返回是否需要写回。
     fn normalize(&mut self) -> bool {
         let mut rewritten = self.window.clamp_widths();
         for device in crate::mapping::gamepad::device::models::DEVICES {
@@ -356,6 +360,17 @@ impl Settings {
                 self.devices.entry(device.id.into())
             {
                 entry.insert(DeviceProfiles::default());
+                rewritten = true;
+            }
+        }
+        for catalog in self.devices.values_mut() {
+            if let Some(index) = catalog
+                .profiles
+                .iter()
+                .position(|name| is_default_profile(name))
+                && index != 0
+            {
+                catalog.profiles[..=index].rotate_right(1);
                 rewritten = true;
             }
         }

@@ -49,7 +49,6 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 Selection::LeftStick,
                 &profile,
                 &changed,
-                false,
                 device.input_capabilities(),
                 &icons,
             );
@@ -96,7 +95,6 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 Selection::LeftStick,
                 &profile,
                 &changed,
-                true,
                 device.input_capabilities(),
                 &icons,
             );
@@ -817,7 +815,6 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
             selected,
             &layer,
             &changed,
-            true,
             device.input_capabilities(),
             &icons,
         );

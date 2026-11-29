@@ -442,11 +442,13 @@ impl Page {
         &'a self,
         palette: Palette,
         baseline: &'a Snapshot,
-        busy: bool,
+        catalog: &Catalog,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
-        let can_save = !busy && self.dirty();
-        let can_discard = !busy && (can_save || self.conflict);
+        let locked = catalog.mapping_busy();
+        let saving_locked = !locked && catalog.busy();
+        let dirty = self.dirty();
+        let can_discard = dirty || self.conflict;
         let header = responsive(move |size| {
             let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
             let title = || {
@@ -477,7 +479,7 @@ impl Page {
             let save = controls::button(
                 palette,
                 row![
-                    check_icon(14, palette.success_foreground).opacity(if can_save {
+                    check_icon(14, palette.success_foreground).opacity(if dirty {
                         1.0_f32
                     } else {
                         0.5_f32
@@ -488,7 +490,8 @@ impl Page {
                 .align_y(iced::Center),
                 controls::ButtonTone::Success,
             )
-            .on_press_maybe(can_save.then_some(Message::Save));
+            .on_press_maybe(dirty.then_some(Message::Save));
+            let save = controls::lock_input(saving_locked, save);
             let actions: Element<'_, Message> = if size.width < 300.0 {
                 column![discard, save].spacing(8).into()
             } else {
@@ -527,7 +530,7 @@ impl Page {
                     palette,
                     &[0, 1, 2, 3],
                     |layer| layer == self.layer,
-                    move |layer| (!busy).then_some(Message::Layer(layer)),
+                    |layer| Some(Message::Layer(layer)),
                     controls::SegmentedAppearance::Inset,
                 ),
             ]
@@ -550,13 +553,13 @@ impl Page {
             self.selected,
             &self.draft.layers[self.layer],
             &self.differences[self.layer].selections,
-            !busy,
             self.capabilities,
             icons,
         ));
-        controls::panel(palette, body, palette.background)
-            .padding(20)
-            .into()
+        controls::lock_input(
+            locked,
+            controls::panel(palette, body, palette.background).padding(20),
+        )
     }
 
     pub(in crate::ui) fn properties<'a>(
