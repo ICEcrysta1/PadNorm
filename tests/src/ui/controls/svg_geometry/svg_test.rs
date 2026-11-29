@@ -927,6 +927,42 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
 }
 
 #[test]
+fn shoulder_highlights_follow_the_controller_top_edge() {
+    for (model, anchor, body) in [
+        ("xbox_360", [420.0, 151.0], [410.0, 169.0]),
+        ("dualsense_5", [381.141, 172.060], [382.25, 180.75]),
+        ("dualsense_edge", [381.141, 172.060], [385.75, 180.25]),
+    ] {
+        let geometry = SvgGeometry::from_svg(GamepadArt::for_model(model).unwrap().svg).unwrap();
+        for (id, right) in [
+            ("left_shoulder_region", false),
+            ("right_shoulder_region", true),
+        ] {
+            let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
+            let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);
+            let inside = point(anchor);
+            let body = point(body);
+            assert!(shape.contains_fill(inside), "{model} {id} 丢失肩键区域");
+            // 这些机身采样点落在真实上沿与旧的直线闭合边之间。
+            assert!(!shape.contains_fill(body), "{model} {id} 的填充侵入机身");
+
+            let (pixmap, bounds) = highlight_pixmap(&shape, 1.0);
+            let alpha = |point: Point| {
+                if !bounds.contains(point) {
+                    return 0;
+                }
+                let x = ((point.x - bounds.x) * 2.0) as u32;
+                let y = ((point.y - bounds.y) * 2.0) as u32;
+                pixmap.pixel(x, y).map_or(0, |pixel| pixel.alpha())
+            };
+            assert!(alpha(inside) > 0, "{model} {id} 缺少选中高亮");
+            // 机身采样往里移开描边宽度，检查内发光有无越界。
+            assert_eq!(alpha(body + iced::Vector::new(0.0, 3.0)), 0, "{model} {id}");
+        }
+    }
+}
+
+#[test]
 fn xbox_dpad_highlights_the_four_keycap_outlines() {
     let geometry = SvgGeometry::from_svg(GamepadArt::for_model("xbox_360").unwrap().svg).unwrap();
     let directions = [
