@@ -5,7 +5,6 @@ mod glow;
 mod svg;
 
 pub(in crate::ui) use svg::ControllerImage;
-pub(in crate::ui) use svg::DpadSector;
 pub(in crate::ui) use svg::HorizontalHalf;
 #[cfg(test)]
 pub(in crate::ui) use svg::IMAGE_PADDING;

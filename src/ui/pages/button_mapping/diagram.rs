@@ -48,7 +48,6 @@ use controls::leader;
 use controls::leader::Obstacle;
 use controls::leader::Side;
 use controls::svg_geometry::ControllerImage;
-use controls::svg_geometry::DpadSector;
 use controls::svg_geometry::HorizontalHalf;
 use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
@@ -77,7 +76,6 @@ struct Control {
     hit_size: Option<[f32; 2]>,
     shape_ids: Vec<String>,
     half: Option<HorizontalHalf>,
-    sector: Option<DpadSector>,
     #[serde(default = "enabled")]
     interactive: bool,
 }
@@ -136,8 +134,7 @@ impl Builtin {
             .zip(selections)
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
-                let shape =
-                    geometry.shape(&definition.shape_ids, definition.half, definition.sector)?;
+                let shape = geometry.shape(&definition.shape_ids, definition.half)?;
                 Ok(PlacedControl {
                     definition,
                     selection,

@@ -34,6 +34,10 @@
     </g>
     <g id="_十字键" data-name="十字键">
       <circle id="xbox_dpad" class="cls-2" cx="505" cy="389.09" r="55"/>
+      <path id="xbox_dpad_up" visibility="hidden" d="M488.413,372.503V341.742C498.679,338.164,510.321,337.999,521.587,341.742V372.503Z"/>
+      <path id="xbox_dpad_left" visibility="hidden" d="M488.413,405.678H457.651C454.073,395.412,453.908,383.77,457.651,372.503H488.413Z"/>
+      <path id="xbox_dpad_down" visibility="hidden" d="M521.587,405.678V436.439C511.321,440.017,499.679,440.182,488.413,436.439V405.678Z"/>
+      <path id="xbox_dpad_right" visibility="hidden" d="M521.587,372.503H552.349C555.927,382.769,556.092,394.411,552.349,405.678H521.587Z"/>
       <g>
         <g id="_径向重复_" data-name="&amp;lt;径向重复&amp;gt;">
           <line class="cls-2" x1="557.454" y1="405.678" x2="452.546" y2="405.678"/>

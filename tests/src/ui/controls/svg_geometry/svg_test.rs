@@ -487,14 +487,8 @@ fn selected_strokes_reuse_the_base_and_update_only_the_local_patch() {
     let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="160"><g transform="translate(20.35 17.65) rotate(13)"><path id="first" d="M10.125 10.375L90.875 70.625" fill="none" stroke="black" stroke-width="3"/></g><path id="second" d="M30.25 125.75H140.5" fill="none" stroke="black" stroke-width="3"/></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
-    let first = geometry
-        .shape(&["first".into()], None, None)
-        .unwrap()
-        .unwrap();
-    let second = geometry
-        .shape(&["second".into()], None, None)
-        .unwrap()
-        .unwrap();
+    let first = geometry.shape(&["first".into()], None).unwrap().unwrap();
+    let second = geometry.shape(&["second".into()], None).unwrap().unwrap();
     for width in [157.25, 313.6, 533.25, 799.75] {
         let base = geometry.prepare(palette, width, None).handle();
         let selected = geometry.prepare(palette, width, Some(&first));
@@ -556,10 +550,7 @@ fn selected_strokes_reuse_the_base_and_update_only_the_local_patch() {
 fn selected_inner_glow_fades_inside_the_shape_without_spilling() {
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><path id="button" d="M10 10H210V210H10Z M40 40H60V60H40Z" fill-rule="evenodd"/></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
-    let shape = geometry
-        .shape(&["button".into()], None, None)
-        .unwrap()
-        .unwrap();
+    let shape = geometry.shape(&["button".into()], None).unwrap().unwrap();
     for scale in [0.5, 1.0, 2.0] {
         let (pixmap, bounds) = highlight_pixmap(&shape, scale);
         let alpha = |x: f32, y: f32| {
@@ -588,10 +579,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
     let palette = crate::ui::theme::Palette::default();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g transform="translate(10 10)"><path id="outline" d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="3"/><path d="M20 50H80" fill="none" stroke="black" stroke-width="1.25"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
-    let shape = geometry
-        .shape(&["outline".into()], None, None)
-        .unwrap()
-        .unwrap();
+    let shape = geometry.shape(&["outline".into()], None).unwrap().unwrap();
     for width in [100.0, 200.0, 500.0, 800.0] {
         let scale = width / geometry.bounds.width;
         let pixels_width = ((width + 2.0 * IMAGE_PADDING) * 2.0).ceil() as u32;
@@ -742,7 +730,7 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
             (HorizontalHalf::Right, 650.0, 550.0),
         ] {
             let shape = geometry
-                .shape(&["touchpad_region".into()], Some(half), None)
+                .shape(&["touchpad_region".into()], Some(half))
                 .unwrap()
                 .unwrap();
             assert!(shape.contains(Point::new(x, 200.0)));
@@ -877,10 +865,7 @@ fn visible_bounds_follow_svg_transforms() {
 fn shape_hit_testing_respects_transforms_cutouts_and_holes() {
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g transform="translate(20 30)"><path id="button" fill-rule="evenodd" d="M0 0H100V100H70V40H30V100H0Z M10 10H20V20H10Z"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
-    let shape = geometry
-        .shape(&["button".into()], None, None)
-        .unwrap()
-        .unwrap();
+    let shape = geometry.shape(&["button".into()], None).unwrap().unwrap();
     assert!(shape.contains(Point::new(25.0, 35.0)));
     assert!(geometry.bounds.contains(Point::new(70.0, 110.0)));
     assert!(
@@ -898,8 +883,8 @@ fn shape_hit_testing_respects_transforms_cutouts_and_holes() {
     let (pixmap, _) = highlight_pixmap(&shape, 1.0);
     assert!(pixmap.pixel(22, 22).unwrap().alpha() > 0);
     assert_eq!(pixmap.pixel(42, 42).unwrap().alpha(), 0);
-    assert!(geometry.shape(&["missing".into()], None, None).is_err());
-    assert!(geometry.shape(&[], None, None).unwrap().is_none());
+    assert!(geometry.shape(&["missing".into()], None).is_err());
+    assert!(geometry.shape(&[], None).unwrap().is_none());
 }
 
 #[test]
@@ -907,11 +892,11 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g transform="translate(20.25 30)"><path id="pad" fill-rule="evenodd" d="M0 0H100V100H70V40H30V100H0Z M10 10H20V20H10Z"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     let left = geometry
-        .shape(&["pad".into()], Some(HorizontalHalf::Left), None)
+        .shape(&["pad".into()], Some(HorizontalHalf::Left))
         .unwrap()
         .unwrap();
     let right = geometry
-        .shape(&["pad".into()], Some(HorizontalHalf::Right), None)
+        .shape(&["pad".into()], Some(HorizontalHalf::Right))
         .unwrap()
         .unwrap();
     assert_eq!(left.bounds().x + left.bounds().width, 70.25);
@@ -942,32 +927,63 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
 }
 
 #[test]
-fn dpad_sectors_share_the_circle_without_selecting_other_directions() {
-    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle id="dpad" cx="60" cy="60" r="50"/></svg>"#;
-    let geometry = SvgGeometry::from_svg(source).unwrap();
+fn xbox_dpad_highlights_the_four_keycap_outlines() {
+    let geometry = SvgGeometry::from_svg(GamepadArt::for_model("xbox_360").unwrap().svg).unwrap();
     let directions = [
-        (DpadSector::Up, Point::new(60.0, 15.0)),
-        (DpadSector::Right, Point::new(105.0, 60.0)),
-        (DpadSector::Down, Point::new(60.0, 105.0)),
-        (DpadSector::Left, Point::new(15.0, 60.0)),
+        (
+            "xbox_dpad_up",
+            [505.0, 354.0],
+            [[505.0, 372.503], [505.0, 339.0]],
+        ),
+        (
+            "xbox_dpad_right",
+            [540.0, 389.09],
+            [[521.587, 389.09], [555.1, 389.09]],
+        ),
+        (
+            "xbox_dpad_down",
+            [505.0, 424.0],
+            [[505.0, 405.678], [505.0, 439.2]],
+        ),
+        (
+            "xbox_dpad_left",
+            [470.0, 389.09],
+            [[488.413, 389.09], [454.9, 389.09]],
+        ),
     ];
-    for (index, (sector, inside)) in directions.iter().enumerate() {
-        let shape = geometry
-            .shape(&["dpad".into()], None, Some(*sector))
-            .unwrap()
-            .unwrap();
+    for (id, inside, edges) in directions {
+        let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
         let (pixmap, bounds) = highlight_pixmap(&shape, 1.0);
-        assert!(shape.contains(*inside));
-        for (other, (_, point)) in directions.iter().enumerate() {
-            let pixel = pixmap
-                .pixel(
-                    ((point.x - bounds.x) * 2.0) as u32,
-                    ((point.y - bounds.y) * 2.0) as u32,
-                )
-                .unwrap();
-            assert_eq!(shape.contains(*point), index == other);
-            assert_eq!(pixel.alpha() > 0, index == other);
+        let alpha = |point: Point| {
+            if !bounds.contains(point) {
+                return 0;
+            }
+            let x = ((point.x - bounds.x) * 2.0) as u32;
+            let y = ((point.y - bounds.y) * 2.0) as u32;
+            pixmap.pixel(x, y).map_or(0, |pixel| pixel.alpha())
+        };
+        assert!(shape.contains_fill(Point::from(inside)));
+        for edge in edges.map(Point::from) {
+            assert!(alpha(edge) >= 128, "{id} 的边缘缺少描边：{edge:?}");
         }
-        assert!(!shape.contains(Point::new(10.0, 10.0)), "仍须排除圆外区域");
+        for (other, center, _) in directions {
+            assert_eq!(shape.contains(Point::from(center)), id == other);
+        }
+        // 中央、对角和整圆外缘之间的空隙不属于任一方向键帽。
+        for outside in [
+            [505.0, 389.09],
+            [475.0, 360.0],
+            [535.0, 360.0],
+            [475.0, 419.0],
+            [535.0, 419.0],
+            [452.0, 389.09],
+        ]
+        .map(Point::from)
+        {
+            assert!(
+                !shape.contains(outside) && alpha(outside) == 0,
+                "{id}: {outside:?}"
+            );
+        }
     }
 }
