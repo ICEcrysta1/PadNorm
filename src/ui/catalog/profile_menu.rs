@@ -33,17 +33,17 @@ fn item(
     message: Option<Message>,
     danger: bool,
 ) -> Button<'static, Message> {
-    let color = if danger {
-        palette.danger
+    let (icon, text) = if danger {
+        (palette.danger, palette.danger_text)
     } else {
-        palette.text_primary
-    }
-    .scale_alpha(if message.is_some() { 1.0 } else { 0.5 });
+        (palette.text_primary, palette.text_primary)
+    };
+    let opacity = if message.is_some() { 1.0 } else { 0.5 };
     controls::button(
         palette,
         row![
-            controls::operation_icon(data, 16, color),
-            controls::label(palette, title).color(color),
+            controls::operation_icon(data, 16, icon.scale_alpha(opacity)),
+            controls::label(palette, title).color(text.scale_alpha(opacity)),
         ]
         .spacing(10)
         .align_y(iced::Center),

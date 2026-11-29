@@ -237,7 +237,11 @@ pub struct ThemeColors {
     pub success_foreground: Option<u32>,
     pub success_text: Option<u32>,
     pub warning: Option<u32>,
+    /// 警告提示文字。
+    pub warning_text: Option<u32>,
     pub danger: Option<u32>,
+    /// 错误提示与危险操作的文字。
+    pub danger_text: Option<u32>,
 }
 
 /// 一个插件可以按声明顺序注册多个摇杆、按钮、扳机和主题。

@@ -498,18 +498,18 @@ impl Page {
         ]
         .spacing(5);
         let (status, color) = match self.preferences.active() {
-            Some(Work::Save) => (message::ui_saving(), palette.warning),
-            Some(Work::Reload) => (message::settings_status_reloading(), palette.warning),
+            Some(Work::Save) => (message::ui_saving(), palette.warning_text),
+            Some(Work::Reload) => (message::settings_status_reloading(), palette.warning_text),
             None if self.draft != self.saved
                 || self.draft_language != self.saved_language
                 || self.draft_theme != self.saved_theme
                 || self.draft_restore_mapping != self.saved_restore_mapping
                 || self.draft_mappings != self.saved_mappings =>
             {
-                (message::settings_status_dirty(), palette.warning)
+                (message::settings_status_dirty(), palette.warning_text)
             }
             None if refreshing => (message::settings_status_loading_sources(), palette.curve),
-            None => (message::settings_status_synced(), palette.success_outline),
+            None => (message::settings_status_synced(), palette.success_text),
         };
         let status = container(
             row![

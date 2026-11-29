@@ -131,8 +131,10 @@ fields:
 | `success_outline` | `0x4bb77d` | 成功描边、成功按钮悬停背景 |
 | `success_foreground` | `0xffffff` | 安装、确认和保存按钮的文字与图标 |
 | `success_text` | `0x9adeb8` | 成功提示文字和确认图标 |
-| `warning` | `0xe0ac4f` | 警告、未保存状态和曲线死区提示 |
-| `danger` | `0xe4777f` | 错误、删除和危险状态提示 |
+| `warning` | `0xe0ac4f` | 警告图标与描边、未保存标记及曲线死区提示 |
+| `warning_text` | `0xf2cf8a` | 警告提示文字 |
+| `danger` | `0xe4777f` | 危险提示图标、描边与状态标记 |
+| `danger_text` | `0xf2a4aa` | 错误提示与危险操作的文字 |
 
 ## Lua 入口
 

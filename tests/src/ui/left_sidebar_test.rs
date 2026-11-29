@@ -1,5 +1,67 @@
 use super::*;
 
+#[test]
+fn battery_color_interpolates_hue_for_fill_and_text() {
+    let palette = Palette::default();
+    for colors in [
+        [palette.danger, palette.warning, palette.success],
+        [
+            palette.danger_text,
+            palette.warning_text,
+            palette.success_text,
+        ],
+    ] {
+        assert_eq!(battery_color(0, colors), colors[0]);
+        assert_eq!(battery_color(50, colors), colors[1]);
+        assert_eq!(battery_color(100, colors), colors[2]);
+
+        let orange = battery_color(25, colors);
+        assert!(orange.r > orange.g && orange.g > orange.b);
+        let yellow_green = battery_color(65, colors);
+        assert!(yellow_green.g > yellow_green.r && yellow_green.r > yellow_green.b);
+    }
+}
+
+#[test]
+fn battery_fill_reaches_the_svg_outline() {
+    use resvg::tiny_skia;
+    use resvg::usvg;
+
+    let size = SIDEBAR_ICON_SIZE * 2;
+    let scale = size as f32 / 24.0;
+    let pixel = |coordinate: f32| (coordinate * scale) as u32;
+    let mut palette = Palette::default();
+    palette.danger = palette.axis;
+    palette.warning = palette.curve;
+    palette.success = palette.blue;
+    let fill_colors = [palette.danger, palette.warning, palette.success];
+    assert_eq!(battery_color(0, fill_colors), palette.danger);
+    for (percent, expected, right_alpha) in [(50, palette.warning, 0), (100, palette.success, 255)]
+    {
+        let color = battery_color(percent, fill_colors);
+        let source = charged_battery_svg(palette, percent, color);
+        let tree = usvg::Tree::from_str(&source, &usvg::Options::default()).unwrap();
+        let mut icon = tiny_skia::Pixmap::new(size, size).unwrap();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut icon.as_mut(),
+        );
+        assert!(
+            (pixel(7.0)..=pixel(17.5)).all(|y| icon.pixel(pixel(6.0), y).unwrap().alpha() == 255)
+        );
+        let fill = icon.pixel(pixel(6.0), pixel(12.0)).unwrap();
+        assert_eq!(
+            [fill.red(), fill.green(), fill.blue(), fill.alpha()],
+            expected.into_rgba8()
+        );
+        assert_eq!(
+            icon.pixel(pixel(15.0), pixel(12.0)).unwrap().alpha(),
+            right_alpha
+        );
+    }
+}
+
 fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
     DeviceStatus {
         info: crate::mapping::gamepad::discovery::DeviceInfo {
@@ -13,6 +75,7 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
         },
         phase: Phase::Released,
         metrics: None,
+        battery: None,
     }
 }
 
@@ -43,8 +106,22 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         .into_iter(),
     );
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
+    assert!(
+        !sidebar.update_devices(
+            [DeviceUpdate::Battery {
+                id: "2".into(),
+                battery: Some(Battery::Percent(65)),
+            }]
+            .into_iter(),
+        )
+    );
+    assert_eq!(sidebar.selected_device().unwrap().battery, None);
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
+    assert_eq!(
+        sidebar.selected_device().unwrap().battery,
+        Some(Battery::Percent(65))
+    );
     assert_eq!(sidebar.selected_model(), edge);
     sidebar.update(Message::SetEnabled("2".into(), true));
     assert!(

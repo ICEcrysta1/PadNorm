@@ -511,7 +511,12 @@ impl Runtime {
                 }
             };
             self.status
-                .refresh(devices, active_id, &mut self.auto_attempted);
+                .refresh(devices, active_id, &mut self.auto_attempted, |id| {
+                    self.sdl.battery(id)
+                });
+        }
+        for (id, battery) in self.sdl.take_battery_changes() {
+            self.status.set_battery(id, battery);
         }
         if let Some(error) = failure {
             let _ = self.close_active(Some(error));

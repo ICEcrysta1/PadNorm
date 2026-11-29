@@ -125,7 +125,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 if device.is_some() && value.is_some() && selected.is_none() {
                     editor = editor.push(
                         controls::caption(palette, message::plugin_config_unsupported_button())
-                            .color(palette.warning),
+                            .color(palette.warning_text),
                     );
                 }
                 editor.into()

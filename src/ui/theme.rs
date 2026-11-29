@@ -124,10 +124,14 @@ palette! {
     success_foreground = 0xffffff;
     /// 保存完成等成功提示文字与确认图标。
     success_text = 0x9adeb8;
-    /// 警告、未保存状态、进行中的操作及曲线死区提示。
+    /// 警告图标与描边、未保存标记及曲线死区提示。
     warning = 0xe0ac4f;
-    /// 错误提示、删除操作与危险状态图标。
+    /// 警告提示文字。
+    warning_text = 0xf2cf8a;
+    /// 危险提示图标、描边与状态标记。
     danger = 0xe4777f;
+    /// 错误提示与危险操作的文字。
+    danger_text = 0xf2a4aa;
 }
 
 impl Palette {

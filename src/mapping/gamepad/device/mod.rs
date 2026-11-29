@@ -26,3 +26,12 @@ pub(crate) use runtime::Phase;
 pub(crate) use runtime::StatusUpdate;
 #[cfg(windows)]
 pub(crate) use runtime::run;
+
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Battery {
+    Percent(u8),
+    /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
+    Estimated(u8),
+    UnknownLevel,
+}
