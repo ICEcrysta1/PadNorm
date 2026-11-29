@@ -19,7 +19,7 @@ pub(in crate::ui) enum Tone {
     Standard,
     Success,
     SuccessOutline,
-    Warning,
+    WarningOutline,
     Outline,
     Accent,
     Navigation,
@@ -119,12 +119,7 @@ pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> but
             palette.success_outline,
             palette.success_text,
         ),
-        Tone::Warning => (
-            Some(palette.warning),
-            palette.warning_outline,
-            palette.warning_outline,
-            palette.warning_foreground,
-        ),
+        Tone::WarningOutline => (None, palette.control, palette.warning, palette.warning_text),
         Tone::Outline => (
             None,
             palette.control,

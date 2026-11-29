@@ -37,7 +37,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 assert(host.language == 'ja')
                 assert(host.config.dark == true)
                 return { background = 0x14151b, blue = 0x919bcc,
-                         warning_foreground = 0x261b0b, danger_text = 0xf2a4aa }
+                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa }
             end }
         "#,
     );
@@ -71,11 +71,10 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let colors = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
     assert_eq!(colors.background, Some(0x14151b));
     assert_eq!(colors.blue, Some(0x919bcc));
+    assert_eq!(colors.warning, None);
+    assert_eq!(colors.warning_text, Some(0xf2cf8a));
     assert_eq!(colors.danger, None);
     assert_eq!(colors.danger_text, Some(0xf2a4aa));
-    assert_eq!(colors.danger_outline, None);
-    assert_eq!(colors.warning_foreground, Some(0x261b0b));
-    assert_eq!(colors.warning_text, None);
     assert_eq!(colors.success_foreground, None);
     assert_eq!(colors.mapping_icon_foreground, None);
     assert_eq!(colors.controller_foreground, None);

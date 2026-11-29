@@ -34,7 +34,7 @@ fn item(
     danger: bool,
 ) -> Button<'static, Message> {
     let (icon, text) = if danger {
-        (palette.danger_outline, palette.danger_text)
+        (palette.danger, palette.danger_text)
     } else {
         (palette.text_primary, palette.text_primary)
     };
@@ -256,7 +256,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = controls::button(
         palette,
-        controls::operation_icon(action::X, 16, palette.danger_outline),
+        controls::operation_icon(action::X, 16, palette.danger),
         controls::ButtonTone::Text,
     )
     .padding(6)

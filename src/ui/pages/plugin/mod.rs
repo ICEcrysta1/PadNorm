@@ -884,7 +884,7 @@ impl Page {
                     .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(status::CIRCLE_X, 13, palette.danger_outline),
+                    operation_icon(status::CIRCLE_X, 13, palette.danger),
                     controls::caption(palette, &diagnostic.message)
                         .color(palette.danger_text)
                         .width(Fill),
@@ -938,8 +938,8 @@ impl Page {
             (
                 message::plugin_uninstall(),
                 action::TRASH,
-                controls::ButtonTone::Warning,
-                palette.warning_foreground,
+                controls::ButtonTone::WarningOutline,
+                palette.warning_text,
                 Message::Uninstall(entry.directory.clone()),
             )
         };

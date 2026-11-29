@@ -626,7 +626,7 @@ impl Page {
             .push(
                 container(
                     row![
-                        operation_icon(status::SHIELD_ALERT, 13, palette.warning_outline),
+                        operation_icon(status::SHIELD_ALERT, 13, palette.warning),
                         controls::caption(palette, message::settings_repository_warning())
                             .width(Fill),
                     ]
