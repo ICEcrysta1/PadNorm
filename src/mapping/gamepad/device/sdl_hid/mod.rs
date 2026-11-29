@@ -29,6 +29,7 @@ use super::sdl::sdl_api;
 use crate::mapping::gamepad::discovery;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::mapping::gamepad::discovery::windows;
 use crate::mapping::gamepad::discovery::windows::Interface;
 use crate::mapping::gamepad::inputs::Report;
 use crate::mapping::gamepad::inputs::ReportError;
@@ -67,6 +68,7 @@ impl Drop for Api {
 
 pub(super) struct HidBackend {
     api: Arc<Api>,
+    candidates: Vec<DeviceInfo>,
     devices: Vec<DeviceInfo>,
     changes: u32,
     next_scan: Instant,
@@ -81,6 +83,7 @@ impl HidBackend {
         }
         Ok(Self {
             api: Arc::new(api),
+            candidates: Vec::new(),
             devices: Vec::new(),
             changes: 0,
             next_scan: Instant::now(),
@@ -88,20 +91,48 @@ impl HidBackend {
         })
     }
 
-    /// 返回当前清单及其代数；清单内容变化时代数递增，调用方据此跳过无变化时的重建。
-    pub(super) fn devices(&mut self) -> (&[DeviceInfo], u64) {
+    /// 返回在线清单、代数以及活动蓝牙设备是否已断开。
+    pub(super) fn devices(&mut self, active_bluetooth: Option<&str>) -> (&[DeviceInfo], u64, bool) {
         let now = Instant::now();
-        let changes = unsafe { (self.api.changes)() };
-        if now >= self.next_scan && (changes == 0 || changes != self.changes) {
-            let devices = self.enumerate();
-            if devices != self.devices {
-                self.devices = devices;
-                self.revision += 1;
-            }
-            self.changes = changes;
-            self.next_scan = now + Duration::from_millis(300);
+        if now < self.next_scan {
+            return (&self.devices, self.revision, false);
         }
-        (&self.devices, self.revision)
+        self.next_scan = now + Duration::from_millis(300);
+        let changes = unsafe { (self.api.changes)() };
+        if changes == 0 || changes != self.changes {
+            self.candidates = self.enumerate();
+            self.changes = changes;
+        }
+        let disconnected = self.refresh_devices(active_bluetooth, windows::bluetooth_disconnected);
+        (&self.devices, self.revision, disconnected)
+    }
+
+    fn refresh_devices(
+        &mut self,
+        active_bluetooth: Option<&str>,
+        bluetooth_disconnected: impl Fn(&str) -> bool,
+    ) -> bool {
+        let disconnected = active_bluetooth.is_some_and(&bluetooth_disconnected);
+        // 保留 SDL 候选，蓝牙重连后可直接恢复同一个未重新枚举的 HID 实例。
+        let devices: Vec<_> = self
+            .candidates
+            .iter()
+            .filter(|device| {
+                if device.connection != Connection::Wireless {
+                    return true;
+                }
+                if active_bluetooth == Some(device.id.as_str()) {
+                    return !disconnected;
+                }
+                !bluetooth_disconnected(&device.id)
+            })
+            .cloned()
+            .collect();
+        if devices != self.devices {
+            self.devices = devices;
+            self.revision += 1;
+        }
+        disconnected
     }
 
     fn enumerate(&self) -> Vec<DeviceInfo> {
@@ -124,7 +155,7 @@ impl HidBackend {
                 SDL_HID_API_BUS_BLUETOOTH => Connection::Wireless,
                 _ => continue,
             };
-            let Interface::Physical(arrival) = discovery::windows::physical_interface(&path) else {
+            let Interface::Physical(arrival) = windows::physical_interface(&path) else {
                 continue;
             };
             if devices

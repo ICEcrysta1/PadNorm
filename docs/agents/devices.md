@@ -16,12 +16,12 @@ src/mapping/gamepad/
 │   ├── session.rs                    绑定实体输入句柄、HidHide 租约与同型号虚拟输出，按顺序启停
 │   ├── sdl.rs                        SDL3 动态加载、标准手柄热插拔、实例能力探测、重映射后的快照刷新和震动发送
 │   ├── sdl_hid/
-│   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、报告读取、并发访问与反馈
+│   │   ├── mod.rs                    DualSense 的 SDL HID 句柄、蓝牙在线清单、报告读取、并发访问与反馈
 │   │   └── bluetooth.rs              蓝牙原包封装、启动时预读常用 Feature、校验与反馈
 │   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 ├── discovery/
 │   ├── mod.rs                        实体发现结果、连接实例能力快照、连接类型及 SDL 型号关联
-│   └── windows.rs                    Windows 实体分组、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
+│   └── windows.rs                    Windows 实体分组、蓝牙连接查询、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        手柄输入转换入口
 │   ├── dualsense.rs                  DualSense USB 报告布局、按键与触点字段读写、原包转换为统一 Input

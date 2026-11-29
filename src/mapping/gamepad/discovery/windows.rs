@@ -2,7 +2,14 @@
 
 use crate::mapping::gamepad::DeviceError;
 use std::io;
+use std::mem::size_of;
 use std::ptr::null;
+use std::ptr::null_mut;
+use windows_sys::Wdk::Devices::Bluetooth::DEVPKEY_Bluetooth_DeviceAddress;
+use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS;
+use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS_0;
+use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_DEVICE_INFO;
+use windows_sys::Win32::Devices::Bluetooth::BluetoothGetDeviceInfo;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_GET_DEVICE_INTERFACE_LIST_PRESENT;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Child;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_DevNode_PropertyW;
@@ -12,6 +19,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Inte
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Interface_ListW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Parent;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_NORMAL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
@@ -22,9 +30,11 @@ use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
+use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_STRING;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
 
 use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
+use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::core::GUID;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
@@ -36,6 +46,55 @@ pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
         .ok_or_else(|| io::Error::other(DeviceError::HidPath))
+}
+
+/// 蓝牙链路断开后 Windows 仍可能保留 HID 节点，按所选实例对应的蓝牙地址查询连接状态。
+pub(in crate::mapping::gamepad) fn bluetooth_disconnected(path: &str) -> bool {
+    let Ok(instance) = interface_instance(path) else {
+        return false;
+    };
+    let mut node = 0;
+    match unsafe {
+        CM_Locate_DevNodeW(
+            &mut node,
+            wide(&instance).as_ptr(),
+            CM_LOCATE_DEVNODE_NORMAL,
+        )
+    } {
+        CR_NO_SUCH_DEVNODE => return true,
+        CR_SUCCESS => {}
+        _ => return false,
+    }
+    let mut parent = 0;
+    if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS {
+        return false;
+    }
+    // 父节点的属性包含 12 位十六进制地址和 UTF-16 终止符。
+    let Ok(bytes) = device_property::<26>(
+        parent,
+        &DEVPKEY_Bluetooth_DeviceAddress,
+        DEVPROP_TYPE_STRING,
+    ) else {
+        return false;
+    };
+    let address = bytes.as_chunks::<2>().0[..12]
+        .iter()
+        .try_fold(0_u64, |address, pair| {
+            let digit = char::from_u32(u32::from(u16::from_le_bytes(*pair)))?.to_digit(16)?;
+            Some((address << 4) | u64::from(digit))
+        });
+    let Some(address) = address else {
+        return false;
+    };
+    let mut device = BLUETOOTH_DEVICE_INFO {
+        dwSize: size_of::<BLUETOOTH_DEVICE_INFO>() as u32,
+        Address: BLUETOOTH_ADDRESS {
+            Anonymous: BLUETOOTH_ADDRESS_0 { ullLong: address },
+        },
+        ..Default::default()
+    };
+    let status = unsafe { BluetoothGetDeviceInfo(null_mut(), &mut device) };
+    status == ERROR_SUCCESS && device.fConnected == 0
 }
 
 pub(in crate::mapping::gamepad) enum Interface {

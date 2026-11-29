@@ -31,7 +31,9 @@ use super::sdl::Sdl;
 use super::sdl_hid::HidBackend;
 use super::session::Session;
 use crate::mapping::gamepad::DeviceError;
+use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::mapping::gamepad::discovery::windows;
 use crate::plugins::Registry;
 use crate::plugins::runtime::Wake;
 use crate::settings::Settings;
@@ -264,23 +266,30 @@ impl Runtime {
     }
 
     fn auto_command(&self) -> Option<Command> {
-        if self.active.is_some() || !self.settings.restore_mapping {
+        if self.active.is_some()
+            || !self.settings.restore_mapping
+            || self.status.discovery_error.is_some()
+        {
             return None;
         }
-        let device = self.status.devices.iter().find(|device| {
-            self.settings
-                .controller_state
-                .mapped
-                .contains_key(&device.info.id)
-                && !self.auto_attempted.contains_key(&device.info.id)
-                && device.info.can_takeover
-                && device
-                    .info
-                    .model
-                    .is_some_and(|model| self.profiles.contains_key(model.id))
-        })?;
+        let device = self
+            .inventory
+            .devices
+            .iter()
+            .filter(|device| {
+                self.settings
+                    .controller_state
+                    .mapped
+                    .contains_key(&device.id)
+                    && !self.auto_attempted.contains_key(&device.id)
+                    && device.can_takeover
+                    && device
+                        .model
+                        .is_some_and(|model| self.profiles.contains_key(model.id))
+            })
+            .min_by_key(|device| &device.id)?;
         Some(Command::SetEnabled {
-            id: device.info.id.clone(),
+            id: device.id.clone(),
             enabled: true,
         })
     }
@@ -371,6 +380,13 @@ impl Runtime {
             return false;
         }
         let model = model.expect("已确认会话型号");
+        if !model.is_xbox()
+            && device.connection == Connection::Wireless
+            && windows::bluetooth_disconnected(&id)
+        {
+            // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
+            return false;
+        }
         self.status.set_session(&id, Phase::Starting, None);
         let capabilities = device.capabilities;
         let opened =
@@ -479,7 +495,12 @@ impl Runtime {
         {
             failure.get_or_insert_with(|| io::Error::other(error.to_string()));
         }
-        let (dualsense, hid_revision) = self.hid.devices();
+        let active_bluetooth = self
+            .active
+            .as_ref()
+            .filter(|current| current.device.is_bluetooth())
+            .map(|current| current.id.as_str());
+        let (dualsense, hid_revision, bluetooth_disconnected) = self.hid.devices(active_bluetooth);
         let revisions = (self.sdl.revision(), hid_revision);
         let inventory = result.and_then(|()| {
             if let Some(error) = self.sdl.discovery_error()
@@ -526,6 +547,12 @@ impl Runtime {
         }
         if let Some(error) = failure {
             let _ = self.close_active(Some(error));
+        } else if bluetooth_disconnected {
+            if let Some(current) = &self.active {
+                // 蓝牙重连可复用 HID 节点；已确认断开后不再依赖节点到达时间解除尝试限制。
+                self.auto_attempted.remove(&current.id);
+            }
+            let _ = self.close_active(None);
         }
         received
     }
