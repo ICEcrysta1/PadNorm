@@ -161,14 +161,11 @@ Vision_output/
 │   │   │   │   ├── buttons.rs          按键绑定、连发、切换及参数校验
 │   │   │   │   └── touchpad.rs         触摸板分区轻触与按压的配置、互斥及按压定位
 │   │   │   ├── device/
-│   │   │   │   ├── mod.rs              设备运行入口、连接类型与共享 HID 回调
+│   │   │   │   ├── mod.rs              设备运行入口、模型与隔离模块
 │   │   │   │   ├── models.rs           内置型号、运行时与离线共用的抽象输入能力、协议目标能力
 │   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离、设备暂停及重枚举恢复，定义设备任务错误类型，子进程参数只传设备任务数据
-│   │   │   │   ├── sdl.rs              SDL3 运行库、标准手柄事件与震动
-│   │   │   │   ├── sdl_hid/
-│   │   │   │   │   ├── mod.rs          DualSense 的 SDL HID 句柄、原包与设备反馈
-│   │   │   │   │   └── bluetooth.rs    蓝牙原包、Feature 帧与校验
-│   │   │   │   ├── session.rs          实体输入、HidHide 租约和原生虚拟设备的共同生命周期
+│   │   │   │   ├── sdl.rs              SDL3 标准手柄事件、触点及传感器快照、震动和灯色
+│   │   │   │   ├── session.rs          SDL 实体、HidHide 租约、同型号虚拟设备和反馈的共同生命周期
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          SDL 设备线程、配置更新、会话启停与转发统计
 │   │   │   │       ├── active.rs       抽象输入经过映射和插件后提交到手柄或键鼠
@@ -177,10 +174,9 @@ Vision_output/
 │   │   │   │   ├── mod.rs              实体发现结果、连接类型及 SDL 型号关联
 │   │   │   │   └── windows.rs          Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
 │   │   │   ├── inputs/
-│   │   │   │   ├── mod.rs              输入转换入口
-│   │   │   │   ├── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
-│   │   │   │   └── dualsense.rs        DualSense USB 原包布局与字段读写，转换为统一 Input
-│   │   │   └── outputs/                DualSense 原帧叠加、Xbox 360 报告编码与 VIIPER 提交
+│   │   │   │   ├── mod.rs              统一输入及输出所需的触点和传感器快照
+│   │   │   │   └── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
+│   │   │   └── outputs/                DualSense 与 Xbox 360 结构化状态、VIIPER 提交和反馈回调
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/mod.rs          物理扫描码与修饰键顺序，复用键鼠边沿同步
@@ -207,13 +203,11 @@ Vision_output/
 │       │   │   ├── device/
 │       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
 │       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
-│       │   │   │   ├── sdl_hid/bluetooth_test.rs  蓝牙报告转换、校验与描述符长度
-│       │   │   │   ├── sdl_hid/mod_test.rs        DualSense USB 重连后打开重试与接管首帧重新采样
 │       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
 │       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
-│       │   │       ├── dualsense/mod_test.rs       原生报告字段保真、分区和跨设备输出
+│       │   │       ├── dualsense/mod_test.rs       VIIPER 状态 ABI、量化、触点、传感器和映射
 │       │   │       ├── xbox/mod_test.rs            Xbox 输出精度、独立扳机及热加载基线
 │       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
 │       │   ├── keyboard/
@@ -280,7 +274,7 @@ Vision_output/
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
 │   │   ├── libVIIPER.def               DLL 导出符号定义
 │   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
-│   │   └── COPYING.txt                 raw后端固定源码版本的GPL v3全文
+│   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
 │   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
 │   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
 │   │   └── LICENSE.txt                 项目许可证

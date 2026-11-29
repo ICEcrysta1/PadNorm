@@ -41,9 +41,9 @@ macro_rules! message {
     (device_sdl_unknown_model) => { "Manette sans nom" };
     (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée." };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
-    (device_starting) => { "Redémarrage et prise de contrôle…" };
+    (device_starting) => { "Redémarrage, prise en main…" };
     (device_stopping) => { "Libération de la manette…" };
-    (device_takeover_unavailable) => { "Prise de contrôle indisponible pour ce périphérique" };
+    (device_takeover_unavailable) => { "Prise de contrôle indisponible" };
     (device_debug_preview) => { "Aperçu de débogage · Déconnecté" };
     (device_connect_hint) => { "Aucune manette compatible détectée. Connectez un périphérique." };
 
@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "Impossible d'annuler cette reconnexion USBip : {status}" };
     (err_device_usbip_cancel_timeout) => { "Délai d'annulation de la reconnexion USBip dépassé" };
     (err_device_usbip_cleanup) => { "Impossible de nettoyer le périphérique USBip : {error}" };
-    (err_device_dualsense_backend) => { "Ce moteur n'est pas un moteur USB DualSense" };
-    (err_device_raw_attach) => { "Impossible de créer ou de connecter raw {}" };
-    (err_device_raw_queue) => { "La file d'entrée raw refuse les rapports. Transmission arrêtée pour éviter une perte silencieuse de trames" };
+    (err_device_dualsense_attach) => { "Impossible de connecter la DualSense virtuelle" };
+    (err_device_dualsense_feedback) => { "Impossible d’enregistrer le retour DualSense" };
+    (err_device_dualsense_submit) => { "Impossible de transmettre l’état DualSense" };
     (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
-    (err_device_hid_descriptor) => { "Impossible de lire le descripteur HID complet de la manette physique" };
-    (err_device_report_id) => { "Le rapport HID doit contenir un report ID" };
-    (err_device_bluetooth_report) => { "Identifiant, longueur ou CRC du rapport Bluetooth DualSense invalide" };
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_hid_path) => { "Chemin HID physique invalide" };
-    (err_device_dualsense_report) => { "Ce rapport n'est pas un rapport d'entrée USB DualSense" };
     (err_device_xinput_slots) => { "Aucun emplacement de manette XInput disponible" };
     (err_device_xbox_attach) => { "Impossible de créer ou de connecter la Xbox 360 virtuelle" };
     (err_device_xbox_feedback) => { "Impossible d'enregistrer le retour des deux moteurs Xbox 360" };
     (err_device_xinput_ready) => { "Délai d'attente de l'emplacement XInput Xbox virtuel dépassé" };
-    (err_device_xbox_feedback_lock) => { "Le verrou d'état du retour Xbox est corrompu" };
+    (err_device_feedback_lock) => { "Le verrou de retour de la manette est invalide" };
     (err_device_xbox_submit) => { "Impossible de transmettre l'état de la Xbox 360 virtuelle" };
-    (err_device_xbox_rumble) => { "Impossible de transmettre les vibrations Xbox 360 : {error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "Échec de {context} : {error}" };

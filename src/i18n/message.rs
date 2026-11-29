@@ -398,18 +398,15 @@ messages! {
     err_device_usbip_port,
     err_device_bus_create,
     err_device_usbip_cancel_timeout,
-    err_device_dualsense_backend,
-    err_device_raw_queue,
-    err_device_hid_descriptor,
-    err_device_report_id,
-    err_device_bluetooth_report,
+    err_device_dualsense_attach,
+    err_device_dualsense_feedback,
+    err_device_dualsense_submit,
     err_device_hid_path,
-    err_device_dualsense_report,
     err_device_xinput_slots,
     err_device_xbox_attach,
     err_device_xbox_feedback,
     err_device_xinput_ready,
-    err_device_xbox_feedback_lock,
+    err_device_feedback_lock,
     err_device_xbox_submit,
     err_input_press,
     err_input_release,
@@ -511,10 +508,8 @@ formatted_messages! {
     err_device_usbip_start(address: Display) => (address);
     err_device_usbip_cancel(status: Display) => (status = status);
     err_device_usbip_cleanup(error: Display) => (error = error);
-    err_device_raw_attach(model: Display) => (model);
     err_device_library(path: Display, error: Display) => (path, error = error);
     err_device_disconnected(model: Display) => (model);
-    err_device_xbox_rumble(error: Display) => (error = error);
     err_input_send_failed(context: Display, error: Display) => (context = context, error = error);
     err_input_rejected(context: Display, sent: Display) => (context = context, sent = sent);
     err_input_keyboard(key: Display, action: Display) => (key = key, action = action);

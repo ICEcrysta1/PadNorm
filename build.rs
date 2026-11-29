@@ -38,7 +38,7 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
-        return Err(io::Error::other("原始 HID 运行库仅支持 Windows x64"));
+        return Err(io::Error::other("VIIPER 运行库仅支持 Windows x64"));
     }
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"));
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo 提供输出目录"));
@@ -82,7 +82,7 @@ fn main() -> io::Result<()> {
             )
         });
         prepare_manifest(&out, &windres)?;
-        viiper.join().expect("原始 HID 构建线程异常")?;
+        viiper.join().expect("VIIPER 构建线程异常")?;
         prepare_sdl.join().expect("SDL3 准备线程异常")
     })?;
 
@@ -209,7 +209,7 @@ fn prepare_viiper(root: &Path, raw: &Path, compiler: &Path) -> io::Result<()> {
     cargo_directive("rerun-if-changed", script.display());
     cargo_directive("rerun-if-changed", stamp.display());
     if !viiper_state_current(&stamp, &script, compiler)? {
-        run_powershell(&script, raw, "构建原始 HID 运行库失败")?;
+        run_powershell(&script, raw, "构建 VIIPER 运行库失败")?;
         // 重新登记脚本刚发布的文件，输入清单由脚本维护。
         viiper_state_current(&stamp, &script, compiler)?;
     }

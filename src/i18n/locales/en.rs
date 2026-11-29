@@ -43,7 +43,7 @@ macro_rules! message {
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
-    (device_takeover_unavailable) => { "Takeover unavailable for this device" };
+    (device_takeover_unavailable) => { "Takeover unavailable" };
     (device_debug_preview) => { "Debug preview · Disconnected" };
     (device_connect_hint) => { "No supported controller detected. Connect a device." };
 
@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "Failed to cancel this USBip reconnection: {status}" };
     (err_device_usbip_cancel_timeout) => { "Timed out cancelling USBip reconnection" };
     (err_device_usbip_cleanup) => { "Cannot clean up USBip device: {error}" };
-    (err_device_dualsense_backend) => { "Not a DualSense USB backend" };
-    (err_device_raw_attach) => { "Failed to create or attach raw {}" };
-    (err_device_raw_queue) => { "Raw input queue cannot accept reports. Forwarding stopped to prevent silent frame loss" };
+    (err_device_dualsense_attach) => { "Failed to attach the virtual DualSense" };
+    (err_device_dualsense_feedback) => { "Failed to register DualSense feedback" };
+    (err_device_dualsense_submit) => { "Failed to submit the DualSense state" };
     (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
-    (err_device_hid_descriptor) => { "Cannot read the complete physical controller HID descriptor" };
-    (err_device_report_id) => { "HID report must contain a report ID" };
-    (err_device_bluetooth_report) => { "Invalid Bluetooth DualSense report ID, length, or CRC" };
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_hid_path) => { "Invalid physical HID path" };
-    (err_device_dualsense_report) => { "Not a DualSense USB input report" };
     (err_device_xinput_slots) => { "No XInput controller slots available" };
     (err_device_xbox_attach) => { "Failed to create or attach virtual Xbox 360" };
     (err_device_xbox_feedback) => { "Failed to register Xbox 360 dual-motor feedback" };
     (err_device_xinput_ready) => { "Timed out waiting for virtual Xbox XInput slot" };
-    (err_device_xbox_feedback_lock) => { "Xbox feedback state lock is poisoned" };
+    (err_device_feedback_lock) => { "The gamepad feedback lock is poisoned" };
     (err_device_xbox_submit) => { "Failed to submit virtual Xbox 360 state" };
-    (err_device_xbox_rumble) => { "Failed to forward Xbox 360 vibration: {error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} failed: {error}" };

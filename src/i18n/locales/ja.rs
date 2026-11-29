@@ -41,9 +41,9 @@ macro_rules! message {
     (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
     (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
-    (device_starting) => { "再起動して制御を取得しています…" };
-    (device_stopping) => { "コントローラーの制御を解放しています…" };
-    (device_takeover_unavailable) => { "このデバイスは制御できません" };
+    (device_starting) => { "再起動・制御取得中…" };
+    (device_stopping) => { "制御を解放中…" };
+    (device_takeover_unavailable) => { "制御できません" };
     (device_debug_preview) => { "デバッグプレビュー · 未接続" };
     (device_connect_hint) => { "対応コントローラーが見つかりません。接続してください。" };
 
@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "今回の USBip 再接続をキャンセルできません：{status}" };
     (err_device_usbip_cancel_timeout) => { "USBip 再接続のキャンセルがタイムアウトしました" };
     (err_device_usbip_cleanup) => { "USBip デバイスをクリーンアップできません：{error}" };
-    (err_device_dualsense_backend) => { "DualSense USB バックエンドではありません" };
-    (err_device_raw_attach) => { "raw {} を作成または接続できません" };
-    (err_device_raw_queue) => { "raw 入力キューがレポートを受け付けないため、通知なしのフレーム欠落を防ぐために転送を停止しました" };
+    (err_device_dualsense_attach) => { "仮想 DualSense を接続できません" };
+    (err_device_dualsense_feedback) => { "DualSense のフィードバックを登録できません" };
+    (err_device_dualsense_submit) => { "DualSense の状態を送信できません" };
     (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
-    (err_device_hid_descriptor) => { "実機コントローラーの HID 記述子を完全に読み取れません" };
-    (err_device_report_id) => { "HID レポートには report ID が必要です" };
-    (err_device_bluetooth_report) => { "Bluetooth DualSenseレポートのID、長さ、またはCRCが無効です" };
     (err_device_disconnected) => { "選択した実機 {} は切断されています" };
     (err_device_hid_path) => { "実機の HID パスが無効です" };
-    (err_device_dualsense_report) => { "DualSense USB 入力レポートではありません" };
     (err_device_xinput_slots) => { "使用可能な XInput コントローラースロットがありません" };
     (err_device_xbox_attach) => { "仮想 Xbox 360 を作成または接続できません" };
     (err_device_xbox_feedback) => { "Xbox 360 のデュアルモーターフィードバックを登録できません" };
     (err_device_xinput_ready) => { "仮想 Xbox の XInput スロットの準備待ちがタイムアウトしました" };
-    (err_device_xbox_feedback_lock) => { "Xbox フィードバック状態のロックが破損しています" };
+    (err_device_feedback_lock) => { "コントローラーのフィードバックロックが破損しています" };
     (err_device_xbox_submit) => { "仮想 Xbox 360 の状態を送信できません" };
-    (err_device_xbox_rumble) => { "Xbox 360 の振動を転送できません：{error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}に失敗しました：{error}" };

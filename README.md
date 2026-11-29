@@ -82,7 +82,7 @@ cargo build --release --locked
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。
 
-原生后端的构建细节见 [原始 HID 后端说明](./src/mapping/gamepad/outputs/dualsense/viiper/BUILD.md)。
+虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./src/mapping/gamepad/outputs/dualsense/viiper/BUILD.md)。
 
 ## 许可
 

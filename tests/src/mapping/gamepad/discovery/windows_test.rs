@@ -23,3 +23,24 @@ fn interface_instance_keeps_bluetooth_service_guid_and_usb_identity() {
     assert!(super::interface_instance(r"\\?\HID").is_err());
     assert!(super::interface_instance(r"HID#VID_054C&PID_0DF2#{guid}").is_err());
 }
+
+#[test]
+fn virtual_usbip_host_is_identified_by_driver_service() {
+    use super::is_virtual_ancestor;
+
+    let service = |name: &[u8; 11]| {
+        Ok(std::array::from_fn(|index| {
+            if index % 2 == 0 { name[index / 2] } else { 0 }
+        }))
+    };
+
+    assert!(is_virtual_ancestor(r"ROOT\USB\0002", || {
+        service(b"USBIP2_UDE\0")
+    }));
+    assert!(!is_virtual_ancestor(r"ROOT\USB\0002", || {
+        service(b"OtherHost\0\0")
+    }));
+    assert!(!is_virtual_ancestor(r"PCI\VEN_8086&DEV_7A60\0", || {
+        panic!("实体 PCI 主控不查询 USBip 服务")
+    }));
+}

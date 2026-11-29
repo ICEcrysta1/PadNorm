@@ -397,12 +397,6 @@ impl fmt::Display for crate::CleanupError {
     }
 }
 
-impl fmt::Display for crate::mapping::gamepad::inputs::ReportError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(message::err_device_dualsense_report())
-    }
-}
-
 #[cfg(windows)]
 impl fmt::Display for crate::mapping::send_input::InputAction {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -443,9 +437,6 @@ impl fmt::Display for crate::mapping::gamepad::DeviceError {
         use crate::mapping::gamepad::DeviceError::*;
 
         formatter.write_str(match self {
-            BluetoothReport => message::err_device_bluetooth_report(),
-            ReportId => message::err_device_report_id(),
-            HidDescriptor => message::err_device_hid_descriptor(),
             HidPath => message::err_device_hid_path(),
             Property => message::err_device_property(),
             InstanceKind => message::err_device_instance_kind(),
@@ -456,16 +447,14 @@ impl fmt::Display for crate::mapping::gamepad::DeviceError {
             XboxAttach => message::err_device_xbox_attach(),
             XboxFeedback => message::err_device_xbox_feedback(),
             XInputReady => message::err_device_xinput_ready(),
-            XboxFeedbackLock => message::err_device_xbox_feedback_lock(),
+            FeedbackLock => message::err_device_feedback_lock(),
             XboxSubmit => message::err_device_xbox_submit(),
-            DualSenseBackend => message::err_device_dualsense_backend(),
-            RawQueue => message::err_device_raw_queue(),
+            DualSenseAttach => message::err_device_dualsense_attach(),
+            DualSenseFeedback => message::err_device_dualsense_feedback(),
+            DualSenseSubmit => message::err_device_dualsense_submit(),
             PluginReaperPanicked => message::err_plugin_reaper_panicked(),
             UsbIpStart(address) => {
                 return formatter.write_str(&message::err_device_usbip_start(&address));
-            }
-            RawAttach(model) => {
-                return formatter.write_str(&message::err_device_raw_attach(&model));
             }
             Disconnected(model) => {
                 return formatter.write_str(&message::err_device_disconnected(&model));

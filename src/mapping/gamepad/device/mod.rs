@@ -8,8 +8,6 @@ mod runtime;
 #[cfg(windows)]
 mod sdl;
 #[cfg(windows)]
-mod sdl_hid;
-#[cfg(windows)]
 mod session;
 
 #[cfg(windows)]
@@ -28,30 +26,3 @@ pub(crate) use runtime::Phase;
 pub(crate) use runtime::StatusUpdate;
 #[cfg(windows)]
 pub(crate) use runtime::run;
-
-#[cfg(windows)]
-use std::ffi::c_void;
-
-#[cfg(windows)]
-pub(super) type HidOutput = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
-#[cfg(windows)]
-pub(super) type HidGetFeature = unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> i32;
-#[cfg(windows)]
-pub(super) type HidSetFeature = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32;
-
-/// 原生端点通过这些回调访问实体 HID 的输出和 Feature 报告。
-#[cfg(windows)]
-pub(super) struct RawCallbacks {
-    pub user: *mut c_void,
-    pub output: HidOutput,
-    pub get_feature: HidGetFeature,
-    pub set_feature: HidSetFeature,
-}
-
-/// 实体连接方式。
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Transport {
-    Usb,
-    Bluetooth,
-}

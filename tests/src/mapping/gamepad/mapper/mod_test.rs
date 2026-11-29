@@ -7,9 +7,9 @@
 use super::*;
 use crate::mapping::StickConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::inputs::Report as DsReport;
-use crate::mapping::gamepad::outputs::dualsense::encode as encode_dualsense;
+use crate::mapping::gamepad::outputs::tests::DualSenseReport as DsReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
+use crate::mapping::gamepad::outputs::tests::encode_dualsense;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
 use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxReport;
 use crate::settings::profile::PluginSlot;
@@ -1028,7 +1028,7 @@ mod shift_tests {
     use crate::mapping::Target;
     use crate::mapping::gamepad::device::models::DEVICES;
     use crate::mapping::gamepad::device::models::DeviceDefinition;
-    use crate::mapping::gamepad::inputs::Report as DualSenseInputReport;
+    use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
     use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxInputReport;
     use crate::mapping::keyboard::Key as KeyboardKey;
     use crate::mapping::mouse::Action as MouseAction;

@@ -33,7 +33,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
         StatusUpdate::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
     ));
     let metrics = Some(Metrics {
-        frequency_hz: 120,
+        frequency_hz: Some(120),
         mapping_time: None,
     });
     status.set_session(&device.id, Phase::Active, metrics);

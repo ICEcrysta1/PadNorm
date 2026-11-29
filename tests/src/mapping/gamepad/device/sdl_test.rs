@@ -9,8 +9,6 @@ use crate::settings::profile::Profile;
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
     let mut sdl = Sdl::open(&path).unwrap();
-    let mut hid = super::super::sdl_hid::HidBackend::load(&path).unwrap();
-    assert!(hid.devices(None).0.iter().all(|device| device.can_takeover));
     let library = &sdl.api._library;
     let attach = unsafe {
         *library
@@ -24,7 +22,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             .get::<unsafe extern "C" fn(SDL_JoystickID) -> bool>(b"SDL_DetachVirtualJoystick\0")
             .unwrap()
     };
-    let joystick = unsafe {
+    let get_joystick = unsafe {
         *library
             .get::<unsafe extern "C" fn(*mut SDL_Gamepad) -> *mut SDL_Joystick>(
                 b"SDL_GetGamepadJoystick\0",
@@ -75,7 +73,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadAction::Touch
     )));
     let capabilities = pad.info.capabilities;
-    let joystick = unsafe { joystick(pad.handle.as_ptr()) };
+    let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
     let south = SDL_GAMEPAD_BUTTON_SOUTH.0;
@@ -93,7 +91,8 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         .unwrap()
         .target = GamepadButton::East.into();
     let mut mapper = Mapper::new(profile, capabilities, Default::default());
-    sdl.poll(|pad, input| {
+    sdl.poll(|pad, sample| {
+        let input = &sample.input;
         if pad.id == format!("sdl:{}", id.0) {
             let down = input
                 .raw
@@ -128,7 +127,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         ));
     }
     sdl.poll(|_, _| {}).unwrap();
-    let state = &sdl.pads[&id.0].input.raw;
+    let state = &sdl.pads[&id.0].sample.input.raw;
     assert_eq!(
         state
             .control(crate::mapping::gamepad::Axis::LeftStick)
@@ -149,10 +148,115 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         state.control(GamepadButton::LeftTrigger),
     );
     assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
+    assert_eq!(sdl.take_report_count(&format!("sdl:{}", id.0)), None);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();
     assert!(!sdl.pads.contains_key(&id.0));
+
+    let touchpad = SDL_VirtualJoystickTouchpadDesc {
+        nfingers: 2,
+        ..Default::default()
+    };
+    let sensors = [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL].map(|sensor| SDL_VirtualJoystickSensorDesc {
+        r#type: sensor,
+        rate: 250.0,
+    });
+    unsafe extern "C" fn enable_sensors(_: *mut c_void, _: bool) -> bool {
+        true
+    }
+    let edge = SDL_VirtualJoystickDesc {
+        vendor_id: 0x054c,
+        product_id: 0x0df2,
+        name: c"PadNorm Test DualSense Edge".as_ptr(),
+        ntouchpads: 1,
+        nsensors: sensors.len() as u16,
+        touchpads: &touchpad,
+        sensors: sensors.as_ptr(),
+        SetSensorsEnabled: Some(enable_sensors),
+        ..descriptor
+    };
+    let id = unsafe { attach(&edge) };
+    assert_ne!(id.0, 0);
+    sdl.poll(|_, _| {}).unwrap();
+    let pad = &sdl.pads[&id.0];
+    assert_eq!(pad.info.model.unwrap().id, "dualsense_edge");
+    let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
+    let library = &sdl.api._library;
+    let touch = unsafe {
+        *library
+            .get::<unsafe extern "C" fn(*mut SDL_Joystick, i32, i32, bool, f32, f32, f32) -> bool>(
+                b"SDL_SetJoystickVirtualTouchpad\0",
+            )
+            .unwrap()
+    };
+    let motion = unsafe {
+        *library.get::<unsafe extern "C" fn(*mut SDL_Joystick, SDL_SensorType, u64, *const f32, i32) -> bool>(
+            b"SDL_SendJoystickVirtualSensorData\0"
+        ).unwrap()
+    };
+    let gyro = [0.5, -0.25, 1.0];
+    let accel = [0.0, 9.8, 0.0];
+    assert!(unsafe { touch(joystick, 0, 1, true, 0.75, 0.25, 1.0) });
+    assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 1, gyro.as_ptr(), 3) });
+    assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
+    sdl.poll(|_, _| {}).unwrap();
+    let sample = &sdl.pads[&id.0].sample;
+    assert_eq!(sample.contacts, [None, Some([0.75, 0.25])]);
+    assert_eq!(sample.input.touched, [false, true]);
+    assert_eq!(sample.gyro, gyro);
+    assert_eq!(sample.accel, accel);
+    let path = format!("sdl:{}", id.0);
+    assert_eq!(
+        sdl.take_report_count(&path).map(|count| count.get()),
+        Some(1)
+    );
+    assert_eq!(sdl.take_report_count(&path), None);
+
+    // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
+    assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
+    assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(sdl.take_report_count(&path), None);
+
+    // 保持相同的陀螺仪读值，新到的报告仍然计入。
+    assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(
+        sdl.take_report_count(&path).map(|count| count.get()),
+        Some(1)
+    );
+
+    let library = &sdl.api._library;
+    let was_init = unsafe {
+        *library
+            .get::<unsafe extern "C" fn(SDL_InitFlags) -> SDL_InitFlags>(b"SDL_WasInit\0")
+            .unwrap()
+    };
+    let get_hint = unsafe {
+        *library
+            .get::<unsafe extern "C" fn(*const c_char, bool) -> bool>(b"SDL_GetHintBoolean\0")
+            .unwrap()
+    };
+    let revision = sdl.revision();
+    let failure = sdl
+        .with_gamepads_closed(|| {
+            assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
+            Err::<(), _>(io::Error::other("测试 USB 重枚举失败"))
+        })
+        .unwrap_err();
+    assert_eq!(failure.to_string(), "测试 USB 重枚举失败");
+    assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, SDL_INIT_GAMEPAD.0);
+    assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_HIDAPI_PS5, false) });
+    assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, false) });
+    assert!(!sdl.pads.contains_key(&id.0));
+    assert!(sdl.revision() > revision);
+
+    let id = unsafe { attach(&edge) };
+    assert_ne!(id.0, 0);
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(sdl.pads[&id.0].info.model.unwrap().id, "dualsense_edge");
+    assert!(unsafe { detach(id) });
 }
 
 #[test]
@@ -168,5 +272,21 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
             model
         );
     }
-    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1), None);
+    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, None), None);
+    use crate::mapping::gamepad::device::models::DeviceKind;
+    for (button, control) in [
+        (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Microphone),
+        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle),
+        (SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, GamepadButton::RightPaddle),
+        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, GamepadButton::LeftFunction),
+        (
+            SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2,
+            GamepadButton::RightFunction,
+        ),
+    ] {
+        assert_eq!(
+            input::button(button, Some(DeviceKind::DualSenseEdge)),
+            Some(control)
+        );
+    }
 }

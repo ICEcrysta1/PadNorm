@@ -41,9 +41,9 @@ macro_rules! message {
     (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
     (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
-    (device_starting) => { "다시 시작하고 컨트롤러 제어를 가져오는 중…" };
-    (device_stopping) => { "컨트롤러 제어를 해제하는 중…" };
-    (device_takeover_unavailable) => { "이 장치는 제어할 수 없습니다" };
+    (device_starting) => { "재시작 및 제어권 획득 중…" };
+    (device_stopping) => { "제어권 해제 중…" };
+    (device_takeover_unavailable) => { "제어할 수 없음" };
     (device_debug_preview) => { "디버그 미리 보기 · 연결 안 됨" };
     (device_connect_hint) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
 
@@ -491,23 +491,18 @@ macro_rules! message {
     (err_device_usbip_cancel) => { "이번 USBip 재연결 취소 실패: {status}" };
     (err_device_usbip_cancel_timeout) => { "USBip 재연결 취소 시간이 초과되었습니다" };
     (err_device_usbip_cleanup) => { "USBip 장치 정리 실패: {error}" };
-    (err_device_dualsense_backend) => { "DualSense USB 백엔드가 아닙니다" };
-    (err_device_raw_attach) => { "raw {} 생성 또는 연결 실패" };
-    (err_device_raw_queue) => { "raw 입력 큐가 보고서를 수락할 수 없어 알림 없는 프레임 손실을 방지하도록 전달을 중지했습니다" };
+    (err_device_dualsense_attach) => { "가상 DualSense를 연결할 수 없습니다" };
+    (err_device_dualsense_feedback) => { "DualSense 피드백을 등록할 수 없습니다" };
+    (err_device_dualsense_submit) => { "DualSense 상태를 전송할 수 없습니다" };
     (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
-    (err_device_hid_descriptor) => { "실제 컨트롤러 HID 설명자를 완전히 읽을 수 없습니다" };
-    (err_device_report_id) => { "HID 보고서에는 report ID가 있어야 합니다" };
-    (err_device_bluetooth_report) => { "Bluetooth DualSense 보고서의 ID, 길이 또는 CRC가 올바르지 않습니다" };
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_hid_path) => { "실제 HID 경로가 잘못되었습니다" };
-    (err_device_dualsense_report) => { "DualSense USB 입력 보고서가 아닙니다" };
     (err_device_xinput_slots) => { "사용 가능한 XInput 컨트롤러 슬롯이 없습니다" };
     (err_device_xbox_attach) => { "가상 Xbox 360 생성 또는 연결 실패" };
     (err_device_xbox_feedback) => { "Xbox 360 듀얼 모터 피드백 등록 실패" };
     (err_device_xinput_ready) => { "가상 Xbox XInput 슬롯 준비 대기 시간이 초과되었습니다" };
-    (err_device_xbox_feedback_lock) => { "Xbox 피드백 상태 잠금이 손상되었습니다" };
+    (err_device_feedback_lock) => { "컨트롤러 피드백 잠금이 손상되었습니다" };
     (err_device_xbox_submit) => { "가상 Xbox 360 상태 제출 실패" };
-    (err_device_xbox_rumble) => { "Xbox 360 진동 전달 실패: {error}" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} 실패: {error}" };

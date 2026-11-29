@@ -1,5 +1,5 @@
 use super::*;
-use crate::mapping::gamepad::inputs::decode_stick;
+use crate::mapping::gamepad::outputs::dualsense::decode_stick;
 use crate::mapping::gamepad::outputs::xbox::decode_i16;
 
 impl StickConfig {

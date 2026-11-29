@@ -36,6 +36,7 @@ pub(crate) use controls::touchpad::TouchpadSide;
 pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Input;
 pub(crate) use mapper::Mapper;
+#[cfg(test)]
 pub(crate) use mapper::RawInput;
 pub(crate) use padnorm_plugin_api::Axis;
 pub(crate) use padnorm_plugin_api::AxisInput;
@@ -48,9 +49,6 @@ pub(crate) use target::Target;
 #[cfg(windows)]
 #[derive(Debug)]
 pub(crate) enum DeviceError {
-    BluetoothReport,
-    ReportId,
-    HidDescriptor,
     HidPath,
     Property,
     InstanceKind,
@@ -61,13 +59,13 @@ pub(crate) enum DeviceError {
     XboxAttach,
     XboxFeedback,
     XInputReady,
-    XboxFeedbackLock,
+    FeedbackLock,
     XboxSubmit,
-    DualSenseBackend,
-    RawQueue,
+    DualSenseAttach,
+    DualSenseFeedback,
+    DualSenseSubmit,
     PluginReaperPanicked,
     UsbIpStart(String),
-    RawAttach(&'static str),
     Disconnected(&'static str),
     Library(std::path::PathBuf, std::io::Error),
     SdlLoad(std::path::PathBuf, std::io::Error),
