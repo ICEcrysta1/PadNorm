@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "Tastenbelegung" };
     (plugin_title) => { "Plugins" };
-    (settings_global) => { "Globale Einstellungen" };
     (settings_title) => { "Einstellungen" };
     (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   Tastenbelegung" };
     (plugin_breadcrumb) => { "Arbeitsbereich   /   Plugins" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden." };
     (device_not_found) => { "Kein Controller erkannt" };
-    (err_device_discover) => { "Controller-Erkennung fehlgeschlagen: {error}" };
-    (device_sdl_wired) => { "Kabel · Verbunden" };
-    (device_sdl_wireless) => { "Drahtlos · Verbunden" };
-    (device_sdl_connected) => { "Verbunden" };
+    (device_sdl_wired) => { "Kabel" };
+    (device_sdl_wireless) => { "Drahtlos" };
     (device_sdl_unknown_model) => { "Unbenannter Controller" };
     (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout." };
     (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
-    (device_usb_connected) => { "USB · Verbunden" };
-    (device_bluetooth_connected) => { "Bluetooth · Verbunden" };
-    (device_update_frequency) => { "Aktualisierung: {frequency}" };
-    (device_polling_frequency_hint) => { "Abfragerate der letzten Sekunde nach abgeschlossener Belegungsausgabe, nicht die physische USB-Berichtsrate." };
-    (device_report_frequency_hint) => { "Tatsächlich weitergeleitete Berichte in der letzten Sekunde." };
-    (device_xbox_latency_hint) => { "Mittlere Umwandlungszeit der letzten Sekunde: physischer Zustand vollständig gelesen → virtuelle Ausgabe übermittelt. Ohne Abfragewartezeit und Spielverarbeitung." };
-    (device_hid_latency_hint) => { "Mittlere Umwandlungszeit der letzten Sekunde: physischer Bericht vollständig gelesen → an virtuelle Warteschlange übermittelt. Ohne USB-Wartezeit und Spielverarbeitung." };
     (device_starting) => { "Neustart und Übernahme der Steuerung…" };
     (device_stopping) => { "Controller-Steuerung wird freigegeben…" };
     (device_takeover_unavailable) => { "Dieses Gerät kann nicht übernommen werden" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "Nur registrierte Profile können bearbeitet werden" };
     (err_mapping_rename_default) => { "Das Standardprofil kann nicht umbenannt werden" };
     (err_mapping_rename_rollback) => { "Umbenennen fehlgeschlagen: {error}; Wiederherstellen des ursprünglichen Profils fehlgeschlagen: {rollback}" };
-    (profile_load_failed) => { "Profil für {name} konnte nicht geladen werden: {error}" };
     (profile_external_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden." };
     (profile_list_title) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "Belegungsprofil wird geladen…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "Belegungsziel" };
     (mapping_layer) => { "Ebene" };
     (mapping_no_plugin) => { "Kein Plugin" };
     (ui_stick) => { "Stick" };

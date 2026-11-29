@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "Button Mapping" };
     (plugin_title) => { "Plugins" };
-    (settings_global) => { "Global settings" };
     (settings_title) => { "Settings" };
     (mapping_breadcrumb) => { "Workspace   /   {}   /   Button Mapping" };
     (plugin_breadcrumb) => { "Workspace   /   Plugins" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller." };
     (device_not_found) => { "No controller detected" };
-    (err_device_discover) => { "Controller discovery failed: {error}" };
-    (device_sdl_wired) => { "Wired · Connected" };
-    (device_sdl_wireless) => { "Wireless · Connected" };
-    (device_sdl_connected) => { "Connected" };
+    (device_sdl_wired) => { "Wired" };
+    (device_sdl_wireless) => { "Wireless" };
     (device_sdl_unknown_model) => { "Unnamed gamepad" };
     (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout." };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
-    (device_usb_connected) => { "USB · Connected" };
-    (device_bluetooth_connected) => { "Bluetooth · Connected" };
-    (device_update_frequency) => { "Updates: {frequency}" };
-    (device_polling_frequency_hint) => { "Last second's polling rate after mapping output completes, distinct from the physical USB report rate." };
-    (device_report_frequency_hint) => { "Actual reports forwarded in the past second." };
-    (device_xbox_latency_hint) => { "Last second's mean conversion time: physical state fully read → virtual output submitted. Excludes polling waits and game processing." };
-    (device_hid_latency_hint) => { "Last second's mean conversion time: physical report fully read → virtual queue submission. Excludes USB waits and game processing." };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
     (device_takeover_unavailable) => { "Takeover unavailable for this device" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "Only registered profiles can be modified" };
     (err_mapping_rename_default) => { "The default profile cannot be renamed" };
     (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
-    (profile_load_failed) => { "Failed to load the profile for {name}: {error}" };
     (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing." };
     (profile_list_title) => { "My Profiles" };
     (profile_name) => { "Profile name" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "Loading mapping profile…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "Mapping target" };
     (mapping_layer) => { "Layer" };
     (mapping_no_plugin) => { "No plugin" };
     (ui_stick) => { "Stick" };
