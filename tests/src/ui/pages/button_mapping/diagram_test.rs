@@ -376,7 +376,11 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
         let padding = 2.0 * ControllerImage::padding(size.width);
         let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
-            for shape in builtin.shapes.iter().flatten() {
+            for shape in builtin
+                .controls
+                .iter()
+                .filter_map(|control| control.shape.as_ref())
+            {
                 let image = geometry.prepare(palette, size.width, Some(shape));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
@@ -432,13 +436,14 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
-        for (control, shape) in builtin.definition.controls.iter().zip(&builtin.shapes) {
-            if let Some(shape) = shape {
+        for control in &builtin.controls {
+            if let Some(shape) = &control.shape {
+                let (anchor, _) = source_geometry(&control.definition, Some(shape));
                 assert!(
-                    shape.contains(Point::from(source_geometry(control, Some(shape)).0)),
+                    shape.contains(Point::from(anchor)),
                     "{} 的 {:?} 连接点不在对应 SVG 轮廓内",
                     device.id,
-                    control.control
+                    control.selection
                 );
             }
         }
@@ -512,7 +517,38 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 }
 
 #[test]
-fn triangle_leader_points_to_its_center_and_clears_circle() {
+fn dualsense_create_and_options_routes_use_one_diagonal() {
+    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            for (target, route) in layout.targets.iter().zip(&layout.routes) {
+                if matches!(
+                    target.selection,
+                    Selection::Button(GamepadButton::Select | GamepadButton::Start)
+                ) {
+                    let [source, departure, bend, end] = route.as_slice() else {
+                        panic!(
+                            "{} {size:?} {:?} 的引线应为竖线、斜线、竖线：{route:?}",
+                            device.id, target.selection
+                        );
+                    };
+                    assert_eq!(source.x, departure.x);
+                    assert_eq!(bend.x, end.x);
+                    assert!(
+                        source.y > departure.y && departure.y > bend.y && bend.y > end.y,
+                        "{} {size:?} {:?} 的引线应持续向上：{route:?}",
+                        device.id,
+                        target.selection
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn triangle_leader_clears_circle() {
     for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
@@ -528,20 +564,12 @@ fn triangle_leader_points_to_its_center_and_clears_circle() {
                 .find(|target| target.selection == Selection::Button(GamepadButton::East))
                 .unwrap();
             let route = &layout.routes[triangle];
-            let [start, next] = *route.first_chunk::<2>().unwrap();
-            let radial = start - layout.targets[triangle].anchor;
-            let segment = next - start;
-            let miss = (radial.x * segment.y - radial.y * segment.x).abs() / start.distance(next);
             assert!(
-                miss < 0.5,
-                "{} {size:?} 起点偏离三角键圆心 {miss}px: {route:?}",
-                device.id
-            );
-            assert!(
-                route
-                    .array_windows::<2>()
-                    .all(|[from, to]| !circle.source.hits(*from, *to)),
-                "{} {size:?} 三角引线穿过圆圈键: {route:?}",
+                route.len() >= 2
+                    && route
+                        .array_windows::<2>()
+                        .all(|[from, to]| !circle.source.hits(*from, *to)),
+                "{} {size:?} 三角引线缺失或穿过圆圈键: {route:?}",
                 device.id
             );
         }
@@ -565,8 +593,9 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             let layout = builtin.routed_layout(size);
             let cache = link_mesh(
                 &layout,
-                builtin.selections[0],
+                builtin.controls[0].selection,
                 [palette.blue, palette.mapping_line],
+                layout.image.width.max(1.0),
             );
             empty |= cache.is_empty();
             for mesh in cache.batch() {
@@ -745,7 +774,12 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                 assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
                 assert_ne!(stick.last(), press.last());
                 for (selected, route) in [(axis, stick), (Selection::Button(button), press)] {
-                    let mesh = link_mesh(&layout, selected, [Color::WHITE, Color::BLACK]);
+                    let mesh = link_mesh(
+                        &layout,
+                        selected,
+                        [Color::WHITE, Color::BLACK],
+                        layout.image.width,
+                    );
                     let [mesh::Mesh::Solid { buffers, .. }] = mesh.batch() else {
                         panic!("引线应共用一份网格");
                     };
@@ -766,7 +800,17 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
 
 #[test]
 #[ignore = "需要 GPU 的引线与高亮轮廓接缝回归"]
-fn right_stick_press_leader_touches_its_highlighted_outline() {
+fn highlighted_leaders_touch_their_own_outlines() {
+    for button in [
+        GamepadButton::RightStick,
+        GamepadButton::East,
+        GamepadButton::North,
+    ] {
+        assert_highlighted_leader_connection(Selection::Button(button));
+    }
+}
+
+fn assert_highlighted_leader_connection(selected: Selection) {
     use iced::advanced::renderer::Headless;
     let mut palette = Palette::default();
     palette.blue = Color::from_rgb8(240, 10, 20);
@@ -780,7 +824,6 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
         ))
         .unwrap();
     let device = DEVICES[0];
-    let selected = Selection::Button(GamepadButton::RightStick);
     let mut diagram = Diagram::new(device);
     let layer = Layer::for_device(device);
     let changed = Default::default();
@@ -796,14 +839,14 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
             diagram.frame.clone(),
         )
         .unwrap();
-        let (layout, _) = frame.presentation(size);
+        let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
-        let index = layout
-            .targets
-            .iter()
-            .position(|target| target.selection == selected)
-            .unwrap();
-        let [origin, next] = *layout.routes[index].first_chunk::<2>().unwrap();
+        // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
+        let mut highlighted = highlighted_mesh_points(&links, palette.blue);
+        let [start_a, start_b, next_a, next_b] =
+            std::array::from_fn(|_| highlighted.next().unwrap());
+        let origin = start_a + (start_b - start_a) * 0.5;
+        let next = next_a + (next_b - next_a) * 0.5;
         let direction = (next - origin) / origin.distance(next);
         let origin = origin
             + Vector::new(
@@ -857,10 +900,57 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
             let first = samples.iter().position(|hit| *hit).unwrap();
             assert!(
                 first <= 5 && samples[first..].iter().all(|hit| *hit),
-                "{prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
+                "{selected:?} {prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
             );
         }
     }
+}
+
+#[test]
+fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
+    for device in DEVICES {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
+            let raster_width = IMAGE_WIDTH;
+            let outline = ControllerImage::outline_half_width(layout.image.width, raster_width);
+            for target in &layout.targets {
+                let Some(radius) = target.face_radius else {
+                    continue;
+                };
+                let links = link_mesh(
+                    &layout,
+                    target.selection,
+                    [Color::WHITE, Color::BLACK],
+                    raster_width,
+                );
+                let mut cap = highlighted_mesh_points(&links, Color::WHITE);
+                let first = cap.next().unwrap();
+                let second = cap.next().unwrap();
+                assert!(
+                    [first, second].into_iter().all(|point| {
+                        (point.distance(target.anchor) - radius - outline * 0.5).abs() < 0.005
+                    }),
+                    "{} {size:?} {:?}: {first:?} → {second:?}",
+                    device.id,
+                    target.selection
+                );
+            }
+        }
+    }
+}
+
+fn highlighted_mesh_points(links: &mesh::Cache, accent: Color) -> impl Iterator<Item = Point> + '_ {
+    let [mesh::Mesh::Solid { buffers, .. }] = links.batch() else {
+        panic!("缺少引线网格");
+    };
+    let accent = color::pack(accent);
+    buffers
+        .vertices
+        .iter()
+        .filter(move |vertex| vertex.color == accent)
+        .map(|vertex| Point::from(vertex.position))
 }
 
 #[test]
@@ -869,8 +959,8 @@ fn all_controls_keep_a_route_when_resized() {
     for device in DEVICES {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
-            let size = Request::for_view(size, Selection::LeftStick, Palette::default())
-                .layout_size(&builtin.definition.canvas);
+            let size =
+                Request::for_view(size, Selection::LeftStick, Palette::default()).layout_size();
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {

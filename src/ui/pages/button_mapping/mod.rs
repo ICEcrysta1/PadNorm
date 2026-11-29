@@ -2,6 +2,7 @@
 
 use crate::i18n::message;
 mod diagram;
+mod layout;
 mod properties;
 pub(in crate::ui) mod selection;
 pub(in crate::ui) mod workspace;
