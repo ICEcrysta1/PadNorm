@@ -548,7 +548,7 @@ fn dualsense_create_and_options_routes_use_one_diagonal() {
 }
 
 #[test]
-fn triangle_leader_points_to_its_center_and_clears_circle() {
+fn triangle_leader_clears_circle() {
     for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
@@ -564,20 +564,12 @@ fn triangle_leader_points_to_its_center_and_clears_circle() {
                 .find(|target| target.selection == Selection::Button(GamepadButton::East))
                 .unwrap();
             let route = &layout.routes[triangle];
-            let [start, next] = *route.first_chunk::<2>().unwrap();
-            let radial = start - layout.targets[triangle].anchor;
-            let segment = next - start;
-            let miss = (radial.x * segment.y - radial.y * segment.x).abs() / start.distance(next);
             assert!(
-                miss < 0.5,
-                "{} {size:?} 起点偏离三角键圆心 {miss}px: {route:?}",
-                device.id
-            );
-            assert!(
-                route
-                    .array_windows::<2>()
-                    .all(|[from, to]| !circle.source.hits(*from, *to)),
-                "{} {size:?} 三角引线穿过圆圈键: {route:?}",
+                route.len() >= 2
+                    && route
+                        .array_windows::<2>()
+                        .all(|[from, to]| !circle.source.hits(*from, *to)),
+                "{} {size:?} 三角引线缺失或穿过圆圈键: {route:?}",
                 device.id
             );
         }

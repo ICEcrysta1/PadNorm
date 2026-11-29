@@ -55,11 +55,11 @@ use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
 
 use super::Message;
+use super::layout::BUTTON_PITCH;
 use super::layout::CANVAS;
 use super::layout::Groups;
 use super::layout::IMAGE_TOP;
 use super::layout::IMAGE_WIDTH;
-use super::layout::ROW_PITCH;
 use super::selection::Selection;
 use super::selection::target_icon;
 
@@ -351,7 +351,7 @@ impl Layout {
         let scale = if last > first {
             let max_rows = (size.height - button.height) / (last - first);
             let max_width = (size.width - 2.0 * button.width) / self.image.width;
-            fit.max((button.height / ROW_PITCH).min(max_rows).min(max_width))
+            fit.max((button.height / BUTTON_PITCH).min(max_rows).min(max_width))
         } else {
             fit
         };

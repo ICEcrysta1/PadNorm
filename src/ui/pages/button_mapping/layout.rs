@@ -16,9 +16,8 @@ use super::selection::Selection;
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;
 pub(super) const IMAGE_TOP: f32 = 22.0;
-pub(super) const ROW_PITCH: f32 = 49.25;
+pub(super) const BUTTON_PITCH: f32 = 50.0;
 const BUTTON: Size = Size::new(MAPPING_BUTTON_SIZE, MAPPING_BUTTON_SIZE);
-const COLUMN_PITCH: f32 = 52.0;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,7 +38,7 @@ impl Groups {
             (Side::Bottom, self.bottom),
         ] {
             let first_x =
-                (CANVAS.width - BUTTON.width - group.len().saturating_sub(1) as f32 * COLUMN_PITCH)
+                (CANVAS.width - BUTTON.width - group.len().saturating_sub(1) as f32 * BUTTON_PITCH)
                     / 2.0;
             for (index, name) in group.into_iter().enumerate() {
                 let selection = Selection::parse(&name)?;
@@ -47,8 +46,8 @@ impl Groups {
                     .iter()
                     .position(|&item| item == selection)
                     .ok_or_else(|| io::Error::other(message::err_ui_layout_unsupported()))?;
-                let x = first_x + index as f32 * COLUMN_PITCH;
-                let y = 10.0 + index as f32 * ROW_PITCH;
+                let x = first_x + index as f32 * BUTTON_PITCH;
+                let y = 10.0 + index as f32 * BUTTON_PITCH;
                 let position = match side {
                     Side::Top => Point::new(x, 0.0),
                     Side::Left => Point::new(16.0, y),
