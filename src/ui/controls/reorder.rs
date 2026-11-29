@@ -419,23 +419,18 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        let layout = row_layout(layout, &self.frame, &self.original);
-        if matches!(self.drag, ReorderDrag::Enabled { .. }) {
-            if tree
-                .state
-                .downcast_ref::<State<Key>>()
-                .drag
-                .as_ref()
-                .is_some_and(|drag| drag.moved)
-            {
-                return mouse::Interaction::Grabbing;
-            }
-            if self.drag_source(layout, cursor).is_some() {
-                return mouse::Interaction::Grab;
-            }
+        if matches!(self.drag, ReorderDrag::Enabled { .. })
+            && tree.state.downcast_ref::<State<Key>>().drag.is_some()
+        {
+            return mouse::Interaction::Grabbing;
         }
-        self.column
-            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+        self.column.mouse_interaction(
+            tree,
+            row_layout(layout, &self.frame, &self.original),
+            cursor,
+            viewport,
+            renderer,
+        )
     }
 
     fn overlay<'b>(
