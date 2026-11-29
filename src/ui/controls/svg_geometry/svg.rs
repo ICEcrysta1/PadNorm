@@ -141,6 +141,10 @@ impl ControllerImage {
         IMAGE_PADDING * width / FLOW_MAP_WIDTH
     }
 
+    pub(in crate::ui) fn outline_half_width(width: f32, raster_width: f32) -> f32 {
+        OUTLINE_WIDTH * 0.5 * width / raster_width
+    }
+
     pub(in crate::ui) fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
         let padding = 2.0 * Self::padding(size.width);
         let full = Size::new(size.width + padding, size.height + padding);

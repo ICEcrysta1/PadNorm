@@ -603,6 +603,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
                 &layout,
                 builtin.controls[0].selection,
                 [palette.blue, palette.mapping_line],
+                layout.image.width.max(1.0),
             );
             empty |= cache.is_empty();
             for mesh in cache.batch() {
@@ -781,7 +782,12 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                 assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
                 assert_ne!(stick.last(), press.last());
                 for (selected, route) in [(axis, stick), (Selection::Button(button), press)] {
-                    let mesh = link_mesh(&layout, selected, [Color::WHITE, Color::BLACK]);
+                    let mesh = link_mesh(
+                        &layout,
+                        selected,
+                        [Color::WHITE, Color::BLACK],
+                        layout.image.width,
+                    );
                     let [mesh::Mesh::Solid { buffers, .. }] = mesh.batch() else {
                         panic!("引线应共用一份网格");
                     };
@@ -802,7 +808,17 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
 
 #[test]
 #[ignore = "需要 GPU 的引线与高亮轮廓接缝回归"]
-fn right_stick_press_leader_touches_its_highlighted_outline() {
+fn highlighted_leaders_touch_their_own_outlines() {
+    for button in [
+        GamepadButton::RightStick,
+        GamepadButton::East,
+        GamepadButton::North,
+    ] {
+        assert_highlighted_leader_connection(Selection::Button(button));
+    }
+}
+
+fn assert_highlighted_leader_connection(selected: Selection) {
     use iced::advanced::renderer::Headless;
     let mut palette = Palette::default();
     palette.blue = Color::from_rgb8(240, 10, 20);
@@ -816,7 +832,6 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
         ))
         .unwrap();
     let device = DEVICES[0];
-    let selected = Selection::Button(GamepadButton::RightStick);
     let mut diagram = Diagram::new(device);
     let layer = Layer::for_device(device);
     let changed = Default::default();
@@ -832,14 +847,14 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
             diagram.frame.clone(),
         )
         .unwrap();
-        let (layout, _) = frame.presentation(size);
+        let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
-        let index = layout
-            .targets
-            .iter()
-            .position(|target| target.selection == selected)
-            .unwrap();
-        let [origin, next] = *layout.routes[index].first_chunk::<2>().unwrap();
+        // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
+        let mut highlighted = highlighted_mesh_points(&links, palette.blue);
+        let [start_a, start_b, next_a, next_b] =
+            std::array::from_fn(|_| highlighted.next().unwrap());
+        let origin = start_a + (start_b - start_a) * 0.5;
+        let next = next_a + (next_b - next_a) * 0.5;
         let direction = (next - origin) / origin.distance(next);
         let origin = origin
             + Vector::new(
@@ -893,10 +908,57 @@ fn right_stick_press_leader_touches_its_highlighted_outline() {
             let first = samples.iter().position(|hit| *hit).unwrap();
             assert!(
                 first <= 5 && samples[first..].iter().all(|hit| *hit),
-                "{prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
+                "{selected:?} {prepared_size:?} → {size:?} DPI {dpi}: {samples:?}"
             );
         }
     }
+}
+
+#[test]
+fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
+    for device in DEVICES {
+        let builtin = Builtin::load(device).unwrap();
+        for size in SIZES {
+            let layout = builtin.routed_layout(size);
+            // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
+            let raster_width = IMAGE_WIDTH;
+            let outline = ControllerImage::outline_half_width(layout.image.width, raster_width);
+            for target in &layout.targets {
+                let Some(radius) = target.face_radius else {
+                    continue;
+                };
+                let links = link_mesh(
+                    &layout,
+                    target.selection,
+                    [Color::WHITE, Color::BLACK],
+                    raster_width,
+                );
+                let mut cap = highlighted_mesh_points(&links, Color::WHITE);
+                let first = cap.next().unwrap();
+                let second = cap.next().unwrap();
+                assert!(
+                    [first, second].into_iter().all(|point| {
+                        (point.distance(target.anchor) - radius - outline * 0.5).abs() < 0.005
+                    }),
+                    "{} {size:?} {:?}: {first:?} → {second:?}",
+                    device.id,
+                    target.selection
+                );
+            }
+        }
+    }
+}
+
+fn highlighted_mesh_points(links: &mesh::Cache, accent: Color) -> impl Iterator<Item = Point> + '_ {
+    let [mesh::Mesh::Solid { buffers, .. }] = links.batch() else {
+        panic!("缺少引线网格");
+    };
+    let accent = color::pack(accent);
+    buffers
+        .vertices
+        .iter()
+        .filter(move |vertex| vertex.color == accent)
+        .map(|vertex| Point::from(vertex.position))
 }
 
 #[test]

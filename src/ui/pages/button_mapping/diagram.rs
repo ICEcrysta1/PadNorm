@@ -178,6 +178,7 @@ struct Target {
     selection: Selection,
     anchor: Point,
     source: Obstacle,
+    face_radius: Option<f32>,
     button: Rectangle,
     side: Side,
     shape: Option<Arc<SvgShape>>,
@@ -237,6 +238,7 @@ pub(in crate::ui) struct Prepared {
     builtin: Arc<Builtin>,
     layout: Arc<Layout>,
     controller: ControllerImage,
+    raster_width: f32,
     links: mesh::Cache,
     presentation: Mutex<Option<(Arc<Layout>, mesh::Cache)>>,
 }
@@ -284,7 +286,7 @@ impl Prepared {
                     && [frame.request.theme.blue, frame.request.theme.mapping_line] == colors
             })
             .map_or_else(
-                || link_mesh(&layout, request.selection, colors),
+                || link_mesh(&layout, request.selection, colors, width),
                 |frame| frame.links.clone(),
             );
         Ok(Arc::new(Self {
@@ -292,6 +294,7 @@ impl Prepared {
             builtin,
             layout,
             controller,
+            raster_width: width,
             links,
             presentation: Mutex::default(),
         }))
@@ -317,6 +320,7 @@ impl Prepared {
             &layout,
             request.selection,
             [palette.blue, palette.mapping_line],
+            self.raster_width,
         );
         *presentation = Some((layout.clone(), links.clone()));
         (layout, links)
@@ -401,6 +405,7 @@ impl Layout {
             }
             target.button = Rectangle::new(position, target.button.size());
             target.anchor = point(target.anchor);
+            target.face_radius = target.face_radius.map(|radius| radius * scale);
             target.source = match target.source {
                 Obstacle::Rectangle(bounds) => Obstacle::Rectangle(rect(bounds)),
                 Obstacle::Circle { center, radius } => Obstacle::Circle {
@@ -689,7 +694,12 @@ fn route_layout(builtin: &Builtin) -> Layout {
 }
 
 /// 引线直接绘制少量三角形；尺寸或选择变化时更新，状态刷新复用 GPU 缓存。
-fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -> mesh::Cache {
+fn link_mesh(
+    layout: &Layout,
+    selected: Selection,
+    [accent, line]: [Color; 2],
+    raster_width: f32,
+) -> mesh::Cache {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     let routes = layout.targets.iter().zip(&layout.routes);
@@ -697,6 +707,7 @@ fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -
         .clone()
         .filter(|(target, _)| target.selection == selected);
     let normal = routes.filter(|(target, _)| target.selection != selected);
+    let outline = ControllerImage::outline_half_width(layout.image.width, raster_width);
     // 选中引线最后绘制，重叠段也保留高亮色。
     for (target, route) in normal.chain(highlighted) {
         if route.len() < 2 {
@@ -709,24 +720,44 @@ fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -
         } else {
             0.5
         };
+        let (cap, route) = if let Some(radius) = target.face_radius {
+            // 高亮描边与引线同色，在描边外半部相接可避免两层抗锯齿之间露底。
+            let contact = radius + if active { outline * 0.5 } else { outline };
+            let Some((cap, route)) =
+                clip_round_cap(route, target.anchor, contact, half_width, active)
+            else {
+                continue;
+            };
+            (Some(cap), route)
+        } else {
+            (None, route.as_slice())
+        };
+        let first = cap.map_or(route[0], |[a, b]| a + (b - a) * 0.5);
         let base = vertices.len() as u32;
         let normal = |a: Point, b: Point| {
             let delta = b - a;
             Vector::new(-delta.y, delta.x) / delta.x.hypot(delta.y)
         };
-        for (index, &point) in route.iter().enumerate() {
+        let mut before = first;
+        for (index, point) in std::iter::once(first)
+            .chain(route[1..].iter().copied())
+            .enumerate()
+        {
             let offset = if index == 0 {
                 normal(point, route[1])
             } else if index + 1 == route.len() {
-                normal(route[index - 1], point)
+                normal(before, point)
             } else {
-                let a = normal(route[index - 1], point);
+                let a = normal(before, point);
                 let b = normal(point, route[index + 1]);
                 (a + b) / (1.0 + a.x * b.x + a.y * b.y)
             };
             // 实际线宽由网格定义，边缘覆盖率交给窗口的 MSAA。
-            for distance in [half_width, -half_width] {
-                let position = point + offset * distance;
+            let ends = match cap {
+                Some(ends) if index == 0 => ends,
+                _ => [half_width, -half_width].map(|distance| point + offset * distance),
+            };
+            for position in ends {
                 vertices.push(mesh::SolidVertex2D {
                     position: [position.x, position.y],
                     color: color::pack(tint),
@@ -736,6 +767,7 @@ fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -
                 let next = base + index as u32 * 2;
                 indices.extend([next - 2, next - 1, next, next, next - 1, next + 1]);
             }
+            before = point;
         }
     }
     // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
@@ -747,6 +779,47 @@ fn link_mesh(layout: &Layout, selected: Selection, [accent, line]: [Color; 2]) -
         transformation: Transformation::IDENTITY,
         clip_bounds: Rectangle::with_size(layout.size),
     }]))
+}
+
+/// 先找整条线宽出界的线段。高亮线头的两边分别贴合圆弧，避免斜接时远侧露底。
+fn clip_round_cap(
+    route: &[Point],
+    center: Point,
+    radius: f32,
+    half_width: f32,
+    active: bool,
+) -> Option<([Point; 2], &[Point])> {
+    for (index, [from, to]) in route.array_windows::<2>().enumerate() {
+        let segment = *to - *from;
+        let length = segment.x.hypot(segment.y);
+        if length <= 1e-4 {
+            continue;
+        }
+        let direction = segment / length;
+        let normal = Vector::new(-direction.y, direction.x);
+        let offset = center - *from;
+        let along = offset.x * direction.x + offset.y * direction.y;
+        let across = offset.x * normal.x + offset.y * normal.y;
+        let exit_at = |distance: f32| {
+            let chord_squared = radius * radius - distance * distance;
+            (chord_squared >= 0.0).then(|| along + chord_squared.sqrt())
+        };
+        let nearest = (across.abs() - half_width).max(0.0);
+        let exit = exit_at(nearest).unwrap_or(0.0);
+        if exit < length - 1e-4 {
+            let cap = [half_width, -half_width].map(|side| {
+                let end = if active {
+                    // 折点刚露出时，一侧的交点可能在当前线段起点之前。
+                    exit_at(across - side).unwrap_or(exit)
+                } else {
+                    exit.max(0.0)
+                };
+                *from + direction * end + normal * side
+            });
+            return Some((cap, &route[index..]));
+        }
+    }
+    None
 }
 
 /// 从外部沿引线回溯，裁到对应按钮的真实边缘；复用填充蒙版，无须重新解析SVG。
@@ -865,6 +938,9 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
                 selection,
                 anchor,
                 source,
+                face_radius: selection
+                    .is_face_button()
+                    .then_some(source_width.max(source_height) * scale / 2.0),
                 button: control.button,
                 side: control.side,
                 shape: control.shape.clone(),
