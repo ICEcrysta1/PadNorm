@@ -137,6 +137,18 @@ impl ControllerImage {
         self.0.5.as_ref().map(|patch| (patch.origin, &patch.image))
     }
 
+    #[cfg(test)]
+    pub(in crate::ui) fn flow_elapsed(tree: &iced::advanced::widget::Tree) -> Option<f32> {
+        use iced::advanced::widget::tree::State;
+
+        if let State::Some(state) = &tree.state
+            && let Some(flow) = state.downcast_ref::<super::flow::FlowAnimation>()
+        {
+            return Some(flow.elapsed);
+        }
+        tree.children.iter().find_map(Self::flow_elapsed)
+    }
+
     pub(in crate::ui) fn padding(width: f32) -> f32 {
         IMAGE_PADDING * width / FLOW_MAP_WIDTH
     }
