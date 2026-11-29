@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "버튼 매핑" };
     (plugin_title) => { "플러그인 관리" };
-    (settings_global) => { "전역 설정" };
     (settings_title) => { "설정" };
     (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
     (plugin_breadcrumb) => { "작업 공간   /   플러그인" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (device_not_found) => { "컨트롤러를 찾을 수 없습니다" };
-    (err_device_discover) => { "컨트롤러 검색 실패: {error}" };
-    (device_sdl_wired) => { "유선 · 연결됨" };
-    (device_sdl_wireless) => { "무선 · 연결됨" };
-    (device_sdl_connected) => { "연결됨" };
+    (device_sdl_wired) => { "유선" };
+    (device_sdl_wireless) => { "무선" };
     (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
     (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
-    (device_usb_connected) => { "USB · 연결됨" };
-    (device_bluetooth_connected) => { "Bluetooth · 연결됨" };
-    (device_update_frequency) => { "업데이트 {frequency}" };
-    (device_polling_frequency_hint) => { "최근 1초간 매핑 출력을 완료한 폴링 빈도. 실제 USB 보고서 빈도와는 다릅니다." };
-    (device_report_frequency_hint) => { "최근 1초간 실제 전달한 보고서 빈도." };
-    (device_xbox_latency_hint) => { "최근 1초 평균 변환 시간: 실제 상태 읽기 완료 → 가상 출력 제출 완료. 폴링 대기와 게임 처리는 제외." };
-    (device_hid_latency_hint) => { "최근 1초 평균 변환 시간: 실제 보고서 읽기 완료 → 가상 큐 제출 완료. USB 대기와 게임 처리는 제외." };
     (device_starting) => { "다시 시작하고 컨트롤러 제어를 가져오는 중…" };
     (device_stopping) => { "컨트롤러 제어를 해제하는 중…" };
     (device_takeover_unavailable) => { "이 장치는 제어할 수 없습니다" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "등록된 프로필만 변경할 수 있습니다" };
     (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
     (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
-    (profile_load_failed) => { "{name} 프로필을 불러오지 못했습니다: {error}" };
     (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요." };
     (profile_list_title) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "매핑 프로필을 불러오는 중…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "매핑 대상" };
     (mapping_layer) => { "레이어" };
     (mapping_no_plugin) => { "플러그인 사용 안 함" };
     (ui_stick) => { "스틱" };

@@ -47,7 +47,6 @@ messages! {
     device_not_found,
     device_sdl_wired,
     device_sdl_wireless,
-    device_sdl_connected,
     device_sdl_unknown_model,
     device_sdl_unconfigured,
     device_starting,

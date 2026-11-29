@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "ボタンマッピング" };
     (plugin_title) => { "プラグイン管理" };
-    (settings_global) => { "全体設定" };
     (settings_title) => { "設定" };
     (mapping_breadcrumb) => { "ワークスペース   /   {}   /   ボタンマッピング" };
     (plugin_breadcrumb) => { "ワークスペース   /   プラグイン" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
     (device_not_found) => { "コントローラーが見つかりません" };
-    (err_device_discover) => { "コントローラーの検出に失敗しました：{error}" };
-    (device_sdl_wired) => { "有線 · 接続済み" };
-    (device_sdl_wireless) => { "無線 · 接続済み" };
-    (device_sdl_connected) => { "接続済み" };
+    (device_sdl_wired) => { "有線" };
+    (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
     (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
-    (device_usb_connected) => { "USB · 接続済み" };
-    (device_bluetooth_connected) => { "Bluetooth · 接続済み" };
-    (device_update_frequency) => { "更新 {frequency}" };
-    (device_polling_frequency_hint) => { "直近1秒のマッピング出力完了後のポーリング頻度。実機USBレポート頻度とは異なる。" };
-    (device_report_frequency_hint) => { "直近1秒に実際に転送したレポートの頻度。" };
-    (device_xbox_latency_hint) => { "直近1秒の平均変換時間：実機状態の読み取り完了→仮想出力の送信完了。ポーリング待機とゲーム処理は除く。" };
-    (device_hid_latency_hint) => { "直近1秒の平均変換時間：実機レポートの読み取り完了→仮想キューへの送信完了。USB待機とゲーム処理は除く。" };
     (device_starting) => { "再起動して制御を取得しています…" };
     (device_stopping) => { "コントローラーの制御を解放しています…" };
     (device_takeover_unavailable) => { "このデバイスは制御できません" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "登録済みのプロファイルのみ操作できます" };
     (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
     (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
-    (profile_load_failed) => { "{name} のプロファイルを読み込めませんでした：{error}" };
     (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください。" };
     (profile_list_title) => { "マイプロファイル" };
     (profile_name) => { "プロファイル名" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "マッピング先" };
     (mapping_layer) => { "レイヤー" };
     (mapping_no_plugin) => { "プラグインなし" };
     (ui_stick) => { "スティック" };

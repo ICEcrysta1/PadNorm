@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "按钮映射" };
     (plugin_title) => { "插件管理" };
-    (settings_global) => { "全局设置" };
     (settings_title) => { "设置" };
     (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };
     (plugin_breadcrumb) => { "工作空间   /   插件" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (device_not_found) => { "未检测到手柄" };
-    (err_device_discover) => { "发现手柄失败：{error}" };
-    (device_sdl_wired) => { "有线 · 已连接" };
-    (device_sdl_wireless) => { "无线 · 已连接" };
-    (device_sdl_connected) => { "已连接" };
+    (device_sdl_wired) => { "有线" };
+    (device_sdl_wireless) => { "无线" };
     (device_sdl_unknown_model) => { "未命名手柄" };
     (device_sdl_unconfigured) => { "已读取手柄输入。此型号暂无内置映射布局。" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
-    (device_usb_connected) => { "USB · 已连接" };
-    (device_bluetooth_connected) => { "蓝牙 · 已连接" };
-    (device_update_frequency) => { "更新 {frequency}" };
-    (device_polling_frequency_hint) => { "过去一秒完成映射输出的轮询更新频率，不代表实体 USB 报告频率。" };
-    (device_report_frequency_hint) => { "过去一秒完成转发的实际报告频率。" };
-    (device_xbox_latency_hint) => { "过去一秒的平均转换耗时：实体状态读取完成到虚拟输出提交成功，不含轮询等待及游戏处理时间。" };
-    (device_hid_latency_hint) => { "过去一秒的平均转换耗时：实体报告读取完成到虚拟队列提交成功，不含 USB 等待及游戏处理时间。" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };
     (device_takeover_unavailable) => { "此设备无法接管" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "只能操作已登记的配置" };
     (err_mapping_rename_default) => { "不能重命名默认配置" };
     (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
-    (profile_load_failed) => { "{name} 配置加载失败：{error}" };
     (profile_external_change) => { "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。" };
     (profile_list_title) => { "我的配置" };
     (profile_name) => { "配置名称" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "正在加载映射配置…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "映射目标" };
     (mapping_layer) => { "层" };
     (mapping_no_plugin) => { "不使用插件" };
     (ui_stick) => { "摇杆" };

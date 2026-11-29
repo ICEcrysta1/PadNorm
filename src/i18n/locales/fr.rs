@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "Affectation des boutons" };
     (plugin_title) => { "Plugins" };
-    (settings_global) => { "Paramètres généraux" };
     (settings_title) => { "Paramètres" };
     (mapping_breadcrumb) => { "Espace de travail   /   {}   /   Affectation des boutons" };
     (plugin_breadcrumb) => { "Espace de travail   /   Plugins" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette." };
     (device_not_found) => { "Aucune manette détectée" };
-    (err_device_discover) => { "Échec de la détection des manettes : {error}" };
-    (device_sdl_wired) => { "Filaire · Connectée" };
-    (device_sdl_wireless) => { "Sans fil · Connectée" };
-    (device_sdl_connected) => { "Connectée" };
+    (device_sdl_wired) => { "Filaire" };
+    (device_sdl_wireless) => { "Sans fil" };
     (device_sdl_unknown_model) => { "Manette sans nom" };
     (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée." };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
-    (device_usb_connected) => { "USB · Connecté" };
-    (device_bluetooth_connected) => { "Bluetooth · Connecté" };
-    (device_update_frequency) => { "Mises à jour : {frequency}" };
-    (device_polling_frequency_hint) => { "Fréquence des cycles d'interrogation avec sortie affectée achevée, sur la dernière seconde. Distincte de la fréquence des rapports USB physiques." };
-    (device_report_frequency_hint) => { "Fréquence des rapports transmis sur la dernière seconde." };
-    (device_xbox_latency_hint) => { "Temps moyen de conversion (dernière seconde) : état physique lu → sortie virtuelle envoyée. Hors attente d'interrogation et traitement du jeu." };
-    (device_hid_latency_hint) => { "Temps moyen de conversion (dernière seconde) : rapport physique lu → envoi dans la file virtuelle. Hors attente USB et traitement du jeu." };
     (device_starting) => { "Redémarrage et prise de contrôle…" };
     (device_stopping) => { "Libération de la manette…" };
     (device_takeover_unavailable) => { "Prise de contrôle indisponible pour ce périphérique" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "Seuls les profils enregistrés peuvent être modifiés" };
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
-    (profile_load_failed) => { "Impossible de charger le profil de {name} : {error}" };
     (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition." };
     (profile_list_title) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "Chargement du profil d'affectation…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "Cible de l'affectation" };
     (mapping_layer) => { "Couche" };
     (mapping_no_plugin) => { "Aucun plugin" };
     (ui_stick) => { "Stick" };

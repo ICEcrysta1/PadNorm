@@ -27,7 +27,6 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "按鈕映射" };
     (plugin_title) => { "外掛管理" };
-    (settings_global) => { "全域設定" };
     (settings_title) => { "設定" };
     (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };
     (plugin_breadcrumb) => { "工作空間   /   外掛" };
@@ -37,20 +36,11 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (device_not_found) => { "未偵測到控制器" };
-    (err_device_discover) => { "偵測控制器失敗：{error}" };
-    (device_sdl_wired) => { "有線 · 已連線" };
-    (device_sdl_wireless) => { "無線 · 已連線" };
-    (device_sdl_connected) => { "已連線" };
+    (device_sdl_wired) => { "有線" };
+    (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "未命名控制器" };
     (device_sdl_unconfigured) => { "已讀取控制器輸入。此型號暫無內建映射配置。" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
-    (device_usb_connected) => { "USB · 已連接" };
-    (device_bluetooth_connected) => { "藍牙 · 已連接" };
-    (device_update_frequency) => { "更新 {frequency}" };
-    (device_polling_frequency_hint) => { "過去一秒完成映射輸出的輪詢更新頻率，不代表實體 USB 報告頻率。" };
-    (device_report_frequency_hint) => { "過去一秒完成轉發的實際報告頻率。" };
-    (device_xbox_latency_hint) => { "過去一秒的平均轉換耗時：實體狀態讀取完成到虛擬輸出送出成功，不含輪詢等待及遊戲處理時間。" };
-    (device_hid_latency_hint) => { "過去一秒的平均轉換耗時：實體報告讀取完成到虛擬佇列送出成功，不含 USB 等待及遊戲處理時間。" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };
     (device_takeover_unavailable) => { "此裝置無法接管" };
@@ -74,7 +64,6 @@ macro_rules! message {
     (err_mapping_registered) => { "只能操作已登記的設定檔" };
     (err_mapping_rename_default) => { "無法重新命名預設設定檔" };
     (err_mapping_rename_rollback) => { "重新命名失敗：{error}；還原原設定檔失敗：{rollback}" };
-    (profile_load_failed) => { "{name} 設定檔載入失敗：{error}" };
     (profile_external_change) => { "設定檔已被外部修改，目前草稿已保留。請復原修改並重新載入後再編輯。" };
     (profile_list_title) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
@@ -83,7 +72,6 @@ macro_rules! message {
     (mapping_loading) => { "正在載入映射設定檔…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_target) => { "映射目標" };
     (mapping_layer) => { "層" };
     (mapping_no_plugin) => { "不使用外掛" };
     (ui_stick) => { "搖桿" };

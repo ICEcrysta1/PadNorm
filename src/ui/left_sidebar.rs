@@ -349,18 +349,10 @@ impl Sidebar {
     }
 
     fn device_card<'a>(&self, palette: Palette, device: &'a DeviceStatus) -> Element<'a, Message> {
-        let online = container(Space::new().width(5).height(5)).style(move |_| container::Style {
-            background: Some(palette.success_outline.into()),
-            border: Border {
-                radius: 2.5.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
         let connection = match device.info.connection {
-            Connection::Wired => message::device_sdl_wired(),
-            Connection::Wireless => message::device_sdl_wireless(),
-            Connection::Unknown => message::device_sdl_connected(),
+            Connection::Wired => Some(message::device_sdl_wired()),
+            Connection::Wireless => Some(message::device_sdl_wireless()),
+            Connection::Unknown => None,
         };
         let name = device.info.model.map_or_else(
             || {
@@ -394,8 +386,7 @@ impl Sidebar {
             ),
         ]
         .align_y(alignment::Vertical::Center);
-        let mut info = row![online, controls::caption(palette, connection)]
-            .spacing(5)
+        let mut info = row![connection.map(|label| controls::caption(palette, label))]
             .align_y(alignment::Vertical::Center);
         if let Some(metrics) = device.metrics {
             let mut spans = vec![
@@ -421,7 +412,10 @@ impl Sidebar {
                     .color(palette.text),
             );
         }
-        let mut content = column![heading, info].spacing(6);
+        let mut content = column![heading].spacing(6);
+        if connection.is_some() || device.metrics.is_some() {
+            content = content.push(info);
+        }
         let detail = match &device.phase {
             Phase::Starting => Some(message::device_starting()),
             Phase::Stopping => Some(message::device_stopping()),
