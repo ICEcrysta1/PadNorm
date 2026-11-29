@@ -200,12 +200,14 @@ macro_rules! message {
     (plugin_filter_enabled) => { "已啟用" };
     (plugin_filter_disabled) => { "未啟用" };
     (plugin_filter_updates) => { "可更新" };
+    (plugin_sort_name) => { "名稱" };
+    (plugin_sort_time) => { "時間" };
+    (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜尋外掛id或名稱" };
     (plugin_no_matches) => { "沒有符合條件的外掛。" };
     (plugin_install_file) => { "從檔案安裝" };
     (plugin_local_library) => { "本機外掛庫" };
     (plugin_enabled_count) => { "•  {count} 個已啟用" };
-    (plugin_count_recent) => { "共 {} 個外掛 · 按最近使用排序" };
     (plugin_local_empty) => { "暫無本機外掛，點選「從檔案安裝」選擇外掛的 manifest.yaml。" };
     (plugin_enabled_empty) => { "暫無已啟用的外掛。" };
     (plugin_disabled_empty) => { "暫無未啟用的外掛。" };

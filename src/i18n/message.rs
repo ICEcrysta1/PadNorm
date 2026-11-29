@@ -191,6 +191,9 @@ messages! {
     plugin_filter_enabled,
     plugin_filter_disabled,
     plugin_filter_updates,
+    plugin_sort_name,
+    plugin_sort_time,
+    plugin_sort_recent,
     plugin_search,
     plugin_no_matches,
     plugin_install_file,
@@ -448,7 +451,6 @@ formatted_messages! {
     mapping_curve_point(number: Display, axis: Display) => (number, axis);
     err_plugin_slider_pair(field: Display) => (field);
     plugin_enabled_count(count: Display) => (count = count);
-    plugin_count_recent(count: Display) => (count);
     plugin_update_version(version: Display) => (version);
     plugin_last_check(age: Display) => (age = age);
     plugin_online_counts(enabled_count: Display, updates: Display) => (enabled_count = enabled_count, updates = updates);

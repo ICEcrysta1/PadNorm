@@ -8,6 +8,7 @@ use repository::Catalog;
 use repository::Plugin;
 use repository::Source;
 use std::collections::BTreeSet;
+use std::time::UNIX_EPOCH;
 
 struct Entry<'a> {
     guid: Option<&'a str>,
@@ -17,6 +18,21 @@ struct Entry<'a> {
     installed: Option<&'a PluginEntry>,
     enabled: bool,
     has_update: bool,
+}
+
+impl Entry<'_> {
+    fn updated_at(&self) -> Option<Duration> {
+        if let Some((_, plugin)) = self.online {
+            if let Some(seconds) = plugin.listing.updated_at {
+                return Some(Duration::from_secs(seconds));
+            }
+            // 仅当本机清单与索引同版时，才使用它的修改时间。
+            if self.installed?.manifest.as_ref()?.version != plugin.release().version {
+                return None;
+            }
+        }
+        self.installed?.updated_at?.duration_since(UNIX_EPOCH).ok()
+    }
 }
 
 impl Page {
@@ -82,12 +98,6 @@ impl Page {
                     })
                 }),
         );
-        plugins.sort_by(|a, b| {
-            self.registry
-                .last_used(b.guid.unwrap_or_default())
-                .cmp(&self.registry.last_used(a.guid.unwrap_or_default()))
-                .then_with(|| a.name.cmp(&b.name))
-        });
         let enabled_count = plugins
             .iter()
             .filter(|item| item.enabled)
@@ -162,7 +172,6 @@ impl Page {
                 .into()
         })
         .height(iced::Shrink);
-        let total = plugins.len();
         let filters = iced::widget::responsive(move |size| {
             let tabs = controls::segmented(
                 palette,
@@ -177,12 +186,7 @@ impl Page {
                 controls::SegmentedAppearance::Tabs,
             )
             .width(315);
-            let sort = row![
-                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, palette.text),
-                controls::caption(palette, message::plugin_count_recent(&total))
-            ]
-            .spacing(6)
-            .align_y(iced::Center);
+            let sort = sort_menu(palette, self.online_sort, Message::OnlineSort);
             if size.width < 650.0 {
                 column![tabs, container(sort).align_right(Fill)]
                     .spacing(12)
@@ -207,6 +211,17 @@ impl Page {
                     Filter::Updates => item.has_update,
                 }
         });
+        match self.online_sort {
+            SortOrder::Name => plugins.sort_by_cached_key(|item| item.name.to_lowercase()),
+            SortOrder::Time => plugins
+                .sort_by_cached_key(|item| (Reverse(item.updated_at()), item.name.to_lowercase())),
+            SortOrder::Recent => plugins.sort_by(|a, b| {
+                self.registry
+                    .last_used(b.guid.unwrap_or_default())
+                    .cmp(&self.registry.last_used(a.guid.unwrap_or_default()))
+                    .then_with(|| a.name.cmp(&b.name))
+            }),
+        }
         let empty = plugins.is_empty();
         let mut groups = Column::new().spacing(20).width(Fill);
         for is_enabled in [true, false] {

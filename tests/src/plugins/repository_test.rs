@@ -31,6 +31,9 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     let mut manifests = std::collections::BTreeMap::new();
     for (name, guid) in ["slow", "fast"].into_iter().zip(guids) {
         yaml.push_str(&format!("- id: {name}\n  guid: {guid}\n  version: '0.1.0'\n  name: {{en: {name}}}\n  download_url: {base}/{name}/manifest.yaml\n"));
+        if name == "fast" {
+            yaml.push_str("  updated_at: 1795996800\n");
+        }
         manifests.insert(format!("/{name}/manifest.yaml"), format!("id: {name}\nguid: {guid}\nversion: '0.1.0'\nname: {{en: {name}}}\nlogo: icon.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\n").into_bytes());
     }
     let png = resvg::tiny_skia::Pixmap::new(2, 1)
@@ -100,6 +103,8 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
         panic!("必须先显示列表");
     };
     assert_eq!(index.plugins.len(), 2);
+    assert_eq!(index.plugins[0].listing.updated_at, None);
+    assert_eq!(index.plugins[1].listing.updated_at, Some(1_795_996_800));
     assert!(
         index
             .plugins
@@ -385,6 +390,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         license: String::new(),
         description: Default::default(),
         default_language: None,
+        updated_at: None,
         release: Release {
             guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
             version: "0.1.0".into(),

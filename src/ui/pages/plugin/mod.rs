@@ -45,6 +45,7 @@ use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,6 +70,24 @@ impl std::fmt::Display for Filter {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::ui) enum SortOrder {
+    Name,
+    Time,
+    #[default]
+    Recent,
+}
+
+impl SortOrder {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => message::plugin_sort_name(),
+            Self::Time => message::plugin_sort_time(),
+            Self::Recent => message::plugin_sort_recent(),
+        }
+    }
+}
+
 pub(in crate::ui) type ButtonIcons = BTreeMap<crate::plugins::ButtonTarget, PngHandle>;
 
 #[derive(Clone)]
@@ -78,6 +97,7 @@ pub(in crate::ui) struct Page {
     wake: Wake,
     selected: Option<PathBuf>,
     filter: Filter,
+    sort: SortOrder,
     local_search: String,
     phases: BTreeMap<String, PluginPhase>,
     diagnostics: Vec<Diagnostic>,
@@ -87,6 +107,7 @@ pub(in crate::ui) struct Page {
     online_logos: BTreeMap<repository::Release, PngHandle>,
     online_entry_indices: BTreeMap<String, usize>,
     online_filter: Filter,
+    online_sort: SortOrder,
     search: String,
     online_selected: Option<(String, String)>,
     device: Option<(
@@ -100,12 +121,14 @@ pub(in crate::ui) struct Page {
 pub(in crate::ui) enum Message {
     Select(PathBuf),
     Filter(Filter),
+    Sort(SortOrder),
     Toggle(String, bool),
     Install,
     Uninstall(PathBuf),
     Search(String),
     LocalSearch(String),
     OnlineFilter(Filter),
+    OnlineSort(SortOrder),
     SelectOnline(String, String),
     Download(repository::Plugin),
     Finished,
@@ -122,6 +145,7 @@ impl Page {
             wake,
             selected: None,
             filter: Filter::All,
+            sort: SortOrder::default(),
             local_search: String::new(),
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
@@ -131,6 +155,7 @@ impl Page {
             online_logos: BTreeMap::new(),
             online_entry_indices: BTreeMap::new(),
             online_filter: Filter::All,
+            online_sort: SortOrder::default(),
             search: String::new(),
             online_selected: None,
             device: None,
@@ -337,6 +362,14 @@ impl Page {
                 self.filter = filter;
                 return Task::none();
             }
+            Message::Sort(order) => {
+                self.sort = order;
+                return Task::none();
+            }
+            Message::OnlineSort(order) => {
+                self.online_sort = order;
+                return Task::none();
+            }
             Message::Finished => {
                 *registry_operation_finished = true;
                 self.operation.finish();
@@ -468,7 +501,7 @@ impl Page {
             .iter()
             .filter(|entry| entry.source == PluginSource::Offline)
             .collect();
-        let total = entries.len();
+        let library_empty = entries.is_empty();
         let count = entries.iter().filter(|entry| self.enabled(entry)).count();
         let status = iced::widget::responsive(move |size| {
             let search = search_input(
@@ -531,12 +564,7 @@ impl Page {
             )
             .width(237),
             Space::new().width(Fill),
-            row![
-                operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 13, palette.text),
-                controls::caption(palette, message::plugin_count_recent(&total))
-            ]
-            .spacing(6)
-            .align_y(iced::Center)
+            sort_menu(palette, self.sort, Message::Sort)
         ]
         .spacing(12)
         .align_y(iced::Center);
@@ -552,17 +580,23 @@ impl Page {
                 _ => true,
             }
         });
-        entries.sort_by(|a, b| {
-            let used = |entry: &PluginEntry| {
-                entry
-                    .manifest
-                    .as_ref()
-                    .map_or(0, |item| self.registry.last_used(&item.guid))
-            };
-            used(b)
-                .cmp(&used(a))
-                .then_with(|| a.directory.cmp(&b.directory))
-        });
+        match self.sort {
+            SortOrder::Name => entries.sort_by_cached_key(|entry| entry.name().to_lowercase()),
+            SortOrder::Time => entries.sort_by_cached_key(|entry| {
+                (Reverse(entry.updated_at), entry.name().to_lowercase())
+            }),
+            SortOrder::Recent => entries.sort_by(|a, b| {
+                let used = |entry: &PluginEntry| {
+                    entry
+                        .manifest
+                        .as_ref()
+                        .map_or(0, |item| self.registry.last_used(&item.guid))
+                };
+                used(b)
+                    .cmp(&used(a))
+                    .then_with(|| a.directory.cmp(&b.directory))
+            }),
+        }
         let mut list = Column::new().spacing(20).width(Fill);
         for enabled in [true, false] {
             let group: Vec<_> = entries
@@ -605,7 +639,7 @@ impl Page {
                 palette,
                 if !query.is_empty() {
                     message::plugin_no_matches()
-                } else if total == 0 {
+                } else if library_empty {
                     message::plugin_local_empty()
                 } else if self.filter == Filter::Enabled {
                     message::plugin_enabled_empty()
@@ -1086,6 +1120,50 @@ fn integration(
     .spacing(10)
     .width(Fill)
     .into()
+}
+
+fn sort_menu(
+    palette: Palette,
+    current: SortOrder,
+    on_select: fn(SortOrder) -> Message,
+) -> Element<'static, Message> {
+    let trigger = controls::button(
+        palette,
+        row![
+            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
+            controls::caption(palette, format!("· {}", current.label())),
+        ]
+        .spacing(6)
+        .align_y(iced::Center),
+        controls::ButtonTone::Text,
+    )
+    .padding(6)
+    .on_press(());
+    let item = |order: SortOrder| {
+        controls::button(
+            palette,
+            controls::label(palette, order.label()).color(if order == current {
+                palette.blue_text
+            } else {
+                palette.text_primary
+            }),
+            controls::ButtonTone::Menu,
+        )
+        .width(Fill)
+        .padding([8.0, controls::POPUP_PADDING])
+        .on_press(on_select(order))
+    };
+    controls::popup_panel(
+        palette,
+        trigger,
+        column![
+            item(SortOrder::Name),
+            item(SortOrder::Time),
+            item(SortOrder::Recent),
+        ]
+        .spacing(4)
+        .width(94),
+    )
 }
 
 fn search_input(

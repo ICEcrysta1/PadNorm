@@ -144,6 +144,9 @@ pub(crate) struct Listing {
     pub license: String,
     #[serde(default)]
     pub description: padnorm_plugin_api::LocalizedText,
+    /// 此版插件最近一次更新的 Unix 秒数。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<u64>,
     #[serde(flatten)]
     pub release: Release,
 }

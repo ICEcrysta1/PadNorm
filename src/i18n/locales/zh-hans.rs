@@ -200,12 +200,14 @@ macro_rules! message {
     (plugin_filter_enabled) => { "已启用" };
     (plugin_filter_disabled) => { "未启用" };
     (plugin_filter_updates) => { "可更新" };
+    (plugin_sort_name) => { "名称" };
+    (plugin_sort_time) => { "时间" };
+    (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜索插件id或名称" };
     (plugin_no_matches) => { "没有符合条件的插件。" };
     (plugin_install_file) => { "从文件安装" };
     (plugin_local_library) => { "本地插件库" };
     (plugin_enabled_count) => { "•  {count} 个已启用" };
-    (plugin_count_recent) => { "共 {} 个插件 · 按最近使用排序" };
     (plugin_local_empty) => { "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml。" };
     (plugin_enabled_empty) => { "暂无已启用的插件。" };
     (plugin_disabled_empty) => { "暂无未启用的插件。" };

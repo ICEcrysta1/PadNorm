@@ -74,6 +74,14 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         })
         .collect();
         if plugin_headers.len() == 2 {
+            let sort_label = format!("· {}", message::plugin_sort_recent());
+            let sort_labels: Vec<_> = text
+                .0
+                .iter()
+                .filter(|(label, _)| label == &sort_label)
+                .collect();
+            assert_eq!(sort_labels.len(), 2);
+            assert!(sort_labels.iter().all(|(_, bounds)| bounds.height < 30.0));
             let filters: Vec<_> = text
                 .0
                 .iter()

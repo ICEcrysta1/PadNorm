@@ -180,6 +180,8 @@ pub struct PluginEntry {
     pub directory: PathBuf,
     pub manifest: Option<Arc<Manifest>>,
     pub diagnostics: Vec<Diagnostic>,
+    /// 已安装清单的修改时间，随注册快照读取。
+    pub(crate) updated_at: Option<std::time::SystemTime>,
     /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
     pub(crate) manifest_text: Option<String>,
     /// 图标与配置文件的加载时元数据；任一变化都触发重新解码。
@@ -395,32 +397,35 @@ impl Registry {
         let mut conflicts = BTreeSet::new();
         for (source, path) in paths {
             let directory = path.parent().expect("清单位于插件目录内");
-            let (content, manifest) =
-                match crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"))
-                    .and_then(|path| read_text(&path))
-                {
-                    Ok(content) => {
-                        let cached = previous
-                            .and_then(|previous| {
-                                previous.entries.iter().find(|entry| {
-                                    entry.directory == directory
-                                        && entry.manifest_text.as_deref() == Some(content.as_str())
-                                })
+            let manifest_path =
+                crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"));
+            let updated_at = manifest_path
+                .as_ref()
+                .ok()
+                .and_then(|path| fs::metadata(path).ok()?.modified().ok());
+            let (content, manifest) = match manifest_path.and_then(|path| read_text(&path)) {
+                Ok(content) => {
+                    let cached = previous
+                        .and_then(|previous| {
+                            previous.entries.iter().find(|entry| {
+                                entry.directory == directory
+                                    && entry.manifest_text.as_deref() == Some(content.as_str())
                             })
-                            .and_then(|entry| entry.manifest.clone());
-                        let manifest = match cached {
-                            Some(manifest) => Ok(manifest),
-                            None => serde_saphyr::from_str::<Manifest>(&content)
-                                .map_err(|error| invalid(error.to_string()))
-                                .map(|mut manifest| {
-                                    manifest.guid.make_ascii_lowercase();
-                                    Arc::new(manifest)
-                                }),
-                        };
-                        (Some(content), manifest)
-                    }
-                    Err(error) => (None, Err(error)),
-                };
+                        })
+                        .and_then(|entry| entry.manifest.clone());
+                    let manifest = match cached {
+                        Some(manifest) => Ok(manifest),
+                        None => serde_saphyr::from_str::<Manifest>(&content)
+                            .map_err(|error| invalid(error.to_string()))
+                            .map(|mut manifest| {
+                                manifest.guid.make_ascii_lowercase();
+                                Arc::new(manifest)
+                            }),
+                    };
+                    (Some(content), manifest)
+                }
+                Err(error) => (None, Err(error)),
+            };
             if let Ok(manifest) = &manifest {
                 if origins
                     .get(&manifest.guid)
@@ -430,15 +435,16 @@ impl Registry {
                 }
                 origins.insert(manifest.guid.clone(), source);
             }
-            declarations.push((source, path, content, manifest));
+            declarations.push((source, path, content, manifest, updated_at));
         }
         let mut registry = Self::default();
-        for (source, path, content, manifest) in declarations {
+        for (source, path, content, manifest, updated_at) in declarations {
             let mut entry = PluginEntry {
                 source,
                 directory: path.parent().unwrap().to_owned(),
                 manifest: None,
                 diagnostics: Vec::new(),
+                updated_at,
                 manifest_text: None,
                 assets: Vec::new(),
             };

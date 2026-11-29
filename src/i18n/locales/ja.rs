@@ -200,12 +200,14 @@ macro_rules! message {
     (plugin_filter_enabled) => { "有効" };
     (plugin_filter_disabled) => { "無効" };
     (plugin_filter_updates) => { "更新あり" };
+    (plugin_sort_name) => { "名前" };
+    (plugin_sort_time) => { "日時" };
+    (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "IDまたは名前で検索" };
     (plugin_no_matches) => { "条件に合うプラグインはありません。" };
     (plugin_install_file) => { "ファイルから追加" };
     (plugin_local_library) => { "ローカルプラグイン" };
     (plugin_enabled_count) => { "•  有効：{count}件" };
-    (plugin_count_recent) => { "全{}件 · 最近使用した順" };
     (plugin_local_empty) => { "ローカルプラグインはありません。「ファイルから追加」で manifest.yaml を選択してください。" };
     (plugin_enabled_empty) => { "有効なプラグインはありません。" };
     (plugin_disabled_empty) => { "無効なプラグインはありません。" };

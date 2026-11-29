@@ -274,6 +274,7 @@ Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curve
 | `author` | 字符串 | 空 | 作者。 |
 | `license` | 字符串 | 空 | 索引展示的许可证。 |
 | `description` | 语言表 | 空表 | 索引展示的简介。 |
+| `updated_at` | 非负整数 | 可选 | 当前版本的更新时间，以 Unix 秒数表示，供列表按时间排序。 |
 | `download_url` | HTTP(S) URL | 必填 | 指向 `manifest.yaml`，其他安装文件按 `files` 从同一 URL 目录获取。 |
 
 | 操作 | 规则 |

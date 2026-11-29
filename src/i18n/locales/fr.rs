@@ -200,12 +200,14 @@ macro_rules! message {
     (plugin_filter_enabled) => { "Activés" };
     (plugin_filter_disabled) => { "Désactivés" };
     (plugin_filter_updates) => { "Mises à jour" };
+    (plugin_sort_name) => { "Nom" };
+    (plugin_sort_time) => { "Date" };
+    (plugin_sort_recent) => { "Récents" };
     (plugin_search) => { "Rechercher par ID ou nom" };
     (plugin_no_matches) => { "Aucun plugin correspondant." };
     (plugin_install_file) => { "Installer depuis un fichier" };
     (plugin_local_library) => { "Plugins locaux" };
     (plugin_enabled_count) => { "•  Actifs : {count}" };
-    (plugin_count_recent) => { "Plugins : {} · Utilisés récemment" };
     (plugin_local_empty) => { "Aucun plugin local. « Installer depuis un fichier » : choisir le manifest.yaml du plugin." };
     (plugin_enabled_empty) => { "Aucun plugin activé." };
     (plugin_disabled_empty) => { "Aucun plugin désactivé." };

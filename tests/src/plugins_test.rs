@@ -310,6 +310,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(missing.entries()[0].name(), "b");
     assert_eq!(missing.entries()[0].directory, root.join("offline/b"));
     assert!(missing.entries()[0].manifest.is_none());
+    assert_eq!(missing.entries()[0].updated_at, None);
     assert!(!missing.entries()[0].is_registered());
     assert_eq!(missing.entries()[0].diagnostics, missing.diagnostics());
     assert_eq!(missing.diagnostics()[0].level, DiagnosticLevel::Error);
@@ -332,6 +333,10 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(loaded.entries().len(), 2);
     assert!(loaded.entries().iter().all(PluginEntry::is_registered));
     assert_eq!(loaded.entries()[1].name(), "初始名称");
+    assert_eq!(
+        loaded.entries()[1].updated_at,
+        Some(fs::metadata(&path).unwrap().modified().unwrap())
+    );
     let metadata = loaded.entries()[1].manifest.as_ref().unwrap();
     assert_eq!(metadata.guid, "019b6bae-8fc4-49c9-aef2-2e392d022e7e");
     assert_eq!(metadata.version, "开发预览");

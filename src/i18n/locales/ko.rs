@@ -200,12 +200,14 @@ macro_rules! message {
     (plugin_filter_enabled) => { "활성" };
     (plugin_filter_disabled) => { "비활성" };
     (plugin_filter_updates) => { "업데이트" };
+    (plugin_sort_name) => { "이름" };
+    (plugin_sort_time) => { "시간" };
+    (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
     (plugin_no_matches) => { "조건에 맞는 플러그인이 없습니다." };
     (plugin_install_file) => { "파일에서 설치" };
     (plugin_local_library) => { "로컬 플러그인" };
     (plugin_enabled_count) => { "•  활성: {count}개" };
-    (plugin_count_recent) => { "총 {}개 · 최근 사용순" };
     (plugin_local_empty) => { "로컬 플러그인이 없습니다. 파일에서 설치를 눌러 플러그인의 manifest.yaml을 선택하세요." };
     (plugin_enabled_empty) => { "활성화된 플러그인이 없습니다." };
     (plugin_disabled_empty) => { "비활성화된 플러그인이 없습니다." };
