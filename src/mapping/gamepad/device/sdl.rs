@@ -1,6 +1,7 @@
 //! SDL 生命周期、热插拔和有序的实体控件事件。
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::ffi::CStr;
 use std::ffi::c_char;
 use std::ffi::c_void;
@@ -17,8 +18,10 @@ use sdl3_sys::gamepad::*;
 use sdl3_sys::hints::*;
 use sdl3_sys::init::*;
 use sdl3_sys::joystick::*;
+use sdl3_sys::power::*;
 use sdl3_sys::sensor::*;
 
+use super::Battery;
 use super::models::DeviceDefinition;
 use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery;
@@ -67,6 +70,7 @@ sdl_api! { Api {
     product: SDL_GetGamepadProduct(*mut SDL_Gamepad) -> u16;
     kind: SDL_GetGamepadType(*mut SDL_Gamepad) -> SDL_GamepadType;
     connection: SDL_GetGamepadConnectionState(*mut SDL_Gamepad) -> SDL_JoystickConnectionState;
+    power_info: SDL_GetGamepadPowerInfo(*mut SDL_Gamepad, *mut i32) -> SDL_PowerState;
     has_button: SDL_GamepadHasButton(*mut SDL_Gamepad, SDL_GamepadButton) -> bool;
     button: SDL_GetGamepadButton(*mut SDL_Gamepad, SDL_GamepadButton) -> bool;
     has_axis: SDL_GamepadHasAxis(*mut SDL_Gamepad, SDL_GamepadAxis) -> bool;
@@ -93,6 +97,7 @@ impl Api {
 pub(super) struct Sdl {
     api: Api,
     pads: BTreeMap<u32, Pad>,
+    battery_changes: BTreeSet<u32>,
     // 打开失败的设备仍在 SDL 清单中。其它设备照常读入，热插拔时重新尝试。
     open_errors: BTreeMap<u32, String>,
     // 清单或错误变化时递增，设备线程据此跳过无变化时的快照重建。
@@ -133,6 +138,7 @@ impl Sdl {
         let mut sdl = Self {
             api,
             pads: BTreeMap::new(),
+            battery_changes: BTreeSet::new(),
             open_errors: BTreeMap::new(),
             revision: 0,
         };
@@ -152,6 +158,7 @@ impl Sdl {
             unsafe { (self.api.close)(pad.handle.as_ptr()) };
         }
         self.open_errors.clear();
+        self.battery_changes.clear();
         self.revision += 1;
         unsafe { (self.api.quit_subsystem)(SDL_INIT_GAMEPAD) };
     }
@@ -185,6 +192,20 @@ impl Sdl {
 
     pub(super) fn devices(&self) -> impl Iterator<Item = &DeviceInfo> {
         self.pads.values().map(|pad| &pad.info)
+    }
+
+    pub(super) fn battery(&self, id: &str) -> Option<Battery> {
+        self.pads
+            .values()
+            .find(|pad| pad.info.id == id)
+            .and_then(|pad| pad.battery)
+    }
+
+    pub(super) fn take_battery_changes(&mut self) -> impl Iterator<Item = (&str, Option<Battery>)> {
+        std::mem::take(&mut self.battery_changes)
+            .into_iter()
+            .filter_map(|id| self.pads.get(&id))
+            .map(|pad| (pad.info.id.as_str(), pad.battery))
     }
 
     pub(super) fn sample(&self, id: &str) -> Option<&Sample> {
@@ -299,6 +320,7 @@ impl Sdl {
             },
             sample: Sample::default(),
             report_count: 0,
+            battery: None,
             contacts: BTreeMap::new(),
         };
         for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
@@ -385,6 +407,17 @@ impl Sdl {
                     self.connect(id);
                 }
             }
+            SDL_EVENT_JOYSTICK_BATTERY_UPDATED => {
+                let event = unsafe { event.jbattery };
+                if let Some(pad) = self.pads.get_mut(&event.which.0) {
+                    let kind = unsafe { (self.api.kind)(pad.handle.as_ptr()) };
+                    let battery = battery_reading(&pad.info, kind, event.state, event.percent);
+                    if pad.battery != battery {
+                        pad.battery = battery;
+                        self.battery_changes.insert(event.which.0);
+                    }
+                }
+            }
             SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                 let button = unsafe { event.gbutton };
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
@@ -455,24 +488,52 @@ impl Drop for Sdl {
     }
 }
 
+fn battery_reading(
+    info: &DeviceInfo,
+    kind: SDL_GamepadType,
+    state: SDL_PowerState,
+    percent: i32,
+) -> Option<Battery> {
+    if !matches!(
+        state,
+        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED
+    ) {
+        return None;
+    }
+    let xbox = info.model.is_some_and(DeviceDefinition::is_xbox)
+        || matches!(kind, SDL_GAMEPAD_TYPE_XBOX360 | SDL_GAMEPAD_TYPE_XBOXONE);
+    // RawInput 可能不报告连接方式，却会把 XInput 的有线供电标成充电并上报无效电量。
+    if xbox
+        && (info.connection == Connection::Wired
+            || (info.connection == Connection::Unknown && state == SDL_POWERSTATE_CHARGING))
+    {
+        return None;
+    }
+    Some(if !(0..=100).contains(&percent) {
+        Battery::UnknownLevel
+    } else if xbox {
+        // 当前 SDL 的 Xbox RawInput 和 HIDAPI 后端按离散档位返回估值。
+        Battery::Estimated(percent as u8)
+    } else {
+        Battery::Percent(percent as u8)
+    })
+}
+
 struct Pad {
     handle: NonNull<SDL_Gamepad>,
     info: DeviceInfo,
     sample: Sample,
     report_count: u32,
+    battery: Option<Battery>,
     contacts: BTreeMap<(i32, i32), [f32; 2]>,
 }
 
 impl Pad {
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
-        self.info.model = unsafe {
-            discovery::model(
-                (api.vendor)(handle),
-                (api.product)(handle),
-                (api.kind)(handle),
-            )
-        };
+        let kind = unsafe { (api.kind)(handle) };
+        self.info.model =
+            unsafe { discovery::model((api.vendor)(handle), (api.product)(handle), kind) };
         self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
             String::new,
             |name| {
@@ -486,6 +547,9 @@ impl Pad {
             SDL_JOYSTICK_CONNECTION_WIRELESS => Connection::Wireless,
             _ => Connection::Unknown,
         };
+        let mut percent = -1;
+        let state = unsafe { (api.power_info)(handle, &mut percent) };
+        self.battery = battery_reading(&self.info, kind, state, percent);
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);

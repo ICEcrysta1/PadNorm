@@ -10,6 +10,8 @@ pub(crate) mod outputs;
 mod target;
 
 #[cfg(windows)]
+pub(crate) use device::Battery;
+#[cfg(windows)]
 pub(crate) use device::Command;
 #[cfg(windows)]
 pub(crate) use device::DeviceStatus;

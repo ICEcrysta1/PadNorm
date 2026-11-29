@@ -18,6 +18,8 @@ use super::Icon;
 pub(in crate::ui) enum Tone {
     Standard,
     Success,
+    SuccessOutline,
+    Warning,
     Outline,
     Accent,
     Navigation,
@@ -110,6 +112,18 @@ pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> but
             palette.success_outline,
             palette.success_outline,
             palette.success_foreground,
+        ),
+        Tone::SuccessOutline => (
+            Some(palette.control),
+            palette.control_hover,
+            palette.success_outline,
+            palette.success_text,
+        ),
+        Tone::Warning => (
+            Some(palette.warning),
+            palette.warning_outline,
+            palette.warning_outline,
+            palette.warning_foreground,
         ),
         Tone::Outline => (
             None,

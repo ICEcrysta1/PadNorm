@@ -38,7 +38,6 @@ use iced::font;
 use iced::futures::SinkExt;
 use iced::widget::Column;
 use iced::widget::Space;
-use iced::widget::button;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
@@ -651,13 +650,15 @@ impl Page {
         }
         if !entry.is_registered() {
             description = description.push(
-                controls::caption(palette, message::plugin_load_failed()).color(palette.danger),
+                controls::caption(palette, message::plugin_load_failed())
+                    .color(palette.danger_text),
             );
         } else if manifest
             .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed)))
         {
             description = description.push(
-                controls::caption(palette, message::plugin_runtime_failed()).color(palette.danger),
+                controls::caption(palette, message::plugin_runtime_failed())
+                    .color(palette.danger_text),
             );
         }
         let select = controls::button(
@@ -880,12 +881,12 @@ impl Page {
         for diagnostic in diagnostics {
             let message: Element<'_, Message> = match diagnostic.level {
                 DiagnosticLevel::Warning => controls::caption(palette, &diagnostic.message)
-                    .color(palette.warning)
+                    .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(status::CIRCLE_X, 13, palette.danger),
+                    operation_icon(status::CIRCLE_X, 13, palette.danger_outline),
                     controls::caption(palette, &diagnostic.message)
-                        .color(palette.danger)
+                        .color(palette.danger_text)
                         .width(Fill),
                 ]
                 .spacing(7)
@@ -920,11 +921,12 @@ impl Page {
                         self.registry.configuration(&manifest.guid) != **configuration
                     })
             });
-        let (label, icon, color, action) = if let Some(configuration) = pending {
+        let (label, icon, tone, foreground, action) = if let Some(configuration) = pending {
             (
                 message::plugin_config_save(),
                 action::CHECK,
-                palette.success_outline,
+                controls::ButtonTone::SuccessOutline,
+                palette.success_text,
                 Message::SaveConfiguration(
                     entry.directory.clone(),
                     self.registry
@@ -936,7 +938,8 @@ impl Page {
             (
                 message::plugin_uninstall(),
                 action::TRASH,
-                palette.warning,
+                controls::ButtonTone::Warning,
+                palette.warning_foreground,
                 Message::Uninstall(entry.directory.clone()),
             )
         };
@@ -944,36 +947,19 @@ impl Page {
             palette,
             container(
                 row![
-                    operation_icon(icon, 14, color),
-                    controls::label(palette, label).color(color),
+                    operation_icon(icon, 14, foreground),
+                    controls::label(palette, label).color(foreground),
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
             )
             .center_x(Fill),
-            controls::ButtonTone::Standard,
+            tone,
         )
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press(action)
-        .style(move |_, status| button::Style {
-            background: Some(
-                if status == button::Status::Hovered {
-                    palette.control_hover
-                } else {
-                    palette.control
-                }
-                .into(),
-            ),
-            text_color: color,
-            border: Border {
-                radius: 6.0.into(),
-                width: 1.0,
-                color,
-            },
-            ..button::Style::default()
-        });
+        .on_press(action);
         let mut footer = column![
             controls::caption(palette, message::plugin_uninstall_hint()).width(Fill),
             action

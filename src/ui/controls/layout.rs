@@ -243,7 +243,7 @@ pub(in crate::ui) fn notice<'a, Message: 'a>(
         ..container::Style::default()
     });
     column![
-        row![dot, caption(palette, message).color(palette.warning),]
+        row![dot, caption(palette, message).color(palette.warning_text),]
             .spacing(6)
             .align_y(alignment::Vertical::Center),
         caption(palette, detail),

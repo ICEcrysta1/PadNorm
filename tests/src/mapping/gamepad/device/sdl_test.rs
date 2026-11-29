@@ -72,6 +72,28 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadSide::Left,
         TouchpadAction::Touch
     )));
+    assert_eq!(
+        battery_reading(
+            &pad.info,
+            SDL_GAMEPAD_TYPE_XBOX360,
+            SDL_POWERSTATE_CHARGING,
+            10
+        ),
+        None
+    );
+    let wireless = DeviceInfo {
+        connection: Connection::Wireless,
+        ..pad.info.clone()
+    };
+    assert_eq!(
+        battery_reading(
+            &wireless,
+            SDL_GAMEPAD_TYPE_XBOX360,
+            SDL_POWERSTATE_ON_BATTERY,
+            70
+        ),
+        Some(Battery::Estimated(70))
+    );
     let capabilities = pad.info.capabilities;
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
@@ -212,6 +234,32 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         Some(1)
     );
     assert_eq!(sdl.take_report_count(&path), None);
+
+    let revision = sdl.revision();
+    for (state, percent, expected) in [
+        (SDL_POWERSTATE_CHARGING, 0, Some(Battery::Percent(0))),
+        (SDL_POWERSTATE_CHARGED, 100, Some(Battery::Percent(100))),
+        (SDL_POWERSTATE_ON_BATTERY, -1, Some(Battery::UnknownLevel)),
+        (SDL_POWERSTATE_UNKNOWN, 0, None),
+    ] {
+        let event = SDL_Event {
+            jbattery: SDL_JoyBatteryEvent {
+                r#type: SDL_EVENT_JOYSTICK_BATTERY_UPDATED,
+                which: id,
+                state,
+                percent,
+                ..Default::default()
+            },
+        };
+        sdl.handle_event(&event, &mut |_, _| panic!("电量事件不能触发映射"));
+        assert_eq!(sdl.revision(), revision);
+        assert_eq!(sdl.battery(&path), expected);
+        assert_eq!(
+            sdl.take_battery_changes()
+                .find(|(changed, _)| *changed == path),
+            Some((path.as_str(), expected))
+        );
+    }
 
     // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });

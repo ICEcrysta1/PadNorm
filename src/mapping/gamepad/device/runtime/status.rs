@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::runtime::PluginPhase;
 use padnorm_plugin_api::Diagnostic;
@@ -20,6 +21,7 @@ pub(crate) enum Phase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DeviceStatus {
     pub info: DeviceInfo,
+    pub battery: Option<Battery>,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
@@ -35,6 +37,10 @@ pub(crate) enum StatusUpdate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DeviceUpdate {
     Inventory(Vec<DeviceStatus>),
+    Battery {
+        id: String,
+        battery: Option<Battery>,
+    },
     Session {
         id: String,
         phase: Phase,
@@ -161,11 +167,24 @@ impl Status {
         }
     }
 
+    pub(super) fn set_battery(&mut self, id: &str, battery: Option<Battery>) {
+        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
+            && device.battery != battery
+        {
+            device.battery = battery;
+            self.publish(StatusUpdate::Device(DeviceUpdate::Battery {
+                id: id.to_owned(),
+                battery,
+            }));
+        }
+    }
+
     pub(super) fn refresh(
         &mut self,
         devices: std::io::Result<&[DeviceInfo]>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
+        battery: impl Fn(&str) -> Option<Battery>,
     ) {
         let devices = match devices {
             Ok(devices) => devices,
@@ -191,6 +210,7 @@ impl Status {
             .iter()
             .cloned()
             .map(|info| DeviceStatus {
+                battery: battery(&info.id),
                 info,
                 phase: Phase::Released,
                 metrics: None,

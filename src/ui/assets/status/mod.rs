@@ -1,3 +1,4 @@
+pub(crate) const BATTERY: &str = include_str!("Vector/battery.svg");
 pub(crate) const CIRCLE_CHECK: &[u8] = include_bytes!("Vector/circle-check.svg");
 pub(crate) const CIRCLE_DOT: &[u8] = include_bytes!("Vector/circle-dot.svg");
 pub(crate) const CIRCLE_X: &[u8] = include_bytes!("Vector/circle-x.svg");

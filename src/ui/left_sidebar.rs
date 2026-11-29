@@ -11,12 +11,14 @@ use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use iced::Border;
+use iced::Color;
 use iced::Element;
 use iced::Fill;
 use iced::Font;
 use iced::Padding;
 use iced::Pixels;
 use iced::Subscription;
+use iced::advanced::svg;
 use iced::alignment;
 use iced::font;
 use iced::widget::Space;
@@ -28,6 +30,7 @@ use iced::widget::row;
 use iced::widget::span;
 use iced::widget::text;
 
+use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
 use crate::mapping::gamepad::DeviceUpdate;
@@ -38,6 +41,7 @@ use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
 
 use crate::assets::navigation;
+use crate::assets::status;
 
 use super::controls;
 use super::main_page::Page;
@@ -45,6 +49,8 @@ use super::theme::Palette;
 use super::theme::{self};
 
 use super::theme::FONT;
+
+const SIDEBAR_ICON_SIZE: u32 = 17;
 
 #[derive(Clone)]
 pub(super) struct Sidebar {
@@ -164,6 +170,13 @@ impl Sidebar {
                     {
                         device.phase = phase;
                         device.metrics = metrics;
+                    }
+                }
+                DeviceUpdate::Battery { id, battery } => {
+                    if let Some(device) =
+                        self.devices.iter_mut().find(|device| device.info.id == id)
+                    {
+                        device.battery = battery;
                     }
                 }
             }
@@ -396,9 +409,14 @@ impl Sidebar {
             }
             Phase::Released | Phase::Active => None,
         };
-        let mut info = row![connection.map(|label| controls::caption(palette, label))]
-            .spacing(6)
-            .align_y(alignment::Vertical::Center);
+        let mut info = row![
+            connection.map(|label| controls::caption(palette, label)),
+            device
+                .battery
+                .map(|battery| battery_indicator(palette, battery)),
+        ]
+        .spacing(6)
+        .align_y(alignment::Vertical::Center);
         let metrics = device
             .metrics
             .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
@@ -418,7 +436,7 @@ impl Sidebar {
             }
             if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
-                    palette.warning
+                    palette.warning_text
                 } else {
                     palette.success_text
                 };
@@ -436,7 +454,8 @@ impl Sidebar {
             );
         }
         let mut content = column![heading].spacing(6);
-        if connection.is_some() || detail.is_some() || metrics.is_some() {
+        if connection.is_some() || device.battery.is_some() || detail.is_some() || metrics.is_some()
+        {
             content = content.push(info);
         }
         self.selectable_card(
@@ -500,17 +519,103 @@ impl Sidebar {
     }
 }
 
+fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
+    let (level, label) = match battery {
+        Battery::Percent(percent) => (percent, Some(percent)),
+        Battery::Estimated(level) => (level, None),
+        Battery::UnknownLevel => (0, None),
+    };
+    let fill = battery_color(level, [palette.danger, palette.warning, palette.success]);
+    row![
+        battery_icon(palette, level, fill),
+        label.map(|percent| {
+            let text_color = battery_color(
+                percent,
+                [
+                    palette.danger_text,
+                    palette.warning_text,
+                    palette.success_text,
+                ],
+            );
+            rich_text::<(), _, _, _>([span(percent.to_string()).color(text_color), span("%")])
+                .font(FONT)
+                .size(theme::CAPTION_SIZE)
+                .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+                .color(palette.text)
+        }),
+    ]
+    .spacing(4)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
+    let (start, end, amount) = if percent <= 50 {
+        (low, middle, f32::from(percent) / 50.0)
+    } else {
+        (middle, high, f32::from(percent - 50) / 50.0)
+    };
+    let channel = |start, end| start + (end - start) * amount;
+    Color {
+        r: channel(start.r, end.r),
+        g: channel(start.g, end.g),
+        b: channel(start.b, end.b),
+        a: channel(start.a, end.a),
+    }
+}
+
+#[expect(clippy::disallowed_methods, reason = "电量与主题色共同决定动态 SVG")]
+fn battery_icon(palette: Palette, percent: u8, color: Color) -> controls::Graphic {
+    if percent == 0 {
+        return controls::operation_icon(
+            status::BATTERY.as_bytes(),
+            SIDEBAR_ICON_SIZE,
+            palette.text,
+        );
+    }
+    let source = charged_battery_svg(palette, percent, color);
+    controls::Graphic::square(
+        svg::Handle::from_memory(source.into_bytes()),
+        SIDEBAR_ICON_SIZE,
+    )
+}
+
+fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
+    let [red, green, blue, _] = color.into_rgba8();
+    let color = format!("#{red:02x}{green:02x}{blue:02x}");
+    let [red, green, blue, _] = palette.text.into_rgba8();
+    let edge = if percent == 100 {
+        1.0
+    } else {
+        // 电池主体宽 17，左右各有半个描边在主体内。
+        (1.0 + 15.0 * (f32::from(percent) / 100.0)) / 17.0
+    };
+    // 两个同位色标截断填充。颜色与描边共用同一个圆角矩形。
+    let fill = format!(
+        r#"<defs><linearGradient id="charge">
+        <stop offset="{edge}" stop-color="{color}"/>
+        <stop offset="{edge}" stop-color="{color}" stop-opacity="0"/>
+        </linearGradient></defs><rect fill="url(#charge)" "#
+    );
+    status::BATTERY
+        .replace(
+            "stroke=\"#fff\"",
+            &format!("stroke=\"#{red:02x}{green:02x}{blue:02x}\""),
+        )
+        .replacen("<rect ", &fill, 1)
+}
+
 fn gamepad(palette: Palette, size: u32) -> controls::Graphic {
     controls::operation_icon(navigation::GAMEPAD, size, palette.curve)
 }
 
 fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
     let data = match page {
-        Page::Mapping => return gamepad(palette, 17),
+        Page::Mapping => return gamepad(palette, SIDEBAR_ICON_SIZE),
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
-    controls::Graphic::square(controls::embedded_svg(data), 17)
+    controls::Graphic::square(controls::embedded_svg(data), SIDEBAR_ICON_SIZE)
 }
 
 #[cfg(test)]

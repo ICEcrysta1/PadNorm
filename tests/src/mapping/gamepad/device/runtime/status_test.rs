@@ -14,6 +14,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     };
     let failed = DeviceStatus {
         info: device.clone(),
+        battery: None,
         phase: Phase::Failed("虚拟设备初始化失败".into()),
         metrics: None,
     };
@@ -26,8 +27,11 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     status.devices.push(failed.clone());
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
-    status.refresh(Ok(&[detected(20)]), None, &mut attempts);
+    status.refresh(Ok(&[detected(20)]), None, &mut attempts, |_| {
+        Some(Battery::Estimated(40))
+    });
     assert_eq!(status.devices[0].phase, failed.phase);
+    assert_eq!(status.devices[0].battery, Some(Battery::Estimated(40)));
     assert!(matches!(
         received.try_recv().unwrap(),
         StatusUpdate::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
@@ -46,13 +50,27 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
             metrics,
         })
     );
+    status.set_battery(&device.id, None);
+    status.set_battery(&device.id, None);
+    assert_eq!(
+        received.try_recv().unwrap(),
+        StatusUpdate::Device(DeviceUpdate::Battery {
+            id: device.id.clone(),
+            battery: None,
+        })
+    );
+    assert_eq!(status.devices[0].phase, Phase::Active);
+    assert_eq!(status.devices[0].metrics, metrics);
     assert!(received.try_recv().is_err());
-    status.refresh(Ok(&[]), None, &mut attempts);
+    status.refresh(Ok(&[]), None, &mut attempts, |_| None);
     assert!(status.devices.is_empty());
     assert!(attempts.contains_key(&device.id));
-    status.refresh(Ok(&[detected(40)]), None, &mut attempts);
+    status.refresh(Ok(&[detected(40)]), None, &mut attempts, |_| {
+        Some(Battery::Estimated(70))
+    });
     assert!(!attempts.contains_key(&device.id));
     assert_eq!(status.devices[0].phase, Phase::Released);
+    assert_eq!(status.devices[0].battery, Some(Battery::Estimated(70)));
 }
 
 #[test]
@@ -66,14 +84,19 @@ fn discovery_error_updates_when_its_text_changes() {
         ("盘点设备第一次失败", 0),
         ("盘点设备第二次失败", 1),
     ] {
-        status.refresh(Err(std::io::Error::other(message)), None, &mut attempts);
+        status.refresh(
+            Err(std::io::Error::other(message)),
+            None,
+            &mut attempts,
+            |_| None,
+        );
         assert_eq!(crate::messages::drain_matching("盘点设备").len(), expected);
     }
     assert_eq!(
         status.discovery_error.as_deref(),
         Some("盘点设备第二次失败")
     );
-    status.refresh(Ok(&[]), None, &mut attempts);
+    status.refresh(Ok(&[]), None, &mut attempts, |_| None);
     assert!(status.discovery_error.is_none());
     assert!(received.try_recv().is_err());
 }

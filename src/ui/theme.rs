@@ -124,10 +124,22 @@ palette! {
     success_foreground = 0xffffff;
     /// 保存完成等成功提示文字与确认图标。
     success_text = 0x9adeb8;
-    /// 警告、未保存状态、进行中的操作及曲线死区提示。
+    /// 警告按钮背景、未保存标记及曲线死区提示。
     warning = 0xe0ac4f;
-    /// 错误提示、删除操作与危险状态图标。
+    /// 警告描边与警告按钮悬停背景。
+    warning_outline = 0xf1bd67;
+    /// 警告色实心按钮的文字和图标。
+    warning_foreground = 0x261b0b;
+    /// 独立的警告提示文字和图标。
+    warning_text = 0xf2cf8a;
+    /// 危险背景与危险状态图形。
     danger = 0xe4777f;
+    /// 危险描边与危险按钮悬停背景。
+    danger_outline = 0xef959c;
+    /// 危险色实心按钮的文字和图标。
+    danger_foreground = 0x2b1418;
+    /// 独立的错误提示、删除文字和图标。
+    danger_text = 0xf2a4aa;
 }
 
 impl Palette {

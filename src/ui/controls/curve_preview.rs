@@ -309,7 +309,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         }
         rect(origin.x - 0.5, origin.y, 1.0, side, palette.axis);
         rect(origin.x, bottom - 0.5, side, 1.0, palette.axis);
-        for (x, color) in [(start, palette.warning), (end, palette.blue_text)] {
+        for (x, color) in [(start, palette.warning_outline), (end, palette.blue_text)] {
             for offset in (0..side.ceil() as u32).step_by(10) {
                 let height = (side - offset as f32).clamp(0.0, 5.0);
                 rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
