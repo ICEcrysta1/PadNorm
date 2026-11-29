@@ -37,7 +37,7 @@ controls:
   - control: left_shoulder
     anchor: [381.141, 172.060]
     hit_size: [97.304, 35.409]
-    shape_ids: [_肩键_左]
+    shape_ids: [left_shoulder_region]
   - control: select
     anchor: [437.38, 214.178]
     hit_size: [16, 30]
@@ -73,7 +73,7 @@ controls:
   - control: right_shoulder
     anchor: [818.859, 172.060]
     hit_size: [97.304, 35.409]
-    shape_ids: [_肩键_右]
+    shape_ids: [right_shoulder_region]
   - control: start
     anchor: [762.618, 214.178]
     hit_size: [16, 30]

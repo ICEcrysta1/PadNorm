@@ -32,7 +32,6 @@ use iced::advanced::widget::Tree;
 use iced::mouse;
 use iced::widget::Space;
 use iced::widget::Stack;
-use iced::widget::container;
 use iced::widget::pin;
 use iced::widget::responsive;
 use iced::widget::sensor;
@@ -49,7 +48,6 @@ use controls::leader;
 use controls::leader::Obstacle;
 use controls::leader::Side;
 use controls::svg_geometry::ControllerImage;
-use controls::svg_geometry::DpadSector;
 use controls::svg_geometry::HorizontalHalf;
 use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
@@ -78,7 +76,6 @@ struct Control {
     hit_size: Option<[f32; 2]>,
     shape_ids: Vec<String>,
     half: Option<HorizontalHalf>,
-    sector: Option<DpadSector>,
     #[serde(default = "enabled")]
     interactive: bool,
 }
@@ -137,8 +134,7 @@ impl Builtin {
             .zip(selections)
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
-                let shape =
-                    geometry.shape(&definition.shape_ids, definition.half, definition.sector)?;
+                let shape = geometry.shape(&definition.shape_ids, definition.half)?;
                 Ok(PlacedControl {
                     definition,
                     selection,
@@ -239,8 +235,8 @@ pub(in crate::ui) struct Prepared {
     layout: Arc<Layout>,
     controller: ControllerImage,
     raster_width: f32,
-    links: mesh::Cache,
-    presentation: Mutex<Option<(Arc<Layout>, mesh::Cache)>>,
+    links: LinkMeshes,
+    presentation: Mutex<Option<(Arc<Layout>, LinkMeshes)>>,
 }
 
 impl fmt::Debug for Prepared {
@@ -286,7 +282,7 @@ impl Prepared {
                     && [frame.request.theme.blue, frame.request.theme.mapping_line] == colors
             })
             .map_or_else(
-                || link_mesh(&layout, request.selection, colors, width),
+                || link_meshes(&layout, request.selection, colors, width),
                 |frame| frame.links.clone(),
             );
         Ok(Arc::new(Self {
@@ -300,7 +296,7 @@ impl Prepared {
         }))
     }
 
-    fn presentation(&self, viewport: Size) -> (Arc<Layout>, mesh::Cache) {
+    fn presentation(&self, viewport: Size) -> (Arc<Layout>, LinkMeshes) {
         let request = Request::for_view(viewport, self.request.selection, self.request.theme);
         let size = request.layout_size();
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
@@ -316,7 +312,7 @@ impl Prepared {
 
         let layout = self.builtin.routed_layout(size);
         let palette = request.theme;
-        let links = link_mesh(
+        let links = link_meshes(
             &layout,
             request.selection,
             [palette.blue, palette.mapping_line],
@@ -529,16 +525,19 @@ impl Diagram {
                 );
                 let image_position = image.position() + offset;
                 let padding = ControllerImage::padding(image.width);
-                let mut content: Vec<Element<'a, Message>> = vec![
+                let draw_links = |mesh| -> Element<'a, Message> {
+                    pin(Element::new(Links {
+                        size: presented.size,
+                        mesh,
+                    }))
+                    .position(Point::ORIGIN + offset)
+                    .into()
+                };
+                let mut content = vec![
                     pin(frame.controller.view(image.size()))
                         .position(image_position - Vector::new(padding, padding))
                         .into(),
-                    pin(Element::new(Links {
-                        size: presented.size,
-                        mesh: links,
-                    }))
-                    .position(Point::ORIGIN + offset)
-                    .into(),
+                    draw_links(links.overlay),
                 ];
                 // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
                 let mut hits: Vec<_> = targets
@@ -587,13 +586,15 @@ impl Diagram {
                             .into(),
                     );
                 }
-                container(
-                    Stack::with_children(content)
-                        .width(size.width)
-                        .height(size.height),
-                )
-                .clip(true)
-                .into()
+                // 下层引线始终占位，选区切换时保留流光状态。光晕沿用页面的裁剪范围。
+                let underlay = links
+                    .underlay
+                    .map_or_else(|| Space::new().into(), draw_links);
+                Stack::with_children(content)
+                    .push_under(underlay)
+                    .width(size.width)
+                    .height(size.height)
+                    .into()
             })
             .height(Fill),
         )
@@ -693,15 +694,29 @@ fn route_layout(builtin: &Builtin) -> Layout {
     }
 }
 
+#[derive(Clone)]
+struct LinkMeshes {
+    underlay: Option<mesh::Cache>,
+    overlay: mesh::Cache,
+}
+
 /// 引线直接绘制少量三角形；尺寸或选择变化时更新，状态刷新复用 GPU 缓存。
-fn link_mesh(
+fn link_meshes(
     layout: &Layout,
     selected: Selection,
     [accent, line]: [Color; 2],
     raster_width: f32,
-) -> mesh::Cache {
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
+) -> LinkMeshes {
+    let [mut underlay, mut overlay] = std::array::from_fn(|_| mesh::Indexed {
+        vertices: Vec::new(),
+        indices: Vec::new(),
+    });
+    // 按压外圈必须盖住同心摇杆轴的普通引线，避免描边被横穿。
+    let underlaid_axis = match selected {
+        Selection::Button(GamepadButton::LeftStick) => Some(Selection::LeftStick),
+        Selection::Button(GamepadButton::RightStick) => Some(Selection::RightStick),
+        _ => None,
+    };
     let routes = layout.targets.iter().zip(&layout.routes);
     let highlighted = routes
         .clone()
@@ -733,6 +748,11 @@ fn link_mesh(
             (None, route.as_slice())
         };
         let first = cap.map_or(route[0], |[a, b]| a + (b - a) * 0.5);
+        let mesh::Indexed { vertices, indices } = if underlaid_axis == Some(target.selection) {
+            &mut underlay
+        } else {
+            &mut overlay
+        };
         let base = vertices.len() as u32;
         let normal = |a: Point, b: Point| {
             let delta = b - a;
@@ -770,15 +790,21 @@ fn link_mesh(
             before = point;
         }
     }
-    // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
-    if indices.is_empty() {
-        return mesh::Cache::new(Arc::from([]));
+    let cached = |buffers: mesh::Indexed<_>| {
+        // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
+        if buffers.indices.is_empty() {
+            return mesh::Cache::new(Arc::from([]));
+        }
+        mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
+            buffers,
+            transformation: Transformation::IDENTITY,
+            clip_bounds: Rectangle::with_size(layout.size),
+        }]))
+    };
+    LinkMeshes {
+        underlay: (!underlay.indices.is_empty()).then(|| cached(underlay)),
+        overlay: cached(overlay),
     }
-    mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
-        buffers: mesh::Indexed { vertices, indices },
-        transformation: Transformation::IDENTITY,
-        clip_bounds: Rectangle::with_size(layout.size),
-    }]))
 }
 
 /// 先找整条线宽出界的线段。高亮线头的两边分别贴合圆弧，避免斜接时远侧露底。

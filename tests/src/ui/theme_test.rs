@@ -121,10 +121,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z"/></svg>"#,
         ).unwrap();
-    let shape = geometry
-        .shape(&["button".into()], None, None)
-        .unwrap()
-        .unwrap();
+    let shape = geometry.shape(&["button".into()], None).unwrap().unwrap();
     let mut palette = DEFAULT;
     let selected = geometry
         .prepare(palette, 100.0, Some(&shape))
@@ -228,7 +225,7 @@ themes: [{id: sample, name: {en: Sample}}]
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
     let inner_shape = inner_geometry
-        .shape(&["button".into()], None, None)
+        .shape(&["button".into()], None)
         .unwrap()
         .unwrap();
     let inner = inner_geometry.prepare(palette, 100.0, Some(&inner_shape));

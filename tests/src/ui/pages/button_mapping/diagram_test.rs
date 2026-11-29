@@ -591,12 +591,13 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             Size::ZERO,
         ] {
             let layout = builtin.routed_layout(size);
-            let cache = link_mesh(
+            let cache = link_meshes(
                 &layout,
                 builtin.controls[0].selection,
                 [palette.blue, palette.mapping_line],
                 layout.image.width.max(1.0),
-            );
+            )
+            .overlay;
             empty |= cache.is_empty();
             for mesh in cache.batch() {
                 assert!(!mesh.indices().is_empty(), "{} at {size:?}", device.id);
@@ -774,14 +775,18 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                 assert!(to.min(start.distance(next)) - from.max(0.0) > 5.0);
                 assert_ne!(stick.last(), press.last());
                 for (selected, route) in [(axis, stick), (Selection::Button(button), press)] {
-                    let mesh = link_mesh(
+                    let mesh = link_meshes(
                         &layout,
                         selected,
                         [Color::WHITE, Color::BLACK],
                         layout.image.width,
                     );
-                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.batch() else {
-                        panic!("引线应共用一份网格");
+                    assert_eq!(
+                        mesh.underlay.is_some(),
+                        selected == Selection::Button(button)
+                    );
+                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.overlay.batch() else {
+                        panic!("前景引线应共用一份网格");
                     };
                     let highlight = (route.len() - 1) * 6;
                     let start = buffers.indices.len() - highlight;
@@ -794,6 +799,108 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+#[ignore = "需要 GPU 的摇杆选区切换与顶部流光回归"]
+fn stick_selection_keeps_flow_and_top_glow() {
+    use iced::Event;
+    use iced::advanced::Shell;
+    use iced::advanced::clipboard;
+    use iced::advanced::renderer::Headless;
+
+    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            theme::FONT,
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let mut palette = Palette::default();
+    palette.background = Color::BLACK;
+    palette.controller_glow = Color::from_rgb8(0, 0, 255);
+    palette.controller_flow = Color::from_rgb8(0, 255, 0);
+    let device = DEVICES[0];
+    let mut diagram = Diagram::new(device);
+    let draft = Layer::for_device(device);
+    let changed = Default::default();
+    let icons = Default::default();
+    let mut tree = Tree::empty();
+    let size = SIZES[3];
+    let top = 48;
+    let physical = Size::new(size.width as u32, size.height as u32 + top);
+    let viewport = Rectangle::with_size(Size::new(physical.width as f32, physical.height as f32));
+    let stride = physical.width as usize * 4;
+    let mut previous: Option<(f32, Vec<u8>)> = None;
+    for selected in [
+        Selection::RightStick,
+        Selection::Button(GamepadButton::RightStick),
+        Selection::RightStick,
+    ] {
+        let request = Request::for_view(size, selected, palette);
+        let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
+        diagram.frame = Some(frame);
+        let mut view = diagram.view(
+            palette,
+            selected,
+            &draft,
+            &changed,
+            device.input_capabilities(),
+            &icons,
+        );
+        tree.diff(&view);
+        let node = view
+            .as_widget_mut()
+            .layout(&mut tree, &renderer, &layout::Limits::new(size, size))
+            .move_to(Point::new(0.0, top as f32));
+        if previous.is_none() {
+            // 先让流光远离初始相位，之后在同一时刻对比切换前后的绘制。
+            let now = iced::time::Instant::now() + std::time::Duration::from_secs(4);
+            view.as_widget_mut().update(
+                &mut tree,
+                &Event::Window(iced::window::Event::RedrawRequested(now)),
+                WidgetLayout::new(&node),
+                mouse::Cursor::Unavailable,
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut Vec::new()),
+                &viewport,
+            );
+        }
+        let elapsed = ControllerImage::flow_elapsed(&tree).unwrap();
+        assert!(elapsed > 1.0, "{selected:?} 的流光进度被重置：{elapsed}");
+        renderer.reset(viewport);
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style {
+                text_color: palette.text,
+            },
+            WidgetLayout::new(&node),
+            mouse::Cursor::Unavailable,
+            &viewport,
+        );
+        let pixels = Headless::screenshot(&mut renderer, physical, 1.0, palette.background);
+        let above_canvas = &pixels[(top as usize - 5) * stride..top as usize * stride];
+        assert!(
+            above_canvas.chunks_exact(4).any(|pixel| pixel[2] > 5),
+            "{selected:?} 的顶部外发光被画布截断"
+        );
+        if let Some((phase, glow)) = &previous {
+            assert_eq!(elapsed, *phase, "{selected:?} 的流光相位发生跳变");
+            assert!(
+                above_canvas
+                    .iter()
+                    .zip(glow)
+                    .all(|(before, after)| before.abs_diff(*after) <= 1),
+                "{selected:?} 的顶部光晕发生跳变"
+            );
+        } else {
+            previous = Some((elapsed, above_canvas.to_vec()));
         }
     }
 }
@@ -814,7 +921,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
     use iced::advanced::renderer::Headless;
     let mut palette = Palette::default();
     palette.blue = Color::from_rgb8(240, 10, 20);
-    palette.mapping_line = Color::BLACK;
+    palette.mapping_line = Color::from_rgb8(0, 255, 0);
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
@@ -842,7 +949,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
         // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
-        let mut highlighted = highlighted_mesh_points(&links, palette.blue);
+        let mut highlighted = highlighted_mesh_points(&links.overlay, palette.blue);
         let [start_a, start_b, next_a, next_b] =
             std::array::from_fn(|_| highlighted.next().unwrap());
         let origin = start_a + (start_b - start_a) * 0.5;
@@ -885,6 +992,20 @@ fn assert_highlighted_leader_connection(selected: Selection) {
             );
             let pixels = Headless::screenshot(&mut renderer, physical, dpi, palette.background);
             let normal = Vector::new(-direction.y, direction.x);
+            if selected == Selection::Button(GamepadButton::RightStick)
+                && size == SIZES[3]
+                && dpi == 2.0
+            {
+                // 这里位于选中外圈描边的内半部，旧顺序会被绿色的普通轴引线覆盖。
+                let seam = origin - direction * 0.4;
+                let x = (seam.x * dpi).floor() as usize;
+                let y = (seam.y * dpi).floor() as usize;
+                let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
+                assert!(
+                    pixel[0] > pixel[1].saturating_add(40),
+                    "R3 接缝处被普通轴引线覆盖：{pixel:?}"
+                );
+            }
             let samples: Vec<_> = (-5..=8)
                 .map(|step| {
                     (-1..=1).any(|across| {
@@ -919,13 +1040,13 @@ fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
                 let Some(radius) = target.face_radius else {
                     continue;
                 };
-                let links = link_mesh(
+                let links = link_meshes(
                     &layout,
                     target.selection,
                     [Color::WHITE, Color::BLACK],
                     raster_width,
                 );
-                let mut cap = highlighted_mesh_points(&links, Color::WHITE);
+                let mut cap = highlighted_mesh_points(&links.overlay, Color::WHITE);
                 let first = cap.next().unwrap();
                 let second = cap.next().unwrap();
                 assert!(

@@ -60,15 +60,6 @@ pub(in crate::ui) enum HorizontalHalf {
     Right,
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(in crate::ui) enum DpadSector {
-    Up,
-    Right,
-    Down,
-    Left,
-}
-
 pub(in crate::ui) struct SvgGeometry {
     pub bounds: Rectangle,
     tree: usvg::Tree,
@@ -120,7 +111,6 @@ pub(in crate::ui) struct SvgShape {
     mask: tiny_skia::Mask,
     fill_mask: tiny_skia::Mask,
     half: Option<HorizontalHalf>,
-    sector: Option<[Point; 3]>,
 }
 
 #[derive(Clone)]
@@ -135,6 +125,18 @@ impl ControllerImage {
     #[cfg(test)]
     pub(in crate::ui) fn highlight(&self) -> Option<([u32; 2], &iced::advanced::image::Handle)> {
         self.0.5.as_ref().map(|patch| (patch.origin, &patch.image))
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn flow_elapsed(tree: &iced::advanced::widget::Tree) -> Option<f32> {
+        use iced::advanced::widget::tree::State;
+
+        if let State::Some(state) = &tree.state
+            && let Some(flow) = state.downcast_ref::<super::flow::FlowAnimation>()
+        {
+            return Some(flow.elapsed);
+        }
+        tree.children.iter().find_map(Self::flow_elapsed)
     }
 
     pub(in crate::ui) fn padding(width: f32) -> f32 {
@@ -295,7 +297,6 @@ impl SvgGeometry {
         &self,
         ids: &[String],
         half: Option<HorizontalHalf>,
-        sector: Option<DpadSector>,
     ) -> io::Result<Option<Arc<SvgShape>>> {
         if ids.is_empty() {
             return Ok(None);
@@ -328,19 +329,6 @@ impl SvgGeometry {
             Point::new(bounds.x.floor() - 3.0, bounds.y.floor() - 3.0),
             Size::new(bounds.width.ceil() + 6.0, bounds.height.ceil() + 6.0),
         );
-        let sector = sector.map(|direction| {
-            let middle = bounds.center();
-            let top_left = bounds.position();
-            let top_right = Point::new(bounds.x + bounds.width, bounds.y);
-            let bottom_left = Point::new(bounds.x, bounds.y + bounds.height);
-            let bottom_right = Point::new(bounds.x + bounds.width, bounds.y + bounds.height);
-            match direction {
-                DpadSector::Up => [middle, top_left, top_right],
-                DpadSector::Right => [middle, top_right, bottom_right],
-                DpadSector::Down => [middle, bottom_right, bottom_left],
-                DpadSector::Left => [middle, bottom_left, top_left],
-            }
-        });
         // 从实际矢量轮廓中线分区；局部视口与命中蒙版使用同一裁剪范围。
         match half {
             Some(HorizontalHalf::Left) => bounds.width = middle - bounds.x,
@@ -361,7 +349,7 @@ impl SvgGeometry {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, transform);
         }
         // 保留未扩张的形状供引线贴合描边；点击区域继续向外扩张。
-        let mut fill_mask = mask.clone();
+        let fill_mask = mask.clone();
         for path in &paths {
             if let Some(outline) = path.stroke(
                 &tiny_skia::Stroke {
@@ -373,25 +361,12 @@ impl SvgGeometry {
                 mask.fill_path(&outline, tiny_skia::FillRule::Winding, true, transform);
             }
         }
-        if let Some([a, b, c]) = sector {
-            let mut clip = tiny_skia::PathBuilder::new();
-            clip.move_to(a.x, a.y);
-            clip.line_to(b.x, b.y);
-            clip.line_to(c.x, c.y);
-            clip.close();
-            // 圆盘十字键按对角线分为四区，高亮与点击采用同一裁剪轮廓。
-            let clip = clip.finish().unwrap();
-            for mask in [&mut mask, &mut fill_mask] {
-                mask.intersect_path(&clip, tiny_skia::FillRule::Winding, true, transform);
-            }
-        }
         Ok(Some(Arc::new(SvgShape {
             paths,
             bounds,
             mask,
             fill_mask,
             half,
-            sector,
         })))
     }
 }
@@ -538,7 +513,7 @@ impl SvgShape {
         for path in &self.paths {
             glow.stroke_path(path, &paint, &stroke, local, None);
         }
-        if self.half.is_some() || self.sector.is_some() {
+        if self.half.is_some() {
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height()).unwrap();
             let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
                 .unwrap();
@@ -548,19 +523,6 @@ impl SvgShape {
                 true,
                 local,
             );
-            if let Some([a, b, c]) = self.sector {
-                let mut sector = tiny_skia::PathBuilder::new();
-                sector.move_to(a.x, a.y);
-                sector.line_to(b.x, b.y);
-                sector.line_to(c.x, c.y);
-                sector.close();
-                clip.intersect_path(
-                    &sector.finish().unwrap(),
-                    tiny_skia::FillRule::Winding,
-                    true,
-                    local,
-                );
-            }
             glow.apply_mask(&clip);
         }
         ([x, y], glow)

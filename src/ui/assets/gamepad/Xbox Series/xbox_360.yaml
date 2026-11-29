@@ -31,9 +31,9 @@ controls:
     hit_size: [65, 75]
     shape_ids: [_扳机_左]
   - control: left_shoulder
-    anchor: [420, 165]
+    anchor: [420, 151]
     hit_size: [110, 45]
-    shape_ids: [_肩键_左]
+    shape_ids: [left_shoulder_region]
   - control: select
     anchor: [547.5, 271.3]
     hit_size: [32, 32]
@@ -49,31 +49,27 @@ controls:
   - control: dpad_up
     anchor: [505, 354]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad]
-    sector: up
+    shape_ids: [xbox_dpad_up]
   - control: dpad_left
     anchor: [470, 389.09]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad]
-    sector: left
+    shape_ids: [xbox_dpad_left]
   - control: dpad_down
     anchor: [505, 424]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad]
-    sector: down
+    shape_ids: [xbox_dpad_down]
   - control: dpad_right
     anchor: [540, 389.09]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad]
-    sector: right
+    shape_ids: [xbox_dpad_right]
   - control: right_trigger
     anchor: [770, 90]
     hit_size: [65, 75]
     shape_ids: [_扳机_右]
   - control: right_shoulder
-    anchor: [780, 165]
+    anchor: [780, 151]
     hit_size: [110, 45]
-    shape_ids: [_肩键_右]
+    shape_ids: [right_shoulder_region]
   - control: start
     anchor: [652.5, 271.3]
     hit_size: [32, 32]
