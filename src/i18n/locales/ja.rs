@@ -28,6 +28,8 @@ macro_rules! message {
     (mapping_title) => { "ボタンマッピング" };
     (other_configuration_title) => { "その他の設定" };
     (other_configuration_output_model) => { "出力" };
+    (other_configuration_output_mode) => { "出力モード" };
+    (other_configuration_follow_device) => { "実機に合わせる" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_title) => { "設定" };

@@ -5,10 +5,14 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 use crate::Error;
+
+// VIIPER 的总线注册表由进程内各服务共享；输出热切换时两个服务会短暂并存。
+static NEXT_BUS: AtomicU32 = AtomicU32::new(1);
 
 #[derive(Clone, Copy, Default)]
 pub struct Feedback {
@@ -109,9 +113,11 @@ impl UsbIpServer {
 
     pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         self.bind(port)?;
-        if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
+        let mut bus = NEXT_BUS.fetch_add(1, Ordering::Relaxed);
+        if unsafe { (self.create_bus)(self.handle, &mut bus) } == 0 {
             return Err(std::io::Error::other(Error::BusCreate));
         }
+        self.bus = bus;
         Ok(())
     }
 

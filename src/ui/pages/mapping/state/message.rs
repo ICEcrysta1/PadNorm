@@ -19,6 +19,7 @@ use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::settings::profile::PluginSlot;
 
 #[derive(Debug, Clone)]
@@ -27,6 +28,7 @@ pub(in crate::ui) enum Message {
     DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
     Select(Selection),
     Layer(usize),
+    OutputModel(Option<DeviceKind>),
     Binding(PressSource, BindingEdit),
     TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
     Curve(CurveEdit),

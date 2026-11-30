@@ -216,7 +216,8 @@ impl Runtime {
                     && current.model.id == next.device.id
                     && let Err(error) = current.replace_profile(next.profile.clone())
                 {
-                    let _ = self.close_active(Some(error));
+                    // 新端点创建失败时，会话仍持有原端点和原映射。
+                    crate::messages::error(crate::messages::Category::Mapping, error.to_string());
                 }
                 self.profiles.insert(next.device.id, next.profile);
             }

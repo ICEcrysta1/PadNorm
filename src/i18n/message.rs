@@ -59,6 +59,8 @@ messages! {
     mapping_title,
     other_configuration_title,
     other_configuration_output_model,
+    other_configuration_output_mode,
+    other_configuration_follow_device,
     other_configuration_adaptive_triggers,
     plugin_title,
     settings_title,

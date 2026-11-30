@@ -8,6 +8,8 @@ use super::*;
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
+    use crate::mapping::gamepad::device::models::DeviceKind;
+
     let _guard = crate::messages::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -24,6 +26,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 
     // 未脏：外部修改直接同步草稿，不报冲突。
     let mut external = baseline.profile.clone();
+    external.output = Some(DeviceKind::DualSense5);
     external.layers[0]
         .binding_mut(crate::mapping::GamepadButton::South)
         .unwrap()
@@ -36,6 +39,12 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     assert!(!page.conflict);
 
     // 草稿脏：外部修改不得覆盖草稿，且必须报冲突。
+    drop(page.update(
+        Message::OutputModel(Some(DeviceKind::Xbox360)),
+        &changed,
+        &Registry::default(),
+    ));
+    assert!(page.dirty());
     drop(page.update(
         Message::Select(Selection::Button(crate::mapping::GamepadButton::East)),
         &changed,
@@ -66,6 +75,10 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     // 草稿改过的字段（East）与外部改动（West）都保留，不再整份覆盖或拒绝。
     assert_eq!(page.saved.profile, changed.profile);
     let merged = page.saved.save(&directory, &page.draft).unwrap();
+    assert_eq!(
+        Snapshot::read(&directory, device).unwrap().profile.output,
+        Some(DeviceKind::Xbox360)
+    );
     let layer = &merged.profile.layers[0];
     assert!(
         layer
@@ -111,6 +124,15 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     drop(page.update(Message::Discard, &index_only, &Registry::default()));
     assert_eq!(page.draft, index_only.profile);
     assert!(!page.dirty());
+    drop(page.update(
+        Message::OutputModel(None),
+        &index_only,
+        &Registry::default(),
+    ));
+    assert!(page.dirty());
+    let follow_device = page.saved.save(&directory, &page.draft).unwrap();
+    assert_eq!(follow_device.profile.output, None);
+    assert_eq!(follow_device.profile.layers, index_only.profile.layers);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

@@ -28,6 +28,8 @@ macro_rules! message {
     (mapping_title) => { "Tastenbelegung" };
     (other_configuration_title) => { "Weitere Einstellungen" };
     (other_configuration_output_model) => { "Ausgabe" };
+    (other_configuration_output_mode) => { "Ausgabemodus" };
+    (other_configuration_follow_device) => { "Wie physischer Controller" };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Einstellungen" };

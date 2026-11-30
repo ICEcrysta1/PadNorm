@@ -9,18 +9,24 @@ use std::path::Path;
 use super::UsbIpServer;
 use crate::Error;
 
-/// 验证动态端口分配、释放后可重新绑定，以及端口被占用时的错误。
+/// 验证切换期间两个服务可并存，释放后端口可重新绑定，以及端口占用错误。
 ///
 /// # Safety
 ///
 /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
 pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
     let mut server = unsafe { UsbIpServer::load(library_path, None)? };
-    server.bind(0)?;
+    server.start(0)?;
     let port = server.port;
     assert_ne!(port, 0);
     drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))?);
+    let mut replacement = unsafe { UsbIpServer::load(library_path, None)? };
+    replacement.start(0)?;
+    assert_ne!(server.bus, replacement.bus);
+    assert_ne!(port, replacement.port);
     drop(server);
+    drop(TcpStream::connect((Ipv4Addr::LOCALHOST, replacement.port))?);
+    drop(replacement);
     drop(TcpListener::bind((Ipv4Addr::LOCALHOST, port))?);
 
     let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;

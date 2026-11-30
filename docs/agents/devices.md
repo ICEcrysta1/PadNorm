@@ -15,7 +15,7 @@ crates/
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 └── padnorm-viiper/
     ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
-    ├── tests/src/server_test.rs      通过 test-support 验证私有 USB/IP 服务的端口分配、释放和占用错误
+    ├── tests/src/server_test.rs      通过 test-support 验证切换时 USB/IP 服务并存、总线号分配、端口释放及占用错误
     └── upstream/                    固定上游补丁、构建脚本与发布资源说明
 
 src/mapping/gamepad/

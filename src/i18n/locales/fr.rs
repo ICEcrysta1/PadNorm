@@ -28,6 +28,8 @@ macro_rules! message {
     (mapping_title) => { "Affectation des boutons" };
     (other_configuration_title) => { "Autres paramètres" };
     (other_configuration_output_model) => { "Sortie" };
+    (other_configuration_output_mode) => { "Mode de sortie" };
+    (other_configuration_follow_device) => { "Comme la manette physique" };
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Paramètres" };

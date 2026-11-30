@@ -4,6 +4,7 @@ use iced::Border;
 use iced::Element;
 use iced::Fill;
 use iced::Font;
+use iced::Padding;
 use iced::Pixels;
 use iced::font;
 use iced::widget::column;
@@ -15,6 +16,8 @@ use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use crate::assets::action;
 use crate::i18n::message;
+use crate::mapping::gamepad::device::models::DEVICES;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::ui::controls;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
@@ -120,8 +123,54 @@ pub(in crate::ui::pages) fn view(
         });
         header = header.push(profile_bar);
     }
+    let output_models: Vec<_> = std::iter::once(None)
+        .chain(DEVICES.iter().copied().map(Some))
+        .collect();
+    let output_model = selected.and_then(|(page, _)| {
+        output_models
+            .iter()
+            .copied()
+            .find(|model| model.map(|model| model.kind) == page.draft.output)
+    });
+    let set_output = selected.map(|(page, _)| {
+        let id = page.device.id;
+        move |model: Option<&'static DeviceDefinition>| {
+            WorkspaceMessage::ButtonMapping(id, Message::OutputModel(model.map(|model| model.kind)))
+        }
+    });
+    let follow_device = message::other_configuration_follow_device();
+    let output = column![
+        container(controls::caption(
+            palette,
+            message::other_configuration_output_model(),
+        ))
+        .padding(Padding::ZERO.bottom(10.0)),
+        container(
+            row![
+                controls::label(palette, message::other_configuration_output_mode())
+                    .line_height(Pixels(19.0))
+                    .width(Fill),
+                container(controls::select(
+                    palette,
+                    &output_models,
+                    output_model,
+                    set_output,
+                    move |model| model.map_or(follow_device, |model| model.name).to_owned(),
+                    7,
+                    (theme::CAPTION_SIZE, 16.0),
+                ))
+                .width(200),
+            ]
+            .width(Fill)
+            .height(38)
+            .spacing(12)
+            .align_y(iced::Center),
+        )
+        .padding(12),
+        controls::divider(palette),
+    ];
     let categories = column![
-        controls::caption(palette, message::other_configuration_output_model()),
+        output,
         controls::caption(palette, message::other_configuration_adaptive_triggers()),
     ]
     .spacing(20);
