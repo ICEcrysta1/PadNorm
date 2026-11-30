@@ -24,7 +24,7 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
     const ISOLATED: &str = "PADNORM_TEST_THEME_SAVE_RACE";
     if std::env::var_os(ISOLATED).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "ui::pages::setting::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
+                .args(["--exact", "ui::pages::setting::state::page::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
                 .env(ISOLATED, "1")
                 .creation_flags(0x08000000)
                 .status()

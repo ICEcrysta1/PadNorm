@@ -1,7 +1,13 @@
 //! 在线仓库的来源配置、清单获取与插件目录下载；安装和更新由管理模块负责。
 
+use super::manifest::invalid;
+use super::manifest::validate_identity;
+use super::manifest::validate_manifest;
+use super::manifest::validate_relative_file;
 use crate::i18n::message;
 use crate::settings::apply_draft_diff;
+use padnorm_plugin_api::DEFAULT_LANGUAGE;
+use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -53,7 +59,7 @@ impl Sources {
     pub fn add(&mut self, address: &str) -> io::Result<()> {
         let url = index_url(address)?;
         if url == OFFICIAL_URL || self.third_party.iter().any(|source| source.url == url) {
-            return Err(super::invalid(message::err_repository_exists()));
+            return Err(invalid(message::err_repository_exists()));
         }
         self.third_party.push(Source { url, enabled: true });
         Ok(())
@@ -65,7 +71,7 @@ impl Sources {
             .third_party
             .iter()
             .position(|source| source.url == url)
-            .ok_or_else(|| super::invalid(message::err_repository_remove()))?;
+            .ok_or_else(|| invalid(message::err_repository_remove()))?;
         self.third_party.remove(position);
         Ok(())
     }
@@ -76,7 +82,7 @@ impl Sources {
             .third_party
             .iter_mut()
             .find(|source| source.url == url)
-            .ok_or_else(|| super::invalid(message::err_repository_toggle()))?;
+            .ok_or_else(|| invalid(message::err_repository_toggle()))?;
         source.enabled = enabled;
         Ok(())
     }
@@ -86,9 +92,7 @@ impl Sources {
         for source in &mut self.third_party {
             source.url = index_url(&source.url)?;
             if !urls.insert(source.url.clone()) {
-                return Err(super::invalid(message::err_repository_duplicate(
-                    &source.url,
-                )));
+                return Err(invalid(message::err_repository_duplicate(&source.url)));
             }
         }
         Ok(())
@@ -154,7 +158,7 @@ pub(crate) struct Listing {
 /// 校验后的声明与原文一起缓存，安装直接使用同一份数据。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct VerifiedManifest {
-    manifest: super::Manifest,
+    manifest: Manifest,
     text: String,
 }
 
@@ -190,7 +194,7 @@ impl Plugin {
         &self.listing.release
     }
 
-    pub(crate) fn manifest(&self) -> Option<&super::Manifest> {
+    pub(crate) fn manifest(&self) -> Option<&Manifest> {
         match &self.preview {
             Preview::Ready { package, .. } => Some(&package.manifest),
             _ => None,
@@ -435,11 +439,11 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
     let mut guids = BTreeSet::new();
     for plugin in &mut plugins {
         let language = plugin.default_language.as_deref();
-        let language = language.unwrap_or(super::DEFAULT_LANGUAGE);
-        super::validate_identity(&plugin.id, &plugin.release.guid, &plugin.name, language)?;
+        let language = language.unwrap_or(DEFAULT_LANGUAGE);
+        validate_identity(&plugin.id, &plugin.release.guid, &plugin.name, language)?;
         plugin.release.guid.make_ascii_lowercase();
         if !guids.insert(plugin.release.guid.clone()) {
-            return Err(super::invalid(message::err_repository_duplicate_guid(
+            return Err(invalid(message::err_repository_duplicate_guid(
                 &plugin.release.guid,
             )));
         }
@@ -459,11 +463,10 @@ impl Release {
             .body_mut()
             .read_to_string()
             .map_err(io::Error::other)?;
-        let mut manifest: super::Manifest =
-            serde_saphyr::from_str(&content).map_err(io::Error::other)?;
-        super::validate_manifest(&manifest)?;
+        let mut manifest: Manifest = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
+        validate_manifest(&manifest)?;
         if !manifest.guid.eq_ignore_ascii_case(&self.guid) || manifest.version != self.version {
-            return Err(super::invalid(message::err_repository_manifest_mismatch()));
+            return Err(invalid(message::err_repository_manifest_mismatch()));
         }
         manifest.guid.make_ascii_lowercase();
         Ok(VerifiedManifest {
@@ -497,7 +500,7 @@ impl Plugin {
         if let Some(path) = &package.manifest.logo {
             // 只获取声明中的 PNG，能力、配置和主题预览均不调用插件逻辑。
             if !path.to_ascii_lowercase().ends_with(".png") {
-                return Err(super::invalid(message::err_plugin_preview_png()));
+                return Err(invalid(message::err_plugin_preview_png()));
             }
             let url = file_url(&self.listing.release.download_url, path)?;
             let bytes = agent
@@ -510,18 +513,18 @@ impl Plugin {
                 .map_err(io::Error::other)?;
             // 在 PNG 解码分配像素缓冲区前限制尺寸。
             if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-                return Err(super::invalid(message::err_plugin_preview_png()));
+                return Err(invalid(message::err_plugin_preview_png()));
             }
             let dimensions = bytes
                 .get(16..24)
-                .ok_or_else(|| super::invalid(message::err_plugin_preview_png()))?;
+                .ok_or_else(|| invalid(message::err_plugin_preview_png()))?;
             if dimensions
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .any(|value| u32::from_be_bytes(*value) > 4096)
             {
-                return Err(super::invalid(message::err_plugin_preview_png()));
+                return Err(invalid(message::err_plugin_preview_png()));
             }
             let image = resvg::tiny_skia::Pixmap::decode_png(&bytes).map_err(io::Error::other)?;
             *logo = Some(Arc::new(super::PngIcon::from_pixmap(image)));
@@ -548,7 +551,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     };
     let manifest = &package.manifest;
     if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(super::invalid(message::err_repository_missing_main()));
+        return Err(invalid(message::err_repository_missing_main()));
     }
     let manifest_path =
         crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
@@ -575,7 +578,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
 }
 
 fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
-    super::validate_relative_file(file)?;
+    validate_relative_file(file)?;
     let uri = http_url(manifest_url)?;
     let parent = uri.path().rsplit_once('/').map_or("", |(parent, _)| parent);
     // 文件名按 URL 路径编码，不能把 ?、#、% 或中文误当成链接语法。
@@ -597,9 +600,9 @@ fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| super::invalid(message::err_repository_invalid_url(&error)))?;
+        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
-        return Err(super::invalid(message::err_repository_http()));
+        return Err(invalid(message::err_repository_http()));
     }
     Ok(uri)
 }
@@ -617,7 +620,7 @@ fn index_url(address: &str) -> io::Result<String> {
             let owner = parts[0].to_ascii_lowercase();
             let repo = parts[1].trim_end_matches(".git").to_ascii_lowercase();
             if repo.is_empty() {
-                return Err(super::invalid(message::err_repository_github_name()));
+                return Err(invalid(message::err_repository_github_name()));
             }
             return Ok(format!(
                 "https://raw.githubusercontent.com/{owner}/{repo}/HEAD/online_repo.yaml"
@@ -631,7 +634,7 @@ fn index_url(address: &str) -> io::Result<String> {
                 parts[3..].join("/")
             ));
         }
-        return Err(super::invalid(message::err_repository_github_root()));
+        return Err(invalid(message::err_repository_github_root()));
     }
     Ok(uri.to_string())
 }

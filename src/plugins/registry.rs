@@ -1,8 +1,26 @@
-//! 声明式插件注册与控件枚举；协议适配由各设备所属模块实现。
+//! 插件条目、控件索引、图标与不可变注册快照。
 
+#[cfg(windows)]
+use super::manager;
+#[cfg(windows)]
+use super::manifest::apply_config_value;
+use super::manifest::invalid;
+use super::manifest::read_configuration;
+use super::manifest::validate_guid;
+use super::manifest::validate_id;
+use super::manifest::validate_manifest;
 use crate::i18n::localized_text;
 use crate::i18n::message;
 use crate::settings::file::read_text;
+use padnorm_plugin_api::Button;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::Control;
+use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
+use padnorm_plugin_api::Manifest;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -18,138 +36,17 @@ use std::sync::atomic::AtomicU64;
 #[cfg(windows)]
 use std::sync::atomic::Ordering;
 
-mod lua;
-#[cfg(windows)]
-pub(crate) mod manager;
-pub mod repository;
-#[cfg(windows)]
-pub(crate) mod runtime;
-#[cfg(windows)]
-mod worker;
-#[cfg(windows)]
-pub(crate) use worker::run_if_requested;
-
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct PluginInput {
-    pub(crate) frame: padnorm_plugin_api::InputFrameData<
-        Arc<padnorm_plugin_api::InputState>,
-        Arc<padnorm_plugin_api::BindingConfig>,
-    >,
-    /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) curves: BTreeMap<String, Arc<crate::mapping::gamepad::AxisConfig>>,
-    /// 当前有效绑定来源；独立于局部配置字段，供宿主判断是否需要 Reset。
-    #[serde(skip)]
-    pub(crate) sources: BTreeMap<String, String>,
-}
-
-#[cfg(test)]
-impl From<padnorm_plugin_api::InputFrame> for PluginInput {
-    fn from(frame: padnorm_plugin_api::InputFrame) -> Self {
-        Self {
-            frame: padnorm_plugin_api::InputFrameData {
-                raw: Arc::new(frame.raw),
-                controls: frame.controls,
-                binding_config: frame
-                    .binding_config
-                    .into_iter()
-                    .map(|(id, config)| (id, Arc::new(config)))
-                    .collect(),
-            },
-            ..Self::default()
-        }
-    }
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-enum Request {
-    Theme(
-        Arc<Manifest>,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-        String,
-    ),
-    Start(
-        Arc<Manifest>,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-    ),
-    Init(padnorm_plugin_api::Configuration),
-    Language(crate::settings::Language),
-    Input {
-        context: u64,
-        reset: Option<padnorm_plugin_api::ResetReason>,
-        input: Arc<PluginInput>,
-    },
-    Stop,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-enum Response {
-    Warning(String),
-    Event(WorkerEvent),
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-enum WorkerEvent {
-    Theme(padnorm_plugin_api::ThemeColors),
-    Ready,
-    UpdateRequested,
-    Output {
-        context: u64,
-        output: padnorm_plugin_api::OutputFrame,
-    },
-    Error(String),
-}
-
-async fn send_message(
-    writer: &mut (impl tokio::io::AsyncWrite + Unpin),
-    message: &impl serde::Serialize,
-) -> io::Result<()> {
-    use tokio::io::AsyncWriteExt;
-    let bytes = serde_json::to_vec(message).map_err(io::Error::other)?;
-    writer
-        .write_all(&(bytes.len() as u32).to_le_bytes())
-        .await?;
-    writer.write_all(&bytes).await?;
-    writer.flush().await
-}
-
-async fn receive_message<T: serde::de::DeserializeOwned>(
-    reader: &mut (impl tokio::io::AsyncRead + Unpin),
-) -> io::Result<T> {
-    use tokio::io::AsyncReadExt;
-    let mut length = [0; 4];
-    reader.read_exact(&mut length).await?;
-    let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
-    reader.read_exact(&mut bytes).await?;
-    serde_json::from_slice(&bytes).map_err(io::Error::other)
-}
-
-use padnorm_plugin_api::Button;
-use padnorm_plugin_api::ConfigControl;
-use padnorm_plugin_api::ConfigField;
-use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::Control;
-use padnorm_plugin_api::ControlDeclaration;
-use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::DEFAULT_LANGUAGE;
-use padnorm_plugin_api::Diagnostic;
-use padnorm_plugin_api::DiagnosticLevel;
-use padnorm_plugin_api::Manifest;
-
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
-    entries: Vec<PluginEntry>,
-    manifests: Vec<Arc<Manifest>>,
+    pub(super) entries: Vec<PluginEntry>,
+    pub(super) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
-    directories: Vec<PathBuf>,
+    pub(super) directories: Vec<PathBuf>,
     sticks: Vec<StickTarget>,
     triggers: Vec<TriggerTarget>,
     diagnostics: Vec<Diagnostic>,
-    configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
+    pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
     locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
     #[cfg(windows)]
     pub(crate) preferences: BTreeMap<String, manager::Preference>,
@@ -226,7 +123,7 @@ pub struct PngIcon {
 
 #[cfg(windows)]
 impl PngIcon {
-    fn from_pixmap(image: resvg::tiny_skia::Pixmap) -> Self {
+    pub(super) fn from_pixmap(image: resvg::tiny_skia::Pixmap) -> Self {
         let rgba = image
             .pixels()
             .iter()
@@ -541,7 +438,7 @@ impl Registry {
         self.register_manifest(Arc::new(manifest))
     }
 
-    fn register_manifest(&mut self, manifest: Arc<Manifest>) -> io::Result<()> {
+    pub(super) fn register_manifest(&mut self, manifest: Arc<Manifest>) -> io::Result<()> {
         validate_manifest(&manifest)?;
         if self
             .manifests
@@ -732,7 +629,7 @@ impl Registry {
     }
 }
 
-pub(crate) fn device(
+fn device(
     id: &str,
 ) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
     crate::mapping::gamepad::device::models::find(id)
@@ -772,209 +669,6 @@ fn asset_metadata(
         .collect()
 }
 
-fn read_configuration(
-    directory: &Path,
-    manifest: &Manifest,
-) -> io::Result<padnorm_plugin_api::Configuration> {
-    let Some(path) = &manifest.config else {
-        return Ok(Default::default());
-    };
-    let text = read_text(&configuration_path(Some(directory), path)?)?;
-    let configuration = serde_saphyr::from_str(&text).map_err(io::Error::other)?;
-    let language = manifest.default_language.as_deref();
-    validate_configuration(&configuration, language.unwrap_or(DEFAULT_LANGUAGE))?;
-    Ok(configuration)
-}
-
-fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBuf> {
-    if file.eq_ignore_ascii_case("manifest.yaml") || file.eq_ignore_ascii_case("main.lua") {
-        return Err(invalid(message::err_plugin_config_path()));
-    }
-    crate::paths::checked_target(directory, Path::new(file))
-}
-
-fn is_physical_config_control(control: &Control) -> bool {
-    matches!(control, Control::Button(button) if !matches!(button, Button::Plugin(_)))
-        || matches!(control, Control::Axis(axis) if axis.kind() == padnorm_plugin_api::AxisKind::Trigger)
-}
-
-pub(crate) fn apply_config_value(control: &mut ConfigControl, value: &ConfigValue) -> bool {
-    match (control, value) {
-        (ConfigControl::Toggle { value: current }, ConfigValue::Toggle(value)) => *current = *value,
-        (
-            ConfigControl::Slider {
-                min,
-                max,
-                value: current,
-                ..
-            },
-            ConfigValue::Slider(value),
-        ) if (*min..=*max).contains(value) => *current = *value,
-        (ConfigControl::Button { value: current }, ConfigValue::Button(value))
-            if value.as_ref().is_none_or(is_physical_config_control) =>
-        {
-            current.clone_from(value);
-        }
-        _ => return false,
-    }
-    true
-}
-
-fn validate_configuration(
-    configuration: &padnorm_plugin_api::Configuration,
-    default_language: &str,
-) -> io::Result<()> {
-    use padnorm_plugin_api::ConfigControl;
-    let mut ids = BTreeSet::new();
-    for field in &configuration.fields {
-        validate_id(&field.id)?;
-        validate_name(&field.name, default_language)?;
-        if !ids.insert(&field.id) {
-            return Err(invalid(message::err_plugin_duplicate_field(&field.id)));
-        }
-        match &field.control {
-            ConfigControl::Slider {
-                min,
-                max,
-                step,
-                value,
-                ..
-            } if ![min, max, step, value]
-                .iter()
-                .all(|value| value.is_finite())
-                || min >= max
-                || *step <= 0.0
-                || *step > max - min
-                || !(*min..=*max).contains(value) =>
-            {
-                return Err(invalid(message::err_plugin_slider(&field.id)));
-            }
-            ConfigControl::Button {
-                value: Some(control),
-            } if !is_physical_config_control(control) => {
-                return Err(invalid(message::err_plugin_physical_control(&field.id)));
-            }
-            _ => {}
-        }
-    }
-    for scope in [ConfigScope::Global, ConfigScope::Binding] {
-        let mut fields = configuration
-            .fields
-            .iter()
-            .filter(|field| field.scope == scope);
-        while let Some(field) = fields.next() {
-            if matches!(
-                field.control,
-                ConfigControl::Slider {
-                    pair_with_next: true,
-                    ..
-                }
-            ) && !fields.next().is_some_and(|next| {
-                matches!(
-                    next.control,
-                    ConfigControl::Slider {
-                        pair_with_next: false,
-                        ..
-                    }
-                )
-            }) {
-                return Err(invalid(message::err_plugin_slider_pair(&field.id)));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// 本地声明和在线索引共用的身份字段。
-fn validate_identity(
-    id: &str,
-    guid: &str,
-    name: &padnorm_plugin_api::LocalizedText,
-    default_language: &str,
-) -> io::Result<()> {
-    validate_id(id)?;
-    validate_guid(guid)?;
-    validate_id(default_language)?;
-    validate_name(name, default_language)
-}
-
-/// 仅校验声明数据，在线预览不会分配控件引用或注册插件。
-fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
-    let language = manifest.default_language.as_deref();
-    let language = language.unwrap_or(DEFAULT_LANGUAGE);
-    validate_identity(&manifest.id, &manifest.guid, &manifest.name, language)?;
-    if let Some(path) = &manifest.config {
-        configuration_path(None, path)?;
-    }
-    for file in &manifest.files {
-        validate_relative_file(file)?;
-    }
-    let mut ids = BTreeSet::new();
-    for item in manifest
-        .sticks
-        .iter()
-        .chain(&manifest.buttons)
-        .chain(&manifest.triggers)
-    {
-        validate_id(&item.id)?;
-        validate_name(&item.name, language)?;
-        if !ids.insert(&item.id) {
-            return Err(invalid(message::err_plugin_duplicate_control(
-                &manifest.id,
-                &item.id,
-            )));
-        }
-    }
-    let mut themes = BTreeSet::new();
-    for item in &manifest.themes {
-        validate_id(&item.id)?;
-        validate_name(&item.name, language)?;
-        if !themes.insert(&item.id) {
-            return Err(invalid(message::err_theme_duplicate(
-                &manifest.id,
-                &item.id,
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn validate_relative_file(file: &str) -> io::Result<()> {
-    crate::paths::checked_target(None, Path::new(file))
-        .map(drop)
-        .map_err(|_| invalid(message::err_plugin_relative_file(&file)))
-}
-
-fn validate_guid(guid: &str) -> io::Result<()> {
-    if !guid.split('-').map(str::len).eq([8, 4, 4, 4, 12])
-        || !guid
-            .bytes()
-            .filter(|byte| *byte != b'-')
-            .all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err(invalid(message::err_plugin_invalid_guid(&guid)));
-    }
-    Ok(())
-}
-
-fn validate_id(id: &str) -> io::Result<()> {
-    if id.is_empty() || id.trim() != id {
-        return Err(invalid(message::err_plugin_invalid_id(&id)));
-    }
-    Ok(())
-}
-
-fn validate_name(name: &padnorm_plugin_api::LocalizedText, language: &str) -> io::Result<()> {
-    if name.translation(language).is_none() {
-        return Err(invalid(message::err_plugin_empty_name()));
-    }
-    Ok(())
-}
-
-fn invalid(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
-}
-
 #[cfg(test)]
-#[path = "../tests/src/plugins_test.rs"]
+#[path = "../../tests/src/plugins/registry_test.rs"]
 mod tests;

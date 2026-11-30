@@ -1,6 +1,8 @@
 //! 手柄型号、设备运行时和 HidHide 隔离。
 
 #[cfg(windows)]
+mod error;
+#[cfg(windows)]
 mod hiding;
 pub(crate) mod models;
 #[cfg(windows)]
@@ -11,9 +13,13 @@ mod sdl;
 mod session;
 
 #[cfg(windows)]
+pub(crate) use error::DeviceError;
+#[cfg(windows)]
 pub(crate) use hiding::HidHideError;
 #[cfg(windows)]
 pub use hiding::run_guardian_if_requested;
+#[cfg(windows)]
+pub(crate) use runtime::Battery;
 #[cfg(windows)]
 pub(crate) use runtime::Command;
 #[cfg(windows)]
@@ -26,12 +32,3 @@ pub(crate) use runtime::Phase;
 pub(crate) use runtime::StatusUpdate;
 #[cfg(windows)]
 pub(crate) use runtime::run;
-
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Battery {
-    Percent(u8),
-    /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
-    Estimated(u8),
-    UnknownLevel,
-}

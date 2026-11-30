@@ -2,16 +2,17 @@
 
 use super::PluginInput;
 use super::Registry;
-use super::Request;
-use super::Response;
-use super::WorkerEvent;
-use super::receive_message;
-use super::send_message;
+use super::protocol::Request;
+use super::protocol::Response;
+use super::protocol::WorkerEvent;
+use super::protocol::receive_message;
+use super::protocol::send_message;
 use crate::i18n::message;
 use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 #[cfg(test)]
 use padnorm_plugin_api::InputFrame;
+use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
 use std::collections::VecDeque;
@@ -83,7 +84,7 @@ enum Initialization {
 
 struct Worker {
     directory: std::path::PathBuf,
-    manifest: Arc<super::Manifest>,
+    manifest: Arc<Manifest>,
     configuration: padnorm_plugin_api::Configuration,
     init: padnorm_plugin_api::Configuration,
     requests: async_mpsc::Sender<Request>,
@@ -416,7 +417,7 @@ pub(crate) struct Runtime {
     outputs: Vec<OutputFrame>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     previous: Vec<Arc<PluginInput>>,
-    configuration: Vec<(Arc<super::Manifest>, std::path::PathBuf, bool)>,
+    configuration: Vec<(Arc<Manifest>, std::path::PathBuf, bool)>,
     failures: std::collections::BTreeSet<String>,
     dirty: bool,
     started: Vec<String>,

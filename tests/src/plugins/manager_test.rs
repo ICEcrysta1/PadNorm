@@ -6,6 +6,7 @@
 use super::*;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Control;
+use padnorm_plugin_api::DiagnosticLevel;
 
 const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
 const SECOND_GUID: &str = "00000000-0000-4000-8000-000000000001";
@@ -82,7 +83,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(installed.entries()[0].is_registered());
         assert_eq!(
             installed.entries()[0].diagnostics[0].level,
-            super::super::DiagnosticLevel::Warning
+            DiagnosticLevel::Warning
         );
         assert!(!installed.enabled(GUID));
         let expected = installed.configuration(GUID);

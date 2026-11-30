@@ -3,6 +3,8 @@
 use super::PluginSource;
 use super::Registry;
 use super::directory;
+use super::manifest::read_configuration;
+use super::manifest::validate_guid;
 use super::registry;
 use super::runtime::Wake;
 use crate::i18n::message;
@@ -11,6 +13,7 @@ use crate::settings::file::read_text;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -178,7 +181,7 @@ pub(crate) fn save_configuration(
         return Err(io::Error::other(message::err_plugin_no_config()));
     }
     let guid = manifest.guid.clone();
-    let defaults = super::read_configuration(directory, manifest)?;
+    let defaults = read_configuration(directory, manifest)?;
     let conflict = || io::Error::other(message::err_plugin_config_changed());
     if registry.configurations.get(&guid) != Some(&defaults) {
         return Err(conflict());
@@ -288,7 +291,7 @@ pub(crate) fn install_online(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    super::validate_guid(&plugin.release().guid)?;
+    validate_guid(&plugin.release().guid)?;
     let temporary = std::env::temp_dir();
     let name = format!(
         "padnorm-download-{}-{}",
@@ -409,7 +412,7 @@ fn install_directory(
         .parent()
         .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
-    let manifest: super::Manifest =
+    let manifest: Manifest =
         serde_saphyr::from_str(&read_text(&manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;

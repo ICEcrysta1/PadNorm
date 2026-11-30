@@ -1,0 +1,224 @@
+//! 在线仓库列表、添加入口与来源状态。
+
+use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Fill;
+use iced::Padding;
+use iced::Pixels;
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+
+use crate::assets::action;
+use crate::assets::status;
+use crate::i18n::message;
+use crate::plugins::repository::Catalog;
+use crate::plugins::repository::Source;
+use crate::plugins::repository::Sources;
+use crate::ui::controls;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme::Palette;
+
+use super::super::Message;
+
+pub(super) fn view<'a>(
+    palette: Palette,
+    catalog: &'a Catalog,
+    refreshing: bool,
+    saved: &Sources,
+    draft: &Sources,
+    address: &str,
+) -> Element<'a, Message> {
+    let mut list = Column::new().width(Fill).push(
+        container(controls::caption(
+            palette,
+            message::settings_online_repositories(),
+        ))
+        .padding(Padding {
+            bottom: 10.0,
+            ..Padding::ZERO
+        }),
+    );
+    for source in draft.list() {
+        list = list
+            .push(source_row(palette, catalog, refreshing, saved, source))
+            .push(controls::divider(palette));
+    }
+    let input = controls::input(palette, "https://example.com/online_repo.yaml", address)
+        .width(340)
+        .size(12)
+        .line_height(Pixels(17.0))
+        .padding([6.5, 12.0])
+        .on_input(Message::Address)
+        .on_submit(Message::Add)
+        .style(move |theme, status| {
+            let mut style = controls::input_style(palette, theme, status);
+            style.background = palette.panel.into();
+            style.placeholder = palette.text_tertiary;
+            style
+        });
+    let add = row![
+        column![
+            controls::label(palette, message::settings_add_repository()).line_height(Pixels(19.0)),
+            controls::caption(palette, message::settings_repository_address_hint())
+                .line_height(Pixels(16.0)),
+        ]
+        .spacing(3)
+        .width(Fill),
+        row![
+            input,
+            controls::button(
+                palette,
+                column![
+                    container(
+                        row![
+                            // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
+                            container(operation_icon(action::PLUS, 13, palette.success_foreground))
+                                .width(14)
+                                .height(14),
+                            controls::caption(palette, message::ui_add())
+                                .color_maybe(None::<Color>)
+                        ]
+                        .spacing(6)
+                        .align_y(iced::Center)
+                    )
+                    .padding([0, 14]),
+                    // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
+                    Space::new().width(100),
+                ]
+                .align_x(iced::Center),
+                controls::ButtonTone::Success,
+            )
+            .height(30)
+            .padding([6.5, 0.0])
+            .on_press(Message::Add),
+        ]
+        .spacing(8)
+        .align_y(iced::Center),
+    ]
+    .spacing(12)
+    .align_y(iced::Center);
+    list = list
+        .push(container(add).padding(12))
+        .push(controls::divider(palette))
+        .push(
+            container(
+                row![
+                    operation_icon(status::SHIELD_ALERT, 13, palette.warning),
+                    controls::caption(palette, message::settings_repository_warning()).width(Fill),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+            )
+            .padding(Padding {
+                top: 10.0,
+                right: 12.0,
+                bottom: 4.0,
+                left: 12.0,
+            }),
+        );
+    list.into()
+}
+
+fn source_row(
+    palette: Palette,
+    catalog: &Catalog,
+    refreshing: bool,
+    saved: &Sources,
+    source: Source,
+) -> Element<'static, Message> {
+    let official = source.is_official();
+    let index = catalog.indexes.iter().find(|index| index.source == source);
+    let applied = saved.list().contains(&source);
+    let detail = if !applied {
+        message::settings_pending_apply().to_owned()
+    } else if !source.enabled {
+        message::plugin_disabled().to_owned()
+    } else if let Some(index) = index {
+        if index.error.is_some() {
+            if index.fetched_at.is_some() {
+                message::plugin_previous_count(&(index.plugins.len()))
+            } else {
+                message::plugin_fetch_failed().to_owned()
+            }
+        } else if official {
+            message::plugin_count(&(index.plugins.len()))
+        } else {
+            message::plugin_index_updated(
+                &(crate::i18n::display::elapsed(index.fetched_at.unwrap_or_default())),
+            )
+        }
+    } else if refreshing {
+        message::ui_reading().to_owned()
+    } else {
+        message::ui_unread().to_owned()
+    };
+    let name = if official {
+        message::plugin_official_repository().to_owned()
+    } else {
+        source
+            .url
+            .parse::<ureq::http::Uri>()
+            .ok()
+            .and_then(|uri| uri.host().map(str::to_owned))
+            .unwrap_or_else(|| message::plugin_third_party_repository().into())
+    };
+    let description = column![
+        controls::label(palette, name).line_height(Pixels(19.0)),
+        controls::caption(palette, crate::i18n::display::detail(&source.url, detail))
+            .line_height(Pixels(16.0)),
+    ]
+    .spacing(3)
+    .width(Fill);
+    let actions: Element<'_, Message> = if official {
+        container(
+            row![
+                operation_icon(status::SHIELD_CHECK, 12, palette.blue_text),
+                controls::caption(palette, message::ui_official()).color(palette.blue_text),
+            ]
+            .spacing(6)
+            .align_y(iced::Center),
+        )
+        .width(100)
+        .height(30)
+        .padding([5, 9])
+        .align_x(iced::Center)
+        .align_y(iced::Center)
+        .style(move |_| container::Style {
+            background: Some(palette.accent_background.into()),
+            border: Border {
+                radius: 6.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .into()
+    } else {
+        row![
+            controls::toggle(
+                palette,
+                source.enabled,
+                Some(Message::Toggle(source.url.clone(), !source.enabled))
+            ),
+            Space::new().width(Fill),
+            controls::button(
+                palette,
+                container(operation_icon(action::TRASH, 13, palette.text)).center(30),
+                controls::ButtonTone::Outline
+            )
+            .width(30)
+            .height(30)
+            .padding(0)
+            .on_press(Message::Remove(source.url.clone())),
+        ]
+        .width(100)
+        .align_y(iced::Center)
+        .into()
+    };
+    container(row![description, actions].spacing(12).align_y(iced::Center))
+        .padding(12)
+        .into()
+}

@@ -2,12 +2,9 @@
 
 #[cfg(windows)]
 pub(super) mod sdl;
+mod state;
 
+pub(crate) use state::Input;
+pub(crate) use state::RawInput;
 #[cfg(any(windows, test))]
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Sample {
-    pub input: super::Input,
-    pub contacts: [Option<[f32; 2]>; 2],
-    pub gyro: [f32; 3],
-    pub accel: [f32; 3],
-}
+pub(crate) use state::Sample;

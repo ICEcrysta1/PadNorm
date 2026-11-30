@@ -17,7 +17,7 @@ use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
 use crate::ui::catalog::{self};
 use crate::ui::controls;
-use crate::ui::main_page;
+use crate::ui::pages::main_page;
 use crate::ui::theme::Palette;
 
 #[derive(Clone)]

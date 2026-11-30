@@ -18,11 +18,14 @@ use serde::de::IntoDeserializer;
 
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
+use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::PressSource;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
+use crate::settings::profile::PluginSlot;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::ui) enum Selection {
@@ -57,12 +60,30 @@ impl Selection {
         }
     }
 
+    pub(super) fn plugin_slots(self) -> [Option<PluginSlot>; 2] {
+        match self {
+            Self::LeftStick | Self::RightStick => [self.axis().map(PluginSlot::Axis), None],
+            Self::Button(button) => [
+                Some(PluginSlot::Button(button.into())),
+                button.trigger_axis().map(PluginSlot::Axis),
+            ],
+            Self::Touchpad(side) => [
+                Some(PluginSlot::Button(PressSource::Touchpad(
+                    side,
+                    TouchpadAction::Touch,
+                ))),
+                Some(PluginSlot::Button(PressSource::Touchpad(
+                    side,
+                    TouchpadAction::Press,
+                ))),
+            ],
+        }
+    }
+
     pub(super) fn is_supported(
         self,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
     ) -> bool {
-        use crate::mapping::gamepad::PressSource;
-        use crate::mapping::gamepad::TouchpadAction;
         match self {
             Self::Button(button) => capabilities.supports(button.into()),
             Self::Touchpad(side) => {

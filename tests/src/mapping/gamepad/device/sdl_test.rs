@@ -316,7 +316,7 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
         (0x057e, 0x2009, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, None),
     ] {
         assert_eq!(
-            discovery::model(vendor, product, kind).map(|model| model.id),
+            identify_model(vendor, product, kind).map(|model| model.id),
             model
         );
     }

@@ -8,13 +8,8 @@ use iced::Subscription;
 use iced::Task;
 use iced::widget::Space;
 
-use super::Operation;
-use super::background_task;
-use super::catalog;
-use super::catalog::Catalog;
-use super::pages::button_mapping::workspace;
-use super::pages::plugin;
-use super::pages::setting;
+use padnorm_plugin_api::Diagnostic;
+
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::messages::Category;
 use crate::plugins::repository::Sources;
@@ -22,18 +17,26 @@ use crate::plugins::repository::Update;
 use crate::plugins::repository::{self};
 use crate::plugins::runtime::PluginPhase;
 use crate::settings::file::Background;
-use padnorm_plugin_api::Diagnostic;
+use crate::ui::catalog;
+use crate::ui::catalog::Catalog;
+use crate::ui::task::Operation;
+use crate::ui::task::background_task;
+use crate::ui::theme::Palette;
+
+use super::button_mapping::workspace;
+use super::plugin;
+use super::setting;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page {
+pub(in crate::ui) enum Page {
     Mapping,
     Plugin,
     Setting,
 }
 
 #[derive(Clone)]
-pub(super) struct MainPage {
-    pub(super) active: Page,
+pub(in crate::ui) struct MainPage {
+    pub(in crate::ui) active: Page,
     catalog: Catalog,
     mapping: workspace::Workspace,
     plugin: plugin::Page,
@@ -42,7 +45,7 @@ pub(super) struct MainPage {
 }
 
 #[derive(Debug, Clone)]
-pub(super) enum Message {
+pub(in crate::ui) enum Message {
     Catalog(catalog::Message),
     Mapping(workspace::Message),
     Plugin(plugin::Message),
@@ -134,7 +137,7 @@ impl OnlineCatalog {
 }
 
 impl MainPage {
-    pub(super) fn new(
+    pub(in crate::ui) fn new(
         directory: PathBuf,
         commands: std::sync::mpsc::Sender<crate::mapping::gamepad::Command>,
         wake: crate::plugins::runtime::Wake,
@@ -158,19 +161,19 @@ impl MainPage {
         }
     }
 
-    pub(super) fn palette(&self) -> super::theme::Palette {
+    pub(in crate::ui) fn palette(&self) -> Palette {
         self.setting.palette
     }
 
-    pub(super) fn load_theme(&mut self) -> Task<Message> {
+    pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
         self.setting.load_theme().map(Message::Setting)
     }
 
-    pub(super) fn theme_loading(&self) -> bool {
+    pub(in crate::ui) fn theme_loading(&self) -> bool {
         self.setting.theme_loading
     }
 
-    pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
+    pub(in crate::ui) fn navigate(&mut self, page: Page) -> Task<Message> {
         self.active = page;
         if matches!(page, Page::Setting | Page::Plugin) {
             let refresh = if self.online.catalog.indexes.is_empty() {
@@ -185,7 +188,7 @@ impl MainPage {
         }
     }
 
-    pub(super) fn status(
+    pub(in crate::ui) fn status(
         &mut self,
         remembered_devices: &BTreeMap<String, String>,
         phases: Option<BTreeMap<String, PluginPhase>>,
@@ -197,7 +200,7 @@ impl MainPage {
             .map(Message::Setting)
     }
 
-    pub(super) fn select(
+    pub(in crate::ui) fn select(
         &mut self,
         device: Option<&'static DeviceDefinition>,
         connected: Option<&crate::mapping::gamepad::DeviceStatus>,
@@ -215,11 +218,11 @@ impl MainPage {
 
     /// 当前选中型号（与左侧栏选区联动），供回归观察 Window 同步。
     #[cfg(test)]
-    pub(super) fn selected(&self) -> Option<&'static str> {
+    pub(in crate::ui) fn selected(&self) -> Option<&'static str> {
         self.catalog.selected()
     }
 
-    pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::RefreshRepositories => self.online.refresh(),
             Message::RepositoryUpdated(sources, update) => {
@@ -267,19 +270,19 @@ impl MainPage {
         }
     }
 
-    pub(super) fn observations(&self) -> Subscription<catalog::Observed> {
+    pub(in crate::ui) fn observations(&self) -> Subscription<catalog::Observed> {
         self.catalog.subscription()
     }
 
-    pub(super) fn settings_changed(&mut self) -> Task<Message> {
+    pub(in crate::ui) fn settings_changed(&mut self) -> Task<Message> {
         self.update(Message::Setting(setting::Message::ExternalChanged))
     }
 
-    pub(super) fn subscription(&self) -> Subscription<Message> {
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
         self.plugin.subscription().map(Message::Plugin)
     }
 
-    pub(super) fn view(&self) -> Element<'_, Message> {
+    pub(in crate::ui) fn view(&self) -> Element<'_, Message> {
         let palette = self.palette();
         match self.active {
             Page::Mapping => self
@@ -302,7 +305,7 @@ impl MainPage {
         }
     }
 
-    pub(super) fn properties(&self) -> Element<'_, Message> {
+    pub(in crate::ui) fn properties(&self) -> Element<'_, Message> {
         let palette = self.palette();
         match self.active {
             Page::Mapping => self
@@ -322,7 +325,7 @@ impl MainPage {
         }
     }
 
-    pub(super) fn profiles(&self) -> Element<'_, Message> {
+    pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
         let palette = self.palette();
         let Some(selected) = self.catalog.selected() else {
             return Space::new().into();
@@ -335,5 +338,5 @@ impl MainPage {
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/ui/main_page_test.rs"]
+#[path = "../../../tests/src/ui/pages/main_page_test.rs"]
 mod tests;

@@ -35,7 +35,7 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
         None,
         None,
     );
-    crate::ui::set_background(false);
+    crate::ui::window::set_background(false);
     let mut state = FlowAnimation::default();
     let bounds = Rectangle::default();
     let cursor = mouse::Cursor::Unavailable;
@@ -51,8 +51,8 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
 
     // 进入后台后完全不投递重绘（模拟最小化），期间不调用 update；恢复时相位须
     // 从冻结处续播，而不是跳变整个后台时长。
-    crate::ui::set_background(true);
-    crate::ui::set_background(false);
+    crate::ui::window::set_background(true);
+    crate::ui::window::set_background(false);
     let restored = now + Duration::from_secs(10);
     assert!(act(&mut state, &redraw(restored)).is_some());
     assert!(
@@ -67,10 +67,10 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
 
     // 后台期间若有重绘投递，冻结且不推进相位、不请求新帧。
     let before = state.elapsed;
-    crate::ui::set_background(true);
+    crate::ui::window::set_background(true);
     assert!(act(&mut state, &redraw(restored + Duration::from_millis(100))).is_none());
     assert_eq!(state.elapsed, before);
-    crate::ui::set_background(false);
+    crate::ui::window::set_background(false);
 }
 
 /// 前台高负载导致帧间隔很大（如 5FPS）时，只要没经历过后台，相位须照常按墙钟
@@ -96,7 +96,7 @@ fn flow_advances_under_foreground_load() {
         None,
         None,
     );
-    crate::ui::set_background(false);
+    crate::ui::window::set_background(false);
     let mut state = FlowAnimation::default();
     let bounds = Rectangle::default();
     let cursor = mouse::Cursor::Unavailable;
@@ -112,7 +112,7 @@ fn flow_advances_under_foreground_load() {
     assert!(state.elapsed > first, "前台慢帧不应冻结动画");
     assert!(act(&mut state, &redraw(now + Duration::from_millis(400))).is_some());
     assert!(state.elapsed > first + 0.1);
-    crate::ui::set_background(false);
+    crate::ui::window::set_background(false);
 }
 
 #[test]

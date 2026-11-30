@@ -41,6 +41,8 @@ use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::profile::Layer;
 use crate::ui::controls;
+use crate::ui::task::Operation;
+use crate::ui::task::background_task;
 use crate::ui::theme::Palette;
 use crate::ui::theme::{self};
 use controls::gamepad_art::GamepadArt;
@@ -199,7 +201,7 @@ pub(super) struct Diagram {
     device: &'static DeviceDefinition,
     frame: Option<Arc<Prepared>>,
     requested: Option<Request>,
-    prepare: crate::ui::Operation<Request>,
+    prepare: Operation<Request>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -434,7 +436,7 @@ impl Diagram {
             device,
             frame: None,
             requested: None,
-            prepare: crate::ui::Operation::default(),
+            prepare: Operation::default(),
         }
     }
 
@@ -488,7 +490,7 @@ impl Diagram {
         self.prepare.run(request, || {
             let device = self.device;
             let previous = prepared.or_else(|| self.frame.clone());
-            crate::ui::background_task(
+            background_task(
                 crate::settings::file::Background::Detached,
                 move |_| Prepared::build(device, request, previous),
                 Message::DiagramReady,

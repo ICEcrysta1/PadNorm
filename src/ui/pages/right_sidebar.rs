@@ -2,10 +2,10 @@
 
 use iced::Element;
 
-use super::controls;
-use super::theme::Palette;
+use crate::ui::controls;
+use crate::ui::theme::Palette;
 
-pub(super) fn view<'a, Message: 'a>(
+pub(in crate::ui) fn view<'a, Message: 'a>(
     palette: Palette,
     content: Element<'a, Message>,
 ) -> Element<'a, Message> {

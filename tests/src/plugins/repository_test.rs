@@ -343,7 +343,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         ));
     }
     for path in invalid_paths {
-        let mut invalid: super::super::Manifest = serde_saphyr::from_str(manifest).unwrap();
+        let mut invalid: Manifest = serde_saphyr::from_str(manifest).unwrap();
         invalid.files = vec!["main.lua".into(), path.into()];
         responses.push((
             "/invalid/manifest.yaml".into(),

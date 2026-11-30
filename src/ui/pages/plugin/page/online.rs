@@ -1,14 +1,50 @@
 //! 在线插件库的搜索、分组、版本状态与详情；仓库状态仍由设置页持有。
 
-use super::*;
-use crate::i18n::message;
-use crate::ui::theme::Palette;
-use iced::widget::column;
-use repository::Catalog;
-use repository::Plugin;
-use repository::Source;
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::time::Duration;
 use std::time::UNIX_EPOCH;
+
+use iced::Border;
+use iced::Element;
+use iced::Fill;
+use iced::Font;
+use iced::font;
+use iced::widget::Column;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+
+use crate::assets::action;
+use crate::assets::navigation;
+use crate::assets::status;
+use crate::i18n::display::detail;
+use crate::i18n::display::plugin_id;
+use crate::i18n::display::version;
+use crate::i18n::localized_text;
+use crate::i18n::message;
+use crate::plugins::PluginEntry;
+use crate::plugins::PluginSource;
+use crate::plugins::repository::Catalog;
+use crate::plugins::repository::Plugin;
+use crate::plugins::repository::Source;
+use crate::ui::controls;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme;
+use crate::ui::theme::Palette;
+
+use super::management::Filter;
+use super::management::Message;
+use super::management::Page;
+use super::management::SortOrder;
+use super::management::capabilities;
+use super::management::integration;
+use super::management::matches_search;
+use super::management::online_source_name;
+use super::management::plugin_logo;
+use super::management::search_input;
+use super::management::sort_menu;
 
 struct Entry<'a> {
     guid: Option<&'a str>,
@@ -36,12 +72,6 @@ impl Entry<'_> {
 }
 
 impl Page {
-    pub(super) fn installed(&self, guid: &str) -> Option<&PluginEntry> {
-        self.online_entry_indices
-            .get(guid)
-            .map(|&index| &self.registry.entries()[index])
-    }
-
     pub(super) fn has_update(plugin: &Plugin, installed: Option<&PluginEntry>) -> bool {
         installed
             .and_then(|entry| entry.manifest.as_ref())
@@ -78,7 +108,7 @@ impl Page {
             .collect();
         let mut listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid).collect();
         plugins.extend(
-            self.registry
+            self.registry()
                 .entries()
                 .iter()
                 .filter(|entry| entry.source == PluginSource::Online)
@@ -216,9 +246,9 @@ impl Page {
             SortOrder::Time => plugins
                 .sort_by_cached_key(|item| (Reverse(item.updated_at()), item.name.to_lowercase())),
             SortOrder::Recent => plugins.sort_by(|a, b| {
-                self.registry
+                self.registry()
                     .last_used(b.guid.unwrap_or_default())
-                    .cmp(&self.registry.last_used(a.guid.unwrap_or_default()))
+                    .cmp(&self.registry().last_used(a.guid.unwrap_or_default()))
                     .then_with(|| a.name.cmp(&b.name))
             }),
         }
@@ -505,5 +535,5 @@ fn newer(candidate: &str, installed: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/plugin/online_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/plugin/page/online_test.rs"]
 mod tests;

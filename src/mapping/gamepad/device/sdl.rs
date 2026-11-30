@@ -22,6 +22,7 @@ use sdl3_sys::power::*;
 use sdl3_sys::sensor::*;
 
 use super::Battery;
+use super::models;
 use super::models::DeviceDefinition;
 use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery;
@@ -488,6 +489,21 @@ impl Drop for Sdl {
     }
 }
 
+fn identify_model(
+    vendor: u16,
+    product: u16,
+    kind: SDL_GamepadType,
+) -> Option<&'static DeviceDefinition> {
+    let id = match (vendor, product) {
+        (0x054c, 0x0ce6) => "dualsense_5",
+        (0x054c, 0x0df2) => "dualsense_edge",
+        (0x045e, 0x028e | 0x0719) => "xbox_360",
+        _ if kind == SDL_GAMEPAD_TYPE_XBOX360 => "xbox_360",
+        _ => return None,
+    };
+    models::find(id)
+}
+
 fn battery_reading(
     info: &DeviceInfo,
     kind: SDL_GamepadType,
@@ -533,7 +549,7 @@ impl Pad {
         let handle = self.handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
         self.info.model =
-            unsafe { discovery::model((api.vendor)(handle), (api.product)(handle), kind) };
+            unsafe { identify_model((api.vendor)(handle), (api.product)(handle), kind) };
         self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
             String::new,
             |name| {

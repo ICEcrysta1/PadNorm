@@ -16,6 +16,7 @@ use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::Manifest;
 
+use crate::assets::action;
 use crate::assets::navigation;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
@@ -215,7 +216,7 @@ pub(super) fn view<'a>(
     };
 
     let mut forms = Vec::new();
-    for slot in super::plugin_slots(selection).into_iter().flatten() {
+    for slot in selection.plugin_slots().into_iter().flatten() {
         let Some(target) = profile.plugin_target(slot) else {
             continue;
         };
@@ -292,9 +293,12 @@ pub(super) fn view<'a>(
         controls::button(
             palette,
             container(
-                row![super::undo_icon(palette.text), body(palette, reset),]
-                    .spacing(8)
-                    .align_y(alignment::Vertical::Center)
+                row![
+                    controls::operation_icon(action::ROTATE_CCW, 14, palette.text),
+                    body(palette, reset),
+                ]
+                .spacing(8)
+                .align_y(alignment::Vertical::Center)
             )
             .center_x(Fill),
             controls::ButtonTone::Outline,

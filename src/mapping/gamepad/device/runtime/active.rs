@@ -8,7 +8,7 @@ use super::super::models::DeviceDefinition;
 use super::super::models::InputCapabilities;
 use super::super::sdl::Sdl;
 use super::super::session::Session;
-use super::INPUT_POLL_INTERVAL;
+use super::worker::INPUT_POLL_INTERVAL;
 use crate::mapping::GamepadOutput;
 use crate::mapping::Mapper;
 use crate::mapping::gamepad::inputs::Sample;

@@ -484,11 +484,11 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = crate::plugins::Registry::default();
-    catalog.operation = crate::ui::Operation::Running(super::OperationKind::Edit);
+    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Edit);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
-    catalog.operation = crate::ui::Operation::Running(super::OperationKind::Reorder);
+    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Reorder);
     assert!(!catalog.mapping_busy());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));

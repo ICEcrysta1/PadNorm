@@ -24,6 +24,7 @@ use super::file::save_config;
 use super::file::save_file;
 use super::is_default_profile;
 use super::profile::Profile;
+use super::store::SETTINGS_WRITE;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 
 /// 已解析的设备配置与其对应的原文。
@@ -141,7 +142,7 @@ impl Snapshot {
     pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
-        let _write = super::SETTINGS_WRITE
+        let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
         let mut settings = self.settings.clone();

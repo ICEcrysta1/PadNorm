@@ -43,17 +43,17 @@ use crate::mapping::gamepad::discovery::Connection;
 use crate::assets::navigation;
 use crate::assets::status;
 
-use super::controls;
 use super::main_page::Page;
-use super::theme::Palette;
-use super::theme::{self};
+use crate::ui::controls;
+use crate::ui::theme::Palette;
+use crate::ui::theme::{self};
 
-use super::theme::FONT;
+use crate::ui::theme::FONT;
 
 const SIDEBAR_ICON_SIZE: u32 = 17;
 
 #[derive(Clone)]
-pub(super) struct Sidebar {
+pub(in crate::ui) struct Sidebar {
     commands: mpsc::Sender<Command>,
     wake: crate::plugins::runtime::Wake,
     events: Events,
@@ -64,13 +64,13 @@ pub(super) struct Sidebar {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Selection {
+pub(in crate::ui) enum Selection {
     Device(String),
     Preview(&'static str),
 }
 
 #[derive(Debug, Clone)]
-pub(super) enum Message {
+pub(in crate::ui) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
     Status(Vec<StatusUpdate>),
@@ -88,7 +88,7 @@ impl Hash for Events {
 }
 
 impl Sidebar {
-    pub(super) fn new(
+    pub(in crate::ui) fn new(
         commands: mpsc::Sender<Command>,
         events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
@@ -109,7 +109,7 @@ impl Sidebar {
     }
 
     /// 热加载全局 debug：同步预览开关；关闭时清除已失效的预览选区，回退首个已连接设备。
-    pub(super) fn set_debug(&mut self, debug: bool) {
+    pub(in crate::ui) fn set_debug(&mut self, debug: bool) {
         self.debug = debug;
         if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
             self.selected = self
@@ -119,7 +119,7 @@ impl Sidebar {
         }
     }
 
-    pub(super) fn update(&mut self, message: Message) {
+    pub(in crate::ui) fn update(&mut self, message: Message) {
         match message {
             Message::SetEnabled(id, enabled) => {
                 let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
@@ -155,7 +155,10 @@ impl Sidebar {
         }
     }
 
-    pub(super) fn update_devices(&mut self, updates: impl Iterator<Item = DeviceUpdate>) -> bool {
+    pub(in crate::ui) fn update_devices(
+        &mut self,
+        updates: impl Iterator<Item = DeviceUpdate>,
+    ) -> bool {
         let selected_model = self.selected_model();
         let mut inventory_changed = false;
         for update in updates {
@@ -200,22 +203,22 @@ impl Sidebar {
         inventory_changed
     }
 
-    pub(super) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
+    pub(in crate::ui) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
         self.remembered_devices = devices;
     }
 
-    pub(super) fn remembered_devices(&self) -> &BTreeMap<String, String> {
+    pub(in crate::ui) fn remembered_devices(&self) -> &BTreeMap<String, String> {
         &self.remembered_devices
     }
 
-    pub(super) fn selected_device(&self) -> Option<&DeviceStatus> {
+    pub(in crate::ui) fn selected_device(&self) -> Option<&DeviceStatus> {
         let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;
         };
         self.devices.iter().find(|device| &device.info.id == id)
     }
 
-    pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
+    pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
         match self.selected.as_ref() {
             Some(Selection::Preview(id)) => crate::mapping::gamepad::device::models::find(id),
             _ => self.selected_device().and_then(|device| device.info.model),
@@ -232,7 +235,7 @@ impl Sidebar {
         })
     }
 
-    pub(super) fn subscription(&self) -> Subscription<Message> {
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
         iced::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
@@ -242,7 +245,7 @@ impl Sidebar {
             })
     }
 
-    pub(super) fn view<'a, M: Clone + 'a>(
+    pub(in crate::ui) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
         active: Page,
@@ -659,5 +662,5 @@ fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/ui/left_sidebar_test.rs"]
+#[path = "../../../tests/src/ui/pages/left_sidebar_test.rs"]
 mod tests;

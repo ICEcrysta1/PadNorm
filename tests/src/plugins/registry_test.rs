@@ -4,6 +4,9 @@
 )]
 
 use super::*;
+use crate::plugins::apply_config_value;
+use crate::plugins::manifest::validate_configuration;
+use padnorm_plugin_api::ConfigValue;
 
 macro_rules! resolve_target {
     ($name:ident, $field:ident, $resolve:ident) => {
