@@ -26,6 +26,7 @@ impl Selection {
     pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
         match self {
             Self::Button(button) => button_label(button, device.kind),
+            Self::Touchpad(TouchpadSide::Whole) => message::ui_touchpad(),
             Self::Touchpad(_) => message::dualsense_touchpad_label(),
             Self::LeftStick => message::mapping_left_stick_label(),
             Self::RightStick => message::mapping_right_stick_label(),
@@ -36,6 +37,9 @@ impl Selection {
         let mapping_svg = |source| mapping_svg(palette, source);
         match self {
             Self::Button(button) => button_icon(palette, button, output),
+            Self::Touchpad(TouchpadSide::Whole) => {
+                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS)
+            }
             Self::Touchpad(TouchpadSide::Left) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
             }

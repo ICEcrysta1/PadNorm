@@ -135,6 +135,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::settings_default_theme(),
             message::other_configuration_output_mode(),
             message::other_configuration_follow_device(),
+            message::other_configuration_touchpad_split(),
             "DualSense Edge",
             "Xbox 360",
         ];
@@ -264,6 +265,21 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(label.union(hint).center_y(), select.center_y());
             assert_eq!(row.x + row.width, size.width - 2.0 * theme::PANEL_RADIUS);
             assert_eq!(row.x + row.width - select.x - select.width, 12.0);
+
+            let find = |name| {
+                text.0
+                    .iter()
+                    .find(|(label, _)| label == name)
+                    .map(|(_, bounds)| bounds)
+            };
+            let touchpad = find(message::ui_touchpad()).expect("其他配置应显示触摸板分类");
+            let toggle = find(message::other_configuration_touchpad_split())
+                .expect("触摸板分类应显示双槽开关");
+            let trigger = find(message::other_configuration_adaptive_triggers())
+                .expect("其他配置应显示自适应扳机分类");
+            assert!(
+                row.y + row.height < touchpad.y && touchpad.y < toggle.y && toggle.y < trigger.y
+            );
         }
         let mut checked = 0;
         for (label, bounds) in text.0 {
@@ -474,7 +490,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         for selection in [
             Selection::LeftStick,
             Selection::Button(crate::mapping::GamepadButton::LeftTrigger),
-            Selection::Touchpad(crate::mapping::TouchpadSide::Left),
+            Selection::Touchpad(crate::mapping::TouchpadSide::Whole),
         ] {
             drop(properties.update(
                 pages::mapping::Message::Select(selection),

@@ -31,6 +31,8 @@ macro_rules! message {
     (other_configuration_output_mode) => { "Ausgabemodus" };
     (other_configuration_output_mode_hint) => { "Virtuelles Controllermodell für das Mapping auswählen." };
     (other_configuration_follow_device) => { "Wie physischer Controller" };
+    (other_configuration_touchpad_split) => { "Touchpad in zwei Bereiche teilen" };
+    (other_configuration_touchpad_split_hint) => { "Linke und rechte Hälfte getrennt belegen." };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Einstellungen" };

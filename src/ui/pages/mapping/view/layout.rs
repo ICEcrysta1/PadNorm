@@ -58,6 +58,7 @@ impl Page {
             .view(
                 palette,
                 self.selected,
+                self.draft.touchpad_split(),
                 &self.draft.layers[self.layer],
                 self.layer_changes(),
                 self.capabilities,

@@ -31,6 +31,8 @@ macro_rules! message {
     (other_configuration_output_mode) => { "输出模式" };
     (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号。" };
     (other_configuration_follow_device) => { "跟随实体手柄" };
+    (other_configuration_touchpad_split) => { "开启触摸板双槽" };
+    (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边。" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
     (settings_title) => { "设置" };

@@ -31,6 +31,8 @@ macro_rules! message {
     (other_configuration_output_mode) => { "出力モード" };
     (other_configuration_output_mode_hint) => { "マッピングに使う仮想コントローラーの機種を選択します。" };
     (other_configuration_follow_device) => { "実機に合わせる" };
+    (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
+    (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます。" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_title) => { "設定" };

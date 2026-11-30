@@ -44,7 +44,10 @@ impl ButtonFixture {
             binding.clone_from(&bindings[button.into()]);
         }
         layer.touchpad = Some(touchpad.clone());
-        layered(layer)
+        Profile {
+            touchpad_split: Some(true),
+            ..layered(layer)
+        }
     }
 
     fn replace(&mut self, bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) {
@@ -231,6 +234,7 @@ fn touchpad_regions_switch_between_touch_and_press_and_retain_press_location() {
             touch: Some(ButtonBinding::identity(GamepadButton::West)),
             press: Some(ButtonBinding::identity(GamepadButton::North)),
         },
+        ..TouchpadConfig::default()
     };
     let mut engine = ButtonFixture::new(identity(), &touchpad);
     let mut input = report();
@@ -350,6 +354,68 @@ fn unmapped_touchpad_press_keeps_native_output_and_merges_with_a_mapped_side() {
         assert_eq!(output.pressed(GamepadButton::South), cross);
         assert_eq!(output.pressed(GamepadButton::TouchpadClick), native);
         assert_eq!(&output.as_bytes()[11..], &input.as_bytes()[11..]);
+    }
+}
+
+#[test]
+fn whole_touchpad_maps_both_sides_and_switches_without_changing_bindings() {
+    use crate::mapping::gamepad::Axis;
+    use crate::mapping::gamepad::device::models::InputCapabilities;
+
+    let device = edge_model();
+    let mut profile = Profile::for_device(device);
+    assert!(!profile.touchpad_split());
+    let touchpad = profile.layers[0].touchpad_mut().unwrap();
+    touchpad.whole.touch = Some(ButtonBinding::identity(GamepadButton::South));
+    touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::East));
+    touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::West));
+    let mut mapper = Mapper::new(
+        profile.clone(),
+        device.input_capabilities(),
+        Default::default(),
+    );
+    let mut input = report();
+
+    for positions in [
+        [Some(200), None],
+        [None, Some(1500)],
+        [Some(200), Some(1500)],
+    ] {
+        set_contacts(&mut input, positions);
+        let output = apply_layered(&mut mapper, &input);
+        let mut expected = input;
+        expected.as_bytes_mut()[33] |= 0x80;
+        expected.as_bytes_mut()[37] |= 0x80;
+        expected.set_button(GamepadButton::South, true);
+        assert_eq!(output, expected);
+    }
+
+    let mut input = report();
+    set_contacts(&mut input, [None, None]);
+    input.set_button(GamepadButton::TouchpadClick, true);
+    let mut expected = input;
+    expected.set_button(GamepadButton::TouchpadClick, false);
+    expected.set_button(GamepadButton::East, true);
+    assert_eq!(apply_layered(&mut mapper, &input), expected);
+
+    mapper.set_input_capabilities(InputCapabilities::new(
+        device.input_buttons.iter().copied(),
+        Axis::ALL,
+        false,
+    ));
+    assert_eq!(apply_layered(&mut mapper, &input), input);
+    mapper.set_input_capabilities(device.input_capabilities());
+
+    #[cfg(padnorm_desktop)]
+    {
+        profile.touchpad_split = Some(true);
+        mapper.replace_if_changed(profile.clone());
+        input.set_button(GamepadButton::TouchpadClick, false);
+        set_contacts(&mut input, [Some(200), Some(1500)]);
+        assert!(apply_layered(&mut mapper, &input).pressed(GamepadButton::West));
+        profile.touchpad_split = Some(false);
+        mapper.replace_if_changed(profile);
+        assert!(apply_layered(&mut mapper, &input).pressed(GamepadButton::South));
     }
 }
 
@@ -754,7 +820,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         .target = Target::Mouse {
         mouse: MouseAction::Left,
     };
-    profile.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(Target::Mouse {
+    profile.touchpad_mut().unwrap().whole.touch = Some(ButtonBinding::identity(Target::Mouse {
         mouse: MouseAction::X1,
     }));
     let mut mapper = Mapper::new(
@@ -775,7 +841,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         .get_mut(&GamepadButton::South)
         .unwrap()
         .toggle = true;
-    profile.touchpad_mut().unwrap().left.touch = None;
+    profile.touchpad_mut().unwrap().whole.touch = None;
     mapper.replace(layered(profile));
     assert_eq!(mapper.mouse_state(), MouseState::default());
     apply(&mut mapper, &input, device.input_buttons);

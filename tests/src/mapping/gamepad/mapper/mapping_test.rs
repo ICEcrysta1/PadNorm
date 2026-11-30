@@ -1410,6 +1410,7 @@ mod shift_tests {
     fn captured_touch_remains_consumed_in_an_unmapped_layer() {
         for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
             let mut profile = profile(device, false);
+            profile.touchpad_split = Some(true);
             profile.layers[0].touchpad_mut().unwrap().left.touch =
                 Some(ButtonBinding::identity(Target::System {
                     system: SystemButton::Shift1,
@@ -1438,6 +1439,7 @@ mod shift_tests {
     fn reload_keeps_the_last_touch_region_while_click_remains_held() {
         for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
             let mut profile = profile(device, false);
+            profile.touchpad_split = Some(true);
             profile.layers[0].touchpad_mut().unwrap().left.press =
                 Some(ButtonBinding::identity(Target::Keyboard {
                     keyboard: KeyboardKey::W,

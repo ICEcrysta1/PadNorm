@@ -325,6 +325,8 @@ pub(crate) struct Profile {
     /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) output: Option<DeviceKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) touchpad_split: Option<bool>,
     pub(crate) layers: [Layer; 4],
 }
 
@@ -333,19 +335,33 @@ impl Profile {
         let mut profile = Self {
             device: None,
             output: None,
+            touchpad_split: None,
             layers: std::array::from_fn(|_| Layer::for_device(device)),
         };
         profile.identify_device(device);
         profile
     }
 
-    /// 统一配置所属型号。
+    /// 统一配置所属型号，保留旧配置中已经绑定的左右半区。
     pub(crate) fn identify_device(&mut self, device: &DeviceDefinition) {
         self.device = Some(device.id.to_owned());
+        self.touchpad_split = device.has_touchpad().then(|| {
+            self.touchpad_split.unwrap_or_else(|| {
+                self.layers
+                    .iter()
+                    .filter_map(Layer::touchpad)
+                    .flat_map(|touchpad| [&touchpad.left, &touchpad.right])
+                    .any(|region| !region.is_empty())
+            })
+        });
     }
 
     pub(crate) fn output_kind(&self, device: &DeviceDefinition) -> DeviceKind {
         self.output.unwrap_or(device.kind)
+    }
+
+    pub(crate) fn touchpad_split(&self) -> bool {
+        self.touchpad_split.unwrap_or_default()
     }
 
     /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
@@ -358,6 +374,7 @@ impl Profile {
         let (root, output) = profile_source(content, device)?;
         let mut profile = Self::for_device(device);
         profile.output = output;
+        profile.touchpad_split = root.get("touchpad_split").and_then(Value::as_bool);
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (index, layer_value) in layers.iter().enumerate().take(4) {
                 let layer = &mut profile.layers[index];
@@ -403,10 +420,10 @@ impl Profile {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
         let (root, _) = profile_source(content, device)?;
         let mut profile: Self = serde_json::from_value(root).map_err(io::Error::other)?;
-        profile.identify_device(device);
         for layer in &mut profile.layers {
             layer.fill_device_defaults(device);
         }
+        profile.identify_device(device);
         profile.validate_for_device(device)?;
         Ok(profile)
     }
@@ -459,6 +476,11 @@ impl Profile {
         Self {
             device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
             output: apply_draft_diff(&base.output, &ours.output, &theirs.output),
+            touchpad_split: apply_draft_diff(
+                &base.touchpad_split,
+                &ours.touchpad_split,
+                &theirs.touchpad_split,
+            ),
             layers: std::array::from_fn(|index| {
                 merge_layer(
                     &base.layers[index],
@@ -703,7 +725,9 @@ fn merge_touchpad(
     ours: &TouchpadConfig,
     theirs: &TouchpadConfig,
 ) -> TouchpadConfig {
-    merge_fields!(TouchpadConfig, base, ours, theirs; left => merge_region, right => merge_region)
+    merge_fields!(TouchpadConfig, base, ours, theirs;
+        left => merge_region, right => merge_region, whole => merge_region,
+    )
 }
 
 fn merge_region(
@@ -885,6 +909,11 @@ fn profile_source(
         .and_then(|owner| owner.scalar())
         .and_then(serde_json::Value::as_str);
     let allow_inactive_targets = output.is_some() || owner == Some(device.id);
+    if !device.has_touchpad()
+        && let Some(fields) = root.mapping_mut()
+    {
+        fields.remove("touchpad_split");
+    }
     if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
         for layer in layers {
             filter_layer(layer, content, device, allow_inactive_targets);
@@ -923,7 +952,7 @@ fn filter_layer(
         .get_mut("touchpad")
         .and_then(SourceValue::mapping_mut)
     {
-        for side in ["left", "right"] {
+        for side in TouchpadSide::ALL.map(TouchpadSide::name) {
             if let Some(region) = touchpad.get_mut(side).and_then(SourceValue::mapping_mut) {
                 for action in ["touch", "press"] {
                     if let Some(binding) = region.get_mut(action)

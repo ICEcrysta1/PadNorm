@@ -390,10 +390,12 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
         .invert_y = true;
-    profile.layers[0].touchpad_mut().unwrap().left.touch =
-        Some(ButtonBinding::identity(Target::Keyboard {
-            keyboard: crate::mapping::keyboard::Key::N,
-        }));
+    let touchpad = profile.layers[0].touchpad_mut().unwrap();
+    let touch = Some(ButtonBinding::identity(Target::Keyboard {
+        keyboard: crate::mapping::keyboard::Key::N,
+    }));
+    touchpad.left.touch = touch.clone();
+    touchpad.whole.touch = touch;
     profile.layers[0].plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
@@ -624,6 +626,47 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     assert!(invalid.validate_for_device(standard).is_err());
 }
 
+#[test]
+fn touchpad_mode_preserves_existing_bindings_and_explicit_single_slot() {
+    let device = device();
+    let default = Profile::for_device(device);
+    assert!(!default.touchpad_split());
+    let legacy_default = default
+        .to_yaml()
+        .unwrap()
+        .replace("touchpad_split: false\n", "");
+    assert_eq!(
+        Profile::parse_for_device(&legacy_default, device).unwrap(),
+        default
+    );
+    let legacy = "layers:\n  - touchpad:\n      left: {press: {target: {gamepad: south}}}\n      right: {}\n  - {}\n  - {}\n  - {}\n";
+    let base = Profile::parse_for_device(legacy, device).unwrap();
+    assert!(base.touchpad_split());
+    assert_eq!(Profile::repair(legacy, device).unwrap(), base);
+
+    let mut ours = base.clone();
+    ours.touchpad_split = Some(false);
+    ours.layers[0].touchpad_mut().unwrap().whole.press =
+        Some(ButtonBinding::identity(GamepadButton::North));
+    let mut theirs = base.clone();
+    theirs.layers[0].touchpad_mut().unwrap().right.press =
+        Some(ButtonBinding::identity(GamepadButton::East));
+    let merged = Profile::merge_three_way(&base, &ours, &theirs);
+    assert!(!merged.touchpad_split());
+    let mut expected = ours;
+    expected.layers[0].touchpad_mut().unwrap().right =
+        theirs.layers[0].touchpad().unwrap().right.clone();
+    assert_eq!(merged, expected);
+    let yaml = merged.to_yaml().unwrap();
+    assert!(yaml.contains("touchpad_split: false"));
+    assert_eq!(Profile::parse_for_device(&yaml, device).unwrap(), merged);
+    assert_eq!(Profile::repair(&yaml, device).unwrap(), merged);
+
+    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let imported = Profile::parse_for_device(&base.to_yaml().unwrap(), xbox).unwrap();
+    assert!(imported.touchpad_split.is_none());
+}
+
 /// 固定的外部手动编辑样本（流式映射、注释、未加引号标量），期望 Profile 独立构造，
 /// 不经过被测解析器的序列化，用以核对单遍解析与旧三遍实现的兼容性。
 #[test]
@@ -659,6 +702,7 @@ layers:
     let trigger: crate::plugins::TriggerTarget =
         serde_saphyr::from_str("{plugin: 'n', id: '0x10'}").unwrap();
     let mut expected = Profile::for_device(device);
+    expected.touchpad_split = Some(true);
     let layer = &mut expected.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin { plugin: button };
     let east = layer.binding_mut(GamepadButton::East).unwrap();

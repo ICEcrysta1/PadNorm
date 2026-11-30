@@ -103,7 +103,7 @@ struct Builtin {
 }
 
 impl Builtin {
-    fn load(device: &'static DeviceDefinition) -> io::Result<Self> {
+    fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
         let art = GamepadArt::for_model(device.id)
             .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
         let Definition { layout, controls } =
@@ -111,7 +111,8 @@ impl Builtin {
         let geometry = SvgGeometry::from_svg(art.svg)?;
         let expected: Vec<_> = Selection::for_device(device).collect();
         let mut selections = Vec::new();
-        for control in &controls {
+        let mut active_controls = Vec::new();
+        for control in controls {
             let selection = Selection::parse(&control.control)?;
             if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
@@ -119,19 +120,31 @@ impl Builtin {
             if !expected.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_unsupported()));
             }
-            if control.interactive && control.shape_ids.is_empty() {
+            if (control.interactive || control.half.is_some()) && control.shape_ids.is_empty() {
                 return Err(io::Error::other(message::err_ui_layout_outline()));
             }
-            if control.half.is_none() && (control.anchor.is_none() || control.hit_size.is_none()) {
+            let explicit_bounds = control.anchor.is_some() && control.hit_size.is_some();
+            let shape_bounds = control.anchor.is_none()
+                && control.hit_size.is_none()
+                && !control.shape_ids.is_empty();
+            if !explicit_bounds && !shape_bounds {
                 return Err(io::Error::other(message::err_ui_layout_anchor()));
             }
-            selections.push(selection);
+            if selection.is_active(touchpad_split) {
+                selections.push(selection);
+                active_controls.push(control);
+            }
         }
-        if selections.len() != expected.len() {
+        if selections.len()
+            != expected
+                .iter()
+                .filter(|item| item.is_active(touchpad_split))
+                .count()
+        {
             return Err(io::Error::other(message::err_ui_layout_incomplete()));
         }
-        let positions = layout.positions(&selections)?;
-        let controls = controls
+        let positions = layout.positions(&selections, touchpad_split)?;
+        let controls = active_controls
             .into_iter()
             .zip(selections)
             .zip(positions)
@@ -208,20 +221,29 @@ pub(in crate::ui::pages::mapping) struct Diagram {
 pub(in crate::ui) struct Request {
     size: Size,
     selection: Selection,
+    touchpad_split: bool,
     theme: theme::Palette,
 }
 
 impl Request {
-    fn for_view(size: Size, selection: Selection, theme: theme::Palette) -> Self {
+    fn for_view(
+        size: Size,
+        selection: Selection,
+        theme: theme::Palette,
+        touchpad_split: bool,
+    ) -> Self {
         Self {
             size,
             selection,
+            touchpad_split,
             theme,
         }
     }
 
     fn same_appearance(self, other: Self) -> bool {
-        self.selection == other.selection && self.theme == other.theme
+        self.selection == other.selection
+            && self.theme == other.theme
+            && self.touchpad_split == other.touchpad_split
     }
 
     fn layout_size(self) -> Size {
@@ -260,9 +282,12 @@ impl Prepared {
         request: Request,
         previous: Option<Arc<Self>>,
     ) -> io::Result<Arc<Self>> {
-        let builtin = match &previous {
+        let builtin = match previous
+            .as_ref()
+            .filter(|frame| frame.request.touchpad_split == request.touchpad_split)
+        {
             Some(previous) => previous.builtin.clone(),
-            None => Arc::new(Builtin::load(device)?),
+            None => Arc::new(Builtin::load(device, request.touchpad_split)?),
         };
         let size = request.layout_size();
         let layout = builtin.routed_layout(size);
@@ -299,7 +324,10 @@ impl Prepared {
     }
 
     fn presentation(&self, viewport: Size) -> (Arc<Layout>, LinkMeshes) {
-        let request = Request::for_view(viewport, self.request.selection, self.request.theme);
+        let request = Request {
+            size: viewport,
+            ..self.request
+        };
         let size = request.layout_size();
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
@@ -507,6 +535,7 @@ impl Diagram {
         &'a self,
         palette: Palette,
         selected: Selection,
+        touchpad_split: bool,
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
@@ -515,11 +544,20 @@ impl Diagram {
     ) -> Element<'a, Message> {
         let theme = palette;
         let request = move |size| {
-            Message::DiagramRequested(Box::new(Request::for_view(size, selected, theme)))
+            Message::DiagramRequested(Box::new(Request::for_view(
+                size,
+                selected,
+                theme,
+                touchpad_split,
+            )))
         };
         sensor(
             responsive(move |size| {
-                let Some(frame) = &self.frame else {
+                let Some(frame) = self
+                    .frame
+                    .as_ref()
+                    .filter(|frame| frame.request.touchpad_split == touchpad_split)
+                else {
                     return Space::new().width(Fill).height(Fill).into();
                 };
                 if size.width <= 0.0 || size.height <= 0.0 {
@@ -609,7 +647,7 @@ impl Diagram {
             })
             .height(Fill),
         )
-        .key((self.device.id, selected, theme.revision()))
+        .key((self.device.id, selected, theme.revision(), touchpad_split))
         .on_show(request)
         .on_resize(request)
         .into()
@@ -990,21 +1028,17 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
 
 #[expect(
     clippy::expect_used,
-    reason = "分区来自 SVG 轮廓，普通控件在布局解析时校验连接点和命中范围"
+    reason = "布局解析已校验 SVG 轮廓或显式连接点和命中范围"
 )]
 fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f32; 2]) {
-    if control.half.is_some() {
-        let bounds = shape.expect("SVG 分区必须有实际轮廓").bounds();
-        (
-            [bounds.center_x(), bounds.center_y()],
-            [bounds.width, bounds.height],
-        )
-    } else {
-        (
-            control.anchor.expect("普通控件必须有连接点"),
-            control.hit_size.expect("普通控件必须有命中范围"),
-        )
+    if let (Some(anchor), Some(hit_size), None) = (control.anchor, control.hit_size, control.half) {
+        return (anchor, hit_size);
     }
+    let bounds = shape.expect("自动计算范围的控件必须有 SVG 轮廓").bounds();
+    (
+        [bounds.center_x(), bounds.center_y()],
+        [bounds.width, bounds.height],
+    )
 }
 
 #[cfg(test)]
