@@ -10,6 +10,34 @@ const SIZES: [Size; 6] = [
     Size::new(1280.0, 700.0),
 ];
 
+fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
+    let &[from, end] = route.last_chunk().unwrap();
+    let step = end - from;
+    let offset = end - target.link_end();
+    let (advance, lateral, edge_offset, slide, edge_length) = match target.side {
+        Side::Left => (-step.x, step.y, offset.x, offset.y, target.button.height),
+        Side::Right => (step.x, step.y, offset.x, offset.y, target.button.height),
+        Side::Top => (-step.y, step.x, offset.y, offset.x, target.button.width),
+        Side::Bottom => (step.y, step.x, offset.y, offset.x, target.button.width),
+    };
+    let diagonal = (advance - lateral.abs()).abs() < 0.001;
+    assert!(
+        advance > 0.0 && (lateral.abs() < 0.001 || diagonal),
+        "{route:?}"
+    );
+    assert!(edge_offset.abs() < 0.001, "{route:?}");
+    assert!(
+        slide.abs()
+            <= if diagonal {
+                edge_length / 4.0 + 0.001
+            } else {
+                0.001
+            },
+        "{route:?}"
+    );
+    diagonal
+}
+
 #[test]
 fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     use crate::assets::keys::playstation;
@@ -217,7 +245,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     .as_slice()
                     .last_chunk::<2>()
                     .unwrap();
-                assert_eq!(*end, target.link_end());
+                assert_button_arrival(target, &presentation.routes[index]);
                 let point = *end + (*from - *end) * 0.5 + offset;
                 let visible = (-2..=2).any(|dy| {
                     (-2..=2).any(|dx| {
@@ -614,7 +642,7 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
         .flat_map(|device| [(device, false), (device, true)])
     {
         let builtin = Builtin::load(device, split).unwrap();
-        for size in SIZES {
+        for size in SIZES.into_iter().chain([Size::new(864.0, 535.2)]) {
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if matches!(
@@ -622,8 +650,16 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
                     Selection::Button(GamepadButton::Select | GamepadButton::Start)
                 ) {
                     if !split {
-                        assert!(route.len() >= 2);
-                        assert!(route.last().unwrap().distance(target.link_end()) < 0.01);
+                        let diagonal = assert_button_arrival(target, route);
+                        if device.kind == DeviceKind::DualSenseEdge {
+                            let room_for_straight =
+                                size.width > CANVAS.width && size.height > CANVAS.height;
+                            assert_eq!(diagonal, !room_for_straight, "{size:?} {route:?}");
+                            assert!(
+                                route.len() <= 3 + usize::from(room_for_straight),
+                                "{size:?} {route:?}"
+                            );
+                        }
                         let touchpad = layout
                             .targets
                             .iter()
@@ -799,14 +835,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
                 );
             }
             for (target, route) in preview.targets.iter().zip(&preview.routes) {
-                let [from, end] = route.as_slice().last_chunk::<2>().unwrap_or_else(|| {
-                    panic!(
-                        "{} {size:?} {:?} 缩放期间缺少引线",
-                        device.id, target.selection
-                    )
-                });
-                assert_eq!(*end, target.link_end());
-                let tail = *end - *from;
+                assert_button_arrival(target, route);
                 for [before, corner, after] in route.array_windows::<3>() {
                     let incoming = *corner - *before;
                     let outgoing = *after - *corner;
@@ -837,15 +866,6 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
                         target.selection
                     );
                 }
-                assert!(
-                    match target.side {
-                        Side::Left | Side::Right => tail.y.abs() < 0.001,
-                        Side::Top | Side::Bottom => tail.x.abs() < 0.001,
-                    },
-                    "{} {size:?} {:?} 的尾段必须垂直抵达按钮边缘",
-                    device.id,
-                    target.selection
-                );
             }
         }
     }
@@ -1229,17 +1249,8 @@ fn all_controls_keep_a_route_when_resized() {
                     "{} at {size:?}: {route:?}",
                     target.selection.label(device)
                 );
-                if let Some(tail) = route.as_slice().last_chunk::<2>() {
-                    let delta = tail[1] - tail[0];
-                    let straight = match target.side {
-                        Side::Left | Side::Right => delta.y.abs() < 0.001 && delta.x.abs() > 0.001,
-                        Side::Top | Side::Bottom => delta.x.abs() < 0.001 && delta.y.abs() > 0.001,
-                    };
-                    assert!(
-                        straight,
-                        "{} at {size:?}: 斜线直接抵达按钮 {route:?}",
-                        target.selection.label(device)
-                    );
+                if route.len() >= 2 {
+                    assert_button_arrival(target, route);
                 }
                 for edge in route.windows(2) {
                     let delta = edge[1] - edge[0];

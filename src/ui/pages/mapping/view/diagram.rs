@@ -445,9 +445,11 @@ impl Layout {
             } else {
                 Vec::new()
             };
-            if let Some(last) = route.last_mut() {
-                *last = target.link_end();
-            }
+            let edge_length = match target.side {
+                Side::Top | Side::Bottom => width,
+                Side::Left | Side::Right => height,
+            };
+            leader::attach(&mut route, target.link_end(), target.side, edge_length);
             routes.push(route);
         }
         Self {
@@ -820,6 +822,12 @@ fn link_meshes(
                 let a = normal(before, point);
                 let b = normal(point, route[index + 1]);
                 (a + b) / (1.0 + a.x * b.x + a.y * b.y)
+            };
+            // 斜线的平端向按钮底下延长半个线宽，避免边缘露出三角形缝隙。
+            let point = if index + 1 == route.len() && offset.x != 0.0 && offset.y != 0.0 {
+                point + Vector::new(offset.y, -offset.x) * half_width
+            } else {
+                point
             };
             // 实际线宽由网格定义，边缘覆盖率交给窗口的 MSAA。
             let ends = match cap {
