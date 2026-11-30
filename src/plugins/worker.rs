@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use tokio::net::windows::named_pipe::ClientOptions;
+use padnorm_platform::process::connect_worker;
 use tokio::sync::mpsc;
 
 use super::lua::Notification;
@@ -36,7 +36,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
         .enable_all()
         .build()?;
     tokio::task::LocalSet::new().block_on(&runtime, async {
-        let connection = ClientOptions::new().open(pipe)?;
+        let connection = connect_worker(pipe)?;
         let (mut reader, mut writer) = tokio::io::split(connection);
         let (sender, mut commands) = mpsc::channel(256);
         // 独立读取任务保留半包；重算或任务完成不会取消正在解码的一条消息。
@@ -115,7 +115,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             let error = error.to_string();
             let diagnostic = message::err_plugin_execution_failed(&error);
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error))).await;
-            crate::messages::diagnostic(diagnostic);
+            padnorm_platform::notification::diagnostic(diagnostic);
         }
         Ok(())
     })

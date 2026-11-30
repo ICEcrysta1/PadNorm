@@ -79,20 +79,6 @@ pub(crate) fn retry<T, E>(
     }
 }
 
-/// 无限重试：失败时上报并等待固定间隔直到成功，供退出路径上必须完成的清理复用。
-#[cfg(windows)]
-#[expect(clippy::disallowed_methods, reason = "设备清理共用的无限重试间隔")]
-pub(crate) fn retry_forever<E>(
-    interval: Duration,
-    mut attempt: impl FnMut() -> Result<(), E>,
-    mut report: impl FnMut(&E),
-) {
-    while let Err(error) = attempt() {
-        report(&error);
-        std::thread::sleep(interval);
-    }
-}
-
 /// 只对尚未就绪的探测重试：就绪或出错立即返回，到期返回 `None`。
 ///
 /// 借助 `retry` 的“每 `interval` 尝试一次、到期收敛”语义：`Ok(None)` 映射为可重试，

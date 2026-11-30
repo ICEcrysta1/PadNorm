@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::Contact;
 use super::DeviceState;
+use super::from_mapped;
 use crate::mapping::ButtonBinding;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
@@ -930,7 +931,7 @@ fn viiper_state_keeps_touch_positions_and_calibrated_motion() {
     };
     let mut output = mapper.apply(sample.input, &[]);
     output.suppress_touch = [true, false];
-    let state = DeviceState::from_mapped(device.kind.output_buttons(), &output, &sample);
+    let state = from_mapped(device.kind.output_buttons(), &output, &sample);
     assert_eq!(
         state.contacts,
         [

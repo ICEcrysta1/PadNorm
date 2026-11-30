@@ -56,7 +56,11 @@ impl Session {
         )?;
         package.set(
             "cpath",
-            format!("{root}/?.dll;{}", package.get::<String>("cpath")?),
+            format!(
+                "{root}/?.{};{}",
+                std::env::consts::DLL_EXTENSION,
+                package.get::<String>("cpath")?
+            ),
         )?;
         // print 使用诊断通道；协议不与插件的标准输出共用。
         lua.load("print = function(...) local t = {}; for i = 1, select('#', ...) do t[i] = tostring(select(i, ...)) end; io.stderr:write(table.concat(t, '\\t'), '\\n') end").exec()?;

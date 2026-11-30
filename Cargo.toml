@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/padnorm-plugin-api"]
+members = [
+    "crates/padnorm-platform",
+    "crates/padnorm-plugin-api",
+    "crates/padnorm-viiper",
+    "crates/padnorm-windows-support",
+]
 exclude = ["plugins"]
 resolver = "3"
 
@@ -20,14 +25,16 @@ publish.workspace = true
 
 [workspace.dependencies]
 # 内部
+padnorm-platform = { path = "crates/padnorm-platform" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
+padnorm-viiper = { path = "crates/padnorm-viiper" }
 
 # 外部
 # 在线仓库的后台 HTTP(S) 请求，不启用 Cookie、压缩及 JSON 专用功能。
 ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 # 复用 Iced 已使用的 SVG 渲染器，自动计算手柄素材的有效范围。
 resvg = { version = "0.45.1", default-features = false }
-# 复用现有依赖树中的 DLL 加载器与 Windows API 版本。
+# 复用现有依赖树中的动态库加载器。
 libloading = "0.8.9"
 # SDL ABI 由绑定提供，官方 Windows DLL 随应用加载。
 sdl3-sys = { version = "=0.7.3", default-features = false, features = ["no-link"] }
@@ -62,31 +69,6 @@ tokio = { version = "1", features = [
     "macros",
     "io-util",
     "net",
-] }
-windows-sys = { version = "0.61", features = [
-    "Wdk_Devices_Bluetooth",
-    "Win32_Foundation",
-    "Win32_Devices_Bluetooth",
-    "Win32_Devices_DeviceAndDriverInstallation",
-    "Win32_Devices_Properties",
-    "Win32_Devices_Usb",
-    "Win32_Globalization",
-    "Win32_Graphics_Dwm",
-    "Win32_Graphics_Gdi",
-    "Win32_Security",
-    "Win32_Storage_FileSystem",
-    "Win32_System_IO",
-    "Win32_System_JobObjects",
-    "Win32_System_Threading",
-    "Win32_System_Console",
-    "Win32_System_Registry",
-    "Win32_System_SystemInformation",
-    "Win32_UI_Controls",
-    "Win32_UI_Controls_Dialogs",
-    "Win32_UI_HiDpi",
-    "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_Shell",
-    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [workspace.lints.clippy]
@@ -133,6 +115,7 @@ unwrap_used = "warn"
 workspace = true
 
 [dependencies]
+padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
@@ -146,4 +129,14 @@ iced = { workspace = true }
 resvg = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
-windows-sys = { workspace = true }
+padnorm-viiper = { workspace = true }
+
+[dev-dependencies]
+padnorm-viiper = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+# 独立核对插件工作进程已被系统回收。
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[build-dependencies]
+padnorm-platform = { workspace = true }

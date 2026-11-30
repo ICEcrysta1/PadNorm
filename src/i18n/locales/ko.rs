@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "복사" };
     (profile_add) => { "추가" };
     (profile_import) => { "가져오기" };
-    (profile_import_title) => { "매핑 설정 가져오기\0" };
+    (profile_import_title) => { "매핑 설정 가져오기" };
     (profile_import_dialog_error) => { "가져오기 대화 상자를 열 수 없습니다: {error}" };
     (profile_export) => { "내보내기" };
-    (profile_export_title) => { "매핑 설정 내보내기\0" };
-    (profile_yaml_filter) => { "YAML 파일 (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "매핑 설정 내보내기" };
+    (profile_yaml_filter) => { "YAML 파일 (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "내보내기 대화 상자를 열 수 없습니다: {error}" };
     (profile_reset) => { "초기화" };
     (profile_delete) => { "삭제" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "플러그인에 설정 파일이 선언되지 않았습니다" };
     (err_plugin_config_changed) => { "플러그인 설정이 외부에서 변경되었습니다. 앱을 다시 시작한 후 편집하세요" };
     (err_plugin_save_usage) => { "플러그인 사용 시간 저장 실패: {error}" };
-    (err_plugin_manifest_filter) => { "플러그인 매니페스트 (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "플러그인의 manifest.yaml 선택\0" };
+    (err_plugin_manifest_filter) => { "플러그인 매니페스트 (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "플러그인의 manifest.yaml 선택" };
     (err_plugin_open_file) => { "플러그인 파일 열기 실패: {error}" };
     (err_plugin_offline_guid) => { "이 GUID는 이미 로컬에 설치되어 있습니다. 온라인 설치 전에 로컬 플러그인에서 제거하세요" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };

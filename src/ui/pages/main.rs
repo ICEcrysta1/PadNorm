@@ -138,7 +138,7 @@ impl MainPage {
     pub(in crate::ui) fn new(
         directory: PathBuf,
         commands: std::sync::mpsc::Sender<crate::mapping::gamepad::Command>,
-        wake: crate::plugins::runtime::Wake,
+        wake: padnorm_platform::wait::Wake,
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,

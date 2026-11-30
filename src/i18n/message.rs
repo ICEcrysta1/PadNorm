@@ -446,7 +446,7 @@ messages! {
     err_ui_layout_outline,
     err_ui_layout_anchor,
     err_ui_layout_incomplete,
-    #[cfg(all(windows, not(test)))]
+    #[cfg(not(test))]
     message_title,
     message_mapping,
     message_settings,

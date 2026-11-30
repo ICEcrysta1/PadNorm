@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "コピー" };
     (profile_add) => { "追加" };
     (profile_import) => { "インポート" };
-    (profile_import_title) => { "マッピング設定をインポート\0" };
+    (profile_import_title) => { "マッピング設定をインポート" };
     (profile_import_dialog_error) => { "インポートダイアログを開けません：{error}" };
     (profile_export) => { "エクスポート" };
-    (profile_export_title) => { "マッピング設定をエクスポート\0" };
-    (profile_yaml_filter) => { "YAML ファイル (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "マッピング設定をエクスポート" };
+    (profile_yaml_filter) => { "YAML ファイル (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "エクスポートダイアログを開けません：{error}" };
     (profile_reset) => { "リセット" };
     (profile_delete) => { "削除" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "プラグインに設定ファイルの宣言がありません" };
     (err_plugin_config_changed) => { "プラグイン設定が外部で変更されました。アプリを再起動してから編集してください" };
     (err_plugin_save_usage) => { "プラグインの使用日時を保存できません：{error}" };
-    (err_plugin_manifest_filter) => { "プラグイン宣言 (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "プラグインの manifest.yaml を選択\0" };
+    (err_plugin_manifest_filter) => { "プラグイン宣言 (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "プラグインの manifest.yaml を選択" };
     (err_plugin_open_file) => { "プラグインファイルを開けません：{error}" };
     (err_plugin_offline_guid) => { "この GUID はローカルにインストール済みです。オンライン版の前にローカルプラグインから削除してください" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };

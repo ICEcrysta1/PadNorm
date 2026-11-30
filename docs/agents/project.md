@@ -18,8 +18,18 @@ Vision_output/
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，缓存准备与向Cargo成品及测试目录增量部署资源和许可证共用路径检查
+├── build.rs                            按目标分派原生构建，提供缓存校验、路径检查及增量部署工具
 ├── crates/
+│   ├── padnorm-platform/               按 Cargo 编译目标选择平台实现，统一提供原生服务入口
+│   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
+│   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
+│   │   ├── build_support.rs           Windows UTF-8 清单、原生运行库及许可证的构建与部署
+│   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
+│   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
+│   │   └── tests/src/                  对应原生模块的单元测试
+│   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
+│   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
+│   │   └── upstream/                   固定上游补丁、构建说明、准备脚本与缓存校验
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与内置Processor的配置校验、处理及复位契约
@@ -58,8 +68,7 @@ Vision_output/
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── messages/
 │   │   ├── mod.rs                      通知模块声明与统一入口
-│   │   ├── queue.rs                    按来源和级别分类通知，去重入队并由独立线程排空待投递消息
-│   │   └── native.rs                   Windows 聚合弹窗、应用致命错误与 stderr 诊断
+│   │   └── queue.rs                    按来源和级别去重入队，独立线程格式化每批消息并调用平台通知
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、应用配置语言后启动窗口与设备线程、后台逐型号发布共用配置基线、唯一配置监视器与设备线程联合退出回执、结束前等待通知投递
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
@@ -190,8 +199,7 @@ Vision_output/
 │   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
-│   │   │   ├── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
-│   │   │   └── native.rs               原生边框、DWM按钮区域及主题色原生底图、客户区尺寸与拖窗期间的重绘请求
+│   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
 │   │   └── theme.rs                    分组维护窗口与公共控件、成功色及警告和危险的基色与文字色、映射连接线和按钮提示图标与主手柄独立前景色及内外光晕与动态流光色、插件颜色覆盖校验，显式传递调色板快照及版本、字体和基础排版尺寸
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
@@ -213,7 +221,7 @@ Vision_output/
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口、模型与隔离模块
 │   │   │   │   ├── models.rs           内置型号、运行时与离线共用的抽象输入能力、协议目标能力
-│   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离、设备暂停及重枚举恢复，定义设备任务错误类型，子进程参数只传设备任务数据
+│   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
 │   │   │   │   ├── sdl.rs              SDL3 标准手柄发现、型号识别、事件、触点及传感器快照、实体电量、震动和灯色
 │   │   │   │   ├── session.rs          SDL 实体、HidHide 租约、同型号虚拟设备和反馈的共同生命周期
@@ -224,8 +232,7 @@ Vision_output/
 │   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
-│   │   │   │   ├── state.rs            实体发现结果、连接类型及能力快照
-│   │   │   │   └── native.rs           Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
+│   │   │   │   └── state.rs            实体发现结果、连接类型及能力快照
 │   │   │   ├── inputs/
 │   │   │   │   ├── mod.rs              抽象输入模块声明与导出
 │   │   │   │   ├── state.rs            按控件身份读取原始输入，保存统一手柄输入、触点与传感器快照
@@ -235,26 +242,26 @@ Vision_output/
 │   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
 │   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
 │   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           VIIPER 运行库、虚拟端点和回调管理
+│   │   │       └── viiper.rs           VIIPER 退出清理的等待与本地化诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              键盘原生输出模块声明与导出
-│   │   │       └── native.rs           物理扫描码与修饰键顺序，复用键鼠边沿同步
+│   │   │       └── native.rs           按修饰键顺序同步映射输出，调用平台键盘提交
 │   │   ├── mouse/
 │   │   │   ├── mod.rs                  鼠标模块声明与导出
 │   │   │   ├── state.rs                鼠标按钮、四向滚轮目标与期望状态
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              鼠标原生输出模块声明与导出
-│   │   │       └── native.rs           鼠标按键与滚轮上升沿编码，复用键鼠边沿同步
+│   │   │       └── native.rs           同步鼠标映射输出并调用平台提交
 │   │   └── system/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
 │   │   ├── mod.rs                     文件读写、持久化及原生文件选择入口
 │   │   ├── io.rs                      文本读取、串行配置读改写、排他新建、条件替换、损坏修复、流式资源写入及后台任务关闭策略
-│   │   ├── dialog.rs                  Win32 配置导入导出和插件清单选择
+│   │   ├── dialog.rs                  配置和清单选择的本地化选项及平台调用
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
 │   │   ├── catalog.rs                 按型号加载和管理映射配置，处理跨文件冲突与回滚，向界面和设备线程发布基线与目录监视结果
 │   │   ├── import.rs                  导入外部映射并按目标型号适配，复用已校验配置的激活路径
@@ -340,9 +347,7 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本、缓存与产物目录检查、运行资源发布及build.sha256缓存状态
-│   ├── runtime_paths.ps1               原生构建脚本共用的路径及缓存目录树重解析点检查
-│   └── prepare_sdl.ps1                下载、校验并提取 SDL3 Windows DLL 与许可
+│   └── runtime_paths.ps1               原生构建脚本共用的路径及缓存目录树重解析点检查
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引

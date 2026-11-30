@@ -52,7 +52,7 @@ const SIDEBAR_ICON_SIZE: u32 = 17;
 #[derive(Clone)]
 pub(in crate::ui) struct Sidebar {
     commands: mpsc::Sender<Command>,
-    wake: crate::plugins::runtime::Wake,
+    wake: padnorm_platform::wait::Wake,
     events: Events,
     devices: Vec<DeviceStatus>,
     remembered_devices: BTreeMap<String, String>,
@@ -89,7 +89,7 @@ impl Sidebar {
         commands: mpsc::Sender<Command>,
         events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
-        wake: crate::plugins::runtime::Wake,
+        wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
             commands,

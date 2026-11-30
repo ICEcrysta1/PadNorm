@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Configuration;
@@ -23,7 +24,6 @@ use super::directory;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::registry;
-use super::runtime::Wake;
 use crate::files::io::read_text;
 use crate::i18n::message;
 use crate::paths::checked_target;

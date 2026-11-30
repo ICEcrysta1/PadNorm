@@ -70,7 +70,7 @@ impl crate::messages::Category {
     }
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(not(test))]
 pub(crate) fn notification_line(item: &crate::messages::Notification) -> String {
     format!("[{}] {}\n", item.category.label(), item.message)
 }
@@ -434,6 +434,8 @@ impl fmt::Display for crate::mapping::injection::SendInputError {
 #[cfg(windows)]
 impl fmt::Display for crate::mapping::gamepad::DeviceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use padnorm_viiper::Error;
+
         use crate::mapping::gamepad::DeviceError::*;
 
         formatter.write_str(match self {
@@ -441,21 +443,23 @@ impl fmt::Display for crate::mapping::gamepad::DeviceError {
             Property => message::err_device_property(),
             InstanceKind => message::err_device_instance_kind(),
             UsbPort => message::err_device_usb_port(),
-            UsbIpPort => message::err_device_usbip_port(),
-            BusCreate => message::err_device_bus_create(),
             XInputSlots => message::err_device_xinput_slots(),
-            XboxAttach => message::err_device_xbox_attach(),
-            XboxFeedback => message::err_device_xbox_feedback(),
             XInputReady => message::err_device_xinput_ready(),
-            FeedbackLock => message::err_device_feedback_lock(),
-            XboxSubmit => message::err_device_xbox_submit(),
-            DualSenseAttach => message::err_device_dualsense_attach(),
-            DualSenseFeedback => message::err_device_dualsense_feedback(),
-            DualSenseSubmit => message::err_device_dualsense_submit(),
             PluginReaperPanicked => message::err_plugin_reaper_panicked(),
-            UsbIpStart(address) => {
-                return formatter.write_str(&message::err_device_usbip_start(&address));
-            }
+            Viiper(error) => match error {
+                Error::UsbIpPort => message::err_device_usbip_port(),
+                Error::BusCreate => message::err_device_bus_create(),
+                Error::FeedbackLock => message::err_device_feedback_lock(),
+                Error::XboxAttach => message::err_device_xbox_attach(),
+                Error::XboxFeedback => message::err_device_xbox_feedback(),
+                Error::XboxSubmit => message::err_device_xbox_submit(),
+                Error::DualSenseAttach => message::err_device_dualsense_attach(),
+                Error::DualSenseFeedback => message::err_device_dualsense_feedback(),
+                Error::DualSenseSubmit => message::err_device_dualsense_submit(),
+                Error::UsbIpStart(address) => {
+                    return formatter.write_str(&message::err_device_usbip_start(&address));
+                }
+            },
             Disconnected(model) => {
                 return formatter.write_str(&message::err_device_disconnected(&model));
             }
@@ -474,9 +478,9 @@ impl fmt::Display for crate::mapping::gamepad::DeviceError {
 #[cfg(windows)]
 impl fmt::Display for crate::mapping::gamepad::device::HidHideError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use crate::mapping::gamepad::device::HidHideError::*;
+        use padnorm_platform::hiding::HidHideError::*;
 
-        formatter.write_str(match self {
+        formatter.write_str(match &self.0 {
             Busy => message::err_hidhide_busy(),
             ListLength => message::err_hidhide_list_length(),
             StateLength => message::err_hidhide_state_length(),

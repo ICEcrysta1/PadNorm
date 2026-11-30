@@ -6,8 +6,7 @@ use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
-#[cfg(windows)]
-use super::native::display;
+use padnorm_platform::notification::Level;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,14 +23,6 @@ pub enum Category {
     Device,
     /// 应用级（启动/退出/窗口等）。
     App,
-}
-
-/// 通知级别；序关系用于聚合弹窗时取最高严重度选图标。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Level {
-    Info,
-    Warning,
-    Error,
 }
 
 /// 一条待投递通知。
@@ -120,7 +111,6 @@ pub fn drain_matching(needle: &str) -> Vec<Notification> {
 }
 
 /// 窗口及后台生产者退出后，等消费线程投递队列中和正在显示的通知。
-#[cfg(windows)]
 pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
     let consumer = std::thread::spawn(|| consume(&QUEUE, &READY, display));
     let result = run();
@@ -130,7 +120,6 @@ pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
     result
 }
 
-#[cfg(any(windows, test))]
 fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Notification])) {
     loop {
         let guard = queue.lock().unwrap_or_else(PoisonError::into_inner);
@@ -145,6 +134,28 @@ fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Noti
         display(&batch);
     }
 }
+
+/// 每批共用一条弹窗并按最高级别选图标。
+#[cfg(not(test))]
+fn display(batch: &[Notification]) {
+    let level = batch
+        .iter()
+        .map(|item| item.level)
+        .max()
+        .unwrap_or(Level::Info);
+    let mut text = String::new();
+    for item in batch {
+        text.push_str(&crate::i18n::display::notification_line(item));
+    }
+    padnorm_platform::notification::show(
+        text.trim_end(),
+        crate::i18n::message::message_title(),
+        level,
+    );
+}
+
+#[cfg(test)]
+fn display(_: &[Notification]) {}
 
 #[cfg(test)]
 #[path = "../../tests/src/messages/queue_test.rs"]

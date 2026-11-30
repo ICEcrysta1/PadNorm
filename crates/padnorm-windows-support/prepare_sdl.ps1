@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$OutputDirectory)
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'runtime_paths.ps1')
+. (Join-Path $PSScriptRoot '..\..\scripts\runtime_paths.ps1')
 Assert-RuntimePath $OutputDirectory -Tree
 $version = '3.4.20'
 $asset = "SDL3-$version-win32-x64.zip"

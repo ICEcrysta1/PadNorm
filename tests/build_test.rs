@@ -8,6 +8,9 @@ include!("../build.rs");
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
+#[cfg(windows)]
+use viiper_preparation::viiper_state_current;
+
 fn sync_runtime(source: &Path, destination: &Path) -> io::Result<()> {
     let mut files = BTreeMap::new();
     collect_files(source, source, &mut files)?;

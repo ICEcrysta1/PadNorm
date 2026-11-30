@@ -4,6 +4,8 @@ use std::io;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_platform::discovery::interface_instance;
+
 use super::hiding;
 use super::sdl::Sdl;
 use crate::mapping::GamepadOutput;
@@ -11,10 +13,9 @@ use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
-use crate::mapping::gamepad::discovery::native::interface_instance;
 use crate::mapping::gamepad::inputs::Sample;
-use crate::mapping::gamepad::outputs::dualsense::DeviceState;
 use crate::mapping::gamepad::outputs::dualsense::NativeDevice as DualSenseOutput;
+use crate::mapping::gamepad::outputs::dualsense::from_mapped as dualsense_state;
 use crate::mapping::gamepad::outputs::xbox::NativeDevice as XboxOutput;
 use crate::mapping::gamepad::outputs::xbox::OutputReport;
 
@@ -37,11 +38,11 @@ impl Session {
         model: &'static DeviceDefinition,
         sdl: &mut Sdl,
     ) -> io::Result<(Self, Sample)> {
-        let library = std::env::current_exe()?.with_file_name("libVIIPER_raw.dll");
+        let library = padnorm_platform::virtual_usb::viiper_library()?;
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
-        let instance = interface_instance(&device.id)?;
+        let instance = interface_instance(&device.id).map_err(hiding::localize_error)?;
         let xbox = model.is_xbox();
         let restart = xbox || device.connection != Connection::Wireless;
         let prepare = || -> io::Result<_> {
@@ -57,7 +58,7 @@ impl Session {
             let output = if let Some(suspended) = &mut suspended {
                 // 虚拟 Xbox 先取得 XInput 槽位，实体随后恢复。
                 XboxOutput::open(&library, 0).and_then(|output| {
-                    suspended.resume()?;
+                    suspended.resume().map_err(hiding::localize_error)?;
                     Ok(Some(Endpoint::Xbox(output)))
                 })
             } else {
@@ -116,11 +117,9 @@ impl Session {
         sample: &Sample,
     ) -> io::Result<()> {
         match &self.endpoint {
-            Endpoint::DualSense(native) => native.submit(DeviceState::from_mapped(
-                model.kind.output_buttons(),
-                output,
-                sample,
-            )),
+            Endpoint::DualSense(native) => {
+                native.submit(dualsense_state(model.kind.output_buttons(), output, sample))
+            }
             Endpoint::Xbox(native) => native.submit(&OutputReport::from_mapped(output)),
         }
     }

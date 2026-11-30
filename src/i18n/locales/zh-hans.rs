@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "复制" };
     (profile_add) => { "新增" };
     (profile_import) => { "导入" };
-    (profile_import_title) => { "导入映射配置\0" };
+    (profile_import_title) => { "导入映射配置" };
     (profile_import_dialog_error) => { "打开导入对话框失败：{error}" };
     (profile_export) => { "导出" };
-    (profile_export_title) => { "导出映射配置\0" };
-    (profile_yaml_filter) => { "YAML 文件 (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "导出映射配置" };
+    (profile_yaml_filter) => { "YAML 文件 (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "打开导出对话框失败：{error}" };
     (profile_reset) => { "重置" };
     (profile_delete) => { "删除" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "插件未声明配置文件" };
     (err_plugin_config_changed) => { "插件配置已被外部修改，请重启程序重新读取后编辑" };
     (err_plugin_save_usage) => { "保存插件使用时间失败：{error}" };
-    (err_plugin_manifest_filter) => { "插件能力声明 (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "选择插件的 manifest.yaml\0" };
+    (err_plugin_manifest_filter) => { "插件能力声明 (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "选择插件的 manifest.yaml" };
     (err_plugin_open_file) => { "打开插件文件失败：{error}" };
     (err_plugin_offline_guid) => { "相同 GUID 已通过本地安装，请先在本地插件库卸载，在线库不会覆盖本地插件" };
     (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };

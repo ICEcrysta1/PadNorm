@@ -38,7 +38,7 @@ impl Active {
         profile: Profile,
         capabilities: InputCapabilities,
         registry: std::sync::Arc<crate::plugins::Registry>,
-        wake: crate::plugins::runtime::Wake,
+        wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
             id,

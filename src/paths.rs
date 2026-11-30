@@ -81,19 +81,8 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
     Ok(root.join(relative))
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "这里把普通符号链接检查和 Windows 重解析点检查合并为统一路径规则"
-)]
 pub(crate) fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()> {
-    let linked = metadata.file_type().is_symlink();
-    #[cfg(windows)]
-    let linked = {
-        use std::os::windows::fs::MetadataExt;
-        // 目录联接是重解析点，不能只检查普通符号链接。
-        linked || metadata.file_attributes() & 0x400 != 0
-    };
-    if linked {
+    if padnorm_platform::filesystem::is_link(metadata) {
         return Err(PathError::Link(path.to_owned()).into());
     }
     Ok(())

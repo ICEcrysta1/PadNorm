@@ -1,6 +1,8 @@
 //! 映射和标准 SDL 采样到 VIIPER 的 DualSense 状态。
 
 use padnorm_plugin_api::StickOutput;
+use padnorm_viiper::dualsense::Contact;
+use padnorm_viiper::dualsense::DeviceState;
 
 use super::super::quantize;
 use crate::mapping::gamepad::Axis;
@@ -8,68 +10,45 @@ use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::inputs::Sample;
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Contact {
-    pub x: u16,
-    pub y: u16,
-    pub active: u8,
-}
+pub(crate) fn from_mapped(
+    controls: &[GamepadButton],
+    output: &GamepadOutput,
+    sample: &Sample,
+) -> DeviceState {
+    use GamepadButton::*;
 
-/// 与 VIIPER DSDeviceState 的字段和对齐一致。
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DeviceState {
-    pub sticks: [i8; 4],
-    pub buttons: u32,
-    pub dpad: u8,
-    pub triggers: [u8; 2],
-    pub contacts: [Contact; 2],
-    pub gyro: [i16; 3],
-    pub accel: [i16; 3],
-}
-
-impl DeviceState {
-    pub(crate) fn from_mapped(
-        controls: &[GamepadButton],
-        output: &GamepadOutput,
-        sample: &Sample,
-    ) -> Self {
-        use GamepadButton::*;
-
-        let [up, down, left, right] =
-            [DpadUp, DpadDown, DpadLeft, DpadRight].map(|button| output.button(button).pressed);
-        let dpad = u8::from(up && !down)
-            | (u8::from(down && !up) << 1)
-            | (u8::from(left && !right) << 2)
-            | (u8::from(right && !left) << 3);
-        let [[lx, ly], [rx, ry]] =
-            [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
-        let contacts = sample.contacts.map(|contact| {
-            contact.map_or_else(Contact::default, |[x, y]| Contact {
-                x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
-                y: (y.clamp(0.0, 1.0) * 1070.0).round() as u16,
-                active: u8::from(!output.suppress_touch[usize::from(x >= 0.5)]),
-            })
-        });
-        // 对应 VIIPER 虚拟设备的标定报告：每度每秒 16.384、每 g 8192。
-        Self {
-            sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
-            buttons: controls
-                .iter()
-                .copied()
-                .filter(|&button| output.button(button).pressed)
-                .fold(0, |bits, button| bits | mask(button)),
-            dpad,
-            triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
-            contacts,
-            gyro: sample
-                .gyro
-                .map(|value| (value.to_degrees() * 16.384).round() as i16),
-            accel: sample
-                .accel
-                .map(|value| (value * (8192.0 / 9.80665)).round() as i16),
-        }
+    let [up, down, left, right] =
+        [DpadUp, DpadDown, DpadLeft, DpadRight].map(|button| output.button(button).pressed);
+    let dpad = u8::from(up && !down)
+        | (u8::from(down && !up) << 1)
+        | (u8::from(left && !right) << 2)
+        | (u8::from(right && !left) << 3);
+    let [[lx, ly], [rx, ry]] =
+        [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
+    let contacts = sample.contacts.map(|contact| {
+        contact.map_or_else(Contact::default, |[x, y]| Contact {
+            x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
+            y: (y.clamp(0.0, 1.0) * 1070.0).round() as u16,
+            active: u8::from(!output.suppress_touch[usize::from(x >= 0.5)]),
+        })
+    });
+    // 对应 VIIPER 虚拟设备的标定报告：每度每秒 16.384、每 g 8192。
+    DeviceState {
+        sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
+        buttons: controls
+            .iter()
+            .copied()
+            .filter(|&button| output.button(button).pressed)
+            .fold(0, |bits, button| bits | mask(button)),
+        dpad,
+        triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
+        contacts,
+        gyro: sample
+            .gyro
+            .map(|value| (value.to_degrees() * 16.384).round() as i16),
+        accel: sample
+            .accel
+            .map(|value| (value * (8192.0 / 9.80665)).round() as i16),
     }
 }
 

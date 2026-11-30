@@ -1,6 +1,5 @@
-//! 发现快照与 Windows 实体查询入口。
+//! 手柄发现快照。
 
-pub(super) mod native;
 mod state;
 
 pub(crate) use state::Connection;

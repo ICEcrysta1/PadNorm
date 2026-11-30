@@ -4,6 +4,12 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::FromRawHandle;
+use std::os::windows::io::OwnedHandle;
+use std::os::windows::process::CommandExt;
+use std::process::Stdio;
+
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;

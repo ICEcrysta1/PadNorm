@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "Copier" };
     (profile_add) => { "Ajouter" };
     (profile_import) => { "Importer" };
-    (profile_import_title) => { "Importer un profil de mappage\0" };
+    (profile_import_title) => { "Importer un profil de mappage" };
     (profile_import_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'importation : {error}" };
     (profile_export) => { "Exporter" };
-    (profile_export_title) => { "Exporter le profil de mappage\0" };
-    (profile_yaml_filter) => { "Fichiers YAML (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "Exporter le profil de mappage" };
+    (profile_yaml_filter) => { "Fichiers YAML (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'exportation : {error}" };
     (profile_reset) => { "Réinitialiser" };
     (profile_delete) => { "Supprimer" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "Le plugin ne déclare aucun fichier de configuration" };
     (err_plugin_config_changed) => { "La configuration du plugin a été modifiée en externe. Redémarrez l'application avant de la modifier" };
     (err_plugin_save_usage) => { "Impossible d'enregistrer la date d'utilisation du plugin : {error}" };
-    (err_plugin_manifest_filter) => { "Déclaration de plugin (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "Sélectionner le fichier manifest.yaml du plugin\0" };
+    (err_plugin_manifest_filter) => { "Déclaration de plugin (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "Sélectionner le fichier manifest.yaml du plugin" };
     (err_plugin_open_file) => { "Impossible d'ouvrir le fichier du plugin : {error}" };
     (err_plugin_offline_guid) => { "Ce GUID est déjà installé localement. Désinstallez-le des plugins locaux avant l'installation en ligne" };
     (err_plugin_update_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être mis à jour" };

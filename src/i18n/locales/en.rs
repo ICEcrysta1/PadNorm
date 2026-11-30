@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "Copy" };
     (profile_add) => { "Add" };
     (profile_import) => { "Import" };
-    (profile_import_title) => { "Import Mapping Profile\0" };
+    (profile_import_title) => { "Import Mapping Profile" };
     (profile_import_dialog_error) => { "Failed to open the import dialog: {error}" };
     (profile_export) => { "Export" };
-    (profile_export_title) => { "Export Mapping Profile\0" };
-    (profile_yaml_filter) => { "YAML files (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "Export Mapping Profile" };
+    (profile_yaml_filter) => { "YAML files (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "Failed to open the export dialog: {error}" };
     (profile_reset) => { "Reset" };
     (profile_delete) => { "Delete" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "Plugin does not declare a configuration file" };
     (err_plugin_config_changed) => { "Plugin configuration changed externally. Restart the app before editing" };
     (err_plugin_save_usage) => { "Failed to save plugin usage time: {error}" };
-    (err_plugin_manifest_filter) => { "Plugin manifest (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "Select the plugin's manifest.yaml\0" };
+    (err_plugin_manifest_filter) => { "Plugin manifest (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "Select the plugin's manifest.yaml" };
     (err_plugin_open_file) => { "Failed to open plugin file: {error}" };
     (err_plugin_offline_guid) => { "This GUID is already installed locally. Uninstall it from Local Plugins before installing online" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };

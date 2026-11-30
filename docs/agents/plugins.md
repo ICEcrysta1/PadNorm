@@ -6,7 +6,7 @@
 
 `plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm`、引用 `src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
 
-根 Cargo workspace 包含主程序和接口包，排除整个 `plugins/` 目录。接口包只依赖 Serde。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
+根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
 ```text
 Vision_output/
@@ -14,6 +14,10 @@ Vision_output/
 ├── config/
 │   └── settings.yaml                  全局设置模板，包含第三方在线仓库地址和启停配置
 ├── crates/
+│   ├── padnorm-platform/             编译期选择宿主需要的原生服务
+│   ├── padnorm-windows-support/src/
+│   │   ├── process.rs               工作进程命名管道、隐藏启动和退出回收
+│   │   └── wait.rs                  设备及插件共用的原生唤醒事件
 │   └── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
 │       ├── Cargo.toml                 接口包元信息与Serde依赖
 │       └── src/
@@ -28,7 +32,7 @@ Vision_output/
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
 │   │   ├── io.rs                      统一文本读取、配置写盘与插件资源的流式写入
-│   │   ├── dialog.rs                  Win32 文件选择，包含本地插件清单入口
+│   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
 │   │   ├── store.rs                   全局设置及主题引用的合并保存与清理
 │   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查与目录监视
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后启动窗口及后台加载插件声明

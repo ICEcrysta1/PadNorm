@@ -1,7 +1,9 @@
 //! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
+use std::ffi::CStr;
 use std::io;
 use std::mem::size_of;
+use std::path::PathBuf;
 use std::ptr::null;
 use std::ptr::null_mut;
 
@@ -37,21 +39,78 @@ use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::core::GUID;
 
-use crate::mapping::gamepad::DeviceError;
-
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
 
+#[derive(Debug)]
+pub enum Error {
+    HidPath,
+    Property,
+    InstanceKind,
+    UsbPort,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::HidPath => "实体 HID 路径格式无效",
+            Self::Property => "设备属性的类型或长度无效",
+            Self::InstanceKind => "所选设备不是 HID 或 XUSB 手柄实例",
+            Self::UsbPort => "手柄 USB 端口号无效",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+// RawInput 保留 HID 路径，并在内部关联 XInput 来补齐双扳机和震动。
+pub const SDL_HINTS: &[(&CStr, &CStr)] = &[
+    (c"SDL_JOYSTICK_RAWINPUT", c"1"),
+    (c"SDL_XINPUT_ENABLED", c"0"),
+    (c"SDL_JOYSTICK_GAMEINPUT", c"0"),
+];
+
+pub fn sdl_library() -> io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name("SDL3.dll"))
+}
+
+pub fn same_path(left: &str, right: &str) -> bool {
+    left.eq_ignore_ascii_case(right)
+}
+
+/// RawInput 可能不报告连接方式，并把 XInput 的有线供电误报为充电。
+pub fn trust_xbox_charging(connection_known: bool) -> bool {
+    connection_known
+}
+
+pub fn controller_path(path: String, xbox: bool) -> Option<String> {
+    if xbox {
+        xbox_device_path(&path)
+    } else {
+        Some(path)
+    }
+}
+
+/// 与设备枚举的 FILETIME 到达时间使用同一时基。
+pub fn arrival_timestamp() -> u64 {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+
+    let mut completed = FILETIME::default();
+    unsafe { GetSystemTimeAsFileTime(&mut completed) };
+    (u64::from(completed.dwHighDateTime) << 32) | u64::from(completed.dwLowDateTime)
+}
+
 /// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
-pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
+pub fn interface_instance(path: &str) -> io::Result<String> {
     path.strip_prefix(r"\\?\")
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
-        .ok_or_else(|| io::Error::other(DeviceError::HidPath))
+        .ok_or_else(|| io::Error::other(Error::HidPath))
 }
 
 /// 蓝牙链路断开后 Windows 仍可能保留 HID 节点，按所选实例对应的蓝牙地址查询连接状态。
-pub(in crate::mapping::gamepad) fn bluetooth_disconnected(path: &str) -> bool {
+pub fn bluetooth_disconnected(path: &str) -> bool {
     let Ok(instance) = interface_instance(path) else {
         return false;
     };
@@ -99,7 +158,7 @@ pub(in crate::mapping::gamepad) fn bluetooth_disconnected(path: &str) -> bool {
     status == ERROR_SUCCESS && device.fConnected == 0
 }
 
-pub(in crate::mapping::gamepad) enum Interface {
+pub enum Interface {
     Physical(u64),
     Virtual,
     Unknown,
@@ -125,7 +184,7 @@ fn is_virtual_ancestor(
 }
 
 /// SDL 路径必须解析到有实体 USB 或蓝牙祖先的节点，USB/IP 输出不进入输入候选。
-pub(in crate::mapping::gamepad) fn physical_interface(path: &str) -> Interface {
+pub fn physical_interface(path: &str) -> Interface {
     let Ok(instance) = interface_instance(path) else {
         return Interface::Unknown;
     };
@@ -165,7 +224,7 @@ pub(in crate::mapping::gamepad) fn physical_interface(path: &str) -> Interface {
     }
 }
 
-pub(in crate::mapping::gamepad) fn wide(value: &str) -> Vec<u16> {
+pub(crate) fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
 
@@ -215,7 +274,7 @@ pub(crate) fn interfaces(
     }
 }
 
-pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
+pub(crate) fn device_property<const N: usize>(
     node: u32,
     key: &windows_sys::Win32::Foundation::DEVPROPKEY,
     expected_type: u32,
@@ -234,12 +293,12 @@ pub(in crate::mapping::gamepad) fn device_property<const N: usize>(
         )
     })?;
     if size as usize != N || property_type != expected_type {
-        return Err(io::Error::other(DeviceError::Property));
+        return Err(io::Error::other(Error::Property));
     }
     Ok(value)
 }
 
-pub(in crate::mapping::gamepad) fn check_config(status: u32) -> io::Result<()> {
+pub(crate) fn check_config(status: u32) -> io::Result<()> {
     if status == CR_SUCCESS {
         Ok(())
     } else {
@@ -250,7 +309,7 @@ pub(in crate::mapping::gamepad) fn check_config(status: u32) -> io::Result<()> {
 }
 
 // XUSB 接口只用作稳定身份，输入和反馈仍由对应的 SDL 句柄提供。
-pub(in crate::mapping::gamepad) fn xbox_device_path(path: &str) -> Option<String> {
+fn xbox_device_path(path: &str) -> Option<String> {
     const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
     let instance = interface_instance(path).ok()?;
     let mut candidate = None;
@@ -273,18 +332,18 @@ fn device_class(node: u32) -> io::Result<u128> {
     Ok(u128::from_be_bytes(bytes))
 }
 
-pub(in crate::mapping::gamepad) struct UsbDevice {
+pub(crate) struct UsbDevice {
     pub node: u32,
     pub hub_path: String,
     pub port: u32,
 }
 
-pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
+pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     let instance = wide(instance_id);
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(DeviceError::InstanceKind));
+        return Err(io::Error::other(Error::InstanceKind));
     }
     loop {
         let mut parent = 0;
@@ -300,7 +359,7 @@ pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<U
                 DEVPROP_TYPE_UINT32,
             )?);
             if port == 0 {
-                return Err(io::Error::other(DeviceError::UsbPort));
+                return Err(io::Error::other(Error::UsbPort));
             }
             return Ok(UsbDevice {
                 node,
@@ -313,12 +372,12 @@ pub(in crate::mapping::gamepad) fn usb_device(instance_id: &str) -> io::Result<U
 }
 
 /// 蓝牙从所选BTHENUM HID服务收集父子实例，USB仍使用原有复合设备实例组。
-pub(in crate::mapping::gamepad) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
+pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
     let instance = wide(instance_id);
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(DeviceError::InstanceKind));
+        return Err(io::Error::other(Error::InstanceKind));
     }
     let mut parent = 0;
     check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
@@ -359,5 +418,5 @@ fn controller_instances(root: u32) -> io::Result<Vec<String>> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/mapping/gamepad/discovery/native_test.rs"]
+#[path = "../tests/src/discovery_test.rs"]
 mod tests;

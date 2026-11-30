@@ -3,8 +3,9 @@
 use iced::Subscription;
 use iced::Task;
 use iced::window;
+use padnorm_platform::window as native;
 
-use super::native;
+use crate::i18n::message;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) struct Titlebar {
@@ -31,7 +32,7 @@ pub(in crate::ui) enum Message {
 impl Titlebar {
     pub(in crate::ui) fn new(wait_for_theme: bool) -> Self {
         Self {
-            height: native::HEIGHT,
+            height: native::TITLEBAR_HEIGHT,
             buttons_width: 0.0,
             opening: if wait_for_theme {
                 Opening::WaitingForTheme(None)
@@ -95,8 +96,9 @@ impl Titlebar {
     }
 
     fn install(palette: Palette, id: window::Id) -> Task<Message> {
+        let iced::Color { r, g, b, .. } = palette.background;
         window::run(id, move |window| {
-            native::install(palette, window).map_err(|error| error.to_string())
+            native::install(window, [r, g, b]).map_err(native_error)
         })
         .map(move |result| Message::Installed(id, result))
     }
@@ -110,9 +112,18 @@ impl Titlebar {
     }
 
     fn measure(palette: Palette, id: window::Id) -> Task<Message> {
+        let iced::Color { r, g, b, .. } = palette.background;
         window::run(id, move |window| {
-            native::measure(palette, window).map_err(|error| error.to_string())
+            native::measure(window, [r, g, b]).map_err(native_error)
         })
         .map(Message::Measured)
+    }
+}
+
+fn native_error(error: native::Error) -> String {
+    match error {
+        native::Error::UnsupportedHandle => message::err_ui_native_window().to_owned(),
+        native::Error::Frame(status) => message::err_ui_dwm(&status),
+        native::Error::System(error) => error.to_string(),
     }
 }

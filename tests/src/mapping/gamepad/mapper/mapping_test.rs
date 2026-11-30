@@ -599,7 +599,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
             registry,
-            crate::plugins::runtime::Wake::new().unwrap(),
+            padnorm_platform::wait::Wake::new().unwrap(),
         );
         runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -667,12 +667,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                     break;
                 }
                 assert!(started.elapsed() < Duration::from_secs(5));
-                unsafe {
-                    windows_sys::Win32::System::Threading::WaitForSingleObject(
-                        runtime.wake.handle(),
-                        1,
-                    );
-                }
+                runtime.wake.wait(Duration::from_millis(1));
             }
             mapper.contributions = runtime.outputs().to_vec();
             mapper.remix();

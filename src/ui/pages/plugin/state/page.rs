@@ -9,6 +9,7 @@ use std::time::Duration;
 use iced::Subscription;
 use iced::Task;
 use iced::futures::SinkExt;
+use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Diagnostic;
 
@@ -25,7 +26,6 @@ use crate::plugins::Registry;
 use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
-use crate::plugins::runtime::Wake;
 use crate::ui::controls::PngHandle;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;

@@ -14,35 +14,6 @@ use crate::files::directory;
 
 #[test]
 fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
-    #[cfg(windows)]
-    for (language, expected) in [
-        (0x0804, Language::ZhHans),
-        (0x1004, Language::ZhHans),
-        (0x0004, Language::ZhHans),
-        (0x7804, Language::ZhHans),
-        (0x0404, Language::ZhHant),
-        (0x0c04, Language::ZhHant),
-        (0x1404, Language::ZhHant),
-        (0x7c04, Language::ZhHant),
-        (0x0409, Language::En),
-        (0x0809, Language::En),
-        (0x040a, Language::En),
-        (0x040c, Language::Fr),
-        (0x080c, Language::Fr),
-        (0x0c0c, Language::Fr),
-        (0x000c, Language::Fr),
-        (0x0407, Language::De),
-        (0x0807, Language::De),
-        (0x0c07, Language::De),
-        (0x0007, Language::De),
-        (0x0411, Language::Ja),
-        (0x0011, Language::Ja),
-        (0x0412, Language::Ko),
-        (0x0012, Language::Ko),
-        (0, Language::En),
-    ] {
-        assert_eq!(Language::from_windows_ui_language(language), expected);
-    }
     let executable = std::env::current_exe().unwrap();
     assert_eq!(
         directory().unwrap(),

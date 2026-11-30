@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "Kopieren" };
     (profile_add) => { "Hinzufügen" };
     (profile_import) => { "Importieren" };
-    (profile_import_title) => { "Belegungsprofil importieren\0" };
+    (profile_import_title) => { "Belegungsprofil importieren" };
     (profile_import_dialog_error) => { "Importdialog konnte nicht geöffnet werden: {error}" };
     (profile_export) => { "Exportieren" };
-    (profile_export_title) => { "Belegungsprofil exportieren\0" };
-    (profile_yaml_filter) => { "YAML-Dateien (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "Belegungsprofil exportieren" };
+    (profile_yaml_filter) => { "YAML-Dateien (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "Exportdialog konnte nicht geöffnet werden: {error}" };
     (profile_reset) => { "Zurücksetzen" };
     (profile_delete) => { "Löschen" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "Das Plugin deklariert keine Konfigurationsdatei" };
     (err_plugin_config_changed) => { "Die Plugin-Konfiguration wurde extern geändert. Die Anwendung vor dem Bearbeiten neu starten" };
     (err_plugin_save_usage) => { "Plugin-Nutzungszeit konnte nicht gespeichert werden: {error}" };
-    (err_plugin_manifest_filter) => { "Plugin-Manifest (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "manifest.yaml des Plugins auswählen\0" };
+    (err_plugin_manifest_filter) => { "Plugin-Manifest (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "manifest.yaml des Plugins auswählen" };
     (err_plugin_open_file) => { "Plugin-Datei konnte nicht geöffnet werden: {error}" };
     (err_plugin_offline_guid) => { "Diese GUID ist bereits lokal installiert. Vor der Online-Installation unter Lokale Plugins deinstallieren" };
     (err_plugin_update_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können aktualisiert werden" };

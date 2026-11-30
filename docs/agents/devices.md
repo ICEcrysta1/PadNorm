@@ -5,6 +5,18 @@
 ## 目录与职责
 
 ```text
+crates/
+├── padnorm-platform/src/lib.rs      由编译目标决定设备平台实现
+├── padnorm-windows-support/src/
+│   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
+│   ├── hiding.rs                    HidHide 驱动操作、隔离租约和监护进程
+│   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
+│   ├── virtual_usb.rs               VIIPER 运行库路径、XInput 槽位和 USB/IP 重连清理
+│   └── wait.rs                      唤醒事件和设备循环的高精度等待
+└── padnorm-viiper/
+    ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
+    └── upstream/                    固定上游补丁、构建脚本与发布资源说明
+
 src/mapping/gamepad/
 ├── device/
 │   ├── mod.rs                        设备运行入口、模型与隔离模块
@@ -17,11 +29,10 @@ src/mapping/gamepad/
 │   │   └── status.rs                 实体清单、单设备接管阶段、统计与电量、已记忆设备和插件状态按变化发布，统一持有发送端
 │   ├── session.rs                    SDL 实体、HidHide 租约、同型号虚拟输出和反馈的启停
 │   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、触点及传感器快照、实体电量、震动和灯色
-│   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
+│   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及本地化诊断
 ├── discovery/
 │   ├── mod.rs                        实体发现模块声明与导出
-│   ├── state.rs                      实体发现结果、连接类型及能力快照
-│   └── native.rs                     Windows 实体分组、蓝牙连接查询、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
+│   └── state.rs                      实体发现结果、连接类型及能力快照
 ├── inputs/
 │   ├── mod.rs                        抽象输入模块声明与导出
 │   ├── state.rs                      按控件身份读写手柄输入、触点与传感器快照
@@ -34,21 +45,20 @@ src/mapping/gamepad/
 └── outputs/
     ├── mod.rs                        原生输出模块声明与导出
     ├── quantization.rs               共享的摇杆轴量化
-    ├── viiper.rs                     运行库加载、USB/IP 服务生命周期、端口与反馈回调归属
+    ├── viiper.rs                     VIIPER 退出清理的等待与本地化诊断
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出
     │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
-    │   ├── native.rs                 挂接同型号虚拟 USB 端点，提交结构化状态并注册反馈回调
-    │   └── viiper/                   VIIPER 源码补丁与构建说明
+    │   └── native.rs                 以 VIIPER 创建同型号虚拟端点，转换设备状态及本地化错误
     └── xbox/
         ├── mod.rs                    Xbox 协议模块声明与导出
         ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
-        └── native.rs                 固定虚拟 Xbox 360 身份、XInput 就绪确认、提交与震动回调
+        └── native.rs                 协调 Xbox 360 虚拟端点创建、平台就绪检查和状态提交
 
 src/mapping/
-├── keyboard/outputs/native.rs       Win32 键盘事件
-├── mouse/outputs/native.rs           Win32 鼠标事件与滚轮上升沿
-└── injection.rs                      键鼠共用的边沿同步、失败处理与 Win32 事件提交
+├── keyboard/outputs/native.rs       同步键盘映射状态并提交平台输出
+├── mouse/outputs/native.rs           同步鼠标映射状态并提交平台输出
+└── injection.rs                      键鼠共用的边沿同步和错误格式化
 
 src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML

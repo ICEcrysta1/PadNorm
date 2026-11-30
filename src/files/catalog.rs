@@ -12,6 +12,8 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_platform::directory_watch::ChangeWatch;
+
 use super::store::SETTINGS_WRITE;
 use crate::files::io::WriteMode;
 use crate::files::io::create_if_missing;
@@ -290,8 +292,9 @@ impl Snapshot {
         current.settings.validate()?;
         let content = current.profile_text(&source_path)?;
         let path = directory.join(self.device.id).join(&name);
-        // Windows 的仅大小写改名仍指向同一文件，不经过排他新建。
-        let case_only = cfg!(windows) && source.eq_ignore_ascii_case(&name);
+        // 大小写不敏感时，仅改变大小写仍指向同一文件。
+        let case_only =
+            padnorm_platform::filesystem::case_insensitive() && source.eq_ignore_ascii_case(&name);
         if case_only {
             fs::rename(&source_path, &path)?;
         } else {
@@ -784,166 +787,6 @@ impl CatalogFeed {
     }
 }
 
-/// 配置目录的系统变更通知，刷新失败时允许按退避期限唤醒。
-#[cfg(windows)]
-struct ChangeWatch {
-    directory: std::os::windows::io::OwnedHandle,
-    event: std::os::windows::io::OwnedHandle,
-    buffer: Vec<u32>,
-    overlapped: windows_sys::Win32::System::IO::OVERLAPPED,
-}
-
-#[cfg(windows)]
-impl ChangeWatch {
-    fn new(directory: &Path) -> io::Result<Self> {
-        use std::os::windows::ffi::OsStrExt;
-        use std::os::windows::io::AsRawHandle;
-        use std::os::windows::io::FromRawHandle;
-
-        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-        use windows_sys::Win32::Storage::FileSystem::CreateFileW;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED;
-        use windows_sys::Win32::Storage::FileSystem::FILE_LIST_DIRECTORY;
-        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
-        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
-        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
-        use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
-        use windows_sys::Win32::System::Threading::CreateEventW;
-
-        let wide: Vec<u16> = directory
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-        let handle = unsafe {
-            CreateFileW(
-                wide.as_ptr(),
-                FILE_LIST_DIRECTORY,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                std::ptr::null(),
-                OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
-                std::ptr::null_mut(),
-            )
-        };
-        if handle == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-        let directory = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle) };
-        let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
-        if event.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let event = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(event) };
-        let mut overlapped: windows_sys::Win32::System::IO::OVERLAPPED =
-            unsafe { std::mem::zeroed() };
-        overlapped.hEvent = event.as_raw_handle();
-        Ok(Self {
-            directory,
-            event,
-            buffer: vec![0; 1024],
-            overlapped,
-        })
-    }
-
-    /// 武装一次目录变更通知，返回是否成功。先于刷新调用，使刷新读盘期间的变更也被捕获，
-    /// 避免“读盘—重新武装”间隙漏事件。
-    fn arm(&mut self) -> bool {
-        use std::os::windows::io::AsRawHandle;
-
-        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_DIR_NAME;
-        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_FILE_NAME;
-        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_LAST_WRITE;
-        use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_SIZE;
-        use windows_sys::Win32::Storage::FileSystem::ReadDirectoryChangesW;
-        use windows_sys::Win32::System::Threading::ResetEvent;
-
-        unsafe {
-            ResetEvent(self.event.as_raw_handle());
-            ReadDirectoryChangesW(
-                self.directory.as_raw_handle(),
-                self.buffer.as_mut_ptr().cast(),
-                (self.buffer.len() * std::mem::size_of::<u32>()) as u32,
-                1,
-                FILE_NOTIFY_CHANGE_FILE_NAME
-                    | FILE_NOTIFY_CHANGE_DIR_NAME
-                    | FILE_NOTIFY_CHANGE_SIZE
-                    | FILE_NOTIFY_CHANGE_LAST_WRITE,
-                std::ptr::null_mut(),
-                &mut self.overlapped,
-                None,
-            ) != 0
-        }
-    }
-
-    /// 等待已武装的通知到达；按 250ms 切片轮询停止标志以便及时退出，通知到达即时唤醒。
-    /// 返回前完成或取消本次 I/O，可立即重新武装。
-    fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
-        use std::os::windows::io::AsRawHandle;
-
-        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
-        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
-        use windows_sys::Win32::System::IO::GetOverlappedResult;
-        use windows_sys::Win32::System::Threading::WaitForSingleObject;
-
-        let deadline = retry.map(|delay| Instant::now() + delay);
-        let outcome = crate::wait::wait_until(
-            deadline,
-            WATCH_WAIT_SLICE,
-            |chunk| {
-                // Win32 以整毫秒计时，向上取整避免在不足 1ms 时空转。
-                let timeout = chunk.as_nanos().div_ceil(1_000_000) as u32;
-                match unsafe { WaitForSingleObject(self.event.as_raw_handle(), timeout) } {
-                    WAIT_OBJECT_0 => Ok(Some(())),
-                    WAIT_TIMEOUT => Ok(None),
-                    _ => Err(io::Error::last_os_error()),
-                }
-            },
-            should_stop,
-        );
-        match outcome {
-            Ok(crate::wait::WaitOutcome::Ready(())) => unsafe {
-                // 缓冲溢出等错误同样视为有变更；内容无需解读，刷新以磁盘原文为准。
-                let mut returned = 0;
-                GetOverlappedResult(
-                    self.directory.as_raw_handle(),
-                    &self.overlapped,
-                    &mut returned,
-                    0,
-                );
-            },
-            outcome => {
-                // 内核等待失败时短暂退避，避免重新武装后空转。
-                if outcome.is_err() {
-                    sleep_until_stop(WATCH_WAIT_SLICE, should_stop);
-                }
-                self.cancel();
-            }
-        }
-    }
-
-    /// 取消并等待已武装的异步通知完成，确保内核停止写入缓冲区后才释放缓冲区与 OVERLAPPED。
-    /// 关闭目录句柄不能替代等待异步取消完成，提前退出路径必须先调用本方法再销毁监视器。
-    fn cancel(&mut self) {
-        use std::os::windows::io::AsRawHandle;
-
-        use windows_sys::Win32::System::IO::CancelIoEx;
-        use windows_sys::Win32::System::IO::GetOverlappedResult;
-
-        unsafe {
-            CancelIoEx(self.directory.as_raw_handle(), &self.overlapped);
-            let mut returned = 0;
-            GetOverlappedResult(
-                self.directory.as_raw_handle(),
-                &self.overlapped,
-                &mut returned,
-                1,
-            );
-        }
-    }
-}
-
 pub(crate) enum WatchRefresh {
     Ready,
     Retry,
@@ -956,29 +799,19 @@ pub(crate) fn watch_directory(
     should_stop: impl Fn() -> bool,
     mut refresh: impl FnMut() -> WatchRefresh,
 ) {
-    #[cfg(windows)]
     let mut change = ChangeWatch::new(directory).ok();
     let mut delay = Duration::from_secs(1);
     while !should_stop() {
         // 初始化失败后每轮重试建立监听，目录恢复即回到事件驱动，而非永久退化为轮询。
-        #[cfg(windows)]
         if change.is_none() {
             change = ChangeWatch::new(directory).ok();
         }
         // 先武装通知再刷新：刷新读盘期间的磁盘变更也被捕获，纯事件驱动不漏事件。
-        #[cfg(windows)]
-        let armed = match &mut change {
-            Some(change) => change.arm(),
-            None => false,
-        };
+        let armed = change
+            .as_mut()
+            .and_then(|change| change.arm().then_some(change));
         let result = refresh();
         if matches!(result, WatchRefresh::Stop) {
-            // 接收端关闭等致刷新拒绝时，已武装的异步通知仍须取消并等待完成，
-            // 再销毁监视器，避免缓冲区与 OVERLAPPED 在内核停止写入前被释放。
-            #[cfg(windows)]
-            if armed && let Some(change) = &mut change {
-                change.cancel();
-            }
             return;
         }
         let retry = if matches!(result, WatchRefresh::Retry) {
@@ -989,14 +822,23 @@ pub(crate) fn watch_directory(
             delay = Duration::from_secs(1);
             None
         };
-        #[cfg(windows)]
-        match &mut change {
-            Some(change) if armed => change.wait(&should_stop, retry),
-            // 武装失败或通知不可用：1s 退避后重试，降低故障时读盘频率（仍切片轮询停止）。
-            _ => sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop),
+        if let Some(change) = armed {
+            let outcome = crate::wait::wait_until(
+                retry.map(|delay| Instant::now() + delay),
+                WATCH_WAIT_SLICE,
+                |chunk| change.wait(chunk),
+                &should_stop,
+            );
+            if !matches!(outcome, Ok(crate::wait::WaitOutcome::Ready(()))) {
+                if outcome.is_err() {
+                    sleep_until_stop(WATCH_WAIT_SLICE, &should_stop);
+                }
+                change.cancel();
+            }
+        } else {
+            // 武装失败或通知不可用：退避后重试，降低故障时读盘频率。
+            sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop);
         }
-        #[cfg(not(windows))]
-        sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop);
     }
 }
 

@@ -2,13 +2,7 @@
 
 use std::collections::VecDeque;
 use std::io;
-use std::os::windows::io::AsRawHandle;
-use std::os::windows::io::FromRawHandle;
-use std::os::windows::io::OwnedHandle;
-use std::os::windows::process::CommandExt;
 use std::process::Command;
-use std::process::Stdio;
-use std::ptr::null;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::Receiver;
@@ -17,6 +11,9 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_platform::process::WorkerListener;
+use padnorm_platform::process::spawn_worker;
+use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 #[cfg(test)]
@@ -24,18 +21,8 @@ use padnorm_plugin_api::InputFrame;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
-use tokio::net::windows::named_pipe::ServerOptions;
 use tokio::sync::mpsc as async_mpsc;
 use tokio::sync::oneshot;
-use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
-use windows_sys::Win32::System::JobObjects::CreateJobObjectW;
-use windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-use windows_sys::Win32::System::JobObjects::JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
-use windows_sys::Win32::System::JobObjects::JobObjectExtendedLimitInformation;
-use windows_sys::Win32::System::JobObjects::SetInformationJobObject;
-use windows_sys::Win32::System::Threading::CreateEventW;
-use windows_sys::Win32::System::Threading::ResetEvent;
-use windows_sys::Win32::System::Threading::SetEvent;
 
 use super::PluginInput;
 use super::Registry;
@@ -50,34 +37,6 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
 #[cfg(test)]
 pub(crate) const REPORT_IDLE_INTERVAL: Duration = Duration::from_millis(100);
-
-#[derive(Clone)]
-pub(crate) struct Wake(Arc<OwnedHandle>);
-
-impl Wake {
-    pub(crate) fn new() -> io::Result<Self> {
-        let handle = unsafe { CreateEventW(null(), 1, 0, null()) };
-        if handle.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self(Arc::new(unsafe {
-            OwnedHandle::from_raw_handle(handle)
-        })))
-    }
-    pub(crate) fn signal(&self) {
-        unsafe {
-            SetEvent(self.0.as_raw_handle());
-        }
-    }
-    pub(crate) fn clear(&self) {
-        unsafe {
-            ResetEvent(self.0.as_raw_handle());
-        }
-    }
-    pub(crate) fn handle(&self) -> windows_sys::Win32::Foundation::HANDLE {
-        self.0.as_raw_handle()
-    }
-}
 
 enum Initialization {
     Pending(Instant),
@@ -283,7 +242,6 @@ pub(crate) fn load_theme(
     result
 }
 
-// Job 的关闭仅回收本会话；宿主异常退出时 Windows 同样关闭句柄并终止工作进程。
 async fn supervise(
     directory: std::path::PathBuf,
     start: Request,
@@ -294,60 +252,23 @@ async fn supervise(
     wake: &Wake,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
-    use std::sync::atomic::AtomicU64;
-    use std::sync::atomic::Ordering;
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let pipe = format!(
-        r"\\.\pipe\padnorm-plugin-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    );
-    let server = ServerOptions::new()
-        .first_pipe_instance(true)
-        .reject_remote_clients(true)
-        .create(&pipe)?;
-    let raw_job = unsafe { CreateJobObjectW(null(), null()) };
-    if raw_job.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let _job = unsafe { OwnedHandle::from_raw_handle(raw_job) };
-    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if unsafe {
-        SetInformationJobObject(
-            raw_job,
-            JobObjectExtendedLimitInformation,
-            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-            std::mem::size_of_val(&limits) as u32,
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
+    let listener = WorkerListener::bind()?;
     let mut command = Command::new(std::env::current_exe()?);
     #[cfg(not(test))]
-    command.arg("--plugin-worker").arg(&directory).arg(&pipe);
+    command
+        .arg("--plugin-worker")
+        .arg(&directory)
+        .arg(listener.address());
     #[cfg(test)]
-    tests::configure_worker(&mut command, &directory, &pipe);
-    let mut child = command
-        .creation_flags(0x08000000)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .spawn()?;
-    if unsafe { AssignProcessToJobObject(raw_job, child.as_raw_handle()) } == 0 {
-        let error = io::Error::last_os_error();
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
-    }
+    tests::configure_worker(&mut command, &directory, listener.address());
+    let (mut child, _job) = spawn_worker(&mut command)?;
     let result = async {
-        tokio::select! {
-            result = server.connect() => result?,
+        let connection = tokio::select! {
+            result = listener.accept() => result?,
             _ = &mut stop => return Ok(()),
             _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(message::err_plugin_pipe_timeout())),
-        }
-        let (mut reader, mut writer) = tokio::io::split(server);
+        };
+        let (mut reader, mut writer) = tokio::io::split(connection);
         tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
             .await.map_err(io::Error::other)??;
         let sender = sender.clone();

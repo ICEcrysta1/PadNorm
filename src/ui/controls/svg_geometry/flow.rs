@@ -76,7 +76,7 @@ impl Default for FlowAnimation {
             start: now,
             last_frame: now,
             background_gen: crate::ui::window::background_state().0,
-            resize_gen: crate::ui::titlebar::resize_state().0,
+            resize_gen: padnorm_platform::window::resize_state().0,
             elapsed: 0.0,
         }
     }
@@ -124,7 +124,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
                 .advance(
                     *now,
                     crate::ui::window::background_state(),
-                    crate::ui::titlebar::resize_state(),
+                    padnorm_platform::window::resize_state(),
                 )
                 .then(|| {
                     shader::Action::request_redraw_at(

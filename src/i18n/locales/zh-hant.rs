@@ -52,11 +52,11 @@ macro_rules! message {
     (profile_copy) => { "複製" };
     (profile_add) => { "新增" };
     (profile_import) => { "匯入" };
-    (profile_import_title) => { "匯入映射設定\0" };
+    (profile_import_title) => { "匯入映射設定" };
     (profile_import_dialog_error) => { "開啟匯入對話方塊失敗：{error}" };
     (profile_export) => { "匯出" };
-    (profile_export_title) => { "匯出映射設定\0" };
-    (profile_yaml_filter) => { "YAML 檔案 (*.yaml;*.yml)\0*.yaml;*.yml\0\0" };
+    (profile_export_title) => { "匯出映射設定" };
+    (profile_yaml_filter) => { "YAML 檔案 (*.yaml;*.yml)" };
     (profile_export_dialog_error) => { "開啟匯出對話方塊失敗：{error}" };
     (profile_reset) => { "重設" };
     (profile_delete) => { "刪除" };
@@ -399,8 +399,8 @@ macro_rules! message {
     (err_plugin_no_config) => { "外掛未宣告設定檔" };
     (err_plugin_config_changed) => { "外掛設定已被外部修改，請重啟程式重新讀取後編輯" };
     (err_plugin_save_usage) => { "儲存外掛使用時間失敗：{error}" };
-    (err_plugin_manifest_filter) => { "外掛能力聲明 (manifest.yaml)\0manifest.yaml\0\0" };
-    (err_plugin_manifest_title) => { "選擇外掛的 manifest.yaml\0" };
+    (err_plugin_manifest_filter) => { "外掛能力聲明 (manifest.yaml)" };
+    (err_plugin_manifest_title) => { "選擇外掛的 manifest.yaml" };
     (err_plugin_open_file) => { "開啟外掛檔案失敗：{error}" };
     (err_plugin_offline_guid) => { "相同 GUID 已通過本機安裝，請先在本機外掛庫解除安裝，線上庫不會覆蓋本機外掛" };
     (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };

@@ -4,10 +4,10 @@ mod encoding;
 #[cfg(windows)]
 mod native;
 
-pub(crate) use encoding::DeviceState;
 #[cfg(test)]
 pub(crate) use encoding::decode_stick;
 #[cfg(test)]
 pub(crate) use encoding::encode_position;
+pub(crate) use encoding::from_mapped;
 #[cfg(windows)]
 pub(crate) use native::NativeDevice;
