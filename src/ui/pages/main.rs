@@ -11,6 +11,7 @@ use padnorm_plugin_api::Diagnostic;
 
 use super::catalog;
 use super::catalog::Catalog;
+use super::mapping::other_config_view;
 use super::mapping::workspace;
 use super::plugin;
 use super::setting;
@@ -28,6 +29,7 @@ use crate::ui::theme::Palette;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum Page {
     Mapping,
+    OtherConfig,
     Plugin,
     Setting,
 }
@@ -287,6 +289,9 @@ impl MainPage {
                 .mapping
                 .view(palette, &self.catalog, &self.plugin.button_icons)
                 .map(Message::Mapping),
+            Page::OtherConfig => {
+                other_config_view(palette, &self.mapping, &self.catalog).map(Message::Mapping)
+            }
             Page::Plugin => {
                 self.plugin
                     .view(palette, &self.online.catalog, self.online.refresh.running())
@@ -319,7 +324,7 @@ impl MainPage {
                 .plugin
                 .properties(palette, &self.online.catalog)
                 .map(Message::Plugin),
-            Page::Setting => Space::new().into(),
+            Page::OtherConfig | Page::Setting => Space::new().into(),
         }
     }
 

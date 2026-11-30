@@ -47,6 +47,8 @@ use super::positions::IMAGE_WIDTH;
 use crate::i18n::message;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::settings::profile::Layer;
 use crate::ui::controls;
 use crate::ui::controls::art::GamepadArt;
@@ -94,7 +96,6 @@ struct PlacedControl {
 }
 
 struct Builtin {
-    device: &'static DeviceDefinition,
     controls: Vec<PlacedControl>,
     geometry: SvgGeometry,
     reference: OnceLock<Layout>,
@@ -146,7 +147,6 @@ impl Builtin {
             })
             .collect::<io::Result<_>>()?;
         Ok(Self {
-            device,
             controls,
             geometry,
             reference: OnceLock::new(),
@@ -502,13 +502,15 @@ impl Diagram {
         })
     }
 
+    #[expect(clippy::too_many_arguments, reason = "分别传入实体能力和虚拟输出型号")]
     pub(super) fn view<'a>(
         &'a self,
         palette: Palette,
         selected: Selection,
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
-        capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
+        capabilities: InputCapabilities,
+        output: DeviceKind,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         let theme = palette;
@@ -575,9 +577,9 @@ impl Diagram {
                             )]
                             let binding =
                                 draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                            target_icon(palette, &binding.target, frame.builtin.device, icons)
+                            target_icon(palette, &binding.target, output, icons)
                         }
-                        _ => target.selection.icon(palette, frame.builtin.device).into(),
+                        _ => target.selection.icon(palette, output).into(),
                     };
                     let control = controls::mapping_button(
                         palette,

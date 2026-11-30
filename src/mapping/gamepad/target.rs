@@ -14,6 +14,7 @@ use super::Axis;
 use super::TouchpadAction;
 use super::TouchpadSide;
 use super::device::models::DeviceDefinition;
+use super::device::models::DeviceKind;
 use crate::mapping::TargetRole;
 use crate::mapping::ValidationError;
 
@@ -343,9 +344,9 @@ impl<'de> Deserialize<'de> for Target {
 }
 
 impl Target {
-    pub(crate) fn is_supported_by(&self, device: &DeviceDefinition) -> bool {
+    pub(crate) fn is_supported_by(&self, output: DeviceKind) -> bool {
         match self {
-            Self::Gamepad { gamepad } => device.supports_output_button(*gamepad),
+            Self::Gamepad { gamepad } => output.output_buttons().contains(gamepad),
             _ => true,
         }
     }

@@ -21,9 +21,11 @@ impl NativeDevice {
             DeviceKind::Xbox360 => unreachable!("Xbox 使用独立的 VIIPER 状态接口"),
         };
         // 应用和测试传入随构建部署的 VIIPER 运行库。
-        unsafe { DualSense::open(path, model, viiper::cancel_reconnect) }
+        let device = unsafe { DualSense::open(path, model, viiper::cancel_reconnect) }
             .map(Self)
-            .map_err(viiper::localize)
+            .map_err(viiper::localize)?;
+        device.submit(DeviceState::default())?;
+        Ok(device)
     }
 
     pub fn feedback(&self) -> Feedback {

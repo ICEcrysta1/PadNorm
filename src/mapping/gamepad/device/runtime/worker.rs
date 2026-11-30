@@ -29,6 +29,7 @@ use crate::files::catalog::DeviceProfile;
 use crate::files::catalog::Update;
 use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Registry;
@@ -212,13 +213,76 @@ impl Runtime {
                 }
             }
             Update::Profile(next) => {
-                if let Some(current) = self.active.as_mut()
-                    && current.model.id == next.device.id
-                {
-                    current.mapping.replace(next.profile.clone());
-                }
+                self.apply_profile(next.device.id, &next.profile);
                 self.profiles.insert(next.device.id, next.profile);
             }
+        }
+    }
+
+    fn apply_profile(&mut self, model_id: &str, profile: &Profile) {
+        let Some(current) = self
+            .active
+            .as_mut()
+            .filter(|current| current.model.id == model_id)
+        else {
+            return;
+        };
+        let kind = profile.output_kind(current.model);
+        let previous = current.device.output_kind();
+        if previous == Some(kind) {
+            current.mapping.replace_if_changed(profile.clone());
+            return;
+        }
+
+        let reenumerated = (current.model.is_xbox()
+            && (kind == DeviceKind::Xbox360 || previous == Some(DeviceKind::Xbox360)))
+        .then(|| current.id.clone());
+        let switched = current.release_injected_inputs().and_then(|()| {
+            current
+                .device
+                .switch_output(kind, &current.id, current.model, &mut self.sdl)
+        });
+        let failure = if current.device.output_kind().is_some() {
+            let resumed = (|| {
+                // 切换或回退后取当前实体样本，不能把暂停前的输出再次发送。
+                self.sdl.poll(|_, _| {})?;
+                let sample = self.sdl.sample(&current.id).copied().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::NotConnected,
+                        DeviceError::Disconnected(current.model.name),
+                    )
+                })?;
+                if switched.is_ok() {
+                    current.mapping.replace_if_changed(profile.clone());
+                }
+                if let Some(device) = self.sdl.devices().find(|device| device.id == current.id) {
+                    current.mapping.set_input_capabilities(device.capabilities);
+                }
+                current.forward(Some(sample)).map(drop)
+            })();
+            match resumed {
+                Ok(()) => {
+                    if let Err(error) = switched {
+                        crate::messages::error(
+                            crate::messages::Category::Mapping,
+                            error.to_string(),
+                        );
+                    }
+                    None
+                }
+                Err(error) => {
+                    crate::with_cleanup(switched, Err(error), crate::Cleanup::Device).err()
+                }
+            }
+        } else {
+            switched.err()
+        };
+        if let Some(error) = failure {
+            let _ = self.close_active(Some(error));
+        }
+        if let Some(id) = reenumerated {
+            // 也涵盖切换失败后的清理，避免本次重枚举触发自动接管。
+            self.auto_attempted.insert(id, arrival_timestamp());
         }
     }
 
@@ -358,12 +422,15 @@ impl Runtime {
         }
         self.status.set_session(&id, Phase::Starting, None);
         let capabilities = device.capabilities;
-        let opened = Session::open(&device, model, &mut self.sdl).and_then(|(device, sample)| {
+        let profile = self.profiles[model.id].clone();
+        let output = profile.output_kind(model);
+        let opened = Session::open(&device, model, output, &mut self.sdl);
+        let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(
                 id.clone(),
                 model,
                 device,
-                self.profiles[model.id].clone(),
+                profile,
                 capabilities,
                 self.plugin_registry.clone(),
                 self.wake.clone(),

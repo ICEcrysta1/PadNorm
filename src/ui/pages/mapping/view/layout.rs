@@ -1,4 +1,4 @@
-//! 映射工作区的页面布局、工具栏和图形及属性栏入口。
+//! 映射工作区共用的工具栏、配置栏及图形和属性栏入口。
 
 use iced::Border;
 use iced::Element;
@@ -6,6 +6,7 @@ use iced::Fill;
 use iced::Font;
 use iced::Pixels;
 use iced::font;
+use iced::widget::Container;
 use iced::widget::Space;
 use iced::widget::column;
 use iced::widget::container;
@@ -40,117 +41,36 @@ impl Page {
         baseline: &'a Snapshot,
         catalog: &Catalog,
         icons: &'a ButtonIcons,
-    ) -> Element<'a, Message> {
-        let locked = catalog.mapping_busy();
-        let saving_locked = !locked && catalog.busy();
-        let dirty = self.dirty();
-        let can_discard = dirty || self.conflict;
-        let header = responsive(move |size| {
-            let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
-            let title = || {
-                text(message::mapping_title())
-                    .font(Font {
-                        weight: font::Weight::Semibold,
-                        ..theme::FONT
-                    })
-                    .size(24)
-                    .line_height(Pixels(35.0))
-                    .color(palette.text_bright)
-            };
-            let discard = controls::button(
-                palette,
-                row![
-                    controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
-                        .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
-                    label(palette, message::ui_reload()).color_maybe(None::<iced::Color>),
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Standard,
-            )
-            .on_press_maybe(can_discard.then_some(Message::Discard));
-            let save = controls::button(
-                palette,
-                row![
-                    check_icon(14, palette.success_foreground).opacity(if dirty {
-                        1.0_f32
-                    } else {
-                        0.5_f32
-                    }),
-                    label(palette, message::ui_save_apply()).color_maybe(None::<iced::Color>),
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Success,
-            )
-            .on_press_maybe(dirty.then_some(Message::Save));
-            let save = controls::lock_input(saving_locked, save);
-            let actions: Element<'_, Message> = if size.width < 300.0 {
-                column![discard, save].spacing(8).into()
-            } else {
-                row![discard, save].spacing(8).into()
-            };
-            // 窄窗口让操作换行，避免压缩标题或遮挡图形。
-            if size.width < 640.0 {
-                column![column![breadcrumb(), title()].spacing(5), actions]
-                    .spacing(10)
-                    .into()
-            } else {
-                // 操作按钮与大字标题同一行居中对齐，面包屑独立在上方。
-                column![
-                    breadcrumb(),
-                    row![title().width(Fill), actions]
-                        .spacing(10)
-                        .align_y(iced::alignment::Vertical::Center)
-                ]
-                .spacing(5)
-                .into()
-            }
-        })
-        .height(iced::Shrink);
-        let catalog = &baseline.settings.devices[self.device.id];
-        let current = row![
-            profile_icon(palette, true),
-            label(palette, profile_name(&catalog.active)).color(palette.text_bright),
-        ]
-        .spacing(9)
-        .align_y(iced::Center);
-        let bar = container(
-            row![
-                current,
-                label(palette, message::mapping_layer()).color(palette.text_bright),
-                controls::segmented(
-                    palette,
-                    &[0, 1, 2, 3],
-                    |layer| layer == self.layer,
-                    |layer| Some(Message::Layer(layer)),
-                    controls::SegmentedAppearance::Inset,
-                ),
-            ]
-            .spacing(12)
-            .align_y(iced::Center),
-        )
-        .padding(12)
-        .width(Fill)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
-        let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
-        body = body.push(self.diagram.view(
+    ) -> Element<'a, WorkspaceMessage> {
+        let id = self.device.id;
+        let device = self.device.name;
+        let profile = profile_name(&baseline.settings.devices[id].active);
+        let header = header(
             palette,
-            self.selected,
-            &self.draft.layers[self.layer],
-            self.layer_changes(),
-            self.capabilities,
-            icons,
-        ));
+            message::mapping_breadcrumb(&format_args!("{device}   /   {profile}")),
+            message::mapping_title(),
+            Some(self),
+            catalog,
+        );
+        let bar = profile_bar(palette, profile, Some((id, self.layer)));
+        let diagram = self
+            .diagram
+            .view(
+                palette,
+                self.selected,
+                &self.draft.layers[self.layer],
+                self.layer_changes(),
+                self.capabilities,
+                self.draft.output_kind(self.device),
+                icons,
+            )
+            .map(move |message| WorkspaceMessage::ButtonMapping(id, message));
+        let body = column![header, bar, diagram]
+            .spacing(20)
+            .width(Fill)
+            .height(Fill);
         controls::lock_input(
-            locked,
+            catalog.mapping_busy(),
             controls::panel(palette, body, palette.background).padding(20),
         )
     }
@@ -169,6 +89,124 @@ impl Page {
     }
 }
 
+pub(super) fn header(
+    palette: Palette,
+    breadcrumb: String,
+    title: &'static str,
+    page: Option<&Page>,
+    catalog: &Catalog,
+) -> Element<'static, WorkspaceMessage> {
+    let (discard, save) = page.map_or((None, None), |page| {
+        let id = page.device.id;
+        let dirty = page.dirty();
+        (
+            (dirty || page.conflict)
+                .then_some(WorkspaceMessage::ButtonMapping(id, Message::Discard)),
+            dirty.then_some(WorkspaceMessage::ButtonMapping(id, Message::Save)),
+        )
+    });
+    let saving_locked = !catalog.mapping_busy() && catalog.busy();
+    responsive(move |size| {
+        let breadcrumb = || caption(palette, breadcrumb.clone());
+        let title = || {
+            text(title)
+                .font(Font {
+                    weight: font::Weight::Semibold,
+                    ..theme::FONT
+                })
+                .size(24)
+                .line_height(Pixels(35.0))
+                .color(palette.text_bright)
+        };
+        let discard = controls::button(
+            palette,
+            row![
+                controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
+                    .opacity(if discard.is_some() { 1.0_f32 } else { 0.5_f32 }),
+                label(palette, message::ui_reload()).color_maybe(None::<iced::Color>),
+            ]
+            .spacing(7)
+            .align_y(iced::Center),
+            controls::ButtonTone::Standard,
+        )
+        .on_press_maybe(discard.clone());
+        let save = controls::button(
+            palette,
+            row![
+                check_icon(14, palette.success_foreground).opacity(if save.is_some() {
+                    1.0_f32
+                } else {
+                    0.5_f32
+                }),
+                label(palette, message::ui_save_apply()).color_maybe(None::<iced::Color>),
+            ]
+            .spacing(7)
+            .align_y(iced::Center),
+            controls::ButtonTone::Success,
+        )
+        .on_press_maybe(save.clone());
+        let save = controls::lock_input(saving_locked, save);
+        let actions: Element<'_, WorkspaceMessage> = if size.width < 300.0 {
+            column![discard, save].spacing(8).into()
+        } else {
+            row![discard, save].spacing(8).into()
+        };
+        // 窄窗口让操作换行，避免压缩标题或遮挡图形。
+        if size.width < 640.0 {
+            column![column![breadcrumb(), title()].spacing(5), actions]
+                .spacing(10)
+                .into()
+        } else {
+            column![
+                breadcrumb(),
+                row![title().width(Fill), actions]
+                    .spacing(10)
+                    .align_y(iced::Center)
+            ]
+            .spacing(5)
+            .into()
+        }
+    })
+    .height(iced::Shrink)
+    .into()
+}
+
+pub(super) fn profile_bar<'a>(
+    palette: Palette,
+    profile: &'a str,
+    layer: Option<(&'static str, usize)>,
+) -> Container<'a, WorkspaceMessage> {
+    let current = row![
+        profile_icon(palette, true),
+        label(palette, profile).color(palette.text_bright),
+    ]
+    .spacing(9)
+    .align_y(iced::Center);
+    let mut bar = row![current].spacing(12).align_y(iced::Center);
+    if let Some((id, current_layer)) = layer {
+        bar = bar
+            .push(label(palette, message::mapping_layer()).color(palette.text_bright))
+            .push(controls::segmented(
+                palette,
+                &[0, 1, 2, 3],
+                |layer| layer == current_layer,
+                |layer| Some(WorkspaceMessage::ButtonMapping(id, Message::Layer(layer))),
+                controls::SegmentedAppearance::Inset,
+            ));
+    }
+    container(bar)
+        .padding(12)
+        .width(Fill)
+        .style(move |_| container::Style {
+            background: Some(palette.control.into()),
+            border: Border {
+                radius: 6.0.into(),
+                ..Border::default()
+            },
+            ..Default::default()
+        })
+}
+
 impl Workspace {
     pub(in crate::ui) fn view<'a>(
         &'a self,
@@ -181,9 +219,7 @@ impl Workspace {
             .and_then(|id| self.pages.get(id).map(|page| (id, page)))
             && let Some(baseline) = catalog.snapshot(id)
         {
-            return page
-                .view(palette, baseline, catalog, icons)
-                .map(move |message| WorkspaceMessage::ButtonMapping(id, message));
+            return page.view(palette, baseline, catalog, icons);
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {

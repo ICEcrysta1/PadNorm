@@ -217,3 +217,14 @@ pub(crate) fn encode_dualsense(
     }
     report
 }
+
+#[test]
+fn neutral_output_releases_both_protocols() {
+    let output = crate::mapping::gamepad::GamepadOutput::default();
+    let sample = crate::mapping::gamepad::inputs::Sample::default();
+    assert_eq!(OutputReport::from_mapped(&output), OutputReport::default());
+    assert_eq!(
+        super::dualsense::from_mapped(DeviceKind::DualSenseEdge.output_buttons(), &output, &sample),
+        padnorm_viiper::dualsense::DeviceState::default()
+    );
+}

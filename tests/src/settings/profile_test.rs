@@ -100,12 +100,40 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
             .target,
         GamepadButton::South.into()
     );
-    profile.layers[0]
-        .buttons
-        .get_mut(&GamepadButton::South)
-        .unwrap()
-        .target = GamepadButton::LeftFunction.into();
-    assert!(profile.validate_for_device(xbox).is_err());
+    assert!(!Target::from(GamepadButton::LeftFunction).is_supported_by(xbox.kind));
+}
+
+#[test]
+fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
+    use crate::mapping::gamepad::device::models::DEVICES;
+
+    for input in DEVICES {
+        let fallback = Profile::for_device(input);
+        let legacy = fallback.to_yaml().unwrap();
+        assert!(!legacy.contains("output:"));
+        assert_eq!(fallback.output_kind(input), input.kind);
+
+        for output in DEVICES {
+            let mut profile = fallback.clone();
+            profile.output = Some(output.kind);
+            profile.layers[0]
+                .binding_mut(GamepadButton::South)
+                .unwrap()
+                .target = GamepadButton::LeftFunction.into();
+
+            let yaml = profile.to_yaml().unwrap();
+            assert!(yaml.contains(&format!("output: {}", output.id)));
+            let loaded = Profile::parse_for_device(&yaml, input).unwrap();
+            assert_eq!(loaded, profile);
+            assert_eq!(loaded.output_kind(input), output.kind);
+            assert_eq!(Profile::repair(&yaml, input).unwrap(), profile);
+            assert_eq!(
+                Profile::merge_three_way(&fallback, &profile, &fallback),
+                profile
+            );
+        }
+        assert!(Profile::parse_for_device(&format!("output: unknown\n{legacy}"), input).is_err());
+    }
 }
 
 #[test]
@@ -183,7 +211,7 @@ fn yaml_roundtrip_and_invalid_profiles() {
 }
 
 #[test]
-fn device_capabilities_discard_unsupported_sources_and_targets() {
+fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sources() {
     let edge = device();
     let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     let profile = Profile::for_device(standard);
@@ -211,14 +239,23 @@ fn device_capabilities_discard_unsupported_sources_and_targets() {
         GamepadButton::LeftPaddle,
         GamepadButton::RightPaddle,
     ] {
-        let mut invalid = profile.clone();
-        invalid.layers[0]
+        let mut inactive = profile.clone();
+        inactive.layers[0]
             .binding_mut(GamepadButton::South)
             .unwrap()
             .target = button.into();
-        assert!(invalid.validate_for_device(standard).is_err());
+        inactive.validate_for_device(standard).unwrap();
+        let yaml = inactive.to_yaml().unwrap();
         assert_eq!(
-            Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
+            Profile::parse_for_device(&yaml, standard).unwrap(),
+            inactive
+        );
+        assert_eq!(Profile::repair(&yaml, standard).unwrap(), inactive);
+
+        inactive.identify_device(edge);
+        assert!(inactive.validate_for_device(standard).is_err());
+        assert_eq!(
+            Profile::parse_for_device(&inactive.to_yaml().unwrap(), standard).unwrap(),
             profile
         );
         let mut invalid = profile.clone();
@@ -576,7 +613,10 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let mut invalid = Profile::for_device(standard);
     invalid.layers[0].touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(GamepadButton::LeftFunction));
-    assert!(invalid.validate_for_device(standard).is_err());
+    assert_eq!(
+        Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
+        invalid
+    );
     invalid.layers[0].touchpad_mut().unwrap().left.touch = Some(ButtonBinding {
         turbo_interval_ms: 1,
         ..ButtonBinding::identity(GamepadButton::South)

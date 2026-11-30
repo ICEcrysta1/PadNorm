@@ -133,6 +133,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::settings_interface_language(),
             message::settings_color_theme(),
             message::settings_default_theme(),
+            message::other_configuration_output_mode(),
+            message::other_configuration_follow_device(),
             "DualSense Edge",
             "Xbox 360",
         ];
@@ -215,6 +217,44 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .iter()
                     .any(|(label, _)| label.contains("VID_") || label.contains("\\\\?\\hid"))
             );
+        }
+        if text
+            .0
+            .iter()
+            .any(|(label, _)| label == message::other_configuration_title())
+        {
+            let (_, label) = text
+                .0
+                .iter()
+                .find(|(label, _)| label == message::other_configuration_output_mode())
+                .expect("其他配置应显示输出模式");
+            let (_, value) = text
+                .0
+                .iter()
+                .find(|(label, _)| label == message::other_configuration_follow_device())
+                .expect("输出模式应显示当前选项");
+            let select = text
+                .1
+                .iter()
+                .find(|bounds| {
+                    bounds.width == 200.0
+                        && bounds.height == 30.0
+                        && bounds.contains(value.center())
+                })
+                .expect("输出下拉框应与设置页的 200×30 控件同尺寸");
+            let row = text
+                .1
+                .iter()
+                .find(|bounds| {
+                    bounds.height == 62.0
+                        && bounds.contains(label.center())
+                        && bounds.contains(select.center())
+                })
+                .expect("输出选项行应与设置页的 62px 行等高");
+            assert_eq!(label.height, 19.0);
+            assert_eq!(label.center_y(), select.center_y());
+            assert_eq!(row.x + row.width, size.width - 2.0 * theme::PANEL_RADIUS);
+            assert_eq!(row.x + row.width - select.x - select.width, 12.0);
         }
         let mut checked = 0;
         for (label, bounds) in text.0 {
@@ -303,6 +343,27 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let snapshot = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
     let mapping = pages::mapping::Page::new(&snapshot);
     let profiles = catalog::Catalog::new_test(directory.clone());
+    let (commands, _) = mpsc::channel();
+    let (_, feed) = crate::files::catalog::CatalogFeed::channel();
+    let mut other_config = pages::main::MainPage::new(
+        directory.clone(),
+        commands,
+        padnorm_platform::wait::Wake::new().unwrap(),
+        Default::default(),
+        true,
+        None,
+        feed,
+    );
+    drop(other_config.select(Some(device), None));
+    drop(
+        other_config.update(pages::main::Message::Catalog(catalog::Message::Synced(
+            device.id,
+            0,
+            std::time::Instant::now(),
+            std::sync::Arc::new(snapshot.clone()),
+        ))),
+    );
+    drop(other_config.navigate(pages::main::Page::OtherConfig));
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
@@ -385,6 +446,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             merged,
         );
+        check(other_config.view(), &mut renderer, merged);
         for size in [
             merged,
             Size::new(800.0, 800.0),
@@ -456,18 +518,18 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
                         .all(|(width, minimum)| width.round() >= minimum)
                 );
                 assert_eq!(after.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
-                let settings_regions = panels.settings_state.layout().pane_regions(
+                let two_panel_regions = panels.two_panel_state.layout().pane_regions(
                     PANE_SPACING,
                     MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
                     size,
                 );
-                for (pane, panel) in panels.settings_state.iter() {
+                for (pane, panel) in panels.two_panel_state.iter() {
                     assert_eq!(
-                        settings_regions[pane].width,
+                        two_panel_regions[pane].width,
                         match panel {
                             Panel::Left => after[0],
                             Panel::Main => after[1] + after[2] + PANE_SPACING,
-                            Panel::Right => unreachable!("设置布局不含独立属性栏"),
+                            Panel::Right => unreachable!("两栏布局不含独立属性栏"),
                         }
                     );
                 }

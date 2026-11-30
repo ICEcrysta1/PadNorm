@@ -26,6 +26,11 @@ macro_rules! message {
 
     // 导航与页面标题。
     (mapping_title) => { "Button Mapping" };
+    (other_configuration_title) => { "Other Settings" };
+    (other_configuration_output_model) => { "Output" };
+    (other_configuration_output_mode) => { "Output Mode" };
+    (other_configuration_follow_device) => { "Match Physical Controller" };
+    (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Settings" };
     (mapping_breadcrumb) => { "Workspace   /   {}   /   Button Mapping" };

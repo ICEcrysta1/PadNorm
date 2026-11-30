@@ -75,9 +75,9 @@ enum Panel {
 #[derive(Clone)]
 struct Panels {
     state: pane_grid::State<Panel>,
-    // 设置页沿用同一个PaneGrid，将主区与属性区合为一块；映射布局继续保留。
-    settings_state: pane_grid::State<Panel>,
-    settings_split: pane_grid::Split,
+    // 其他配置与设置页共用两栏布局，将主区与属性区合为一块。
+    two_panel_state: pane_grid::State<Panel>,
+    two_panel_split: pane_grid::Split,
     left_split: pane_grid::Split,
     right_split: pane_grid::Split,
     sidebar_widths: [f32; 2],
@@ -93,14 +93,14 @@ impl Panels {
         let (_, right_split) = state
             .split(pane_grid::Axis::Vertical, main, Panel::Right)
             .expect("固定布局中主页存在");
-        let (mut settings_state, settings_left) = pane_grid::State::new(Panel::Left);
-        let (_, settings_split) = settings_state
-            .split(pane_grid::Axis::Vertical, settings_left, Panel::Main)
-            .expect("设置布局中左栏存在");
+        let (mut two_panel_state, two_panel_left) = pane_grid::State::new(Panel::Left);
+        let (_, two_panel_split) = two_panel_state
+            .split(pane_grid::Axis::Vertical, two_panel_left, Panel::Main)
+            .expect("两栏布局中左栏存在");
         let mut panels = Self {
             state,
-            settings_state,
-            settings_split,
+            two_panel_state,
+            two_panel_split,
             left_split,
             right_split,
             sidebar_widths: [window.left_width, window.right_width],
@@ -146,8 +146,8 @@ impl Panels {
     fn set_widths(&mut self, left: f32, right: f32, width: f32) {
         self.state
             .resize(self.left_split, (left + PANE_SPACING / 2.0) / width);
-        self.settings_state
-            .resize(self.settings_split, (left + PANE_SPACING / 2.0) / width);
+        self.two_panel_state
+            .resize(self.two_panel_split, (left + PANE_SPACING / 2.0) / width);
         self.state.resize(
             self.right_split,
             1.0 - (right + PANE_SPACING / 2.0) / (width - left - PANE_SPACING),
@@ -525,9 +525,12 @@ impl Window {
     fn view(&self) -> Element<'_, Message> {
         let palette = self.main_page.palette();
         let panels = responsive(move |size| {
-            let settings = self.main_page.active == main::Page::Setting;
-            let state = if settings {
-                &self.panels.settings_state
+            let two_panel = matches!(
+                self.main_page.active,
+                main::Page::OtherConfig | main::Page::Setting
+            );
+            let state = if two_panel {
+                &self.panels.two_panel_state
             } else {
                 &self.panels.state
             };
@@ -555,7 +558,7 @@ impl Window {
                 style
             })
             .on_resize(4, move |mut event| {
-                if settings {
+                if two_panel {
                     event.split = self.panels.left_split;
                 }
                 Message::PanelsResized(event, size)

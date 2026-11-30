@@ -29,7 +29,7 @@ pub(in crate::ui) struct Page {
     pub(super) saved: Snapshot,
     pub(in crate::ui::pages::mapping) draft: Profile,
     differences: [LayerDiff; 4],
-    device_changed: bool,
+    profile_fields_changed: bool,
     pub(in crate::ui::pages::mapping) layer: usize,
     pub(in crate::ui::pages::mapping) selected: Selection,
     pub(in crate::ui::pages::mapping) diagram: diagram::Diagram,
@@ -67,7 +67,7 @@ impl Page {
             saved: baseline.clone(),
             draft: baseline.profile.clone(),
             differences: Default::default(),
-            device_changed: false,
+            profile_fields_changed: false,
             layer: 0,
             selected: Selection::Button(crate::mapping::GamepadButton::South),
             diagram: diagram::Diagram::new(device),
@@ -94,15 +94,20 @@ impl Page {
     }
 
     pub(in crate::ui) fn dirty(&self) -> bool {
-        self.device_changed || self.differences.iter().any(|layer| layer.dirty)
+        self.profile_fields_changed || self.differences.iter().any(|layer| layer.dirty)
     }
 
     fn replace_draft(&mut self, baseline: Snapshot) {
         self.draft = baseline.profile.clone();
         self.saved = baseline;
         self.differences = Default::default();
-        self.device_changed = false;
+        self.profile_fields_changed = false;
         self.conflict = false;
+    }
+
+    fn refresh_profile_diff(&mut self, baseline: &Snapshot) {
+        self.profile_fields_changed = self.draft.device != baseline.profile.device
+            || self.draft.output != baseline.profile.output;
     }
 
     fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
@@ -122,8 +127,9 @@ impl Page {
             self.replace_draft(new.clone());
             return;
         }
-        let mut profile_changed = old.profile.device != new.profile.device;
-        self.device_changed = self.draft.device != new.profile.device;
+        let mut profile_changed =
+            old.profile.device != new.profile.device || old.profile.output != new.profile.output;
+        self.refresh_profile_diff(new);
         for (index, (old_layer, new_layer)) in old
             .profile
             .layers
@@ -187,6 +193,10 @@ impl Page {
             }
             Message::Layer(layer) if layer < self.draft.layers.len() => self.layer = layer,
             Message::Layer(_) => {}
+            Message::OutputModel(output) => {
+                self.draft.output = output;
+                self.refresh_profile_diff(baseline);
+            }
             Message::Save => {}
             // 放弃草稿直接回到内存基线，零读盘；基线由 Catalog 监视保持新鲜。
             Message::Discard => {
@@ -247,10 +257,11 @@ impl Page {
                 return;
             }
             Message::Binding(source, ref edit) => {
+                let output = self.draft.output_kind(self.device);
                 if self.capabilities.supports(source)
                     && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
                 {
-                    edit.clone().apply(binding, self.device, self.layer);
+                    edit.clone().apply(binding, output, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {

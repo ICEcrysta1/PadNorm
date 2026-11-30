@@ -1,5 +1,8 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
+use serde::Deserialize;
+use serde::Serialize;
+
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisKind;
 use crate::mapping::gamepad::GamepadButton;
@@ -56,10 +59,13 @@ impl InputCapabilities {
 
 pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DeviceKind {
+    #[serde(rename = "dualsense_5")]
     DualSense5,
+    #[serde(rename = "dualsense_edge")]
     DualSenseEdge,
+    #[serde(rename = "xbox_360")]
     Xbox360,
 }
 

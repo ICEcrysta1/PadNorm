@@ -81,6 +81,13 @@ fn report(event: Event, error: io::Error) {
 pub(super) struct HidingLease(native::HidingLease);
 
 impl HidingLease {
+    pub(super) fn open_xbox_output<T>(
+        &self,
+        open_output: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.0.open_xbox_output(open_output).map_err(localize_error)
+    }
+
     pub(super) fn refresh(&mut self) -> io::Result<()> {
         self.0.refresh().map_err(localize_error)
     }

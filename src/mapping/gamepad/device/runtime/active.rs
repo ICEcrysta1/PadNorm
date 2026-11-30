@@ -82,7 +82,7 @@ impl Active {
         // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。
         let mapping_time = started.elapsed();
         if received || self.previous.as_ref() != Some(&mapped) {
-            self.device.submit(self.model, &mapped, &self.sample)?;
+            self.device.submit(&mapped, &self.sample)?;
             self.previous = Some(mapped);
         }
         self.keyboard.sync(self.mapping.keyboard_state())?;
@@ -90,17 +90,24 @@ impl Active {
         Ok(mapping_time)
     }
 
-    pub(super) fn close(self, sdl: &Sdl) -> io::Result<()> {
+    pub(super) fn release_injected_inputs(&mut self) -> io::Result<()> {
+        // 清空上一帧缓存，恢复时按新采样重新提交手柄和键鼠状态。
+        self.previous = None;
+        self.mapping.clear_output();
+        let result = crate::with_cleanup(Ok(()), self.keyboard.release(), crate::Cleanup::Keyboard);
+        crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse)
+    }
+
+    pub(super) fn close(mut self, sdl: &Sdl) -> io::Result<()> {
+        let released = self.release_injected_inputs();
         let Self {
-            mut keyboard,
-            mut mouse,
+            keyboard,
+            mouse,
             device,
             mut plugins,
             id,
             ..
         } = self;
-        let keyboard_result = keyboard.release();
-        let mouse_result = mouse.release();
         drop(keyboard);
         drop(mouse);
         let stopped = plugins.stop();
@@ -108,15 +115,6 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        // 检查每个清理结果，多个失败时保留全部错误。
-        let mut combined = Ok(());
-        for (context, result) in [
-            (crate::Cleanup::Keyboard, keyboard_result),
-            (crate::Cleanup::Mouse, mouse_result),
-            (crate::Cleanup::Device, device_result),
-        ] {
-            combined = crate::with_cleanup(combined, result, context);
-        }
-        combined
+        crate::with_cleanup(released, device_result, crate::Cleanup::Device)
     }
 }

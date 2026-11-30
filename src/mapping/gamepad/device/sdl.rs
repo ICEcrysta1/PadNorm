@@ -97,6 +97,7 @@ impl Api {
 
 pub(super) struct Sdl {
     api: Api,
+    gamepads_open: bool,
     pads: BTreeMap<u32, Pad>,
     battery_changes: BTreeSet<u32>,
     // 打开失败的设备仍在 SDL 清单中。其它设备照常读入，热插拔时重新尝试。
@@ -141,6 +142,7 @@ impl Sdl {
         }
         let mut sdl = Self {
             api,
+            gamepads_open: false,
             pads: BTreeMap::new(),
             battery_changes: BTreeSet::new(),
             open_errors: BTreeMap::new(),
@@ -151,13 +153,20 @@ impl Sdl {
     }
 
     fn open_gamepads(&mut self) -> io::Result<()> {
+        if self.gamepads_open {
+            return Ok(());
+        }
         if !unsafe { (self.api.init)(SDL_INIT_GAMEPAD) } {
             return Err(self.api.error());
         }
-        self.scan()
+        self.gamepads_open = true;
+        self.scan().inspect_err(|_| self.close_gamepads())
     }
 
     fn close_gamepads(&mut self) {
+        if !std::mem::take(&mut self.gamepads_open) {
+            return;
+        }
         for pad in std::mem::take(&mut self.pads).into_values() {
             unsafe { (self.api.close)(pad.handle.as_ptr()) };
         }
@@ -358,6 +367,8 @@ impl Sdl {
         &mut self,
         mut on_input: impl FnMut(&DeviceInfo, &Sample),
     ) -> io::Result<()> {
+        // 重新初始化若遇到系统临时错误，下一轮继续恢复设备事件泵。
+        self.open_gamepads()?;
         unsafe { (self.api.pump_events)() };
         let mut events = [MaybeUninit::<SDL_Event>::uninit(); 64];
         loop {

@@ -1113,6 +1113,29 @@ mod shift_tests {
         assert_eq!(mapper.mouse_state().pressed(MouseAction::Left), layer == 2);
     }
 
+    #[cfg(padnorm_desktop)]
+    #[test]
+    fn output_only_change_and_release_preserve_shift_state() {
+        use crate::mapping::gamepad::device::models::DeviceKind;
+
+        let device = DEVICES[0];
+        let mut settings = profile(device, true);
+        let mut mapper = ReportMapper::new(settings.clone(), device, Default::default());
+        mapper.apply(&input(device, [true, false, true]));
+        mapper.apply(&input(device, [false, false, true]));
+        assert_output(&mapper, 1);
+
+        settings.output = Some(DeviceKind::Xbox360);
+        mapper.replace_if_changed(settings);
+        mapper.apply(&input(device, [false, false, true]));
+        assert_output(&mapper, 1);
+
+        mapper.clear_output();
+        assert!(!mapper.keyboard_state().pressed(KeyboardKey::E));
+        mapper.apply(&input(device, [false, false, true]));
+        assert_output(&mapper, 1);
+    }
+
     #[test]
     fn nested_shifts_release_in_both_orders_and_release_old_outputs() {
         for device in DEVICES {

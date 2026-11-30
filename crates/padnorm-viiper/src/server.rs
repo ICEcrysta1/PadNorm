@@ -1,14 +1,25 @@
 //! 共享的 VIIPER USB/IP 服务创建、挂接和清理。
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use libloading::Library;
+
 use crate::Error;
+
+// VIIPER 的总线注册表由进程内各服务共享，总线编号须在进程内唯一。
+static NEXT_BUS: AtomicU32 = AtomicU32::new(1);
+
+// Go 运行时会创建线程，每个 DLL 只加载一次并保留到进程退出。
+static LIBRARIES: Mutex<BTreeMap<PathBuf, Arc<Library>>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Copy, Default)]
 pub struct Feedback {
@@ -75,8 +86,7 @@ impl Drop for FeedbackTarget {
 }
 
 pub(super) struct UsbIpServer {
-    // Go 运行时会创建线程。会话结束后动态库需要保持加载。
-    pub(super) library: std::mem::ManuallyDrop<libloading::Library>,
+    pub(super) library: Arc<Library>,
     pub(super) handle: usize,
     pub(super) bus: u32,
     port: u16,
@@ -91,10 +101,19 @@ impl UsbIpServer {
         path: &Path,
         cancel_reconnect: Option<fn(u16, u32)>,
     ) -> io::Result<Self> {
-        use std::mem::ManuallyDrop;
-        let library = ManuallyDrop::new(
-            unsafe { libloading::Library::new(path.canonicalize()?) }.map_err(io::Error::other)?,
-        );
+        let path = path.canonicalize()?;
+        let library = {
+            let mut libraries = LIBRARIES
+                .lock()
+                .map_err(|_| io::Error::other("VIIPER 动态库缓存锁已中毒"))?;
+            match libraries.entry(path) {
+                Entry::Occupied(entry) => Arc::clone(entry.get()),
+                Entry::Vacant(entry) => {
+                    let library = unsafe { Library::new(entry.key()) }.map_err(io::Error::other)?;
+                    Arc::clone(entry.insert(Arc::new(library)))
+                }
+            }
+        };
         Ok(Self {
             create_bus: unsafe { *library.get(b"CreateUSBBus\0").map_err(io::Error::other)? },
             remove_bus: unsafe { *library.get(b"RemoveUSBBus\0").map_err(io::Error::other)? },
@@ -109,9 +128,11 @@ impl UsbIpServer {
 
     pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         self.bind(port)?;
-        if unsafe { (self.create_bus)(self.handle, &mut self.bus) } == 0 {
+        let mut bus = NEXT_BUS.fetch_add(1, Ordering::Relaxed);
+        if unsafe { (self.create_bus)(self.handle, &mut bus) } == 0 {
             return Err(std::io::Error::other(Error::BusCreate));
         }
+        self.bus = bus;
         Ok(())
     }
 

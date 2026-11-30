@@ -30,6 +30,7 @@ use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::plugins::Registry;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -197,7 +198,11 @@ impl Layer {
         }
     }
 
-    fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
+    fn validate_for_device(
+        &self,
+        device: &DeviceDefinition,
+        allow_inactive_targets: bool,
+    ) -> io::Result<()> {
         if self.touchpad.is_some() != device.has_touchpad() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -212,9 +217,11 @@ impl Layer {
                 )
             })?;
             binding.validate()?;
-            binding
-                .target
-                .validate_for_device(device, TargetRole::Button)?;
+            if !allow_inactive_targets {
+                binding
+                    .target
+                    .validate_for_device(device, TargetRole::Button)?;
+            }
         }
         for button in self.buttons.keys() {
             if !device.supports_source_button(*button) {
@@ -226,9 +233,11 @@ impl Layer {
         }
         for binding in self.touchpad.iter().flat_map(TouchpadConfig::bindings) {
             binding.validate()?;
-            binding
-                .target
-                .validate_for_device(device, TargetRole::Touchpad)?;
+            if !allow_inactive_targets {
+                binding
+                    .target
+                    .validate_for_device(device, TargetRole::Touchpad)?;
+            }
         }
         for (&axis, config) in &self.axes {
             config.validate(axis)?;
@@ -313,6 +322,9 @@ impl Layer {
 pub(crate) struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
+    /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) output: Option<DeviceKind>,
     pub(crate) layers: [Layer; 4],
 }
 
@@ -320,6 +332,7 @@ impl Profile {
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         let mut profile = Self {
             device: None,
+            output: None,
             layers: std::array::from_fn(|_| Layer::for_device(device)),
         };
         profile.identify_device(device);
@@ -331,6 +344,10 @@ impl Profile {
         self.device = Some(device.id.to_owned());
     }
 
+    pub(crate) fn output_kind(&self, device: &DeviceDefinition) -> DeviceKind {
+        self.output.unwrap_or(device.kind)
+    }
+
     /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
     /// 配置捡回到设备默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
     pub(crate) fn repair(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
@@ -338,14 +355,9 @@ impl Profile {
         // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
         // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤不兼容字段，
         // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
-        let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
-        if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
-            for layer in layers {
-                filter_layer(layer, content, device);
-            }
-        }
-        let root = root.into_value();
+        let (root, output) = profile_source(content, device)?;
         let mut profile = Self::for_device(device);
+        profile.output = output;
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (index, layer_value) in layers.iter().enumerate().take(4) {
                 let layer = &mut profile.layers[index];
@@ -389,14 +401,8 @@ impl Profile {
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
-        let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
-        if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
-            for layer in layers {
-                filter_layer(layer, content, device);
-            }
-        }
-        let mut profile: Self =
-            serde_json::from_value(root.into_value()).map_err(io::Error::other)?;
+        let (root, _) = profile_source(content, device)?;
+        let mut profile: Self = serde_json::from_value(root).map_err(io::Error::other)?;
         profile.identify_device(device);
         for layer in &mut profile.layers {
             layer.fill_device_defaults(device);
@@ -406,8 +412,10 @@ impl Profile {
     }
 
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
+        let allow_inactive_targets =
+            self.output.is_some() || self.device.as_deref() == Some(device.id);
         for (index, layer) in self.layers.iter().enumerate() {
-            layer.validate_for_device(device)?;
+            layer.validate_for_device(device, allow_inactive_targets)?;
             let duplicate = if !distinct_axis_plugins(layer, false) {
                 Some(message::ui_stick())
             } else if !distinct_axis_plugins(layer, true) {
@@ -450,6 +458,7 @@ impl Profile {
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
         Self {
             device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
+            output: apply_draft_diff(&base.output, &ours.output, &theirs.output),
             layers: std::array::from_fn(|index| {
                 merge_layer(
                     &base.layers[index],
@@ -862,8 +871,35 @@ impl SourceValue {
     }
 }
 
-/// 按目标设备过滤输入和输出，再交给现有类型及能力校验。
-fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinition) {
+fn profile_source(
+    content: &str,
+    device: &DeviceDefinition,
+) -> io::Result<(serde_json::Value, Option<DeviceKind>)> {
+    let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+    let output = root
+        .get_mut("output")
+        .and_then(|output| output.scalar())
+        .and_then(|output| DeviceKind::deserialize(output).ok());
+    let owner = root
+        .get_mut("device")
+        .and_then(|owner| owner.scalar())
+        .and_then(serde_json::Value::as_str);
+    let allow_inactive_targets = output.is_some() || owner == Some(device.id);
+    if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
+        for layer in layers {
+            filter_layer(layer, content, device, allow_inactive_targets);
+        }
+    }
+    Ok((root.into_value(), output))
+}
+
+/// 按实体能力过滤输入。同型号或指定了输出的配置保留已识别的抽象目标，由原生编码筛选。
+fn filter_layer(
+    layer: &mut SourceValue,
+    content: &str,
+    device: &DeviceDefinition,
+    allow_inactive_targets: bool,
+) {
     let Some(fields) = layer.mapping_mut() else {
         return;
     };
@@ -872,7 +908,8 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
         buttons.retain(|name, binding| {
             let supported = GamepadButton::from_name(name)
                 .is_some_and(|button| device.supports_source_button(button));
-            let keep = supported && filter_binding(binding, content, device);
+            let keep =
+                supported && filter_binding(binding, content, device, allow_inactive_targets);
             if !keep {
                 discarded.push(format!("button_{name}"));
             }
@@ -891,7 +928,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
                 for action in ["touch", "press"] {
                     if let Some(binding) = region.get_mut(action)
                         && !binding.scalar().is_some_and(serde_json::Value::is_null)
-                        && !filter_binding(binding, content, device)
+                        && !filter_binding(binding, content, device, allow_inactive_targets)
                     {
                         binding.value = SourceKind::Scalar(serde_json::Value::Null);
                         discarded.push(format!("touchpad_{side}_{action}"));
@@ -934,7 +971,12 @@ fn filter_layer(layer: &mut SourceValue, content: &str, device: &DeviceDefinitio
     }
 }
 
-fn filter_binding(value: &mut SourceValue, content: &str, device: &DeviceDefinition) -> bool {
+fn filter_binding(
+    value: &mut SourceValue,
+    content: &str,
+    device: &DeviceDefinition,
+    allow_inactive_targets: bool,
+) -> bool {
     let Some(target) = value.get_mut("target").and_then(SourceValue::mapping_mut) else {
         return true;
     };
@@ -957,7 +999,7 @@ fn filter_binding(value: &mut SourceValue, content: &str, device: &DeviceDefinit
     {
         // 沿用原过滤口径：认不出的按键名同样视为不支持，随条目一起丢弃。
         Some(name) => GamepadButton::from_name(name)
-            .is_some_and(|button| device.supports_output_button(button)),
+            .is_some_and(|button| allow_inactive_targets || device.supports_output_button(button)),
         None => true,
     }
 }

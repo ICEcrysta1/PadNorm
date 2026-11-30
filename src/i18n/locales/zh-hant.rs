@@ -26,6 +26,11 @@ macro_rules! message {
 
     // 导航与页面标题。
     (mapping_title) => { "按鈕映射" };
+    (other_configuration_title) => { "其他設定" };
+    (other_configuration_output_model) => { "輸出" };
+    (other_configuration_output_mode) => { "輸出模式" };
+    (other_configuration_follow_device) => { "跟隨實體控制器" };
+    (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
     (settings_title) => { "設定" };
     (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };

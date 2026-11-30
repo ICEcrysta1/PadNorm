@@ -26,6 +26,11 @@ macro_rules! message {
 
     // 导航与页面标题。
     (mapping_title) => { "버튼 매핑" };
+    (other_configuration_title) => { "기타 설정" };
+    (other_configuration_output_model) => { "출력" };
+    (other_configuration_output_mode) => { "출력 모드" };
+    (other_configuration_follow_device) => { "실제 컨트롤러와 동일" };
+    (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
     (settings_title) => { "설정" };
     (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
