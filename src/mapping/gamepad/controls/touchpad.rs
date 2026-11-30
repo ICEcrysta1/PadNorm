@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::mapping::gamepad::ButtonBinding;
+use crate::mapping::gamepad::Target;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum TouchpadSide {
@@ -24,6 +25,15 @@ impl TouchpadSide {
 
     pub(crate) const fn is_active(self, split: bool) -> bool {
         matches!(self, Self::Left | Self::Right) == split
+    }
+
+    pub(in crate::mapping::gamepad) fn accepts_binding(
+        self,
+        split: bool,
+        binding: &ButtonBinding,
+    ) -> bool {
+        self.is_active(split)
+            || self != Self::Whole && matches!(binding.target, Target::Plugin { .. })
     }
 
     pub(in crate::mapping::gamepad) const fn index(self) -> usize {
@@ -139,20 +149,13 @@ impl TouchpadState {
         if touched {
             self.recent = regions;
         }
-        if !split {
-            return (
-                [[false; 2], [false; 2], [touched && !pressed, pressed]],
-                false,
-            );
-        }
         let press_regions = if pressed { self.recent } else { [false; 2] };
         let [left, right] = TouchpadSide::HALVES.map(|side| {
             let side = side.index();
             [regions[side] && !pressed, press_regions[side]]
         });
-        (
-            [left, right, [false; 2]],
-            pressed && !press_regions.iter().any(|active| *active),
-        )
+        let whole = [!split && touched && !pressed, !split && pressed];
+        let fallback = split && pressed && !press_regions.into_iter().any(|active| active);
+        ([left, right, whole], fallback)
     }
 }

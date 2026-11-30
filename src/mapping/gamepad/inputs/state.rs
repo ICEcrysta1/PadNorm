@@ -114,7 +114,16 @@ impl From<RawInput> for InputState {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Input {
     pub(crate) raw: RawInput,
-    pub(crate) touched: [bool; 2],
+    /// [左半, 右半]，各保留按设备触点索引排序后的第一个当前触点。
+    pub(crate) touchpad: [Option<[f32; 2]>; 2],
+}
+
+#[cfg(any(padnorm_desktop, test))]
+impl Input {
+    pub(in crate::mapping::gamepad) fn record_touch(&mut self, position: [f32; 2]) {
+        let half = usize::from(position[0] >= 0.5);
+        self.touchpad[half].get_or_insert(position);
+    }
 }
 
 #[cfg(any(padnorm_desktop, test))]

@@ -1016,6 +1016,90 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
     }
 }
 
+#[test]
+fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
+    use padnorm_plugin_api::TouchpadContact;
+
+    let mut registry = Registry::default();
+    for (id, suffix, buttons) in [
+        (
+            "touch",
+            "c",
+            "[{id: left, name: {en: Left}}, {id: right, name: {en: Right}}]",
+        ),
+        ("press", "d", "[{id: action, name: {en: Action}}]"),
+    ] {
+        registry
+            .register(
+                serde_saphyr::from_str(&format!(
+                    "id: {id}\nguid: 00000000-0000-4000-8000-00000000000{suffix}\nname: {{en: Test}}\nbuttons: {buttons}",
+                ))
+                .unwrap(),
+            )
+            .unwrap();
+    }
+    let registry = Arc::new(registry);
+    let targets = registry.button_targets();
+    let device = crate::mapping::gamepad::device::models::DEVICES[0];
+    let left = Some([0.25, 0.375]);
+    let moved = Some([0.375, 0.625]);
+    let right = Some([0.75, 0.5]);
+    for split in [false, true] {
+        let mut profile = Profile::for_device(device);
+        profile.touchpad_split = Some(split);
+        let touchpad = profile.layers[0].touchpad_mut().unwrap();
+        touchpad.left.touch = Some(ButtonBinding::identity(Target::Plugin {
+            plugin: targets[0].clone(),
+        }));
+        touchpad.right.touch = Some(ButtonBinding::identity(Target::Plugin {
+            plugin: targets[1].clone(),
+        }));
+        touchpad.right.press = Some(ButtonBinding::identity(Target::Plugin {
+            plugin: targets[2].clone(),
+        }));
+        let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
+        for (contacts, click, pressed, expected) in [
+            ([None, right], false, [false, true, false], [right, None]),
+            ([left, right], false, [true, true, false], [right, None]),
+            ([left, None], false, [true, false, false], [left, None]),
+            ([moved, right], false, [true, true, false], [moved, None]),
+            ([left, None], true, [false, false, false], [None, None]),
+            ([left, right], true, [false, false, true], [None, right]),
+            ([None, None], true, [false, false, true], [None, None]),
+            ([None, None], false, [false, false, false], [None, None]),
+            ([left, right], false, [true, true, false], [left, None]),
+        ] {
+            let mut input = Input {
+                touchpad: contacts,
+                ..Input::default()
+            };
+            input.raw.set_control(
+                GamepadButton::TouchpadClick,
+                ButtonState {
+                    pressed: click,
+                    value: if click { 255 } else { 0 },
+                },
+            );
+            mapper.apply(input, &[]);
+            let frames = mapper.plugin_inputs();
+            assert_eq!(
+                [
+                    frames[0].frame.controls.buttons["left"].pressed,
+                    frames[0].frame.controls.buttons["right"].pressed,
+                    frames[1].frame.controls.buttons["action"].pressed,
+                ],
+                pressed,
+            );
+            for (input, contact) in frames.iter().zip(expected) {
+                assert_eq!(
+                    input.frame.touchpad,
+                    contact.map(|[x, y]| TouchpadContact { x, y }),
+                );
+            }
+        }
+    }
+}
+
 mod shift_tests {
     use super::ReportMapper;
     use super::TestReport as InputReport;
@@ -1407,31 +1491,67 @@ mod shift_tests {
     }
 
     #[test]
-    fn captured_touch_remains_consumed_in_an_unmapped_layer() {
+    fn captured_touch_obeys_shift_pass_through_for_half_plugins() {
+        use std::sync::Arc;
+
+        use crate::mapping::TouchpadSide;
+        use crate::plugins::Registry;
+
+        let mut registry = Registry::default();
+        registry
+            .register(serde_saphyr::from_str("id: touch_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Touch}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
+            .unwrap();
+        let registry = Arc::new(registry);
         for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-            let mut profile = profile(device, false);
-            profile.touchpad_split = Some(true);
-            profile.layers[0].touchpad_mut().unwrap().left.touch =
-                Some(ButtonBinding::identity(Target::System {
-                    system: SystemButton::Shift1,
-                }));
-            let mut mapper = ReportMapper::new(profile, device, Default::default());
-            let InputReport::DualSense(mut report) = input(device, [false, false, true]) else {
-                unreachable!()
-            };
-            report.as_bytes_mut()[33] = 0;
-            report.as_bytes_mut()[34] = 100;
-            for _ in 0..2 {
-                let InputReport::DualSense(output) = mapper.apply(&InputReport::DualSense(report))
-                else {
+            for (side, pass_through_shift) in [
+                (TouchpadSide::Left, false),
+                (TouchpadSide::Whole, false),
+                (TouchpadSide::Whole, true),
+            ] {
+                let mut profile = profile(device, false);
+                let split = side == TouchpadSide::Left;
+                profile.touchpad_split = Some(split);
+                profile.layers[0]
+                    .touchpad_mut()
+                    .unwrap()
+                    .region_mut(side)
+                    .touch = Some(ButtonBinding {
+                    pass_through_shift,
+                    ..ButtonBinding::identity(Target::System {
+                        system: SystemButton::Shift1,
+                    })
+                });
+                if !split {
+                    profile.layers[1].touchpad_mut().unwrap().left.touch =
+                        Some(ButtonBinding::identity(Target::Plugin {
+                            plugin: registry.button_targets()[0].clone(),
+                        }));
+                }
+                let mut mapper = ReportMapper::new(profile, device, registry.clone());
+                let InputReport::DualSense(mut report) = input(device, [false, false, true]) else {
                     unreachable!()
                 };
-                assert_output(&mapper, 1);
-                assert_eq!(output.as_bytes()[33] & 0x80, 0x80);
+                report.as_bytes_mut()[33] = 0;
+                report.as_bytes_mut()[34] = 100;
+                for _ in 0..2 {
+                    let InputReport::DualSense(output) =
+                        mapper.apply(&InputReport::DualSense(report))
+                    else {
+                        unreachable!()
+                    };
+                    assert_output(&mapper, 1);
+                    assert_eq!(output.as_bytes()[33] & 0x80, 0x80);
+                    let frames = mapper.plugin_inputs();
+                    assert_eq!(
+                        frames[0].frame.controls.buttons["action"].pressed,
+                        pass_through_shift
+                    );
+                    assert_eq!(frames[0].frame.touchpad.is_some(), pass_through_shift);
+                }
+                report.as_bytes_mut()[33] = 0x80;
+                mapper.apply(&InputReport::DualSense(report));
+                assert_output(&mapper, 0);
             }
-            report.as_bytes_mut()[33] = 0x80;
-            mapper.apply(&InputReport::DualSense(report));
-            assert_output(&mapper, 0);
         }
     }
 

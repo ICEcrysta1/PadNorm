@@ -19,6 +19,40 @@ pub(super) fn install_worker_fixtures(lua: &Lua) -> mlua::Result<()> {
 }
 
 #[test]
+fn touchpad_contact_is_optional_in_transported_lua_input() {
+    use padnorm_plugin_api::TouchpadContact;
+
+    let directory =
+        std::env::temp_dir().join(format!("padnorm-lua-touchpad-{}", std::process::id()));
+    fs::create_dir_all(&directory).unwrap();
+    let entry = directory.join("main.lua");
+    fs::write(
+        &entry,
+        r#"
+            return { process = function(input)
+                local point = input.touchpad
+                if point == nil then return {} end
+                return { sticks = { probe = { position = { point.x, point.y } } } }
+            end }
+        "#,
+    )
+    .unwrap();
+    let mut session = Session::load(&directory).unwrap();
+    for point in [Some(TouchpadContact { x: 0.25, y: 0.75 }), None] {
+        let mut input = PluginInput::default();
+        input.frame.touchpad = point;
+        let input = serde_json::from_slice(&serde_json::to_vec(&input).unwrap()).unwrap();
+        let output = session.process(&input, 0).unwrap();
+        assert_eq!(
+            output.sticks.get("probe").map(|stick| stick.position),
+            point.map(|point| [f64::from(point.x), f64::from(point.y)]),
+        );
+    }
+    fs::remove_file(entry).unwrap();
+    fs::remove_dir(directory).unwrap();
+}
+
+#[test]
 fn curve_function_is_stable_and_follows_effective_config() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()

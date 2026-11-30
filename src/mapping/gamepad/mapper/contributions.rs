@@ -8,6 +8,7 @@ use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::TouchpadContact;
 use padnorm_plugin_api::TriggerContribution;
 
 use super::mapping::Mapper;
@@ -20,6 +21,7 @@ use crate::mapping::gamepad::AxisKind;
 use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::Target;
+use crate::mapping::gamepad::TouchpadSide;
 use crate::mapping::gamepad::controls::axes::AxisTable;
 use crate::mapping::keyboard::State as KeyboardState;
 use crate::mapping::mouse::State as MouseState;
@@ -305,22 +307,20 @@ impl Mapper {
             clippy::expect_used,
             reason = "只有已完成实体采样与映射的会话才构建插件输入"
         )]
-        let raw = self
-            .last_input
-            .as_ref()
-            .expect("插件输入前已收到实体状态")
-            .raw;
+        let physical = self.last_input.as_ref().expect("插件输入前已收到实体状态");
+        let raw = physical.raw;
+        let [left_touch, right_touch] = physical.touchpad;
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
         // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。
         let mut raw_state = None;
-        let mut active = Vec::with_capacity(registry.manifests().len());
+        let mut frame_status = Vec::with_capacity(registry.manifests().len());
         let mut frames: Vec<_> = registry
             .manifests()
             .iter()
             .map(|manifest| {
                 let enabled = registry.enabled(&manifest.guid);
-                active.push(enabled);
+                frame_status.push((enabled, None));
                 if !enabled {
                     return PluginInput::default();
                 }
@@ -329,6 +329,7 @@ impl Mapper {
                 let mut frame = InputFrameData {
                     raw: raw_state.clone(),
                     controls: Default::default(),
+                    touchpad: None,
                     binding_config: BTreeMap::new(),
                 };
                 frame.controls.buttons.extend(
@@ -346,7 +347,7 @@ impl Mapper {
             .collect();
         for (target, state) in &self.output.plugins {
             if let Some((plugin, control)) = target.location(&registry)
-                && active[plugin]
+                && frame_status[plugin].0
                 && !self.output.local[plugin]
             {
                 let id = registry.manifests()[plugin].buttons[control].id.clone();
@@ -372,11 +373,23 @@ impl Mapper {
             }
         }
         self.output.button_owners.clear();
-        for (target, (_, source, state, binding)) in button_owners {
-            if !active[binding.plugin] {
+        for (target, (since, source, state, binding)) in button_owners {
+            let (enabled, touch_owner) = &mut frame_status[binding.plugin];
+            if !*enabled {
                 continue;
             }
             let input = &mut frames[binding.plugin];
+            if let PressSource::Touchpad(side, _) = source
+                && let Some([x, y]) = match side {
+                    TouchpadSide::Left => left_touch,
+                    TouchpadSide::Right => right_touch,
+                    TouchpadSide::Whole => left_touch.or(right_touch),
+                }
+                && touch_owner.is_none_or(|owner| (since, source) < owner)
+            {
+                *touch_owner = Some((since, source));
+                input.frame.touchpad = Some(TouchpadContact { x, y });
+            }
             input
                 .sources
                 .insert(binding.control_id.clone(), binding.source.clone());
@@ -398,7 +411,7 @@ impl Mapper {
             let Some((binding, curve)) = &bindings.axes[axis] else {
                 continue;
             };
-            if !active[binding.plugin] {
+            if !frame_status[binding.plugin].0 {
                 continue;
             }
             let input = &mut frames[binding.plugin];

@@ -251,13 +251,13 @@ impl Mapper {
             .map(|layer| Self::layer_identity(layer, split));
         self.bindings = self.profiles.each_ref().map(|layer| {
             PressTable::from_fn(|source| {
-                if self.capabilities.supports(source)
-                    && !matches!(source, PressSource::Touchpad(side, _) if !side.is_active(split))
-                {
-                    layer.source_binding(source)
-                } else {
-                    None
+                if !self.capabilities.supports(source) {
+                    return None;
                 }
+                layer.source_binding(source).filter(|binding| match source {
+                    PressSource::Touchpad(side, _) => side.accepts_binding(split, binding),
+                    PressSource::Button(_) => true,
+                })
             })
         });
         self.prepare_plugin_bindings();
@@ -268,9 +268,13 @@ impl Mapper {
         layer.buttons.iter().all(|(&button, binding)| {
             binding.target == button.into() && !binding.toggle && !binding.turbo
         }) && layer.touchpad.as_ref().is_none_or(|touchpad| {
-            !TouchpadSide::ALL
-                .into_iter()
-                .any(|side| side.is_active(split) && !touchpad.region(side).is_empty())
+            !TouchpadSide::ALL.into_iter().any(|side| {
+                TouchpadAction::ALL.into_iter().any(|action| {
+                    touchpad.region(side)[action]
+                        .as_ref()
+                        .is_some_and(|binding| side.accepts_binding(split, binding))
+                })
+            })
         })
     }
 
@@ -320,9 +324,11 @@ impl Mapper {
             .control(GamepadButton::TouchpadClick)
             .unwrap_or_default()
             .pressed;
-        let (regions, fallback) = self
-            .touchpad
-            .process(input.touched, click, self.touchpad_split);
+        let (regions, fallback) = self.touchpad.process(
+            input.touchpad.map(|contact| contact.is_some()),
+            click,
+            self.touchpad_split,
+        );
         let native_click = fallback
             || click
                 && !self.capabilities.supports(PressSource::Touchpad(
@@ -370,6 +376,16 @@ impl Mapper {
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
         self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
+        if !self.touchpad_split {
+            // 整板 Shift 捕获的动作也不能从同一次输入进入半区插件。
+            for action in TouchpadAction::ALL {
+                if self.state.consumed[PressSource::Touchpad(TouchpadSide::Whole, action)] {
+                    for half in TouchpadSide::HALVES {
+                        self.state.consumed[PressSource::Touchpad(half, action)] = true;
+                    }
+                }
+            }
+        }
         let layer = self.state.shifts.layer;
         let switched = previous != layer;
         if switched {
@@ -507,23 +523,21 @@ impl Mapper {
             }
         }
 
+        let touch_mapped = |side| {
+            let source = PressSource::Touchpad(side, TouchpadAction::Touch);
+            self.state.consumed[source] || bindings[source].is_some()
+        };
+        let whole_mapped = touch_mapped(TouchpadSide::Whole);
+        let clicked = input
+            .raw
+            .control(GamepadButton::TouchpadClick)
+            .unwrap_or_default()
+            .pressed;
         GamepadOutput {
             buttons: output.buttons,
             axes,
-            suppress_touch: TouchpadSide::HALVES.map(|half| {
-                let side = if self.touchpad_split {
-                    half
-                } else {
-                    TouchpadSide::Whole
-                };
-                let source = PressSource::Touchpad(side, TouchpadAction::Touch);
-                !input
-                    .raw
-                    .control(GamepadButton::TouchpadClick)
-                    .unwrap_or_default()
-                    .pressed
-                    && (self.state.consumed[source] || bindings[source].is_some())
-            }),
+            suppress_touch: TouchpadSide::HALVES
+                .map(|half| !clicked && (whole_mapped || touch_mapped(half))),
         }
     }
 
