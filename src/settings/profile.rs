@@ -1,4 +1,16 @@
-//! 统一手柄配置；磁盘编辑与热加载使用同一入口。
+//! 手柄映射配置模型、YAML 编解码、设备校验与合并。
+
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::io;
+
+use padnorm_plugin_api::BindingConfig;
+use padnorm_plugin_api::ConfigControl;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
+use serde::Deserialize;
+use serde::Serialize;
 
 use super::apply_draft_diff;
 use crate::i18n::message;
@@ -19,16 +31,6 @@ use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::plugins::Registry;
-use padnorm_plugin_api::BindingConfig;
-use padnorm_plugin_api::ConfigControl;
-use padnorm_plugin_api::ConfigField;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
-use serde::Deserialize;
-use serde::Serialize;
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::io;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
@@ -325,7 +327,7 @@ impl Profile {
     }
 
     /// 统一配置所属型号。
-    pub(super) fn identify_device(&mut self, device: &DeviceDefinition) {
+    pub(crate) fn identify_device(&mut self, device: &DeviceDefinition) {
         self.device = Some(device.id.to_owned());
     }
 

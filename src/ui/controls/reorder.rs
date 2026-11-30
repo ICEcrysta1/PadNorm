@@ -168,7 +168,11 @@ impl<Key: Clone + Eq> State<Key> {
         self.positions.clear();
         let mut target = 0.0;
         for key in &self.displayed {
-            let index = self.keys.iter().position(|id| id == key).unwrap();
+            let index = self
+                .keys
+                .iter()
+                .position(|id| id == key)
+                .expect("展示顺序中的键必须对应当前列表行");
             let child = &mut children[index];
             let y = self.transition.as_ref().map_or(target, |motion| {
                 let from = motion

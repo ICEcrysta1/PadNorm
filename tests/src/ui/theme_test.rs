@@ -8,6 +8,8 @@ use super::*;
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
+    use std::os::windows::process::CommandExt;
+
     use iced::Element;
     use iced::Rectangle;
     use iced::Renderer;
@@ -20,7 +22,6 @@ fn gpu_glow_refreshes_theme_colors() {
     use iced::advanced::renderer::Headless;
     use iced::advanced::widget::Tree;
     use iced::mouse;
-    use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
     if std::env::var_os(ISOLATED).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -150,7 +151,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         geometry.prepare(palette, 100.0, None).handle().id()
     );
     let dpad_icon = |palette| {
-        crate::ui::pages::button_mapping::selection::button_icon(
+        crate::ui::pages::mapping::button_icon(
             palette,
             crate::mapping::GamepadButton::DpadUp,
             crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap(),

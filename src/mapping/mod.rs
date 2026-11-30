@@ -1,9 +1,12 @@
 //! 抽象映射入口与键鼠共享的系统输出。
 
 pub mod gamepad;
+#[cfg(windows)]
+pub(crate) mod injection;
 pub(crate) mod keyboard;
 pub(crate) mod mouse;
 pub(crate) mod system;
+mod validation;
 
 pub(crate) use gamepad::ButtonBinding;
 pub(crate) use gamepad::Curve;
@@ -17,41 +20,5 @@ pub(crate) use gamepad::TouchpadAction;
 pub(crate) use gamepad::TouchpadSide;
 pub(crate) use gamepad::TriggerConfig;
 pub(crate) use gamepad::TriggerOutput;
-
-#[derive(Debug)]
-pub(crate) enum TargetRole {
-    Button,
-    Touchpad,
-}
-
-#[derive(Debug)]
-pub(crate) enum ValidationError {
-    CurveStrength,
-    CurvePoints,
-    Sensitivity,
-    Actuation,
-    Deadzone,
-    ShiftTurbo,
-    TurboInterval,
-    TurboJitter,
-    TargetSyntax,
-    EmptyTarget,
-    UnknownTarget(String),
-    SingleTarget,
-    UnsupportedTarget {
-        device: &'static str,
-        role: TargetRole,
-        button: GamepadButton,
-    },
-}
-
-impl std::error::Error for ValidationError {}
-
-impl From<ValidationError> for std::io::Error {
-    fn from(error: ValidationError) -> Self {
-        Self::new(std::io::ErrorKind::InvalidData, error)
-    }
-}
-
-#[cfg(windows)]
-pub(crate) mod send_input;
+pub(crate) use validation::TargetRole;
+pub(crate) use validation::ValidationError;

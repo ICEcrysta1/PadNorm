@@ -1,18 +1,5 @@
 //! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
 
-use super::PluginSource;
-use super::Registry;
-use super::directory;
-use super::registry;
-use super::runtime::Wake;
-use crate::i18n::message;
-use crate::paths::checked_target;
-use crate::settings::file::read_text;
-use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::Configuration;
-use serde::Deserialize;
-use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -22,6 +9,24 @@ use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
+
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::Manifest;
+use serde::Deserialize;
+use serde::Serialize;
+
+use super::PluginSource;
+use super::Registry;
+use super::directory;
+use super::manifest::read_configuration;
+use super::manifest::validate_guid;
+use super::registry;
+use super::runtime::Wake;
+use crate::files::io::read_text;
+use crate::i18n::message;
+use crate::paths::checked_target;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
@@ -47,12 +52,12 @@ impl Default for Preference {
 }
 
 fn preferences_path() -> io::Result<PathBuf> {
-    Ok(crate::settings::directory()?.join("plugins.yaml"))
+    Ok(crate::files::directory()?.join("plugins.yaml"))
 }
 
 fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
-    use crate::settings::file::read_if_present;
-    use crate::settings::file::repair_file;
+    use crate::files::io::read_if_present;
+    use crate::files::io::repair_file;
 
     let Some(text) = read_if_present(path)? else {
         return Ok((None, Preferences::new()));
@@ -106,7 +111,7 @@ fn save(
     wake: &Wake,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use crate::settings::file::save_config;
+    use crate::files::io::save_config;
 
     let path = preferences_path()?;
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
@@ -154,7 +159,7 @@ pub(crate) fn set_enabled(
                 .map_err(|_| io::Error::other(message::err_plugin_toggle_interrupted()))
         });
     let settings = crate::settings::Settings::reconcile_theme_at(
-        &crate::settings::directory()?.join("settings.yaml"),
+        &crate::files::directory()?.join("settings.yaml"),
     );
     notification.and(settings.map(|_| ()))
 }
@@ -178,7 +183,7 @@ pub(crate) fn save_configuration(
         return Err(io::Error::other(message::err_plugin_no_config()));
     }
     let guid = manifest.guid.clone();
-    let defaults = super::read_configuration(directory, manifest)?;
+    let defaults = read_configuration(directory, manifest)?;
     let conflict = || io::Error::other(message::err_plugin_config_changed());
     if registry.configurations.get(&guid) != Some(&defaults) {
         return Err(conflict());
@@ -240,43 +245,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     }
 }
 
-// 选择能力声明文件，仅安装 files 清单中的 Lua、模块及图片。
-pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
-    use windows_sys::Win32::UI::Controls::Dialogs::*;
-    let mut file = vec![0u16; 32768];
-    let filter: Vec<u16> = message::err_plugin_manifest_filter()
-        .encode_utf16()
-        .collect();
-    let title: Vec<u16> = message::err_plugin_manifest_title()
-        .encode_utf16()
-        .collect();
-    let mut dialog = OPENFILENAMEW {
-        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
-        lpstrFilter: filter.as_ptr(),
-        lpstrFile: file.as_mut_ptr(),
-        nMaxFile: file.len() as u32,
-        lpstrTitle: title.as_ptr(),
-        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
-        ..unsafe { std::mem::zeroed() }
-    };
-    if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
-        let error = unsafe { CommDlgExtendedError() };
-        return if error == 0 {
-            Ok(None)
-        } else {
-            Err(io::Error::other(message::err_plugin_open_file(&error)))
-        };
-    }
-    use std::os::windows::ffi::OsStringExt;
-    let end = file
-        .iter()
-        .position(|value| *value == 0)
-        .unwrap_or(file.len());
-    Ok(Some(PathBuf::from(std::ffi::OsString::from_wide(
-        &file[..end],
-    ))))
-}
-
+/// 安装能力声明文件清单中的 Lua、模块及图片。
 pub(crate) fn install(manifest_path: &Path, wake: &Wake) -> io::Result<()> {
     let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
     install_directory(manifest_path, wake, PluginSource::Offline, None)
@@ -288,7 +257,7 @@ pub(crate) fn install_online(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    super::validate_guid(&plugin.release().guid)?;
+    validate_guid(&plugin.release().guid)?;
     let temporary = std::env::temp_dir();
     let name = format!(
         "padnorm-download-{}-{}",
@@ -409,7 +378,7 @@ fn install_directory(
         .parent()
         .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
-    let manifest: super::Manifest =
+    let manifest: Manifest =
         serde_saphyr::from_str(&read_text(&manifest_path)?).map_err(io::Error::other)?;
     let mut validation = Registry::default();
     validation.register(manifest.clone())?;
@@ -524,7 +493,7 @@ pub(crate) fn uninstall(
         super::publish(next)?;
         wake.signal();
         crate::settings::Settings::reconcile_theme_at(
-            &crate::settings::directory()?.join("settings.yaml"),
+            &crate::files::directory()?.join("settings.yaml"),
         )
         .map(|_| ())
     })();

@@ -1,5 +1,4 @@
 use super::*;
-
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::Mapper;
 use crate::mapping::gamepad::outputs::xbox;
@@ -121,7 +120,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
                 .control(GamepadButton::South)
                 .unwrap_or_default()
                 .pressed;
-            let report = xbox::OutputReport::from_mapped(&mapper.apply(input.clone(), &[]));
+            let report = xbox::OutputReport::from_mapped(&mapper.apply(*input, &[]));
             assert_eq!(report.buttons & xbox::mask(GamepadButton::South), 0);
             assert_eq!(report.buttons & xbox::mask(GamepadButton::East) != 0, down);
             if edges.last() != Some(&down) {
@@ -229,10 +228,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(sample.gyro, gyro);
     assert_eq!(sample.accel, accel);
     let path = format!("sdl:{}", id.0);
-    assert_eq!(
-        sdl.take_report_count(&path).map(|count| count.get()),
-        Some(1)
-    );
+    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
     assert_eq!(sdl.take_report_count(&path), None);
 
     let revision = sdl.revision();
@@ -270,10 +266,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     // 保持相同的陀螺仪读值，新到的报告仍然计入。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(
-        sdl.take_report_count(&path).map(|count| count.get()),
-        Some(1)
-    );
+    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
 
     let library = &sdl.api._library;
     let was_init = unsafe {
@@ -316,7 +309,7 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
         (0x057e, 0x2009, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, None),
     ] {
         assert_eq!(
-            discovery::model(vendor, product, kind).map(|model| model.id),
+            identify_model(vendor, product, kind).map(|model| model.id),
             model
         );
     }

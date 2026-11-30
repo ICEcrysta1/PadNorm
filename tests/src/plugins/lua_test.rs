@@ -39,8 +39,10 @@ fn curve_function_is_stable_and_follows_effective_config() {
             .unwrap()
             .get("aim")
             .unwrap();
-        let mut deadzone = crate::mapping::StickConfig::default();
-        deadzone.inner_deadzone = 50.0;
+        let deadzone = crate::mapping::StickConfig {
+            inner_deadzone: 50.0,
+            ..Default::default()
+        };
         let mut input = PluginInput::default();
         input.curves.insert("aim".into(), AxisConfig::Stick(deadzone).into());
         session.process(&input, 0).unwrap();

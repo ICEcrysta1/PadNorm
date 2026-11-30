@@ -1,0 +1,417 @@
+//! 插件属性栏、配置表单与集成信息。
+
+use iced::Element;
+use iced::Fill;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use padnorm_plugin_api::DiagnosticLevel;
+
+use super::super::Message;
+use super::super::Page;
+use super::super::configuration;
+use crate::assets::action;
+use crate::assets::status;
+use crate::i18n::display::plugin_id;
+use crate::i18n::localized_text;
+use crate::i18n::message;
+use crate::plugins::PluginEntry;
+use crate::plugins::PluginSource;
+use crate::plugins::repository;
+use crate::plugins::runtime::PluginPhase;
+use crate::ui::controls;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme::Palette;
+
+impl Page {
+    fn configuration_view<'a>(
+        &'a self,
+        palette: Palette,
+        entry: &'a PluginEntry,
+    ) -> Option<Element<'a, Message>> {
+        let manifest = entry.manifest.as_ref().expect("有效插件声明");
+        let saved = self.registry().configuration(&manifest.guid);
+        if saved.fields.is_empty() {
+            return None;
+        }
+        let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
+        Some(configuration::view(
+            palette,
+            Some(message::plugin_configuration()),
+            &configuration.fields,
+            manifest.default_language.as_deref(),
+            self.device,
+            |index, control| Message::Configure(entry.directory.clone(), index, control),
+        ))
+    }
+
+    pub(in crate::ui) fn properties<'a>(
+        &'a self,
+        palette: Palette,
+        catalog: &'a repository::Catalog,
+    ) -> Element<'a, Message> {
+        let online = self.online_selected.as_ref().and_then(|(source, guid)| {
+            catalog
+                .indexes
+                .iter()
+                .find(|index| index.source.enabled && &index.source.url == source)
+                .and_then(|index| {
+                    index
+                        .plugins
+                        .iter()
+                        .find(|plugin| &plugin.release().guid == guid)
+                        .map(|plugin| (&index.source, plugin))
+                })
+        });
+        if let Some((source, plugin)) = online
+            && self.installed(&plugin.release().guid).is_none()
+        {
+            return self.online_properties(palette, source, plugin);
+        }
+        let heading = row![
+            controls::label(palette, message::plugin_details())
+                .color(palette.text_bright)
+                .width(Fill),
+            operation_icon(status::INFO, 15, palette.text),
+        ]
+        .spacing(8)
+        .align_y(iced::Center);
+        let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
+            self.installed(guid)
+        } else {
+            self.registry()
+                .entries()
+                .iter()
+                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
+        }) else {
+            return controls::property_panel(
+                palette,
+                column![
+                    heading,
+                    controls::caption(palette, message::plugin_select_hint())
+                ]
+                .spacing(14),
+                Space::new(),
+            );
+        };
+        let manifest = entry.manifest.as_deref();
+        let summary = controls::selection_summary(
+            palette,
+            self.logo(palette, entry, 42),
+            entry.name().into_owned(),
+            Some(plugin_id(
+                manifest.map_or(message::ui_unreadable(), |item| item.id.as_str()),
+            )),
+        );
+        let online_metadata = online.or_else(|| {
+            if entry.source != PluginSource::Online {
+                return None;
+            }
+            catalog.indexes.iter().find_map(|index| {
+                index
+                    .plugins
+                    .iter()
+                    .find(|plugin| manifest.is_some_and(|item| item.guid == plugin.release().guid))
+                    .map(|plugin| (&index.source, plugin))
+            })
+        });
+        let source = match entry.source {
+            PluginSource::Offline => message::ui_local(),
+            PluginSource::Online => online_metadata.map_or(message::ui_online(), |(source, _)| {
+                online_source_name(source)
+            }),
+        };
+        let integration = integration(
+            palette,
+            source,
+            manifest.map_or(message::ui_unreadable(), |item| item.guid.as_str()),
+            [
+                manifest.map_or("", |item| item.author.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.listing.author.as_str()),
+            ],
+            [
+                manifest.map_or("", |item| item.license.as_str()),
+                online_metadata.map_or("", |(_, plugin)| plugin.listing.license.as_str()),
+            ],
+        );
+        let capabilities = capabilities(palette, manifest);
+        let mut state = column![
+            controls::label(palette, message::plugin_integration_status()).color(palette.text)
+        ]
+        .spacing(10)
+        .width(Fill);
+        if entry.is_registered() {
+            let manifest = manifest.expect("有效声明");
+            let has_controls = !manifest.buttons.is_empty()
+                || !manifest.sticks.is_empty()
+                || !manifest.triggers.is_empty();
+            let mut hints = Vec::new();
+            if has_controls {
+                hints.push(message::plugin_available_in_mapping());
+            }
+            if !manifest.themes.is_empty() {
+                hints.push(message::plugin_available_in_themes());
+            }
+            hints.push(message::plugin_identity_hint());
+            for text in hints {
+                state = state.push(
+                    row![
+                        operation_icon(status::CIRCLE_CHECK, 13, palette.success_outline),
+                        controls::caption(palette, text)
+                    ]
+                    .spacing(7)
+                    .align_y(iced::Center),
+                );
+            }
+            let status = if !has_controls && !manifest.themes.is_empty() {
+                None
+            } else if !self.enabled(entry) {
+                Some((message::plugin_disabled(), palette.text))
+            } else {
+                match self.phases.get(&manifest.guid) {
+                    Some(PluginPhase::Running) => {
+                        Some((message::plugin_running(), palette.success_outline))
+                    }
+                    Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
+                    // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
+                    Some(PluginPhase::Failed) => None,
+                    None => Some((message::plugin_waiting_gamepad(), palette.text)),
+                }
+            };
+            if let Some((text, color)) = status {
+                state = state.push(controls::caption(palette, text).color(color));
+            }
+        }
+        // 插件诊断属右侧栏详情信息，内联分级渲染，不走 messages 弹窗。
+        let id = manifest.map(|item| item.guid.as_str());
+        let mut diagnostics: Vec<_> = entry.diagnostics.iter().collect();
+        for diagnostic in &self.diagnostics {
+            if diagnostic.plugin.as_deref() == id
+                && id.is_some()
+                && entry.is_registered()
+                && !diagnostics.contains(&diagnostic)
+            {
+                diagnostics.push(diagnostic);
+            }
+        }
+        for diagnostic in diagnostics {
+            let message: Element<'_, Message> = match diagnostic.level {
+                DiagnosticLevel::Warning => controls::caption(palette, &diagnostic.message)
+                    .color(palette.warning_text)
+                    .into(),
+                DiagnosticLevel::Error => row![
+                    operation_icon(status::CIRCLE_X, 13, palette.danger),
+                    controls::caption(palette, &diagnostic.message)
+                        .color(palette.danger_text)
+                        .width(Fill),
+                ]
+                .spacing(7)
+                .align_y(iced::Center)
+                .into(),
+            };
+            state = state.push(message);
+        }
+        let mut content = column![
+            heading,
+            summary,
+            controls::divider(palette),
+            integration,
+            controls::divider(palette),
+            capabilities,
+            controls::divider(palette),
+            state
+        ]
+        .spacing(14)
+        .width(Fill);
+        if entry.is_registered()
+            && let Some(configuration) = self.configuration_view(palette, entry)
+        {
+            content = content.push(controls::divider(palette)).push(configuration);
+        }
+        let pending = self
+            .configurations
+            .get(&entry.directory)
+            .filter(|configuration| {
+                entry.is_registered()
+                    && manifest.is_some_and(|manifest| {
+                        self.registry().configuration(&manifest.guid) != **configuration
+                    })
+            });
+        let (label, icon, tone, foreground, action) = if let Some(configuration) = pending {
+            (
+                message::plugin_config_save(),
+                action::CHECK,
+                controls::ButtonTone::SuccessOutline,
+                palette.success_text,
+                Message::SaveConfiguration(
+                    entry.directory.clone(),
+                    self.registry()
+                        .configuration(&manifest.expect("有效插件声明").guid),
+                    configuration.clone(),
+                ),
+            )
+        } else {
+            (
+                message::plugin_uninstall(),
+                action::TRASH,
+                controls::ButtonTone::WarningOutline,
+                palette.warning_text,
+                Message::Uninstall(entry.directory.clone()),
+            )
+        };
+        let action = controls::button(
+            palette,
+            container(
+                row![
+                    operation_icon(icon, 14, foreground),
+                    controls::label(palette, label).color(foreground),
+                ]
+                .spacing(8)
+                .align_y(iced::Center),
+            )
+            .center_x(Fill),
+            tone,
+        )
+        .width(Fill)
+        .height(40)
+        .padding([10, 0])
+        .on_press(action);
+        let mut footer = column![
+            controls::caption(palette, message::plugin_uninstall_hint()).width(Fill),
+            action
+        ]
+        .spacing(16)
+        .width(Fill);
+        if let Some((_, plugin)) = online
+            && Self::has_update(plugin, Some(entry))
+        {
+            footer = footer.push(
+                controls::button(
+                    palette,
+                    container(controls::label(
+                        palette,
+                        message::plugin_update_version(&plugin.release().version),
+                    ))
+                    .center_x(Fill),
+                    controls::ButtonTone::Success,
+                )
+                .width(Fill)
+                .height(40)
+                .on_press(Message::Download(plugin.clone())),
+            );
+        }
+        let locked = self.operation.running();
+        controls::property_panel(
+            palette,
+            controls::lock_input(locked, content),
+            controls::lock_input(locked, footer),
+        )
+    }
+}
+
+pub(super) fn capabilities(
+    palette: Palette,
+    manifest: Option<&padnorm_plugin_api::Manifest>,
+) -> Element<'_, Message> {
+    let mut capabilities =
+        column![controls::label(palette, message::plugin_capabilities()).color(palette.text)]
+            .spacing(10)
+            .width(Fill);
+    if let Some(manifest) = manifest {
+        for (name, items) in [
+            (message::plugin_buttons(), &manifest.buttons),
+            (message::ui_stick(), &manifest.sticks),
+            (message::ui_trigger(), &manifest.triggers),
+        ] {
+            for item in items {
+                capabilities = capabilities.push(detail_row(
+                    palette,
+                    name,
+                    localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
+                ));
+            }
+        }
+        for item in &manifest.themes {
+            capabilities = capabilities.push(detail_row(
+                palette,
+                message::settings_color_theme(),
+                localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
+            ));
+        }
+        if manifest.buttons.is_empty()
+            && manifest.sticks.is_empty()
+            && manifest.triggers.is_empty()
+            && manifest.themes.is_empty()
+        {
+            capabilities = capabilities.push(controls::caption(
+                palette,
+                message::plugin_no_extra_controls(),
+            ));
+        }
+    } else {
+        capabilities = capabilities.push(controls::caption(
+            palette,
+            message::plugin_unreadable_capabilities(),
+        ));
+    }
+    capabilities.into()
+}
+
+pub(super) fn online_source_name(source: &repository::Source) -> &'static str {
+    if source.is_official() {
+        message::ui_official()
+    } else {
+        message::ui_third_party()
+    }
+}
+
+pub(super) fn integration(
+    palette: Palette,
+    source: &str,
+    guid: &str,
+    authors: [&str; 2],
+    licenses: [&str; 2],
+) -> Element<'static, Message> {
+    let author = authors
+        .into_iter()
+        .find(|author| !author.is_empty())
+        .unwrap_or(message::ui_unspecified());
+    let license = licenses
+        .into_iter()
+        .find(|license| !license.trim().is_empty())
+        .unwrap_or(message::plugin_license_reserved());
+    column![
+        controls::label(palette, message::plugin_integration()).color(palette.text),
+        detail_row(palette, message::ui_source(), source.to_owned()),
+        detail_row(palette, message::ui_author(), author.to_owned()),
+        detail_row(palette, message::plugin_license(), license.to_owned()),
+        guid_row(palette, guid),
+    ]
+    .spacing(10)
+    .width(Fill)
+    .into()
+}
+
+fn guid_row(palette: Palette, guid: &str) -> Element<'static, Message> {
+    // 在第三个连字符后固定分行，避免不同字符宽度和断词规则改变 GUID 分组。
+    let value = guid.match_indices('-').nth(2).map_or_else(
+        || guid.to_owned(),
+        |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
+    );
+    detail_row(palette, "GUID", value)
+}
+
+fn detail_row<'a>(palette: Palette, name: &'a str, value: String) -> Element<'a, Message> {
+    row![
+        controls::caption(palette, name),
+        controls::caption(palette, value)
+            .color(palette.text_primary)
+            .width(Fill)
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+            .align_x(iced::alignment::Horizontal::Right)
+    ]
+    .spacing(8)
+    .width(Fill)
+    .into()
+}

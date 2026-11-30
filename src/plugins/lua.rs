@@ -1,6 +1,5 @@
 //! 可信外置 LuaJIT 会话；VM 和 Lua 值只在工作进程的 LocalSet 所在线程使用。
 
-use crate::i18n::message;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
@@ -21,6 +20,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::PluginInput;
+use crate::i18n::message;
 use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;

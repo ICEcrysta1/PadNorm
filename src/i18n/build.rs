@@ -9,5 +9,5 @@ macro_rules! i18n {
     };
 }
 
-#[path = "path_error.rs"]
-mod path_error;
+#[path = "paths.rs"]
+mod paths;

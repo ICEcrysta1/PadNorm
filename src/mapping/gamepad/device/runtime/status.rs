@@ -2,12 +2,20 @@
 
 use std::collections::BTreeMap;
 use std::time::Duration;
+
+use padnorm_plugin_api::Diagnostic;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::runtime::PluginPhase;
-use padnorm_plugin_api::Diagnostic;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Battery {
+    Percent(u8),
+    /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
+    Estimated(u8),
+    UnknownLevel,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Phase {

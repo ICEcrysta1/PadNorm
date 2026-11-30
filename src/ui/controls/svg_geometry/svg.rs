@@ -1,6 +1,5 @@
 //! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
 
-use crate::i18n::message;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
@@ -29,8 +28,6 @@ use resvg::tiny_skia;
 use resvg::usvg;
 use serde::Deserialize;
 
-use crate::ui::theme::Palette;
-
 use super::super::graphic::TEXTURE_SCALE;
 use super::super::graphic::rgba_handle;
 use super::flow::FlowProgram;
@@ -43,6 +40,8 @@ use super::glow::INNER_BLUR_RADII;
 use super::glow::outer_blur_field;
 use super::glow::render_inner_glow;
 use super::glow::silhouette;
+use crate::i18n::message;
+use crate::ui::theme::Palette;
 
 /// 手柄四周容纳外发光的留白，单位为界面逻辑像素。
 pub(in crate::ui) const IMAGE_PADDING: f32 = 42.0;
@@ -235,7 +234,7 @@ impl SvgGeometry {
         width: f32,
         selected: Option<&Arc<SvgShape>>,
     ) -> ControllerImage {
-        let mut textures = self.textures.lock().unwrap();
+        let mut textures = self.textures.lock().expect("手柄纹理缓存锁未中毒");
         let [r, g, b, _] = palette.controller_foreground.into_rgba8();
         let foreground = [r, g, b];
         if !promote(&mut textures.base, |base| {
@@ -249,7 +248,7 @@ impl SvgGeometry {
             });
             textures.base.truncate(RESIDENT_SIZES);
         }
-        let base = textures.base.front().unwrap();
+        let base = textures.base.front().expect("基础纹理已生成或移到缓存首位");
         let image = base.image.clone();
         let patch = selected.map(|shape| {
             let colors = HighlightColors::current(palette);
@@ -273,7 +272,12 @@ impl SvgGeometry {
                 });
                 textures.highlights.truncate(2 * RESIDENT_SIZES);
             }
-            textures.highlights.front().unwrap().patch.clone()
+            textures
+                .highlights
+                .front()
+                .expect("选区高亮已生成或移到缓存首位")
+                .patch
+                .clone()
         });
         drop(textures);
         let (map, mask) = self.flow.get_or_init(|| {
@@ -386,9 +390,9 @@ fn render_fixed_strokes(
                     .data()
                     .clone()
                     .transform(path.abs_transform())
-                    .unwrap()
+                    .expect("SVG 路径绝对变换后的坐标必须有限")
                     .transform(transform)
-                    .unwrap();
+                    .expect("SVG 路径栅格变换后的坐标必须有限");
                 let mut paint = tiny_skia::Paint::default();
                 if let Some(fill) = path.fill() {
                     paint.set_color_rgba8(red, green, blue, fill.opacity().to_u8());
@@ -449,14 +453,16 @@ fn highlight_patch(
     let iced::advanced::image::Handle::Rgba { width, pixels, .. } = base else {
         unreachable!("手柄底图必须是已解码RGBA");
     };
-    let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height()).unwrap();
+    let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height())
+        .expect("高亮图像的宽高已通过尺寸校验");
     let row_bytes = size.width() as usize * 4;
     let mut local = Vec::with_capacity(row_bytes * size.height() as usize);
     for row in origin[1]..origin[1] + size.height() {
         let start = ((row * *width + origin[0]) * 4) as usize;
         local.extend_from_slice(&pixels[start..start + row_bytes]);
     }
-    let mut local = tiny_skia::Pixmap::from_vec(local, size).unwrap();
+    let mut local =
+        tiny_skia::Pixmap::from_vec(local, size).expect("逐行复制的底图像素必须匹配高亮区域尺寸");
     local.draw_pixmap(
         0,
         0,
@@ -498,7 +504,8 @@ impl SvgShape {
         let mut local = transform;
         local.tx -= x as f32;
         local.ty -= y as f32;
-        let mut mask = tiny_skia::Mask::new(right - x, bottom - y).unwrap();
+        let mut mask = tiny_skia::Mask::new(right - x, bottom - y)
+            .expect("高亮区域必须在栅格中形成有效的遮罩尺寸");
         for path in &self.paths {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
         }
@@ -514,9 +521,10 @@ impl SvgShape {
             glow.stroke_path(path, &paint, &stroke, local, None);
         }
         if self.half.is_some() {
-            let mut clip = tiny_skia::Mask::new(mask.width(), mask.height()).unwrap();
+            let mut clip = tiny_skia::Mask::new(mask.width(), mask.height())
+                .expect("分区裁剪遮罩复用已校验的高亮遮罩尺寸");
             let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
-                .unwrap();
+                .expect("触摸板分区边界必须形成有效的裁剪矩形");
             clip.fill_path(
                 &tiny_skia::PathBuilder::from_rect(rect),
                 tiny_skia::FillRule::Winding,

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const KEYBOARD: &str = include_str!("Vector/keyboard.svg");
 pub(crate) const KEYBOARD_0: &str = include_str!("Vector/keyboard_0.svg");
 pub(crate) const KEYBOARD_1: &str = include_str!("Vector/keyboard_1.svg");

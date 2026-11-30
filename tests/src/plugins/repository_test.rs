@@ -3,6 +3,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::fs;
+
 use super::*;
 
 #[cfg(windows)]
@@ -343,7 +345,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         ));
     }
     for path in invalid_paths {
-        let mut invalid: super::super::Manifest = serde_saphyr::from_str(manifest).unwrap();
+        let mut invalid: Manifest = serde_saphyr::from_str(manifest).unwrap();
         invalid.files = vec!["main.lua".into(), path.into()];
         responses.push((
             "/invalid/manifest.yaml".into(),

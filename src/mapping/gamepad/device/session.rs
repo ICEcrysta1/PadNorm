@@ -11,7 +11,7 @@ use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
-use crate::mapping::gamepad::discovery::windows::interface_instance;
+use crate::mapping::gamepad::discovery::native::interface_instance;
 use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::outputs::dualsense::DeviceState;
 use crate::mapping::gamepad::outputs::dualsense::NativeDevice as DualSenseOutput;

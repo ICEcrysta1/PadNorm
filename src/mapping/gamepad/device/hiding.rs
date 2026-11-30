@@ -1,6 +1,5 @@
 //! 按手柄 HID/XUSB 实例隔离，USB按实例组重连；独立监护进程在主进程退出后归还设备。
 
-use crate::i18n::message;
 use std::ffi::OsStr;
 use std::io;
 use std::io::BufRead;
@@ -18,13 +17,6 @@ use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use crate::mapping::gamepad::discovery::windows::check_config;
-use crate::mapping::gamepad::discovery::windows::device_instance_id;
-use crate::mapping::gamepad::discovery::windows::device_instances;
-use crate::mapping::gamepad::discovery::windows::device_property;
-use crate::mapping::gamepad::discovery::windows::interface_instance;
-use crate::mapping::gamepad::discovery::windows::usb_device;
-use crate::mapping::gamepad::discovery::windows::wide;
 use serde::Deserialize;
 use serde::Serialize;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_OK;
@@ -68,6 +60,15 @@ use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
 use windows_sys::Win32::System::Threading::SetEvent;
 use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
 use windows_sys::Win32::System::Threading::WaitForSingleObject;
+
+use crate::i18n::message;
+use crate::mapping::gamepad::discovery::native::check_config;
+use crate::mapping::gamepad::discovery::native::device_instance_id;
+use crate::mapping::gamepad::discovery::native::device_instances;
+use crate::mapping::gamepad::discovery::native::device_property;
+use crate::mapping::gamepad::discovery::native::interface_instance;
+use crate::mapping::gamepad::discovery::native::usb_device;
+use crate::mapping::gamepad::discovery::native::wide;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
@@ -344,7 +345,7 @@ impl HidingLease {
             && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
         {
             // 正常退出由主进程内存完成所有权移交并覆盖设置；异常退出仍由监护独立处理。
-            let persisted = crate::settings::directory().and_then(|directory| {
+            let persisted = crate::files::directory().and_then(|directory| {
                 let path = directory.join("settings.yaml");
                 if path.is_file() {
                     preserve_mapping(&self.plan, &path)
@@ -368,7 +369,7 @@ impl HidingLease {
             return Err(HidHideError::GuardianRestore(status).into());
         }
         // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
-        crate::settings::directory()
+        crate::files::directory()
             .and_then(|directory| sync_persistent(&directory.join("settings.yaml"), None))?;
         self.released = true;
         Ok(())
@@ -732,7 +733,10 @@ pub(crate) fn remember_mapping(
         .transpose()?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
         if let Some(name) = name {
-            state.mapped.insert(id.to_owned(), instances.unwrap());
+            state.mapped.insert(
+                id.to_owned(),
+                instances.expect("登记持久映射前已读取设备实例"),
+            );
             state.device_names.insert(id.to_owned(), name.to_owned());
         } else {
             state.mapped.remove(id);
@@ -840,7 +844,7 @@ fn restore_persistence(
 }
 
 fn restore(plan: &GuardianPlan, reason: ReleaseReason) -> io::Result<()> {
-    let persistence = crate::settings::directory().and_then(|directory| {
+    let persistence = crate::files::directory().and_then(|directory| {
         let path = directory.join("settings.yaml");
         let retained = restore_persistence(plan, &path, reason)?;
         Ok((path, retained))

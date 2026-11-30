@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const ARROW_DOWN_WIDE_NARROW: &[u8] =
     include_bytes!("Vector/arrow-down-wide-narrow.svg");
 pub(crate) const ELLIPSIS: &[u8] = include_bytes!("Vector/ellipsis.svg");

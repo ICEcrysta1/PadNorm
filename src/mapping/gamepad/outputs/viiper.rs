@@ -1,8 +1,5 @@
 //! 共享的 VIIPER USB/IP 服务创建、挂接和清理。
 
-use crate::i18n::message;
-#[cfg(windows)]
-use crate::mapping::gamepad::DeviceError;
 #[cfg(windows)]
 use std::collections::BTreeMap;
 #[cfg(windows)]
@@ -13,6 +10,10 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 #[cfg(windows)]
 use std::sync::atomic::Ordering;
+
+use crate::i18n::message;
+#[cfg(windows)]
+use crate::mapping::gamepad::DeviceError;
 
 #[cfg(windows)]
 #[derive(Clone, Copy, Default)]

@@ -1,0 +1,118 @@
+//! 标题栏的窗口事件、主题就绪状态及原生按钮测量。
+
+use iced::Subscription;
+use iced::Task;
+use iced::window;
+
+use super::native;
+use crate::ui::theme::Palette;
+
+pub(in crate::ui) struct Titlebar {
+    pub(super) height: f32,
+    pub(super) buttons_width: f32,
+    opening: Opening,
+}
+
+enum Opening {
+    Ready,
+    WaitingForTheme(Option<window::Id>),
+}
+
+#[derive(Debug, Clone)]
+pub(in crate::ui) enum Message {
+    Opened(window::Id),
+    Installed(window::Id, Result<(), String>),
+    Refresh(window::Id),
+    Measured(Result<Option<(f32, f32)>, String>),
+    Drag,
+    Maximize,
+}
+
+impl Titlebar {
+    pub(in crate::ui) fn new(wait_for_theme: bool) -> Self {
+        Self {
+            height: native::HEIGHT,
+            buttons_width: 0.0,
+            opening: if wait_for_theme {
+                Opening::WaitingForTheme(None)
+            } else {
+                Opening::Ready
+            },
+        }
+    }
+
+    pub(in crate::ui) fn update_theme(
+        &mut self,
+        palette: Palette,
+        loading: bool,
+        changed: bool,
+    ) -> Task<Message> {
+        if let Opening::WaitingForTheme(id) = self.opening {
+            if loading {
+                return Task::none();
+            }
+            self.opening = Opening::Ready;
+            return id.map_or_else(Task::none, |id| Self::install(palette, id));
+        }
+        if changed {
+            window::latest().and_then(move |id| Self::measure(palette, id))
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(in crate::ui) fn update(
+        &mut self,
+        palette: Palette,
+        message: Message,
+    ) -> Result<Task<Message>, String> {
+        Ok(match message {
+            Message::Opened(id) => match &mut self.opening {
+                Opening::Ready => Self::install(palette, id),
+                Opening::WaitingForTheme(opened) => {
+                    *opened = Some(id);
+                    Task::none()
+                }
+            },
+            Message::Installed(id, result) => {
+                result?;
+                // 主题底色和原生边框已就绪，再让窗口可见。
+                window::set_mode(id, window::Mode::Windowed)
+                    .chain(window::gain_focus(id))
+                    .chain(Self::measure(palette, id))
+            }
+            Message::Refresh(id) => Self::measure(palette, id),
+            Message::Measured(result) => {
+                if let Some((height, buttons_width)) = result? {
+                    self.height = height;
+                    self.buttons_width = buttons_width;
+                }
+                Task::none()
+            }
+            Message::Drag => window::latest().and_then(window::drag),
+            Message::Maximize => window::latest().and_then(window::toggle_maximize),
+        })
+    }
+
+    fn install(palette: Palette, id: window::Id) -> Task<Message> {
+        window::run(id, move |window| {
+            native::install(palette, window).map_err(|error| error.to_string())
+        })
+        .map(move |result| Message::Installed(id, result))
+    }
+
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
+        window::events().filter_map(|(id, event)| match event {
+            window::Event::Opened { .. } => Some(Message::Opened(id)),
+            window::Event::Resized(_) | window::Event::Rescaled(_) => Some(Message::Refresh(id)),
+            _ => None,
+        })
+    }
+
+    fn measure(palette: Palette, id: window::Id) -> Task<Message> {
+        window::run(id, move |window| {
+            native::measure(palette, window).map_err(|error| error.to_string())
+        })
+        .map(Message::Measured)
+    }
+}

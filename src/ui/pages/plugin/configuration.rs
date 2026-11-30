@@ -1,12 +1,5 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
-use crate::i18n::button_label;
-use crate::i18n::localized_text;
-use crate::i18n::message;
-use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::ui::controls;
-use crate::ui::theme::Palette;
 use iced::Element;
 use iced::Fill;
 use iced::widget::column;
@@ -14,8 +7,15 @@ use iced::widget::row;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use super::super::button_mapping::selection::button_icon;
+use super::super::mapping::button_icon;
+use crate::i18n::button_label;
+use crate::i18n::localized_text;
+use crate::i18n::message;
+use crate::mapping::gamepad::GamepadButton;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
+use crate::ui::controls;
+use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     palette: Palette,

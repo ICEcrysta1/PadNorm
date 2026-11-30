@@ -284,7 +284,7 @@ impl CurveParameters {
     fn knots(&self) -> CurveKnots<'_> {
         let mut interior = self.points.as_slice();
         let start = if interior[0][0] == 0.0 {
-            let (start, remaining) = interior.split_first().unwrap();
+            let (start, remaining) = interior.split_first().expect("曲线存在起始控制点");
             interior = remaining;
             *start
         } else {

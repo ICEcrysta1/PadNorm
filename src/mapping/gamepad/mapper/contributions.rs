@@ -10,18 +10,19 @@ use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::TriggerContribution;
 
-use super::Axis;
-use super::AxisConfig;
-use super::AxisInput;
-use super::AxisTable;
-use super::KeyboardState;
-use super::Mapper;
-use super::MouseState;
-use super::PressSource;
-use super::PressTable;
-use super::Target;
+use super::mapping::Mapper;
 use crate::mapping::StickConfig;
 use crate::mapping::TriggerConfig;
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::AxisConfig;
+use crate::mapping::gamepad::AxisInput;
+use crate::mapping::gamepad::AxisKind;
+use crate::mapping::gamepad::PressSource;
+use crate::mapping::gamepad::PressTable;
+use crate::mapping::gamepad::Target;
+use crate::mapping::gamepad::controls::axes::AxisTable;
+use crate::mapping::keyboard::State as KeyboardState;
+use crate::mapping::mouse::State as MouseState;
 use crate::plugins::PluginInput;
 use crate::plugins::Registry;
 use crate::settings::profile::PluginSlot;
@@ -409,7 +410,7 @@ impl Mapper {
             let input = &mut frames[binding.plugin];
             let id = &binding.control_id;
             input.sources.insert(id.clone(), binding.source.clone());
-            let use_config = if axis.kind() == super::super::AxisKind::Trigger {
+            let use_config = if axis.kind() == AxisKind::Trigger {
                 let state = self.output.triggers[axis];
                 input.frame.controls.triggers.insert(id.clone(), state);
                 state.pressed || state.value != 0

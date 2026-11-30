@@ -1,4 +1,3 @@
-use super::*;
 use windows_sys::Win32::Graphics::Gdi::CreateCompatibleBitmap;
 use windows_sys::Win32::Graphics::Gdi::CreateCompatibleDC;
 use windows_sys::Win32::Graphics::Gdi::DeleteDC;
@@ -10,6 +9,8 @@ use windows_sys::Win32::Graphics::Gdi::SelectObject;
 use windows_sys::Win32::UI::WindowsAndMessaging::CreateWindowExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_POPUP;
+
+use super::*;
 
 #[test]
 fn native_background_uses_the_palette_before_the_first_gpu_frame() {

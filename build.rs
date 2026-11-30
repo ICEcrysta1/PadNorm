@@ -12,8 +12,8 @@ use std::thread;
 
 #[path = "src/paths.rs"]
 mod paths;
-use paths::checked_target;
-use paths::reject_link;
+use self::paths::checked_target;
+use self::paths::reject_link;
 
 #[path = "src/i18n/build.rs"]
 mod build_i18n;
@@ -32,7 +32,7 @@ fn main() -> io::Result<()> {
     cargo_directive("rerun-if-changed", "build.rs");
     cargo_directive("rerun-if-changed", "src/paths.rs");
     cargo_directive("rerun-if-changed", "src/i18n/build.rs");
-    cargo_directive("rerun-if-changed", "src/i18n/path_error.rs");
+    cargo_directive("rerun-if-changed", "src/i18n/paths.rs");
     cargo_directive("rerun-if-changed", "src/i18n/locales/zh-hans.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());

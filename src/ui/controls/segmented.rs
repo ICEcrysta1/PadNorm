@@ -11,8 +11,8 @@ use iced::widget::button;
 use iced::widget::container;
 use iced::widget::text;
 
+use super::super::theme;
 use super::super::theme::Palette;
-use super::super::theme::{self};
 use super::button as action_button;
 use super::button::Tone;
 

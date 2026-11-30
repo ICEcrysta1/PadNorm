@@ -1,12 +1,12 @@
 //! 应用、设备、映射与统一设置。
 
-#[path = "i18n/i18n.rs"]
 mod i18n;
 
 #[path = "ui/assets/mod.rs"]
 mod assets;
 
 pub mod app;
+mod files;
 pub mod mapping;
 pub mod messages;
 mod paths;

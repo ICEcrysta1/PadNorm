@@ -22,13 +22,14 @@ use sdl3_sys::power::*;
 use sdl3_sys::sensor::*;
 
 use super::Battery;
+use super::models;
 use super::models::DeviceDefinition;
 use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery;
+use crate::mapping::gamepad::discovery::Connection;
+use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::inputs::sdl as input;
-use discovery::Connection;
-use discovery::DeviceInfo;
 
 macro_rules! sdl_api {
     ($api:ident { $($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)* }) => {
@@ -284,8 +285,8 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
-        use discovery::windows::Interface;
-        use discovery::windows::physical_interface;
+        use crate::mapping::gamepad::discovery::native::Interface;
+        use crate::mapping::gamepad::discovery::native::physical_interface;
 
         let path = unsafe { (self.api.path)(id) };
         let physical = if path.is_null() {
@@ -333,7 +334,7 @@ impl Sdl {
         if let Some((path, arrival)) = physical {
             let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
             let path = if known_xbox {
-                discovery::windows::xbox_device_path(&path)
+                discovery::native::xbox_device_path(&path)
             } else {
                 Some(path)
             };
@@ -488,6 +489,21 @@ impl Drop for Sdl {
     }
 }
 
+fn identify_model(
+    vendor: u16,
+    product: u16,
+    kind: SDL_GamepadType,
+) -> Option<&'static DeviceDefinition> {
+    let id = match (vendor, product) {
+        (0x054c, 0x0ce6) => "dualsense_5",
+        (0x054c, 0x0df2) => "dualsense_edge",
+        (0x045e, 0x028e | 0x0719) => "xbox_360",
+        _ if kind == SDL_GAMEPAD_TYPE_XBOX360 => "xbox_360",
+        _ => return None,
+    };
+    models::find(id)
+}
+
 fn battery_reading(
     info: &DeviceInfo,
     kind: SDL_GamepadType,
@@ -533,7 +549,7 @@ impl Pad {
         let handle = self.handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
         self.info.model =
-            unsafe { discovery::model((api.vendor)(handle), (api.product)(handle), kind) };
+            unsafe { identify_model((api.vendor)(handle), (api.product)(handle), kind) };
         self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
             String::new,
             |name| {

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const CHECK: &[u8] = include_bytes!("Vector/check.svg");
 pub(crate) const COPY: &[u8] = include_bytes!("Vector/copy.svg");
 pub(crate) const DOWNLOAD: &[u8] = include_bytes!("Vector/download.svg");

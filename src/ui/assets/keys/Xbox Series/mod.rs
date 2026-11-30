@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const XBOX_BUTTON_COLOR_A: &str = include_str!("Vector/xbox_button_color_a.svg");
 pub(crate) const XBOX_BUTTON_COLOR_B: &str = include_str!("Vector/xbox_button_color_b.svg");
 pub(crate) const XBOX_BUTTON_COLOR_X: &str = include_str!("Vector/xbox_button_color_x.svg");
