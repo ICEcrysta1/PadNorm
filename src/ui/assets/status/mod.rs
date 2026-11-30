@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const BATTERY: &str = include_str!("Vector/battery.svg");
 pub(crate) const CIRCLE_CHECK: &[u8] = include_bytes!("Vector/circle-check.svg");
 pub(crate) const CIRCLE_DOT: &[u8] = include_bytes!("Vector/circle-dot.svg");

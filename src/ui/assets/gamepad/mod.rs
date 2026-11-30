@@ -1,5 +1,10 @@
 //! 按型号配对嵌入手柄轮廓与映射布局。
 
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const DUALSENSE_5: (&[u8], &str) = (
     include_bytes!("PlayStation Series/dualsense_5.svg"),
     include_str!("PlayStation Series/dualsense_5.yaml"),

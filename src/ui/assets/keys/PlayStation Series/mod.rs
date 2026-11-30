@@ -1,3 +1,8 @@
+#![expect(
+    clippy::definition_in_module_root,
+    reason = "资源分类入口集中声明嵌入资源"
+)]
+
 pub(crate) const PLAYSTATION5_BUTTON_CREATE: &str =
     include_str!("Vector/playstation5_button_create.svg");
 pub(crate) const PLAYSTATION5_BUTTON_MUTE: &str =
