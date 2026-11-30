@@ -4,6 +4,26 @@ use std::fmt::Debug;
 use std::fmt::Display;
 use std::fmt::LowerHex;
 
+macro_rules! render_for_language {
+    (($key:ident $args:tt) $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
+        match $crate::i18n::language() {
+            $($crate::i18n::Language::$variant => i18n!(@render $locale $key $args),)+
+        }
+    };
+}
+
+macro_rules! i18n {
+    (@render $locale:ident $key:ident ()) => {
+        $crate::i18n::locales::$locale::message!($key)
+    };
+    (@render $locale:ident $key:ident ($($args:tt)+)) => {
+        format!($crate::i18n::locales::$locale::message!($key), $($args)+)
+    };
+    ($key:ident $(, $($args:tt)+)?) => {
+        languages!(render_for_language ($key ($($($args)+)?)))
+    };
+}
+
 macro_rules! messages {
     ($($(#[$meta:meta])* $key:ident),+ $(,)?) => {
         $($(#[$meta])* pub(crate) fn $key() -> &'static str { i18n!($key) })+

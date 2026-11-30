@@ -4,7 +4,7 @@ allow-unwrap-in-tests = true
 
 # 文案的宏展开集中在 i18n，调用方通过 message 和 display 取文案。
 disallowed-macros = [
-    { path = "padnorm::i18n::i18n", reason = "请使用 crate::i18n::message 的文案函数或 crate::i18n::display 的显示格式。", allow-invalid = true },
+    { path = "padnorm::i18n::message::i18n", reason = "请使用 crate::i18n::message 的文案函数或 crate::i18n::display 的显示格式。", allow-invalid = true },
     { path = "iced::color", reason = "主题颜色在 ui::theme 中定义并通过主题入口读取。", allow-invalid = true },
     { path = "std::println", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
     { path = "std::eprintln", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
