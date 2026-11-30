@@ -20,15 +20,15 @@ fn external_synced(settings: Settings) -> Message {
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
     let _guard = crate::messages::serial_guard();
-    use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_THEME_SAVE_RACE";
     if std::env::var_os(ISOLATED).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "ui::pages::setting::state::page::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
-                .env(ISOLATED, "1")
-                .creation_flags(0x08000000)
-                .status()
-                .unwrap();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--exact", "ui::pages::setting::state::page::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
+            .env(ISOLATED, "1");
+        let status = padnorm_platform::process::background(&mut command)
+            .status()
+            .unwrap();
         assert!(status.success());
         return;
     }

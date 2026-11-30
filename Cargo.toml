@@ -132,11 +132,8 @@ sdl3-sys = { workspace = true }
 padnorm-viiper = { workspace = true }
 
 [dev-dependencies]
+padnorm-platform = { workspace = true, features = ["test-support"] }
 padnorm-viiper = { workspace = true }
-
-[target.'cfg(windows)'.dev-dependencies]
-# 独立核对插件工作进程已被系统回收。
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [build-dependencies]
 padnorm-platform = { workspace = true }

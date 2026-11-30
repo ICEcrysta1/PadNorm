@@ -45,6 +45,8 @@ impl Session {
     pub(super) fn load(directory: &Path) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
+        #[cfg(test)]
+        tests::install_worker_fixtures(&lua)?;
         let package: Table = lua.globals().get("package")?;
         let root = directory.to_string_lossy().replace('\\', "/");
         package.set(

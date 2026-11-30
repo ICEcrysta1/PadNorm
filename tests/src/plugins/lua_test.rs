@@ -1,9 +1,22 @@
 #![expect(
     clippy::disallowed_methods,
-    reason = "测试直接构造外部写入或独立核对磁盘内容"
+    reason = "测试直接构造外部写入或模拟阻塞回调"
 )]
 
 use super::*;
+
+/// 模拟同步阻塞调用和记录插件工作进程身份。
+pub(super) fn install_worker_fixtures(lua: &Lua) -> mlua::Result<()> {
+    let globals = lua.globals();
+    globals.set("padnorm_test_pid", std::process::id())?;
+    globals.set(
+        "padnorm_test_block",
+        lua.create_function(|_, milliseconds: u64| {
+            std::thread::sleep(Duration::from_millis(milliseconds));
+            Ok(())
+        })?,
+    )
+}
 
 #[test]
 fn curve_function_is_stable_and_follows_effective_config() {

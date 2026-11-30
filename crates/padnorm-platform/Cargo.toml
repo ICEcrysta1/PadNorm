@@ -9,5 +9,8 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-support = ["padnorm-windows-support/test-support"]
+
 [target.'cfg(windows)'.dependencies]
 padnorm-windows-support = { path = "../padnorm-windows-support" }

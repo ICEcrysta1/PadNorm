@@ -449,19 +449,19 @@ fn local_install_preferences_refresh_and_uninstall() {
         return;
     }
     // 独立进程拥有独立 EXE 同级目录，不触碰真实插件库和全局 OnceLock。
-    use std::os::windows::process::CommandExt;
     let root = std::env::temp_dir().join(format!("padnorm-management-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let executable = root.join("probe.exe");
     fs::copy(std::env::current_exe().unwrap(), &executable).unwrap();
-    let status = std::process::Command::new(&executable)
+    let mut command = std::process::Command::new(&executable);
+    command
         .args([
             "--exact",
             "plugins::manager::tests::local_install_preferences_refresh_and_uninstall",
             "--nocapture",
         ])
-        .env("PADNORM_TEST_MANAGEMENT_CHILD", "1")
-        .creation_flags(0x08000000)
+        .env("PADNORM_TEST_MANAGEMENT_CHILD", "1");
+    let status = padnorm_platform::process::background(&mut command)
         .status()
         .unwrap();
     let result = fs::remove_dir_all(&root);

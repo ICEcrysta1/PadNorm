@@ -35,3 +35,7 @@ pub fn file_stamp(metadata: &Metadata) -> Option<(u64, u64, u64)> {
         metadata.creation_time(),
     ))
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../tests/src/filesystem_test.rs"]
+pub mod test_support;

@@ -4,12 +4,10 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use std::os::windows::io::AsRawHandle;
-use std::os::windows::io::FromRawHandle;
-use std::os::windows::io::OwnedHandle;
-use std::os::windows::process::CommandExt;
 use std::process::Stdio;
 
+use padnorm_platform::process::background;
+use padnorm_platform::process::test_support::ProcessExit;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
@@ -124,14 +122,14 @@ fn language_changes_reach_idle_plugin_without_restarting() {
     // 独立进程修改显示语言，避免影响并行测试中的全局文案。
     const ISOLATED: &str = "PADNORM_TEST_LANGUAGE_UPDATES";
     if std::env::var_os(ISOLATED).is_none() {
-        let status = Command::new(std::env::current_exe().unwrap())
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        let status = background(&mut command)
             .args([
                 "--exact",
                 "plugins::runtime::tests::language_changes_reach_idle_plugin_without_restarting",
                 "--nocapture",
             ])
             .env(ISOLATED, "1")
-            .creation_flags(0x08000000)
             .status()
             .unwrap();
         assert!(status.success());
@@ -464,15 +462,12 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
 #[test]
 fn continuous_input_accepts_slow_plugin_results() {
     let script = r#"
-        local ffi = require('ffi')
-        ffi.cdef('void Sleep(unsigned long);')
-        local kernel = ffi.load('kernel32')
         local n = 0
         return {
             init = function() end,
             reset = function() end,
             process = function()
-                kernel.Sleep(3)
+                padnorm_test_block(3)
                 n = n + 1
                 return { sticks = { aim = { position = { n, 0 } } } }
             end,
@@ -1036,8 +1031,8 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
 }
 
 #[test]
-fn job_owner_entry() {
-    let Some(directory) = std::env::var_os("PADNORM_TEST_JOB_DIRECTORY") else {
+fn worker_owner_entry() {
+    let Some(directory) = std::env::var_os("PADNORM_TEST_WORKER_OWNER_DIRECTORY") else {
         return;
     };
     let directory = std::path::PathBuf::from(directory);
@@ -1064,22 +1059,14 @@ fn job_owner_entry() {
 }
 
 #[test]
-fn parent_termination_closes_job_and_reaps_worker() {
-    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
-    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
-    use windows_sys::Win32::System::Threading::OpenProcess;
-    use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
-    use windows_sys::Win32::System::Threading::WaitForSingleObject;
+fn parent_termination_reaps_worker() {
     let (registry, directory) = fixture(
-        "job",
+        "worker-owner",
         r#"
-            local ffi = require('ffi')
-            ffi.cdef('unsigned long GetCurrentProcessId(void);')
-            local kernel = ffi.load('kernel32')
             return {
-                init = function()
-                    local file = assert(io.open(os.getenv('PADNORM_TEST_JOB_DIRECTORY') .. '/worker-pid', 'w'))
-                    file:write(tostring(tonumber(kernel.GetCurrentProcessId()))); file:close()
+                init = function(_, host)
+                    local file = assert(io.open(host.directory .. '/worker-pid', 'w'))
+                    file:write(tostring(padnorm_test_pid)); file:close()
                 end,
                 reset = function() end,
                 process = function() return {} end,
@@ -1092,14 +1079,14 @@ fn parent_termination_closes_job_and_reaps_worker() {
         serde_saphyr::to_string(&registry.manifests[0]).unwrap(),
     )
     .unwrap();
-    let owner = Command::new(std::env::current_exe().unwrap())
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    let owner = background(&mut command)
         .args([
             "--exact",
-            "plugins::runtime::tests::job_owner_entry",
+            "plugins::runtime::tests::worker_owner_entry",
             "--nocapture",
         ])
-        .env("PADNORM_TEST_JOB_DIRECTORY", &directory)
-        .creation_flags(0x08000000)
+        .env("PADNORM_TEST_WORKER_OWNER_DIRECTORY", &directory)
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())
         .spawn()
@@ -1121,40 +1108,25 @@ fn parent_termination_closes_job_and_reaps_worker() {
         .unwrap()
         .parse::<u32>()
         .unwrap();
-    let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-    assert!(!raw.is_null());
-    let worker = unsafe { OwnedHandle::from_raw_handle(raw) };
-    assert_eq!(
-        unsafe { WaitForSingleObject(worker.as_raw_handle(), 0) },
-        WAIT_TIMEOUT
-    );
+    let worker = ProcessExit::observe(pid).unwrap();
+    assert!(!worker.wait(Duration::ZERO).unwrap());
     owner.0.kill().unwrap();
     owner.0.wait().unwrap();
-    assert_eq!(
-        unsafe { WaitForSingleObject(worker.as_raw_handle(), 1000) },
-        WAIT_OBJECT_0
-    );
+    assert!(worker.wait(Duration::from_secs(1)).unwrap());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
 fn background_native_hang_and_script_errors_revoke_cached_outputs() {
-    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
-    use windows_sys::Win32::System::Threading::OpenProcess;
-    use windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE;
-    use windows_sys::Win32::System::Threading::WaitForSingleObject;
     let (registry, directory) = fixture(
         "native-hang",
         r#"
-            local ffi = require('ffi')
-            ffi.cdef('void Sleep(unsigned long); unsigned long GetCurrentProcessId(void);')
-            local kernel = ffi.load('kernel32')
             return {
-                init = function()
-                    local f = assert(io.open(os.getenv('PADNORM_TEST_PLUGIN_DIRECTORY') .. '/pid', 'w'))
-                    f:write(tostring(tonumber(kernel.GetCurrentProcessId()))); f:close()
+                init = function(_, host)
+                    local f = assert(io.open(host.directory .. '/pid', 'w'))
+                    f:write(tostring(padnorm_test_pid)); f:close()
                 end,
-                reset = function(_, host) host.spawn(function() host.sleep(20); kernel.Sleep(10000) end) end,
+                reset = function(_, host) host.spawn(function() host.sleep(20); padnorm_test_block(10000) end) end,
                 process = function() return { buttons = { action = { pressed = true, value = 255 } } } end,
                 shutdown = function() end,
             }
@@ -1172,14 +1144,9 @@ fn background_native_hang_and_script_errors_revoke_cached_outputs() {
         .unwrap()
         .parse::<u32>()
         .unwrap();
-    let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-    assert!(!raw.is_null());
-    let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let process = ProcessExit::observe(pid).unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
-    assert_eq!(
-        unsafe { WaitForSingleObject(process.as_raw_handle(), 1000) },
-        WAIT_OBJECT_0
-    );
+    assert!(process.wait(Duration::from_secs(1)).unwrap());
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert!(
         runtime
@@ -1248,15 +1215,12 @@ fn slow_initialization_uses_latest_input_without_filling_queues() {
     let (registry, directory) = fixture(
         "slow-init",
         r#"
-            local ffi = require('ffi')
-            ffi.cdef('void Sleep(unsigned long);')
-            local kernel = ffi.load('kernel32')
             local baseline, calls = 0, 0
             return {
                 init = function(_, host)
                     local f = assert(io.open(host.directory .. '/loading', 'w'))
                     f:close()
-                    kernel.Sleep(2500)
+                    padnorm_test_block(2500)
                 end,
                 reset = function(input, _, reason)
                     assert(reason == 'session')
@@ -1443,9 +1407,6 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
     let (mut registry, slow_directory) = fixture(
         "heartbeat-slow",
         r#"
-            local ffi = require('ffi')
-            ffi.cdef('void Sleep(unsigned long);')
-            local kernel = ffi.load('kernel32')
             local release
             return {
                 init = function(_, host) release = host.directory .. '/release' end,
@@ -1454,7 +1415,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
                     while true do
                         local file = io.open(release, 'r')
                         if file then file:close(); break end
-                        kernel.Sleep(5)
+                        padnorm_test_block(5)
                     end
                     return {}
                 end,

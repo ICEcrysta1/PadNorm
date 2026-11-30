@@ -16,7 +16,7 @@ Vision_output/
 ├── crates/
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
 │   ├── padnorm-windows-support/src/
-│   │   ├── process.rs               工作进程命名管道、隐藏启动和退出回收
+│   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
 │   │   └── wait.rs                  设备及插件共用的原生唤醒事件
 │   └── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
 │       ├── Cargo.toml                 接口包元信息与Serde依赖

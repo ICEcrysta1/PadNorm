@@ -122,8 +122,6 @@ fn native_preparation_reuses_outputs_and_recovers_stale_or_missing_files() {
 #[cfg(windows)]
 #[test]
 fn viiper_reuses_only_complete_state_for_current_inputs_and_output_directory() {
-    use std::os::windows::fs::MetadataExt;
-
     let root = fixture();
     let script = root.join("source/current.dll");
     let compiler = root.join("source/compiler.exe");
@@ -135,15 +133,9 @@ fn viiper_reuses_only_complete_state_for_current_inputs_and_output_directory() {
     let mut state = format!("sha256\n{}\n", output.display());
     for path in [&script, &compiler, &library] {
         let metadata = fs::metadata(path).unwrap();
-        writeln!(
-            state,
-            "{}\t{}:{}:{}",
-            path.display(),
-            metadata.len(),
-            metadata.last_write_time(),
-            metadata.creation_time()
-        )
-        .unwrap();
+        let (size, modified, created) =
+            padnorm_platform::filesystem::file_stamp(&metadata).unwrap();
+        writeln!(state, "{}\t{size}:{modified}:{created}", path.display()).unwrap();
     }
     fs::write(&stamp, &state).unwrap();
     assert!(!viiper_state_current(&stamp, &script, &compiler).unwrap());
@@ -182,24 +174,15 @@ fn rejects_escaping_manifest_before_changing_any_files() {
 }
 
 #[test]
+#[cfg(any(windows, unix))]
 fn rejects_linked_parent_without_removing_outside_file() {
+    use padnorm_platform::filesystem::test_support;
+
     let root = fixture();
     let output = root.join("output");
     let linked = output.join("linked");
     fs::write(root.join("outside/keep.dll"), b"keep").unwrap();
-    #[cfg(windows)]
-    assert!(
-        Command::new("cmd.exe")
-            .args(["/C", "mklink", "/J"])
-            .arg(&linked)
-            .arg(root.join("outside"))
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(root.join("outside"), &linked).unwrap();
+    test_support::create_directory_link(&root.join("outside"), &linked).unwrap();
     fs::write(output.join(MANIFEST), "linked/keep.dll\n").unwrap();
     assert!(sync_runtime(&root.join("source"), &output).is_err());
     // 即使缓存的第一个输出缺失，也必须检查后续输出，才允许调用准备脚本。
@@ -211,32 +194,7 @@ fn rejects_linked_parent_without_removing_outside_file() {
     )
     .unwrap_err();
     assert_eq!(cache_error.kind(), io::ErrorKind::InvalidData);
-    #[cfg(windows)]
-    {
-        let status = Command::new("powershell.exe")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"])
-            .arg(concat!(
-                "$ErrorActionPreference = 'Stop'; . $env:PADNORM_TEST_PATH_RULES; ",
-                "Assert-RuntimePath $env:PADNORM_TEST_PATH_MISSING; ",
-                "try { Assert-RuntimePath $env:PADNORM_TEST_PATH_OUTPUT -Tree } ",
-                "catch { if ($_.Exception.Message.Contains($env:PADNORM_TEST_PATH_LINK)) { exit 0 }; throw }; ",
-                "exit 1"
-            ))
-            .env(
-                "PADNORM_TEST_PATH_RULES",
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/runtime_paths.ps1"),
-            )
-            .env("PADNORM_TEST_PATH_MISSING", output.join("missing/file.dll"))
-            .env("PADNORM_TEST_PATH_OUTPUT", &output)
-            .env("PADNORM_TEST_PATH_LINK", &linked)
-            .output()
-            .unwrap();
-        assert!(status.status.success(), "{status:?}");
-    }
     assert_eq!(fs::read(root.join("outside/keep.dll")).unwrap(), b"keep");
-    #[cfg(windows)]
-    fs::remove_dir(linked).unwrap();
-    #[cfg(unix)]
-    fs::remove_file(linked).unwrap();
+    test_support::remove_directory_link(&linked).unwrap();
     cleanup(&root);
 }

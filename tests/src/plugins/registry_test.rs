@@ -75,6 +75,8 @@ fn reload_reuses_unchanged_entries_and_refreshes_changed_assets() {
 #[cfg(windows)]
 #[test]
 fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
+    use padnorm_platform::filesystem::test_support;
+
     let root = std::env::temp_dir().join(format!("padnorm-asset-junction-{}", std::process::id()));
     let directory = root.join("offline/example");
     let assets = directory.join("assets");
@@ -95,12 +97,7 @@ fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
     assert!(registry.logo(&registry.entries()[0]).is_some());
 
     fs::rename(&assets, &real_assets).unwrap();
-    let junction = std::process::Command::new("cmd.exe")
-        .current_dir(&directory)
-        .args(["/D", "/C", "mklink", "/J", "assets", "real-assets"])
-        .output()
-        .unwrap();
-    assert!(junction.status.success(), "{junction:?}");
+    test_support::create_directory_link(&real_assets, &assets).unwrap();
     let reloaded = registry.reload(&root).unwrap();
     let entry = &reloaded.entries()[0];
     assert!(!entry.is_registered());
@@ -112,7 +109,7 @@ fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
             .iter()
             .all(|item| item.message.contains("重解析点"))
     );
-    fs::remove_dir(assets).unwrap();
+    test_support::remove_directory_link(&assets).unwrap();
     fs::remove_dir_all(root).unwrap();
 }
 

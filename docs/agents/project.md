@@ -26,7 +26,7 @@ Vision_output/
 │   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
-│   │   └── tests/src/                  对应原生模块的单元测试
+│   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
 │   │   └── upstream/                   固定上游补丁、构建说明、准备脚本与缓存校验
@@ -272,7 +272,7 @@ Vision_output/
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复
 │       └── profile.rs                 四层映射配置模型、设备身份、YAML 编解码、型号能力校验、字段修复与三方合并
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
-│   ├── build_test.rs                          直接包含build.rs，验证原生准备缓存、资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
+│   ├── build_test.rs                          直接包含build.rs，使用平台测试夹具验证准备缓存、资源增量同步、清单清理及路径与链接拒绝
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/
@@ -299,11 +299,11 @@ Vision_output/
 │       │   └── queue_test.rs                      通知顺序、去重与退出排空
 │       ├── plugins/
 │       │   ├── registry_test.rs                   清单、控件注册、图标、映射保留与资产路径
-│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
+│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
 │       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
 │       │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
 │       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
-│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限与测试子进程启动配置
+│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
 │       ├── ui/
 │       │   ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
 │       │   ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序

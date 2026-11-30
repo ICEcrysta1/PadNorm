@@ -22,6 +22,21 @@ pub mod filesystem {
     pub fn file_stamp(_: &Metadata) -> Option<(u64, u64, u64)> {
         None
     }
+
+    #[cfg(all(unix, feature = "test-support"))]
+    pub mod test_support {
+        use std::fs;
+        use std::io;
+        use std::path::Path;
+
+        pub fn create_directory_link(target: &Path, link: &Path) -> io::Result<()> {
+            std::os::unix::fs::symlink(target, link)
+        }
+
+        pub fn remove_directory_link(link: &Path) -> io::Result<()> {
+            fs::remove_file(link)
+        }
+    }
 }
 
 pub mod locale {

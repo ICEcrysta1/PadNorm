@@ -90,7 +90,7 @@ impl PollTimer {
     }
 }
 
-fn wait_millis(timeout: Duration) -> u32 {
+pub(crate) fn wait_millis(timeout: Duration) -> u32 {
     timeout.as_millis().min(u128::from(u32::MAX - 1)) as u32
 }
 

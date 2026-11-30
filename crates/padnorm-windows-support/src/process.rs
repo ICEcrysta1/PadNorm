@@ -69,6 +69,11 @@ pub struct WorkerProcessGuard {
     _handle: OwnedHandle,
 }
 
+/// 配置后台启动，保留调用方设置的标准输入输出。
+pub fn background(command: &mut Command) -> &mut Command {
+    command.creation_flags(CREATE_NO_WINDOW)
+}
+
 pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerProcessGuard)> {
     let raw_job = unsafe { CreateJobObjectW(null(), null()) };
     if raw_job.is_null() {
@@ -90,8 +95,7 @@ pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerProcessGu
     {
         return Err(io::Error::last_os_error());
     }
-    let mut child = command
-        .creation_flags(CREATE_NO_WINDOW)
+    let mut child = background(command)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())
@@ -104,3 +108,7 @@ pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerProcessGu
     }
     Ok((child, guard))
 }
+
+#[cfg(feature = "test-support")]
+#[path = "../tests/src/process_test.rs"]
+pub mod test_support;
