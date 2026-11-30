@@ -23,6 +23,8 @@ pub(super) fn prepare() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Err(io::Error::other("VIIPER 运行库仅支持 Windows x64"));
     }
+    // 让系统按图形子系统启动正式程序。
+    cargo_directive("rustc-link-arg-bin", "padnorm=-Wl,--subsystem,windows");
     let root = cargo_path("CARGO_MANIFEST_DIR")?;
     let out = cargo_path("OUT_DIR")?;
     cargo_directive("rerun-if-env-changed", "PATH");

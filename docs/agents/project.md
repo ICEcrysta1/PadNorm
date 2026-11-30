@@ -23,7 +23,7 @@ Vision_output/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择平台实现，统一提供原生服务入口
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build_support.rs           Windows UTF-8 清单、原生运行库及许可证的构建与部署
+│   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试
@@ -36,7 +36,7 @@ Vision_output/
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
-│   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
+│   ├── main.rs                         正式应用入口，仅调用 app::run
 │   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口、同步等待与Windows ui，合并操作和回滚错误
 │   ├── wait.rs                         同步重试与就绪探测，可中断延时及事件等待，统一检查截止时间与停止标志
 │   ├── paths.rs                        构建资源与插件共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
