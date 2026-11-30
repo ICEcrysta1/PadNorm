@@ -1,74 +1,42 @@
-//! 按钮映射工作区：只维护草稿与映射交互，基线由共享 Catalog 经 main_page 传入。
+//! 映射草稿、配置基线与编辑操作。
 
 use std::collections::BTreeSet;
 
-use iced::Border;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Pixels;
 use iced::Task;
-use iced::font;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::responsive;
-use iced::widget::row;
-use iced::widget::text;
 
-use crate::assets::action;
 use crate::i18n::message;
 use crate::mapping::ButtonBinding;
-use crate::mapping::Curve;
-use crate::mapping::NumberParameter;
-use crate::mapping::StickConfig;
-use crate::mapping::Target;
-use crate::mapping::TouchpadAction;
-use crate::mapping::TouchpadSide;
-use crate::mapping::TriggerConfig;
-use crate::mapping::TriggerOutput;
 use crate::mapping::gamepad::AxisConfig;
 use crate::mapping::gamepad::PressSource;
-use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
-use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::settings::profile::Layer;
-use crate::settings::profile::PluginSlot;
 use crate::settings::profile::Profile;
 use crate::ui::catalog::Catalog;
-use crate::ui::catalog::check_icon;
-use crate::ui::catalog::profile_icon;
-use crate::ui::catalog::profile_name;
-use crate::ui::controls;
-use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
-use controls::caption;
-use controls::label;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
 
-use super::diagram;
-use super::properties;
-use super::selection::Selection;
+use super::super::view::diagram;
+use super::BindingEdit;
+use super::Message;
+use super::Selection;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
-    device: &'static DeviceDefinition,
-    capabilities: InputCapabilities,
+    pub(in crate::ui::pages::button_mapping) device: &'static DeviceDefinition,
+    pub(in crate::ui::pages::button_mapping) capabilities: InputCapabilities,
     /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     pub(super) saved: Snapshot,
-    pub(super) draft: Profile,
+    pub(in crate::ui::pages::button_mapping) draft: Profile,
     differences: [LayerDiff; 4],
     device_changed: bool,
-    layer: usize,
-    selected: Selection,
-    diagram: diagram::Diagram,
+    pub(in crate::ui::pages::button_mapping) layer: usize,
+    pub(in crate::ui::pages::button_mapping) selected: Selection,
+    pub(in crate::ui::pages::button_mapping) diagram: diagram::Diagram,
     /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
     /// messages 原生弹窗通知，不再内联报错。
-    pub(super) conflict: bool,
+    pub(in crate::ui::pages::button_mapping) conflict: bool,
 }
 
 #[derive(Clone, Default)]
@@ -87,105 +55,6 @@ impl LayerDiff {
             selections: Selection::for_device(device)
                 .filter(|&selection| changed(selection, draft, current))
                 .collect(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(in crate::ui) enum Message {
-    DiagramRequested(Box<diagram::Request>),
-    DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
-    Select(Selection),
-    Layer(usize),
-    Binding(PressSource, BindingEdit),
-    TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
-    Curve(CurveEdit),
-    StickNumber(NumberParameter<StickConfig>, f32),
-    TriggerNumber(NumberParameter<TriggerConfig>, f32),
-    InvertY(bool),
-    Circular(bool),
-    StickPlugin(Option<crate::plugins::StickTarget>),
-    TriggerPlugin(Option<crate::plugins::TriggerTarget>),
-    PluginConfig(usize, PluginSlot, ControlId, String, ConfigValue),
-    TriggerOutput(TriggerOutput),
-    DefaultActuation(bool),
-    QuickTrigger(bool),
-    ResetSelected,
-    Discard,
-    Save,
-    /// 保存完成结果；配置操作的 Written/Exported/Imported 已迁去 Catalog。
-    Saved(Result<Box<Snapshot>, String>),
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(in crate::ui) enum CurveEdit {
-    Kind(Curve),
-    Strength(f32),
-    PointCount(f32),
-    Point {
-        id: usize,
-        coordinates: [Option<f64>; 2],
-        step: f64,
-    },
-    RemovePoint(usize),
-}
-
-impl CurveEdit {
-    pub(super) fn apply(self, kind: &mut Curve, parameters: &mut CurveParameters) {
-        match self {
-            Self::Kind(value) => *kind = value,
-            Self::Strength(value) => {
-                parameters.strength = ((f64::from(value) * 100.0).round() / 100.0)
-                    .clamp(*CURVE_STRENGTH.start(), *CURVE_STRENGTH.end());
-            }
-            Self::PointCount(value) => parameters.set_point_count(value.round() as usize),
-            Self::Point {
-                id,
-                coordinates,
-                step,
-            } => parameters.set_point(id, coordinates, step),
-            Self::RemovePoint(id) => {
-                if parameters.remove_point(id) {
-                    *kind = Curve::Linear;
-                }
-            }
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(in crate::ui) enum BindingEdit {
-    Target(Target),
-    Turbo(bool),
-    PassThroughShift(bool),
-    Number(NumberParameter<ButtonBinding>, f32),
-    Toggle(bool),
-}
-
-impl BindingEdit {
-    fn apply(self, binding: &mut ButtonBinding, device: &DeviceDefinition, layer: usize) {
-        match self {
-            Self::Target(target)
-                if target.is_supported_by(device)
-                    && !matches!(target, Target::System { system } if system.layer() == layer) =>
-            {
-                binding.target = target;
-                if !matches!(binding.target, Target::System { .. }) {
-                    binding.pass_through_shift = false;
-                }
-                if matches!(binding.target, Target::System { .. }) {
-                    binding.turbo = false;
-                }
-            }
-            Self::Turbo(value) if !matches!(binding.target, Target::System { .. }) => {
-                binding.turbo = value
-            }
-            Self::PassThroughShift(value) if matches!(binding.target, Target::System { .. }) => {
-                binding.pass_through_shift = value
-            }
-            Self::Number(parameter, value) => parameter.edit(binding, value),
-            Self::Toggle(value) => binding.toggle = value,
-            _ => {}
         }
     }
 }
@@ -436,150 +305,8 @@ impl Page {
         }
     }
 
-    pub(in crate::ui) fn view<'a>(
-        &'a self,
-        palette: Palette,
-        baseline: &'a Snapshot,
-        catalog: &Catalog,
-        icons: &'a crate::ui::pages::plugin::ButtonIcons,
-    ) -> Element<'a, Message> {
-        let locked = catalog.mapping_busy();
-        let saving_locked = !locked && catalog.busy();
-        let dirty = self.dirty();
-        let can_discard = dirty || self.conflict;
-        let header = responsive(move |size| {
-            let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
-            let title = || {
-                text(message::mapping_title())
-                    .font(Font {
-                        weight: font::Weight::Semibold,
-                        ..theme::FONT
-                    })
-                    .size(24)
-                    .line_height(Pixels(35.0))
-                    .color(palette.text_bright)
-            };
-            let discard = controls::button(
-                palette,
-                row![
-                    controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
-                        .opacity(if can_discard { 1.0_f32 } else { 0.5_f32 }),
-                    label(palette, message::ui_reload()).color_maybe(None::<iced::Color>),
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Standard,
-            )
-            .on_press_maybe(can_discard.then_some(Message::Discard));
-            let save = controls::button(
-                palette,
-                row![
-                    check_icon(14, palette.success_foreground).opacity(if dirty {
-                        1.0_f32
-                    } else {
-                        0.5_f32
-                    }),
-                    label(palette, message::ui_save_apply()).color_maybe(None::<iced::Color>),
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-                controls::ButtonTone::Success,
-            )
-            .on_press_maybe(dirty.then_some(Message::Save));
-            let save = controls::lock_input(saving_locked, save);
-            let actions: Element<'_, Message> = if size.width < 300.0 {
-                column![discard, save].spacing(8).into()
-            } else {
-                row![discard, save].spacing(8).into()
-            };
-            // 窄窗口让操作换行，避免压缩标题或遮挡图形。
-            if size.width < 640.0 {
-                column![column![breadcrumb(), title()].spacing(5), actions]
-                    .spacing(10)
-                    .into()
-            } else {
-                // 操作按钮与大字标题同一行居中对齐，面包屑独立在上方。
-                column![
-                    breadcrumb(),
-                    row![title().width(Fill), actions]
-                        .spacing(10)
-                        .align_y(iced::alignment::Vertical::Center)
-                ]
-                .spacing(5)
-                .into()
-            }
-        })
-        .height(iced::Shrink);
-        let catalog = &baseline.settings.devices[self.device.id];
-        let current = row![
-            profile_icon(palette, true),
-            label(palette, profile_name(&catalog.active)).color(palette.text_bright),
-        ]
-        .spacing(9)
-        .align_y(iced::Center);
-        let bar = container(
-            row![
-                current,
-                label(palette, message::mapping_layer()).color(palette.text_bright),
-                controls::segmented(
-                    palette,
-                    &[0, 1, 2, 3],
-                    |layer| layer == self.layer,
-                    |layer| Some(Message::Layer(layer)),
-                    controls::SegmentedAppearance::Inset,
-                ),
-            ]
-            .spacing(12)
-            .align_y(iced::Center),
-        )
-        .padding(12)
-        .width(Fill)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
-        let mut body = column![header, bar].spacing(20).width(Fill).height(Fill);
-        body = body.push(self.diagram.view(
-            palette,
-            self.selected,
-            &self.draft.layers[self.layer],
-            &self.differences[self.layer].selections,
-            self.capabilities,
-            icons,
-        ));
-        controls::lock_input(
-            locked,
-            controls::panel(palette, body, palette.background).padding(20),
-        )
-    }
-
-    pub(in crate::ui) fn properties<'a>(
-        &'a self,
-        palette: Palette,
-        busy: bool,
-        registry: &'a Registry,
-        icons: &'a crate::ui::pages::plugin::ButtonIcons,
-    ) -> Element<'a, Message> {
-        if !self.selected.is_supported(self.capabilities) {
-            return iced::widget::Space::new().into();
-        }
-        properties::view(
-            palette,
-            (self.device, self.capabilities),
-            self.selected,
-            &self.draft.layers[self.layer],
-            self.layer,
-            self.differences[self.layer]
-                .selections
-                .contains(&self.selected),
-            busy,
-            registry,
-            icons,
-        )
+    pub(in crate::ui::pages::button_mapping) fn layer_changes(&self) -> &BTreeSet<Selection> {
+        &self.differences[self.layer].selections
     }
 }
 
@@ -607,5 +334,5 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/page_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/button_mapping/state/page_test.rs"]
 mod tests;

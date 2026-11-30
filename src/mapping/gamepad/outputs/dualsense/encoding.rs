@@ -122,5 +122,5 @@ fn encode_stick(value: f64, inward: bool) -> u8 {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/outputs/dualsense/state_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/outputs/dualsense/encoding_test.rs"]
 mod tests;

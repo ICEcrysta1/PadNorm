@@ -1,8 +1,9 @@
 //! 插件页面与声明式配置表单的模块入口。
 
 pub(in crate::ui) mod configuration;
-mod page;
+mod state;
+mod view;
 
-pub(in crate::ui) use page::ButtonIcons;
-pub(in crate::ui) use page::Message;
-pub(in crate::ui) use page::Page;
+pub(in crate::ui) use state::ButtonIcons;
+pub(in crate::ui) use state::Message;
+pub(in crate::ui) use state::Page;

@@ -1,6 +1,6 @@
 //! 契约C适配：Workspace 只持 per-device 草稿页，基线一律来自共享 Catalog；
 //! 刷新归 Catalog 订阅，本模块不再有 Loaded/RetryLoad 与周期订阅。
-//! 配置操作（新建/导入等）语义回归已迁至 tests/src/ui/catalog/profiles_test.rs。
+//! 配置操作（新建/导入等）语义回归已迁至 tests/src/ui/catalog/state_test.rs。
 
 #![expect(
     clippy::disallowed_methods,

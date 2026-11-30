@@ -1,4 +1,4 @@
-//! 抽象状态到 Xbox 360 按键位、轴量化和原生提交。
+//! 抽象映射输出到 Xbox 360 按键位和整数轴值的编码。
 
 use super::super::quantize;
 use crate::mapping::gamepad::Axis;
@@ -79,5 +79,5 @@ fn encode_i16(value: f64, inward: bool) -> i16 {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/outputs/xbox/report_test.rs"]
+#[path = "../../../../../tests/src/mapping/gamepad/outputs/xbox/encoding_test.rs"]
 mod tests;

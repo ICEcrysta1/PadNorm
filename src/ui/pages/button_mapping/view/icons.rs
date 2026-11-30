@@ -1,8 +1,6 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
-use crate::i18n::message;
-use crate::ui::theme::Palette;
-use std::io;
+use iced::widget::svg;
 
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::playstation;
@@ -10,115 +8,20 @@ use crate::assets::keys::system;
 use crate::assets::keys::xbox;
 use crate::assets::navigation;
 use crate::i18n::button_label;
-use crate::ui::controls::Icon;
-use crate::ui::controls::mapping_svg;
-use iced::widget::svg;
-use serde::Deserialize;
-use serde::de::IntoDeserializer;
-
+use crate::i18n::message;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
-use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;
-use crate::mapping::gamepad::Axis;
-use crate::mapping::gamepad::PressSource;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
-use crate::settings::profile::PluginSlot;
+use crate::ui::controls::Icon;
+use crate::ui::controls::mapping_svg;
+use crate::ui::theme::Palette;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(in crate::ui) enum Selection {
-    Button(GamepadButton),
-    Touchpad(TouchpadSide),
-    LeftStick,
-    RightStick,
-}
+use super::super::Selection;
 
 impl Selection {
-    pub(super) fn for_device(
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-    ) -> impl Iterator<Item = Self> + '_ {
-        device
-            .mapping_buttons()
-            .map(Self::Button)
-            .chain([Self::LeftStick, Self::RightStick])
-            .chain(
-                TouchpadSide::ALL
-                    .into_iter()
-                    .filter(|_| device.has_touchpad())
-                    .map(Self::Touchpad),
-            )
-    }
-
-    pub(super) const fn axis(self) -> Option<Axis> {
-        match self {
-            Self::LeftStick => Some(Axis::LeftStick),
-            Self::RightStick => Some(Axis::RightStick),
-            Self::Button(button) => button.trigger_axis(),
-            Self::Touchpad(_) => None,
-        }
-    }
-
-    pub(super) fn plugin_slots(self) -> [Option<PluginSlot>; 2] {
-        match self {
-            Self::LeftStick | Self::RightStick => [self.axis().map(PluginSlot::Axis), None],
-            Self::Button(button) => [
-                Some(PluginSlot::Button(button.into())),
-                button.trigger_axis().map(PluginSlot::Axis),
-            ],
-            Self::Touchpad(side) => [
-                Some(PluginSlot::Button(PressSource::Touchpad(
-                    side,
-                    TouchpadAction::Touch,
-                ))),
-                Some(PluginSlot::Button(PressSource::Touchpad(
-                    side,
-                    TouchpadAction::Press,
-                ))),
-            ],
-        }
-    }
-
-    pub(super) fn is_supported(
-        self,
-        capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
-    ) -> bool {
-        match self {
-            Self::Button(button) => capabilities.supports(button.into()),
-            Self::Touchpad(side) => {
-                capabilities.supports(PressSource::Touchpad(side, TouchpadAction::Touch))
-            }
-            Self::LeftStick | Self::RightStick => {
-                self.axis().is_some_and(|axis| capabilities.has_axis(axis))
-            }
-        }
-    }
-
-    pub(super) fn is_face_button(self) -> bool {
-        matches!(
-            self,
-            Self::Button(
-                GamepadButton::South
-                    | GamepadButton::East
-                    | GamepadButton::West
-                    | GamepadButton::North
-            )
-        )
-    }
-
-    pub(super) fn parse(name: &str) -> io::Result<Self> {
-        let selection: Result<Self, serde::de::value::Error> = match name {
-            "left_stick" => Ok(Self::LeftStick),
-            "right_stick" => Ok(Self::RightStick),
-            "touchpad_left" => Ok(Self::Touchpad(TouchpadSide::Left)),
-            "touchpad_right" => Ok(Self::Touchpad(TouchpadSide::Right)),
-            "left_stick_press" => Ok(Self::Button(GamepadButton::LeftStick)),
-            "right_stick_press" => Ok(Self::Button(GamepadButton::RightStick)),
-            _ => GamepadButton::deserialize(name.into_deserializer()).map(Self::Button),
-        };
-        selection.map_err(io::Error::other)
-    }
     pub(super) fn label(
         self,
         device: &crate::mapping::gamepad::device::models::DeviceDefinition,

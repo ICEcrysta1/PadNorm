@@ -12,7 +12,7 @@ use iced::keyboard;
 fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let palette = crate::ui::theme::Palette::default();
     use crate::mapping::GamepadButton;
-    use crate::ui::pages::button_mapping::selection::button_icon;
+    use crate::ui::pages::button_mapping::button_icon;
 
     let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
     let labels = std::cell::RefCell::new(Vec::new());

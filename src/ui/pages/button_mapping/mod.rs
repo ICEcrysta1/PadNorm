@@ -1,13 +1,12 @@
-//! 映射页面、工作区及控件选区的模块入口。
+//! 映射页面的状态、工作区和视图入口。
 
-mod diagram;
-mod layout;
-mod page;
-mod properties;
-pub(in crate::ui) mod selection;
-pub(in crate::ui) mod workspace;
+mod state;
+mod view;
 
-pub(in crate::ui) use page::BindingEdit;
-pub(in crate::ui) use page::CurveEdit;
-pub(in crate::ui) use page::Message;
-pub(in crate::ui) use page::Page;
+pub(in crate::ui) use state::BindingEdit;
+pub(in crate::ui) use state::CurveEdit;
+pub(in crate::ui) use state::Message;
+pub(in crate::ui) use state::Page;
+pub(in crate::ui) use state::Selection;
+pub(in crate::ui) use state::workspace;
+pub(in crate::ui) use view::button_icon;

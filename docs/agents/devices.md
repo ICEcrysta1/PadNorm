@@ -21,7 +21,7 @@ src/mapping/gamepad/
 ├── discovery/
 │   ├── mod.rs                        实体发现模块声明与导出
 │   ├── device_info.rs                实体发现结果、连接类型及能力快照
-│   └── windows.rs                    Windows 实体分组、蓝牙连接查询、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
+│   └── native.rs                     Windows 实体分组、蓝牙连接查询、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        抽象输入模块声明与导出
 │   ├── state.rs                      按控件身份读写手柄输入、触点与传感器快照
@@ -37,12 +37,12 @@ src/mapping/gamepad/
     ├── viiper.rs                     运行库加载、USB/IP 服务生命周期、端口与反馈回调归属
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出
-    │   ├── state.rs                  映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
+    │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
     │   ├── native.rs                 挂接同型号虚拟 USB 端点，提交结构化状态并注册反馈回调
     │   └── viiper/                   VIIPER 源码补丁与构建说明
     └── xbox/
         ├── mod.rs                    Xbox 协议模块声明与导出
-        ├── report.rs                 从抽象输出生成 Xbox 360 报告及量化轴值
+        ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
         └── native.rs                 固定虚拟 Xbox 360 身份、XInput 就绪确认、提交与震动回调
 
 src/mapping/

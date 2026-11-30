@@ -4,6 +4,7 @@
 )]
 
 use super::*;
+use padnorm_plugin_api::ConfigControl;
 
 #[test]
 fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {

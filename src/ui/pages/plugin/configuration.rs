@@ -14,7 +14,7 @@ use iced::widget::row;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use super::super::button_mapping::selection::button_icon;
+use super::super::button_mapping::button_icon;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(

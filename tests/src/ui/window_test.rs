@@ -398,7 +398,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
-        use pages::button_mapping::selection::Selection;
+        use pages::button_mapping::Selection;
         let mut properties = mapping.clone();
         for selection in [
             Selection::LeftStick,

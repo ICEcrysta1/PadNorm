@@ -34,17 +34,17 @@ use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
-use super::management::Filter;
-use super::management::Message;
-use super::management::Page;
-use super::management::SortOrder;
-use super::management::capabilities;
-use super::management::integration;
-use super::management::matches_search;
-use super::management::online_source_name;
-use super::management::plugin_logo;
-use super::management::search_input;
-use super::management::sort_menu;
+use super::super::Message;
+use super::super::Page;
+use super::super::state::Filter;
+use super::super::state::SortOrder;
+use super::components::matches_search;
+use super::components::plugin_logo;
+use super::components::search_input;
+use super::components::sort_menu;
+use super::properties::capabilities;
+use super::properties::integration;
+use super::properties::online_source_name;
 
 struct Entry<'a> {
     guid: Option<&'a str>,
@@ -535,5 +535,5 @@ fn newer(candidate: &str, installed: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/plugin/page/online_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/plugin/view/online_test.rs"]
 mod tests;

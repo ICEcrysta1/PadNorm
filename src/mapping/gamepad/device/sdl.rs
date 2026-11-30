@@ -285,8 +285,8 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
-        use discovery::windows::Interface;
-        use discovery::windows::physical_interface;
+        use discovery::native::Interface;
+        use discovery::native::physical_interface;
 
         let path = unsafe { (self.api.path)(id) };
         let physical = if path.is_null() {
@@ -334,7 +334,7 @@ impl Sdl {
         if let Some((path, arrival)) = physical {
             let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
             let path = if known_xbox {
-                discovery::windows::xbox_device_path(&path)
+                discovery::native::xbox_device_path(&path)
             } else {
                 Some(path)
             };

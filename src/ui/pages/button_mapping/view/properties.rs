@@ -48,12 +48,12 @@ use crate::ui::theme::{self};
 use controls::caption;
 use controls::label as body;
 
-use super::BindingEdit;
-use super::CurveEdit;
-use super::Message;
-use super::selection::Selection;
-use super::selection::button_icon;
-use super::selection::target_icon;
+use super::super::BindingEdit;
+use super::super::CurveEdit;
+use super::super::Message;
+use super::super::Selection;
+use super::icons::button_icon;
+use super::icons::target_icon;
 use crate::i18n::button_label;
 use crate::i18n::localized_text;
 use crate::i18n::milliseconds;
@@ -250,7 +250,7 @@ pub(super) fn view<'a>(
                 .find(|manifest| manifest.guid == target.plugin)
                 .and_then(|manifest| manifest.default_language.as_deref());
             let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
-            content = content.push(super::super::plugin::configuration::view(
+            content = content.push(crate::ui::pages::plugin::configuration::view(
                 palette,
                 titles.then_some(label),
                 &fields,
@@ -1004,5 +1004,5 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/properties_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/button_mapping/view/properties_test.rs"]
 mod tests;

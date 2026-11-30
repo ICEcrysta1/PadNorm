@@ -358,5 +358,5 @@ fn controller_instances(root: u32) -> io::Result<Vec<String>> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/mapping/gamepad/discovery/windows_test.rs"]
+#[path = "../../../../tests/src/mapping/gamepad/discovery/native_test.rs"]
 mod tests;

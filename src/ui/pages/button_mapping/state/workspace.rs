@@ -1,30 +1,23 @@
 //! 映射页面按型号保留草稿；基线统一取自共享 Catalog，刷新与配置列表不再归本模块。
 
-use crate::i18n::message;
 use std::collections::BTreeMap;
 
-use iced::Element;
-use iced::Fill;
 use iced::Task;
-use iced::widget::Space;
-use iced::widget::container;
 
-use super as button_mapping;
+use super::super as button_mapping;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
 use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
 use crate::ui::catalog::{self};
-use crate::ui::controls;
 use crate::ui::pages::main_page;
-use crate::ui::theme::Palette;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
-    selected: Option<&'static str>,
-    pages: BTreeMap<&'static str, button_mapping::Page>,
-    unconfigured: bool,
+    pub(in crate::ui::pages::button_mapping) selected: Option<&'static str>,
+    pub(in crate::ui::pages::button_mapping) pages: BTreeMap<&'static str, button_mapping::Page>,
+    pub(in crate::ui::pages::button_mapping) unconfigured: bool,
     capabilities: Option<InputCapabilities>,
 }
 
@@ -167,57 +160,8 @@ impl Workspace {
             })
             .unwrap_or_else(Task::none)
     }
-
-    pub(in crate::ui) fn view<'a>(
-        &'a self,
-        palette: Palette,
-        catalog: &'a Catalog,
-        icons: &'a crate::ui::pages::plugin::ButtonIcons,
-    ) -> Element<'a, Message> {
-        if let Some((id, page)) = self
-            .selected
-            .and_then(|id| self.pages.get(id).map(|page| (id, page)))
-            && let Some(baseline) = catalog.snapshot(id)
-        {
-            return page
-                .view(palette, baseline, catalog, icons)
-                .map(move |message| Message::ButtonMapping(id, message));
-        }
-        // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
-        let text = if self.selected.is_some() {
-            message::mapping_loading()
-        } else if self.unconfigured {
-            message::device_sdl_unconfigured()
-        } else {
-            message::device_connect_hint()
-        };
-        controls::panel(
-            palette,
-            container(controls::label(palette, text).color(palette.text)).center(Fill),
-            palette.background,
-        )
-        .into()
-    }
-
-    pub(in crate::ui) fn properties<'a>(
-        &'a self,
-        palette: Palette,
-        catalog: &'a Catalog,
-        registry: &'a Registry,
-        icons: &'a crate::ui::pages::plugin::ButtonIcons,
-    ) -> Element<'a, Message> {
-        if let Some((id, page)) = self
-            .selected
-            .and_then(|id| self.pages.get(id).map(|page| (id, page)))
-        {
-            return page
-                .properties(palette, catalog.mapping_busy(), registry, icons)
-                .map(move |message| Message::ButtonMapping(id, message));
-        }
-        Space::new().into()
-    }
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/workspace_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/button_mapping/state/workspace_test.rs"]
 mod tests;

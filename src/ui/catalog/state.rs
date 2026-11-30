@@ -1,6 +1,4 @@
-//! 共享配置目录：持各设备 Snapshot 内存基线，独立于页面生命周期。
-//! 配置列表视图与配置操作迁自 button_mapping::Page，语义保持一致；
-//! 草稿脏守卫由 main_page 协调，本模块只守 busy 与 profile_edit。
+//! 共享配置目录的设备快照、选区与后台写入状态。
 
 use crate::i18n::message;
 use crate::settings::file::Background;
@@ -14,17 +12,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use iced::Element;
-use iced::Fill;
 use iced::Subscription;
 use iced::Task;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::row;
 
-use crate::assets::action;
-use crate::assets::navigation;
-use crate::assets::status;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
 use crate::settings::Settings;
@@ -32,14 +22,11 @@ use crate::settings::catalog::CatalogFeed;
 use crate::settings::catalog::Observations;
 use crate::settings::catalog::Snapshot;
 use crate::settings::is_default_profile;
-use crate::ui::controls;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
-use crate::ui::theme::Palette;
-use controls::caption;
-use controls::label;
 
+use super::native;
 use super::profile_menu;
 
 #[derive(Clone)]
@@ -52,8 +39,8 @@ pub(in crate::ui) struct Catalog {
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
     synced_at: BTreeMap<&'static str, Instant>,
-    profile_edit: Option<ProfileNameEdit>,
-    operation: Operation<OperationKind>,
+    pub(super) profile_edit: Option<ProfileNameEdit>,
+    pub(super) operation: Operation<OperationKind>,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
     /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
     revision: Arc<AtomicU64>,
@@ -67,9 +54,9 @@ pub(in crate::ui) enum OperationKind {
 }
 
 #[derive(Clone)]
-struct ProfileNameEdit {
-    original: Option<String>,
-    name: String,
+pub(super) struct ProfileNameEdit {
+    pub(super) original: Option<String>,
+    pub(super) name: String,
 }
 
 struct WatchKey {
@@ -312,7 +299,7 @@ impl Catalog {
                         OperationKind::Edit,
                         None,
                         move |directory| {
-                            if let Some(path) = profile_menu::export_path(&name)? {
+                            if let Some(path) = native::export_path(&name)? {
                                 saved.export(&directory, &name, &path)?;
                             }
                             Ok(())
@@ -353,7 +340,7 @@ impl Catalog {
                     OperationKind::Edit,
                     None,
                     move |directory| {
-                        let Some(path) = profile_menu::import_path()? else {
+                        let Some(path) = native::import_path()? else {
                             return Ok(None);
                         };
                         saved
@@ -431,97 +418,6 @@ impl Catalog {
 
     pub(in crate::ui) fn snapshot(&self, device: &str) -> Option<&Snapshot> {
         self.snapshots.get(device).map(Arc::as_ref)
-    }
-
-    /// 配置列表保留输入控件，后台目录操作只锁定输入。
-    pub(in crate::ui) fn profiles(
-        &self,
-        palette: Palette,
-        device: &str,
-        dirty: bool,
-    ) -> Element<'_, Message> {
-        let Some(snapshot) = self.snapshots.get(device) else {
-            // 无快照（首载在途/失败）不内联报错，错误经 messages 原生弹窗投递。
-            return Space::new().into();
-        };
-        let catalog = &snapshot.settings.devices[snapshot.device.id];
-        let device = snapshot.device.id;
-        let pinned = usize::from(
-            catalog
-                .profiles
-                .first()
-                .is_some_and(|name| is_default_profile(name)),
-        );
-        let reordering = self.operation.active() == Some(&OperationKind::Reorder);
-        let enabled = !dirty && self.profile_edit.is_none();
-        let add = profile_menu::add(palette, enabled);
-        let mut content = column![
-            row![
-                caption(palette, message::profile_list_title()),
-                Space::new().width(Fill),
-                add
-            ]
-            .align_y(iced::Center),
-        ]
-        .spacing(14)
-        .width(Fill);
-        let entries = catalog.profiles.iter().map(|name| {
-            let key = (device, name.clone());
-            if let Some(edit) = &self.profile_edit
-                && edit.original.as_ref() == Some(name)
-            {
-                return (key, profile_menu::editor(palette, &edit.name, !dirty));
-            }
-            let active = name == &catalog.active;
-            let entry = controls::button(
-                palette,
-                row![
-                    profile_icon(palette, active),
-                    label(palette, profile_name(name))
-                        .color(if active {
-                            palette.text_primary
-                        } else {
-                            palette.text
-                        })
-                        .width(Fill),
-                ]
-                .spacing(8)
-                .align_y(iced::Center),
-                controls::ButtonTone::Text,
-            )
-            .width(Fill)
-            .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
-            let item = row![
-                entry,
-                profile_menu::view(palette, name, enabled, catalog.profiles.len() > 1)
-            ]
-            .spacing(8)
-            .align_y(iced::Center);
-            (key, item.into())
-        });
-        let drag = if reordering {
-            controls::ReorderDrag::Saving
-        } else if enabled && !self.busy() && catalog.profiles.len() > pinned + 1 {
-            controls::ReorderDrag::Enabled {
-                pinned,
-                on_drop: |(device, source): &(&'static str, String), (_, target)| {
-                    Message::MoveProfile(device, source.clone(), target.clone())
-                },
-            }
-        } else {
-            controls::ReorderDrag::Disabled
-        };
-        content = content.push(controls::reorder_column(entries, 14.0, drag));
-        if let Some(edit) = &self.profile_edit
-            && edit.original.is_none()
-        {
-            content = content.push(profile_menu::editor(palette, &edit.name, !dirty));
-        }
-        // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
-        if dirty {
-            content = content.push(caption(palette, message::profile_actions_hint()));
-        }
-        controls::lock_input(self.busy(), content)
     }
 
     pub(in crate::ui) fn selected(&self) -> Option<&'static str> {
@@ -613,10 +509,6 @@ impl Catalog {
     }
 }
 
-pub(in crate::ui) fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
-    controls::operation_icon(action::CHECK, size, color)
-}
-
 pub(in crate::ui) fn profile_name(filename: &str) -> &str {
     if is_default_profile(filename) {
         message::profile_default()
@@ -625,15 +517,6 @@ pub(in crate::ui) fn profile_name(filename: &str) -> &str {
     }
 }
 
-pub(in crate::ui) fn profile_icon(palette: Palette, active: bool) -> controls::Graphic {
-    let (icon, color) = if active {
-        (status::CIRCLE_DOT, palette.curve)
-    } else {
-        (navigation::FILE, palette.axis)
-    };
-    controls::operation_icon(icon, 14, color)
-}
-
 #[cfg(test)]
-#[path = "../../../tests/src/ui/catalog/profiles_test.rs"]
+#[path = "../../../tests/src/ui/catalog/state_test.rs"]
 mod tests;

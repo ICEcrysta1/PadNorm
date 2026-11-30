@@ -35,7 +35,7 @@ use super::status::StatusUpdate;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
-use crate::mapping::gamepad::discovery::windows;
+use crate::mapping::gamepad::discovery::native::bluetooth_disconnected;
 use crate::plugins::Registry;
 use crate::plugins::runtime::Wake;
 use crate::settings::Settings;
@@ -371,7 +371,7 @@ impl Runtime {
             return false;
         }
         let model = model.expect("已确认会话型号");
-        if device.connection == Connection::Wireless && windows::bluetooth_disconnected(&id) {
+        if device.connection == Connection::Wireless && bluetooth_disconnected(&id) {
             // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
             return false;
         }

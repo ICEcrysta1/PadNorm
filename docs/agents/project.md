@@ -64,8 +64,10 @@ Vision_output/
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度和完成消息、操作忙闲状态与重试延时
 │   │   ├── catalog/                    共享配置目录，独立于页面生命周期
 │   │   │   ├── mod.rs                  配置目录模块声明与导出
-│   │   │   ├── profiles.rs              订阅配置基线和全局设置观察，维护各型号的有效基线和操作门控，激活时保留旧配置的控件，左侧配置按名称拖动排序并固定默认项，拒绝过期读盘，提交映射内容或目录索引变化并补同步外部修改
-│   │   │   └── profile_menu.rs         左侧配置的新增导入菜单、重命名复制导出与分隔线及重置删除菜单、导入导出路径选择、默认配置保护及新建重命名共用输入勾叉行，复用面板四周及按钮左右10px内边距与公共按钮圆角
+│   │   │   ├── state.rs               各型号配置基线、设备选区、后台写入门控、过期结果过滤和外部修改补同步
+│   │   │   ├── view.rs                左侧配置列表、拖动排序与固定默认项、配置名称和图标显示
+│   │   │   ├── profile_menu.rs        新增导入、重命名复制导出及重置删除菜单，维护当前输入行
+│   │   │   └── native.rs              Windows 导入导出文件选择框
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
 │   │   │   ├── left_sidebar.rs         设备实例选择、连接与电量、设备接管及状态批量处理、映射和插件导航及设置入口、调试预览
@@ -74,10 +76,17 @@ Vision_output/
 │   │   │   ├── plugin/
 │   │   │   │   ├── mod.rs              插件页面与声明式配置模块声明及导出
 │   │   │   │   ├── configuration.rs    共用声明式配置表单，生成多语言开关、单独或并排滑块及指定型号的手柄按钮选择
-│   │   │   │   └── page/
-│   │   │   │       ├── mod.rs          本地插件管理和在线页面的声明与导出
-│   │   │   │       ├── management.rs   仅offline插件分组及按ID和本地化名称搜索、共用排序弹窗及本地名称和更新或最近使用时间排序、PNG logo和详情、后台安装启停卸载及在线安装更新分派、维护在线安装索引、配置草稿和当前连接型号，启动时接收后台发布的插件快照
-│   │   │   │       └── online.rs       在线清单及仅online安装项展示、断网保留管理、按来源与GUID选择及安装后详情归属、搜索筛选、名称和更新或最近使用时间排序、版本与检查时间及下载状态和详情
+│   │   │   │   ├── state/
+│   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
+│   │   │   │   │   ├── message.rs      页面操作与后台结果消息
+│   │   │   │   │   └── page.rs         插件快照、配置草稿、选区、快照图标、任务门控、安装启停卸载与在线更新
+│   │   │   │   └── view/
+│   │   │   │       ├── mod.rs          插件视图模块声明
+│   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
+│   │   │   │       ├── local.rs        本地安装项、分组与排序
+│   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
+│   │   │   │       ├── properties.rs   本地插件详情、状态、能力与配置
+│   │   │   │       └── components.rs   共用搜索、排序、图标和能力控件
 │   │   │   ├── setting/
 │   │   │   │   ├── mod.rs              设置页模块声明与导出
 │   │   │   │   ├── state/
@@ -92,12 +101,19 @@ Vision_output/
 │   │   │   │       └── appearance.rs   语言、主题及下拉选项
 │   │   │   └── button_mapping/
 │   │   │       ├── mod.rs              映射页面、工作区和控件选区的模块声明及导出
-│   │   │       ├── page.rs             仅维护映射草稿与交互编辑、基线由共享Catalog经main_page传入、保存（进入Catalog操作生命周期，内容冲突三方合并草稿优先，按磁盘配置索引拒绝结构性冲突）与放弃草稿、编辑及基线同步时更新逐层和逐控件差异供视图共用、以草稿原始基线保护未保存编辑及提示外部修改冲突（配置列表与操作已迁至ui/catalog）
-│   │   │       ├── workspace.rs        按型号保留草稿页，接收配置目录提交的基线变更，在同一轮应用保存结果，拒绝操作期间的编辑消息
-│   │   │       ├── diagram.rs          组装型号控件和SVG轮廓命中，按参考画布走线，实时缩放复用同一组折点，后台准备分档纹理
-│   │   │       ├── layout.rs           按YAML四侧控件组的顺序计算固定40px按钮的位置，统一参考画布、行距和边距
-│   │   │       ├── properties.rs       型号属性、五类按钮目标及插件控件的本地化标签、滑条上限与步长、标签与数值格式、Shift切层后继续输入开关、曲线编辑预览及局部插件配置
-│   │   │       └── selection.rs        协议输入项名称与说明、DS/Xbox及键盘鼠标与系统SVG按映射图标前景色缓存且保留原彩色、使用插件页传入的PNG句柄与图标回退
+│   │   │       ├── state/
+│   │   │       │   ├── mod.rs          状态与消息模块声明及导出
+│   │   │       │   ├── message.rs      草稿、绑定、曲线编辑及后台结果消息
+│   │   │       │   ├── page.rs         映射草稿与差异、配置基线同步、外部修改冲突及保存
+│   │   │       │   ├── selection.rs    控件选区、轴身份及插件绑定槽位
+│   │   │       │   └── workspace.rs    按型号保留草稿、分发消息并应用目录基线
+│   │   │       └── view/
+│   │   │           ├── mod.rs          映射视图模块声明与导出
+│   │   │           ├── layout.rs       映射页面、工作区和属性栏的布局
+│   │   │           ├── diagram.rs      型号轮廓、控件命中、引线路由及分档纹理
+│   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
+│   │   │           ├── properties.rs   型号属性、五类目标、映射参数、曲线预览与局部插件配置
+│   │   │           └── icons.rs        控件标签、内置 SVG 与插件 PNG 图标
 │   │   ├── assets/                     界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由库入口供设备与界面共用
 │   │   │   ├── navigation/             页面入口、菜单与选择图标
@@ -169,7 +185,8 @@ Vision_output/
 │   │   │       └── flow.rs             流光与呼吸计时及拖窗慢帧处理、GPU卷积并缓存参考外光晕、按显示尺寸对齐光效和线稿、按主题更新衰减查表与局部高亮合成
 │   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
-│   │   │   ├── view.rs                 顶栏视图、选定主题就绪后显示与激活、拖动、双击与系统按钮占位尺寸
+│   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
+│   │   │   ├── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
 │   │   │   └── native.rs               原生边框、DWM按钮区域及主题色原生底图、客户区尺寸与拖窗期间的重绘请求
 │   │   └── theme.rs                    分组维护窗口与公共控件、成功色及警告和危险的基色与文字色、映射连接线和按钮提示图标与主手柄独立前景色及内外光晕与动态流光色、插件颜色覆盖校验，显式传递调色板快照及版本、字体和基础排版尺寸
 │   ├── mapping/                        抽象映射、实体输入与原生输出
@@ -204,7 +221,7 @@ Vision_output/
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
 │   │   │   │   ├── device_info.rs      实体发现结果、连接类型及能力快照
-│   │   │   │   └── windows.rs          Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
+│   │   │   │   └── native.rs           Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
 │   │   │   ├── inputs/
 │   │   │   │   ├── mod.rs              抽象输入模块声明与导出
 │   │   │   │   ├── state.rs            按控件身份读取原始输入，保存统一手柄输入、触点与传感器快照
@@ -212,8 +229,8 @@ Vision_output/
 │   │   │   └── outputs/                手柄协议编码与虚拟输出
 │   │   │       ├── mod.rs              原生输出模块声明与导出
 │   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
-│   │   │       ├── dualsense/state.rs  DualSense 结构化状态编码
-│   │   │       ├── xbox/report.rs      Xbox 360 报告编码及轴量化
+│   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
+│   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
 │   │   │       └── viiper.rs           VIIPER 运行库、虚拟端点和回调管理
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
@@ -253,11 +270,11 @@ Vision_output/
 │       │   │   │   ├── runtime/worker_test.rs       设备运行时与会话回归
 │       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
 │       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
-│       │   │   ├── discovery/windows_test.rs      HID/XUSB 接口实例标识解析
+│       │   │   ├── discovery/native_test.rs       HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
-│       │   │       ├── dualsense/state_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
-│       │   │       ├── xbox/report_test.rs        Xbox 输出精度、独立扳机及热加载基线
+│       │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
+│       │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
 │       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
 │       │   ├── keyboard/
 │       │   │   ├── state_test.rs                  跨位集字的独立按键状态
@@ -282,21 +299,22 @@ Vision_output/
 │       │   │   ├── leader_test.rs                 折角路径、共享行及出发方向
 │       │   │   └── select_test.rs                 图标菜单滚动穿透
 │       │   ├── catalog/
-│       │   │   ├── profiles_test.rs               基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、报错经messages原生通道断言
+│       │   │   ├── state_test.rs                  基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、报错经messages原生通道断言
 │       │   │   └── profile_menu_test.rs           菜单目标与关闭时机
 │       │   ├── pages/
 │       │   │   ├── left_sidebar_test.rs           设备选择、调试预览与电量渲染
 │       │   │   ├── main_page_test.rs              在线仓库过期增量及完成结果的归属回归
 │       │   │   ├── button_mapping/
-│       │   │   │   ├── diagram_test.rs            布局覆盖、外部路由、近期尺寸复用、快速缩窗期间连接线角度及端点、固定按钮与图标尺寸、引线绘制及命中
-│       │   │   │   ├── layout_test.rs             四侧控件组顺序、自动排位和控件覆盖校验
-│       │   │   │   ├── page_test.rs               草稿与外部基线冲突、连续外部变更及逐层差异
-│       │   │   │   ├── properties_test.rs         切换选区后的曲线属性栏首帧
-│       │   │   │   └── workspace_test.rs          按型号建草稿与消息路由、基线目录变化同步
+│       │   │   │   ├── state/
+│       │   │   │   │   ├── page_test.rs          草稿与外部基线冲突、连续外部变更及逐层差异
+│       │   │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步
+│       │   │   │   └── view/
+│       │   │   │       ├── diagram_test.rs       布局覆盖、外部路由、近期尺寸复用、引线绘制及命中
+│       │   │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
+│       │   │   │       └── properties_test.rs    切换选区后的曲线属性栏首帧
 │       │   │   ├── plugin/
-│       │   │   │   └── page/
-│       │   │   │       ├── management_test.rs     配置基线变化丢弃草稿
-│       │   │   │       └── online_test.rs         数字版本比较不下调
+│       │   │   │   ├── state/page_test.rs        配置基线变化丢弃草稿
+│       │   │   │   └── view/online_test.rs       数字版本比较不下调
 │       │   │   └── setting/
 │       │   │       └── state/page_test.rs        过期主题结果、映射删除及晚到索引
 │       │   ├── titlebar/

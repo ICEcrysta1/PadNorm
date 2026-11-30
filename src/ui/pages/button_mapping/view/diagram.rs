@@ -54,14 +54,14 @@ use controls::svg_geometry::HorizontalHalf;
 use controls::svg_geometry::SvgGeometry;
 use controls::svg_geometry::SvgShape;
 
-use super::Message;
-use super::layout::BUTTON_PITCH;
-use super::layout::CANVAS;
-use super::layout::Groups;
-use super::layout::IMAGE_TOP;
-use super::layout::IMAGE_WIDTH;
-use super::selection::Selection;
-use super::selection::target_icon;
+use super::super::Message;
+use super::super::Selection;
+use super::icons::target_icon;
+use super::positions::BUTTON_PITCH;
+use super::positions::CANVAS;
+use super::positions::Groups;
+use super::positions::IMAGE_TOP;
+use super::positions::IMAGE_WIDTH;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,7 +197,7 @@ impl Target {
 
 /// 引线、纹理和光晕共用一次后台准备。快速变化只保留最后一个尚未开始的请求。
 #[derive(Clone)]
-pub(super) struct Diagram {
+pub(in crate::ui::pages::button_mapping) struct Diagram {
     device: &'static DeviceDefinition,
     frame: Option<Arc<Prepared>>,
     requested: Option<Request>,
@@ -431,7 +431,7 @@ impl Layout {
 }
 
 impl Diagram {
-    pub(super) fn new(device: &'static DeviceDefinition) -> Self {
+    pub(in crate::ui::pages::button_mapping) fn new(device: &'static DeviceDefinition) -> Self {
         Self {
             device,
             frame: None,
@@ -440,7 +440,10 @@ impl Diagram {
         }
     }
 
-    pub(super) fn request(&mut self, request: Request) -> Task<Message> {
+    pub(in crate::ui::pages::button_mapping) fn request(
+        &mut self,
+        request: Request,
+    ) -> Task<Message> {
         if request.size.width < 8.0 || request.size.height < 8.0 {
             return Task::none();
         }
@@ -448,7 +451,10 @@ impl Diagram {
         self.start(None)
     }
 
-    pub(super) fn ready(&mut self, result: Result<Arc<Prepared>, String>) -> Task<Message> {
+    pub(in crate::ui::pages::button_mapping) fn ready(
+        &mut self,
+        result: Result<Arc<Prepared>, String>,
+    ) -> Task<Message> {
         let completed = self.prepare.active().copied();
         self.prepare.finish();
         let prepared = match result {
@@ -995,5 +1001,5 @@ fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/diagram_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/button_mapping/view/diagram_test.rs"]
 mod tests;

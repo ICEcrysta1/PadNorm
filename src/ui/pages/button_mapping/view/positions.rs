@@ -11,7 +11,7 @@ use crate::i18n::message;
 use crate::ui::controls::MAPPING_BUTTON_SIZE;
 use crate::ui::controls::leader::Side;
 
-use super::selection::Selection;
+use super::super::Selection;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;
@@ -71,5 +71,5 @@ impl Groups {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/pages/button_mapping/layout_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/button_mapping/view/positions_test.rs"]
 mod tests;
