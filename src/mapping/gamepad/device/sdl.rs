@@ -13,6 +13,7 @@ use std::ptr::NonNull;
 use std::ptr::null_mut;
 use std::time::Duration;
 
+use padnorm_platform::discovery as platform_discovery;
 use sdl3_sys::events::*;
 use sdl3_sys::gamepad::*;
 use sdl3_sys::hints::*;
@@ -25,7 +26,6 @@ use super::Battery;
 use super::models;
 use super::models::DeviceDefinition;
 use super::models::DeviceKind;
-use crate::mapping::gamepad::discovery;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
@@ -120,15 +120,18 @@ impl Sdl {
         unsafe {
             // PadNorm 的窗口使用 Iced。此线程负责 SDL 的初始化、消息泵和清理。
             (api.set_main_ready)();
-            for (hint, value) in [
-                (SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1"),
-                // RawInput 保留 HID 路径，并在内部关联 XInput 来补齐双扳机和震动。
-                (SDL_HINT_JOYSTICK_RAWINPUT, c"1"),
-                (SDL_HINT_XINPUT_ENABLED, c"0"),
-                (SDL_HINT_JOYSTICK_GAMEINPUT, c"0"),
-                (SDL_HINT_JOYSTICK_HIDAPI_PS5, c"1"),
-                (SDL_HINT_JOYSTICK_ENHANCED_REPORTS, c"1"),
-            ] {
+            let hints = [(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1")]
+                .into_iter()
+                .chain(
+                    platform_discovery::SDL_HINTS
+                        .iter()
+                        .map(|(name, value)| (name.as_ptr(), *value)),
+                )
+                .chain([
+                    (SDL_HINT_JOYSTICK_HIDAPI_PS5, c"1"),
+                    (SDL_HINT_JOYSTICK_ENHANCED_REPORTS, c"1"),
+                ]);
+            for (hint, value) in hints {
                 if !(api.set_hint)(hint, value.as_ptr(), SDL_HINT_OVERRIDE) {
                     let error = api.error();
                     (api.quit)();
@@ -244,11 +247,11 @@ impl Sdl {
     }
 
     fn sample_on_path(&mut self, id: &str) -> Option<Sample> {
-        // Windows 接口路径大小写无关。沿用接管时的键供会话和设置定位。
+        // 沿用接管时的键供会话和设置定位。
         let pad = self
             .pads
             .values_mut()
-            .find(|pad| pad.info.id.eq_ignore_ascii_case(id))?;
+            .find(|pad| platform_discovery::same_path(&pad.info.id, id))?;
         if pad.info.id != id {
             pad.info.id = id.to_owned();
             self.revision += 1;
@@ -285,15 +288,14 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
-        use crate::mapping::gamepad::discovery::native::Interface;
-        use crate::mapping::gamepad::discovery::native::physical_interface;
+        use platform_discovery::Interface;
 
         let path = unsafe { (self.api.path)(id) };
         let physical = if path.is_null() {
             None
         } else {
             let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-            match physical_interface(&path) {
+            match platform_discovery::physical_interface(&path) {
                 Interface::Physical(arrival) => Some((path.into_owned(), arrival)),
                 Interface::Virtual => {
                     self.open_errors.remove(&id.0);
@@ -333,16 +335,11 @@ impl Sdl {
         self.open_errors.remove(&id.0);
         if let Some((path, arrival)) = physical {
             let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
-            let path = if known_xbox {
-                discovery::native::xbox_device_path(&path)
-            } else {
-                Some(path)
-            };
-            if let Some(path) = path {
+            if let Some(path) = platform_discovery::controller_path(path, known_xbox) {
                 if self
                     .pads
                     .values()
-                    .any(|other| other.info.id.eq_ignore_ascii_case(&path))
+                    .any(|other| platform_discovery::same_path(&other.info.id, &path))
                 {
                     unsafe { (self.api.close)(handle.as_ptr()) };
                     self.revision += 1;
@@ -518,17 +515,19 @@ fn battery_reading(
     }
     let xbox = info.model.is_some_and(DeviceDefinition::is_xbox)
         || matches!(kind, SDL_GAMEPAD_TYPE_XBOX360 | SDL_GAMEPAD_TYPE_XBOXONE);
-    // RawInput 可能不报告连接方式，却会把 XInput 的有线供电标成充电并上报无效电量。
     if xbox
         && (info.connection == Connection::Wired
-            || (info.connection == Connection::Unknown && state == SDL_POWERSTATE_CHARGING))
+            || (state == SDL_POWERSTATE_CHARGING
+                && !platform_discovery::trust_xbox_charging(
+                    info.connection != Connection::Unknown,
+                )))
     {
         return None;
     }
     Some(if !(0..=100).contains(&percent) {
         Battery::UnknownLevel
     } else if xbox {
-        // 当前 SDL 的 Xbox RawInput 和 HIDAPI 后端按离散档位返回估值。
+        // Xbox 的电量读数为离散档位估值。
         Battery::Estimated(percent as u8)
     } else {
         Battery::Percent(percent as u8)

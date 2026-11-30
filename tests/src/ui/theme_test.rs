@@ -8,8 +8,6 @@ use super::*;
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
-    use std::os::windows::process::CommandExt;
-
     use iced::Element;
     use iced::Rectangle;
     use iced::Renderer;
@@ -24,15 +22,16 @@ fn gpu_glow_refreshes_theme_colors() {
     use iced::mouse;
     const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
     if std::env::var_os(ISOLATED).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
             .args([
                 "--exact",
                 "ui::theme::tests::gpu_glow_refreshes_theme_colors",
                 "--include-ignored",
                 "--nocapture",
             ])
-            .env(ISOLATED, "1")
-            .creation_flags(0x08000000)
+            .env(ISOLATED, "1");
+        let status = padnorm_platform::process::background(&mut command)
             .status()
             .unwrap();
         assert!(status.success());
@@ -110,12 +109,19 @@ fn gpu_glow_refreshes_theme_colors() {
 
 #[test]
 fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
-    use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_THEME_COLORS";
     if std::env::var_os(ISOLATED).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "ui::theme::tests::theme_changes_refresh_controller_textures_and_restore_default_colors", "--nocapture"])
-                .env(ISOLATED, "1").creation_flags(0x08000000).status().unwrap();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "ui::theme::tests::theme_changes_refresh_controller_textures_and_restore_default_colors",
+                "--nocapture",
+            ])
+            .env(ISOLATED, "1");
+        let status = padnorm_platform::process::background(&mut command)
+            .status()
+            .unwrap();
         assert!(status.success());
         return;
     }

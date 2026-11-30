@@ -402,7 +402,7 @@ impl Page {
             .width(30)
             .height(30)
             .padding(0)
-            .on_press(Message::Download(plugin.clone()))
+            .on_press_with(move || Message::Download(Box::new(plugin.clone())))
             .into()
         };
         container(
@@ -503,7 +503,7 @@ impl Page {
         .width(Fill)
         .height(40)
         .padding([10, 0])
-        .on_press(Message::Download(plugin.clone()));
+        .on_press_with(move || Message::Download(Box::new(plugin.clone())));
         controls::property_panel(
             palette,
             content,

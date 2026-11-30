@@ -6,6 +6,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::PoisonError;
 use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
@@ -173,7 +174,6 @@ pub(crate) enum Preview {
     Failed,
     Ready {
         package: Arc<VerifiedManifest>,
-        #[cfg(windows)]
         logo: Option<Arc<super::PngIcon>>,
     },
 }
@@ -205,7 +205,7 @@ impl Plugin {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(padnorm_desktop, test))]
     pub(crate) fn logo(&self) -> Option<&Arc<super::PngIcon>> {
         match &self.preview {
             Preview::Ready { logo, .. } => logo.as_ref(),
@@ -245,7 +245,6 @@ pub(crate) enum Update {
 #[derive(Clone, Copy)]
 enum PreviewStage {
     Manifest,
-    #[cfg(windows)]
     Logo,
 }
 
@@ -323,7 +322,11 @@ impl Catalog {
                 .collect();
             requests
                 .into_iter()
-                .map(|request| request.join().expect("仓库获取线程异常退出"))
+                .map(|request| {
+                    request
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
                 .collect()
         });
         self.refresh_plugins(&agent, &publish);
@@ -348,13 +351,16 @@ impl Catalog {
             for _ in 0..workers {
                 scope.spawn(|| {
                     loop {
-                        let next = pending.lock().expect("插件预览队列锁已中毒").pop_front();
+                        // 锁内只取放队列元素，下载和发布均在释放锁后进行。
+                        let next = pending
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .pop_front();
                         let Some((stage, source, plugin)) = next else {
                             break;
                         };
                         let result = match stage {
                             PreviewStage::Manifest => plugin.load_manifest(agent),
-                            #[cfg(windows)]
                             PreviewStage::Logo => plugin.load_logo(agent),
                         };
                         let changed = match result {
@@ -379,14 +385,12 @@ impl Catalog {
                                 preview: plugin.preview.clone(),
                             });
                         }
-                        #[cfg(windows)]
                         if matches!(stage, PreviewStage::Manifest) && plugin.manifest().is_some() {
                             // 图标排在尚未开始的能力请求之后，不等待慢能力请求全部结束。
-                            pending.lock().expect("插件预览队列锁已中毒").push_back((
-                                PreviewStage::Logo,
-                                source,
-                                plugin,
-                            ));
+                            pending
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .push_back((PreviewStage::Logo, source, plugin));
                         }
                     }
                 });
@@ -487,13 +491,11 @@ impl Plugin {
         }
         self.preview = Preview::Ready {
             package: Arc::new(self.release().fetch_manifest(agent)?),
-            #[cfg(windows)]
             logo: None,
         };
         Ok(true)
     }
 
-    #[cfg(windows)]
     fn load_logo(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
         let Preview::Ready { package, logo } = &mut self.preview else {
             return Ok(false);
@@ -585,11 +587,14 @@ fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
-    Ok(format!(
-        "{}://{}{parent}/{encoded}",
-        uri.scheme_str().expect("已验证 HTTP(S)"),
-        uri.authority().expect("已验证服务器地址")
-    ))
+    let path = format!("{parent}/{encoded}")
+        .parse()
+        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
+    let mut parts = uri.into_parts();
+    parts.path_and_query = Some(path);
+    Uri::from_parts(parts)
+        .map(|uri| uri.to_string())
+        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))
 }
 
 fn http_url(address: &str) -> io::Result<Uri> {

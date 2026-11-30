@@ -1,22 +1,38 @@
 //! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
 
-/// 分派内部设备任务；正式应用的启动与退出错误通过原生对话框显示。
+use std::io;
+
+use padnorm_platform::notification;
+
 use crate::i18n::message;
-#[cfg(windows)]
-pub fn run() -> std::io::Result<()> {
-    crate::i18n::set_language(crate::settings::Language::default());
-    if crate::plugins::run_if_requested()? || crate::mapping::gamepad::run_guardian_if_requested()?
-    {
+
+type DesktopEntry = fn() -> io::Result<()>;
+
+pub fn run() -> io::Result<()> {
+    let Some(run_window) = prepare()? else {
         return Ok(());
-    }
+    };
     let result = crate::messages::with_consumer(run_window);
     if let Err(error) = &result {
-        crate::messages::show_app_error(error);
+        notification::show(
+            &message::app_error(error),
+            message::app_error_title(),
+            notification::Level::Error,
+        );
     }
     result
 }
 
-#[cfg(windows)]
+/// 处理内部任务，正式启动时返回桌面入口。
+#[cfg(padnorm_desktop)]
+fn prepare() -> io::Result<Option<DesktopEntry>> {
+    crate::i18n::set_language(crate::settings::Language::default());
+    let internal = crate::plugins::run_if_requested()?
+        || crate::mapping::gamepad::run_internal_task_if_requested()?;
+    Ok((!internal).then_some(run_window))
+}
+
+#[cfg(padnorm_desktop)]
 fn run_window() -> std::io::Result<()> {
     use std::io;
     use std::sync::atomic::AtomicBool;
@@ -38,8 +54,8 @@ fn run_window() -> std::io::Result<()> {
     let (observations, catalog_feed) = CatalogFeed::channel();
     let revision = catalog_feed.revision.clone();
     static STOP: AtomicBool = AtomicBool::new(false);
-    let wake = crate::plugins::runtime::Wake::new()?;
-    struct StopOnDrop(crate::plugins::runtime::Wake);
+    let wake = padnorm_platform::wait::Wake::new()?;
+    struct StopOnDrop(padnorm_platform::wait::Wake);
     impl Drop for StopOnDrop {
         fn drop(&mut self) {
             STOP.store(true, Ordering::Relaxed);
@@ -102,11 +118,10 @@ fn run_window() -> std::io::Result<()> {
     })
 }
 
-/// 当前设备后端仅支持 Windows。
-#[cfg(not(windows))]
-pub fn run() -> std::io::Result<()> {
+#[cfg(not(padnorm_desktop))]
+fn prepare() -> io::Result<Option<DesktopEntry>> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        message::err_windows_usb_required(),
+        message::err_desktop_backend_unavailable(),
     ))
 }

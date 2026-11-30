@@ -5,11 +5,11 @@ pub(crate) mod profile;
 
 pub(crate) use configuration::ControllerState;
 pub use configuration::DeviceProfiles;
-#[cfg(any(windows, test))]
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) use configuration::MIN_LEFT_WIDTH;
-#[cfg(any(windows, test))]
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) use configuration::MIN_MAIN_WIDTH;
-#[cfg(any(windows, test))]
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) use configuration::MIN_RIGHT_WIDTH;
 pub(crate) use configuration::PreferenceChanges;
 pub use configuration::Settings;

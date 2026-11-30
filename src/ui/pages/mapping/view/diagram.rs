@@ -155,6 +155,7 @@ impl Builtin {
     }
 
     fn routed_layout(&self, size: Size) -> Arc<Layout> {
+        #[expect(clippy::expect_used, reason = "布局缓存持锁期间失败时不复用部分状态")]
         let mut layouts = self.layouts.lock().expect("映射布局缓存锁未中毒");
         let layout = layouts
             .iter()
@@ -303,6 +304,7 @@ impl Prepared {
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
         }
+        #[expect(clippy::expect_used, reason = "视图缓存持锁期间失败时不复用部分状态")]
         let mut presentation = self.presentation.lock().expect("映射视图缓存锁未中毒");
         if let Some((layout, links)) = presentation
             .as_ref()
@@ -566,15 +568,15 @@ impl Diagram {
                 }
                 for target in targets {
                     let icon = match target.selection {
-                        Selection::Button(source) => target_icon(
-                            palette,
-                            &draft
-                                .binding(source)
-                                .expect("映射草稿包含图中的按钮绑定")
-                                .target,
-                            frame.builtin.device,
-                            icons,
-                        ),
+                        Selection::Button(source) => {
+                            #[expect(
+                                clippy::expect_used,
+                                reason = "按图示控件的同一设备定义加载映射草稿"
+                            )]
+                            let binding =
+                                draft.binding(source).expect("映射草稿包含图中的按钮绑定");
+                            target_icon(palette, &binding.target, frame.builtin.device, icons)
+                        }
                         _ => target.selection.icon(palette, frame.builtin.device).into(),
                     };
                     let control = controls::mapping_button(
@@ -984,6 +986,10 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
     (image, targets)
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "分区来自 SVG 轮廓，普通控件在布局解析时校验连接点和命中范围"
+)]
 fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f32; 2]) {
     if control.half.is_some() {
         let bounds = shape.expect("SVG 分区必须有实际轮廓").bounds();

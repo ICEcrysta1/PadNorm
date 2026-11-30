@@ -12,6 +12,13 @@ macro_rules! keys {
 
         impl Key {
             pub(crate) const ALL: &'static [Self] = &[$(Self::$key),+];
+
+            #[cfg(padnorm_desktop)]
+            pub(crate) const fn native_name(self) -> &'static str {
+                match self {
+                    $(Self::$key => stringify!($key)),+
+                }
+            }
         }
     };
 }

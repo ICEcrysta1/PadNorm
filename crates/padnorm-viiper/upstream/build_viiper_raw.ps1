@@ -1,14 +1,14 @@
 ﻿# 在项目缓存中构建带 USB/IP 修正的 VIIPER，保留 third_party 内的官方发行包。
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '..\target\viiper_raw'))
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '..\..\..\target\viiper_raw'))
 
 $ErrorActionPreference = 'Stop'
-$pathRules = Join-Path $PSScriptRoot 'runtime_paths.ps1'
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
+$pathRules = Join-Path $repo 'scripts\runtime_paths.ps1'
 . $pathRules
-$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $cache = Join-Path $repo '.tmp\viiper_raw'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $commit = 'ef817d51ca1175c86c6c485c0bf52822c5d6ae49'
-$patch = Join-Path $repo 'src\mapping\gamepad\outputs\dualsense\viiper\raw.patch'
+$patch = Join-Path $PSScriptRoot 'raw.patch'
 Assert-RuntimePath $cache -Tree
 Assert-RuntimePath $output -Tree
 New-Item -ItemType Directory -Path $cache, $output -Force | Out-Null
@@ -87,7 +87,7 @@ if (-not (Test-Path -LiteralPath $go)) {
 }
 
 # 仅重建 target 下由本脚本生成的源码，不接触下载包和仓库源码。
-$sourceParent = [IO.Path]::GetFullPath((Join-Path $output 'source'))
+$sourceParent = [IO.Path]::GetFullPath((Join-Path $output 'patched-source'))
 if (-not $sourceParent.StartsWith($output + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw '生成源码路径越出构建目录。'
 }

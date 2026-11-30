@@ -212,7 +212,6 @@ impl Settings {
             if let Some(theme) = changes.theme {
                 settings.theme = theme;
             }
-            #[cfg(windows)]
             if settings.theme.is_some() {
                 settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
             }
@@ -228,7 +227,7 @@ impl Settings {
     }
 
     /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     pub(crate) fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
         let mut current = Self::current_at(path)?;
         if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
@@ -240,7 +239,6 @@ impl Settings {
         })
     }
 
-    #[cfg(windows)]
     fn clear_unavailable_theme(&mut self, registry: &crate::plugins::Registry) -> bool {
         if self
             .theme

@@ -186,13 +186,10 @@ fn invalid_import_and_failed_publish_leave_existing_files_unchanged() {
     assert!(snapshot.import(&root, &root.join("missing.yaml")).is_err());
     #[cfg(windows)]
     {
-        use std::os::windows::fs::OpenOptionsExt;
+        use padnorm_platform::filesystem::test_support::protect_file;
+
         fs::write(&source, Profile::for_device(device).to_yaml().unwrap()).unwrap();
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&settings_path)
-            .unwrap();
+        let lock = protect_file(&settings_path).unwrap();
         assert!(snapshot.import(&root, &source).is_err());
         assert!(!root.join(device.id).join("invalid.yaml").exists());
         assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);

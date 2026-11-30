@@ -1984,7 +1984,9 @@ dependencies = [
  "iced",
  "libloading",
  "mlua",
+ "padnorm-platform",
  "padnorm-plugin-api",
+ "padnorm-viiper",
  "resvg",
  "sdl3-sys",
  "serde",
@@ -1992,7 +1994,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "ureq",
- "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "padnorm-platform"
+version = "0.1.0"
+dependencies = [
+ "padnorm-windows-support",
 ]
 
 [[package]]
@@ -2000,6 +2008,25 @@ name = "padnorm-plugin-api"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "padnorm-viiper"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+]
+
+[[package]]
+name = "padnorm-windows-support"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "raw-window-handle",
+ "serde",
+ "serde-saphyr",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

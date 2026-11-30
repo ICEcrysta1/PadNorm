@@ -2,7 +2,6 @@
 
 use std::fmt::Debug;
 use std::fmt::Display;
-use std::fmt::LowerHex;
 
 macro_rules! render_for_language {
     (($key:ident $args:tt) $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
@@ -319,8 +318,8 @@ messages! {
     mouse_wheel_right,
     app_error_title,
     err_device_thread_panicked,
-    #[cfg(not(windows))]
-    err_windows_usb_required,
+    #[cfg(not(padnorm_desktop))]
+    err_desktop_backend_unavailable,
     err_program_directory,
     err_settings_positive_height,
     err_settings_empty_devices,
@@ -368,14 +367,14 @@ messages! {
     err_plugin_install_registration,
     err_plugin_not_listed,
     err_plugin_uninstall_directory,
-    err_plugin_pipe_timeout,
+    err_plugin_connection_timeout,
     err_plugin_output_overload,
     err_plugin_input_overload,
     err_plugin_worker_exited,
     err_plugin_execution_timeout,
     err_plugin_initialization_timeout,
     err_plugin_worker_directory,
-    err_plugin_worker_pipe,
+    err_plugin_worker_endpoint,
     err_plugin_missing_start,
     err_plugin_unexpected_theme,
     err_plugin_duplicate_start,
@@ -399,36 +398,30 @@ messages! {
     err_device_release_first,
     err_device_no_profile,
     err_device_thread_stopped,
-    err_hidhide_busy,
-    err_hidhide_list_length,
-    err_hidhide_state_length,
-    err_hidhide_isolation_ack,
-    err_hidhide_restoring,
-    err_hidhide_inverse,
-    err_hidhide_disabled_entries,
-    err_hidhide_startup_changed,
-    err_device_suspend_encoding,
-    err_device_suspend_arguments,
-    err_device_cycle_instance,
+    err_isolation_busy,
+    err_isolation_invalid_response,
+    err_isolation_unconfirmed,
+    err_isolation_restore_timeout,
+    err_isolation_restore_failed,
+    err_isolation_incompatible_settings,
+    err_isolation_settings_changed,
+    err_isolation_preparation_failed,
+    err_isolation_preparation_timeout,
+    err_isolation_invalid_device,
     err_device_property,
-    err_device_instance_kind,
+    err_device_unsupported,
     err_device_usb_port,
-    err_device_reenumeration_timeout,
-    err_device_invalid_instance,
-    err_device_task_timeout,
-    err_device_suspend_ready,
-    err_device_suspend_timeout,
     err_device_usbip_port,
     err_device_bus_create,
     err_device_usbip_cancel_timeout,
     err_device_dualsense_attach,
     err_device_dualsense_feedback,
     err_device_dualsense_submit,
-    err_device_hid_path,
-    err_device_xinput_slots,
+    err_device_identity,
+    err_device_xbox_capacity,
     err_device_xbox_attach,
     err_device_xbox_feedback,
-    err_device_xinput_ready,
+    err_device_xbox_ready_timeout,
     err_device_feedback_lock,
     err_device_xbox_submit,
     err_input_press,
@@ -446,11 +439,11 @@ messages! {
     err_ui_layout_outline,
     err_ui_layout_anchor,
     err_ui_layout_incomplete,
-    #[cfg(all(windows, not(test)))]
+    #[cfg(not(test))]
     message_title,
     message_mapping,
     message_settings,
-    message_hidhide,
+    message_isolation,
     message_plugin,
     message_device,
     message_app,
@@ -517,23 +510,18 @@ formatted_messages! {
     err_repository_invalid_url(error: Display) => (error = error);
     err_unknown_device(id: Display) => (id = id);
     err_cleanup(previous: Display, context: Display, error: Display) => (previous = previous, context = context, error = error);
-    err_hidhide_guardian_restore(status: Display) => (status = status);
     err_device_restore_failed(error: Display) => (error = error);
-    err_hidhide_guardian_ready(result: Debug) => (result = result);
     err_device_suspend_restore(error: Display) => (error = error);
     err_device_cycle_failed(error: Display) => (error = error);
-    err_hidhide_restore_retry(error: Display) => (error = error);
-    err_device_cycle_status(status: LowerHex) => (status = status);
-    err_device_task_failed(exit_code: Display) => (exit_code = exit_code);
+    err_isolation_restore_retry(error: Display) => (error = error);
     err_device_suspended_restore(error: Display) => (error = error);
     err_device_restore_retry(error: Display) => (error = error);
     err_device_usbip_start(address: Display) => (address);
-    err_device_usbip_cancel(status: Display) => (status = status);
     err_device_usbip_cleanup(error: Display) => (error = error);
     err_device_library(path: Display, error: Display) => (path, error = error);
     err_device_disconnected(model: Display) => (model);
     err_input_send_failed(context: Display, error: Display) => (context = context, error = error);
-    err_input_rejected(context: Display, sent: Display) => (context = context, sent = sent);
+    err_input_rejected(context: Display) => (context = context);
     err_input_keyboard(key: Display, action: Display) => (key = key, action = action);
     err_input_mouse(action: Display, verb: Display) => (action = action, verb = verb);
     err_input_keyboard_release(error: Display) => (error = error);
@@ -541,7 +529,7 @@ formatted_messages! {
     err_ui_save_layout(error: Display) => (error = error);
     err_theme_color(field: Display) => (field);
     err_ui_svg_outline(id: Display) => (id = id);
-    err_ui_dwm(status: LowerHex) => (status = status);
-    err_hidhide_persistence(error: Display) => (error = error);
+    err_ui_native_frame(error: Display) => (error = error);
+    err_isolation_persistence(error: Display) => (error = error);
     message_context(context: Display, message: Display) => (context = context, message = message);
 }

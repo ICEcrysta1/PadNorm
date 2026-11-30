@@ -1,0 +1,16 @@
+[package]
+name = "padnorm-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = ["padnorm-windows-support/test-support"]
+
+[target.'cfg(windows)'.dependencies]
+padnorm-windows-support = { path = "../padnorm-windows-support" }

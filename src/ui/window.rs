@@ -84,6 +84,7 @@ struct Panels {
 }
 
 impl Panels {
+    #[expect(clippy::expect_used, reason = "只拆分同一布局中刚创建的固定窗格")]
     fn new(window: WindowLayout) -> Self {
         let (mut state, left) = pane_grid::State::new(Panel::Left);
         let (main, left_split) = state
@@ -210,7 +211,7 @@ struct Window {
 #[derive(Clone)]
 pub(crate) struct Shutdown {
     pub(crate) request: fn(),
-    pub(crate) wake: crate::plugins::runtime::Wake,
+    pub(crate) wake: padnorm_platform::wait::Wake,
     pub(crate) finished: tokio::sync::watch::Receiver<()>,
 }
 
@@ -308,16 +309,23 @@ pub(crate) fn run(
         size,
         min_size: Some(MIN_WINDOW_SIZE),
         position: window::Position::Centered,
-        decorations: true,
-        transparent: true,
+        decorations: padnorm_platform::window::DECORATIONS,
+        transparent: padnorm_platform::window::TRANSPARENT,
         visible: false,
         exit_on_close_request: false,
         ..window::Settings::default()
     })
     .theme(Theme::Dark)
-    .style(|window, _| iced::theme::Style {
-        background_color: Color::TRANSPARENT,
-        text_color: window.main_page.palette().text,
+    .style(|window, _| {
+        let palette = window.main_page.palette();
+        iced::theme::Style {
+            background_color: if padnorm_platform::window::TRANSPARENT {
+                Color::TRANSPARENT
+            } else {
+                palette.background
+            },
+            text_color: palette.text,
+        }
     })
     .subscription(Window::subscription)
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
@@ -331,11 +339,11 @@ pub(crate) fn run(
 fn background_subscription() -> Subscription<Message> {
     Subscription::run(|| {
         iced::stream::channel(1, async move |mut output| {
-            let mut paused = titlebar::background();
+            let mut paused = padnorm_platform::window::background();
             set_background(paused);
             loop {
                 tokio::time::sleep(Duration::from_millis(250)).await;
-                let current = titlebar::background();
+                let current = padnorm_platform::window::background();
                 if current != paused {
                     paused = current;
                     set_background(current);

@@ -1,42 +1,43 @@
-//! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
+//! 同一可执行文件的插件工作进程，私有通信通道独立于标准输入输出。
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use tokio::net::windows::named_pipe::ClientOptions;
+use padnorm_platform::process::connect_worker;
 use tokio::sync::mpsc;
 
 use super::lua::Notification;
 use super::lua::Session;
-use super::protocol::Request;
-use super::protocol::Response;
-use super::protocol::WorkerEvent;
-use super::protocol::receive_message;
-use super::protocol::send_message;
+use super::protocol::ipc::Request;
+use super::protocol::ipc::Response;
+use super::protocol::ipc::WorkerEvent;
+use super::protocol::ipc::receive_message;
+use super::protocol::ipc::send_message;
 use crate::i18n::message;
 
 pub(crate) fn run_if_requested() -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new("--plugin-worker")) {
+    if args.next().as_deref() != Some(OsStr::new("--plugin-worker")) {
         return Ok(false);
     }
     let directory = args
         .next()
         .ok_or_else(|| io::Error::other(message::err_plugin_worker_directory()))?;
-    let pipe = args
+    let endpoint = args
         .next()
-        .ok_or_else(|| io::Error::other(message::err_plugin_worker_pipe()))?;
-    run(Path::new(&directory), Path::new(&pipe))?;
+        .ok_or_else(|| io::Error::other(message::err_plugin_worker_endpoint()))?;
+    run(Path::new(&directory), &endpoint)?;
     Ok(true)
 }
 
-pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
+pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     tokio::task::LocalSet::new().block_on(&runtime, async {
-        let connection = ClientOptions::new().open(pipe)?;
+        let connection = connect_worker(endpoint)?;
         let (mut reader, mut writer) = tokio::io::split(connection);
         let (sender, mut commands) = mpsc::channel(256);
         // 独立读取任务保留半包；重算或任务完成不会取消正在解码的一条消息。
@@ -56,7 +57,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     let session = Session::load(directory)?;
                     let colors = session.theme(&id, &configuration, language).await?;
-                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(colors))).await?;
+                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(colors)))).await?;
                     return Ok(());
                 }
                 Some(Ok(Request::Start(manifest, configuration, language))) => {
@@ -115,7 +116,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
             let error = error.to_string();
             let diagnostic = message::err_plugin_execution_failed(&error);
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error))).await;
-            crate::messages::diagnostic(diagnostic);
+            padnorm_platform::notification::diagnostic(diagnostic);
         }
         Ok(())
     })

@@ -2,6 +2,7 @@
 
 mod i18n;
 
+#[cfg(padnorm_desktop)]
 #[path = "ui/assets/mod.rs"]
 mod assets;
 
@@ -14,7 +15,7 @@ pub mod plugins;
 pub mod settings;
 mod wait;
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod ui;
 
 #[derive(Debug)]
@@ -24,11 +25,11 @@ enum Cleanup {
     ProfileDelete,
     PluginRestore,
     PluginDirectory,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Keyboard,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Mouse,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Device,
 }
 
@@ -41,18 +42,31 @@ struct CleanupError {
 
 impl std::error::Error for CleanupError {}
 
+impl CleanupError {
+    fn after_failure(
+        operation: std::io::Error,
+        cleanup: std::io::Result<()>,
+        context: Cleanup,
+    ) -> std::io::Error {
+        match cleanup {
+            Ok(()) => operation,
+            Err(cleanup) => std::io::Error::other(Self {
+                context,
+                operation,
+                cleanup,
+            }),
+        }
+    }
+}
+
 /// 只有操作与清理均失败时才合并，单独的错误保留原始类型。
 fn with_cleanup<T>(
     operation: std::io::Result<T>,
     cleanup: std::io::Result<()>,
     context: Cleanup,
 ) -> std::io::Result<T> {
-    match (operation, cleanup) {
-        (Err(operation), Err(cleanup)) => Err(std::io::Error::other(CleanupError {
-            context,
-            operation,
-            cleanup,
-        })),
-        (operation, cleanup) => cleanup.and(operation),
+    match operation {
+        Err(operation) => Err(CleanupError::after_failure(operation, cleanup, context)),
+        Ok(value) => cleanup.map(|()| value),
     }
 }

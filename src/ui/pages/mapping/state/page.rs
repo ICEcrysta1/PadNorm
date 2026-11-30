@@ -203,17 +203,22 @@ impl Page {
                 }
                 match self.selected {
                     Selection::Button(button) => {
-                        *self.draft.layers[self.layer]
+                        #[expect(
+                            clippy::expect_used,
+                            reason = "当前选中的按钮绑定已随设备草稿加载"
+                        )]
+                        let binding = self.draft.layers[self.layer]
                             .binding_mut(button)
-                            .expect("映射草稿包含当前选中的按钮绑定") =
-                            ButtonBinding::identity(button);
+                            .expect("映射草稿包含当前选中的按钮绑定");
+                        *binding = ButtonBinding::identity(button);
                     }
                     Selection::LeftStick | Selection::RightStick => {}
                     Selection::Touchpad(side) => {
-                        *self.draft.layers[self.layer]
+                        #[expect(clippy::expect_used, reason = "只有带触摸板的设备可选触摸板分区")]
+                        let touchpad = self.draft.layers[self.layer]
                             .touchpad_mut()
-                            .expect("映射草稿包含当前选中的触摸板")
-                            .region_mut(side) = Default::default()
+                            .expect("映射草稿包含当前选中的触摸板");
+                        *touchpad.region_mut(side) = Default::default();
                     }
                 }
                 self.refresh_layer_diff(baseline);

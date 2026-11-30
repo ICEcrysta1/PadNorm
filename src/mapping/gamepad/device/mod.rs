@@ -1,34 +1,34 @@
-//! 手柄型号、设备运行时和 HidHide 隔离。
+//! 手柄型号、设备运行时和设备隔离。
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod error;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod hiding;
 pub(crate) mod models;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod runtime;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod sdl;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod session;
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use error::DeviceError;
-#[cfg(windows)]
-pub(crate) use hiding::HidHideError;
-#[cfg(windows)]
-pub use hiding::run_guardian_if_requested;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
+pub(crate) use hiding::IsolationError;
+#[cfg(padnorm_desktop)]
+pub use hiding::run_internal_task_if_requested;
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::Battery;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::Command;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::DeviceStatus;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::DeviceUpdate;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::Phase;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::StatusUpdate;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use runtime::run;

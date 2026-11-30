@@ -1,4 +1,4 @@
-//! 自定义左侧标题栏，并为 DWM 按钮保留透明区域。
+//! 自定义左侧标题栏，并为原生按钮保留透明区域。
 
 use iced::Element;
 use iced::Fill;
@@ -41,7 +41,7 @@ impl Titlebar {
             mouse_area(content)
                 .on_press(Message::Drag)
                 .on_double_click(Message::Maximize),
-            // 保持透明，让 DWM 绘制和响应三枚系统按钮。
+            // 留出原生窗口按钮区域，由平台绘制和响应。
             Space::new().width(self.buttons_width).height(self.height),
         ]
         .into()

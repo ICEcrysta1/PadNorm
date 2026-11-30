@@ -1,155 +1,46 @@
-//! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
+//! 将 Xbox 360 输出接入 VIIPER 并等待系统完成枚举。
 
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
+use padnorm_platform::virtual_usb;
+use padnorm_platform::virtual_usb::OutputError;
+use padnorm_viiper::Feedback;
+use padnorm_viiper::xbox::Xbox360;
+
+use super::super::viiper;
 use super::OutputReport;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::outputs::viiper::Feedback;
-use crate::mapping::gamepad::outputs::viiper::FeedbackTarget;
-use crate::mapping::gamepad::outputs::viiper::UsbIpServer;
 
-type Create = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
-type Submit = unsafe extern "C" fn(usize, DeviceState) -> u8;
-type RemoveDevice = unsafe extern "C" fn(usize) -> u8;
-type RumbleCallback = unsafe extern "C" fn(usize, u8, u8);
-type SetRumble = unsafe extern "C" fn(usize, Option<RumbleCallback>) -> u8;
-
-/// ABI 布局对应 third_party/viiper/libVIIPER.h 的 Xbox360DeviceState。
-#[repr(C)]
-struct DeviceState {
-    buttons: u32,
-    left_trigger: u8,
-    right_trigger: u8,
-    lx: i16,
-    ly: i16,
-    rx: i16,
-    ry: i16,
-    reserved: [u8; 6],
-}
-
-pub(crate) struct NativeDevice {
-    server: UsbIpServer,
-    device: usize,
-    submit: Submit,
-    remove_device: RemoveDevice,
-    feedback: Option<FeedbackTarget>,
-}
+pub(crate) struct NativeDevice(Xbox360);
 
 impl NativeDevice {
     pub fn open(path: &Path, port: u16) -> io::Result<Self> {
-        // 等待虚拟输出完成 XInput 枚举。
-        let xinput = unsafe {
-            libloading::os::windows::Library::load_with_flags("xinput1_4.dll", 0x0000_0800)
-        }
-        .map_err(io::Error::other)?;
-        type Capabilities = unsafe extern "system" fn(u32, u32, *mut [u32; 5]) -> u32;
-        let capabilities: Capabilities = unsafe {
-            *xinput
-                .get(b"XInputGetCapabilities\0")
-                .map_err(io::Error::other)?
-        };
-        let available = (0..4)
-            .find(|&slot| unsafe { capabilities(slot, 0, &mut [0; 5]) } == 1167)
-            .ok_or_else(|| io::Error::other(DeviceError::XInputSlots))?;
-        let server = UsbIpServer::load(path)?;
-        let library = &server.library;
-        let create: Create = unsafe {
-            *library
-                .get(b"CreateXbox360Device\0")
-                .map_err(io::Error::other)?
-        };
-        let set_rumble: SetRumble = unsafe {
-            *library
-                .get(b"SetXbox360RumbleCallback\0")
-                .map_err(io::Error::other)?
-        };
-        let mut device = Self {
-            submit: unsafe {
-                *library
-                    .get(b"SetXbox360DeviceState\0")
-                    .map_err(io::Error::other)?
-            },
-            remove_device: unsafe {
-                *library
-                    .get(b"RemoveXbox360Device\0")
-                    .map_err(io::Error::other)?
-            },
-            server,
-            device: 0,
-            feedback: None,
-        };
-        device.server.start(port)?;
-        // 输出始终使用虚拟 Xbox 360 的 VID/PID。
-        if unsafe {
-            create(
-                device.server.handle,
-                &mut device.device,
-                device.server.bus,
-                1,
-                0x045e,
-                0x028e,
-                1,
-            )
-        } == 0
-        {
-            return Err(io::Error::other(DeviceError::XboxAttach));
-        }
-        device.feedback = Some(FeedbackTarget::new(device.device)?);
-        if unsafe { set_rumble(device.device, Some(rumble)) } == 0 {
-            return Err(io::Error::other(DeviceError::XboxFeedback));
-        }
-        device.submit(&OutputReport::default())?;
-        // 自动挂接返回时 Windows 仍可能在枚举；完成前不能恢复实体争用槽位。
-        crate::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
-            Ok((unsafe { capabilities(available, 0, &mut [0; 5]) } == 0).then_some(()))
-        })?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, DeviceError::XInputReady))?;
-        Ok(device)
+        virtual_usb::attach_xbox(|| {
+            // 应用和测试传入随构建部署的 VIIPER 运行库。
+            unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }.map_err(viiper::localize)
+        })
+        .map_err(|error| {
+            let kind = error.kind();
+            match error.downcast::<OutputError>() {
+                Ok(error) => io::Error::new(kind, DeviceError::Output(error)),
+                Err(error) => error,
+            }
+        })
+        .map(Self)
     }
 
     pub fn feedback(&self) -> Feedback {
-        self.feedback
-            .as_ref()
-            .map_or_else(Feedback::default, FeedbackTarget::latest)
+        self.0.feedback()
     }
 
     pub fn submit(&self, input: &OutputReport) -> io::Result<()> {
-        let state = DeviceState {
-            buttons: u32::from(input.buttons),
-            left_trigger: input.left_trigger,
-            right_trigger: input.right_trigger,
-            lx: input.left_stick[0],
-            ly: input.left_stick[1],
-            rx: input.right_stick[0],
-            ry: input.right_stick[1],
-            reserved: [0; 6],
-        };
-        if unsafe { (self.submit)(self.device, state) } == 0 {
-            return Err(io::Error::other(DeviceError::XboxSubmit));
-        }
-        Ok(())
+        self.0
+            .submit(
+                input.buttons,
+                [input.left_trigger, input.right_trigger],
+                [input.left_stick, input.right_stick],
+            )
+            .map_err(viiper::localize)
     }
-}
-
-impl Drop for NativeDevice {
-    fn drop(&mut self) {
-        if self.device != 0 {
-            self.feedback.take();
-            unsafe {
-                (self.remove_device)(self.device);
-            }
-        }
-    }
-}
-
-unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
-    FeedbackTarget::update(
-        handle,
-        Feedback {
-            motors: [left, right],
-            color: None,
-        },
-    );
 }

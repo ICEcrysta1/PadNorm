@@ -336,7 +336,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         .enabled = false;
     crate::plugins::publish(registry).unwrap();
     let (commands, _) = mpsc::channel();
-    let plugins = pages::plugin::Page::new(commands, crate::plugins::runtime::Wake::new().unwrap());
+    let plugins = pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
     let catalog = crate::plugins::repository::Catalog::default();
     let original_language = crate::i18n::language();
     for language in [
@@ -589,7 +589,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
     let (commands, _commands_rx) = std::sync::mpsc::channel();
     let (_status_tx, statuses) = tokio::sync::mpsc::unbounded_channel();
     let (errors, errors_rx) = mpsc::channel();
-    let wake = crate::plugins::runtime::Wake::new().unwrap();
+    let wake = padnorm_platform::wait::Wake::new().unwrap();
     let window = Window {
         should_stop: || false,
         shutdown: Shutdown {

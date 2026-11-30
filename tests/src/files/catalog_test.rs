@@ -412,7 +412,8 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
 #[cfg(windows)]
 #[test]
 fn rename_rolls_back_when_settings_cannot_be_published_or_source_cannot_be_removed() {
-    use std::os::windows::fs::OpenOptionsExt;
+    use padnorm_platform::filesystem::test_support::protect_file;
+
     let root = std::env::temp_dir().join(format!(
         "padnorm-rename-rollback-{}-{}",
         std::process::id(),
@@ -431,11 +432,7 @@ fn rename_rolls_back_when_settings_cannot_be_published_or_source_cannot_be_remov
     let baseline = fs::read_to_string(&settings_path).unwrap();
     let content = fs::read_to_string(&saved.path).unwrap();
     for locked_path in [&settings_path, &saved.path] {
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(locked_path)
-            .unwrap();
+        let lock = protect_file(locked_path).unwrap();
         assert!(saved.rename(&root, "原件.yaml", "改名").is_err());
         assert_eq!(fs::read_to_string(&settings_path).unwrap(), baseline);
         assert_eq!(Snapshot::read(&root, device()).unwrap().path, saved.path);

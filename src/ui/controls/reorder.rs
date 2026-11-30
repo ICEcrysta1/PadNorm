@@ -168,6 +168,7 @@ impl<Key: Clone + Eq> State<Key> {
         self.positions.clear();
         let mut target = 0.0;
         for key in &self.displayed {
+            #[expect(clippy::expect_used, reason = "刷新列表时展示顺序已与当前键集合对齐")]
             let index = self
                 .keys
                 .iter()

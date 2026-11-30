@@ -12,7 +12,7 @@ pub(crate) enum Connection {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct DeviceInfo {
-    /// 已定位的实体以 Windows 接口路径标识，其余设备使用 SDL 连接 ID。
+    /// 已定位的实体使用系统接口路径标识，其余设备使用 SDL 连接 ID。
     pub id: String,
     pub arrival: u64,
     pub can_takeover: bool,

@@ -128,21 +128,18 @@ impl Status {
             if self.plugin_diagnostics.contains(&diagnostic) {
                 continue;
             }
-            if diagnostic.level == DiagnosticLevel::Warning
-                && self
-                    .plugin_diagnostics
-                    .iter()
-                    .filter(|item| item.level == DiagnosticLevel::Warning)
-                    .count()
-                    == WARNING_LIMIT
-            {
+            if diagnostic.level == DiagnosticLevel::Warning {
                 // 仅淘汰最旧警告，持续变化的日志不能挤掉错误诊断。
-                let oldest = self
+                let mut warnings = self
                     .plugin_diagnostics
                     .iter()
-                    .position(|item| item.level == DiagnosticLevel::Warning)
-                    .expect("警告历史已满");
-                self.plugin_diagnostics.remove(oldest);
+                    .enumerate()
+                    .filter(|(_, item)| item.level == DiagnosticLevel::Warning);
+                if let Some((oldest, _)) = warnings.next()
+                    && warnings.count() == WARNING_LIMIT - 1
+                {
+                    self.plugin_diagnostics.remove(oldest);
+                }
             }
             self.plugin_diagnostics.push(diagnostic);
             changed = true;
@@ -207,7 +204,7 @@ impl Status {
             }
         };
         self.discovery_error = None;
-        // LastArrivalDate 与尝试结束时间均为 FILETIME；内部重枚举和排队中的旧快照不能重新授权尝试。
+        // 使用平台提供的同一时基比较到达记录与尝试结束时间，内部重枚举和排队中的旧快照不能重新触发尝试。
         auto_attempted.retain(|id, completed| {
             devices
                 .iter()

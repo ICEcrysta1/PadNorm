@@ -45,6 +45,8 @@ impl Session {
     pub(super) fn load(directory: &Path) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
+        #[cfg(test)]
+        tests::install_worker_fixtures(&lua)?;
         let package: Table = lua.globals().get("package")?;
         let root = directory.to_string_lossy().replace('\\', "/");
         package.set(
@@ -56,7 +58,11 @@ impl Session {
         )?;
         package.set(
             "cpath",
-            format!("{root}/?.dll;{}", package.get::<String>("cpath")?),
+            format!(
+                "{root}/?.{};{}",
+                std::env::consts::DLL_EXTENSION,
+                package.get::<String>("cpath")?
+            ),
         )?;
         // print 使用诊断通道；协议不与插件的标准输出共用。
         lua.load("print = function(...) local t = {}; for i = 1, select('#', ...) do t[i] = tostring(select(i, ...)) end; io.stderr:write(table.concat(t, '\\t'), '\\n') end").exec()?;

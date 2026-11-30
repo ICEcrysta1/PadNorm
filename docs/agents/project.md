@@ -18,15 +18,26 @@ Vision_output/
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按输入和产物复用UTF-8清单、raw后端与SDL准备结果，独立准备任务并行，缓存准备与向Cargo成品及测试目录增量部署资源和许可证共用路径检查
+├── build.rs                            按目标启用桌面组件并分派原生构建，提供缓存校验、路径检查及增量部署工具
 ├── crates/
+│   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
+│   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
+│   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
+│   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
+│   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
+│   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
+│   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
+│   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
+│   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
+│   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
+│   │   └── upstream/                   固定上游补丁、构建说明、准备脚本与缓存校验
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、输入输出帧与内置Processor的配置校验、处理及复位契约
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
-│   ├── main.rs                         Windows无控制台的正式应用入口，仅调用app::run
+│   ├── main.rs                         正式应用入口，仅调用 app::run
 │   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口、同步等待与Windows ui，合并操作和回滚错误
 │   ├── wait.rs                         同步重试与就绪探测，可中断延时及事件等待，统一检查截止时间与停止标志
 │   ├── paths.rs                        构建资源与插件共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
@@ -49,6 +60,7 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
+│   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
@@ -58,8 +70,7 @@ Vision_output/
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── messages/
 │   │   ├── mod.rs                      通知模块声明与统一入口
-│   │   ├── queue.rs                    按来源和级别分类通知，去重入队并由独立线程排空待投递消息
-│   │   └── native.rs                   Windows 聚合弹窗、应用致命错误与 stderr 诊断
+│   │   └── queue.rs                    按来源和级别去重入队，独立线程格式化每批消息并调用平台通知
 │   ├── app.rs                          系统语言错误回退、隐藏任务分派、应用配置语言后启动窗口与设备线程、后台逐型号发布共用配置基线、唯一配置监视器与设备线程联合退出回执、结束前等待通知投递
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
@@ -190,8 +201,7 @@ Vision_output/
 │   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
-│   │   │   ├── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
-│   │   │   └── native.rs               原生边框、DWM按钮区域及主题色原生底图、客户区尺寸与拖窗期间的重绘请求
+│   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
 │   │   └── theme.rs                    分组维护窗口与公共控件、成功色及警告和危险的基色与文字色、映射连接线和按钮提示图标与主手柄独立前景色及内外光晕与动态流光色、插件颜色覆盖校验，显式传递调色板快照及版本、字体和基础排版尺寸
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
@@ -213,10 +223,10 @@ Vision_output/
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口、模型与隔离模块
 │   │   │   │   ├── models.rs           内置型号、运行时与离线共用的抽象输入能力、协议目标能力
-│   │   │   │   ├── hiding.rs           HidHide 租约、实例隔离、设备暂停及重枚举恢复，定义设备任务错误类型，子进程参数只传设备任务数据
+│   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
 │   │   │   │   ├── sdl.rs              SDL3 标准手柄发现、型号识别、事件、触点及传感器快照、实体电量、震动和灯色
-│   │   │   │   ├── session.rs          SDL 实体、HidHide 租约、同型号虚拟设备和反馈的共同生命周期
+│   │   │   │   ├── session.rs          SDL 实体、平台隔离租约、同型号虚拟设备和反馈的共同生命周期
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、会话启停与转发统计
@@ -224,8 +234,7 @@ Vision_output/
 │   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
-│   │   │   │   ├── state.rs            实体发现结果、连接类型及能力快照
-│   │   │   │   └── native.rs           Windows 实体分组、Xbox 接口关联、虚拟节点排除与 USB 集线器定位
+│   │   │   │   └── state.rs            实体发现结果、连接类型及能力快照
 │   │   │   ├── inputs/
 │   │   │   │   ├── mod.rs              抽象输入模块声明与导出
 │   │   │   │   ├── state.rs            按控件身份读取原始输入，保存统一手柄输入、触点与传感器快照
@@ -235,26 +244,26 @@ Vision_output/
 │   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
 │   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
 │   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           VIIPER 运行库、虚拟端点和回调管理
+│   │   │       └── viiper.rs           VIIPER 错误与平台重连清理结果的本地化诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、显示名称与期望按键状态
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              键盘原生输出模块声明与导出
-│   │   │       └── native.rs           物理扫描码与修饰键顺序，复用键鼠边沿同步
+│   │   │       └── native.rs           按修饰键顺序同步映射输出，调用平台键盘提交
 │   │   ├── mouse/
 │   │   │   ├── mod.rs                  鼠标模块声明与导出
 │   │   │   ├── state.rs                鼠标按钮、四向滚轮目标与期望状态
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              鼠标原生输出模块声明与导出
-│   │   │       └── native.rs           鼠标按键与滚轮上升沿编码，复用键鼠边沿同步
+│   │   │       └── native.rs           同步鼠标映射输出并调用平台提交
 │   │   └── system/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
 │   │   ├── mod.rs                     文件读写、持久化及原生文件选择入口
 │   │   ├── io.rs                      文本读取、串行配置读改写、排他新建、条件替换、损坏修复、流式资源写入及后台任务关闭策略
-│   │   ├── dialog.rs                  Win32 配置导入导出和插件清单选择
+│   │   ├── dialog.rs                  配置和清单选择的本地化选项及平台调用
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
 │   │   ├── catalog.rs                 按型号加载和管理映射配置，处理跨文件冲突与回滚，向界面和设备线程发布基线与目录监视结果
 │   │   ├── import.rs                  导入外部映射并按目标型号适配，复用已校验配置的激活路径
@@ -264,7 +273,7 @@ Vision_output/
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复
 │       └── profile.rs                 四层映射配置模型、设备身份、YAML 编解码、型号能力校验、字段修复与三方合并
 ├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
-│   ├── build_test.rs                          直接包含build.rs，验证原生准备缓存、资源增量同步、清单清理及路径与链接拒绝，由cargo test自动运行
+│   ├── build_test.rs                          直接包含build.rs，使用平台测试夹具验证准备缓存、资源增量同步、清单清理及路径与链接拒绝
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/
@@ -282,7 +291,7 @@ Vision_output/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
 │       │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
 │       │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
-│       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
+│       │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
 │       │   ├── keyboard/
 │       │   │   ├── state_test.rs                  跨位集字的独立按键状态
 │       │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
@@ -291,10 +300,11 @@ Vision_output/
 │       │   └── queue_test.rs                      通知顺序、去重与退出排空
 │       ├── plugins/
 │       │   ├── registry_test.rs                   清单、控件注册、图标、映射保留与资产路径
-│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
+│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
 │       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+│       │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
 │       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
-│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限与测试子进程启动配置
+│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
 │       ├── ui/
 │       │   ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
 │       │   ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
@@ -340,9 +350,7 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   ├── build_viiper_raw.ps1            LLVM-MinGW原生构建、固定源码与Go版本、缓存与产物目录检查、运行资源发布及build.sha256缓存状态
-│   ├── runtime_paths.ps1               原生构建脚本共用的路径及缓存目录树重解析点检查
-│   └── prepare_sdl.ps1                下载、校验并提取 SDL3 Windows DLL 与许可
+│   └── runtime_paths.ps1               原生构建脚本共用的路径及缓存目录树重解析点检查
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引

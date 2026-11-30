@@ -30,7 +30,7 @@ impl Page {
         palette: Palette,
         entry: &'a PluginEntry,
     ) -> Option<Element<'a, Message>> {
-        let manifest = entry.manifest.as_ref().expect("有效插件声明");
+        let manifest = entry.manifest.as_ref()?;
         let saved = self.registry().configuration(&manifest.guid);
         if saved.fields.is_empty() {
             return None;
@@ -96,6 +96,7 @@ impl Page {
             );
         };
         let manifest = entry.manifest.as_deref();
+        let registered = manifest.filter(|_| entry.is_registered());
         let summary = controls::selection_summary(
             palette,
             self.logo(palette, entry, 42),
@@ -141,8 +142,7 @@ impl Page {
         ]
         .spacing(10)
         .width(Fill);
-        if entry.is_registered() {
-            let manifest = manifest.expect("有效声明");
+        if let Some(manifest) = registered {
             let has_controls = !manifest.buttons.is_empty()
                 || !manifest.sticks.is_empty()
                 || !manifest.triggers.is_empty();
@@ -189,7 +189,7 @@ impl Page {
         for diagnostic in &self.diagnostics {
             if diagnostic.plugin.as_deref() == id
                 && id.is_some()
-                && entry.is_registered()
+                && registered.is_some()
                 && !diagnostics.contains(&diagnostic)
             {
                 diagnostics.push(diagnostic);
@@ -224,32 +224,24 @@ impl Page {
         ]
         .spacing(14)
         .width(Fill);
-        if entry.is_registered()
+        if registered.is_some()
             && let Some(configuration) = self.configuration_view(palette, entry)
         {
             content = content.push(controls::divider(palette)).push(configuration);
         }
-        let pending = self
-            .configurations
-            .get(&entry.directory)
-            .filter(|configuration| {
-                entry.is_registered()
-                    && manifest.is_some_and(|manifest| {
-                        self.registry().configuration(&manifest.guid) != **configuration
-                    })
-            });
-        let (label, icon, tone, foreground, action) = if let Some(configuration) = pending {
+        let pending = registered.and_then(|manifest| {
+            let configuration = self.configurations.get(&entry.directory)?;
+            let saved = self.registry().configuration(&manifest.guid);
+            (&saved != configuration).then_some((saved, configuration))
+        });
+        let (label, icon, tone, foreground, action) = if let Some((saved, configuration)) = pending
+        {
             (
                 message::plugin_config_save(),
                 action::CHECK,
                 controls::ButtonTone::SuccessOutline,
                 palette.success_text,
-                Message::SaveConfiguration(
-                    entry.directory.clone(),
-                    self.registry()
-                        .configuration(&manifest.expect("有效插件声明").guid),
-                    configuration.clone(),
-                ),
+                Message::SaveConfiguration(entry.directory.clone(), saved, configuration.clone()),
             )
         } else {
             (
@@ -298,7 +290,7 @@ impl Page {
                 )
                 .width(Fill)
                 .height(40)
-                .on_press(Message::Download(plugin.clone())),
+                .on_press_with(move || Message::Download(Box::new(plugin.clone()))),
             );
         }
         let locked = self.operation.running();

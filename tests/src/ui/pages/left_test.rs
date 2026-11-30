@@ -87,7 +87,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         commands,
         events,
         false,
-        crate::plugins::runtime::Wake::new().unwrap(),
+        padnorm_platform::wait::Wake::new().unwrap(),
     );
     let edge = crate::mapping::gamepad::device::models::find("dualsense_edge");
     sidebar.update_devices(
@@ -143,7 +143,7 @@ fn debug_previews_follow_connections() {
         commands,
         events,
         true,
-        crate::plugins::runtime::Wake::new().unwrap(),
+        padnorm_platform::wait::Wake::new().unwrap(),
     );
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
 
@@ -172,7 +172,7 @@ fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
         commands,
         events,
         false,
-        crate::plugins::runtime::Wake::new().unwrap(),
+        padnorm_platform::wait::Wake::new().unwrap(),
     );
     assert!(sidebar.selected_model().is_none());
     assert_eq!(sidebar.previews().count(), 0);

@@ -186,14 +186,13 @@ pub(super) struct PluginBinding {
     plugin: usize,
     control_id: String,
     source: String,
-    curve: Option<Arc<AxisConfig>>,
     config: Option<Arc<BindingConfig>>,
 }
 
 #[derive(Default)]
 pub(super) struct LayerPlugins {
     buttons: PressTable<Option<PluginBinding>>,
-    axes: AxisTable<Option<PluginBinding>>,
+    axes: AxisTable<Option<(PluginBinding, Arc<AxisConfig>)>>,
 }
 
 impl Mapper {
@@ -208,17 +207,13 @@ impl Mapper {
         for layer in 0..4 {
             let profile = &self.profiles[layer];
             let local = &self.output.local;
-            let entry =
-                |slot: PluginSlot, plugin: usize, key: &ControlId, curve: Option<AxisConfig>| {
-                    PluginBinding {
-                        plugin,
-                        source: slot.key(),
-                        config: local[plugin]
-                            .then(|| Arc::new(profile.binding_config(slot, key, &registry))),
-                        control_id: key.id.clone(),
-                        curve: curve.map(Arc::new),
-                    }
-                };
+            let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| PluginBinding {
+                plugin,
+                source: slot.key(),
+                config: local[plugin]
+                    .then(|| Arc::new(profile.binding_config(slot, key, &registry))),
+                control_id: key.id.clone(),
+            };
             self.plugin_bindings[layer] = LayerPlugins {
                 buttons: PressTable::from_fn(|source| {
                     let Target::Plugin { plugin } = &self.bindings[layer][source].as_ref()?.target
@@ -230,7 +225,6 @@ impl Mapper {
                         PluginSlot::Button(source),
                         index_plugin,
                         plugin.key(),
-                        None,
                     ))
                 }),
                 axes: AxisTable::from_fn(|axis| {
@@ -261,7 +255,7 @@ impl Mapper {
                             )
                         }
                     };
-                    Some(entry(PluginSlot::Axis(axis), plugin, key, Some(curve)))
+                    Some((entry(PluginSlot::Axis(axis), plugin, key), Arc::new(curve)))
                 }),
             };
         }
@@ -307,6 +301,10 @@ impl Mapper {
     pub(crate) fn plugin_inputs(&mut self) -> Vec<PluginInput> {
         use padnorm_plugin_api::InputFrameData;
         let registry = self.output.registry.clone();
+        #[expect(
+            clippy::expect_used,
+            reason = "只有已完成实体采样与映射的会话才构建插件输入"
+        )]
         let raw = self
             .last_input
             .as_ref()
@@ -321,10 +319,7 @@ impl Mapper {
             .manifests()
             .iter()
             .map(|manifest| {
-                #[cfg(windows)]
                 let enabled = registry.enabled(&manifest.guid);
-                #[cfg(not(windows))]
-                let enabled = true;
                 active.push(enabled);
                 if !enabled {
                     return PluginInput::default();
@@ -367,9 +362,9 @@ impl Mapper {
                 .plugin_owners
                 .held_since(source, state.is_some_and(|(_, _, held)| *held));
             if let (Some((target, state, _)), Some(since)) = (state, held)
-                && bindings.buttons[source].is_some()
+                && let Some(binding) = &bindings.buttons[source]
             {
-                let candidate = (since, source, *state);
+                let candidate = (since, source, *state, binding);
                 let owner = button_owners.entry(target).or_insert(candidate);
                 if (since, source) < (owner.0, owner.1) {
                     *owner = candidate;
@@ -377,8 +372,7 @@ impl Mapper {
             }
         }
         self.output.button_owners.clear();
-        for (target, (_, source, state)) in button_owners {
-            let binding = bindings.buttons[source].as_ref().expect("已解析插件控件");
+        for (target, (_, source, state, binding)) in button_owners {
             if !active[binding.plugin] {
                 continue;
             }
@@ -401,7 +395,7 @@ impl Mapper {
         }
 
         for axis in Axis::ALL {
-            let Some(binding) = &bindings.axes[axis] else {
+            let Some((binding, curve)) = &bindings.axes[axis] else {
                 continue;
             };
             if !active[binding.plugin] {
@@ -428,9 +422,7 @@ impl Mapper {
                     .binding_config
                     .insert(id.clone(), config.clone());
             }
-            input
-                .curves
-                .insert(id.clone(), binding.curve.clone().expect("轴绑定携带曲线"));
+            input.curves.insert(id.clone(), curve.clone());
         }
         frames
     }

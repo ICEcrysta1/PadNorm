@@ -31,16 +31,17 @@ fn enabled_by_default() -> bool {
 pub(crate) struct ControllerState {
     pub mapped: BTreeMap<String, Vec<String>>,
     pub device_names: BTreeMap<String, String>,
-    pub hidden: Vec<String>,
-    pub applications: Vec<String>,
-    pub activated: bool,
+    pub hidden_devices: Vec<String>,
+    pub allowed_clients: Vec<String>,
+    pub owns_activation: bool,
 }
 
 impl ControllerState {
+    #[cfg(test)]
     pub(crate) fn update_hiding(&mut self, next: &Self) {
-        self.hidden.clone_from(&next.hidden);
-        self.applications.clone_from(&next.applications);
-        self.activated = next.activated;
+        self.hidden_devices.clone_from(&next.hidden_devices);
+        self.allowed_clients.clone_from(&next.allowed_clients);
+        self.owns_activation = next.owns_activation;
     }
 
     pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
@@ -61,31 +62,12 @@ pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
 impl Default for Language {
     fn default() -> Self {
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
-
-            Self::from_windows_ui_language(unsafe { GetUserDefaultUILanguage() })
-        }
-        #[cfg(not(windows))]
-        Self::En
-    }
-}
-
-#[cfg(windows)]
-impl Language {
-    fn from_windows_ui_language(language: u16) -> Self {
-        match language {
-            // 台湾、香港、澳门及繁体中文中性语言标识。
-            0x0404 | 0x0c04 | 0x1404 | 0x7c04 => Self::ZhHant,
-            // LANGID低10位为主语言；其余中文区域使用简体。
-            language if language & 0x03ff == 0x0004 => Self::ZhHans,
-            language if language & 0x03ff == 0x0011 => Self::Ja,
-            language if language & 0x03ff == 0x0012 => Self::Ko,
-            language if language & 0x03ff == 0x000c => Self::Fr,
-            language if language & 0x03ff == 0x0007 => Self::De,
-            _ => Self::En,
-        }
+        let system = padnorm_platform::locale::ui_language();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|language| language.code() == system)
+            .unwrap_or(Self::En)
     }
 }
 
@@ -279,9 +261,9 @@ impl Settings {
         if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
             field!(state, settings.controller_state, mapped);
             field!(state, settings.controller_state, device_names);
-            field!(state, settings.controller_state, hidden);
-            field!(state, settings.controller_state, applications);
-            field!(state, settings.controller_state, activated);
+            field!(state, settings.controller_state, hidden_devices);
+            field!(state, settings.controller_state, allowed_clients);
+            field!(state, settings.controller_state, owns_activation);
         }
         if let Some(sources) = value
             .get("repositories")

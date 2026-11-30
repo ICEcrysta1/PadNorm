@@ -35,11 +35,15 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
             vec!["HID\\test".into(), "BTHENUM\\test".into()],
         )]),
         device_names: BTreeMap::from([("controller-path".into(), "DualSense Edge".into())]),
-        hidden: vec!["HID\\test".into(), "BTHENUM\\test".into()],
-        applications: vec!["application-path".into()],
-        activated: true,
+        hidden_devices: vec!["HID\\test".into(), "BTHENUM\\test".into()],
+        allowed_clients: vec!["application-path".into()],
+        owns_activation: true,
     };
     Settings::save_controller_state_at(&path, |current| *current = state.clone()).unwrap();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("\n  hidden_devices:\n"));
+    assert!(saved.contains("\n  allowed_clients:\n"));
+    assert!(saved.contains("\n  owns_activation: true\n"));
     let mut repositories = settings.repositories.clone();
     repositories
         .add("https://example.com/online_repo.yaml")
@@ -108,7 +112,7 @@ fn remembered_mapping_survives_preferences_and_window_saves() {
         Settings::save_controller_state_at(&path, |current| current.update_hiding(&state)).unwrap();
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
     assert_eq!(refreshed.device_names, saved.controller_state.device_names);
-    assert_eq!(refreshed.hidden, state.hidden);
+    assert_eq!(refreshed.hidden_devices, state.hidden_devices);
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();
 }

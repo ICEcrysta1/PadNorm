@@ -24,8 +24,8 @@ pub(in crate::ui) enum Message {
     Save,
     Reload,
     Defaults,
-    Saved(Result<(Settings, Box<theme::Palette>), String>),
-    Reloaded(Result<(Settings, Box<theme::Palette>), String>),
+    Saved(Result<Box<(Settings, theme::Palette)>, String>),
+    Reloaded(Result<Box<(Settings, theme::Palette)>, String>),
     ExternalChanged,
     ExternalSynced(Duration, Result<Box<Settings>, String>),
     MappingsLoaded(

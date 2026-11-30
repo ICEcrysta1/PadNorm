@@ -244,18 +244,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             if pending {
                 tree.diff(&*content);
             }
+            #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
+            let trigger = layout
+                .children()
+                .next()
+                .expect("弹层触发器布局必须包含内容节点");
             overlay::Element::new(Box::new(Panel {
                 content,
                 tree,
                 open,
                 anchor: Anchor {
                     bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-                    content: layout
-                        .children()
-                        .next()
-                        .expect("弹层触发器布局必须包含内容节点")
-                        .bounds()
-                        + translation,
+                    content: trigger.bounds() + translation,
                 },
                 position: self.position,
                 parent_viewport: *viewport,

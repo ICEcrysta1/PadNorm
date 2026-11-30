@@ -1,4 +1,4 @@
-//! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
+//! 在窗口线程安装 DWM 原生标题按钮和边缘命中处理。
 
 use std::io;
 use std::mem::size_of;
@@ -7,8 +7,8 @@ use std::sync::atomic::AtomicIsize;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use iced::window::Window;
-use iced::window::raw_window_handle::RawWindowHandle;
+use raw_window_handle::HasWindowHandle;
+use raw_window_handle::RawWindowHandle;
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Foundation::LPARAM;
@@ -99,10 +99,22 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_SIZING;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
-use super::super::theme::Palette;
-use crate::i18n::message;
+pub const TITLEBAR_HEIGHT: f32 = 32.0;
+pub const DECORATIONS: bool = true;
+pub const TRANSPARENT: bool = true;
 
-pub(super) const HEIGHT: f32 = 32.0;
+#[derive(Debug)]
+pub enum Error {
+    UnsupportedHandle,
+    Frame(io::Error),
+    System(io::Error),
+}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        Self::System(error)
+    }
+}
 const SUBCLASS_ID: usize = 0x4544_4745;
 const RESIZE_TIMER: usize = 0x504E_525A;
 const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.BackgroundColor");
@@ -110,20 +122,20 @@ const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.
 static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-pub(in crate::ui) fn resize_state() -> (u64, bool) {
+pub fn resize_state() -> (u64, bool) {
     let generation = RESIZE_GENERATION.load(Ordering::Relaxed);
     (generation, generation & 1 == 1)
 }
 
-fn hwnd(window: &dyn Window) -> io::Result<HWND> {
+fn hwnd(window: &dyn HasWindowHandle) -> Result<HWND, Error> {
     match window.window_handle().map_err(io::Error::other)?.as_raw() {
         RawWindowHandle::Win32(handle) => Ok(handle.hwnd.get() as HWND),
-        _ => Err(io::Error::other(message::err_ui_native_window())),
+        _ => Err(Error::UnsupportedHandle),
     }
 }
 
 /// 窗口最小化或前台有全屏应用时视为后台，流光据此停表；仅失焦但并排可见不算后台。
-pub(in crate::ui) fn background() -> bool {
+pub fn background() -> bool {
     let hwnd = WINDOW_HWND.load(Ordering::Relaxed);
     if hwnd == 0 {
         return false;
@@ -141,23 +153,23 @@ pub(in crate::ui) fn background() -> bool {
         )
 }
 
-pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
+/// 在窗口所属线程安装原生边框处理。
+pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Error> {
     let hwnd = hwnd(window)?;
     WINDOW_HWND.store(hwnd as isize, Ordering::Relaxed);
     let mut client = RECT::default();
     if unsafe { GetClientRect(hwnd, &mut client) } == 0 {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::last_os_error().into());
     }
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     if dpi == 0 {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::last_os_error().into());
     }
-    // window::run 保证此处与窗口过程在同一线程。
     if unsafe { SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, dpi as usize) } == 0 {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::last_os_error().into());
     }
     extend(hwnd)?;
-    apply_theme(palette, hwnd)?;
+    apply_theme(color, hwnd)?;
     if unsafe {
         SetWindowPos(
             hwnd,
@@ -170,7 +182,7 @@ pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
         )
     } == 0
     {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::last_os_error().into());
     }
     // 仅移除原生标题区，不改变应用最初请求的客户区高度。
     set_client_height(hwnd, client.bottom)?;
@@ -186,11 +198,10 @@ pub(super) fn install(palette: Palette, window: &dyn Window) -> io::Result<()> {
     Ok(())
 }
 
-fn apply_theme(palette: Palette, hwnd: HWND) -> io::Result<()> {
-    let color = palette.background;
-    let color = (color.r * 255.0).round() as u32
-        | ((color.g * 255.0).round() as u32) << 8
-        | ((color.b * 255.0).round() as u32) << 16;
+fn apply_theme([red, green, blue]: [f32; 3], hwnd: HWND) -> io::Result<()> {
+    let color = (red * 255.0).round() as u32
+        | ((green * 255.0).round() as u32) << 8
+        | ((blue * 255.0).round() as u32) << 16;
     // 用加一编码区分全黑（0）和尚未设置的窗口属性。
     if unsafe { SetPropW(hwnd, BACKGROUND_PROPERTY, (color as usize + 1) as HANDLE) } == 0 {
         return Err(io::Error::last_os_error());
@@ -233,9 +244,10 @@ fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn measure(palette: Palette, window: &dyn Window) -> io::Result<Option<(f32, f32)>> {
+/// 在窗口所属线程更新底色，并读取客户区中原生标题按钮占用的高度和宽度。
+pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(f32, f32)>, Error> {
     let hwnd = hwnd(window)?;
-    apply_theme(palette, hwnd)?;
+    apply_theme(color, hwnd)?;
     // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
     if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
         return Ok(None);
@@ -256,27 +268,28 @@ pub(super) fn measure(palette: Palette, window: &dyn Window) -> io::Result<Optio
         || unsafe { GetClientRect(hwnd, &mut client) } == 0
         || unsafe { ClientToScreen(hwnd, &mut origin) } == 0
     {
-        return Err(io::Error::last_os_error());
+        return Err(io::Error::last_os_error().into());
     }
     let scale = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
     // DWM 返回相对外框的物理坐标，Iced 使用相对客户区的逻辑坐标。
     Ok(Some((
-        HEIGHT.max((window.top + buttons.bottom - origin.y) as f32 / scale),
+        TITLEBAR_HEIGHT.max((window.top + buttons.bottom - origin.y) as f32 / scale),
         (client.right - (window.left + buttons.left - origin.x)).max(0) as f32 / scale,
     )))
 }
 
-fn check(status: i32) -> io::Result<()> {
+fn check(status: i32) -> Result<(), Error> {
     if status < 0 {
-        Err(io::Error::other(message::err_ui_dwm(&status)))
+        Err(Error::Frame(io::Error::from_raw_os_error(status)))
     } else {
         Ok(())
     }
 }
 
-fn extend(hwnd: HWND) -> io::Result<()> {
+fn extend(hwnd: HWND) -> Result<(), Error> {
     let margins = MARGINS {
-        cyTopHeight: (HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32,
+        cyTopHeight: (TITLEBAR_HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil()
+            as i32,
         ..MARGINS::default()
     };
     check(unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) })
@@ -321,7 +334,8 @@ unsafe extern "system" fn subclass(
     if message == WM_ERASEBKGND {
         let mut body = RECT::default();
         unsafe { GetClientRect(hwnd, &mut body) };
-        body.top = ((HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil() as i32)
+        body.top = ((TITLEBAR_HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil()
+            as i32)
             .min(body.bottom);
         // 客户区用主题色；玻璃顶栏保留 alpha=0，由 DWM 绘制原生按钮。
         let title = RECT {
@@ -468,5 +482,5 @@ unsafe extern "system" fn subclass(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/titlebar/native_test.rs"]
+#[path = "../tests/src/window_test.rs"]
 mod tests;

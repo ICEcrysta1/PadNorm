@@ -192,7 +192,7 @@ pub(crate) fn encode_dualsense(
         let y = (u16::from(bytes[offset + 2]) >> 4) | (u16::from(bytes[offset + 3]) << 4);
         (bytes[offset] & 0x80 == 0).then_some([f32::from(x) / 1920.0, f32::from(y) / 1070.0])
     });
-    let state = super::dualsense::DeviceState::from_mapped(
+    let state = super::dualsense::from_mapped(
         controls,
         output,
         &crate::mapping::gamepad::inputs::Sample {

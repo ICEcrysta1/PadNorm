@@ -2,11 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::os::windows::io::AsRawHandle;
-use std::os::windows::io::FromRawHandle;
-use std::os::windows::io::OwnedHandle;
 use std::path::PathBuf;
-use std::ptr::null;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
@@ -14,14 +10,12 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_platform::discovery::arrival_timestamp;
+use padnorm_platform::discovery::bluetooth_disconnected;
+use padnorm_platform::discovery::sdl_library;
+use padnorm_platform::wait::PollTimer;
+use padnorm_platform::wait::Wake;
 use tokio::sync::mpsc::UnboundedSender;
-use windows_sys::Win32::System::Threading::CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
-use windows_sys::Win32::System::Threading::CreateWaitableTimerExW;
-use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
-use windows_sys::Win32::System::Threading::SetWaitableTimer;
-use windows_sys::Win32::System::Threading::TIMER_MODIFY_STATE;
-use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
-use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
 use super::super::hiding;
 use super::super::sdl::Sdl;
@@ -37,13 +31,12 @@ use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
-use crate::mapping::gamepad::discovery::native::bluetooth_disconnected;
 use crate::plugins::Registry;
-use crate::plugins::runtime::Wake;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
 
 pub(super) const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
+const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(12);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
@@ -70,7 +63,7 @@ pub(crate) fn run(
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
-    let library = std::env::current_exe()?.with_file_name("SDL3.dll");
+    let library = sdl_library()?;
     let sdl = Sdl::open(&library)?;
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
@@ -83,7 +76,7 @@ pub(crate) fn run(
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -107,16 +100,7 @@ pub(crate) fn run(
         mapping_time: Duration::ZERO,
         inventory: Inventory::default(),
     };
-    let timer = unsafe {
-        CreateWaitableTimerExW(
-            null(),
-            null(),
-            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-            TIMER_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE,
-        )
-    };
-    let timer = (!timer.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(timer) });
-    let due = -(INPUT_POLL_INTERVAL.as_nanos() as i64 / 100);
+    let timer = PollTimer::new(INPUT_POLL_INTERVAL);
     loop {
         // 清除后再检查停止和命令，避免等待前清掉刚到达的通知。
         runtime.wake.clear();
@@ -140,18 +124,11 @@ pub(crate) fn run(
         if runtime.apply_command(command) {
             runtime.forward(received);
         }
-        unsafe {
-            // SDL 静止时仍需推进定时映射，命令和插件结果可以提前唤醒设备线程。
-            if runtime.active.is_some()
-                && let Some(timer) = &timer
-                && SetWaitableTimer(timer.as_raw_handle(), &due, 0, None, null(), 0) != 0
-            {
-                let handles = [runtime.wake.handle(), timer.as_raw_handle()];
-                WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, 12);
-            } else {
-                let wait = if runtime.active.is_some() { 1 } else { 12 };
-                WaitForSingleObject(runtime.wake.handle(), wait);
-            }
+        // SDL 静止时仍需推进定时映射，命令和插件结果可以提前唤醒设备线程。
+        if runtime.active.is_some() {
+            timer.wait(&runtime.wake, IDLE_POLL_INTERVAL);
+        } else {
+            runtime.wake.wait(IDLE_POLL_INTERVAL);
         }
     }
     runtime.close_active(None)
@@ -231,7 +208,7 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+                    crate::messages::error(crate::messages::Category::Isolation, error.to_string());
                 }
             }
             Update::Profile(next) => {
@@ -356,12 +333,17 @@ impl Runtime {
             // 设备可能已拔出；下一个发现快照会移除对应卡片。
             return false;
         };
-        let model = device.model;
-        let error = if !device.can_takeover || model.is_none() {
-            Some(message::err_device_takeover_unsupported().to_owned())
-        } else if self.active.is_some() {
+        let Some(model) = device.model.filter(|_| device.can_takeover) else {
+            self.status.set_session(
+                &id,
+                Phase::Failed(message::err_device_takeover_unsupported().to_owned()),
+                None,
+            );
+            return false;
+        };
+        let error = if self.active.is_some() {
             Some(message::err_device_release_first().to_owned())
-        } else if !model.is_some_and(|model| self.profiles.contains_key(model.id)) {
+        } else if !self.profiles.contains_key(model.id) {
             Some(message::err_device_no_profile().to_owned())
         } else {
             None
@@ -370,7 +352,6 @@ impl Runtime {
             self.status.set_session(&id, Phase::Failed(error), None);
             return false;
         }
-        let model = model.expect("已确认会话型号");
         if device.connection == Connection::Wireless && bluetooth_disconnected(&id) {
             // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
             return false;
@@ -422,14 +403,7 @@ impl Runtime {
             }
         }
         // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
-        let mut completed = windows_sys::Win32::Foundation::FILETIME::default();
-        unsafe {
-            windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime(&mut completed);
-        }
-        self.auto_attempted.insert(
-            id,
-            (u64::from(completed.dwHighDateTime) << 32) | u64::from(completed.dwLowDateTime),
-        );
+        self.auto_attempted.insert(id, arrival_timestamp());
         true
     }
 
@@ -450,7 +424,7 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
         }
         true
     }
@@ -519,7 +493,7 @@ impl Runtime {
         } else if let Some(current) = self.active.as_ref()
             && self.sdl.sample(&current.id).is_none()
         {
-            // 蓝牙重连可能复用同一个 Windows 节点。
+            // 蓝牙重连可能复用同一个设备标识。
             self.auto_attempted.remove(&current.id);
             let _ = self.close_active(None);
         }

@@ -104,6 +104,7 @@ impl AxisConfig {
 pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
 pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
 const DEFAULT_POINTS: [[f64; 2]; 1] = [[50.0, 50.0]];
+type CurveMarkers = Vec<(usize, [f64; 2])>;
 
 fn point_order() -> [usize; 5] {
     std::array::from_fn(|index| index)
@@ -216,6 +217,7 @@ impl CurveParameters {
         let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
         while self.points.len() < count {
             let span = |i| self.edit_knot(i + 1)[0] - self.edit_knot(i)[0];
+            #[expect(clippy::expect_used, reason = "候选区间至少包含首尾锚点之间的一段")]
             let index = (0..=self.points.len())
                 .max_by(|&i, &j| span(i).total_cmp(&span(j)))
                 .expect("曲线有起点和终点");
@@ -233,6 +235,7 @@ impl CurveParameters {
                     self.edit_knot(i + 2),
                 )
             };
+            #[expect(clippy::expect_used, reason = "进入循环时控制点数量已超过最小点数")]
             let index = (0..self.points.len())
                 .min_by(|&i, &j| error(i).total_cmp(&error(j)))
                 .expect("曲线有可删除的控制点");
@@ -283,8 +286,9 @@ impl CurveParameters {
 
     fn knots(&self) -> CurveKnots<'_> {
         let mut interior = self.points.as_slice();
-        let start = if interior[0][0] == 0.0 {
-            let (start, remaining) = interior.split_first().expect("曲线存在起始控制点");
+        let start = if let Some((start, remaining)) = interior.split_first()
+            && start[0] == 0.0
+        {
             interior = remaining;
             *start
         } else {
@@ -311,7 +315,7 @@ impl CurveParameters {
         [inner, outer]: [f64; 2],
         gain: f64,
         evaluate: impl Fn(f64) -> f64,
-    ) -> (Vec<[f64; 2]>, Vec<(usize, [f64; 2])>) {
+    ) -> (Vec<[f64; 2]>, CurveMarkers) {
         let position = |x: f64| inner + (outer - inner) * (x / 100.0);
         let project = |[x, y]: [f64; 2]| [position(x), (y / 100.0 * gain).min(1.0)];
         let sample = |x| [x, evaluate(x)];

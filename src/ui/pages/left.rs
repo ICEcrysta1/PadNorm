@@ -52,7 +52,7 @@ const SIDEBAR_ICON_SIZE: u32 = 17;
 #[derive(Clone)]
 pub(in crate::ui) struct Sidebar {
     commands: mpsc::Sender<Command>,
-    wake: crate::plugins::runtime::Wake,
+    wake: padnorm_platform::wait::Wake,
     events: Events,
     devices: Vec<DeviceStatus>,
     remembered_devices: BTreeMap<String, String>,
@@ -89,7 +89,7 @@ impl Sidebar {
         commands: mpsc::Sender<Command>,
         events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
-        wake: crate::plugins::runtime::Wake,
+        wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
             commands,
@@ -236,6 +236,10 @@ impl Sidebar {
         iced::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "状态接收器发生的 panic 无法作为正常断开处理"
+                )]
                 let mut receiver = events.0.lock().expect("设备状态接收器未发生异常");
                 let updates: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
                 (!updates.is_empty()).then_some(Message::Status(updates))

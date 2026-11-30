@@ -96,8 +96,7 @@ impl Mapper {
         now: Duration,
         contributions: &[padnorm_plugin_api::OutputFrame],
     ) -> GamepadOutput {
-        self.last_input = Some(input);
-        self.apply_at(now, contributions).unwrap()
+        self.apply_at(input, now, contributions)
     }
 }
 
@@ -144,7 +143,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
 }
 
 #[test]
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn disabled_plugins_skip_input_frame_construction() {
     use crate::plugins::Registry;
     let mut registry = Registry::default();
@@ -509,7 +508,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
 }
 
 #[test]
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn registered_contributions_merge_before_native_encoding_for_all_models() {
     use crate::mapping::gamepad::device::models::DEVICES;
     use crate::plugins::Registry;
@@ -599,7 +598,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let cold = std::time::Instant::now();
         let mut runtime = crate::plugins::runtime::Runtime::new(
             registry,
-            crate::plugins::runtime::Wake::new().unwrap(),
+            padnorm_platform::wait::Wake::new().unwrap(),
         );
         runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -667,12 +666,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                     break;
                 }
                 assert!(started.elapsed() < Duration::from_secs(5));
-                unsafe {
-                    windows_sys::Win32::System::Threading::WaitForSingleObject(
-                        runtime.wake.handle(),
-                        1,
-                    );
-                }
+                runtime.wake.wait(Duration::from_millis(1));
             }
             mapper.contributions = runtime.outputs().to_vec();
             mapper.remix();
