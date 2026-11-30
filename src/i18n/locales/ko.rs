@@ -29,6 +29,7 @@ macro_rules! message {
     (other_configuration_title) => { "기타 설정" };
     (other_configuration_output_model) => { "출력" };
     (other_configuration_output_mode) => { "출력 모드" };
+    (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다." };
     (other_configuration_follow_device) => { "실제 컨트롤러와 동일" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };

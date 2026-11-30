@@ -29,6 +29,7 @@ macro_rules! message {
     (other_configuration_title) => { "Weitere Einstellungen" };
     (other_configuration_output_model) => { "Ausgabe" };
     (other_configuration_output_mode) => { "Ausgabemodus" };
+    (other_configuration_output_mode_hint) => { "Virtuelles Controllermodell für das Mapping auswählen." };
     (other_configuration_follow_device) => { "Wie physischer Controller" };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };

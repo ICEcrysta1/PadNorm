@@ -228,6 +228,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .iter()
                 .find(|(label, _)| label == message::other_configuration_output_mode())
                 .expect("其他配置应显示输出模式");
+            let (_, hint) = text
+                .0
+                .iter()
+                .find(|(label, _)| label == message::other_configuration_output_mode_hint())
+                .expect("输出模式应显示简短说明");
             let (_, value) = text
                 .0
                 .iter()
@@ -248,11 +253,15 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|bounds| {
                     bounds.height == 62.0
                         && bounds.contains(label.center())
+                        && bounds.contains(hint.center())
                         && bounds.contains(select.center())
                 })
                 .expect("输出选项行应与设置页的 62px 行等高");
             assert_eq!(label.height, 19.0);
-            assert_eq!(label.center_y(), select.center_y());
+            assert_eq!(hint.height, 16.0);
+            assert_eq!(hint.x, label.x);
+            assert_eq!(hint.y - label.y - label.height, 3.0);
+            assert_eq!(label.union(hint).center_y(), select.center_y());
             assert_eq!(row.x + row.width, size.width - 2.0 * theme::PANEL_RADIUS);
             assert_eq!(row.x + row.width - select.x - select.width, 12.0);
         }

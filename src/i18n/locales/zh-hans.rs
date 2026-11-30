@@ -29,6 +29,7 @@ macro_rules! message {
     (other_configuration_title) => { "其他配置" };
     (other_configuration_output_model) => { "输出" };
     (other_configuration_output_mode) => { "输出模式" };
+    (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号。" };
     (other_configuration_follow_device) => { "跟随实体手柄" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };

@@ -29,6 +29,7 @@ macro_rules! message {
     (other_configuration_title) => { "其他設定" };
     (other_configuration_output_model) => { "輸出" };
     (other_configuration_output_mode) => { "輸出模式" };
+    (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號。" };
     (other_configuration_follow_device) => { "跟隨實體控制器" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };

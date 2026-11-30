@@ -77,9 +77,14 @@ pub(in crate::ui::pages) fn view<'a>(
         .padding(Padding::ZERO.bottom(10.0)),
         container(
             row![
-                controls::label(palette, message::other_configuration_output_mode())
-                    .line_height(Pixels(19.0))
-                    .width(Fill),
+                column![
+                    controls::label(palette, message::other_configuration_output_mode())
+                        .line_height(Pixels(19.0)),
+                    controls::caption(palette, message::other_configuration_output_mode_hint())
+                        .line_height(Pixels(16.0)),
+                ]
+                .spacing(3)
+                .width(Fill),
                 container(controls::select(
                     palette,
                     &output_models,
@@ -91,8 +96,6 @@ pub(in crate::ui::pages) fn view<'a>(
                 ))
                 .width(200),
             ]
-            .width(Fill)
-            .height(38)
             .spacing(12)
             .align_y(iced::Center),
         )

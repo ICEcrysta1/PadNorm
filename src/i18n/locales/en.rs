@@ -29,6 +29,7 @@ macro_rules! message {
     (other_configuration_title) => { "Other Settings" };
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
+    (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping." };
     (other_configuration_follow_device) => { "Match Physical Controller" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
