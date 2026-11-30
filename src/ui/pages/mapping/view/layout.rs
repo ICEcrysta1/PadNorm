@@ -45,8 +45,15 @@ impl Page {
         let saving_locked = !locked && catalog.busy();
         let dirty = self.dirty();
         let can_discard = dirty || self.conflict;
+        let device = self.device.name;
+        let profile = profile_name(&baseline.settings.devices[self.device.id].active);
         let header = responsive(move |size| {
-            let breadcrumb = || caption(palette, message::mapping_breadcrumb(&self.device.name));
+            let breadcrumb = || {
+                caption(
+                    palette,
+                    message::mapping_breadcrumb(&format_args!("{device}   /   {profile}")),
+                )
+            };
             let title = || {
                 text(message::mapping_title())
                     .font(Font {
@@ -108,10 +115,9 @@ impl Page {
             }
         })
         .height(iced::Shrink);
-        let catalog = &baseline.settings.devices[self.device.id];
         let current = row![
             profile_icon(palette, true),
-            label(palette, profile_name(&catalog.active)).color(palette.text_bright),
+            label(palette, profile).color(palette.text_bright),
         ]
         .spacing(9)
         .align_y(iced::Center);

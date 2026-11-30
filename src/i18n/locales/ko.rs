@@ -27,7 +27,7 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "버튼 매핑" };
     (other_configuration_title) => { "기타 설정" };
-    (other_configuration_output_model) => { "출력 컨트롤러 모델" };
+    (other_configuration_output_model) => { "출력" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
     (settings_title) => { "설정" };

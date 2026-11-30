@@ -27,7 +27,7 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "Tastenbelegung" };
     (other_configuration_title) => { "Weitere Einstellungen" };
-    (other_configuration_output_model) => { "Modell des virtuellen Controllers" };
+    (other_configuration_output_model) => { "Ausgabe" };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Einstellungen" };

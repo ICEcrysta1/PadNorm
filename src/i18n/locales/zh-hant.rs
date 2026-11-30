@@ -27,7 +27,7 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "按鈕映射" };
     (other_configuration_title) => { "其他設定" };
-    (other_configuration_output_model) => { "輸出控制器型號" };
+    (other_configuration_output_model) => { "輸出" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
     (settings_title) => { "設定" };

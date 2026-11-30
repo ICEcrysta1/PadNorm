@@ -27,7 +27,7 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "Affectation des boutons" };
     (other_configuration_title) => { "Autres paramètres" };
-    (other_configuration_output_model) => { "Modèle de manette virtuelle" };
+    (other_configuration_output_model) => { "Sortie" };
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Paramètres" };

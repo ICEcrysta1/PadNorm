@@ -289,7 +289,9 @@ impl MainPage {
                 .mapping
                 .view(palette, &self.catalog, &self.plugin.button_icons)
                 .map(Message::Mapping),
-            Page::OtherConfig => other_config_view(palette),
+            Page::OtherConfig => {
+                other_config_view(palette, &self.mapping, &self.catalog).map(Message::Mapping)
+            }
             Page::Plugin => {
                 self.plugin
                     .view(palette, &self.online.catalog, self.online.refresh.running())

@@ -27,7 +27,7 @@ macro_rules! message {
     // 导航与页面标题。
     (mapping_title) => { "ボタンマッピング" };
     (other_configuration_title) => { "その他の設定" };
-    (other_configuration_output_model) => { "出力コントローラーの機種" };
+    (other_configuration_output_model) => { "出力" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_title) => { "設定" };
