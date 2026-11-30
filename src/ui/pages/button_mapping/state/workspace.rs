@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use iced::Task;
 
 use super::super as button_mapping;
+use crate::files::catalog::Snapshot;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
-use crate::settings::catalog::Snapshot;
+use crate::ui::catalog;
 use crate::ui::catalog::Catalog;
-use crate::ui::catalog::{self};
-use crate::ui::pages::main_page;
+use crate::ui::pages::main;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
@@ -121,10 +121,10 @@ impl Workspace {
         message: Message,
         catalog: &mut Catalog,
         registry: &Registry,
-    ) -> Task<main_page::Message> {
+    ) -> Task<main::Message> {
         let Message::ButtonMapping(device, message) = message;
         if matches!(message, button_mapping::Message::Save) {
-            return self.save(device, catalog).map(main_page::Message::Mapping);
+            return self.save(device, catalog).map(main::Message::Mapping);
         }
         if let button_mapping::Message::Saved(result) = &message {
             let result = result.clone();
@@ -136,7 +136,7 @@ impl Workspace {
             }
             return self
                 .apply_catalog(catalog, catalog::Message::Written(result))
-                .map(main_page::Message::Catalog);
+                .map(main::Message::Catalog);
         }
         if catalog.mapping_busy()
             && !matches!(
@@ -155,7 +155,7 @@ impl Workspace {
             .map(|page| {
                 page.update(message, baseline, registry)
                     .map(move |message| {
-                        main_page::Message::Mapping(Message::ButtonMapping(device, message))
+                        main::Message::Mapping(Message::ButtonMapping(device, message))
                     })
             })
             .unwrap_or_else(Task::none)

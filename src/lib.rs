@@ -6,6 +6,7 @@ mod i18n;
 mod assets;
 
 pub mod app;
+mod files;
 pub mod mapping;
 pub mod messages;
 mod paths;

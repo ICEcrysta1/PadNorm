@@ -15,7 +15,7 @@ pub(crate) mod message;
     clippy::disallowed_macros,
     reason = "与独立构建脚本共用路径错误文案的展开位置"
 )]
-mod path_error;
+mod paths;
 
 #[cfg(windows)]
 pub(crate) use display::APP_BRAND;
@@ -32,7 +32,6 @@ pub(crate) use display::milliseconds;
 pub(crate) use display::percent;
 #[cfg(windows)]
 pub(crate) use display::sensitivity;
-
 pub use language::Language;
 pub(crate) use language::language;
 pub(crate) use language::set_language;

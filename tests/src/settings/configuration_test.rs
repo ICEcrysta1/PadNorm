@@ -3,13 +3,14 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::fs;
+use std::path::Path;
+
 use super::DeviceProfiles;
 use super::Language;
 use super::Settings;
 use super::WindowLayout;
-use crate::settings::directory;
-use std::fs;
-use std::path::Path;
+use crate::files::directory;
 
 #[test]
 fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {

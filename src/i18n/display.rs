@@ -1,6 +1,6 @@
-use super::message;
 use std::fmt;
 
+use super::message;
 use crate::mapping::keyboard::Key;
 use crate::mapping::mouse::Action;
 use crate::mapping::system::Button;
@@ -398,7 +398,7 @@ impl fmt::Display for crate::CleanupError {
 }
 
 #[cfg(windows)]
-impl fmt::Display for crate::mapping::send_input::InputAction {
+impl fmt::Display for crate::mapping::injection::InputAction {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&match self {
             Self::Keyboard(key, pressed) => {
@@ -422,7 +422,7 @@ impl fmt::Display for crate::mapping::send_input::InputAction {
 }
 
 #[cfg(windows)]
-impl fmt::Display for crate::mapping::send_input::SendInputError {
+impl fmt::Display for crate::mapping::injection::SendInputError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&match self {
             Self::Failed(context, error) => message::err_input_send_failed(&context, &error),

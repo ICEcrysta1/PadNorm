@@ -17,7 +17,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         std::env::temp_dir().join(format!("padnorm-conflict-{}-{unique}", std::process::id()));
     let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
     let mut page = Page::new(&baseline);
     assert!(!page.dirty());
@@ -129,7 +129,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     ));
     let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
     let mut page = Page::new(&baseline);
 

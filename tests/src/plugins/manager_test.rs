@@ -3,10 +3,11 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use super::*;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DiagnosticLevel;
+
+use super::*;
 
 const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
 const SECOND_GUID: &str = "00000000-0000-4000-8000-000000000001";
@@ -200,7 +201,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         });
         set_enabled(GUID, true, &commands, &wake).unwrap();
         assert!(registry().unwrap().enabled(GUID));
-        let settings_path = crate::settings::directory().unwrap().join("settings.yaml");
+        let settings_path = crate::files::directory().unwrap().join("settings.yaml");
         let theme = padnorm_plugin_api::ControlId {
             plugin: GUID.into(),
             id: "colors".into(),

@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::time::Duration;
+
+use padnorm_plugin_api::Diagnostic;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::runtime::PluginPhase;
-use padnorm_plugin_api::Diagnostic;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Battery {

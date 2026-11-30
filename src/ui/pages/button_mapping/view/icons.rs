@@ -2,6 +2,7 @@
 
 use iced::widget::svg;
 
+use super::super::Selection;
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::playstation;
 use crate::assets::keys::system;
@@ -18,8 +19,6 @@ use crate::mapping::system::Button as SystemButton;
 use crate::ui::controls::Icon;
 use crate::ui::controls::mapping_svg;
 use crate::ui::theme::Palette;
-
-use super::super::Selection;
 
 impl Selection {
     pub(super) fn label(

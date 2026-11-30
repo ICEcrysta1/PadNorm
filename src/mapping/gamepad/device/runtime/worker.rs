@@ -1,7 +1,5 @@
 //! 设备线程：应用配置快照、处理会话启停并调度逐帧转发。
 
-use crate::i18n::message;
-
 use std::collections::BTreeMap;
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -15,6 +13,7 @@ use std::sync::mpsc::Sender;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
+
 use tokio::sync::mpsc::UnboundedSender;
 use windows_sys::Win32::System::Threading::CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
 use windows_sys::Win32::System::Threading::CreateWaitableTimerExW;
@@ -32,6 +31,9 @@ use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
 use super::status::StatusUpdate;
+use crate::files::catalog::DeviceProfile;
+use crate::files::catalog::Update;
+use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
@@ -39,8 +41,6 @@ use crate::mapping::gamepad::discovery::native::bluetooth_disconnected;
 use crate::plugins::Registry;
 use crate::plugins::runtime::Wake;
 use crate::settings::Settings;
-use crate::settings::catalog::DeviceProfile;
-use crate::settings::catalog::Update;
 use crate::settings::profile::Profile;
 
 pub(super) const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
@@ -68,7 +68,7 @@ pub(crate) fn run(
     should_stop: fn() -> bool,
     wake: Wake,
 ) -> io::Result<()> {
-    let settings_path = crate::settings::directory()?.join("settings.yaml");
+    let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
     let library = std::env::current_exe()?.with_file_name("SDL3.dll");
     let sdl = Sdl::open(&library)?;
@@ -543,7 +543,7 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
-                        let pending = crate::settings::file::PendingSave::start();
+                        let pending = crate::files::io::PendingSave::start();
                         std::thread::spawn(move || {
                             let _pending = pending;
                             crate::plugins::manager::record_usage(started, worker_wake)

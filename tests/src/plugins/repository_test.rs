@@ -3,6 +3,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::fs;
+
 use super::*;
 
 #[cfg(windows)]

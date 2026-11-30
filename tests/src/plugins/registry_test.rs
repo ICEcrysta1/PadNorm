@@ -3,10 +3,11 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_plugin_api::ConfigValue;
+
 use super::*;
 use crate::plugins::apply_config_value;
 use crate::plugins::manifest::validate_configuration;
-use padnorm_plugin_api::ConfigValue;
 
 macro_rules! resolve_target {
     ($name:ident, $field:ident, $resolve:ident) => {

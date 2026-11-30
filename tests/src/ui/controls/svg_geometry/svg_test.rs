@@ -4,6 +4,10 @@
     reason = "图像测试使用独立的背景色和纹理夹具"
 )]
 
+use std::time::Instant;
+
+use iced::advanced::image;
+
 use super::super::flow::FlowAnimation;
 use super::super::glow::OUTER_BLUR_RADII;
 use super::super::glow::OUTER_GLOW_OPACITY;
@@ -11,9 +15,7 @@ use super::super::glow::glow_contour;
 use super::super::glow::glow_falloff;
 use super::super::glow::smooth_flow_phases;
 use super::*;
-use crate::ui::controls::gamepad_art::GamepadArt;
-use iced::advanced::image;
-use std::time::Instant;
+use crate::ui::controls::art::GamepadArt;
 
 fn draw_highlight(
     shape: &SvgShape,
@@ -953,7 +955,9 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
                 }
                 let x = ((point.x - bounds.x) * 2.0) as u32;
                 let y = ((point.y - bounds.y) * 2.0) as u32;
-                pixmap.pixel(x, y).map_or(0, |pixel| pixel.alpha())
+                pixmap
+                    .pixel(x, y)
+                    .map_or(0, tiny_skia::PremultipliedColorU8::alpha)
             };
             assert!(alpha(inside) > 0, "{model} {id} 缺少选中高亮");
             // 机身采样往里移开描边宽度，检查内发光有无越界。
@@ -996,7 +1000,9 @@ fn xbox_dpad_highlights_the_four_keycap_outlines() {
             }
             let x = ((point.x - bounds.x) * 2.0) as u32;
             let y = ((point.y - bounds.y) * 2.0) as u32;
-            pixmap.pixel(x, y).map_or(0, |pixel| pixel.alpha())
+            pixmap
+                .pixel(x, y)
+                .map_or(0, tiny_skia::PremultipliedColorU8::alpha)
         };
         assert!(shape.contains_fill(Point::from(inside)));
         for edge in edges.map(Point::from) {

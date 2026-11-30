@@ -1,10 +1,10 @@
 //! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
-use crate::mapping::gamepad::DeviceError;
 use std::io;
 use std::mem::size_of;
 use std::ptr::null;
 use std::ptr::null_mut;
+
 use windows_sys::Wdk::Devices::Bluetooth::DEVPKEY_Bluetooth_DeviceAddress;
 use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS;
 use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS_0;
@@ -33,10 +33,11 @@ use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_STRING;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
-
 use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::core::GUID;
+
+use crate::mapping::gamepad::DeviceError;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;

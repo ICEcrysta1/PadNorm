@@ -4,8 +4,6 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use super::*;
-use crate::i18n::message;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
@@ -14,6 +12,9 @@ use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
+
+use super::*;
+use crate::i18n::message;
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
 pub(super) fn configure_worker(command: &mut Command, directory: &std::path::Path, pipe: &str) {
@@ -630,8 +631,10 @@ fn curve_changes_update_without_reinit_or_reset() {
         .controls
         .sticks
         .insert("aim".into(), Default::default());
-    let mut deadzone = crate::mapping::StickConfig::default();
-    deadzone.inner_deadzone = 50.0;
+    let deadzone = crate::mapping::StickConfig {
+        inner_deadzone: 50.0,
+        ..Default::default()
+    };
     input.curves.insert(
         "aim".into(),
         crate::mapping::gamepad::AxisConfig::Stick(deadzone).into(),

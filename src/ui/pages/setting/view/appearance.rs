@@ -9,14 +9,13 @@ use iced::widget::container;
 use iced::widget::row;
 use padnorm_plugin_api::ControlId;
 
+use super::super::Message;
 use crate::i18n::message;
 use crate::plugins::Registry;
 use crate::settings::Language;
 use crate::ui::controls;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
-
-use super::super::Message;
 
 #[derive(Clone, PartialEq)]
 struct ThemeChoice {

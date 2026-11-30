@@ -7,25 +7,23 @@ use iced::Element;
 use iced::Subscription;
 use iced::Task;
 use iced::widget::Space;
-
 use padnorm_plugin_api::Diagnostic;
 
+use super::button_mapping::workspace;
+use super::plugin;
+use super::setting;
+use crate::files::io::Background;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::messages::Category;
+use crate::plugins::repository;
 use crate::plugins::repository::Sources;
 use crate::plugins::repository::Update;
-use crate::plugins::repository::{self};
 use crate::plugins::runtime::PluginPhase;
-use crate::settings::file::Background;
 use crate::ui::catalog;
 use crate::ui::catalog::Catalog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::theme::Palette;
-
-use super::button_mapping::workspace;
-use super::plugin;
-use super::setting;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum Page {
@@ -144,7 +142,7 @@ impl MainPage {
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
-        catalog_feed: crate::settings::catalog::CatalogFeed,
+        catalog_feed: crate::files::catalog::CatalogFeed,
     ) -> Self {
         Self {
             active: Page::Mapping,
@@ -338,5 +336,5 @@ impl MainPage {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/pages/main_page_test.rs"]
+#[path = "../../../tests/src/ui/pages/main_test.rs"]
 mod tests;

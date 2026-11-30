@@ -1,24 +1,25 @@
 //! 启动时加载并修复 YAML；日常读取以内存设置为权威，文件变更事件经 reload_at 以磁盘为准
 //! 热加载（损坏用最后好版本修复），保存时原子覆盖磁盘。
 
-use super::ControllerState;
-use super::DeviceProfiles;
-use super::Language;
-use super::PreferenceChanges;
-use super::Settings;
-use super::WindowLayout;
-use super::file::read_if_present;
-use super::file::read_text;
-use super::file::repair_file;
-use super::file::save_config;
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+
+use super::io::read_if_present;
+use super::io::read_text;
+use super::io::repair_file;
+use super::io::save_config;
+use crate::i18n::display::error_at;
+use crate::i18n::message;
+use crate::settings::ControllerState;
+use crate::settings::DeviceProfiles;
+use crate::settings::Language;
+use crate::settings::PreferenceChanges;
+use crate::settings::Settings;
+use crate::settings::WindowLayout;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -291,5 +292,5 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/settings/store_test.rs"]
+#[path = "../../tests/src/files/store_test.rs"]
 mod tests;

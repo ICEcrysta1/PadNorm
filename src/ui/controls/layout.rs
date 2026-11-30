@@ -23,8 +23,8 @@ use iced::widget::rule;
 use iced::widget::scrollable;
 use iced::widget::text;
 
+use super::super::theme;
 use super::super::theme::Palette;
-use super::super::theme::{self};
 
 pub(in crate::ui) const PROPERTY_PADDING: f32 = 20.0;
 

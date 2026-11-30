@@ -13,10 +13,15 @@ use iced::widget::responsive;
 use iced::widget::row;
 use iced::widget::text;
 
+use super::super::Message;
+use super::super::Page;
+use super::super::workspace::Message as WorkspaceMessage;
+use super::super::workspace::Workspace;
+use super::properties;
 use crate::assets::action;
+use crate::files::catalog::Snapshot;
 use crate::i18n::message;
 use crate::plugins::Registry;
-use crate::settings::catalog::Snapshot;
 use crate::ui::catalog::Catalog;
 use crate::ui::catalog::check_icon;
 use crate::ui::catalog::profile_icon;
@@ -27,12 +32,6 @@ use crate::ui::controls::label;
 use crate::ui::pages::plugin::ButtonIcons;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
-
-use super::super::Message;
-use super::super::Page;
-use super::super::workspace::Message as WorkspaceMessage;
-use super::super::workspace::Workspace;
-use super::properties;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(

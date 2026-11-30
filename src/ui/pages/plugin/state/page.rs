@@ -1,5 +1,22 @@
 //! 插件页状态、注册快照与后台操作。
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use iced::Subscription;
+use iced::Task;
+use iced::futures::SinkExt;
+use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::Diagnostic;
+
+use super::Filter;
+use super::Message;
+use super::SortOrder;
+use crate::files::dialog;
+use crate::files::io::Background;
 use crate::mapping::gamepad::Command;
 use crate::messages::Category;
 use crate::plugins::PluginEntry;
@@ -9,24 +26,9 @@ use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
 use crate::plugins::runtime::Wake;
-use crate::settings::file::Background;
 use crate::ui::controls::PngHandle;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
-use iced::Subscription;
-use iced::Task;
-use iced::futures::SinkExt;
-use padnorm_plugin_api::Configuration;
-use padnorm_plugin_api::Diagnostic;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::mpsc;
-use std::time::Duration;
-
-use super::Filter;
-use super::Message;
-use super::SortOrder;
 
 pub(in crate::ui) type ButtonIcons = BTreeMap<crate::plugins::ButtonTarget, PngHandle>;
 
@@ -332,7 +334,7 @@ impl Page {
                     Message::Toggle(id, enabled) => {
                         manager::set_enabled(&id, enabled, &commands, &wake)
                     }
-                    Message::Install => match manager::choose_manifest()? {
+                    Message::Install => match dialog::choose_manifest()? {
                         Some(path) => manager::install(&path, &wake),
                         None => Ok(()),
                     },

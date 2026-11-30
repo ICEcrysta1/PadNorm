@@ -5,16 +5,17 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::path::PathBuf;
+
+use super::Action;
 use super::Catalog;
 use super::Message;
-use super::profile_menu;
+use crate::files::catalog::Snapshot;
+use crate::files::catalog::load_active;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
-use crate::settings::catalog::Snapshot;
-use crate::settings::catalog::load_active;
-use std::path::PathBuf;
 
 fn setup() -> (PathBuf, &'static DeviceDefinition, Snapshot) {
     let unique = std::time::SystemTime::now()
@@ -50,10 +51,11 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
 
 #[tokio::test]
 async fn subscription_reuses_already_published_settings_and_profiles() {
+    use std::time::Duration;
+
     use iced::advanced::subscription::into_recipes;
     use iced::futures::StreamExt;
     use iced::futures::stream;
-    use std::time::Duration;
 
     let (directory, device, snapshot) = setup();
     let snapshot = std::sync::Arc::new(snapshot);
@@ -64,12 +66,12 @@ async fn subscription_reuses_already_published_settings_and_profiles() {
         crate::settings::Language::De
     };
     external.debug = !external.debug;
-    let (sender, feed) = crate::settings::catalog::CatalogFeed::channel();
+    let (sender, feed) = crate::files::catalog::CatalogFeed::channel();
     sender.send_modify(|view| {
         view.settings = Some(std::sync::Arc::new(external.clone()));
         view.profiles.insert(
             device.id,
-            crate::settings::catalog::Observation {
+            crate::files::catalog::Observation {
                 revision: 0,
                 started: std::time::Instant::now(),
                 snapshot: snapshot.clone(),
@@ -190,10 +192,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
     assert!(catalog.mapping_busy());
-    drop(catalog.update(Message::ProfileAction(
-        "精准瞄准.yaml".into(),
-        profile_menu::Action::Copy,
-    )));
+    drop(catalog.update(Message::ProfileAction("精准瞄准.yaml".into(), Action::Copy)));
     assert!(catalog.busy());
     let activated = created.activate(&directory, "default.yaml").unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(activated.clone())))));
@@ -201,14 +200,11 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
     // 未登记配置的操作被忽略；删除失败保留基线。
-    drop(catalog.update(Message::ProfileAction(
-        "未登记.yaml".into(),
-        profile_menu::Action::Delete,
-    )));
+    drop(catalog.update(Message::ProfileAction("未登记.yaml".into(), Action::Delete)));
     assert!(!catalog.busy());
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
-        profile_menu::Action::Delete,
+        Action::Delete,
     )));
     assert!(catalog.busy());
     drop(catalog.update(Message::Written(Err("删除失败".into()))));
@@ -233,7 +229,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     // 导出完成后释放操作状态并保留当前基线。
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
-        profile_menu::Action::Export,
+        Action::Export,
     )));
     assert!(catalog.busy());
     drop(catalog.update(Message::Exported));
@@ -409,12 +405,12 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
 
     drop(catalog.update(Message::ProfileAction(
         "default.yaml".into(),
-        profile_menu::Action::Rename,
+        Action::Rename,
     )));
     assert!(!catalog.profile_edit_active());
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
-        profile_menu::Action::Rename,
+        Action::Rename,
     )));
     assert!(catalog.profile_edit_active());
     assert_eq!(
@@ -433,7 +429,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
     // 重新进入改名并提交：置忙后由 Written 写回基线并退出编辑。
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
-        profile_menu::Action::Rename,
+        Action::Rename,
     )));
     drop(catalog.update(Message::ProfileName("副本改名".into())));
     drop(catalog.update(Message::SubmitProfileName));

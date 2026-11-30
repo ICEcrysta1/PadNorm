@@ -1,5 +1,16 @@
 //! 插件属性栏、配置表单与集成信息。
 
+use iced::Element;
+use iced::Fill;
+use iced::widget::Space;
+use iced::widget::column;
+use iced::widget::container;
+use iced::widget::row;
+use padnorm_plugin_api::DiagnosticLevel;
+
+use super::super::Message;
+use super::super::Page;
+use super::super::configuration;
 use crate::assets::action;
 use crate::assets::status;
 use crate::i18n::display::plugin_id;
@@ -12,17 +23,6 @@ use crate::plugins::runtime::PluginPhase;
 use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
-use iced::Element;
-use iced::Fill;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
-use padnorm_plugin_api::DiagnosticLevel;
-
-use super::super::Message;
-use super::super::Page;
-use super::super::configuration;
 
 impl Page {
     fn configuration_view<'a>(

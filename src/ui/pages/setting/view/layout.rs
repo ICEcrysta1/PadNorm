@@ -11,6 +11,12 @@ use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
 
+use super::super::Message;
+use super::super::Page;
+use super::super::state::Work;
+use super::appearance;
+use super::mappings;
+use super::repositories;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::i18n::message;
@@ -19,13 +25,6 @@ use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
-
-use super::super::Message;
-use super::super::Page;
-use super::super::state::Work;
-use super::appearance;
-use super::mappings;
-use super::repositories;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(

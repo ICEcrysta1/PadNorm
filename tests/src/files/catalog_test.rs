@@ -3,6 +3,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::thread;
+
 use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
@@ -10,7 +12,6 @@ use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputRe
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::mapping::gamepad::outputs::tests::encode_dualsense as encode;
 use crate::settings::profile::Layer;
-use std::thread;
 
 fn watch(
     directory: PathBuf,
@@ -947,7 +948,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         serde_saphyr::to_string(&custom).unwrap()
     );
     let alternate = directory.join("dualsense_edge/custom.yaml");
-    crate::settings::file::create_if_missing(&alternate, &yaml).unwrap();
+    crate::files::io::create_if_missing(&alternate, &yaml).unwrap();
     let catalog = settings.devices.get_mut(device().id).unwrap();
     catalog.profiles.push("custom.yaml".into());
     catalog.active = "custom.yaml".into();
@@ -963,7 +964,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         .devices
         .insert("xbox_one".into(), Default::default());
     let xbox = directory.join("xbox_one/default.yaml");
-    crate::settings::file::create_if_missing(&xbox, "xbox: independent").unwrap();
+    crate::files::io::create_if_missing(&xbox, "xbox: independent").unwrap();
     settings
         .devices
         .insert("dualsense_5".into(), Default::default());

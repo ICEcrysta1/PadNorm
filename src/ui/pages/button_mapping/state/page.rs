@@ -4,6 +4,11 @@ use std::collections::BTreeSet;
 
 use iced::Task;
 
+use super::super::view::diagram;
+use super::BindingEdit;
+use super::Message;
+use super::Selection;
+use crate::files::catalog::Snapshot;
 use crate::i18n::message;
 use crate::mapping::ButtonBinding;
 use crate::mapping::gamepad::AxisConfig;
@@ -11,15 +16,9 @@ use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
-use crate::settings::catalog::Snapshot;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
 use crate::ui::catalog::Catalog;
-
-use super::super::view::diagram;
-use super::BindingEdit;
-use super::Message;
-use super::Selection;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -204,14 +203,16 @@ impl Page {
                 }
                 match self.selected {
                     Selection::Button(button) => {
-                        *self.draft.layers[self.layer].binding_mut(button).unwrap() =
+                        *self.draft.layers[self.layer]
+                            .binding_mut(button)
+                            .expect("映射草稿包含当前选中的按钮绑定") =
                             ButtonBinding::identity(button);
                     }
                     Selection::LeftStick | Selection::RightStick => {}
                     Selection::Touchpad(side) => {
                         *self.draft.layers[self.layer]
                             .touchpad_mut()
-                            .unwrap()
+                            .expect("映射草稿包含当前选中的触摸板")
                             .region_mut(side) = Default::default()
                     }
                 }

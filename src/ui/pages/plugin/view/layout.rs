@@ -1,12 +1,5 @@
 //! 插件页标题、操作入口与栏目布局。
 
-use crate::assets::action;
-use crate::i18n::message;
-use crate::plugins::repository;
-use crate::ui::controls;
-use crate::ui::controls::operation_icon;
-use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
 use iced::Element;
 use iced::Fill;
 use iced::Font;
@@ -17,6 +10,13 @@ use iced::widget::row;
 
 use super::super::Message;
 use super::super::Page;
+use crate::assets::action;
+use crate::i18n::message;
+use crate::plugins::repository;
+use crate::ui::controls;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -24,8 +24,8 @@ impl Page {
         palette: Palette,
         catalog: &'a repository::Catalog,
         refreshing: bool,
-    ) -> Element<'a, crate::ui::pages::main_page::Message> {
-        use crate::ui::pages::main_page::Message as MainMessage;
+    ) -> Element<'a, crate::ui::pages::main::Message> {
+        use crate::ui::pages::main::Message as MainMessage;
         let title = row![
             controls::label(palette, message::ui_plugin())
                 .font(Font {

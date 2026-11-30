@@ -22,12 +22,15 @@ Vision_output/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── paths.rs                       构建与宿主共用相对路径检查，线上声明验语法，本地操作逐段拒绝链接及Windows重解析点并校验目录边界
 │   ├── settings/
-│   │   ├── mod.rs                     设置模块声明与导出
+│   │   ├── mod.rs                     设置与映射配置模型的声明和导出
 │   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验
-│   │   ├── store.rs                   全局设置与主题引用的合并保存及清理
-│   │   ├── file.rs                    插件、全局设置与映射共用的写盘入口
-│   │   ├── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
-│   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查、设备与界面共用的目录监视
+│   │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
+│   ├── files/
+│   │   ├── mod.rs                     文件读写及持久化模块入口
+│   │   ├── io.rs                      统一文本读取、配置写盘与插件资源的流式写入
+│   │   ├── dialog.rs                  Win32 文件选择，包含本地插件清单入口
+│   │   ├── store.rs                   全局设置及主题引用的合并保存与清理
+│   │   └── catalog.rs                 按型号管理配置快照、保存冲突检查与目录监视
 │   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后启动窗口及后台加载插件声明
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
@@ -35,7 +38,7 @@ Vision_output/
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
-│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按清单下载资源，经 files/io.rs 写入安装前暂存目录
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、私有模块路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                  同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知

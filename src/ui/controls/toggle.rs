@@ -8,8 +8,8 @@ use iced::widget::button;
 use iced::widget::container;
 use iced::widget::row;
 
+use super::super::theme;
 use super::super::theme::Palette;
-use super::super::theme::{self};
 
 /// 值由调用方维护；没有消息时轨道和滑块同时进入禁用样式。
 #[expect(

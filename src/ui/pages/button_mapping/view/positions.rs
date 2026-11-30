@@ -7,11 +7,10 @@ use iced::Rectangle;
 use iced::Size;
 use serde::Deserialize;
 
+use super::super::Selection;
 use crate::i18n::message;
 use crate::ui::controls::MAPPING_BUTTON_SIZE;
 use crate::ui::controls::leader::Side;
-
-use super::super::Selection;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;

@@ -1,11 +1,11 @@
 //! 复用 VIIPER 的 Xbox 360 状态接口，向所选实体转发双电机反馈。
 
-use crate::mapping::gamepad::DeviceError;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
 
 use super::OutputReport;
+use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::outputs::viiper::Feedback;
 use crate::mapping::gamepad::outputs::viiper::FeedbackTarget;
 use crate::mapping::gamepad::outputs::viiper::UsbIpServer;

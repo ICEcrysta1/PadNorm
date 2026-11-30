@@ -1,9 +1,11 @@
 //! 插件页面的编辑事件与后台任务结果。
 
-use crate::plugins::repository;
+use std::path::PathBuf;
+
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Configuration;
-use std::path::PathBuf;
+
+use crate::plugins::repository;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum Filter {

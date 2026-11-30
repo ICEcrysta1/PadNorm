@@ -9,6 +9,15 @@ mod mapper;
 pub(crate) mod outputs;
 mod target;
 
+pub(crate) use controls::NumberParameter;
+pub(crate) use controls::axes::AxisConfig;
+pub(crate) use controls::axes::Curve;
+pub(crate) use controls::axes::StickConfig;
+pub(crate) use controls::axes::TriggerConfig;
+pub(crate) use controls::axes::TriggerOutput;
+pub(crate) use controls::buttons::ButtonBinding;
+pub(crate) use controls::touchpad::TouchpadAction;
+pub(crate) use controls::touchpad::TouchpadSide;
 #[cfg(windows)]
 pub(crate) use device::Battery;
 #[cfg(windows)]
@@ -27,16 +36,6 @@ pub(crate) use device::StatusUpdate;
 pub(crate) use device::run;
 #[cfg(windows)]
 pub use device::run_guardian_if_requested;
-
-pub(crate) use controls::NumberParameter;
-pub(crate) use controls::axes::AxisConfig;
-pub(crate) use controls::axes::Curve;
-pub(crate) use controls::axes::StickConfig;
-pub(crate) use controls::axes::TriggerConfig;
-pub(crate) use controls::axes::TriggerOutput;
-pub(crate) use controls::buttons::ButtonBinding;
-pub(crate) use controls::touchpad::TouchpadAction;
-pub(crate) use controls::touchpad::TouchpadSide;
 pub(crate) use inputs::Input;
 #[cfg(test)]
 pub(crate) use inputs::RawInput;

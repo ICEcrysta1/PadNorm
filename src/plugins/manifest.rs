@@ -1,7 +1,10 @@
 //! 已安装与在线插件共用的清单、身份和配置校验。
 
-use crate::i18n::message;
-use crate::settings::file::read_text;
+use std::collections::BTreeSet;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
@@ -9,10 +12,9 @@ use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
-use std::collections::BTreeSet;
-use std::io;
-use std::path::Path;
-use std::path::PathBuf;
+
+use crate::files::io::read_text;
+use crate::i18n::message;
 
 pub(super) fn read_configuration(
     directory: &Path,

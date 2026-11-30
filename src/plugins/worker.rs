@@ -1,5 +1,12 @@
 //! 同一 EXE 的隐藏工作进程；私有管道不占用插件标准输入输出。
 
+use std::io;
+use std::path::Path;
+use std::time::Instant;
+
+use tokio::net::windows::named_pipe::ClientOptions;
+use tokio::sync::mpsc;
+
 use super::lua::Notification;
 use super::lua::Session;
 use super::protocol::Request;
@@ -8,11 +15,6 @@ use super::protocol::WorkerEvent;
 use super::protocol::receive_message;
 use super::protocol::send_message;
 use crate::i18n::message;
-use std::io;
-use std::path::Path;
-use std::time::Instant;
-use tokio::net::windows::named_pipe::ClientOptions;
-use tokio::sync::mpsc;
 
 pub(crate) fn run_if_requested() -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);

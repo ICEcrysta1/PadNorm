@@ -299,8 +299,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
-    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
-    let snapshot = crate::settings::catalog::Snapshot::read(&directory, device).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, device).unwrap();
+    let snapshot = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
     let mapping = pages::button_mapping::Page::new(&snapshot);
     let profiles = catalog::Catalog::new_test(directory.clone());
     // 保存后基线即当前快照，视图与初始一致。
@@ -398,7 +398,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
-        use pages::button_mapping::Selection;
+        use crate::ui::pages::button_mapping::Selection;
         let mut properties = mapping.clone();
         for selection in [
             Selection::LeftStick,
@@ -599,15 +599,15 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         },
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
-        left_sidebar: left_sidebar::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
-        main_page: main_page::MainPage::new(
+        left_sidebar: left::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
+        main_page: main::MainPage::new(
             directory.clone(),
             commands,
             wake,
             settings.repositories.clone(),
             settings.restore_mapping,
             settings.theme.clone(),
-            crate::settings::catalog::CatalogFeed::channel().1,
+            crate::files::catalog::CatalogFeed::channel().1,
         ),
         panels: Panels::new(settings.window),
         panels_size: Size::new(800.0, 600.0),

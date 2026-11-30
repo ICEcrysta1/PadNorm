@@ -6,21 +6,20 @@ use iced::widget::Space;
 use iced::widget::column;
 use iced::widget::row;
 
+use super::super::Catalog;
+use super::super::Message;
+use super::super::OperationKind;
+use super::super::profile_name;
+use super::menu;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::controls;
+use crate::ui::controls::caption;
+use crate::ui::controls::label;
 use crate::ui::theme::Palette;
-use controls::caption;
-use controls::label;
-
-use super::Catalog;
-use super::Message;
-use super::OperationKind;
-use super::profile_menu;
-use super::profile_name;
 
 impl Catalog {
     /// 配置列表保留输入控件，后台目录操作只锁定输入。
@@ -44,7 +43,7 @@ impl Catalog {
         );
         let reordering = self.operation.active() == Some(&OperationKind::Reorder);
         let enabled = !dirty && self.profile_edit.is_none();
-        let add = profile_menu::add(palette, enabled);
+        let add = menu::add(palette, enabled);
         let mut content = column![
             row![
                 caption(palette, message::profile_list_title()),
@@ -60,7 +59,7 @@ impl Catalog {
             if let Some(edit) = &self.profile_edit
                 && edit.original.as_ref() == Some(name)
             {
-                return (key, profile_menu::editor(palette, &edit.name, !dirty));
+                return (key, menu::editor(palette, &edit.name, !dirty));
             }
             let active = name == &catalog.active;
             let entry = controls::button(
@@ -83,7 +82,7 @@ impl Catalog {
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
             let item = row![
                 entry,
-                profile_menu::view(palette, name, enabled, catalog.profiles.len() > 1)
+                menu::view(palette, name, enabled, catalog.profiles.len() > 1)
             ]
             .spacing(8)
             .align_y(iced::Center);
@@ -105,7 +104,7 @@ impl Catalog {
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
-            content = content.push(profile_menu::editor(palette, &edit.name, !dirty));
+            content = content.push(menu::editor(palette, &edit.name, !dirty));
         }
         // 有未保存草稿时提示先保存或撤销（迁自原映射页 profiles 的 dirty 提示）。
         if dirty {

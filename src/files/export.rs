@@ -4,8 +4,8 @@ use std::io;
 use std::path::Path;
 
 use super::catalog::Snapshot;
-use super::file::WriteMode;
-use super::file::save_file;
+use crate::files::io::WriteMode;
+use crate::files::io::save_file;
 
 impl Snapshot {
     /// 导出指定的已保存配置；调用方负责确认覆盖已有文件。
@@ -23,5 +23,5 @@ impl Snapshot {
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/settings/export_test.rs"]
+#[path = "../../tests/src/files/export_test.rs"]
 mod tests;

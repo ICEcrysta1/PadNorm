@@ -1,11 +1,11 @@
 //! 外部映射文件导入，复用设备兼容加载及配置目录的创建流程。
 
-use crate::i18n::message;
 use std::io;
 use std::path::Path;
 
 use super::catalog::Snapshot;
 use super::catalog::read_at;
+use crate::i18n::message;
 
 impl Snapshot {
     /// 导入并激活所选文件的独立副本，不修改源文件。
@@ -34,5 +34,5 @@ impl Snapshot {
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/settings/import_test.rs"]
+#[path = "../../tests/src/files/import_test.rs"]
 mod tests;

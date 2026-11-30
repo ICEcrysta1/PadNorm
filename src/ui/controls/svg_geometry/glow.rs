@@ -256,7 +256,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
                         .total_cmp(&route[b].y)
                         .then(route[a].x.total_cmp(&route[b].x))
                 })
-                .unwrap();
+                .expect("闭合轮廓至少有一个顶点");
             route.rotate_left(first);
             contour = route;
         }
@@ -419,7 +419,8 @@ pub(super) fn render_inner_glow(
     );
     let falloff = glow_falloff(background, color, INNER_BLUR_RADII, INNER_GLOW_OPACITY);
     let [red, green, blue, _] = color.into_rgba8();
-    let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height()).unwrap();
+    let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height())
+        .expect("内光晕遮罩的尺寸必须能用于创建图像");
     for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {
         let alpha = (sample_falloff(&falloff, 255.0 - value)[0] * coverage as f32).round() as u8;
         *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();

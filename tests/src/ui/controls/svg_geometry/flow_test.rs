@@ -3,10 +3,11 @@
     reason = "GPU 测试使用可控的纹理和 RGB 调色夹具"
 )]
 
+use resvg::tiny_skia;
+
 use super::*;
 use crate::ui::controls::svg_geometry::glow::outer_blur_field;
 use crate::ui::controls::svg_geometry::glow::silhouette;
-use resvg::tiny_skia;
 
 // 后台态是全局量，两个相关测试须串行，避免并行翻转代数互相干扰。
 static BACKGROUND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -275,7 +276,7 @@ fn gpu_blur_matches_the_cpu_reference() {
     let size = iced::Size::new(mask.width, mask.height);
     let viewport = shader::Viewport::with_physical_size(size, 1.0);
     let bounds = Rectangle::with_size(iced::Size::new(mask.width as f32, mask.height as f32));
-    use shader::Primitive as _;
+    use iced::widget::shader::Primitive as _;
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
     let loaded = pipeline.loaded.front().unwrap();
     let uploaded_mask = loaded.mask_view.texture().clone();

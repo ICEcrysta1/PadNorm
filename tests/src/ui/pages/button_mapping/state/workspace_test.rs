@@ -25,7 +25,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
-    crate::settings::catalog::load_active(&directory, &settings, first).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, first).unwrap();
     let first_snapshot = Snapshot::read(&directory, first).unwrap();
     drop(catalog.update(catalog::Message::Synced(
         first.id,
@@ -45,7 +45,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     assert!(workspace.pages.contains_key(first.id));
     assert!(!workspace.pages.contains_key(second.id));
     // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
-    crate::settings::catalog::load_active(&directory, &settings, second).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, second).unwrap();
     let second_snapshot = Snapshot::read(&directory, second).unwrap();
     drop(catalog.update(catalog::Message::Synced(
         second.id,
@@ -129,7 +129,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     ));
     let device = crate::mapping::gamepad::device::models::DEVICES[0];
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    crate::settings::catalog::load_active(&directory, &settings, device).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let original = Snapshot::read(&directory, device).unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     let mut workspace = Workspace::new();

@@ -1,7 +1,5 @@
 //! 已应用设置与映射文件快照、映射文件冲突检查及后台热加载。
 
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use std::borrow::Cow;
 use std::fs;
 use std::io;
@@ -14,18 +12,20 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::time::Instant;
 
-use super::DeviceProfiles;
-use super::Settings;
-use super::file::WriteMode;
-use super::file::create_if_missing;
-use super::file::read_text;
-use super::file::repair_file;
-use super::file::save_config;
-use super::file::save_file;
-use super::is_default_profile;
-use super::profile::Profile;
 use super::store::SETTINGS_WRITE;
+use crate::files::io::WriteMode;
+use crate::files::io::create_if_missing;
+use crate::files::io::read_text;
+use crate::files::io::repair_file;
+use crate::files::io::save_config;
+use crate::files::io::save_file;
+use crate::i18n::display::error_at;
+use crate::i18n::message;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::settings::DeviceProfiles;
+use crate::settings::Settings;
+use crate::settings::is_default_profile;
+use crate::settings::profile::Profile;
 
 /// 已解析的设备配置与其对应的原文。
 pub(crate) struct LoadedProfile {
@@ -273,12 +273,16 @@ impl Snapshot {
             return Self::read(directory, self.device);
         }
         let previous = current.settings.devices[self.device.id].clone();
-        let catalog = current.settings.devices.get_mut(self.device.id).unwrap();
+        let catalog = current
+            .settings
+            .devices
+            .get_mut(self.device.id)
+            .expect("有效设置包含当前设备的配置目录");
         *catalog
             .profiles
             .iter_mut()
             .find(|item| item.as_str() == source)
-            .unwrap() = name.clone();
+            .expect("待重命名的配置已登记") = name.clone();
         if catalog.active == source {
             catalog.active = name.clone();
         }
@@ -343,7 +347,11 @@ impl Snapshot {
     pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let previous_catalog = current.settings.devices[self.device.id].clone();
-        let catalog = current.settings.devices.get_mut(self.device.id).unwrap();
+        let catalog = current
+            .settings
+            .devices
+            .get_mut(self.device.id)
+            .expect("有效设置包含当前设备的配置目录");
         let index = catalog
             .profiles
             .iter()
@@ -459,7 +467,7 @@ impl<'a> Baseline<'a> {
         self.settings
             .devices
             .get_mut(device.id)
-            .unwrap()
+            .expect("有效设置包含当前设备的配置目录")
             .profiles
             .push(name.clone());
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
@@ -552,7 +560,11 @@ impl<'a> Baseline<'a> {
         loaded: LoadedProfile,
     ) -> io::Result<Snapshot> {
         let device = self.snapshot.device;
-        let catalog = self.settings.devices.get_mut(device.id).unwrap();
+        let catalog = self
+            .settings
+            .devices
+            .get_mut(device.id)
+            .expect("有效设置包含当前设备的配置目录");
         catalog.active = name.into();
         let settings = Settings::save_device_profiles_at(
             &directory.join("settings.yaml"),
@@ -787,6 +799,7 @@ impl ChangeWatch {
         use std::os::windows::ffi::OsStrExt;
         use std::os::windows::io::AsRawHandle;
         use std::os::windows::io::FromRawHandle;
+
         use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
         use windows_sys::Win32::Storage::FileSystem::CreateFileW;
         use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
@@ -838,6 +851,7 @@ impl ChangeWatch {
     /// 避免“读盘—重新武装”间隙漏事件。
     fn arm(&mut self) -> bool {
         use std::os::windows::io::AsRawHandle;
+
         use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_DIR_NAME;
         use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_FILE_NAME;
         use windows_sys::Win32::Storage::FileSystem::FILE_NOTIFY_CHANGE_LAST_WRITE;
@@ -867,6 +881,7 @@ impl ChangeWatch {
     /// 返回前完成或取消本次 I/O，可立即重新武装。
     fn wait(&mut self, should_stop: &impl Fn() -> bool, retry: Option<Duration>) {
         use std::os::windows::io::AsRawHandle;
+
         use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
         use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
         use windows_sys::Win32::System::IO::GetOverlappedResult;
@@ -912,6 +927,7 @@ impl ChangeWatch {
     /// 关闭目录句柄不能替代等待异步取消完成，提前退出路径必须先调用本方法再销毁监视器。
     fn cancel(&mut self) {
         use std::os::windows::io::AsRawHandle;
+
         use windows_sys::Win32::System::IO::CancelIoEx;
         use windows_sys::Win32::System::IO::GetOverlappedResult;
 
@@ -1114,5 +1130,5 @@ fn report_reload_error(
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/settings/catalog_test.rs"]
+#[path = "../../tests/src/files/catalog_test.rs"]
 mod tests;

@@ -1,7 +1,5 @@
-//! 共享配置目录及其配置操作菜单。
+//! 共享配置目录的状态与视图。
 
-mod native;
-mod profile_menu;
 mod state;
 mod view;
 

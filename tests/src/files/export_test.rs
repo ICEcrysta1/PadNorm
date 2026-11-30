@@ -3,15 +3,17 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::fs;
+
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
+
 use super::*;
+use crate::files::catalog::load_active;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models;
 use crate::settings::Settings;
-use crate::settings::catalog::load_active;
 use crate::settings::profile::Profile;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
-use std::fs;
 
 #[test]
 fn export_roundtrips_across_devices_without_changing_existing_configuration() {

@@ -4,6 +4,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::collections::BTreeMap;
+
 use super::*;
 use crate::mapping::StickConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -13,7 +15,6 @@ use crate::mapping::gamepad::outputs::tests::encode_dualsense;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
 use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxReport;
 use crate::settings::profile::PluginSlot;
-use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TestReport {
@@ -208,13 +209,12 @@ fn disabled_plugins_skip_input_frame_construction() {
 
 #[test]
 fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
-    use crate::plugins::Registry;
     use padnorm_plugin_api::Button;
     use padnorm_plugin_api::OutputFrame;
-
     use padnorm_plugin_api::StickContribution;
-
     use padnorm_plugin_api::TriggerContribution;
+
+    use crate::plugins::Registry;
     let mut registry = Registry::default();
     registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
     let registry = Box::leak(Box::new(registry));
@@ -327,10 +327,11 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
 
 #[test]
 fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
-    use crate::mapping::gamepad::device::models::DEVICES;
-    use crate::plugins::Registry;
     use padnorm_plugin_api::OutputFrame;
     use padnorm_plugin_api::TriggerContribution;
+
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
 
     let mut registry = Registry::default();
     registry
@@ -422,10 +423,11 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
 
 #[test]
 fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
-    use crate::mapping::gamepad::device::models::DEVICES;
-    use crate::plugins::Registry;
     use padnorm_plugin_api::OutputFrame;
     use padnorm_plugin_api::TriggerContribution;
+
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
 
     let mut registry = Registry::default();
     registry
@@ -760,11 +762,12 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
 
 #[test]
 fn plugin_local_values_follow_input_arbitration() {
-    use crate::mapping::gamepad::device::models::DEVICES;
-    use crate::plugins::Registry;
     use padnorm_plugin_api::ConfigValue;
     use padnorm_plugin_api::InputFrame;
     use padnorm_plugin_api::StickInput;
+
+    use crate::mapping::gamepad::device::models::DEVICES;
+    use crate::plugins::Registry;
 
     const GUID: &str = "00000000-0000-4000-8000-00000000000c";
     let root = std::env::temp_dir().join(format!("padnorm-local-bindings-{}", std::process::id()));
@@ -1211,8 +1214,9 @@ mod shift_tests {
 
     #[test]
     fn captured_trigger_uses_its_origin_threshold_and_never_leaks_analog_output() {
-        use crate::plugins::Registry;
         use padnorm_plugin_api::ButtonState;
+
+        use crate::plugins::Registry;
 
         let mut registry = Registry::default();
         registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();

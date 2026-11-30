@@ -7,18 +7,17 @@ use std::time::Duration;
 
 use iced::Task;
 
+use super::Message;
+use crate::files::io::Background;
 use crate::messages::Category;
 use crate::plugins::repository::Sources;
 use crate::settings::Language;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
-use crate::settings::file::Background;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
 use crate::ui::theme;
-
-use super::Message;
 
 #[derive(Clone, Copy)]
 pub(in crate::ui::pages::setting) enum Work {
@@ -220,39 +219,36 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.preferences.finish();
                 let sync = self.sync_external(Duration::ZERO);
-                match result {
-                    Ok((settings, palette)) => {
-                        self.theme_request += 1;
-                        self.theme_loading = false;
-                        let sources = settings.repositories;
-                        let language = settings.language;
-                        let restore_mapping = settings.restore_mapping;
-                        self.saved = sources.clone();
-                        self.draft = sources;
-                        self.saved_language = language;
-                        self.draft_language = language;
-                        self.saved_theme = settings.theme.clone();
-                        self.draft_theme = settings.theme;
-                        self.saved_restore_mapping = restore_mapping;
-                        self.draft_restore_mapping = restore_mapping;
-                        self.saved_mappings = settings.controller_state.remembered_devices();
-                        self.draft_mappings = self.saved_mappings.clone();
-                        crate::i18n::set_language(language);
-                        let available = theme::available(self.saved_theme.as_ref());
-                        if available {
-                            self.palette.apply(*palette);
-                        }
-                        self.address.clear();
-                        let load_theme = if available {
-                            Task::none()
-                        } else {
-                            self.load_theme()
-                        };
-                        return Task::batch([load_theme, sync]);
-                    }
-                    Err(_) => {}
+                let Ok((settings, palette)) = result else {
+                    return sync;
+                };
+                self.theme_request += 1;
+                self.theme_loading = false;
+                let sources = settings.repositories;
+                let language = settings.language;
+                let restore_mapping = settings.restore_mapping;
+                self.saved = sources.clone();
+                self.draft = sources;
+                self.saved_language = language;
+                self.draft_language = language;
+                self.saved_theme = settings.theme.clone();
+                self.draft_theme = settings.theme;
+                self.saved_restore_mapping = restore_mapping;
+                self.draft_restore_mapping = restore_mapping;
+                self.saved_mappings = settings.controller_state.remembered_devices();
+                self.draft_mappings = self.saved_mappings.clone();
+                crate::i18n::set_language(language);
+                let available = theme::available(self.saved_theme.as_ref());
+                if available {
+                    self.palette.apply(*palette);
                 }
-                return sync;
+                self.address.clear();
+                let load_theme = if available {
+                    Task::none()
+                } else {
+                    self.load_theme()
+                };
+                return Task::batch([load_theme, sync]);
             }
             Message::ExternalChanged => {
                 // 通知可能晚于保存完成才送达，读取当前已应用设置，避免重放通知中的旧快照。

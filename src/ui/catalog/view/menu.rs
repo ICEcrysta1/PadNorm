@@ -1,28 +1,19 @@
 //! 左侧配置菜单；面板四周与按钮左右共用10px内边距。
 
-use crate::i18n::message;
 use iced::Element;
 use iced::Fill;
 use iced::widget::Button;
 use iced::widget::column;
 use iced::widget::row;
 
+use super::super::Message;
+use super::super::state::Action;
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::controls;
 use crate::ui::theme::Palette;
-
-use super::Message;
-
-#[derive(Debug, Clone, Copy)]
-pub(in crate::ui) enum Action {
-    Rename,
-    Copy,
-    Export,
-    Reset,
-    Delete,
-}
 
 fn item(
     palette: Palette,
@@ -188,5 +179,5 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/catalog/profile_menu_test.rs"]
+#[path = "../../../../tests/src/ui/catalog/view/menu_test.rs"]
 mod tests;

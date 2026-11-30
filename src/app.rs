@@ -24,16 +24,16 @@ fn run_window() -> std::io::Result<()> {
     use std::sync::mpsc;
     use std::thread;
 
+    use crate::files::catalog::CatalogFeed;
+    use crate::files::catalog::CatalogWatch;
     use crate::mapping;
     use crate::settings;
-    use crate::settings::catalog::CatalogFeed;
-    use crate::settings::catalog::CatalogWatch;
     use crate::ui;
 
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
     crate::i18n::set_language(settings.language);
-    let config_directory = settings::directory()?;
+    let config_directory = crate::files::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let (observations, catalog_feed) = CatalogFeed::channel();
     let revision = catalog_feed.revision.clone();

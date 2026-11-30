@@ -1,11 +1,12 @@
 //! 映射和标准 SDL 采样到 VIIPER 的 DualSense 状态。
 
+use padnorm_plugin_api::StickOutput;
+
 use super::super::quantize;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::inputs::Sample;
-use padnorm_plugin_api::StickOutput;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

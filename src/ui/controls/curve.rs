@@ -1,6 +1,5 @@
 //! 通用归一化曲线预览；曲线采样和边界语义由调用页面提供。
 
-use crate::i18n::message;
 use iced::Border;
 use iced::Color;
 use iced::Element;
@@ -34,6 +33,7 @@ use iced::window;
 
 use super::super::theme::Palette;
 use super::caption;
+use crate::i18n::message;
 
 pub(in crate::ui) fn curve_preview<Message: 'static>(
     palette: Palette,
@@ -230,10 +230,9 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                     shell.request_redraw();
                 }
             }
-            Event::Window(window::Event::Unfocused) => {
-                if drag.take().is_some() {
-                    shell.request_redraw();
-                }
+            Event::Window(window::Event::Unfocused) if drag.is_some() => {
+                *drag = None;
+                shell.request_redraw();
             }
             _ => {}
         }

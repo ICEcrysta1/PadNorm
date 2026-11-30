@@ -12,11 +12,10 @@ use iced::widget::mouse_area;
 use iced::widget::row;
 use iced::widget::text;
 
-use crate::ui::theme;
-use crate::ui::theme::Palette;
-
 use super::Message;
 use super::Titlebar;
+use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 impl Titlebar {
     pub(in crate::ui) fn view(&self, palette: Palette) -> Element<'_, Message> {

@@ -1,7 +1,5 @@
-//! 配置文件的串行写入、排他新建和原文比较。
+//! 配置与清单文本读写、条件落盘和后台文件操作。
 
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use std::fs;
 use std::future::Future;
 use std::io;
@@ -9,8 +7,11 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::LazyLock;
+
 use tokio::sync::watch;
 
+use crate::i18n::display::error_at;
+use crate::i18n::message;
 use crate::messages;
 use crate::messages::Category;
 
@@ -189,17 +190,32 @@ pub(crate) fn repair_file(
 }
 
 /// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "原子写入口负责排他创建、同步和失败清理"
-)]
 pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
-    use std::sync::atomic::AtomicU64;
-    use std::sync::atomic::Ordering;
-
     let _write = FILE_WRITE
         .lock()
         .map_err(|error| io::Error::other(error.to_string()))?;
+    write_file(path, mode, |file| file.write_all(content.as_bytes()))
+}
+
+/// 将流直接写入同目录临时文件，完成后替换目标，不占用配置写锁。
+pub(crate) fn save_stream(path: &Path, mut source: impl io::Read) -> io::Result<()> {
+    write_file(path, WriteMode::Overwrite, |file| {
+        io::copy(&mut source, file).map(|_| ())
+    })
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "统一写盘流程负责排他创建、同步和失败清理"
+)]
+fn write_file(
+    path: &Path,
+    mode: WriteMode<'_>,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    use std::sync::atomic::AtomicU64;
+    use std::sync::atomic::Ordering;
+
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
     let filename = path.file_name().ok_or_else(|| {
         io::Error::new(
@@ -210,25 +226,37 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let destination = if matches!(mode, WriteMode::CreateNew) {
-        path.to_owned()
+    let create_new = matches!(mode, WriteMode::CreateNew);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    let (destination, mut file) = if create_new {
+        (path.to_owned(), options.open(path)?)
     } else {
-        path.with_file_name(format!(
-            ".{}.{}.{}.tmp",
-            filename.to_string_lossy(),
-            std::process::id(),
-            NEXT_FILE.fetch_add(1, Ordering::Relaxed),
-        ))
+        loop {
+            let name = format!(
+                ".padnorm.{}.{}.tmp",
+                std::process::id(),
+                NEXT_FILE.fetch_add(1, Ordering::Relaxed),
+            );
+            if filename
+                .to_str()
+                .is_some_and(|filename| filename.eq_ignore_ascii_case(&name))
+            {
+                continue;
+            }
+            let temporary = path.with_file_name(name);
+            match options.open(&temporary) {
+                Ok(file) => break (temporary, file),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
     };
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&destination)?;
     let result = (|| {
-        file.write_all(content.as_bytes())?;
+        write(&mut file)?;
         file.sync_all()?;
         drop(file);
-        if matches!(mode, WriteMode::CreateNew) {
+        if create_new {
             return Ok(());
         }
         if let WriteMode::IfUnchanged(expected) = mode
@@ -249,5 +277,5 @@ pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::
 }
 
 #[cfg(test)]
-#[path = "../../tests/src/settings/file_test.rs"]
+#[path = "../../tests/src/files/io_test.rs"]
 mod tests;

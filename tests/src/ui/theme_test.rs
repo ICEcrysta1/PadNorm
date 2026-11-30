@@ -8,6 +8,8 @@ use super::*;
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
+    use std::os::windows::process::CommandExt;
+
     use iced::Element;
     use iced::Rectangle;
     use iced::Renderer;
@@ -20,7 +22,6 @@ fn gpu_glow_refreshes_theme_colors() {
     use iced::advanced::renderer::Headless;
     use iced::advanced::widget::Tree;
     use iced::mouse;
-    use std::os::windows::process::CommandExt;
     const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
     if std::env::var_os(ISOLATED).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())

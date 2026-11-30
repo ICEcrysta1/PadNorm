@@ -26,10 +26,10 @@ use super::models;
 use super::models::DeviceDefinition;
 use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery;
+use crate::mapping::gamepad::discovery::Connection;
+use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::inputs::sdl as input;
-use discovery::Connection;
-use discovery::DeviceInfo;
 
 macro_rules! sdl_api {
     ($api:ident { $($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)* }) => {
@@ -285,8 +285,8 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
-        use discovery::native::Interface;
-        use discovery::native::physical_interface;
+        use crate::mapping::gamepad::discovery::native::Interface;
+        use crate::mapping::gamepad::discovery::native::physical_interface;
 
         let path = unsafe { (self.api.path)(id) };
         let physical = if path.is_null() {

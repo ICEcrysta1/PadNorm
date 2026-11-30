@@ -1,6 +1,5 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
-use crate::i18n::message;
 use std::sync::OnceLock;
 
 use iced::Border;
@@ -16,8 +15,20 @@ use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::Manifest;
 
+use super::super::BindingEdit;
+use super::super::CurveEdit;
+use super::super::Message;
+use super::super::Selection;
+use super::icons::button_icon;
+use super::icons::target_icon;
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::i18n::button_label;
+use crate::i18n::localized_text;
+use crate::i18n::message;
+use crate::i18n::milliseconds;
+use crate::i18n::percent;
+use crate::i18n::sensitivity;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
 use crate::mapping::GamepadButton;
@@ -28,6 +39,9 @@ use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;
 use crate::mapping::TriggerConfig;
 use crate::mapping::TriggerOutput;
+use crate::mapping::gamepad::Axis;
+use crate::mapping::gamepad::AxisConfig;
+use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::controls::axes::CURVE_POINT_COUNT;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
@@ -43,25 +57,10 @@ use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
 use crate::ui::controls;
+use crate::ui::controls::caption;
+use crate::ui::controls::label as body;
+use crate::ui::theme;
 use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
-use controls::caption;
-use controls::label as body;
-
-use super::super::BindingEdit;
-use super::super::CurveEdit;
-use super::super::Message;
-use super::super::Selection;
-use super::icons::button_icon;
-use super::icons::target_icon;
-use crate::i18n::button_label;
-use crate::i18n::localized_text;
-use crate::i18n::milliseconds;
-use crate::i18n::percent;
-use crate::i18n::sensitivity;
-use crate::mapping::gamepad::Axis;
-use crate::mapping::gamepad::AxisConfig;
-use crate::mapping::gamepad::PressSource;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 
@@ -137,7 +136,11 @@ pub(super) fn view<'a>(
         Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
     };
     let kind = match selection {
-        Selection::Button(button) => match profile.binding(button).unwrap().target {
+        Selection::Button(button) => match profile
+            .binding(button)
+            .expect("映射草稿包含当前选中的按钮绑定")
+            .target
+        {
             Target::Keyboard { .. } => message::ui_keyboard(),
             Target::Mouse { .. } => message::ui_mouse(),
             Target::System { .. } => message::ui_system(),
@@ -203,7 +206,10 @@ pub(super) fn view<'a>(
             binding_fields(
                 palette,
                 device,
-                profile.binding(button).unwrap().clone(),
+                profile
+                    .binding(button)
+                    .expect("映射草稿包含当前选中的按钮绑定")
+                    .clone(),
                 button,
                 layer,
                 true,

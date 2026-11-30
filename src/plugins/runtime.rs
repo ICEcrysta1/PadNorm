@@ -1,20 +1,5 @@
 //! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
 
-use super::PluginInput;
-use super::Registry;
-use super::protocol::Request;
-use super::protocol::Response;
-use super::protocol::WorkerEvent;
-use super::protocol::receive_message;
-use super::protocol::send_message;
-use crate::i18n::message;
-use padnorm_plugin_api::Diagnostic;
-use padnorm_plugin_api::DiagnosticLevel;
-#[cfg(test)]
-use padnorm_plugin_api::InputFrame;
-use padnorm_plugin_api::Manifest;
-use padnorm_plugin_api::OutputFrame;
-use padnorm_plugin_api::ResetReason;
 use std::collections::VecDeque;
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -31,6 +16,14 @@ use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
+
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
+#[cfg(test)]
+use padnorm_plugin_api::InputFrame;
+use padnorm_plugin_api::Manifest;
+use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::ResetReason;
 use tokio::net::windows::named_pipe::ServerOptions;
 use tokio::sync::mpsc as async_mpsc;
 use tokio::sync::oneshot;
@@ -43,6 +36,15 @@ use windows_sys::Win32::System::JobObjects::SetInformationJobObject;
 use windows_sys::Win32::System::Threading::CreateEventW;
 use windows_sys::Win32::System::Threading::ResetEvent;
 use windows_sys::Win32::System::Threading::SetEvent;
+
+use super::PluginInput;
+use super::Registry;
+use super::protocol::Request;
+use super::protocol::Response;
+use super::protocol::WorkerEvent;
+use super::protocol::receive_message;
+use super::protocol::send_message;
+use crate::i18n::message;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);

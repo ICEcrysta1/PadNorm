@@ -1,6 +1,5 @@
 //! 在 Iced 的窗口线程安装 DWM 原生标题按钮和边缘命中处理。
 
-use crate::i18n::message;
 use std::io;
 use std::mem::size_of;
 use std::ptr;
@@ -101,6 +100,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
 use super::super::theme::Palette;
+use crate::i18n::message;
 
 pub(super) const HEIGHT: f32 = 32.0;
 const SUBCLASS_ID: usize = 0x4544_4745;
@@ -112,7 +112,7 @@ static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 pub(in crate::ui) fn resize_state() -> (u64, bool) {
     let generation = RESIZE_GENERATION.load(Ordering::Relaxed);
-    (generation, generation % 2 != 0)
+    (generation, generation & 1 == 1)
 }
 
 fn hwnd(window: &dyn Window) -> io::Result<HWND> {

@@ -12,6 +12,7 @@ use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
 
+use super::super::Message;
 use crate::assets::action;
 use crate::assets::status;
 use crate::i18n::message;
@@ -21,8 +22,6 @@ use crate::plugins::repository::Sources;
 use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
-
-use super::super::Message;
 
 pub(super) fn view<'a>(
     palette: Palette,

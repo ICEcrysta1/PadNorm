@@ -23,6 +23,14 @@ use iced::widget::responsive;
 use iced::widget::sensor;
 use iced::window;
 
+use super::catalog;
+use super::pages::left;
+use super::pages::main;
+use super::pages::right;
+use super::titlebar;
+use crate::files::io::Background;
+use crate::files::io::stop_refreshes;
+use crate::files::io::wait_for_saves;
 use crate::i18n::message;
 use crate::mapping::gamepad::StatusUpdate;
 use crate::settings::MIN_LEFT_WIDTH;
@@ -30,15 +38,6 @@ use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
 use crate::settings::Settings;
 use crate::settings::WindowLayout;
-use crate::settings::file::Background;
-use crate::settings::file::stop_refreshes;
-use crate::settings::file::wait_for_saves;
-
-use super::catalog;
-use super::pages::left_sidebar;
-use super::pages::main_page;
-use super::pages::right_sidebar;
-use super::titlebar;
 
 const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 8.0;
@@ -199,8 +198,8 @@ struct Window {
     shutdown: Shutdown,
     closing: bool,
     titlebar: titlebar::Titlebar,
-    left_sidebar: left_sidebar::Sidebar,
-    main_page: main_page::MainPage,
+    left_sidebar: left::Sidebar,
+    main_page: main::MainPage,
     panels: Panels,
     panels_size: Size,
     height: f32,
@@ -236,8 +235,8 @@ impl Shutdown {
 enum Message {
     Exit,
     Titlebar(titlebar::Message),
-    LeftSidebar(left_sidebar::Message),
-    MainPage(main_page::Message),
+    LeftSidebar(left::Message),
+    MainPage(main::Message),
     SettingsChanged(std::sync::Arc<Settings>),
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
@@ -250,19 +249,19 @@ pub(crate) fn run(
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
     statuses: tokio::sync::mpsc::UnboundedReceiver<StatusUpdate>,
     settings: &Settings,
-    catalog_feed: crate::settings::catalog::CatalogFeed,
+    catalog_feed: crate::files::catalog::CatalogFeed,
     shutdown: Shutdown,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar = left_sidebar::Sidebar::new(
+    let left_sidebar = left::Sidebar::new(
         commands.clone(),
         statuses,
         settings.debug,
         shutdown.wake.clone(),
     );
-    let directory = crate::settings::directory()?;
+    let directory = crate::files::directory()?;
     let settings_path = directory.join("settings.yaml");
-    let main_page = main_page::MainPage::new(
+    let main_page = main::MainPage::new(
         directory,
         commands,
         shutdown.wake.clone(),
@@ -428,7 +427,7 @@ impl Window {
             }
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
             Message::BackgroundChanged => Task::none(),
-            Message::LeftSidebar(left_sidebar::Message::Status(updates)) => {
+            Message::LeftSidebar(left::Message::Status(updates)) => {
                 let mut remembered = None;
                 let mut phases = None;
                 let mut diagnostics = None;
@@ -467,7 +466,7 @@ impl Window {
                 Task::batch([status, selection])
             }
             Message::LeftSidebar(message) => {
-                let navigation = if let left_sidebar::Message::Navigate(page) = &message {
+                let navigation = if let left::Message::Navigate(page) = &message {
                     self.main_page.navigate(*page).map(Message::MainPage)
                 } else {
                     Task::none()
@@ -505,7 +504,7 @@ impl Window {
             self.main_page.observations().map(|event| match event {
                 catalog::Observed::Settings(settings) => Message::SettingsChanged(settings),
                 catalog::Observed::Profile(message) => {
-                    Message::MainPage(main_page::Message::Catalog(message))
+                    Message::MainPage(main::Message::Catalog(message))
                 }
             }),
             iced::time::every(Duration::from_millis(100))
@@ -518,7 +517,7 @@ impl Window {
     fn view(&self) -> Element<'_, Message> {
         let palette = self.main_page.palette();
         let panels = responsive(move |size| {
-            let settings = self.main_page.active == main_page::Page::Setting;
+            let settings = self.main_page.active == main::Page::Setting;
             let state = if settings {
                 &self.panels.settings_state
             } else {
@@ -533,8 +532,9 @@ impl Window {
                         Message::LeftSidebar,
                     ),
                     Panel::Main => self.main_page.view().map(Message::MainPage),
-                    Panel::Right => right_sidebar::view(palette, self.main_page.properties())
-                        .map(Message::MainPage),
+                    Panel::Right => {
+                        right::view(palette, self.main_page.properties()).map(Message::MainPage)
+                    }
                 };
                 pane_grid::Content::new(content)
             })

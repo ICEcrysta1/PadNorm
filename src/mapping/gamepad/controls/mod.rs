@@ -2,7 +2,7 @@
 
 pub(crate) mod axes;
 pub(super) mod buttons;
-mod number_parameter;
+mod parameter;
 pub(crate) mod touchpad;
 
-pub(crate) use number_parameter::NumberParameter;
+pub(crate) use parameter::NumberParameter;

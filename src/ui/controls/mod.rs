@@ -1,9 +1,9 @@
 //! UI 共用控件：调用方维护值和消息，控件只组合原生交互与设计样式。
 
 mod anchored;
+pub(in crate::ui) mod art;
 mod button;
-mod curve_preview;
-pub(in crate::ui) mod gamepad_art;
+mod curve;
 mod graphic;
 mod input;
 mod interaction;
@@ -21,8 +21,8 @@ pub(in crate::ui) use button::MAPPING_BUTTON_SIZE;
 pub(in crate::ui) use button::Tone as ButtonTone;
 pub(in crate::ui) use button::mapping as mapping_button;
 pub(in crate::ui) use button::view as button;
-pub(in crate::ui) use curve_preview::MarkerEdit;
-pub(in crate::ui) use curve_preview::curve_preview;
+pub(in crate::ui) use curve::MarkerEdit;
+pub(in crate::ui) use curve::curve_preview;
 pub(in crate::ui) use graphic::Graphic;
 pub(in crate::ui) use graphic::Icon;
 pub(in crate::ui) use graphic::PngHandle;

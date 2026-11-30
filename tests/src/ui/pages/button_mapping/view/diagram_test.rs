@@ -518,7 +518,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 
 #[test]
 fn dualsense_create_and_options_routes_use_one_diagonal() {
-    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -549,7 +549,7 @@ fn dualsense_create_and_options_routes_use_one_diagonal() {
 
 #[test]
 fn triangle_leader_clears_circle() {
-    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -739,7 +739,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 
 #[test]
 fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
-    for device in DEVICES.into_iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
         let builtin = Builtin::load(device).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -821,8 +821,14 @@ fn stick_selection_keeps_flow_and_top_glow() {
         .unwrap();
     let mut palette = Palette::default();
     palette.background = Color::BLACK;
-    palette.controller_glow = Color::from_rgb8(0, 0, 255);
-    palette.controller_flow = Color::from_rgb8(0, 255, 0);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "绘制夹具用独立的蓝绿通道区分顶部外发光和流光"
+    )]
+    {
+        palette.controller_glow = Color::from_rgb8(0, 0, 255);
+        palette.controller_flow = Color::from_rgb8(0, 255, 0);
+    }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
     let draft = Layer::for_device(device);
@@ -887,7 +893,11 @@ fn stick_selection_keeps_flow_and_top_glow() {
         let pixels = Headless::screenshot(&mut renderer, physical, 1.0, palette.background);
         let above_canvas = &pixels[(top as usize - 5) * stride..top as usize * stride];
         assert!(
-            above_canvas.chunks_exact(4).any(|pixel| pixel[2] > 5),
+            above_canvas
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[2] > 5),
             "{selected:?} 的顶部外发光被画布截断"
         );
         if let Some((phase, glow)) = &previous {
@@ -920,8 +930,14 @@ fn highlighted_leaders_touch_their_own_outlines() {
 fn assert_highlighted_leader_connection(selected: Selection) {
     use iced::advanced::renderer::Headless;
     let mut palette = Palette::default();
-    palette.blue = Color::from_rgb8(240, 10, 20);
-    palette.mapping_line = Color::from_rgb8(0, 255, 0);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "接缝采样用独立的红绿通道区分高亮引线和普通引线"
+    )]
+    {
+        palette.blue = Color::from_rgb8(240, 10, 20);
+        palette.mapping_line = Color::from_rgb8(0, 255, 0);
+    }
     let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(

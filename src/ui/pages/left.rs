@@ -1,6 +1,5 @@
 //! 左侧导航、SDL 设备状态与选择。
 
-use crate::i18n::message;
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::hash::Hasher;
@@ -8,7 +7,6 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use iced::Border;
 use iced::Color;
@@ -29,7 +27,12 @@ use iced::widget::rich_text;
 use iced::widget::row;
 use iced::widget::span;
 use iced::widget::text;
+use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::main::Page;
+use crate::assets::navigation;
+use crate::assets::status;
+use crate::i18n::message;
 use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
@@ -39,16 +42,10 @@ use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
-
-use crate::assets::navigation;
-use crate::assets::status;
-
-use super::main_page::Page;
 use crate::ui::controls;
-use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
-
+use crate::ui::theme;
 use crate::ui::theme::FONT;
+use crate::ui::theme::Palette;
 
 const SIDEBAR_ICON_SIZE: u32 = 17;
 
@@ -662,5 +659,5 @@ fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/pages/left_sidebar_test.rs"]
+#[path = "../../../tests/src/ui/pages/left_test.rs"]
 mod tests;

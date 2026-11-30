@@ -1,14 +1,16 @@
 //! 全局设置的 YAML 结构、默认值、校验与修复。
 
-use crate::i18n::Language;
-use crate::i18n::message;
-use serde::Deserialize;
-use serde::Serialize;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde::Serialize;
+
+use crate::i18n::Language;
+use crate::i18n::message;
 
 /// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
 pub(crate) fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
@@ -213,7 +215,7 @@ pub(crate) fn is_default_profile(name: &str) -> bool {
 
 impl Settings {
     /// 修正分区宽度和设备目录，返回是否需要写回。
-    pub(super) fn normalize(&mut self) -> bool {
+    pub(crate) fn normalize(&mut self) -> bool {
         let mut rewritten = self.window.clamp_widths();
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
@@ -238,7 +240,7 @@ impl Settings {
     }
 
     /// 只修复可解析的 YAML：保留有效字段，忽略未知字段，损坏部分使用默认值。
-    pub(super) fn repair(content: &str) -> io::Result<Self> {
+    pub(crate) fn repair(content: &str) -> io::Result<Self> {
         use serde_json::Value;
         let value: BTreeMap<String, Value> = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;

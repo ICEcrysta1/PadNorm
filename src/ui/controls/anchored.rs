@@ -250,7 +250,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
                 open,
                 anchor: Anchor {
                     bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-                    content: layout.children().next().unwrap().bounds() + translation,
+                    content: layout
+                        .children()
+                        .next()
+                        .expect("弹层触发器布局必须包含内容节点")
+                        .bounds()
+                        + translation,
                 },
                 position: self.position,
                 parent_viewport: *viewport,

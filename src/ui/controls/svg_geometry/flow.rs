@@ -498,7 +498,7 @@ impl shader::Primitive for FlowPrimitive {
             pipeline.bind = None;
         }
         if pipeline.bind.is_none() {
-            let loaded = pipeline.loaded.front().unwrap();
+            let loaded = pipeline.loaded.front().expect("绑定前已准备光晕纹理");
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.layout,
@@ -506,7 +506,7 @@ impl shader::Primitive for FlowPrimitive {
                     wgpu::BindGroupEntry {
                         binding: 0,
                         resource: wgpu::BindingResource::TextureView(
-                            &pipeline.phase.as_ref().unwrap().1,
+                            &pipeline.phase.as_ref().expect("绑定前已准备轮廓相位纹理").1,
                         ),
                     },
                     wgpu::BindGroupEntry {
@@ -520,13 +520,17 @@ impl shader::Primitive for FlowPrimitive {
                     wgpu::BindGroupEntry {
                         binding: 4,
                         resource: wgpu::BindingResource::TextureView(
-                            &pipeline.falloff.as_ref().unwrap().1,
+                            &pipeline
+                                .falloff
+                                .as_ref()
+                                .expect("绑定前已准备光晕衰减纹理")
+                                .1,
                         ),
                     },
                     wgpu::BindGroupEntry {
                         binding: 5,
                         resource: wgpu::BindingResource::TextureView(
-                            &pipeline.image.front().unwrap().1,
+                            &pipeline.image.front().expect("绑定前已准备手柄底图").1,
                         ),
                     },
                     wgpu::BindGroupEntry {
@@ -536,7 +540,11 @@ impl shader::Primitive for FlowPrimitive {
                     wgpu::BindGroupEntry {
                         binding: 7,
                         resource: wgpu::BindingResource::TextureView(if selection.is_some() {
-                            &pipeline.highlights.front().unwrap().1
+                            &pipeline
+                                .highlights
+                                .front()
+                                .expect("有选区时绑定前已准备高亮纹理")
+                                .1
                         } else {
                             &pipeline.empty_highlight
                         }),
@@ -577,7 +585,11 @@ impl shader::Primitive for FlowPrimitive {
 
     fn draw(&self, pipeline: &FlowPipeline, pass: &mut wgpu::RenderPass<'_>) -> bool {
         pass.set_pipeline(&pipeline.pipeline);
-        pass.set_bind_group(0, pipeline.bind.as_ref().unwrap(), &[]);
+        pass.set_bind_group(
+            0,
+            pipeline.bind.as_ref().expect("流光绘制前已准备绑定组"),
+            &[],
+        );
         pass.draw(0..3, 0..1);
         true
     }
@@ -590,7 +602,7 @@ pub(super) fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> boo
     let Some(index) = cache.iter().position(matches) else {
         return false;
     };
-    let entry = cache.remove(index).unwrap();
+    let entry = cache.remove(index).expect("命中的缓存索引仍在队列中");
     cache.push_front(entry);
     true
 }

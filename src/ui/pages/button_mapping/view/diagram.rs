@@ -1,6 +1,5 @@
 //! 组装控件几何、SVG 命中与高亮、引线及实时缩放。
 
-use crate::i18n::message;
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
@@ -37,23 +36,6 @@ use iced::widget::responsive;
 use iced::widget::sensor;
 use serde::Deserialize;
 
-use crate::mapping::GamepadButton;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::settings::profile::Layer;
-use crate::ui::controls;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
-use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
-use controls::gamepad_art::GamepadArt;
-use controls::leader;
-use controls::leader::Obstacle;
-use controls::leader::Side;
-use controls::svg_geometry::ControllerImage;
-use controls::svg_geometry::HorizontalHalf;
-use controls::svg_geometry::SvgGeometry;
-use controls::svg_geometry::SvgShape;
-
 use super::super::Message;
 use super::super::Selection;
 use super::icons::target_icon;
@@ -62,6 +44,23 @@ use super::positions::CANVAS;
 use super::positions::Groups;
 use super::positions::IMAGE_TOP;
 use super::positions::IMAGE_WIDTH;
+use crate::i18n::message;
+use crate::mapping::GamepadButton;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::settings::profile::Layer;
+use crate::ui::controls;
+use crate::ui::controls::art::GamepadArt;
+use crate::ui::controls::leader;
+use crate::ui::controls::leader::Obstacle;
+use crate::ui::controls::leader::Side;
+use crate::ui::controls::svg_geometry::ControllerImage;
+use crate::ui::controls::svg_geometry::HorizontalHalf;
+use crate::ui::controls::svg_geometry::SvgGeometry;
+use crate::ui::controls::svg_geometry::SvgShape;
+use crate::ui::task::Operation;
+use crate::ui::task::background_task;
+use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -156,7 +155,7 @@ impl Builtin {
     }
 
     fn routed_layout(&self, size: Size) -> Arc<Layout> {
-        let mut layouts = self.layouts.lock().unwrap();
+        let mut layouts = self.layouts.lock().expect("映射布局缓存锁未中毒");
         let layout = layouts
             .iter()
             .position(|layout| layout.size == size)
@@ -304,7 +303,7 @@ impl Prepared {
         if self.layout.size == size || size.width <= 0.0 || size.height <= 0.0 {
             return (self.layout.clone(), self.links.clone());
         }
-        let mut presentation = self.presentation.lock().unwrap();
+        let mut presentation = self.presentation.lock().expect("映射视图缓存锁未中毒");
         if let Some((layout, links)) = presentation
             .as_ref()
             .filter(|(layout, _)| layout.size == size)
@@ -497,7 +496,7 @@ impl Diagram {
             let device = self.device;
             let previous = prepared.or_else(|| self.frame.clone());
             background_task(
-                crate::settings::file::Background::Detached,
+                crate::files::io::Background::Detached,
                 move |_| Prepared::build(device, request, previous),
                 Message::DiagramReady,
             )
@@ -572,7 +571,10 @@ impl Diagram {
                     let icon = match target.selection {
                         Selection::Button(source) => target_icon(
                             palette,
-                            &draft.binding(source).unwrap().target,
+                            &draft
+                                .binding(source)
+                                .expect("映射草稿包含图中的按钮绑定")
+                                .target,
                             frame.builtin.device,
                             icons,
                         ),

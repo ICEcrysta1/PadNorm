@@ -1,5 +1,11 @@
 //! 映射页面的编辑事件与后台任务结果。
 
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ControlId;
+
+use super::super::view::diagram;
+use super::Selection;
+use crate::files::catalog::Snapshot;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
 use crate::mapping::NumberParameter;
@@ -13,13 +19,7 @@ use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::settings::catalog::Snapshot;
 use crate::settings::profile::PluginSlot;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
-
-use super::super::view::diagram;
-use super::Selection;
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {

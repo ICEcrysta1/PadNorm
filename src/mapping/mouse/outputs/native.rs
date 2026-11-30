@@ -1,7 +1,7 @@
 //! 鼠标映射状态到 Win32 事件的提交与释放。
 
-use crate::i18n::message;
 use std::io;
+
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_0;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::INPUT_MOUSE;
@@ -22,10 +22,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::XBUTTON2;
 
 use super::super::Action as MouseAction;
 use super::super::State as MouseState;
-use crate::mapping::send_input::INPUT_TAG;
-use crate::mapping::send_input::InputAction;
-use crate::mapping::send_input::send_input;
-use crate::mapping::send_input::sync_buttons;
+use crate::i18n::message;
+use crate::mapping::injection::INPUT_TAG;
+use crate::mapping::injection::InputAction;
+use crate::mapping::injection::send_input;
+use crate::mapping::injection::sync_buttons;
 
 #[derive(Default)]
 pub(crate) struct MouseOutput {

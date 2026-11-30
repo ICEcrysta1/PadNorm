@@ -20,7 +20,7 @@ src/mapping/gamepad/
 │   └── hiding.rs                     HidHide 隔离、租约、设备暂停、重枚举和持久恢复，定义设备任务错误类型，子进程参数只传设备任务数据
 ├── discovery/
 │   ├── mod.rs                        实体发现模块声明与导出
-│   ├── device_info.rs                实体发现结果、连接类型及能力快照
+│   ├── state.rs                      实体发现结果、连接类型及能力快照
 │   └── native.rs                     Windows 实体分组、蓝牙连接查询、Xbox 接口关联、虚拟节点排除和 USB 集线器定位
 ├── inputs/
 │   ├── mod.rs                        抽象输入模块声明与导出
@@ -48,12 +48,12 @@ src/mapping/gamepad/
 src/mapping/
 ├── keyboard/outputs/native.rs       Win32 键盘事件
 ├── mouse/outputs/native.rs           Win32 鼠标事件与滚轮上升沿
-└── send_input.rs                     键鼠共用的边沿同步、失败处理与 Win32 事件提交
+└── injection.rs                      键鼠共用的边沿同步、失败处理与 Win32 事件提交
 
 src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
-└── controls/gamepad_art.rs           从型号 ID 选择手柄轮廓与布局
+└── controls/art.rs                   从型号 ID 选择手柄轮廓与布局
 ```
 
 只允许修改目录树

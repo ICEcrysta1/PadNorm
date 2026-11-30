@@ -3,17 +3,18 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs;
+
 use super::ControllerState;
 use super::Language;
 use super::Settings;
 use super::WindowLayout;
-use crate::settings::configuration::MIN_LEFT_WIDTH;
-use crate::settings::configuration::MIN_MAIN_WIDTH;
-use crate::settings::configuration::MIN_RIGHT_WIDTH;
-use crate::settings::file::create_if_missing;
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::fs;
+use crate::files::io::create_if_missing;
+use crate::settings::MIN_LEFT_WIDTH;
+use crate::settings::MIN_MAIN_WIDTH;
+use crate::settings::MIN_RIGHT_WIDTH;
 
 #[test]
 fn remembered_mapping_survives_preferences_and_window_saves() {

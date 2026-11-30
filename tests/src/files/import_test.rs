@@ -3,15 +3,16 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::fs;
+
 use super::*;
+use crate::files::catalog::load_active;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::gamepad::device::models;
 use crate::mapping::keyboard::Key;
 use crate::settings::Settings;
-use crate::settings::catalog::load_active;
 use crate::settings::profile::Profile;
-use std::fs;
 
 #[test]
 fn imports_for_each_device_without_overwriting_files() {

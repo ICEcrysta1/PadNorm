@@ -1,7 +1,5 @@
 #![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
 
-use super::*;
-use crate::ui::theme;
 use iced::Event;
 use iced::Point;
 use iced::Rectangle;
@@ -17,6 +15,9 @@ use iced::advanced::layout;
 use iced::advanced::mouse;
 use iced::advanced::renderer;
 use iced::advanced::widget;
+
+use super::*;
+use crate::ui::theme;
 
 #[test]
 #[ignore = "需要GPU的配置菜单消息、关闭及定位回归"]

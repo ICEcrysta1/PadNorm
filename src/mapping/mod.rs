@@ -1,10 +1,10 @@
 //! 抽象映射入口与键鼠共享的系统输出。
 
 pub mod gamepad;
+#[cfg(windows)]
+pub(crate) mod injection;
 pub(crate) mod keyboard;
 pub(crate) mod mouse;
-#[cfg(windows)]
-pub(crate) mod send_input;
 pub(crate) mod system;
 mod validation;
 

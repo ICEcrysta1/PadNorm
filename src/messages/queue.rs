@@ -1,12 +1,13 @@
 //! 通知分类、去重、队列与消费生命周期。
 
-#[cfg(windows)]
-use super::native::display;
 use std::collections::VecDeque;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
+
+#[cfg(windows)]
+use super::native::display;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

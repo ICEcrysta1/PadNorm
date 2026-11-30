@@ -1,6 +1,5 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
-use crate::ui::theme::Palette;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,6 +27,7 @@ use resvg::tiny_skia;
 use resvg::usvg;
 
 use crate::plugins::PngIcon;
+use crate::ui::theme::Palette;
 
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
 pub(super) const TEXTURE_SCALE: f32 = 2.0;

@@ -1,12 +1,5 @@
 //! 本地和在线插件库共用的图标、搜索和排序控件。
 
-use crate::assets::navigation;
-use crate::i18n::message;
-use crate::plugins::PluginEntry;
-use crate::ui::controls;
-use crate::ui::controls::PngHandle;
-use crate::ui::controls::operation_icon;
-use crate::ui::theme::Palette;
 use iced::Element;
 use iced::Fill;
 use iced::Pixels;
@@ -17,6 +10,13 @@ use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use crate::assets::navigation;
+use crate::i18n::message;
+use crate::plugins::PluginEntry;
+use crate::ui::controls;
+use crate::ui::controls::PngHandle;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

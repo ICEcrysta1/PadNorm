@@ -3,8 +3,9 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use super::*;
 use padnorm_plugin_api::ConfigControl;
+
+use super::*;
 
 #[test]
 fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {

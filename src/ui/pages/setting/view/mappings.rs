@@ -10,13 +10,12 @@ use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
 
+use super::super::Message;
 use crate::assets::action;
 use crate::i18n::message;
 use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
-
-use super::super::Message;
 
 pub(super) fn view(
     palette: Palette,

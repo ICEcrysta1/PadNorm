@@ -1,26 +1,5 @@
 //! 插件条目、控件索引、图标与不可变注册快照。
 
-#[cfg(windows)]
-use super::manager;
-#[cfg(windows)]
-use super::manifest::apply_config_value;
-use super::manifest::invalid;
-use super::manifest::read_configuration;
-use super::manifest::validate_guid;
-use super::manifest::validate_id;
-use super::manifest::validate_manifest;
-use crate::i18n::localized_text;
-use crate::i18n::message;
-use crate::settings::file::read_text;
-use padnorm_plugin_api::Button;
-use padnorm_plugin_api::ConfigField;
-use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::Control;
-use padnorm_plugin_api::ControlDeclaration;
-use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::Diagnostic;
-use padnorm_plugin_api::DiagnosticLevel;
-use padnorm_plugin_api::Manifest;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -35,6 +14,29 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 #[cfg(windows)]
 use std::sync::atomic::Ordering;
+
+use padnorm_plugin_api::Button;
+use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::Control;
+use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::Diagnostic;
+use padnorm_plugin_api::DiagnosticLevel;
+use padnorm_plugin_api::Manifest;
+
+#[cfg(windows)]
+use super::manager;
+#[cfg(windows)]
+use super::manifest::apply_config_value;
+use super::manifest::invalid;
+use super::manifest::read_configuration;
+use super::manifest::validate_guid;
+use super::manifest::validate_id;
+use super::manifest::validate_manifest;
+use crate::files::io::read_text;
+use crate::i18n::localized_text;
+use crate::i18n::message;
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -338,7 +340,7 @@ impl Registry {
         for (source, path, content, manifest, updated_at) in declarations {
             let mut entry = PluginEntry {
                 source,
-                directory: path.parent().unwrap().to_owned(),
+                directory: path.parent().expect("插件清单路径有父目录").to_owned(),
                 manifest: None,
                 diagnostics: Vec::new(),
                 updated_at,

@@ -23,12 +23,11 @@ use iced::widget::row;
 use iced::widget::scrollable;
 use iced::widget::text;
 
-use crate::assets::navigation;
-
+use super::super::theme;
 use super::super::theme::Palette;
-use super::super::theme::{self};
 use super::anchored::Anchor;
 use super::anchored::Anchored;
+use crate::assets::navigation;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
 #[expect(

@@ -1,4 +1,3 @@
-use super::*;
 use iced::Event;
 use iced::Point;
 use iced::Rectangle;
@@ -15,6 +14,8 @@ use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::keyboard;
 use iced::mouse;
+
+use super::*;
 
 #[test]
 fn plugin_labels_follow_the_supplied_registry_snapshot() {

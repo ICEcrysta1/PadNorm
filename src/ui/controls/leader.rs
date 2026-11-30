@@ -270,8 +270,15 @@ impl Scene<'_> {
         let count = nx * ys.len();
         let point = |index: usize| Point::new(xs[index % nx], ys[index / nx]);
         let index = |p: Point| {
-            ys.iter().position(|&y| y == p.y).unwrap() * nx
-                + xs.iter().position(|&x| x == p.x).unwrap()
+            let row = ys
+                .iter()
+                .position(|&y| y == p.y)
+                .expect("引线网格须包含端点的纵坐标");
+            let column = xs
+                .iter()
+                .position(|&x| x == p.x)
+                .expect("引线网格须包含端点的横坐标");
+            row * nx + column
         };
         let from = index(start);
         let to = index(end);
@@ -336,7 +343,7 @@ impl Scene<'_> {
         let mut result = vec![points[0]];
         for index in 1..points.len() - 1 {
             let corner = points[index];
-            let before = *result.last().unwrap();
+            let before = *result.last().expect("倒角路径已写入起点");
             let after = points[index + 1];
             let incoming = corner - before;
             let outgoing = after - corner;
@@ -374,7 +381,7 @@ impl Scene<'_> {
             }
             result.extend(chosen.into_iter().skip(1).take_while(|p| *p != after));
         }
-        result.push(*points.last().unwrap());
+        result.push(*points.last().expect("待倒角的引线路径必须有终点"));
         simplify(result)
     }
 }

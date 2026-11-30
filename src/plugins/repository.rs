@@ -1,18 +1,7 @@
 //! 在线仓库的来源配置、清单获取与插件目录下载；安装和更新由管理模块负责。
 
-use super::manifest::invalid;
-use super::manifest::validate_identity;
-use super::manifest::validate_manifest;
-use super::manifest::validate_relative_file;
-use crate::i18n::message;
-use crate::settings::apply_draft_diff;
-use padnorm_plugin_api::DEFAULT_LANGUAGE;
-use padnorm_plugin_api::Manifest;
-use serde::Deserialize;
-use serde::Serialize;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
-use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,7 +9,22 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
+
+use padnorm_plugin_api::DEFAULT_LANGUAGE;
+use padnorm_plugin_api::Manifest;
+use serde::Deserialize;
+use serde::Serialize;
 use ureq::http::Uri;
+
+use super::manifest::invalid;
+use super::manifest::validate_identity;
+use super::manifest::validate_manifest;
+use super::manifest::validate_relative_file;
+use crate::files::io::WriteMode;
+use crate::files::io::save_file;
+use crate::files::io::save_stream;
+use crate::i18n::message;
+use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
     "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml";
@@ -535,10 +539,6 @@ impl Plugin {
 }
 
 /// 按 manifest.yaml 中的相对文件列表下载，不依赖任何代码托管平台的 API。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "向独立暂存目录写入下载原文和流式二进制资源，安装由管理模块另行提交"
-)]
 pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
@@ -555,8 +555,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     }
     let manifest_path =
         crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
-    fs::create_dir_all(destination)?;
-    fs::write(manifest_path, &package.text)?;
+    save_file(&manifest_path, &package.text, WriteMode::Overwrite)?;
     for file in &manifest.files {
         if file.eq_ignore_ascii_case("manifest.yaml") {
             continue;
@@ -568,11 +567,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
             .header("User-Agent", "PadNorm")
             .call()
             .map_err(io::Error::other)?;
-        fs::create_dir_all(target.parent().expect("插件文件位于下载目录内"))?;
-        io::copy(
-            &mut response.body_mut().as_reader(),
-            &mut fs::File::create(target)?,
-        )?;
+        save_stream(&target, response.body_mut().as_reader())?;
     }
     Ok(())
 }

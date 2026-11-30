@@ -1,11 +1,12 @@
 //! 插件输入快照与宿主和子进程间的消息格式。
 
-#[cfg(windows)]
-use padnorm_plugin_api::Manifest;
 use std::collections::BTreeMap;
 #[cfg(windows)]
 use std::io;
 use std::sync::Arc;
+
+#[cfg(windows)]
+use padnorm_plugin_api::Manifest;
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {

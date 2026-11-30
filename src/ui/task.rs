@@ -6,7 +6,7 @@ use std::time::Duration;
 use iced::Task;
 use iced::futures::StreamExt;
 
-use crate::settings::file::Background;
+use crate::files::io::Background;
 
 #[expect(
     clippy::disallowed_methods,

@@ -1,5 +1,7 @@
 //! DualSense映射行为回归，覆盖结构化输出、输入边沿与跨设备映射。
 
+use std::time::Duration;
+
 use super::Contact;
 use super::DeviceState;
 use crate::mapping::ButtonBinding;
@@ -19,7 +21,6 @@ use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::mouse::State as MouseState;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
-use std::time::Duration;
 
 fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefinition {
     crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()

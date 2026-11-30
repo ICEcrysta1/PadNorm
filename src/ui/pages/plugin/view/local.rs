@@ -1,17 +1,7 @@
 //! 本地插件库的筛选、排序和条目。
 
-use crate::assets::navigation;
-use crate::i18n::display::detail;
-use crate::i18n::display::version;
-use crate::i18n::localized_text;
-use crate::i18n::message;
-use crate::plugins::PluginEntry;
-use crate::plugins::PluginSource;
-use crate::plugins::runtime::PluginPhase;
-use crate::ui::controls;
-use crate::ui::controls::operation_icon;
-use crate::ui::theme::Palette;
-use crate::ui::theme::{self};
+use std::cmp::Reverse;
+
 use iced::Border;
 use iced::Element;
 use iced::Fill;
@@ -22,7 +12,6 @@ use iced::widget::Space;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
-use std::cmp::Reverse;
 
 use super::super::Message;
 use super::super::Page;
@@ -31,6 +20,18 @@ use super::super::state::SortOrder;
 use super::components::matches_search;
 use super::components::search_input;
 use super::components::sort_menu;
+use crate::assets::navigation;
+use crate::i18n::display::detail;
+use crate::i18n::display::version;
+use crate::i18n::localized_text;
+use crate::i18n::message;
+use crate::plugins::PluginEntry;
+use crate::plugins::PluginSource;
+use crate::plugins::runtime::PluginPhase;
+use crate::ui::controls;
+use crate::ui::controls::operation_icon;
+use crate::ui::theme;
+use crate::ui::theme::Palette;
 
 impl Page {
     pub(super) fn local_view(

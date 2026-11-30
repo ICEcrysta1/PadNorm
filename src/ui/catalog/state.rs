@@ -1,8 +1,5 @@
 //! 共享配置目录的设备快照、选区与后台写入状态。
 
-use crate::i18n::message;
-use crate::settings::file::Background;
-
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -15,19 +12,19 @@ use std::time::Instant;
 use iced::Subscription;
 use iced::Task;
 
+use crate::files::catalog::CatalogFeed;
+use crate::files::catalog::Observations;
+use crate::files::catalog::Snapshot;
+use crate::files::dialog;
+use crate::files::io::Background;
+use crate::i18n::message;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
 use crate::settings::Settings;
-use crate::settings::catalog::CatalogFeed;
-use crate::settings::catalog::Observations;
-use crate::settings::catalog::Snapshot;
 use crate::settings::is_default_profile;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
-
-use super::native;
-use super::profile_menu;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {
@@ -70,6 +67,15 @@ impl std::hash::Hash for WatchKey {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(in crate::ui) enum Action {
+    Rename,
+    Copy,
+    Export,
+    Reset,
+    Delete,
+}
+
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
     /// 监视同步快照，携带读盘前读到的基线代际；代际落后即丢弃，busy 时记入 pending
@@ -78,7 +84,7 @@ pub(in crate::ui) enum Message {
     RetrySync(&'static str, Duration),
     Activate(String),
     MoveProfile(&'static str, String, String),
-    ProfileAction(String, profile_menu::Action),
+    ProfileAction(String, Action),
     NewProfile,
     ImportProfile,
     ProfileName(String),
@@ -197,7 +203,7 @@ impl Catalog {
                     self.pending.insert(id);
                     return self.flush_pending();
                 }
-                // 外部修改刷新内存基线；草稿是否覆盖由 main_page 的 sync_baseline 协调。
+                // 外部修改刷新内存基线；草稿同步由主页面协调。
                 self.synced_at.insert(id, started);
                 // 正在重命名的目标若已不存在，关闭编辑器（迁自 Page 的加载逻辑）。
                 if self.selected == Some(id)
@@ -224,7 +230,7 @@ impl Catalog {
                 // 据此丢弃，不得把基线回退到写盘前（失败回滚后的中间态同样丢弃）。
                 self.revision.fetch_add(1, Ordering::Relaxed);
                 if let Ok(saved) = result {
-                    // 草稿同步由 main_page 调 sync_baseline 完成，这里只更新基线。
+                    // 主页面负责同步草稿，这里只更新基线。
                     self.replace_snapshot(Arc::from(saved), &mut changed);
                     self.profile_edit = None;
                 }
@@ -283,7 +289,7 @@ impl Catalog {
                 {
                     return Task::none();
                 }
-                if matches!(action, profile_menu::Action::Rename) {
+                if matches!(action, Action::Rename) {
                     if !is_default_profile(&name) {
                         self.profile_edit = Some(ProfileNameEdit {
                             name: profile_name(&name).to_owned(),
@@ -294,12 +300,12 @@ impl Catalog {
                     }
                     return Task::none();
                 }
-                if matches!(action, profile_menu::Action::Export) {
+                if matches!(action, Action::Export) {
                     return self.operation(
                         OperationKind::Edit,
                         None,
                         move |directory| {
-                            if let Some(path) = native::export_path(&name)? {
+                            if let Some(path) = dialog::export_profile(&name)? {
                                 saved.export(&directory, &name, &path)?;
                             }
                             Ok(())
@@ -312,10 +318,10 @@ impl Catalog {
                     None,
                     move |directory| {
                         match action {
-                            profile_menu::Action::Copy => saved.copy(&directory, &name),
-                            profile_menu::Action::Reset => saved.reset(&directory, &name),
-                            profile_menu::Action::Delete => saved.delete(&directory, &name),
-                            profile_menu::Action::Rename | profile_menu::Action::Export => {
+                            Action::Copy => saved.copy(&directory, &name),
+                            Action::Reset => saved.reset(&directory, &name),
+                            Action::Delete => saved.delete(&directory, &name),
+                            Action::Rename | Action::Export => {
                                 unreachable!()
                             }
                         }
@@ -340,7 +346,7 @@ impl Catalog {
                     OperationKind::Edit,
                     None,
                     move |directory| {
-                        let Some(path) = native::import_path()? else {
+                        let Some(path) = dialog::import_profile()? else {
                             return Ok(None);
                         };
                         saved
@@ -350,8 +356,10 @@ impl Catalog {
                     Message::Imported,
                 );
             }
-            Message::ProfileName(name) if self.profile_edit.is_some() => {
-                self.profile_edit.as_mut().unwrap().name = name;
+            Message::ProfileName(name) => {
+                if let Some(edit) = &mut self.profile_edit {
+                    edit.name = name;
+                }
             }
             Message::CancelProfile => self.profile_edit = None,
             Message::SubmitProfileName if !draft_dirty => {
