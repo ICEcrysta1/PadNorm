@@ -4,7 +4,6 @@ use std::io;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_platform::discovery::interface_instance;
 use padnorm_platform::hiding::Preparation;
 
 use super::hiding;
@@ -43,9 +42,10 @@ impl Session {
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
-        let instance = interface_instance(&device.id).map_err(hiding::localize_error)?;
         let xbox = model.is_xbox();
-        let preparation = Preparation::for_device(xbox, device.connection == Connection::Wireless);
+        let preparation =
+            Preparation::for_device(&device.id, xbox, device.connection == Connection::Wireless)
+                .map_err(hiding::localize_error)?;
         let reopen = preparation.reopens_input();
         let open_output = || {
             if xbox {
@@ -54,7 +54,7 @@ impl Session {
                 DualSenseOutput::open(&library, model.kind).map(Endpoint::DualSense)
             }
         };
-        let prepare = || hiding::activate(&instance, preparation, open_output);
+        let prepare = || hiding::activate(preparation, open_output);
         let (mut lease, early_output) = if reopen {
             sdl.with_gamepads_closed(prepare)?
         } else {

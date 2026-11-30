@@ -14,7 +14,7 @@ fn push_categorizes_levels_and_drains_in_order() {
     let _guard = serial_guard();
     error(Category::Mapping, "映射错误");
     warning(Category::Settings, "设置警告");
-    info(Category::Hidhide, "隐藏通知");
+    info(Category::Isolation, "隐藏通知");
     let batch = drain();
     assert_eq!(batch.len(), 3);
     assert_eq!(batch[0].category, Category::Mapping);
@@ -22,7 +22,7 @@ fn push_categorizes_levels_and_drains_in_order() {
     assert_eq!(batch[0].message, "映射错误");
     assert_eq!(batch[1].category, Category::Settings);
     assert_eq!(batch[1].level, Level::Warning);
-    assert_eq!(batch[2].category, Category::Hidhide);
+    assert_eq!(batch[2].category, Category::Isolation);
     assert_eq!(batch[2].level, Level::Info);
     assert!(drain().is_empty());
     // 级别序关系供聚合弹窗取最高严重度。

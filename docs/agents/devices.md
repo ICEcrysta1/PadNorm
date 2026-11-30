@@ -6,12 +6,12 @@
 
 ```text
 crates/
-├── padnorm-platform/src/lib.rs      由编译目标决定设备平台实现
+├── padnorm-platform/src/lib.rs      按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
 │   ├── hiding.rs                    设备接管顺序、HidHide 驱动操作、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
-│   ├── virtual_usb.rs               VIIPER 运行库路径、XInput 槽位和 USB/IP 重连清理
+│   ├── virtual_usb.rs               VIIPER 运行库路径、Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 └── padnorm-viiper/
     ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
@@ -27,7 +27,7 @@ src/mapping/gamepad/
 │   │   ├── worker.rs                 SDL 设备线程、配置更新、会话启停与转发统计
 │   │   ├── active.rs                 以设备能力和插件注册快照初始化映射器、逐帧衔接插件与键鼠及手柄输出
 │   │   └── status.rs                 实体清单、单设备接管阶段、统计与电量、已记忆设备和插件状态按变化发布，统一持有发送端
-│   ├── session.rs                    SDL 实体、HidHide 租约、同型号虚拟输出和反馈的启停
+│   ├── session.rs                    SDL 实体、平台隔离租约、同型号虚拟输出和反馈的启停
 │   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、触点及传感器快照、实体电量、震动和灯色
 │   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及本地化诊断
 ├── discovery/
@@ -45,7 +45,7 @@ src/mapping/gamepad/
 └── outputs/
     ├── mod.rs                        原生输出模块声明与导出
     ├── quantization.rs               共享的摇杆轴量化
-    ├── viiper.rs                     VIIPER 退出清理的等待与本地化诊断
+    ├── viiper.rs                     VIIPER 错误与平台重连清理结果的本地化诊断
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出
     │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态

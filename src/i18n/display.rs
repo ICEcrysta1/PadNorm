@@ -14,7 +14,7 @@ impl crate::messages::Category {
         match self {
             Self::Mapping => message::message_mapping(),
             Self::Settings => message::message_settings(),
-            Self::Hidhide => message::message_hidhide(),
+            Self::Isolation => message::message_isolation(),
             Self::Plugin => message::message_plugin(),
             Self::Device => message::message_device(),
             Self::App => message::message_app(),
@@ -453,24 +453,30 @@ mod desktop {
         fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
             formatter.write_str(&match self {
                 Self::Failed(context, error) => message::err_input_send_failed(&context, &error),
-                Self::Rejected(context, sent) => message::err_input_rejected(&context, &sent),
+                Self::Rejected(context) => message::err_input_rejected(&context),
             })
         }
     }
 
     impl fmt::Display for crate::mapping::gamepad::DeviceError {
         fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            use padnorm_platform::discovery::Error as DiscoveryError;
+            use padnorm_platform::virtual_usb::OutputError;
             use padnorm_viiper::Error;
 
             use crate::mapping::gamepad::DeviceError::*;
 
             formatter.write_str(match self {
-                HidPath => message::err_device_hid_path(),
-                Property => message::err_device_property(),
-                InstanceKind => message::err_device_instance_kind(),
-                UsbPort => message::err_device_usb_port(),
-                XInputSlots => message::err_device_xinput_slots(),
-                XInputReady => message::err_device_xinput_ready(),
+                Discovery(error) => match error {
+                    DiscoveryError::InvalidIdentity => message::err_device_identity(),
+                    DiscoveryError::InvalidProperty => message::err_device_property(),
+                    DiscoveryError::UnsupportedDevice => message::err_device_unsupported(),
+                    DiscoveryError::InvalidUsbPort => message::err_device_usb_port(),
+                },
+                Output(error) => match error {
+                    OutputError::CapacityExhausted => message::err_device_xbox_capacity(),
+                    OutputError::ReadyTimeout => message::err_device_xbox_ready_timeout(),
+                },
                 PluginReaperPanicked => message::err_plugin_reaper_panicked(),
                 Viiper(error) => match error {
                     Error::UsbIpPort => message::err_device_usbip_port(),
@@ -501,40 +507,34 @@ mod desktop {
         }
     }
 
-    impl fmt::Display for crate::mapping::gamepad::device::HidHideError {
+    impl fmt::Display for crate::mapping::gamepad::device::IsolationError {
         fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            use padnorm_platform::hiding::HidHideError::*;
+            use padnorm_platform::hiding::ErrorKind;
 
-            formatter.write_str(match &self.0 {
-                Busy => message::err_hidhide_busy(),
-                ListLength => message::err_hidhide_list_length(),
-                StateLength => message::err_hidhide_state_length(),
-                IsolationAck => message::err_hidhide_isolation_ack(),
-                RestoreTimeout => message::err_hidhide_restoring(),
-                GuardianRestore(status) => {
-                    return formatter.write_str(&message::err_hidhide_guardian_restore(&status));
-                }
-                Inverse => message::err_hidhide_inverse(),
-                DisabledEntries => message::err_hidhide_disabled_entries(),
-                GuardianReady(result) => {
-                    return formatter.write_str(&message::err_hidhide_guardian_ready(&result));
-                }
-                StartupChanged => message::err_hidhide_startup_changed(),
-                SuspendEncoding => message::err_device_suspend_encoding(),
-                SuspendArguments => message::err_device_suspend_arguments(),
-                CycleInstance => message::err_device_cycle_instance(),
-                CycleStatus(status) => {
-                    return formatter.write_str(&message::err_device_cycle_status(&status));
-                }
-                ReenumerationTimeout => message::err_device_reenumeration_timeout(),
-                InvalidInstance => message::err_device_invalid_instance(),
-                TaskTimeout => message::err_device_task_timeout(),
-                TaskFailed(exit_code) => {
-                    return formatter.write_str(&message::err_device_task_failed(&exit_code));
-                }
-                SuspendReady => message::err_device_suspend_ready(),
-                SuspendTimeout => message::err_device_suspend_timeout(),
-            })
+            let kind = self.0.kind();
+            let label = match kind {
+                ErrorKind::Busy => message::err_isolation_busy(),
+                ErrorKind::InvalidResponse => message::err_isolation_invalid_response(),
+                ErrorKind::IsolationUnconfirmed => message::err_isolation_unconfirmed(),
+                ErrorKind::RestoreTimedOut => message::err_isolation_restore_timeout(),
+                ErrorKind::RestoreFailed => message::err_isolation_restore_failed(),
+                ErrorKind::IncompatibleSettings => message::err_isolation_incompatible_settings(),
+                ErrorKind::SettingsChanged => message::err_isolation_settings_changed(),
+                ErrorKind::PreparationFailed => message::err_isolation_preparation_failed(),
+                ErrorKind::PreparationTimedOut => message::err_isolation_preparation_timeout(),
+                ErrorKind::InvalidDevice => message::err_isolation_invalid_device(),
+            };
+            if matches!(
+                kind,
+                ErrorKind::InvalidResponse
+                    | ErrorKind::RestoreFailed
+                    | ErrorKind::IncompatibleSettings
+                    | ErrorKind::PreparationFailed
+            ) {
+                formatter.write_str(&message::message_context(&label, &self.0))
+            } else {
+                formatter.write_str(label)
+            }
         }
     }
 }

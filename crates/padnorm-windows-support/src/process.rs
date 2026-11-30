@@ -1,11 +1,12 @@
 //! 本机进程通道及随宿主退出的子进程。
 
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::io::FromRawHandle;
 use std::os::windows::io::OwnedHandle;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
 use std::process::Child;
 use std::process::Command;
 use std::process::Stdio;
@@ -27,27 +28,28 @@ use windows_sys::Win32::System::JobObjects::SetInformationJobObject;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 pub struct WorkerListener {
-    address: String,
+    endpoint: OsString,
     server: NamedPipeServer,
 }
 
 impl WorkerListener {
     pub fn bind() -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let address = format!(
+        let endpoint = OsString::from(format!(
             r"\\.\pipe\padnorm-plugin-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
-        );
+        ));
         let server = ServerOptions::new()
             .first_pipe_instance(true)
             .reject_remote_clients(true)
-            .create(&address)?;
-        Ok(Self { address, server })
+            .create(&endpoint)?;
+        Ok(Self { endpoint, server })
     }
 
-    pub fn address(&self) -> &str {
-        &self.address
+    /// 原样传给工作进程的本机通信标识。
+    pub fn endpoint(&self) -> &OsStr {
+        &self.endpoint
     }
 
     pub async fn accept(self) -> io::Result<impl AsyncRead + AsyncWrite + Unpin + Send> {
@@ -57,22 +59,22 @@ impl WorkerListener {
 }
 
 pub fn connect_worker(
-    address: &Path,
+    endpoint: &OsStr,
 ) -> io::Result<impl AsyncRead + AsyncWrite + Unpin + Send + use<>> {
-    ClientOptions::new().open(address)
+    ClientOptions::new().open(endpoint)
 }
 
-/// 关闭进程组时终止该组的子进程，宿主异常退出时系统也会关闭句柄。
-pub struct WorkerJob {
+/// 在守卫释放或宿主退出时终止所管理的工作进程。
+pub struct WorkerProcessGuard {
     _handle: OwnedHandle,
 }
 
-pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerJob)> {
+pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerProcessGuard)> {
     let raw_job = unsafe { CreateJobObjectW(null(), null()) };
     if raw_job.is_null() {
         return Err(io::Error::last_os_error());
     }
-    let job = WorkerJob {
+    let guard = WorkerProcessGuard {
         _handle: unsafe { OwnedHandle::from_raw_handle(raw_job) },
     };
     let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
@@ -100,5 +102,5 @@ pub fn spawn_worker(command: &mut Command) -> io::Result<(Child, WorkerJob)> {
         let _ = child.wait();
         return Err(error);
     }
-    Ok((child, job))
+    Ok((child, guard))
 }

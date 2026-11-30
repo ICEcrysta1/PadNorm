@@ -28,7 +28,7 @@ pub fn run() -> io::Result<()> {
 fn prepare() -> io::Result<Option<DesktopEntry>> {
     crate::i18n::set_language(crate::settings::Language::default());
     let internal = crate::plugins::run_if_requested()?
-        || crate::mapping::gamepad::run_guardian_if_requested()?;
+        || crate::mapping::gamepad::run_internal_task_if_requested()?;
     Ok((!internal).then_some(run_window))
 }
 

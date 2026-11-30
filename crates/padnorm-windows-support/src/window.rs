@@ -106,7 +106,7 @@ pub const TRANSPARENT: bool = true;
 #[derive(Debug)]
 pub enum Error {
     UnsupportedHandle,
-    Frame(i32),
+    Frame(io::Error),
     System(io::Error),
 }
 
@@ -280,7 +280,7 @@ pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(
 
 fn check(status: i32) -> Result<(), Error> {
     if status < 0 {
-        Err(Error::Frame(status))
+        Err(Error::Frame(io::Error::from_raw_os_error(status)))
     } else {
         Ok(())
     }

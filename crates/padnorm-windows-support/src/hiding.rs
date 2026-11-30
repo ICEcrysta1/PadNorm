@@ -16,7 +16,6 @@ use std::ptr::null;
 use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
-use std::time::Instant;
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -66,8 +65,11 @@ use crate::discovery::check_config;
 use crate::discovery::device_instance_id;
 use crate::discovery::device_instances;
 use crate::discovery::device_property;
+use crate::discovery::interface_instance;
 use crate::discovery::usb_device;
 use crate::discovery::wide;
+use crate::wait::retry;
+use crate::wait::wait_for;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
@@ -83,8 +85,65 @@ const SET_ACTIVE: u32 = 0x8001_6014;
 const GET_INVERSE: u32 = 0x8001_6018;
 const GUARDIAN_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// 终端可据此选择隔离操作的提示；诊断详情由错误来源提供。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ErrorKind {
+    Busy,
+    InvalidResponse,
+    IsolationUnconfirmed,
+    RestoreTimedOut,
+    RestoreFailed,
+    IncompatibleSettings,
+    SettingsChanged,
+    PreparationFailed,
+    PreparationTimedOut,
+    InvalidDevice,
+}
+
 #[derive(Debug)]
-pub enum HidHideError {
+pub struct Error(HidHideError);
+
+impl Error {
+    pub fn kind(&self) -> ErrorKind {
+        match self.0 {
+            HidHideError::Busy => ErrorKind::Busy,
+            HidHideError::ListLength | HidHideError::StateLength => ErrorKind::InvalidResponse,
+            HidHideError::IsolationAck => ErrorKind::IsolationUnconfirmed,
+            HidHideError::RestoreTimeout => ErrorKind::RestoreTimedOut,
+            HidHideError::GuardianRestore(_) => ErrorKind::RestoreFailed,
+            HidHideError::Inverse | HidHideError::DisabledEntries => {
+                ErrorKind::IncompatibleSettings
+            }
+            HidHideError::StartupChanged => ErrorKind::SettingsChanged,
+            HidHideError::GuardianReady(_)
+            | HidHideError::SuspendEncoding
+            | HidHideError::SuspendArguments
+            | HidHideError::CycleInstance
+            | HidHideError::CycleStatus(_)
+            | HidHideError::TaskFailed(_)
+            | HidHideError::SuspendReady => ErrorKind::PreparationFailed,
+            HidHideError::ReenumerationTimeout
+            | HidHideError::TaskTimeout
+            | HidHideError::SuspendTimeout => ErrorKind::PreparationTimedOut,
+            HidHideError::InvalidInstance => ErrorKind::InvalidDevice,
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+#[derive(Debug)]
+enum HidHideError {
     Busy,
     ListLength,
     StateLength,
@@ -109,7 +168,18 @@ pub enum HidHideError {
 
 impl std::fmt::Display for HidHideError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "设备隔离失败（{self:?}）")
+        // 给应用保留原始诊断，包括帮助进程的退出状态和读管道的结果。
+        match self {
+            Self::GuardianRestore(status) => write!(formatter, "HidHide guardian: {status}"),
+            Self::GuardianReady(result) => {
+                write!(formatter, "HidHide guardian startup: {result:?}")
+            }
+            Self::Inverse => formatter.write_str("HidHide inverse application cloak is enabled"),
+            Self::DisabledEntries => formatter.write_str("HidHide has inactive device entries"),
+            Self::CycleStatus(status) => write!(formatter, "USB port cycle: 0x{status:08x}"),
+            Self::TaskFailed(code) => write!(formatter, "Device task exit code: {code}"),
+            _ => write!(formatter, "HidHide: {self:?}"),
+        }
     }
 }
 
@@ -126,7 +196,7 @@ impl From<HidHideError> for io::Error {
             HidHideError::InvalidInstance => io::ErrorKind::InvalidInput,
             _ => io::ErrorKind::Other,
         };
-        Self::new(kind, error)
+        Self::new(kind, Error(error))
     }
 }
 
@@ -309,30 +379,53 @@ enum ReleaseReason {
 /// 宿主负责保存设置、记录诊断并保留应用的操作和清理错误。
 #[derive(Clone, Copy)]
 pub struct Hooks {
-    pub persist: fn(LeaseInfo<'_>, Persistence) -> io::Result<Vec<String>>,
+    pub persist: fn(Persistence, &Reconcile<'_>) -> io::Result<Vec<String>>,
     pub sync: fn(only_existing: bool) -> io::Result<()>,
     pub report: fn(Event, io::Error),
     pub cleanup: fn(io::Error, io::Result<()>) -> io::Error,
 }
 
-#[derive(Clone, Copy)]
-pub struct LeaseInfo<'a> {
-    pub instance_ids: &'a [String],
-    pub baseline_hidden: &'a [String],
-    pub executable: &'a str,
-    pub baseline_has_executable: bool,
-    pub baseline_active: bool,
-}
+/// 以宿主保存的映射和隔离记录为输入，返回释放租约后仍需隔离的设备。
+pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
 
 impl GuardianPlan {
-    fn lease_info(&self) -> LeaseInfo<'_> {
-        LeaseInfo {
-            instance_ids: &self.instance_ids,
-            baseline_hidden: &self.before.blacklist,
-            executable: &self.executable,
-            baseline_has_executable: contains(&self.before.whitelist, &self.executable),
-            baseline_active: self.before.active,
+    fn persist(&self, action: Persistence, hooks: Hooks) -> io::Result<Vec<String>> {
+        (hooks.persist)(action, &|desired, owned| {
+            self.reconcile(action, desired, owned)
+        })
+    }
+
+    fn reconcile(
+        &self,
+        action: Persistence,
+        mut retained: Vec<String>,
+        owned: &mut OwnedEntries,
+    ) -> Vec<String> {
+        if matches!(action, Persistence::Read) {
+            retained.retain(|instance| {
+                contains(&owned.hidden_devices, instance)
+                    || contains(&self.before.blacklist, instance)
+            });
+            return retained;
         }
+        // 持久接管继承本租约新增的条目，释放时继续隔离需要保留的设备。
+        for instance in &self.instance_ids {
+            if contains(&retained, instance)
+                && !contains(&self.before.blacklist, instance)
+                && !contains(&owned.hidden_devices, instance)
+            {
+                owned.hidden_devices.push(instance.clone());
+            }
+        }
+        if !retained.is_empty() {
+            if !contains(&self.before.whitelist, &self.executable)
+                && !contains(&owned.allowed_clients, &self.executable)
+            {
+                owned.allowed_clients.push(self.executable.clone());
+            }
+            owned.owns_activation |= !self.before.active;
+        }
+        retained
     }
 }
 
@@ -399,7 +492,7 @@ impl HidingLease {
             && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
         {
             // 正常退出由主进程内存完成所有权移交并覆盖设置；异常退出仍由监护独立处理。
-            let persisted = (self.hooks.persist)(self.plan.lease_info(), Persistence::Save);
+            let persisted = self.plan.persist(Persistence::Save, self.hooks);
             if let Err(error) = persisted {
                 (self.hooks.report)(Event::PersistenceSave, error);
             }
@@ -428,35 +521,44 @@ impl Drop for HidingLease {
     }
 }
 
+pub struct Preparation {
+    instance_id: String,
+    mode: PreparationMode,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Preparation {
+enum PreparationMode {
     KeepConnection,
     Reconnect,
     OutputFirst,
 }
 
 impl Preparation {
-    pub fn for_device(xbox: bool, wireless: bool) -> Self {
-        if xbox {
-            Self::OutputFirst
+    pub fn for_device(device_id: &str, xbox: bool, wireless: bool) -> io::Result<Self> {
+        let mode = if xbox {
+            PreparationMode::OutputFirst
         } else if wireless {
-            Self::KeepConnection
+            PreparationMode::KeepConnection
         } else {
-            Self::Reconnect
-        }
+            PreparationMode::Reconnect
+        };
+        Ok(Self {
+            instance_id: interface_instance(device_id)?,
+            mode,
+        })
     }
 
-    pub fn reopens_input(self) -> bool {
-        self != Self::KeepConnection
+    pub fn reopens_input(&self) -> bool {
+        self.mode != PreparationMode::KeepConnection
     }
 }
 
 pub fn activate<T>(
-    instance_id: &str,
     hooks: Hooks,
     preparation: Preparation,
     open_output: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<(HidingLease, Option<T>)> {
+    let instance_id = preparation.instance_id.as_str();
     let reservation = Handle::reserve()?;
     let instance_ids = device_instances(instance_id)?;
     let executable_path = std::env::current_exe()?;
@@ -546,13 +648,13 @@ pub fn activate<T>(
             driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
         }
         drop(driver);
-        match preparation {
-            Preparation::KeepConnection => Ok(None),
-            Preparation::Reconnect => {
+        match preparation.mode {
+            PreparationMode::KeepConnection => Ok(None),
+            PreparationMode::Reconnect => {
                 wait_device_task(&launch_device_task(CYCLE_ARGUMENT, instance_id, "")?)?;
                 Ok(None)
             }
-            Preparation::OutputFirst => {
+            PreparationMode::OutputFirst => {
                 // 虚拟 Xbox 等到占用 XInput 槽位后再归还实体设备。
                 let mut suspended = suspend_device(instance_id, hooks.report)?;
                 let output = open_output()?;
@@ -568,7 +670,7 @@ pub fn activate<T>(
 }
 
 /// 在普通初始化之前分派监护或升权后的单设备 USB 重连任务。
-pub fn run_guardian_if_requested(hooks: Hooks) -> io::Result<bool> {
+pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
     let mut arguments = std::env::args_os().skip(1);
     let argument = arguments.next();
     if argument.as_deref() == Some(OsStr::new(SUSPEND_ARGUMENT)) {
@@ -697,9 +799,9 @@ fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
 /// 驱动状态修改前先持久化待处理条目，写完后再保存最终拥有的条目。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnedEntries {
-    pub hidden: Vec<String>,
-    pub applications: Vec<String>,
-    pub activated: bool,
+    pub hidden_devices: Vec<String>,
+    pub allowed_clients: Vec<String>,
+    pub owns_activation: bool,
 }
 
 pub fn sync_persistent(
@@ -708,9 +810,9 @@ pub fn sync_persistent(
     mut save: impl FnMut(&OwnedEntries) -> io::Result<()>,
 ) -> io::Result<OwnedEntries> {
     if desired.is_empty()
-        && previous.hidden.is_empty()
-        && previous.applications.is_empty()
-        && !previous.activated
+        && previous.hidden_devices.is_empty()
+        && previous.allowed_clients.is_empty()
+        && !previous.owns_activation
     {
         return Ok(previous);
     }
@@ -722,45 +824,47 @@ pub fn sync_persistent(
     if !desired.is_empty()
         && !current.active
         && !current.blacklist.is_empty()
-        && !previous.activated
+        && !previous.owns_activation
     {
         return Err(HidHideError::DisabledEntries.into());
     }
     let executable = nt_image_path()?;
     let mut next = previous.clone();
-    next.hidden.retain(|instance| contains(desired, instance));
+    next.hidden_devices
+        .retain(|instance| contains(desired, instance));
     for instance in desired {
-        if !contains(&current.blacklist, instance) && !contains(&next.hidden, instance) {
-            next.hidden.push(instance.clone());
+        if !contains(&current.blacklist, instance) && !contains(&next.hidden_devices, instance) {
+            next.hidden_devices.push(instance.clone());
         }
     }
-    next.applications
+    next.allowed_clients
         .retain(|application| !desired.is_empty() && same(application, &executable));
     if !desired.is_empty()
         && !contains(&current.whitelist, &executable)
-        && !contains(&next.applications, &executable)
+        && !contains(&next.allowed_clients, &executable)
     {
-        next.applications.push(executable.clone());
+        next.allowed_clients.push(executable.clone());
     }
-    next.activated |= !desired.is_empty() && !current.active;
+    next.owns_activation |= !desired.is_empty() && !current.active;
     // 先保存新增与待清理条目的并集；中途失败或退出后仍有足够信息完成清理。
     let mut pending = next.clone();
-    for instance in &previous.hidden {
-        if !contains(&pending.hidden, instance) {
-            pending.hidden.push(instance.clone());
+    for instance in &previous.hidden_devices {
+        if !contains(&pending.hidden_devices, instance) {
+            pending.hidden_devices.push(instance.clone());
         }
     }
-    for application in &previous.applications {
-        if !contains(&pending.applications, application) {
-            pending.applications.push(application.clone());
+    for application in &previous.allowed_clients {
+        if !contains(&pending.allowed_clients, application) {
+            pending.allowed_clients.push(application.clone());
         }
     }
     if pending != previous {
         save(&pending)?;
     }
     let mut blacklist = current.blacklist.clone();
-    blacklist
-        .retain(|instance| !contains(&pending.hidden, instance) || contains(desired, instance));
+    blacklist.retain(|instance| {
+        !contains(&pending.hidden_devices, instance) || contains(desired, instance)
+    });
     for instance in desired {
         if !contains(&blacklist, instance) {
             blacklist.push(instance.clone());
@@ -768,7 +872,7 @@ pub fn sync_persistent(
     }
     let mut whitelist = current.whitelist.clone();
     whitelist.retain(|application| {
-        !contains(&pending.applications, application)
+        !contains(&pending.allowed_clients, application)
             || (!desired.is_empty() && same(application, &executable))
     });
     if !desired.is_empty() && !contains(&whitelist, &executable) {
@@ -783,10 +887,10 @@ pub fn sync_persistent(
     if !desired.is_empty() && !current.active {
         driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
     } else if desired.is_empty() {
-        if next.activated && current.active && blacklist.is_empty() {
+        if next.owns_activation && current.active && blacklist.is_empty() {
             driver.ioctl(SET_ACTIVE, &[0], &mut [])?;
         }
-        next.activated = false;
+        next.owns_activation = false;
     }
     if next != pending {
         save(&next)?;
@@ -821,7 +925,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: Hooks) -> io::Resu
         ReleaseReason::Requested => Persistence::Read,
         ReleaseReason::ParentExited => Persistence::Recover,
     };
-    let (persisted, retained) = match (hooks.persist)(plan.lease_info(), action) {
+    let (persisted, retained) = match plan.persist(action, hooks) {
         Ok(retained) => (true, retained),
         Err(error) => {
             (hooks.report)(Event::PersistenceRestore, error);
@@ -1011,8 +1115,8 @@ fn wait_device_task(process: &Handle) -> io::Result<()> {
 }
 
 /// 读取选定接口所属实体的隔离实例。
-pub fn mapping_instances(path: &str) -> io::Result<Vec<String>> {
-    crate::discovery::interface_instance(path).and_then(|instance| device_instances(&instance))
+pub fn isolation_targets(device_id: &str) -> io::Result<Vec<String>> {
+    interface_instance(device_id).and_then(|instance| device_instances(&instance))
 }
 
 /// 独立进程持有恢复职责，创建虚拟设备失败或父进程退出时也会重新启用实体。
@@ -1106,24 +1210,6 @@ fn suspend_until_requested(
     paused
 }
 
-/// 有限时间内重试：至少尝试一次，未成功则按间隔睡眠，到期返回最后一次结果。
-#[expect(clippy::disallowed_methods, reason = "设备操作共用的限时重试间隔")]
-fn retry<T, E>(
-    timeout: Duration,
-    interval: Duration,
-    mut attempt: impl FnMut() -> Result<T, E>,
-) -> Result<T, E> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let result = attempt();
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if result.is_ok() || remaining.is_zero() {
-            return result;
-        }
-        std::thread::sleep(remaining.min(interval));
-    }
-}
-
 /// 无限重试：失败时上报并等待固定间隔直到成功，供退出路径上必须完成的清理复用。
 #[expect(clippy::disallowed_methods, reason = "设备清理共用的无限重试间隔")]
 fn retry_forever<E>(
@@ -1135,22 +1221,6 @@ fn retry_forever<E>(
         report(error);
         std::thread::sleep(interval);
     }
-}
-
-/// 只对尚未就绪的探测重试：就绪或出错立即返回，到期返回 `None`。
-///
-/// 借助 `retry` 的“每 `interval` 尝试一次、到期收敛”语义：`Ok(None)` 映射为可重试，
-/// 其余结果原样保留，真实错误立即上抛。
-fn wait_for<T>(
-    timeout: Duration,
-    interval: Duration,
-    mut probe: impl FnMut() -> io::Result<Option<T>>,
-) -> io::Result<Option<T>> {
-    retry(timeout, interval, || match probe() {
-        Ok(None) => Err(()),
-        result => Ok(result),
-    })
-    .unwrap_or(Ok(None))
 }
 
 #[cfg(test)]

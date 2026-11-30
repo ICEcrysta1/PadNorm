@@ -19,28 +19,32 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     let path = root.join("settings.yaml");
     Settings::load_at(&path).unwrap();
     let instances = vec!["lease-device".into()];
-    let plan = LeaseInfo {
-        instance_ids: &instances,
-        baseline_hidden: &[],
-        executable: "application",
-        baseline_has_executable: false,
-        baseline_active: false,
+    let save = |desired: Vec<String>, owned: &mut OwnedEntries| {
+        owned.hidden_devices.clone_from(&desired);
+        desired
+    };
+    let read = |mut desired: Vec<String>, owned: &mut OwnedEntries| {
+        desired.retain(|id| owned.hidden_devices.contains(id));
+        desired
     };
     Settings::save_controller_state_at(&path, |state| {
         state.mapped.insert("controller".into(), instances.clone());
     })
     .unwrap();
     assert!(
-        restore_persistence(plan, &path, Persistence::Read)
+        restore_persistence(&path, Persistence::Read, &read)
             .unwrap()
             .is_empty()
     );
     std::fs::write(&path, "debug: [").unwrap();
     // 正常退出用主进程内存移交所有权，同时覆盖已经损坏的磁盘文件。
-    let retained = preserve_mapping(plan, &path).unwrap();
+    let retained = restore_persistence(&path, Persistence::Save, &save).unwrap();
     assert_eq!(retained, instances);
     assert_eq!(
-        Settings::current_at(&path).unwrap().controller_state.hidden,
+        Settings::current_at(&path)
+            .unwrap()
+            .controller_state
+            .hidden_devices,
         instances
     );
     let content = std::fs::read_to_string(&path).unwrap();
@@ -50,7 +54,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     let unnormalized = serde_saphyr::to_string(&unnormalized).unwrap();
     std::fs::write(&path, &unnormalized).unwrap();
     assert_eq!(
-        restore_persistence(plan, &path, Persistence::Read).unwrap(),
+        restore_persistence(&path, Persistence::Read, &read).unwrap(),
         retained
     );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), unnormalized);
@@ -71,7 +75,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     .unwrap();
     let latest = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
-        restore_persistence(plan, &path, Persistence::Read).unwrap(),
+        restore_persistence(&path, Persistence::Read, &read).unwrap(),
         retained
     );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), latest);
@@ -81,7 +85,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     );
     // 监护进程没有主进程内存，解析失败由隔离层处理。
     std::fs::write(&path, "debug: [").unwrap();
-    assert!(restore_persistence(plan, &path, Persistence::Recover).is_err());
+    assert!(restore_persistence(&path, Persistence::Recover, &save).is_err());
     assert!(root.starts_with(std::env::temp_dir()));
     std::fs::remove_dir_all(root).unwrap();
 }

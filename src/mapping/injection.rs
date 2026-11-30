@@ -57,7 +57,7 @@ pub(crate) enum InputAction {
 #[derive(Debug)]
 pub(crate) enum OutputError {
     Failed(InputAction, io::Error),
-    Rejected(InputAction, u32),
+    Rejected(InputAction),
 }
 
 impl std::error::Error for OutputError {
@@ -75,7 +75,7 @@ impl InputAction {
             NativeError::Failed(error) => {
                 io::Error::new(error.kind(), OutputError::Failed(self, error))
             }
-            NativeError::Rejected(sent) => io::Error::other(OutputError::Rejected(self, sent)),
+            NativeError::Rejected => io::Error::other(OutputError::Rejected(self)),
         }
     }
 }

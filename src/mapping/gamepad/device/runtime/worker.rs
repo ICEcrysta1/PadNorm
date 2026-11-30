@@ -76,7 +76,7 @@ pub(crate) fn run(
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -208,7 +208,7 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+                    crate::messages::error(crate::messages::Category::Isolation, error.to_string());
                 }
             }
             Update::Profile(next) => {
@@ -424,7 +424,7 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::messages::error(crate::messages::Category::Hidhide, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
         }
         true
     }

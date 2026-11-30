@@ -23,7 +23,11 @@ use super::*;
 use crate::i18n::message;
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
-pub(super) fn configure_worker(command: &mut Command, directory: &std::path::Path, pipe: &str) {
+pub(super) fn configure_worker(
+    command: &mut Command,
+    directory: &std::path::Path,
+    endpoint: &std::ffi::OsStr,
+) {
     command
         .args([
             "--exact",
@@ -31,7 +35,7 @@ pub(super) fn configure_worker(command: &mut Command, directory: &std::path::Pat
             "--nocapture",
         ])
         .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
-        .env("PADNORM_TEST_PLUGIN_PIPE", pipe);
+        .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
 }
 
 #[test]
@@ -895,15 +899,11 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
 
 #[test]
 fn worker_entry() {
-    if let (Some(directory), Some(pipe)) = (
+    if let (Some(directory), Some(endpoint)) = (
         std::env::var_os("PADNORM_TEST_PLUGIN_DIRECTORY"),
-        std::env::var_os("PADNORM_TEST_PLUGIN_PIPE"),
+        std::env::var_os("PADNORM_TEST_PLUGIN_ENDPOINT"),
     ) {
-        super::super::worker::run(
-            std::path::Path::new(&directory),
-            std::path::Path::new(&pipe),
-        )
-        .unwrap();
+        super::super::worker::run(std::path::Path::new(&directory), &endpoint).unwrap();
     }
 }
 

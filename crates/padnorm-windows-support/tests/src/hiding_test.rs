@@ -3,13 +3,14 @@ use super::*;
 #[test]
 fn preparation_keeps_wireless_input_and_attaches_xbox_output_first() {
     for (xbox, wireless, expected, reopens) in [
-        (true, false, Preparation::OutputFirst, true),
-        (true, true, Preparation::OutputFirst, true),
-        (false, false, Preparation::Reconnect, true),
-        (false, true, Preparation::KeepConnection, false),
+        (true, false, PreparationMode::OutputFirst, true),
+        (true, true, PreparationMode::OutputFirst, true),
+        (false, false, PreparationMode::Reconnect, true),
+        (false, true, PreparationMode::KeepConnection, false),
     ] {
-        let preparation = Preparation::for_device(xbox, wireless);
-        assert_eq!(preparation, expected);
+        let preparation =
+            Preparation::for_device(r"\\?\HID#fixture#{guid}", xbox, wireless).unwrap();
+        assert_eq!(preparation.mode, expected);
         assert_eq!(preparation.reopens_input(), reopens);
     }
 }
@@ -39,6 +40,23 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         active: true,
         inverse: false,
     };
+    let mut owned = OwnedEntries::default();
+    assert!(
+        plan.reconcile(Persistence::Read, plan.instance_ids.clone(), &mut owned)
+            .is_empty()
+    );
+    let retained = plan.reconcile(Persistence::Save, plan.instance_ids.clone(), &mut owned);
+    assert_eq!(retained, plan.instance_ids);
+    assert_eq!(owned.hidden_devices, plan.instance_ids);
+    assert_eq!(
+        owned.allowed_clients,
+        std::slice::from_ref(&plan.executable)
+    );
+    assert!(owned.owns_activation);
+    assert_eq!(
+        plan.reconcile(Persistence::Read, plan.instance_ids.clone(), &mut owned),
+        retained
+    );
     assert_eq!(
         restored_snapshot(&plan, current.clone(), &plan.instance_ids),
         current
@@ -86,11 +104,11 @@ fn persistent_hiding_retains_offline_devices_and_restores_owned_entries() {
         r"BTHENUM\PADNORM-PERSISTENCE-TEST".to_owned(),
     ];
     let applied = sync(&instances);
-    assert_eq!(applied.hidden, instances);
+    assert_eq!(applied.hidden_devices, instances);
     let cloaked = Driver::open().unwrap().snapshot().unwrap();
     assert!(cloaked.active);
     assert!(instances.iter().all(|id| contains(&cloaked.blacklist, id)));
     assert_eq!(sync(&instances), applied);
-    assert!(sync(&[]).hidden.is_empty());
+    assert!(sync(&[]).hidden_devices.is_empty());
     assert_eq!(Driver::open().unwrap().snapshot().unwrap(), before);
 }

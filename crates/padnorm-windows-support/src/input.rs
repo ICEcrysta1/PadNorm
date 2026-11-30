@@ -48,7 +48,7 @@ pub enum MouseAction {
 #[derive(Debug)]
 pub enum SubmitError {
     Failed(io::Error),
-    Rejected(u32),
+    Rejected,
 }
 
 /// 提交物理键边沿，键名使用应用映射的固定标识。
@@ -273,7 +273,7 @@ fn send_input(input: &INPUT) -> Result<(), SubmitError> {
     Err(if error.raw_os_error().is_some_and(|code| code != 0) {
         SubmitError::Failed(error)
     } else {
-        SubmitError::Rejected(sent)
+        SubmitError::Rejected
     })
 }
 

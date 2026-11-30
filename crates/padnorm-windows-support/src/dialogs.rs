@@ -1,6 +1,7 @@
 //! Windows 原生文件选择对话框。
 
 use std::ffi::OsString;
+use std::io;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 
@@ -28,7 +29,7 @@ pub fn select_file(
     title: &str,
     filter: Filter<'_>,
     suggested: Option<(&str, &str)>,
-) -> Result<Option<PathBuf>, u32> {
+) -> io::Result<Option<PathBuf>> {
     let mut file = vec![0u16; 32768];
     let mut extension = Vec::new();
     if let Some((name, suffix)) = suggested {
@@ -72,7 +73,11 @@ pub fn select_file(
     };
     if result == 0 {
         let error = unsafe { CommDlgExtendedError() };
-        return if error == 0 { Ok(None) } else { Err(error) };
+        return if error == 0 {
+            Ok(None)
+        } else {
+            Err(io::Error::other(format!("CommDlgExtendedError {error:#x}")))
+        };
     }
     let end = file
         .iter()

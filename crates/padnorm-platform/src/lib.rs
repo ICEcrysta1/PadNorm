@@ -1,4 +1,6 @@
 //! 按编译目标选择 PadNorm 的原生服务。
+//!
+//! 调用方通过操作接口使用设备隔离、虚拟输出就绪、本地通信等服务。
 
 pub mod notification;
 #[cfg(not(windows))]

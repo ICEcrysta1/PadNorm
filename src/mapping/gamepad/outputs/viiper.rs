@@ -1,7 +1,6 @@
 //! 本地化 VIIPER 错误并完成虚拟设备的退出清理。
 
 use std::io;
-use std::time::Duration;
 
 use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
@@ -15,26 +14,10 @@ pub(super) fn localize(error: io::Error) -> io::Error {
 
 pub(super) fn cancel_reconnect(port: u16, bus: u32) {
     match padnorm_platform::virtual_usb::cancel_reconnect(port, bus) {
-        Ok(Some(mut child)) => {
-            match crate::wait::wait_for(Duration::from_secs(2), Duration::from_millis(10), || {
-                child.try_wait()
-            }) {
-                Ok(Some(status)) if !status.success() => {
-                    padnorm_platform::notification::diagnostic(message::err_device_usbip_cancel(
-                        &status,
-                    ));
-                }
-                Ok(Some(_)) => {}
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    padnorm_platform::notification::diagnostic(
-                        message::err_device_usbip_cancel_timeout(),
-                    );
-                }
-            }
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+            padnorm_platform::notification::diagnostic(message::err_device_usbip_cancel_timeout())
         }
-        Ok(None) => {}
         Err(error) => {
             padnorm_platform::notification::diagnostic(message::err_device_usbip_cleanup(&error))
         }

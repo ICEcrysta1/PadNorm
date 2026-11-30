@@ -44,19 +44,19 @@ const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
 
 #[derive(Debug)]
 pub enum Error {
-    HidPath,
-    Property,
-    InstanceKind,
-    UsbPort,
+    InvalidIdentity,
+    InvalidProperty,
+    UnsupportedDevice,
+    InvalidUsbPort,
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
-            Self::HidPath => "实体 HID 路径格式无效",
-            Self::Property => "设备属性的类型或长度无效",
-            Self::InstanceKind => "所选设备不是 HID 或 XUSB 手柄实例",
-            Self::UsbPort => "手柄 USB 端口号无效",
+            Self::InvalidIdentity => "实体 HID 路径格式无效",
+            Self::InvalidProperty => "设备属性的类型或长度无效",
+            Self::UnsupportedDevice => "所选设备不是 HID 或 XUSB 手柄实例",
+            Self::InvalidUsbPort => "手柄 USB 端口号无效",
         })
     }
 }
@@ -102,11 +102,11 @@ pub fn arrival_timestamp() -> u64 {
 }
 
 /// HID/XUSB 接口路径转换为统一大写的实例 ID；蓝牙内嵌服务 GUID 保留，只剥离末尾接口 GUID。
-pub fn interface_instance(path: &str) -> io::Result<String> {
+pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
     path.strip_prefix(r"\\?\")
         .and_then(|path| path.rsplit_once("#{"))
         .map(|(instance, _)| instance.replace('#', "\\").to_ascii_uppercase())
-        .ok_or_else(|| io::Error::other(Error::HidPath))
+        .ok_or_else(|| io::Error::other(Error::InvalidIdentity))
 }
 
 /// 蓝牙链路断开后 Windows 仍可能保留 HID 节点，按所选实例对应的蓝牙地址查询连接状态。
@@ -293,7 +293,7 @@ pub(crate) fn device_property<const N: usize>(
         )
     })?;
     if size as usize != N || property_type != expected_type {
-        return Err(io::Error::other(Error::Property));
+        return Err(io::Error::other(Error::InvalidProperty));
     }
     Ok(value)
 }
@@ -343,7 +343,7 @@ pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(Error::InstanceKind));
+        return Err(io::Error::other(Error::UnsupportedDevice));
     }
     loop {
         let mut parent = 0;
@@ -359,7 +359,7 @@ pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
                 DEVPROP_TYPE_UINT32,
             )?);
             if port == 0 {
-                return Err(io::Error::other(Error::UsbPort));
+                return Err(io::Error::other(Error::InvalidUsbPort));
             }
             return Ok(UsbDevice {
                 node,
@@ -377,7 +377,7 @@ pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-        return Err(io::Error::other(Error::InstanceKind));
+        return Err(io::Error::other(Error::UnsupportedDevice));
     }
     let mut parent = 0;
     check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;

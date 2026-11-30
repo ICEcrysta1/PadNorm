@@ -1,4 +1,4 @@
-//! 设备线程只投递和取回数据；管道等待、Lua 卡死与进程回收不占用设备线程。
+//! 设备线程只投递和取回数据，通信等待、Lua 卡死与进程回收不占用设备线程。
 
 use std::collections::VecDeque;
 use std::io;
@@ -263,15 +263,15 @@ async fn supervise(
     command
         .arg("--plugin-worker")
         .arg(&directory)
-        .arg(listener.address());
+        .arg(listener.endpoint());
     #[cfg(test)]
-    tests::configure_worker(&mut command, &directory, listener.address());
-    let (mut child, _job) = spawn_worker(&mut command)?;
+    tests::configure_worker(&mut command, &directory, listener.endpoint());
+    let (mut child, _guard) = spawn_worker(&mut command)?;
     let result = async {
         let connection = tokio::select! {
             result = listener.accept() => result?,
             _ = &mut stop => return Ok(()),
-            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(message::err_plugin_pipe_timeout())),
+            _ = tokio::time::sleep(TIMEOUT) => return Err(io::Error::other(message::err_plugin_connection_timeout())),
         };
         let (mut reader, mut writer) = tokio::io::split(connection);
         tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))

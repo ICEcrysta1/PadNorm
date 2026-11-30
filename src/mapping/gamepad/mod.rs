@@ -35,7 +35,7 @@ pub(crate) use device::StatusUpdate;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
-pub use device::run_guardian_if_requested;
+pub use device::run_internal_task_if_requested;
 pub(crate) use inputs::Input;
 #[cfg(test)]
 pub(crate) use inputs::RawInput;

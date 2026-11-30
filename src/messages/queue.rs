@@ -15,8 +15,8 @@ pub enum Category {
     Mapping,
     /// 全局设置与配置读写。
     Settings,
-    /// HidHide 设备隐藏。
-    Hidhide,
+    /// 实体设备隔离与恢复。
+    Isolation,
     /// 插件加载与运行。
     Plugin,
     /// 设备发现与会话。

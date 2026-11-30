@@ -20,7 +20,7 @@ Vision_output/
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── build.rs                            按目标启用桌面组件并分派原生构建，提供缓存校验、路径检查及增量部署工具
 ├── crates/
-│   ├── padnorm-platform/               按 Cargo 编译目标选择平台实现，统一提供原生服务入口
+│   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
@@ -225,7 +225,7 @@ Vision_output/
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
 │   │   │   │   ├── sdl.rs              SDL3 标准手柄发现、型号识别、事件、触点及传感器快照、实体电量、震动和灯色
-│   │   │   │   ├── session.rs          SDL 实体、HidHide 租约、同型号虚拟设备和反馈的共同生命周期
+│   │   │   │   ├── session.rs          SDL 实体、平台隔离租约、同型号虚拟设备和反馈的共同生命周期
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、会话启停与转发统计
@@ -243,7 +243,7 @@ Vision_output/
 │   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
 │   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
 │   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           VIIPER 退出清理的等待与本地化诊断
+│   │   │       └── viiper.rs           VIIPER 错误与平台重连清理结果的本地化诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、显示名称与期望按键状态

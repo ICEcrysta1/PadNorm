@@ -2,9 +2,9 @@
 
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
-use padnorm_platform::virtual_usb::XboxSlot;
+use padnorm_platform::virtual_usb;
+use padnorm_platform::virtual_usb::OutputError;
 use padnorm_viiper::Feedback;
 use padnorm_viiper::xbox::Xbox360;
 
@@ -16,17 +16,18 @@ pub(crate) struct NativeDevice(Xbox360);
 
 impl NativeDevice {
     pub fn open(path: &Path, port: u16) -> io::Result<Self> {
-        let slot =
-            XboxSlot::available()?.ok_or_else(|| io::Error::other(DeviceError::XInputSlots))?;
-        // 应用和测试传入随构建部署的 VIIPER 运行库。
-        let device = unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }
-            .map_err(viiper::localize)?;
-        // 挂接后等虚拟输出占用槽位，再允许会话恢复实体。
-        crate::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
-            Ok(slot.ready().then_some(()))
-        })?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, DeviceError::XInputReady))?;
-        Ok(Self(device))
+        virtual_usb::attach_xbox(|| {
+            // 应用和测试传入随构建部署的 VIIPER 运行库。
+            unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }.map_err(viiper::localize)
+        })
+        .map_err(|error| {
+            let kind = error.kind();
+            match error.downcast::<OutputError>() {
+                Ok(error) => io::Error::new(kind, DeviceError::Output(error)),
+                Err(error) => error,
+            }
+        })
+        .map(Self)
     }
 
     pub fn feedback(&self) -> Feedback {

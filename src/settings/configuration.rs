@@ -31,17 +31,17 @@ fn enabled_by_default() -> bool {
 pub(crate) struct ControllerState {
     pub mapped: BTreeMap<String, Vec<String>>,
     pub device_names: BTreeMap<String, String>,
-    pub hidden: Vec<String>,
-    pub applications: Vec<String>,
-    pub activated: bool,
+    pub hidden_devices: Vec<String>,
+    pub allowed_clients: Vec<String>,
+    pub owns_activation: bool,
 }
 
 impl ControllerState {
     #[cfg(test)]
     pub(crate) fn update_hiding(&mut self, next: &Self) {
-        self.hidden.clone_from(&next.hidden);
-        self.applications.clone_from(&next.applications);
-        self.activated = next.activated;
+        self.hidden_devices.clone_from(&next.hidden_devices);
+        self.allowed_clients.clone_from(&next.allowed_clients);
+        self.owns_activation = next.owns_activation;
     }
 
     pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
@@ -261,9 +261,9 @@ impl Settings {
         if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
             field!(state, settings.controller_state, mapped);
             field!(state, settings.controller_state, device_names);
-            field!(state, settings.controller_state, hidden);
-            field!(state, settings.controller_state, applications);
-            field!(state, settings.controller_state, activated);
+            field!(state, settings.controller_state, hidden_devices);
+            field!(state, settings.controller_state, allowed_clients);
+            field!(state, settings.controller_state, owns_activation);
         }
         if let Some(sources) = value
             .get("repositories")

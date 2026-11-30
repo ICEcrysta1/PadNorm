@@ -204,7 +204,7 @@ impl Status {
             }
         };
         self.discovery_error = None;
-        // LastArrivalDate 与尝试结束时间均为 FILETIME；内部重枚举和排队中的旧快照不能重新授权尝试。
+        // 使用平台提供的同一时基比较到达记录与尝试结束时间，内部重枚举和排队中的旧快照不能重新触发尝试。
         auto_attempted.retain(|id, completed| {
             devices
                 .iter()
