@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Device thread terminated unexpectedly" };
-    (err_windows_usb_required) => { "This device backend requires Windows USB" };
+    (err_desktop_backend_unavailable) => { "This build has no desktop device backend" };
     (err_program_directory) => { "Cannot locate the program directory" };
     (err_settings_finite_width) => { "window.{name} must be finite" };
     (err_settings_positive_height) => { "window.height must be finite and positive" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} failed: {error}" };
-    (err_input_rejected) => { "Windows rejected the {context} event (SendInput: {sent}/1)" };
+    (err_input_rejected) => { "The system rejected the {context} event ({sent}/1 accepted)" };
     (err_input_press) => { "press" };
     (err_input_release) => { "release" };
     (err_input_keyboard) => { "keyboard key {key} {action}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "Cannot create button hit region" };
     (err_ui_outline_transform) => { "Invalid button outline transform" };
     (err_ui_outline_vector) => { "Button outline must be an SVG vector path" };
-    (err_ui_native_window) => { "Native titlebar buttons require a Windows window" };
-    (err_ui_dwm) => { "DWM call failed: {status:#x}" };
+    (err_ui_native_window) => { "Native title bar buttons require a compatible window handle" };
+    (err_ui_native_frame) => { "Native window frame setup failed ({status:#x})" };
     (err_ui_layout_duplicate) => { "Duplicate control identity in built-in layout" };
     (err_ui_layout_unsupported) => { "Built-in layout declares a control unsupported by this model" };
     (err_ui_layout_outline) => { "Clickable physical control has no SVG outline" };

@@ -266,14 +266,13 @@ impl Mapper {
         if changed {
             self.invalidate_layer_plugins(&[0, 1, 2, 3]);
         }
-        if let Some(sources) = self.prepare() {
-            self.state.shifts.previous = sources;
+        if let Some(input) = self.last_input {
+            self.state.shifts.previous = self.prepare(&input);
             self.state.layers[0].reset(&self.state.shifts.previous[0]);
         }
     }
 
-    fn prepare(&mut self) -> Option<[PressTable<bool>; 4]> {
-        let input = self.last_input.as_ref()?;
+    fn prepare(&mut self, input: &Input) -> [PressTable<bool>; 4] {
         let (regions, fallback) = self.touchpad.process(
             input.touched,
             input
@@ -298,22 +297,28 @@ impl Mapper {
                 value: if pressed { 255 } else { 0 },
             }
         });
-        Some(std::array::from_fn(|index| {
+        std::array::from_fn(|index| {
             self.state.layers[index].prepare(&self.profiles[index], &physical)
-        }))
+        })
     }
 
     pub(crate) fn apply(&mut self, input: Input, contributions: &[OutputFrame]) -> GamepadOutput {
-        self.last_input = Some(input);
-        self.reapply(contributions).expect("映射前已收到输入")
+        self.apply_at(input, self.state.started.elapsed(), contributions)
     }
 
     pub(crate) fn reapply(&mut self, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
-        self.apply_at(self.state.started.elapsed(), contributions)
+        let input = self.last_input?;
+        Some(self.apply_at(input, self.state.started.elapsed(), contributions))
     }
 
-    fn apply_at(&mut self, now: Duration, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
-        let sources = self.prepare()?;
+    fn apply_at(
+        &mut self,
+        input: Input,
+        now: Duration,
+        contributions: &[OutputFrame],
+    ) -> GamepadOutput {
+        self.last_input = Some(input);
+        let sources = self.prepare(&input);
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
         self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
@@ -325,14 +330,22 @@ impl Mapper {
             self.state.plugin_owners = PluginOwners::default();
             self.state.layers[layer].reset(&baseline[layer]);
         }
-        let raw = &self.last_input.as_ref().expect("映射前已收到输入").raw;
-        self.state.layers[layer].process(&self.bindings[layer], &self.state.consumed, raw, now);
+        self.state.layers[layer].process(
+            &self.bindings[layer],
+            &self.state.consumed,
+            &input.raw,
+            now,
+        );
         // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
-        Some(self.remix(if switched { &[] } else { contributions }))
+        self.remix(if switched { &[] } else { contributions })
     }
 
     /// 异步插件结果只重做归并，不重复执行切换或连发。
     pub(crate) fn remix(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
+        #[expect(
+            clippy::expect_used,
+            reason = "归并只在完成至少一次实体映射后执行，并沿用缓存的输入"
+        )]
         let input = self.last_input.as_ref().expect("映射前已收到输入");
         let active_layer = self.state.shifts.layer;
         let profile = &self.profiles[active_layer];
@@ -397,6 +410,7 @@ impl Mapper {
                 AxisOutput::Stick(config.with_plugin(state, contribution))
             }
             AxisConfig::Trigger(config) => {
+                #[expect(clippy::expect_used, reason = "已验证的扳机配置只能绑定到扳机轴")]
                 let button = GamepadButton::for_axis(axis).expect("扳机提供按压映射身份");
                 let trigger = &mut layer.triggers[axis];
                 // 附加插件无结果时，保留实体映射和实体快速触发状态。

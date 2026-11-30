@@ -10,9 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::RwLock;
-#[cfg(windows)]
 use std::sync::atomic::AtomicU64;
-#[cfg(windows)]
 use std::sync::atomic::Ordering;
 
 use padnorm_plugin_api::Button;
@@ -25,15 +23,14 @@ use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 
-#[cfg(windows)]
-use super::manager;
-#[cfg(windows)]
 use super::manifest::apply_config_value;
 use super::manifest::invalid;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_id;
 use super::manifest::validate_manifest;
+use super::preferences::Preference;
+use super::preferences::with_preferences;
 use crate::files::io::read_text;
 use crate::i18n::localized_text;
 use crate::i18n::message;
@@ -50,9 +47,7 @@ pub struct Registry {
     diagnostics: Vec<Diagnostic>,
     pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
     locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
-    #[cfg(windows)]
-    pub(crate) preferences: BTreeMap<String, manager::Preference>,
-    #[cfg(windows)]
+    pub(crate) preferences: BTreeMap<String, Preference>,
     icons: BTreeMap<PathBuf, Arc<PngIcon>>,
 }
 
@@ -115,7 +110,6 @@ impl PluginEntry {
 }
 
 /// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
-#[cfg(windows)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PngIcon {
     pub width: u32,
@@ -123,7 +117,6 @@ pub struct PngIcon {
     pub rgba: Vec<u8>,
 }
 
-#[cfg(windows)]
 impl PngIcon {
     pub(super) fn from_pixmap(image: resvg::tiny_skia::Pixmap) -> Self {
         let rgba = image
@@ -146,11 +139,10 @@ static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
 // 首次扫描失败不缓存错误；初始化串行，后续调用可重试。
 static REGISTRY_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
-#[cfg(windows)]
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
 
 /// 调用方必须先读代数再取快照，保证记录的代数不超前于实际持有的快照。
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) fn registry_version() -> u64 {
     REGISTRY_VERSION.load(Ordering::Acquire)
 }
@@ -163,39 +155,40 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
 }
 
 /// 只读取已发布的不可变快照，界面可在启动扫描期间继续工作。
+#[cfg(padnorm_desktop)]
 pub(crate) fn registry_snapshot() -> Option<Arc<Registry>> {
-    REGISTRY
-        .get()
-        .map(|slot| slot.read().expect("插件注册表锁已中毒").clone())
+    REGISTRY.get()?.read().ok().map(|snapshot| snapshot.clone())
 }
 
 /// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
-    if let Some(registry) = registry_snapshot() {
-        return Ok(registry);
+    registry_slot()?
+        .read()
+        .map(|snapshot| snapshot.clone())
+        .map_err(|error| invalid(error.to_string()))
+}
+
+fn registry_slot() -> io::Result<&'static RwLock<Arc<Registry>>> {
+    if let Some(slot) = REGISTRY.get() {
+        return Ok(slot);
     }
     let _init = REGISTRY_INIT
         .lock()
         .map_err(|error| invalid(error.to_string()))?;
-    if let Some(registry) = registry_snapshot() {
-        return Ok(registry);
+    if let Some(slot) = REGISTRY.get() {
+        return Ok(slot);
     }
-    let registry = Registry::load(&directory()?)?;
-    #[cfg(windows)]
-    let registry = manager::with_preferences(registry)?;
+    let registry = with_preferences(Registry::load(&directory()?)?)?;
     let slot = REGISTRY.get_or_init(|| RwLock::new(Arc::new(registry)));
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
-    Ok(slot.read().expect("插件注册表锁已中毒").clone())
+    Ok(slot)
 }
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) fn publish(registry: Registry) -> io::Result<()> {
-    let _ = self::registry()?;
-    *REGISTRY
-        .get()
-        .expect("注册表已初始化")
+    *registry_slot()?
         .write()
-        .expect("插件注册表锁已中毒") = Arc::new(registry);
+        .map_err(|error| invalid(error.to_string()))? = Arc::new(registry);
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     Ok(())
 }
@@ -216,7 +209,7 @@ macro_rules! control_target {
             pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
             }
-            #[cfg(windows)]
+            #[cfg(padnorm_desktop)]
             pub(crate) fn declaration<'a>(
                 &self,
                 registry: &'a Registry,
@@ -260,7 +253,7 @@ impl Registry {
     }
 
     /// 刷新时保留已注册目录的 GUID 归属，后出现的重复项不能取代它。
-    #[cfg(windows)]
+    #[cfg(any(padnorm_desktop, test))]
     pub(crate) fn reload(&self, directory: &Path) -> io::Result<Self> {
         Self::read_directory(directory, Some(self))
     }
@@ -285,7 +278,7 @@ impl Registry {
             for entry in entries {
                 let entry = entry?;
                 if entry.file_type()?.is_dir() {
-                    paths.push((source, entry.path().join("manifest.yaml")));
+                    paths.push((source, entry.path()));
                 }
             }
         }
@@ -294,10 +287,9 @@ impl Registry {
         let mut declarations = Vec::new();
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
-        for (source, path) in paths {
-            let directory = path.parent().expect("清单位于插件目录内");
+        for (source, directory) in paths {
             let manifest_path =
-                crate::paths::checked_target(Some(directory), Path::new("manifest.yaml"));
+                crate::paths::checked_target(Some(&directory), Path::new("manifest.yaml"));
             let updated_at = manifest_path
                 .as_ref()
                 .ok()
@@ -334,13 +326,13 @@ impl Registry {
                 }
                 origins.insert(manifest.guid.clone(), source);
             }
-            declarations.push((source, path, content, manifest, updated_at));
+            declarations.push((source, directory, content, manifest, updated_at));
         }
         let mut registry = Self::default();
-        for (source, path, content, manifest, updated_at) in declarations {
+        for (source, directory, content, manifest, updated_at) in declarations {
             let mut entry = PluginEntry {
                 source,
-                directory: path.parent().expect("插件清单路径有父目录").to_owned(),
+                directory,
                 manifest: None,
                 diagnostics: Vec::new(),
                 updated_at,
@@ -368,7 +360,6 @@ impl Registry {
                 });
                 if let Some((previous_entry, previous)) = reusable {
                     entry.diagnostics = previous_entry.diagnostics.clone();
-                    #[cfg(windows)]
                     for (path, icon) in previous
                         .icons
                         .iter()
@@ -377,10 +368,7 @@ impl Registry {
                         registry.icons.insert(path.clone(), icon.clone());
                     }
                 } else {
-                    #[cfg(windows)]
-                    {
-                        entry.diagnostics = registry.load_icons(&manifest, &entry.directory);
-                    }
+                    entry.diagnostics = registry.load_icons(&manifest, &entry.directory);
                 }
                 if conflicts.contains(&manifest.guid) {
                     let incumbent = previous.and_then(|registry| {
@@ -411,9 +399,8 @@ impl Registry {
                 entry.manifest_text = content.clone();
                 entry.assets = assets;
                 let guid = manifest.guid.clone();
-                registry.register_manifest(manifest)?;
+                registry.register_manifest(manifest, entry.directory.clone())?;
                 registry.configurations.insert(guid, configuration);
-                *registry.directories.last_mut().expect("刚注册的插件") = entry.directory.clone();
                 Ok::<(), io::Error>(())
             })();
             if let Err(error) = result {
@@ -423,7 +410,10 @@ impl Registry {
                         .as_ref()
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
-                    message: crate::i18n::display::context(path.display(), error),
+                    message: crate::i18n::display::context(
+                        entry.directory.join("manifest.yaml").display(),
+                        error,
+                    ),
                 });
             }
             registry
@@ -437,10 +427,14 @@ impl Registry {
     /// 完整校验后一次加入，失败不会留下部分注册项。
     pub fn register(&mut self, mut manifest: Manifest) -> io::Result<()> {
         manifest.guid.make_ascii_lowercase();
-        self.register_manifest(Arc::new(manifest))
+        self.register_manifest(Arc::new(manifest), PathBuf::new())
     }
 
-    pub(super) fn register_manifest(&mut self, manifest: Arc<Manifest>) -> io::Result<()> {
+    pub(super) fn register_manifest(
+        &mut self,
+        manifest: Arc<Manifest>,
+        directory: PathBuf,
+    ) -> io::Result<()> {
         validate_manifest(&manifest)?;
         if self
             .manifests
@@ -469,7 +463,7 @@ impl Registry {
             }
         }
         self.manifests.push(manifest);
-        self.directories.push(PathBuf::new());
+        self.directories.push(directory);
         Ok(())
     }
 
@@ -481,20 +475,27 @@ impl Registry {
     pub fn themes(
         &self,
     ) -> impl Iterator<Item = (&Manifest, &padnorm_plugin_api::ThemeDeclaration)> {
-        self.manifests.iter().flat_map(|manifest| {
-            #[cfg(windows)]
-            let enabled = self.enabled(&manifest.guid);
-            #[cfg(not(windows))]
-            let enabled = true;
-            manifest
-                .themes
-                .iter()
-                .filter(move |_| enabled)
-                .map(move |theme| (manifest.as_ref(), theme))
-        })
+        self.manifests
+            .iter()
+            .filter(|manifest| self.enabled(&manifest.guid))
+            .flat_map(|manifest| {
+                manifest
+                    .themes
+                    .iter()
+                    .map(move |theme| (manifest.as_ref(), theme))
+            })
     }
 
-    #[cfg(windows)]
+    pub(crate) fn enabled(&self, guid: &str) -> bool {
+        self.preferences.get(guid).is_none_or(|item| item.enabled)
+    }
+
+    #[cfg(padnorm_desktop)]
+    pub(crate) fn last_used(&self, guid: &str) -> u64 {
+        self.preferences.get(guid).map_or(0, |item| item.last_used)
+    }
+
+    #[cfg(padnorm_desktop)]
     pub(crate) fn theme_plugin(&self, selection: &ControlId) -> Option<usize> {
         self.manifests.iter().position(|manifest| {
             manifest.guid == selection.plugin
@@ -513,7 +514,6 @@ impl Registry {
         configuration
             .fields
             .retain(|field| field.scope == ConfigScope::Global);
-        #[cfg(windows)]
         if let Some(preference) = self.preferences.get(guid) {
             for field in &mut configuration.fields {
                 if let Some(value) = preference.config.get(&field.id) {
@@ -539,7 +539,6 @@ impl Registry {
         &self.diagnostics
     }
 
-    #[cfg(windows)]
     fn load_icons(&mut self, manifest: &Manifest, directory: &Path) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         let paths: BTreeSet<_> = manifest
@@ -577,18 +576,16 @@ impl Registry {
         diagnostics
     }
 
-    #[cfg(windows)]
     pub fn logo(&self, entry: &PluginEntry) -> Option<&PngIcon> {
         self.logo_asset(entry).map(Arc::as_ref)
     }
 
-    #[cfg(windows)]
     pub(crate) fn logo_asset(&self, entry: &PluginEntry) -> Option<&Arc<PngIcon>> {
         let path = entry.manifest.as_ref()?.logo.as_ref()?;
         self.icons.get(&entry.directory.join(path))
     }
 
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     pub(crate) fn button_icon(&self, target: &ButtonTarget) -> Option<&Arc<PngIcon>> {
         let (plugin, control) = target.location(self)?;
         let path = self.manifests[plugin].buttons[control].icon.as_ref()?;

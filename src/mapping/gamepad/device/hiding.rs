@@ -95,23 +95,16 @@ impl HidingLease {
 
 pub(super) fn activate<T>(
     instance_id: &str,
-    prepare_device: impl FnOnce(&str) -> io::Result<T>,
-) -> io::Result<(HidingLease, T)> {
-    native::activate(instance_id, HOOKS, prepare_device)
+    preparation: native::Preparation,
+    open_output: impl FnOnce() -> io::Result<T>,
+) -> io::Result<(HidingLease, Option<T>)> {
+    native::activate(instance_id, HOOKS, preparation, open_output)
         .map(|(lease, device)| (HidingLease(lease), device))
         .map_err(localize_error)
 }
 
 pub fn run_guardian_if_requested() -> io::Result<bool> {
     native::run_guardian_if_requested(HOOKS).map_err(localize_error)
-}
-
-pub(super) fn reconnect_device(instance: &str) -> io::Result<()> {
-    native::reconnect_device(instance).map_err(localize_error)
-}
-
-pub(super) fn suspend_device(instance: &str) -> io::Result<native::SuspendedDevice> {
-    native::suspend_device(instance, report).map_err(localize_error)
 }
 
 fn contains(entries: &[String], value: &str) -> bool {
@@ -174,15 +167,13 @@ pub(crate) fn remember_mapping(
     id: &str,
     name: Option<&str>,
 ) -> io::Result<crate::settings::ControllerState> {
-    let instances = name
-        .map(|_| native::mapping_instances(id).map_err(localize_error))
-        .transpose()?;
+    let mapping = name
+        .map(|name| native::mapping_instances(id).map(|instances| (name, instances)))
+        .transpose()
+        .map_err(localize_error)?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
-        if let Some(name) = name {
-            state.mapped.insert(
-                id.to_owned(),
-                instances.expect("登记持久映射前已读取设备实例"),
-            );
+        if let Some((name, instances)) = mapping {
+            state.mapped.insert(id.to_owned(), instances);
             state.device_names.insert(id.to_owned(), name.to_owned());
         } else {
             state.mapped.remove(id);

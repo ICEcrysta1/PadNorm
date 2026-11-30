@@ -165,17 +165,7 @@ impl Page {
         if !self.selected.is_supported(self.capabilities) {
             return iced::widget::Space::new().into();
         }
-        properties::view(
-            palette,
-            (self.device, self.capabilities),
-            self.selected,
-            &self.draft.layers[self.layer],
-            self.layer,
-            self.layer_changes().contains(&self.selected),
-            busy,
-            registry,
-            icons,
-        )
+        properties::view(self.into(), palette, busy, registry, icons)
     }
 }
 

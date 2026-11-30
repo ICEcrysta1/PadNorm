@@ -1,11 +1,10 @@
-//! 本地插件的全局偏好、安装与卸载；文件操作在界面后台任务中执行。
+//! 本地插件的偏好修改、安装与卸载；文件操作在界面后台任务中执行。
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
@@ -15,14 +14,16 @@ use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Manifest;
-use serde::Deserialize;
-use serde::Serialize;
 
 use super::PluginSource;
 use super::Registry;
 use super::directory;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
+use super::preferences::Preferences;
+use super::preferences::parse_preferences;
+use super::preferences::preferences_path;
+use super::preferences::with_preferences;
 use super::registry;
 use crate::files::io::read_text;
 use crate::i18n::message;
@@ -30,80 +31,10 @@ use crate::paths::checked_target;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
-type Preferences = BTreeMap<String, Preference>;
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(default)]
-pub(crate) struct Preference {
-    pub enabled: bool,
-    pub last_used: u64,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) config: BTreeMap<String, ConfigValue>,
-}
-
-impl Default for Preference {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            last_used: 0,
-            config: BTreeMap::new(),
-        }
-    }
-}
-
-fn preferences_path() -> io::Result<PathBuf> {
-    Ok(crate::files::directory()?.join("plugins.yaml"))
-}
-
-fn read_preferences(path: &Path) -> io::Result<(Option<String>, Preferences)> {
-    use crate::files::io::read_if_present;
-    use crate::files::io::repair_file;
-
-    let Some(text) = read_if_present(path)? else {
-        return Ok((None, Preferences::new()));
-    };
-    if let Ok(preferences) = serde_saphyr::from_str::<Preferences>(&text) {
-        return Ok((Some(text), preferences));
-    }
-    let salvaged = repair_preferences(&text);
-    let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
-    let current = repair_file(path, Some(&text), &yaml)?;
-    let preferences = parse_preferences(&current);
-    Ok((Some(current), preferences))
-}
-
-/// 严格解析偏好，损坏则抢救可识别条目（read_preferences 与 save 共用）。
-fn parse_preferences(text: &str) -> Preferences {
-    serde_saphyr::from_str(text).unwrap_or_else(|_| repair_preferences(text))
-}
-
-/// 松散解析损坏的 plugins.yaml，捡回能识别的偏好条目，认不出的丢弃（整体乱码则空默认）。
-fn repair_preferences(content: &str) -> Preferences {
-    use serde_json::Value;
-    let Ok(root) = serde_saphyr::from_str::<BTreeMap<String, Value>>(content) else {
-        return Preferences::new();
-    };
-    root.into_iter()
-        .filter_map(|(guid, value)| {
-            serde_json::from_value::<Preference>(value)
-                .ok()
-                .map(|preference| (guid, preference))
-        })
-        .collect()
-}
-
-pub(super) fn with_preferences(mut registry: Registry) -> io::Result<Registry> {
-    (_, registry.preferences) = read_preferences(&preferences_path()?)?;
-    Ok(registry)
-}
-
-impl Registry {
-    pub(crate) fn enabled(&self, guid: &str) -> bool {
-        self.preferences.get(guid).is_none_or(|item| item.enabled)
-    }
-    pub(crate) fn last_used(&self, guid: &str) -> u64 {
-        self.preferences.get(guid).map_or(0, |item| item.last_used)
-    }
+fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
+    OPERATIONS
+        .lock()
+        .map_err(|error| io::Error::other(format!("插件管理操作锁异常：{error}")))
 }
 
 fn save(
@@ -138,7 +69,7 @@ pub(crate) fn set_enabled(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
         return Err(io::Error::other(message::err_plugin_invalid_manifest()));
@@ -171,14 +102,14 @@ pub(crate) fn save_configuration(
     configuration: Configuration,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
-    let entry = registry
+    let manifest = registry
         .entries
         .iter()
         .find(|entry| entry.directory == directory && entry.is_registered())
+        .and_then(|entry| entry.manifest.as_ref())
         .ok_or_else(|| io::Error::other(message::err_plugin_missing_manifest()))?;
-    let manifest = entry.manifest.as_ref().expect("有效插件声明");
     if manifest.config.is_none() {
         return Err(io::Error::other(message::err_plugin_no_config()));
     }
@@ -222,7 +153,7 @@ pub(crate) fn save_configuration(
 /// 首次成功进入运行状态才记录使用时间，不将打开详情算作使用。
 pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
     let result = (|| {
-        let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+        let _operation = begin_operation()?;
         let registry = (*registry()?).clone();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -247,7 +178,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
 
 /// 安装能力声明文件清单中的 Lua、模块及图片。
 pub(crate) fn install(manifest_path: &Path, wake: &Wake) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let _operation = begin_operation()?;
     install_directory(manifest_path, wake, PluginSource::Offline, None)
 }
 
@@ -289,7 +220,7 @@ fn install_downloaded(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let _operation = begin_operation()?;
     let current = registry()?;
     let existing = current.entries().iter().find(|entry| {
         entry
@@ -310,10 +241,12 @@ fn install_downloaded(
     }
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(PluginSource::Online.folder()))?;
-    if existing.directory.parent() != Some(root.as_path()) {
-        return Err(io::Error::other(message::err_plugin_update_directory()));
-    }
-    let relative = Path::new(existing.directory.file_name().expect("直属插件目录"));
+    let relative = existing
+        .directory
+        .file_name()
+        .filter(|_| existing.directory.parent() == Some(root.as_path()))
+        .map(Path::new)
+        .ok_or_else(|| io::Error::other(message::err_plugin_update_directory()))?;
     if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
         return Err(io::Error::other(message::err_plugin_update_directory()));
     }
@@ -405,7 +338,7 @@ fn install_directory(
     let installed_name = replacement
         .unwrap_or(&canonical_source)
         .file_name()
-        .expect("插件目录有名称");
+        .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let destination = checked_target(Some(&root), Path::new(installed_name))?;
     fs::create_dir(&destination)?;
     let result = (|| {
@@ -422,7 +355,10 @@ fn install_directory(
                 return Err(io::Error::other(message::err_plugin_regular_file(&file)));
             }
             let target = checked_target(Some(&destination), relative)?;
-            fs::create_dir_all(target.parent().expect("已验证插件相对文件路径"))?;
+            let parent = target
+                .parent()
+                .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
+            fs::create_dir_all(parent)?;
             fs::copy(path, target)?;
         }
         let next = current.reload(&directory()?)?;
@@ -458,7 +394,7 @@ pub(crate) fn uninstall(
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
 ) -> io::Result<()> {
-    let _operation = OPERATIONS.lock().expect("插件管理操作锁异常");
+    let _operation = begin_operation()?;
     let current = registry()?;
     let entry = current
         .entries
@@ -467,10 +403,11 @@ pub(crate) fn uninstall(
         .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(entry.source.folder()))?;
-    if path.parent() != Some(root.as_path()) {
-        return Err(io::Error::other(message::err_plugin_uninstall_directory()));
-    }
-    let relative = Path::new(path.file_name().expect("直属插件目录"));
+    let relative = path
+        .file_name()
+        .filter(|_| path.parent() == Some(root.as_path()))
+        .map(Path::new)
+        .ok_or_else(|| io::Error::other(message::err_plugin_uninstall_directory()))?;
     if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
         return Err(io::Error::other(message::err_plugin_uninstall_directory()));
     }

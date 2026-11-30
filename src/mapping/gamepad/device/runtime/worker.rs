@@ -333,12 +333,17 @@ impl Runtime {
             // 设备可能已拔出；下一个发现快照会移除对应卡片。
             return false;
         };
-        let model = device.model;
-        let error = if !device.can_takeover || model.is_none() {
-            Some(message::err_device_takeover_unsupported().to_owned())
-        } else if self.active.is_some() {
+        let Some(model) = device.model.filter(|_| device.can_takeover) else {
+            self.status.set_session(
+                &id,
+                Phase::Failed(message::err_device_takeover_unsupported().to_owned()),
+                None,
+            );
+            return false;
+        };
+        let error = if self.active.is_some() {
             Some(message::err_device_release_first().to_owned())
-        } else if !model.is_some_and(|model| self.profiles.contains_key(model.id)) {
+        } else if !self.profiles.contains_key(model.id) {
             Some(message::err_device_no_profile().to_owned())
         } else {
             None
@@ -347,7 +352,6 @@ impl Runtime {
             self.status.set_session(&id, Phase::Failed(error), None);
             return false;
         }
-        let model = model.expect("已确认会话型号");
         if device.connection == Connection::Wireless && bluetooth_disconnected(&id) {
             // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
             return false;
@@ -489,7 +493,7 @@ impl Runtime {
         } else if let Some(current) = self.active.as_ref()
             && self.sdl.sample(&current.id).is_none()
         {
-            // 蓝牙重连可能复用同一个 Windows 节点。
+            // 蓝牙重连可能复用同一个设备标识。
             self.auto_attempted.remove(&current.id);
             let _ = self.close_active(None);
         }

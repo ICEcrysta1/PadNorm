@@ -96,8 +96,7 @@ impl Mapper {
         now: Duration,
         contributions: &[padnorm_plugin_api::OutputFrame],
     ) -> GamepadOutput {
-        self.last_input = Some(input);
-        self.apply_at(now, contributions).unwrap()
+        self.apply_at(input, now, contributions)
     }
 }
 
@@ -144,7 +143,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
 }
 
 #[test]
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn disabled_plugins_skip_input_frame_construction() {
     use crate::plugins::Registry;
     let mut registry = Registry::default();
@@ -509,7 +508,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
 }
 
 #[test]
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn registered_contributions_merge_before_native_encoding_for_all_models() {
     use crate::mapping::gamepad::device::models::DEVICES;
     use crate::plugins::Registry;

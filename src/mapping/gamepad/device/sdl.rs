@@ -527,7 +527,7 @@ fn battery_reading(
     Some(if !(0..=100).contains(&percent) {
         Battery::UnknownLevel
     } else if xbox {
-        // 当前 SDL 的 Xbox RawInput 和 HIDAPI 后端按离散档位返回估值。
+        // Xbox 的电量读数为离散档位估值。
         Battery::Estimated(percent as u8)
     } else {
         Battery::Percent(percent as u8)

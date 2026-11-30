@@ -18,7 +18,7 @@ Vision_output/
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按目标分派原生构建，提供缓存校验、路径检查及增量部署工具
+├── build.rs                            按目标启用桌面组件并分派原生构建，提供缓存校验、路径检查及增量部署工具
 ├── crates/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择平台实现，统一提供原生服务入口
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
@@ -59,6 +59,7 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
+│   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
@@ -300,6 +301,7 @@ Vision_output/
 │       │   ├── registry_test.rs                   清单、控件注册、图标、映射保留与资产路径
 │       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位
 │       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+│       │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
 │       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
 │       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限与测试子进程启动配置
 │       ├── ui/

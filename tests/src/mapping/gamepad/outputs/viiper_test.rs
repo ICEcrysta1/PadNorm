@@ -5,7 +5,9 @@ fn usbip_server_allocates_its_port_and_reports_occupied_addresses() {
 
     use padnorm_viiper::UsbIpServer;
 
-    let library_path = std::path::Path::new(env!("PADNORM_RUNTIME_DIR")).join("libVIIPER_raw.dll");
+    let library = padnorm_platform::virtual_usb::viiper_library().unwrap();
+    let library_path =
+        std::path::Path::new(env!("PADNORM_RUNTIME_DIR")).join(library.file_name().unwrap());
     // 使用当前构建部署的 VIIPER，只验证 TCP 绑定和释放。
     let server = unsafe { UsbIpServer::listen(&library_path, 0) }.unwrap();
     let port = server.local_port();

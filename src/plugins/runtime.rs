@@ -26,11 +26,11 @@ use tokio::sync::oneshot;
 
 use super::PluginInput;
 use super::Registry;
-use super::protocol::Request;
-use super::protocol::Response;
-use super::protocol::WorkerEvent;
-use super::protocol::receive_message;
-use super::protocol::send_message;
+use super::protocol::ipc::Request;
+use super::protocol::ipc::Response;
+use super::protocol::ipc::WorkerEvent;
+use super::protocol::ipc::receive_message;
+use super::protocol::ipc::send_message;
 use crate::i18n::message;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -96,7 +96,13 @@ impl Worker {
                 .build()
                 .and_then(|runtime| {
                     runtime.block_on(supervise(
-                        directory, start, language, receiver, &sender, warnings, &wake, stopping,
+                        directory,
+                        start,
+                        language,
+                        receiver,
+                        (&sender, warnings),
+                        &wake,
+                        stopping,
                     ))
                 });
             if let Err(error) = result {
@@ -228,7 +234,7 @@ pub(crate) fn load_theme(
         Some((&selection.id, language)),
     );
     let result = match worker.responses.recv_timeout(INITIALIZATION_TIMEOUT) {
-        Ok(WorkerEvent::Theme(colors)) => Ok(colors),
+        Ok(WorkerEvent::Theme(colors)) => Ok(*colors),
         Ok(WorkerEvent::Error(error)) => Err(io::Error::other(error)),
         Err(mpsc::RecvTimeoutError::Timeout) => Err(io::Error::other(
             message::err_plugin_initialization_timeout(),
@@ -247,8 +253,7 @@ async fn supervise(
     start: Request,
     mut language: tokio::sync::watch::Receiver<crate::settings::Language>,
     mut requests: async_mpsc::Receiver<Request>,
-    sender: &SyncSender<WorkerEvent>,
-    warnings: SyncSender<String>,
+    (sender, warnings): (&SyncSender<WorkerEvent>, SyncSender<String>),
     wake: &Wake,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
@@ -535,12 +540,15 @@ impl Runtime {
         &mut self,
         directory: &std::path::Path,
     ) -> Vec<thread::JoinHandle<()>> {
-        if let Some(index) = self.workers.iter().position(|worker| {
-            worker
-                .as_ref()
-                .is_some_and(|worker| worker.directory == directory)
-        }) {
-            let worker = self.workers[index].take().expect("已有工作进程");
+        if let Some((index, worker)) =
+            self.workers
+                .iter_mut()
+                .enumerate()
+                .find_map(|(index, slot)| {
+                    slot.take_if(|worker| worker.directory == directory)
+                        .map(|worker| (index, worker))
+                })
+        {
             self.outputs[index] = OutputFrame::default();
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));

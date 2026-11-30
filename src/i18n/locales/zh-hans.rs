@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "设备线程异常退出" };
-    (err_windows_usb_required) => { "当前设备后端仅支持 Windows USB" };
+    (err_desktop_backend_unavailable) => { "当前构建未接入桌面设备后端" };
     (err_program_directory) => { "无法确定程序所在目录" };
     (err_settings_finite_width) => { "window.{name} 必须是有限数值" };
     (err_settings_positive_height) => { "window.height 必须是有限的正数" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失败：{error}" };
-    (err_input_rejected) => { "Windows 未接受{context}事件（SendInput：{sent}/1）" };
+    (err_input_rejected) => { "系统拒绝了{context}事件（已接收 {sent}/1）" };
     (err_input_press) => { "按下" };
     (err_input_release) => { "释放" };
     (err_input_keyboard) => { "键盘 {key} 键{action}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "无法创建按钮命中区域" };
     (err_ui_outline_transform) => { "按钮轮廓变换无效" };
     (err_ui_outline_vector) => { "按钮轮廓必须是 SVG 矢量路径" };
-    (err_ui_native_window) => { "原生标题按钮需要 Windows 窗口" };
-    (err_ui_dwm) => { "DWM 调用失败：{status:#x}" };
+    (err_ui_native_window) => { "原生标题栏按钮需要兼容的窗口句柄" };
+    (err_ui_native_frame) => { "原生窗口边框设置失败（{status:#x}）" };
     (err_ui_layout_duplicate) => { "内置布局的控件身份重复" };
     (err_ui_layout_unsupported) => { "内置布局声明了型号不支持的控件" };
     (err_ui_layout_outline) => { "可点击的实体控件缺少 SVG 轮廓" };

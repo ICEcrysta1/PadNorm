@@ -39,6 +39,7 @@ Vision_output/
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
+│   │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题

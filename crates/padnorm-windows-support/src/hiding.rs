@@ -428,11 +428,35 @@ impl Drop for HidingLease {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Preparation {
+    KeepConnection,
+    Reconnect,
+    OutputFirst,
+}
+
+impl Preparation {
+    pub fn for_device(xbox: bool, wireless: bool) -> Self {
+        if xbox {
+            Self::OutputFirst
+        } else if wireless {
+            Self::KeepConnection
+        } else {
+            Self::Reconnect
+        }
+    }
+
+    pub fn reopens_input(self) -> bool {
+        self != Self::KeepConnection
+    }
+}
+
 pub fn activate<T>(
     instance_id: &str,
     hooks: Hooks,
-    prepare_device: impl FnOnce(&str) -> io::Result<T>,
-) -> io::Result<(HidingLease, T)> {
+    preparation: Preparation,
+    open_output: impl FnOnce() -> io::Result<T>,
+) -> io::Result<(HidingLease, Option<T>)> {
     let reservation = Handle::reserve()?;
     let instance_ids = device_instances(instance_id)?;
     let executable_path = std::env::current_exe()?;
@@ -504,7 +528,7 @@ pub fn activate<T>(
             return Err(HidHideError::GuardianReady(result).into());
         }
     }
-    let activated = (|| -> io::Result<T> {
+    let activated = (|| -> io::Result<Option<T>> {
         // HidHide 控制设备是独占句柄；同一次读改写期间保留它，随后立即关闭。
         let driver = Driver::open()?;
         if driver.snapshot()? != plan.before {
@@ -522,7 +546,20 @@ pub fn activate<T>(
             driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
         }
         drop(driver);
-        prepare_device(instance_id)
+        match preparation {
+            Preparation::KeepConnection => Ok(None),
+            Preparation::Reconnect => {
+                wait_device_task(&launch_device_task(CYCLE_ARGUMENT, instance_id, "")?)?;
+                Ok(None)
+            }
+            Preparation::OutputFirst => {
+                // 虚拟 Xbox 等到占用 XInput 槽位后再归还实体设备。
+                let mut suspended = suspend_device(instance_id, hooks.report)?;
+                let output = open_output()?;
+                suspended.resume()?;
+                Ok(Some(output))
+            }
+        }
     })();
     match activated {
         Ok(prepared) => Ok((lease, prepared)),
@@ -978,19 +1015,15 @@ pub fn mapping_instances(path: &str) -> io::Result<Vec<String>> {
     crate::discovery::interface_instance(path).and_then(|instance| device_instances(&instance))
 }
 
-pub fn reconnect_device(instance_id: &str) -> io::Result<()> {
-    wait_device_task(&launch_device_task(CYCLE_ARGUMENT, instance_id, "")?)
-}
-
 /// 独立进程持有恢复职责，创建虚拟设备失败或父进程退出时也会重新启用实体。
-pub struct SuspendedDevice {
+struct SuspendedDevice {
     resume: Handle,
     report: fn(Event, io::Error),
     process: Handle,
 }
 
 impl SuspendedDevice {
-    pub fn resume(&mut self) -> io::Result<()> {
+    fn resume(&mut self) -> io::Result<()> {
         self.resume.signal()?;
         wait_device_task(&self.process)
     }
@@ -1004,10 +1037,7 @@ impl Drop for SuspendedDevice {
     }
 }
 
-pub fn suspend_device(
-    instance_id: &str,
-    report: fn(Event, io::Error),
-) -> io::Result<SuspendedDevice> {
+fn suspend_device(instance_id: &str, report: fn(Event, io::Error)) -> io::Result<SuspendedDevice> {
     let prefix = format!(r"Local\VisionOutput.SuspendUsb.{}", std::process::id());
     let ready_name = format!("{prefix}.ready");
     let resume_name = format!("{prefix}.resume");

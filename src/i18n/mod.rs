@@ -4,7 +4,7 @@ pub(crate) mod display;
 #[macro_use]
 mod language;
 mod locales;
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(padnorm_desktop), allow(dead_code))]
 #[expect(
     clippy::disallowed_macros,
     reason = "统一文案函数在此生成并检查各语言的格式参数"
@@ -17,20 +17,20 @@ pub(crate) mod message;
 )]
 mod paths;
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::APP_BRAND;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::APP_NAME;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::APP_VERSION;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::button_label;
 pub(crate) use display::localized_text;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::milliseconds;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::percent;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use display::sensitivity;
 pub use language::Language;
 pub(crate) use language::language;

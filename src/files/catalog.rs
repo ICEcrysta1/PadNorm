@@ -274,17 +274,18 @@ impl Snapshot {
         if source == name {
             return Self::read(directory, self.device);
         }
-        let previous = current.settings.devices[self.device.id].clone();
-        let catalog = current
-            .settings
-            .devices
-            .get_mut(self.device.id)
-            .expect("有效设置包含当前设备的配置目录");
+        let catalog = current.catalog_mut()?;
+        let previous = catalog.clone();
         *catalog
             .profiles
             .iter_mut()
             .find(|item| item.as_str() == source)
-            .expect("待重命名的配置已登记") = name.clone();
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    message::err_mapping_registered(),
+                )
+            })? = name.clone();
         if catalog.active == source {
             catalog.active = name.clone();
         }
@@ -349,12 +350,8 @@ impl Snapshot {
 
     pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
-        let previous_catalog = current.settings.devices[self.device.id].clone();
-        let catalog = current
-            .settings
-            .devices
-            .get_mut(self.device.id)
-            .expect("有效设置包含当前设备的配置目录");
+        let catalog = current.catalog_mut()?;
+        let previous_catalog = catalog.clone();
         let index = catalog
             .profiles
             .iter()
@@ -433,6 +430,16 @@ pub(super) struct Baseline<'a> {
 }
 
 impl<'a> Baseline<'a> {
+    fn catalog_mut(&mut self) -> io::Result<&mut DeviceProfiles> {
+        let id = self.snapshot.device.id;
+        self.settings.devices.get_mut(id).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                message::err_settings_missing_device(&id),
+            )
+        })
+    }
+
     /// 激活配置原文已核对；其他配置单独读取并校验。
     pub(super) fn profile_text(&self, path: &Path) -> io::Result<Cow<'a, str>> {
         if path == self.snapshot.path {
@@ -466,13 +473,9 @@ impl<'a> Baseline<'a> {
     ) -> io::Result<Snapshot> {
         let name = profile_filename(name)?;
         let device = self.snapshot.device;
-        let expected = self.settings.devices[device.id].clone();
-        self.settings
-            .devices
-            .get_mut(device.id)
-            .expect("有效设置包含当前设备的配置目录")
-            .profiles
-            .push(name.clone());
+        let catalog = self.catalog_mut()?;
+        let expected = catalog.clone();
+        catalog.profiles.push(name.clone());
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
         self.settings.validate()?;
         let path = directory.join(device.id).join(&name);
@@ -563,11 +566,7 @@ impl<'a> Baseline<'a> {
         loaded: LoadedProfile,
     ) -> io::Result<Snapshot> {
         let device = self.snapshot.device;
-        let catalog = self
-            .settings
-            .devices
-            .get_mut(device.id)
-            .expect("有效设置包含当前设备的配置目录");
+        let catalog = self.catalog_mut()?;
         catalog.active = name.into();
         let settings = Settings::save_device_profiles_at(
             &directory.join("settings.yaml"),

@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "裝置執行緒異常退出" };
-    (err_windows_usb_required) => { "目前裝置後端僅支援 Windows USB" };
+    (err_desktop_backend_unavailable) => { "目前組建未接入桌面裝置後端" };
     (err_program_directory) => { "無法確定程式所在目錄" };
     (err_settings_finite_width) => { "window.{name} 必須是有限數值" };
     (err_settings_positive_height) => { "window.height 必須是有限的正數" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失敗：{error}" };
-    (err_input_rejected) => { "Windows 未接受{context}事件（SendInput：{sent}/1）" };
+    (err_input_rejected) => { "系統拒絕了{context}事件（已接收 {sent}/1）" };
     (err_input_press) => { "按下" };
     (err_input_release) => { "釋放" };
     (err_input_keyboard) => { "鍵盤 {key} 鍵{action}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "無法創建按鈕命中區域" };
     (err_ui_outline_transform) => { "按鈕輪廓變換無效" };
     (err_ui_outline_vector) => { "按鈕輪廓必須是 SVG 矢量路徑" };
-    (err_ui_native_window) => { "原生標題按鈕需要 Windows 視窗" };
-    (err_ui_dwm) => { "DWM 調用失敗：{status:#x}" };
+    (err_ui_native_window) => { "原生標題列按鈕需要相容的視窗控制代碼" };
+    (err_ui_native_frame) => { "原生視窗框線設定失敗（{status:#x}）" };
     (err_ui_layout_duplicate) => { "內置布局的控制項身份重複" };
     (err_ui_layout_unsupported) => { "內置布局聲明了型號不支援的控制項" };
     (err_ui_layout_outline) => { "可點擊的實體控制項缺少 SVG 輪廓" };

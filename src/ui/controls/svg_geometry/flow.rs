@@ -498,7 +498,9 @@ impl shader::Primitive for FlowPrimitive {
             pipeline.bind = None;
         }
         if pipeline.bind.is_none() {
+            #[expect(clippy::expect_used, reason = "准备阶段已命中或加载光晕到缓存首位")]
             let loaded = pipeline.loaded.front().expect("绑定前已准备光晕纹理");
+            #[expect(clippy::expect_used, reason = "绑定前已准备相位、衰减、底图及选区纹理")]
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.layout,
@@ -584,12 +586,10 @@ impl shader::Primitive for FlowPrimitive {
     }
 
     fn draw(&self, pipeline: &FlowPipeline, pass: &mut wgpu::RenderPass<'_>) -> bool {
+        #[expect(clippy::expect_used, reason = "Iced 在绘制前执行 prepare 创建绑定组")]
+        let bind = pipeline.bind.as_ref().expect("流光绘制前已准备绑定组");
         pass.set_pipeline(&pipeline.pipeline);
-        pass.set_bind_group(
-            0,
-            pipeline.bind.as_ref().expect("流光绘制前已准备绑定组"),
-            &[],
-        );
+        pass.set_bind_group(0, bind, &[]);
         pass.draw(0..3, 0..1);
         true
     }
@@ -599,10 +599,13 @@ impl shader::Primitive for FlowPrimitive {
 pub(super) const RESIDENT_SIZES: usize = 2;
 
 pub(super) fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool {
-    let Some(index) = cache.iter().position(matches) else {
+    let Some(entry) = cache
+        .iter()
+        .position(matches)
+        .and_then(|index| cache.remove(index))
+    else {
         return false;
     };
-    let entry = cache.remove(index).expect("命中的缓存索引仍在队列中");
     cache.push_front(entry);
     true
 }

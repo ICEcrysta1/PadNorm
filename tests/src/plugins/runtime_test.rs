@@ -87,7 +87,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert_eq!(colors.controller_foreground, None);
     registry.preferences.insert(
         selection.plugin.clone(),
-        crate::plugins::manager::Preference {
+        crate::plugins::preferences::Preference {
             enabled: false,
             ..Default::default()
         },
@@ -258,9 +258,8 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     Arc::make_mut(&mut second_registry.manifests[0]).guid =
         "00000000-0000-4000-8000-000000000001".into();
     registry
-        .register_manifest(second_registry.manifests[0].clone())
+        .register_manifest(second_registry.manifests[0].clone(), second.clone())
         .unwrap();
-    registry.directories[1] = second.clone();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default(); 2]);
     wait(&mut runtime, |runtime| {
@@ -872,12 +871,10 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
     let survivor = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     // 新插件排在前面，使既有插件索引后移；输出必须随 GUID 迁移而不是留在旧索引。
     let mut next = Registry::default();
-    next.register_manifest(inserted.manifests[0].clone())
+    next.register_manifest(inserted.manifests[0].clone(), inserted_directory.clone())
         .unwrap();
-    next.register_manifest(registry.manifests[0].clone())
+    next.register_manifest(registry.manifests[0].clone(), directory.clone())
         .unwrap();
-    next.directories[0] = inserted_directory.clone();
-    next.directories[1] = directory.clone();
     runtime.configure(&next);
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert!(runtime.outputs()[1].buttons["action"].pressed);
@@ -1484,9 +1481,8 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
     Arc::make_mut(&mut fast.manifests[0]).guid = "00000000-0000-4000-8000-000000000001".into();
     Arc::make_mut(&mut fast.manifests[0]).id = registry.manifests[0].id.clone();
     registry
-        .register_manifest(fast.manifests[0].clone())
+        .register_manifest(fast.manifests[0].clone(), fast_directory.clone())
         .unwrap();
-    registry.directories[1] = fast_directory.clone();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
         runtime

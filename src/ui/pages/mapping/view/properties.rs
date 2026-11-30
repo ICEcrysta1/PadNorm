@@ -18,6 +18,7 @@ use padnorm_plugin_api::Manifest;
 use super::super::BindingEdit;
 use super::super::CurveEdit;
 use super::super::Message;
+use super::super::Page;
 use super::super::Selection;
 use super::icons::button_icon;
 use super::icons::target_icon;
@@ -114,17 +115,52 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
 
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
-pub(super) fn view<'a>(
-    palette: Palette,
-    (device, capabilities): (&'static DeviceDefinition, InputCapabilities),
+pub(super) struct Editor<'a> {
+    device: &'static DeviceDefinition,
+    capabilities: InputCapabilities,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
     dirty: bool,
+}
+
+impl<'a> From<&'a Page> for Editor<'a> {
+    fn from(page: &'a Page) -> Self {
+        Self {
+            device: page.device,
+            capabilities: page.capabilities,
+            selection: page.selected,
+            profile: &page.draft.layers[page.layer],
+            layer: page.layer,
+            dirty: page.layer_changes().contains(&page.selected),
+        }
+    }
+}
+
+pub(super) fn view<'a>(
+    editor: Editor<'a>,
+    palette: Palette,
     locked: bool,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, Message> {
+    let Editor {
+        device,
+        capabilities,
+        selection,
+        profile,
+        layer,
+        dirty,
+    } = editor;
+    let selected_binding = if let Selection::Button(button) = selection {
+        #[expect(clippy::expect_used, reason = "选中的可用按钮来自当前设备的映射草稿")]
+        let binding = profile
+            .binding(button)
+            .expect("映射草稿包含当前选中的按钮绑定");
+        Some((button, binding))
+    } else {
+        None
+    };
     let (kind, reset) = match selection {
         Selection::LeftStick | Selection::RightStick => {
             (message::ui_stick(), message::mapping_reset_stick())
@@ -135,18 +171,11 @@ pub(super) fn view<'a>(
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
         Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
     };
-    let kind = match selection {
-        Selection::Button(button) => match profile
-            .binding(button)
-            .expect("映射草稿包含当前选中的按钮绑定")
-            .target
-        {
-            Target::Keyboard { .. } => message::ui_keyboard(),
-            Target::Mouse { .. } => message::ui_mouse(),
-            Target::System { .. } => message::ui_system(),
-            Target::Plugin { .. } => message::ui_plugin(),
-            _ => kind,
-        },
+    let kind = match selected_binding.map(|(_, binding)| &binding.target) {
+        Some(Target::Keyboard { .. }) => message::ui_keyboard(),
+        Some(Target::Mouse { .. }) => message::ui_mouse(),
+        Some(Target::System { .. }) => message::ui_system(),
+        Some(Target::Plugin { .. }) => message::ui_plugin(),
         _ => kind,
     };
     let selected = controls::selection_summary(
@@ -198,28 +227,24 @@ pub(super) fn view<'a>(
                 .push(body(palette, message::mapping_press_mapping()).color(palette.text)),
         };
     }
-    content = match selection {
-        Selection::Touchpad(side) => content.push(touchpad_fields(
-            palette, device, side, profile, layer, registry, icons,
-        )),
-        Selection::Button(button) => content.push(
+    if let Some((button, binding)) = selected_binding {
+        content = content.push(
             binding_fields(
                 palette,
                 device,
-                profile
-                    .binding(button)
-                    .expect("映射草稿包含当前选中的按钮绑定")
-                    .clone(),
-                button,
+                binding.clone(),
+                button.into(),
                 layer,
-                true,
                 registry,
                 icons,
             )
             .map(move |edit| Message::Binding(button.into(), edit)),
-        ),
-        Selection::LeftStick | Selection::RightStick => content,
-    };
+        );
+    } else if let Selection::Touchpad(side) = selection {
+        content = content.push(touchpad_fields(
+            palette, device, side, profile, layer, registry, icons,
+        ));
+    }
 
     let mut forms = Vec::new();
     for slot in selection.plugin_slots().into_iter().flatten() {
@@ -358,17 +383,8 @@ fn touchpad_fields<'a>(
         .width(Fill);
         if let Some(binding) = binding {
             behavior = behavior.push(
-                binding_fields(
-                    palette,
-                    device,
-                    binding,
-                    GamepadButton::TouchpadClick,
-                    layer,
-                    false,
-                    registry,
-                    icons,
-                )
-                .map(move |edit| Message::Binding(source, edit)),
+                binding_fields(palette, device, binding, source, layer, registry, icons)
+                    .map(move |edit| Message::Binding(source, edit)),
             );
         }
         content = content.push(behavior);
@@ -442,12 +458,15 @@ fn binding_fields<'a>(
     palette: Palette,
     device: &'static DeviceDefinition,
     binding: ButtonBinding,
-    default_button: GamepadButton,
+    source: PressSource,
     layer: usize,
-    show_labels: bool,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
+    let (default_button, show_labels) = match source {
+        PressSource::Button(button) => (button, true),
+        PressSource::Touchpad(..) => (GamepadButton::TouchpadClick, false),
+    };
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
         column![body(palette, message::mapping_behavior()).color(palette.text)].spacing(12);

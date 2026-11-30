@@ -1,10 +1,11 @@
-//! HidHide 隔离、SDL 实体与 VIIPER 虚拟输出的共同会话。
+//! 实体输入、设备隔离与虚拟输出的共同会话。
 
 use std::io;
 use std::time::Duration;
 use std::time::Instant;
 
 use padnorm_platform::discovery::interface_instance;
+use padnorm_platform::hiding::Preparation;
 
 use super::hiding;
 use super::sdl::Sdl;
@@ -44,43 +45,25 @@ impl Session {
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let instance = interface_instance(&device.id).map_err(hiding::localize_error)?;
         let xbox = model.is_xbox();
-        let restart = xbox || device.connection != Connection::Wireless;
-        let prepare = || -> io::Result<_> {
-            let (mut lease, mut suspended) = hiding::activate(&instance, |instance| {
-                if xbox {
-                    return hiding::suspend_device(instance).map(Some);
-                }
-                if restart {
-                    hiding::reconnect_device(instance)?;
-                }
-                Ok(None)
-            })?;
-            let output = if let Some(suspended) = &mut suspended {
-                // 虚拟 Xbox 先取得 XInput 槽位，实体随后恢复。
-                XboxOutput::open(&library, 0).and_then(|output| {
-                    suspended.resume().map_err(hiding::localize_error)?;
-                    Ok(Some(Endpoint::Xbox(output)))
-                })
+        let preparation = Preparation::for_device(xbox, device.connection == Connection::Wireless);
+        let reopen = preparation.reopens_input();
+        let open_output = || {
+            if xbox {
+                XboxOutput::open(&library, 0).map(Endpoint::Xbox)
             } else {
-                Ok(None)
-            };
-            drop(suspended);
-            match output {
-                Ok(output) => Ok((lease, output)),
-                Err(error) => {
-                    crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device)
-                }
+                DualSenseOutput::open(&library, model.kind).map(Endpoint::DualSense)
             }
         };
-        let (mut lease, early_output) = if restart {
+        let prepare = || hiding::activate(&instance, preparation, open_output);
+        let (mut lease, early_output) = if reopen {
             sdl.with_gamepads_closed(prepare)?
         } else {
             prepare()?
         };
         let opened = (|| {
-            // SDL 重新打开接口后再刷新 HidHide 的子设备清单。
+            // 实体接口重新打开后再刷新受隔离的子设备清单。
             let sample = sdl
-                .wait_for_sample(&device.id, Duration::from_secs(10), restart)?
+                .wait_for_sample(&device.id, Duration::from_secs(10), reopen)?
                 .ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::TimedOut,
@@ -88,10 +71,10 @@ impl Session {
                     )
                 })?;
             lease.refresh()?;
-            // 实体输入就绪后才挂接同型号 DualSense。
+            // 后端未提前挂接输出时，等待实体输入就绪。
             let endpoint = match early_output {
                 Some(output) => output,
-                None => Endpoint::DualSense(DualSenseOutput::open(&library, model.kind)?),
+                None => open_output()?,
             };
             Ok((endpoint, sample))
         })();

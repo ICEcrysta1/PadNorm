@@ -9,7 +9,7 @@ use crate::mapping::gamepad::AxisInput;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::controls::axes::AxisTable;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 use crate::mapping::gamepad::device::models::InputCapabilities;
 
 /// 实体控件集合编译期固定，用定长数组承载；None 表示设备不支持该控件。
@@ -20,7 +20,7 @@ pub(crate) struct RawInput {
 }
 
 impl RawInput {
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     pub(in crate::mapping::gamepad) fn capabilities(&self, touchpad: bool) -> InputCapabilities {
         InputCapabilities::new(
             GamepadButton::ALL
@@ -117,7 +117,7 @@ pub(crate) struct Input {
     pub(crate) touched: [bool; 2],
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(padnorm_desktop, test))]
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Sample {
     pub input: Input,

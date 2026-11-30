@@ -222,6 +222,7 @@ impl SvgGeometry {
 
     fn linework(&self, width: f32, foreground: [u8; 3]) -> tiny_skia::Pixmap {
         let (pixels, height, transform) = self.raster(width);
+        #[expect(clippy::expect_used, reason = "手柄可视宽度有上限，栅格保留正的边距")]
         let mut pixmap = tiny_skia::Pixmap::new(pixels, height).expect("手柄显示纹理尺寸必须有效");
         render_fixed_strokes(self.tree.root(), transform, &mut pixmap, foreground);
         pixmap
@@ -234,6 +235,10 @@ impl SvgGeometry {
         width: f32,
         selected: Option<&Arc<SvgShape>>,
     ) -> ControllerImage {
+        #[expect(
+            clippy::expect_used,
+            reason = "持锁渲染失败后不复用部分初始化的纹理缓存"
+        )]
         let mut textures = self.textures.lock().expect("手柄纹理缓存锁未中毒");
         let [r, g, b, _] = palette.controller_foreground.into_rgba8();
         let foreground = [r, g, b];
@@ -248,6 +253,7 @@ impl SvgGeometry {
             });
             textures.base.truncate(RESIDENT_SIZES);
         }
+        #[expect(clippy::expect_used, reason = "基础纹理已插入或移动到缓存首位")]
         let base = textures.base.front().expect("基础纹理已生成或移到缓存首位");
         let image = base.image.clone();
         let patch = selected.map(|shape| {
@@ -272,12 +278,12 @@ impl SvgGeometry {
                 });
                 textures.highlights.truncate(2 * RESIDENT_SIZES);
             }
-            textures
+            #[expect(clippy::expect_used, reason = "本次高亮已插入或移动到缓存首位")]
+            let highlight = textures
                 .highlights
                 .front()
-                .expect("选区高亮已生成或移到缓存首位")
-                .patch
-                .clone()
+                .expect("选区高亮已生成或移到缓存首位");
+            highlight.patch.clone()
         });
         drop(textures);
         let (map, mask) = self.flow.get_or_init(|| {
@@ -386,6 +392,10 @@ fn render_fixed_strokes(
         match node {
             usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap, foreground),
             usvg::Node::Path(path) if path.is_visible() => {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "内置 SVG 及按显示尺寸计算的栅格变换保持有限坐标"
+                )]
                 let transformed = path
                     .data()
                     .clone()
@@ -453,6 +463,7 @@ fn highlight_patch(
     let iced::advanced::image::Handle::Rgba { width, pixels, .. } = base else {
         unreachable!("手柄底图必须是已解码RGBA");
     };
+    #[expect(clippy::expect_used, reason = "高亮 Pixmap 的宽高来自有效尺寸")]
     let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height())
         .expect("高亮图像的宽高已通过尺寸校验");
     let row_bytes = size.width() as usize * 4;
@@ -461,6 +472,10 @@ fn highlight_patch(
         let start = ((row * *width + origin[0]) * 4) as usize;
         local.extend_from_slice(&pixels[start..start + row_bytes]);
     }
+    #[expect(
+        clippy::expect_used,
+        reason = "底图按高亮尺寸逐行复制了完整的 RGBA 像素"
+    )]
     let mut local =
         tiny_skia::Pixmap::from_vec(local, size).expect("逐行复制的底图像素必须匹配高亮区域尺寸");
     local.draw_pixmap(
@@ -504,6 +519,7 @@ impl SvgShape {
         let mut local = transform;
         local.tx -= x as f32;
         local.ty -= y as f32;
+        #[expect(clippy::expect_used, reason = "选区已按轮廓解析并映射到底图的像素网格")]
         let mut mask = tiny_skia::Mask::new(right - x, bottom - y)
             .expect("高亮区域必须在栅格中形成有效的遮罩尺寸");
         for path in &self.paths {
@@ -521,8 +537,10 @@ impl SvgShape {
             glow.stroke_path(path, &paint, &stroke, local, None);
         }
         if self.half.is_some() {
+            #[expect(clippy::expect_used, reason = "分区裁剪复用已构建遮罩的宽高")]
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height())
                 .expect("分区裁剪遮罩复用已校验的高亮遮罩尺寸");
+            #[expect(clippy::expect_used, reason = "触摸板已从原轮廓分割成具有正宽高的区域")]
             let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
                 .expect("触摸板分区边界必须形成有效的裁剪矩形");
             clip.fill_path(

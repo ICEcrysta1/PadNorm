@@ -102,12 +102,15 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
 
     for locked in [false, true, false] {
         let mut editor = view(
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection: Selection::LeftStick,
+                profile: &layer,
+                layer: 0,
+                dirty: true,
+            },
             palette,
-            (device, device.input_capabilities()),
-            Selection::LeftStick,
-            &layer,
-            0,
-            true,
             locked,
             &registry,
             &icons,
@@ -499,12 +502,15 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         let registry = Registry::default();
         let icons = Default::default();
         let mut view = view(
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection,
+                profile: &profile,
+                layer: 0,
+                dirty: true,
+            },
             palette,
-            (device, device.input_capabilities()),
-            selection,
-            &profile,
-            0,
-            true,
             false,
             &registry,
             &icons,

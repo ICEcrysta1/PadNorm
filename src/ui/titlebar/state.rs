@@ -123,7 +123,7 @@ impl Titlebar {
 fn native_error(error: native::Error) -> String {
     match error {
         native::Error::UnsupportedHandle => message::err_ui_native_window().to_owned(),
-        native::Error::Frame(status) => message::err_ui_dwm(&status),
+        native::Error::Frame(status) => message::err_ui_native_frame(&status),
         native::Error::System(error) => error.to_string(),
     }
 }

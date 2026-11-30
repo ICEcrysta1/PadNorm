@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Le thread du périphérique s'est arrêté de façon inattendue" };
-    (err_windows_usb_required) => { "Ce moteur de périphérique nécessite Windows USB" };
+    (err_desktop_backend_unavailable) => { "Aucun moteur de périphériques de bureau n'est disponible pour cette version" };
     (err_program_directory) => { "Impossible de localiser le dossier du programme" };
     (err_settings_finite_width) => { "window.{name} doit être une valeur finie" };
     (err_settings_positive_height) => { "window.height doit être une valeur finie et positive" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "Échec de {context} : {error}" };
-    (err_input_rejected) => { "Windows a refusé l'événement {context} (SendInput : {sent}/1)" };
+    (err_input_rejected) => { "Le système a refusé l'événement {context} ({sent}/1 accepté)" };
     (err_input_press) => { "appui" };
     (err_input_release) => { "relâchement" };
     (err_input_keyboard) => { "{action} de la touche {key} du clavier" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "Impossible de créer la zone de détection du bouton" };
     (err_ui_outline_transform) => { "Transformation du contour du bouton invalide" };
     (err_ui_outline_vector) => { "Le contour du bouton doit être un tracé vectoriel SVG" };
-    (err_ui_native_window) => { "Les boutons natifs de la barre de titre nécessitent une fenêtre Windows" };
-    (err_ui_dwm) => { "Échec de l'appel DWM : {status:#x}" };
+    (err_ui_native_window) => { "Les boutons natifs de la barre de titre nécessitent un identifiant de fenêtre compatible" };
+    (err_ui_native_frame) => { "Échec de la configuration du cadre natif de la fenêtre ({status:#x})" };
     (err_ui_layout_duplicate) => { "Identifiant de commande en double dans la disposition intégrée" };
     (err_ui_layout_unsupported) => { "La disposition intégrée déclare une commande non prise en charge par ce modèle" };
     (err_ui_layout_outline) => { "Une commande physique cliquable n'a pas de contour SVG" };

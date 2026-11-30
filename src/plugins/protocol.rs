@@ -1,12 +1,7 @@
 //! 插件输入快照与宿主和子进程间的消息格式。
 
 use std::collections::BTreeMap;
-#[cfg(windows)]
-use std::io;
 use std::sync::Arc;
-
-#[cfg(windows)]
-use padnorm_plugin_api::Manifest;
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
@@ -40,72 +35,77 @@ impl From<padnorm_plugin_api::InputFrame> for PluginInput {
     }
 }
 
-#[cfg(windows)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(super) enum Request {
-    Theme(
-        Arc<Manifest>,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-        String,
-    ),
-    Start(
-        Arc<Manifest>,
-        padnorm_plugin_api::Configuration,
-        crate::settings::Language,
-    ),
-    Init(padnorm_plugin_api::Configuration),
-    Language(crate::settings::Language),
-    Input {
-        context: u64,
-        reset: Option<padnorm_plugin_api::ResetReason>,
-        input: Arc<PluginInput>,
-    },
-    Stop,
-}
+#[cfg(padnorm_desktop)]
+pub(super) mod ipc {
+    use std::io;
+    use std::sync::Arc;
 
-#[cfg(windows)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(super) enum Response {
-    Warning(String),
-    Event(WorkerEvent),
-}
+    use padnorm_plugin_api::Manifest;
 
-#[cfg(windows)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(super) enum WorkerEvent {
-    Theme(padnorm_plugin_api::ThemeColors),
-    Ready,
-    UpdateRequested,
-    Output {
-        context: u64,
-        output: padnorm_plugin_api::OutputFrame,
-    },
-    Error(String),
-}
+    use super::PluginInput;
 
-#[cfg(windows)]
-pub(super) async fn send_message(
-    writer: &mut (impl tokio::io::AsyncWrite + Unpin),
-    message: &impl serde::Serialize,
-) -> io::Result<()> {
-    use tokio::io::AsyncWriteExt;
-    let bytes = serde_json::to_vec(message).map_err(io::Error::other)?;
-    writer
-        .write_all(&(bytes.len() as u32).to_le_bytes())
-        .await?;
-    writer.write_all(&bytes).await?;
-    writer.flush().await
-}
+    #[derive(serde::Serialize, serde::Deserialize)]
+    pub(in crate::plugins) enum Request {
+        Theme(
+            Arc<Manifest>,
+            padnorm_plugin_api::Configuration,
+            crate::settings::Language,
+            String,
+        ),
+        Start(
+            Arc<Manifest>,
+            padnorm_plugin_api::Configuration,
+            crate::settings::Language,
+        ),
+        Init(padnorm_plugin_api::Configuration),
+        Language(crate::settings::Language),
+        Input {
+            context: u64,
+            reset: Option<padnorm_plugin_api::ResetReason>,
+            input: Arc<PluginInput>,
+        },
+        Stop,
+    }
 
-#[cfg(windows)]
-pub(super) async fn receive_message<T: serde::de::DeserializeOwned>(
-    reader: &mut (impl tokio::io::AsyncRead + Unpin),
-) -> io::Result<T> {
-    use tokio::io::AsyncReadExt;
-    let mut length = [0; 4];
-    reader.read_exact(&mut length).await?;
-    let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
-    reader.read_exact(&mut bytes).await?;
-    serde_json::from_slice(&bytes).map_err(io::Error::other)
+    #[derive(serde::Serialize, serde::Deserialize)]
+    pub(in crate::plugins) enum Response {
+        Warning(String),
+        Event(WorkerEvent),
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    pub(in crate::plugins) enum WorkerEvent {
+        Theme(Box<padnorm_plugin_api::ThemeColors>),
+        Ready,
+        UpdateRequested,
+        Output {
+            context: u64,
+            output: padnorm_plugin_api::OutputFrame,
+        },
+        Error(String),
+    }
+
+    pub(in crate::plugins) async fn send_message(
+        writer: &mut (impl tokio::io::AsyncWrite + Unpin),
+        message: &impl serde::Serialize,
+    ) -> io::Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let bytes = serde_json::to_vec(message).map_err(io::Error::other)?;
+        writer
+            .write_all(&(bytes.len() as u32).to_le_bytes())
+            .await?;
+        writer.write_all(&bytes).await?;
+        writer.flush().await
+    }
+
+    pub(in crate::plugins) async fn receive_message<T: serde::de::DeserializeOwned>(
+        reader: &mut (impl tokio::io::AsyncRead + Unpin),
+    ) -> io::Result<T> {
+        use tokio::io::AsyncReadExt;
+        let mut length = [0; 4];
+        reader.read_exact(&mut length).await?;
+        let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
+        reader.read_exact(&mut bytes).await?;
+        serde_json::from_slice(&bytes).map_err(io::Error::other)
+    }
 }

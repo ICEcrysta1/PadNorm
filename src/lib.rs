@@ -2,6 +2,7 @@
 
 mod i18n;
 
+#[cfg(padnorm_desktop)]
 #[path = "ui/assets/mod.rs"]
 mod assets;
 
@@ -14,7 +15,7 @@ pub mod plugins;
 pub mod settings;
 mod wait;
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 mod ui;
 
 #[derive(Debug)]
@@ -24,11 +25,11 @@ enum Cleanup {
     ProfileDelete,
     PluginRestore,
     PluginDirectory,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Keyboard,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Mouse,
-    #[cfg(windows)]
+    #[cfg(padnorm_desktop)]
     Device,
 }
 

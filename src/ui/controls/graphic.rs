@@ -328,6 +328,7 @@ pub(super) fn raster_handle(pixmap: tiny_skia::Pixmap, color: Option<[u8; 3]>) -
         if let Some(color) = color {
             pixel[..3].copy_from_slice(&color);
         } else if pixel[3] != 0 && pixel[3] != 255 {
+            #[expect(clippy::expect_used, reason = "Pixmap 的数据为预乘 RGBA")]
             let color =
                 tiny_skia::PremultipliedColorU8::from_rgba(pixel[0], pixel[1], pixel[2], pixel[3])
                     .expect("栅格缓冲区必须是预乘颜色")

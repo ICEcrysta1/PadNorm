@@ -219,9 +219,10 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.preferences.finish();
                 let sync = self.sync_external(Duration::ZERO);
-                let Ok((settings, palette)) = result else {
+                let Ok(saved) = result else {
                     return sync;
                 };
+                let (settings, palette) = *saved;
                 self.theme_request += 1;
                 self.theme_loading = false;
                 let sources = settings.repositories;
@@ -240,7 +241,7 @@ impl Page {
                 crate::i18n::set_language(language);
                 let available = theme::available(self.saved_theme.as_ref());
                 if available {
-                    self.palette.apply(*palette);
+                    self.palette.apply(palette);
                 }
                 self.address.clear();
                 let load_theme = if available {
@@ -374,7 +375,7 @@ impl Page {
                                     Ok(())
                                 },
                             )
-                            .map(|settings| (settings, Box::new(palette)))
+                            .map(|settings| Box::new((settings, palette)))
                         },
                         Message::Saved,
                     )
@@ -389,7 +390,7 @@ impl Page {
                             Settings::reload_at(&path)?;
                             let settings = Settings::reconcile_theme_at(&path)?;
                             let palette = theme::load(settings.theme.as_ref(), settings.language)?;
-                            Ok((settings, Box::new(palette)))
+                            Ok(Box::new((settings, palette)))
                         },
                         Message::Reloaded,
                     )

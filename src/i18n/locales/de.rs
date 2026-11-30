@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Der Geräte-Thread wurde unerwartet beendet" };
-    (err_windows_usb_required) => { "Dieses Geräte-Backend erfordert Windows USB" };
+    (err_desktop_backend_unavailable) => { "In diesem Build ist kein Desktop-Gerätebackend verfügbar" };
     (err_program_directory) => { "Das Programmverzeichnis wurde nicht gefunden" };
     (err_settings_finite_width) => { "window.{name} muss endlich sein" };
     (err_settings_positive_height) => { "window.height muss endlich und positiv sein" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} fehlgeschlagen: {error}" };
-    (err_input_rejected) => { "Windows hat das Ereignis {context} nicht angenommen (SendInput: {sent}/1)" };
+    (err_input_rejected) => { "Das System hat das Ereignis {context} nicht angenommen ({sent}/1 angenommen)" };
     (err_input_press) => { "Drücken" };
     (err_input_release) => { "Loslassen" };
     (err_input_keyboard) => { "{action} der Tastaturtaste {key}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "Trefferbereich der Taste konnte nicht erstellt werden" };
     (err_ui_outline_transform) => { "Ungültige Transformation des Tastenumrisses" };
     (err_ui_outline_vector) => { "Der Tastenumriss muss ein SVG-Vektorpfad sein" };
-    (err_ui_native_window) => { "Native Titelleistenschaltflächen erfordern ein Windows-Fenster" };
-    (err_ui_dwm) => { "DWM-Aufruf fehlgeschlagen: {status:#x}" };
+    (err_ui_native_window) => { "Die nativen Titelleistenschaltflächen erfordern ein kompatibles Fensterhandle" };
+    (err_ui_native_frame) => { "Der native Fensterrahmen konnte nicht eingerichtet werden ({status:#x})" };
     (err_ui_layout_duplicate) => { "Doppelte Steuerelementidentität im integrierten Layout" };
     (err_ui_layout_unsupported) => { "Das integrierte Layout deklariert ein von diesem Modell nicht unterstütztes Steuerelement" };
     (err_ui_layout_outline) => { "Ein anklickbares physisches Steuerelement hat keinen SVG-Umriss" };

@@ -1,6 +1,20 @@
 use super::*;
 
 #[test]
+fn preparation_keeps_wireless_input_and_attaches_xbox_output_first() {
+    for (xbox, wireless, expected, reopens) in [
+        (true, false, Preparation::OutputFirst, true),
+        (true, true, Preparation::OutputFirst, true),
+        (false, false, Preparation::Reconnect, true),
+        (false, true, Preparation::KeepConnection, false),
+    ] {
+        let preparation = Preparation::for_device(xbox, wireless);
+        assert_eq!(preparation, expected);
+        assert_eq!(preparation.reopens_input(), reopens);
+    }
+}
+
+#[test]
 fn lease_restoration_keeps_retained_and_external_entries() {
     let before = Snapshot {
         whitelist: Vec::new(),

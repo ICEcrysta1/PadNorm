@@ -6,7 +6,8 @@ use crate::settings::profile::Profile;
 
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
-    let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join("SDL3.dll");
+    let library = platform_discovery::sdl_library().unwrap();
+    let path = Path::new(env!("PADNORM_RUNTIME_DIR")).join(library.file_name().unwrap());
     let mut sdl = Sdl::open(&path).unwrap();
     let library = &sdl.api._library;
     let attach = unsafe {

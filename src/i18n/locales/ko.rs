@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "장치 스레드가 비정상 종료되었습니다" };
-    (err_windows_usb_required) => { "이 장치 백엔드는 Windows USB만 지원합니다" };
+    (err_desktop_backend_unavailable) => { "이 빌드에서는 데스크톱 장치 백엔드를 사용할 수 없습니다" };
     (err_program_directory) => { "프로그램 디렉터리를 찾을 수 없습니다" };
     (err_settings_finite_width) => { "window.{name}은 유한한 값이어야 합니다" };
     (err_settings_positive_height) => { "window.height는 유한한 양수여야 합니다" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} 실패: {error}" };
-    (err_input_rejected) => { "Windows가 {context} 이벤트를 수락하지 않았습니다 (SendInput: {sent}/1)" };
+    (err_input_rejected) => { "시스템이 {context} 이벤트를 거부했습니다 ({sent}/1개 수락)" };
     (err_input_press) => { "누름" };
     (err_input_release) => { "해제" };
     (err_input_keyboard) => { "키보드 {key} 키 {action}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "버튼 적중 영역을 만들 수 없습니다" };
     (err_ui_outline_transform) => { "버튼 윤곽 변환이 잘못되었습니다" };
     (err_ui_outline_vector) => { "버튼 윤곽은 SVG 벡터 경로여야 합니다" };
-    (err_ui_native_window) => { "네이티브 제목 표시줄 버튼에는 Windows 창이 필요합니다" };
-    (err_ui_dwm) => { "DWM 호출 실패: {status:#x}" };
+    (err_ui_native_window) => { "네이티브 제목 표시줄 버튼에는 호환되는 창 핸들이 필요합니다" };
+    (err_ui_native_frame) => { "네이티브 창 프레임을 설정하지 못했습니다 ({status:#x})" };
     (err_ui_layout_duplicate) => { "내장 레이아웃의 컨트롤 ID가 중복되었습니다" };
     (err_ui_layout_unsupported) => { "내장 레이아웃에 이 모델이 지원하지 않는 컨트롤이 선언되었습니다" };
     (err_ui_layout_outline) => { "클릭 가능한 실제 컨트롤에 SVG 윤곽이 없습니다" };

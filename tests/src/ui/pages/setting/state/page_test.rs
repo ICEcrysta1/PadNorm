@@ -65,7 +65,7 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
         let request = page.theme_request;
         let mut applied = preferences(page.saved.clone(), page.saved_language, true);
         applied.theme = Some(selections[1].clone());
-        let result = Ok((applied, Default::default()));
+        let result = Ok(Box::new((applied, Default::default())));
         drop(page.update(if reload {
             Message::Reloaded(result)
         } else {
@@ -125,13 +125,19 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
             .device_names
             .insert(id.clone(), name.clone());
     }
-    drop(page.update(Message::Saved(Ok((applied.clone(), Default::default())))));
+    drop(page.update(Message::Saved(Ok(Box::new((
+        applied.clone(),
+        Default::default(),
+    ))))));
     let expected = page.saved_mappings.clone();
     drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
     assert_eq!(page.saved_mappings, expected);
     assert_eq!(page.draft_mappings, expected);
     drop(page.update(Message::RemoveMapping("other".into())));
-    drop(page.update(Message::Reloaded(Ok((applied, Default::default())))));
+    drop(page.update(Message::Reloaded(Ok(Box::new((
+        applied,
+        Default::default(),
+    ))))));
     assert_eq!(page.draft_mappings, expected);
 }
 
@@ -147,10 +153,10 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         None,
     );
     drop(page.enter());
-    drop(page.update(Message::Saved(Ok((
+    drop(page.update(Message::Saved(Ok(Box::new((
         preferences(Sources::default(), page.saved_language, true),
         Default::default(),
-    )))));
+    ))))));
     drop(page.update(Message::Address(
         "https://draft.example/online_repo.yaml".into(),
     )));
@@ -196,23 +202,23 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     // 过期主题结果被忽略，不产生新报错。
     assert!(crate::messages::drain().is_empty());
     for message in [
-        Message::Saved(Ok((
+        Message::Saved(Ok(Box::new((
             preferences(page.saved.clone(), saved_language, true),
             Default::default(),
-        ))),
-        Message::Reloaded(Ok((
+        )))),
+        Message::Reloaded(Ok(Box::new((
             preferences(page.saved.clone(), saved_language, true),
             Default::default(),
-        ))),
+        )))),
     ] {
         assert_eq!(page.update(message).units(), 0);
     }
     let mut sources = page.saved.clone();
     sources.add("https://new.example/online_repo.yaml").unwrap();
-    drop(page.update(Message::Saved(Ok((
+    drop(page.update(Message::Saved(Ok(Box::new((
         preferences(sources.clone(), saved_language, true),
         Default::default(),
-    )))));
+    ))))));
     assert_eq!(page.saved, sources);
 }
 
@@ -307,10 +313,10 @@ fn external_change_is_resynced_after_save_or_reload() {
         assert!(page.update(action.clone()).units() > 0);
         assert_eq!(page.update(Message::ExternalChanged).units(), 0);
         assert!(page.pending_external);
-        let stale = Ok((
+        let stale = Ok(Box::new((
             preferences(Sources::default(), Language::En, true),
             Default::default(),
-        ));
+        )));
         let completed = match action {
             Message::Save => Message::Saved(stale),
             Message::Reload => Message::Reloaded(stale),

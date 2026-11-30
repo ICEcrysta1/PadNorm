@@ -8,9 +8,6 @@ use crate::settings::Settings;
 
 #[test]
 fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
-    use std::os::windows::fs::OpenOptionsExt;
-
-    const FILE_SHARE_READ: u32 = 1;
     let root = std::env::temp_dir().join(format!(
         "padnorm-restore-settings-{}-{}",
         std::process::id(),
@@ -46,21 +43,18 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         Settings::current_at(&path).unwrap().controller_state.hidden,
         instances
     );
-    assert!(Settings::parse(&std::fs::read_to_string(&path).unwrap()).is_ok());
     let content = std::fs::read_to_string(&path).unwrap();
-    {
-        // 禁止替换目标文件，正常释放仍须成功读取意图，不能尝试保存或修复文件。
-        let _read_only = std::fs::OpenOptions::new()
-            .read(true)
-            .share_mode(FILE_SHARE_READ)
-            .open(&path)
-            .unwrap();
-        assert_eq!(
-            restore_persistence(plan, &path, Persistence::Read).unwrap(),
-            retained
-        );
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
-    }
+    // 读到需要归一化的有效设置时，正常释放只使用内存结果，不能写回修正。
+    let mut unnormalized = Settings::parse(&content).unwrap();
+    unnormalized.window.left_width = 1.0;
+    let unnormalized = serde_saphyr::to_string(&unnormalized).unwrap();
+    std::fs::write(&path, &unnormalized).unwrap();
+    assert_eq!(
+        restore_persistence(plan, &path, Persistence::Read).unwrap(),
+        retained
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), unnormalized);
+    std::fs::write(&path, content).unwrap();
     let settings = Settings::current_at(&path).unwrap();
     Settings::save_preferences_at(
         &path,

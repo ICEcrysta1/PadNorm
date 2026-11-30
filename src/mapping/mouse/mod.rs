@@ -1,6 +1,6 @@
 //! 鼠标目标与各输入源合并后的期望状态。
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) mod outputs;
 mod state;
 

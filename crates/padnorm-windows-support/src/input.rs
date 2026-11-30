@@ -46,21 +46,21 @@ pub enum MouseAction {
 }
 
 #[derive(Debug)]
-pub enum SendInputError {
+pub enum SubmitError {
     Failed(io::Error),
     Rejected(u32),
 }
 
 /// 提交物理键边沿，键名使用应用映射的固定标识。
-pub fn keyboard(key: &str, pressed: bool) -> Result<(), SendInputError> {
+pub fn keyboard(key: &str, pressed: bool) -> Result<(), SubmitError> {
     let input = keyboard_input(key, pressed).ok_or_else(|| {
-        SendInputError::Failed(io::Error::new(io::ErrorKind::InvalidInput, "未知键名"))
+        SubmitError::Failed(io::Error::new(io::ErrorKind::InvalidInput, "未知键名"))
     })?;
     send_input(&input)
 }
 
 /// 提交鼠标边沿。滚轮松开无须发送事件。
-pub fn mouse(action: MouseAction, pressed: bool) -> Result<(), SendInputError> {
+pub fn mouse(action: MouseAction, pressed: bool) -> Result<(), SubmitError> {
     mouse_input(action, pressed).map_or(Ok(()), |input| send_input(&input))
 }
 
@@ -261,7 +261,7 @@ fn mouse_input(action: MouseAction, pressed: bool) -> Option<INPUT> {
     clippy::disallowed_methods,
     reason = "键鼠共用的原生提交入口，统一解析返回值和系统错误"
 )]
-fn send_input(input: &INPUT) -> Result<(), SendInputError> {
+fn send_input(input: &INPUT) -> Result<(), SubmitError> {
     let sent = unsafe {
         SetLastError(0);
         SendInput(1, input, size_of::<INPUT>() as i32)
@@ -271,9 +271,9 @@ fn send_input(input: &INPUT) -> Result<(), SendInputError> {
     }
     let error = io::Error::last_os_error();
     Err(if error.raw_os_error().is_some_and(|code| code != 0) {
-        SendInputError::Failed(error)
+        SubmitError::Failed(error)
     } else {
-        SendInputError::Rejected(sent)
+        SubmitError::Rejected(sent)
     })
 }
 

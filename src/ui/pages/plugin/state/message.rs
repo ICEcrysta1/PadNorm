@@ -36,7 +36,7 @@ pub(in crate::ui) enum Message {
     OnlineFilter(Filter),
     OnlineSort(SortOrder),
     SelectOnline(String, String),
-    Download(repository::Plugin),
+    Download(Box<repository::Plugin>),
     Finished,
     Tick,
     Configure(PathBuf, usize, ConfigControl),

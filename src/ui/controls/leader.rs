@@ -270,18 +270,12 @@ impl Scene<'_> {
         let count = nx * ys.len();
         let point = |index: usize| Point::new(xs[index % nx], ys[index / nx]);
         let index = |p: Point| {
-            let row = ys
-                .iter()
-                .position(|&y| y == p.y)
-                .expect("引线网格须包含端点的纵坐标");
-            let column = xs
-                .iter()
-                .position(|&x| x == p.x)
-                .expect("引线网格须包含端点的横坐标");
-            row * nx + column
+            let row = ys.iter().position(|&y| y == p.y)?;
+            let column = xs.iter().position(|&x| x == p.x)?;
+            Some(row * nx + column)
         };
-        let from = index(start);
-        let to = index(end);
+        let from = index(start)?;
+        let to = index(end)?;
         let mut cost = vec![f32::INFINITY; count * 2];
         let mut turns = vec![usize::MAX; count * 2];
         let mut previous = vec![usize::MAX; count * 2];
@@ -338,6 +332,7 @@ impl Scene<'_> {
         None
     }
 
+    #[expect(clippy::expect_used, reason = "原路径含首尾且倒角结果以起点初始化")]
     fn chamfer(&self, points: Vec<Point>) -> Vec<Point> {
         let vertices = self.vertices(true);
         let mut result = vec![points[0]];

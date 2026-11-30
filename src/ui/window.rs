@@ -84,6 +84,7 @@ struct Panels {
 }
 
 impl Panels {
+    #[expect(clippy::expect_used, reason = "只拆分同一布局中刚创建的固定窗格")]
     fn new(window: WindowLayout) -> Self {
         let (mut state, left) = pane_grid::State::new(Panel::Left);
         let (main, left_split) = state

@@ -9,11 +9,11 @@ use tokio::sync::mpsc;
 
 use super::lua::Notification;
 use super::lua::Session;
-use super::protocol::Request;
-use super::protocol::Response;
-use super::protocol::WorkerEvent;
-use super::protocol::receive_message;
-use super::protocol::send_message;
+use super::protocol::ipc::Request;
+use super::protocol::ipc::Response;
+use super::protocol::ipc::WorkerEvent;
+use super::protocol::ipc::receive_message;
+use super::protocol::ipc::send_message;
 use crate::i18n::message;
 
 pub(crate) fn run_if_requested() -> io::Result<bool> {
@@ -56,7 +56,7 @@ pub(super) fn run(directory: &Path, pipe: &Path) -> io::Result<()> {
                     }
                     let session = Session::load(directory)?;
                     let colors = session.theme(&id, &configuration, language).await?;
-                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(colors))).await?;
+                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(colors)))).await?;
                     return Ok(());
                 }
                 Some(Ok(Request::Start(manifest, configuration, language))) => {

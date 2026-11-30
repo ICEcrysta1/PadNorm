@@ -5,56 +5,8 @@ use crate::mapping::keyboard::Key;
 use crate::mapping::mouse::Action;
 use crate::mapping::system::Button;
 
-#[cfg(windows)]
-pub(crate) const APP_NAME: &str = "PadNorm";
-#[cfg(windows)]
-pub(crate) const APP_BRAND: &str = "PadNorm / CONTROL";
-#[cfg(windows)]
-pub(crate) const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
-#[cfg(windows)]
-pub(crate) const HERTZ: &str = " Hz";
-#[cfg(windows)]
-pub(crate) const MICROSECONDS: &str = " µs";
-#[cfg(windows)]
-pub(crate) const PERCENT_SCALE_LABELS: (&str, &str, &str) = ("0", "100", "100%");
-
-#[cfg(windows)]
-pub(crate) fn with_unit(value: impl fmt::Display, unit: &str) -> String {
-    format!("{value}{unit}")
-}
-
-#[cfg(windows)]
-pub(crate) fn version(value: &str) -> String {
-    format!("v{value}")
-}
-
-#[cfg(windows)]
-pub(crate) fn plugin_id(id: &str) -> String {
-    format!("ID · {id}")
-}
-
-#[cfg(windows)]
-pub(crate) fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
-    format!("{label} · {value}")
-}
-
-#[cfg(windows)]
-pub(crate) fn status_with_bullet(status: &str) -> String {
-    format!("•  {status}")
-}
-
-#[cfg(windows)]
-pub(crate) fn mapping_time(duration: std::time::Duration) -> String {
-    format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)
-}
-
 pub(crate) fn context(label: impl fmt::Display, message: impl fmt::Display) -> String {
     message::message_context(&label, &message)
-}
-
-#[cfg(windows)]
-pub(crate) fn control_title(plugin: &str, control: &str) -> String {
-    format!("{plugin} / {control}")
 }
 
 impl crate::messages::Category {
@@ -93,24 +45,6 @@ impl std::error::Error for FileError {
 pub(crate) fn error_at(path: &std::path::Path, error: std::io::Error) -> std::io::Error {
     std::io::Error::new(error.kind(), FileError(path.to_owned(), error))
 }
-#[cfg(windows)]
-pub(crate) fn elapsed(timestamp: u64) -> String {
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
-
-    let age = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .saturating_sub(timestamp);
-    match age {
-        0..60 => message::ui_just_now().to_owned(),
-        60..3600 => message::ui_minutes_ago(&(age / 60)),
-        3600..86400 => message::ui_hours_ago(&(age / 3600)),
-        _ => message::ui_days_ago(&(age / 86400)),
-    }
-}
-
 impl fmt::Display for Key {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -275,99 +209,6 @@ pub(crate) fn localized_text<'a>(
     )
 }
 
-#[cfg(windows)]
-pub(crate) fn button_label(
-    button: crate::mapping::GamepadButton,
-    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-) -> &'static str {
-    use crate::mapping::GamepadButton;
-
-    match (device.is_xbox(), button) {
-        (false, button) => match button {
-            GamepadButton::South => message::dualsense_cross(),
-            GamepadButton::East => message::dualsense_circle(),
-            GamepadButton::West => message::dualsense_square(),
-            GamepadButton::North => message::dualsense_triangle(),
-            GamepadButton::DpadUp => message::mapping_dpad_up(),
-            GamepadButton::DpadRight => message::mapping_dpad_right(),
-            GamepadButton::DpadDown => message::mapping_dpad_down(),
-            GamepadButton::DpadLeft => message::mapping_dpad_left(),
-            GamepadButton::LeftShoulder => message::dualsense_l1(),
-            GamepadButton::RightShoulder => message::dualsense_r1(),
-            GamepadButton::LeftTrigger => message::dualsense_l2(),
-            GamepadButton::RightTrigger => message::dualsense_r2(),
-            GamepadButton::LeftStick => message::dualsense_l3(),
-            GamepadButton::RightStick => message::dualsense_r3(),
-            GamepadButton::Select => message::dualsense_create(),
-            GamepadButton::Start => message::dualsense_options(),
-            GamepadButton::Home => message::dualsense_ps(),
-            GamepadButton::Microphone => message::dualsense_mute(),
-            GamepadButton::TouchpadClick => message::dualsense_touchpad_press(),
-            GamepadButton::LeftFunction => message::dualsense_fn_left(),
-            GamepadButton::RightFunction => message::dualsense_fn_right(),
-            GamepadButton::LeftPaddle => message::dualsense_rear_left(),
-            GamepadButton::RightPaddle => message::dualsense_rear_right(),
-        },
-        (true, button) => match button {
-            GamepadButton::South => message::xbox_a(),
-            GamepadButton::East => message::xbox_b(),
-            GamepadButton::West => message::xbox_x(),
-            GamepadButton::North => message::xbox_y(),
-            GamepadButton::DpadUp => message::mapping_dpad_up(),
-            GamepadButton::DpadRight => message::mapping_dpad_right(),
-            GamepadButton::DpadDown => message::mapping_dpad_down(),
-            GamepadButton::DpadLeft => message::mapping_dpad_left(),
-            GamepadButton::LeftShoulder => message::xbox_lb(),
-            GamepadButton::RightShoulder => message::xbox_rb(),
-            GamepadButton::LeftTrigger => message::xbox_lt(),
-            GamepadButton::RightTrigger => message::xbox_rt(),
-            GamepadButton::LeftStick => message::xbox_ls(),
-            GamepadButton::RightStick => message::xbox_rs(),
-            GamepadButton::Select => message::xbox_back(),
-            GamepadButton::Start => message::xbox_start(),
-            GamepadButton::Home => message::xbox_guide(),
-            _ => unreachable!("Xbox 只展示其声明的控件"),
-        },
-    }
-}
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::Curve {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Linear => message::mapping_curve_linear(),
-            Self::EaseIn => message::mapping_curve_ease_in(),
-            Self::EaseOut => message::mapping_curve_ease_out(),
-            Self::Custom => message::mapping_curve_custom(),
-        })
-    }
-}
-
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::TriggerOutput {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Analog => message::mapping_analog_trigger(),
-            Self::Digital => message::mapping_digital_trigger(),
-        })
-    }
-}
-
-#[cfg(windows)]
-pub(crate) fn percent(value: f64) -> String {
-    let number = format!("{value:.2}");
-    format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
-}
-
-#[cfg(windows)]
-pub(crate) fn sensitivity(value: f64) -> String {
-    format!("{value:.2}×")
-}
-
-#[cfg(windows)]
-pub(crate) fn milliseconds(value: f64) -> String {
-    format!("{value} ms")
-}
-
 impl fmt::Display for crate::CleanupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         use crate::Cleanup;
@@ -386,130 +227,14 @@ impl fmt::Display for crate::CleanupError {
             }
             Cleanup::PluginRestore => message::err_plugin_restore(),
             Cleanup::PluginDirectory => message::err_plugin_cleanup_directory(),
-            #[cfg(windows)]
+            #[cfg(padnorm_desktop)]
             Cleanup::Keyboard => message::err_device_release_keyboard(),
-            #[cfg(windows)]
+            #[cfg(padnorm_desktop)]
             Cleanup::Mouse => message::err_device_release_mouse(),
-            #[cfg(windows)]
+            #[cfg(padnorm_desktop)]
             Cleanup::Device => message::err_device_restore(),
         };
         formatter.write_str(&message::err_cleanup(&error, &context, &rollback))
-    }
-}
-
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::injection::InputAction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&match self {
-            Self::Keyboard(key, pressed) => {
-                let action = if *pressed {
-                    message::err_input_press()
-                } else {
-                    message::err_input_release()
-                };
-                message::err_input_keyboard(&key, &action)
-            }
-            Self::Mouse(action, pressed) => {
-                let verb = if *pressed {
-                    message::err_input_output()
-                } else {
-                    message::err_input_release()
-                };
-                message::err_input_mouse(&action, &verb)
-            }
-        })
-    }
-}
-
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::injection::SendInputError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&match self {
-            Self::Failed(context, error) => message::err_input_send_failed(&context, &error),
-            Self::Rejected(context, sent) => message::err_input_rejected(&context, &sent),
-        })
-    }
-}
-
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::gamepad::DeviceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use padnorm_viiper::Error;
-
-        use crate::mapping::gamepad::DeviceError::*;
-
-        formatter.write_str(match self {
-            HidPath => message::err_device_hid_path(),
-            Property => message::err_device_property(),
-            InstanceKind => message::err_device_instance_kind(),
-            UsbPort => message::err_device_usb_port(),
-            XInputSlots => message::err_device_xinput_slots(),
-            XInputReady => message::err_device_xinput_ready(),
-            PluginReaperPanicked => message::err_plugin_reaper_panicked(),
-            Viiper(error) => match error {
-                Error::UsbIpPort => message::err_device_usbip_port(),
-                Error::BusCreate => message::err_device_bus_create(),
-                Error::FeedbackLock => message::err_device_feedback_lock(),
-                Error::XboxAttach => message::err_device_xbox_attach(),
-                Error::XboxFeedback => message::err_device_xbox_feedback(),
-                Error::XboxSubmit => message::err_device_xbox_submit(),
-                Error::DualSenseAttach => message::err_device_dualsense_attach(),
-                Error::DualSenseFeedback => message::err_device_dualsense_feedback(),
-                Error::DualSenseSubmit => message::err_device_dualsense_submit(),
-                Error::UsbIpStart(address) => {
-                    return formatter.write_str(&message::err_device_usbip_start(&address));
-                }
-            },
-            Disconnected(model) => {
-                return formatter.write_str(&message::err_device_disconnected(&model));
-            }
-            Library(path, error) => {
-                return formatter
-                    .write_str(&message::err_device_library(&(path.display()), &error));
-            }
-            SdlLoad(path, error) => {
-                return formatter
-                    .write_str(&message::err_device_sdl_load(&(path.display()), &error));
-            }
-        })
-    }
-}
-
-#[cfg(windows)]
-impl fmt::Display for crate::mapping::gamepad::device::HidHideError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use padnorm_platform::hiding::HidHideError::*;
-
-        formatter.write_str(match &self.0 {
-            Busy => message::err_hidhide_busy(),
-            ListLength => message::err_hidhide_list_length(),
-            StateLength => message::err_hidhide_state_length(),
-            IsolationAck => message::err_hidhide_isolation_ack(),
-            RestoreTimeout => message::err_hidhide_restoring(),
-            GuardianRestore(status) => {
-                return formatter.write_str(&message::err_hidhide_guardian_restore(&status));
-            }
-            Inverse => message::err_hidhide_inverse(),
-            DisabledEntries => message::err_hidhide_disabled_entries(),
-            GuardianReady(result) => {
-                return formatter.write_str(&message::err_hidhide_guardian_ready(&result));
-            }
-            StartupChanged => message::err_hidhide_startup_changed(),
-            SuspendEncoding => message::err_device_suspend_encoding(),
-            SuspendArguments => message::err_device_suspend_arguments(),
-            CycleInstance => message::err_device_cycle_instance(),
-            CycleStatus(status) => {
-                return formatter.write_str(&message::err_device_cycle_status(&status));
-            }
-            ReenumerationTimeout => message::err_device_reenumeration_timeout(),
-            InvalidInstance => message::err_device_invalid_instance(),
-            TaskTimeout => message::err_device_task_timeout(),
-            TaskFailed(exit_code) => {
-                return formatter.write_str(&message::err_device_task_failed(&exit_code));
-            }
-            SuspendReady => message::err_device_suspend_ready(),
-            SuspendTimeout => message::err_device_suspend_timeout(),
-        })
     }
 }
 
@@ -550,5 +275,266 @@ impl fmt::Display for crate::mapping::ValidationError {
                 ));
             }
         })
+    }
+}
+
+#[cfg(padnorm_desktop)]
+pub(crate) use desktop::*;
+
+#[cfg(padnorm_desktop)]
+mod desktop {
+    use std::fmt;
+
+    use super::message;
+
+    pub(crate) const APP_NAME: &str = "PadNorm";
+    pub(crate) const APP_BRAND: &str = "PadNorm / CONTROL";
+    pub(crate) const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+    pub(crate) const HERTZ: &str = " Hz";
+    pub(crate) const MICROSECONDS: &str = " µs";
+    pub(crate) const PERCENT_SCALE_LABELS: (&str, &str, &str) = ("0", "100", "100%");
+
+    pub(crate) fn with_unit(value: impl fmt::Display, unit: &str) -> String {
+        format!("{value}{unit}")
+    }
+
+    pub(crate) fn version(value: &str) -> String {
+        format!("v{value}")
+    }
+
+    pub(crate) fn plugin_id(id: &str) -> String {
+        format!("ID · {id}")
+    }
+
+    pub(crate) fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
+        format!("{label} · {value}")
+    }
+
+    pub(crate) fn status_with_bullet(status: &str) -> String {
+        format!("•  {status}")
+    }
+
+    pub(crate) fn mapping_time(duration: std::time::Duration) -> String {
+        format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)
+    }
+
+    pub(crate) fn control_title(plugin: &str, control: &str) -> String {
+        format!("{plugin} / {control}")
+    }
+
+    pub(crate) fn elapsed(timestamp: u64) -> String {
+        use std::time::SystemTime;
+        use std::time::UNIX_EPOCH;
+
+        let age = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            .saturating_sub(timestamp);
+        match age {
+            0..60 => message::ui_just_now().to_owned(),
+            60..3600 => message::ui_minutes_ago(&(age / 60)),
+            3600..86400 => message::ui_hours_ago(&(age / 3600)),
+            _ => message::ui_days_ago(&(age / 86400)),
+        }
+    }
+
+    pub(crate) fn button_label(
+        button: crate::mapping::GamepadButton,
+        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    ) -> &'static str {
+        use crate::mapping::GamepadButton;
+
+        match (device.is_xbox(), button) {
+            (false, button) => match button {
+                GamepadButton::South => message::dualsense_cross(),
+                GamepadButton::East => message::dualsense_circle(),
+                GamepadButton::West => message::dualsense_square(),
+                GamepadButton::North => message::dualsense_triangle(),
+                GamepadButton::DpadUp => message::mapping_dpad_up(),
+                GamepadButton::DpadRight => message::mapping_dpad_right(),
+                GamepadButton::DpadDown => message::mapping_dpad_down(),
+                GamepadButton::DpadLeft => message::mapping_dpad_left(),
+                GamepadButton::LeftShoulder => message::dualsense_l1(),
+                GamepadButton::RightShoulder => message::dualsense_r1(),
+                GamepadButton::LeftTrigger => message::dualsense_l2(),
+                GamepadButton::RightTrigger => message::dualsense_r2(),
+                GamepadButton::LeftStick => message::dualsense_l3(),
+                GamepadButton::RightStick => message::dualsense_r3(),
+                GamepadButton::Select => message::dualsense_create(),
+                GamepadButton::Start => message::dualsense_options(),
+                GamepadButton::Home => message::dualsense_ps(),
+                GamepadButton::Microphone => message::dualsense_mute(),
+                GamepadButton::TouchpadClick => message::dualsense_touchpad_press(),
+                GamepadButton::LeftFunction => message::dualsense_fn_left(),
+                GamepadButton::RightFunction => message::dualsense_fn_right(),
+                GamepadButton::LeftPaddle => message::dualsense_rear_left(),
+                GamepadButton::RightPaddle => message::dualsense_rear_right(),
+            },
+            (true, button) => match button {
+                GamepadButton::South => message::xbox_a(),
+                GamepadButton::East => message::xbox_b(),
+                GamepadButton::West => message::xbox_x(),
+                GamepadButton::North => message::xbox_y(),
+                GamepadButton::DpadUp => message::mapping_dpad_up(),
+                GamepadButton::DpadRight => message::mapping_dpad_right(),
+                GamepadButton::DpadDown => message::mapping_dpad_down(),
+                GamepadButton::DpadLeft => message::mapping_dpad_left(),
+                GamepadButton::LeftShoulder => message::xbox_lb(),
+                GamepadButton::RightShoulder => message::xbox_rb(),
+                GamepadButton::LeftTrigger => message::xbox_lt(),
+                GamepadButton::RightTrigger => message::xbox_rt(),
+                GamepadButton::LeftStick => message::xbox_ls(),
+                GamepadButton::RightStick => message::xbox_rs(),
+                GamepadButton::Select => message::xbox_back(),
+                GamepadButton::Start => message::xbox_start(),
+                GamepadButton::Home => message::xbox_guide(),
+                _ => unreachable!("Xbox 只展示其声明的控件"),
+            },
+        }
+    }
+    impl fmt::Display for crate::mapping::Curve {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(match self {
+                Self::Linear => message::mapping_curve_linear(),
+                Self::EaseIn => message::mapping_curve_ease_in(),
+                Self::EaseOut => message::mapping_curve_ease_out(),
+                Self::Custom => message::mapping_curve_custom(),
+            })
+        }
+    }
+
+    impl fmt::Display for crate::mapping::TriggerOutput {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(match self {
+                Self::Analog => message::mapping_analog_trigger(),
+                Self::Digital => message::mapping_digital_trigger(),
+            })
+        }
+    }
+
+    pub(crate) fn percent(value: f64) -> String {
+        let number = format!("{value:.2}");
+        format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
+    }
+
+    pub(crate) fn sensitivity(value: f64) -> String {
+        format!("{value:.2}×")
+    }
+
+    pub(crate) fn milliseconds(value: f64) -> String {
+        format!("{value} ms")
+    }
+
+    impl fmt::Display for crate::mapping::injection::InputAction {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(&match self {
+                Self::Keyboard(key, pressed) => {
+                    let action = if *pressed {
+                        message::err_input_press()
+                    } else {
+                        message::err_input_release()
+                    };
+                    message::err_input_keyboard(&key, &action)
+                }
+                Self::Mouse(action, pressed) => {
+                    let verb = if *pressed {
+                        message::err_input_output()
+                    } else {
+                        message::err_input_release()
+                    };
+                    message::err_input_mouse(&action, &verb)
+                }
+            })
+        }
+    }
+
+    impl fmt::Display for crate::mapping::injection::OutputError {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(&match self {
+                Self::Failed(context, error) => message::err_input_send_failed(&context, &error),
+                Self::Rejected(context, sent) => message::err_input_rejected(&context, &sent),
+            })
+        }
+    }
+
+    impl fmt::Display for crate::mapping::gamepad::DeviceError {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            use padnorm_viiper::Error;
+
+            use crate::mapping::gamepad::DeviceError::*;
+
+            formatter.write_str(match self {
+                HidPath => message::err_device_hid_path(),
+                Property => message::err_device_property(),
+                InstanceKind => message::err_device_instance_kind(),
+                UsbPort => message::err_device_usb_port(),
+                XInputSlots => message::err_device_xinput_slots(),
+                XInputReady => message::err_device_xinput_ready(),
+                PluginReaperPanicked => message::err_plugin_reaper_panicked(),
+                Viiper(error) => match error {
+                    Error::UsbIpPort => message::err_device_usbip_port(),
+                    Error::BusCreate => message::err_device_bus_create(),
+                    Error::FeedbackLock => message::err_device_feedback_lock(),
+                    Error::XboxAttach => message::err_device_xbox_attach(),
+                    Error::XboxFeedback => message::err_device_xbox_feedback(),
+                    Error::XboxSubmit => message::err_device_xbox_submit(),
+                    Error::DualSenseAttach => message::err_device_dualsense_attach(),
+                    Error::DualSenseFeedback => message::err_device_dualsense_feedback(),
+                    Error::DualSenseSubmit => message::err_device_dualsense_submit(),
+                    Error::UsbIpStart(address) => {
+                        return formatter.write_str(&message::err_device_usbip_start(&address));
+                    }
+                },
+                Disconnected(model) => {
+                    return formatter.write_str(&message::err_device_disconnected(&model));
+                }
+                Library(path, error) => {
+                    return formatter
+                        .write_str(&message::err_device_library(&(path.display()), &error));
+                }
+                SdlLoad(path, error) => {
+                    return formatter
+                        .write_str(&message::err_device_sdl_load(&(path.display()), &error));
+                }
+            })
+        }
+    }
+
+    impl fmt::Display for crate::mapping::gamepad::device::HidHideError {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            use padnorm_platform::hiding::HidHideError::*;
+
+            formatter.write_str(match &self.0 {
+                Busy => message::err_hidhide_busy(),
+                ListLength => message::err_hidhide_list_length(),
+                StateLength => message::err_hidhide_state_length(),
+                IsolationAck => message::err_hidhide_isolation_ack(),
+                RestoreTimeout => message::err_hidhide_restoring(),
+                GuardianRestore(status) => {
+                    return formatter.write_str(&message::err_hidhide_guardian_restore(&status));
+                }
+                Inverse => message::err_hidhide_inverse(),
+                DisabledEntries => message::err_hidhide_disabled_entries(),
+                GuardianReady(result) => {
+                    return formatter.write_str(&message::err_hidhide_guardian_ready(&result));
+                }
+                StartupChanged => message::err_hidhide_startup_changed(),
+                SuspendEncoding => message::err_device_suspend_encoding(),
+                SuspendArguments => message::err_device_suspend_arguments(),
+                CycleInstance => message::err_device_cycle_instance(),
+                CycleStatus(status) => {
+                    return formatter.write_str(&message::err_device_cycle_status(&status));
+                }
+                ReenumerationTimeout => message::err_device_reenumeration_timeout(),
+                InvalidInstance => message::err_device_invalid_instance(),
+                TaskTimeout => message::err_device_task_timeout(),
+                TaskFailed(exit_code) => {
+                    return formatter.write_str(&message::err_device_task_failed(&exit_code));
+                }
+                SuspendReady => message::err_device_suspend_ready(),
+                SuspendTimeout => message::err_device_suspend_timeout(),
+            })
+        }
     }
 }

@@ -24,7 +24,7 @@ pub fn run() -> io::Result<()> {
 }
 
 /// 处理内部任务，正式启动时返回桌面入口。
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn prepare() -> io::Result<Option<DesktopEntry>> {
     crate::i18n::set_language(crate::settings::Language::default());
     let internal = crate::plugins::run_if_requested()?
@@ -32,7 +32,7 @@ fn prepare() -> io::Result<Option<DesktopEntry>> {
     Ok((!internal).then_some(run_window))
 }
 
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 fn run_window() -> std::io::Result<()> {
     use std::io;
     use std::sync::atomic::AtomicBool;
@@ -118,11 +118,10 @@ fn run_window() -> std::io::Result<()> {
     })
 }
 
-/// 当前设备后端仅支持 Windows。
-#[cfg(not(windows))]
+#[cfg(not(padnorm_desktop))]
 fn prepare() -> io::Result<Option<DesktopEntry>> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        message::err_windows_usb_required(),
+        message::err_desktop_backend_unavailable(),
     ))
 }

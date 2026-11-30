@@ -328,7 +328,7 @@ macro_rules! message {
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "デバイススレッドが異常終了しました" };
-    (err_windows_usb_required) => { "このデバイスバックエンドは Windows USB のみ対応しています" };
+    (err_desktop_backend_unavailable) => { "このビルドではデスクトップ用のデバイスバックエンドを利用できません" };
     (err_program_directory) => { "プログラムのディレクトリを特定できません" };
     (err_settings_finite_width) => { "window.{name} は有限値にしてください" };
     (err_settings_positive_height) => { "window.height は有限の正数にしてください" };
@@ -508,7 +508,7 @@ macro_rules! message {
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}に失敗しました：{error}" };
-    (err_input_rejected) => { "Windows が {context} イベントを受け付けませんでした（SendInput：{sent}/1）" };
+    (err_input_rejected) => { "システムが {context} イベントを受け付けませんでした（{sent}/1 件受理）" };
     (err_input_press) => { "押下" };
     (err_input_release) => { "解除" };
     (err_input_keyboard) => { "キーボードの {key} キーの{action}" };
@@ -527,8 +527,8 @@ macro_rules! message {
     (err_ui_hit_region) => { "ボタンの当たり判定領域を作成できません" };
     (err_ui_outline_transform) => { "ボタンの輪郭の変換が無効です" };
     (err_ui_outline_vector) => { "ボタンの輪郭は SVG ベクターパスにしてください" };
-    (err_ui_native_window) => { "ネイティブのタイトルバーボタンには Windows ウィンドウが必要です" };
-    (err_ui_dwm) => { "DWM の呼び出しに失敗しました：{status:#x}" };
+    (err_ui_native_window) => { "ネイティブのタイトルバーボタンには対応するウィンドウハンドルが必要です" };
+    (err_ui_native_frame) => { "ネイティブのウィンドウ枠を設定できませんでした（{status:#x}）" };
     (err_ui_layout_duplicate) => { "内蔵レイアウトのコントロール識別子が重複しています" };
     (err_ui_layout_unsupported) => { "内蔵レイアウトにこのモデルが対応していないコントロールがあります" };
     (err_ui_layout_outline) => { "クリック可能な実機コントロールに SVG 輪郭がありません" };

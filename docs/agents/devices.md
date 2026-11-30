@@ -9,7 +9,7 @@ crates/
 ├── padnorm-platform/src/lib.rs      由编译目标决定设备平台实现
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
-│   ├── hiding.rs                    HidHide 驱动操作、隔离租约和监护进程
+│   ├── hiding.rs                    设备接管顺序、HidHide 驱动操作、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               VIIPER 运行库路径、XInput 槽位和 USB/IP 重连清理
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待

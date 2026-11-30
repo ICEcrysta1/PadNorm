@@ -236,6 +236,10 @@ impl Sidebar {
         iced::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "状态接收器发生的 panic 无法作为正常断开处理"
+                )]
                 let mut receiver = events.0.lock().expect("设备状态接收器未发生异常");
                 let updates: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
                 (!updates.is_empty()).then_some(Message::Status(updates))

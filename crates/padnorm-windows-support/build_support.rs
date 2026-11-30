@@ -23,17 +23,22 @@ pub(super) fn prepare() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Err(io::Error::other("VIIPER 运行库仅支持 Windows x64"));
     }
-    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo 提供包目录"));
-    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo 提供输出目录"));
+    let root = cargo_path("CARGO_MANIFEST_DIR")?;
+    let out = cargo_path("OUT_DIR")?;
     cargo_directive("rerun-if-env-changed", "PATH");
     let compiler = find_llvm_tool("x86_64-w64-mingw32-clang.exe")?;
     let windres = find_llvm_tool("x86_64-w64-mingw32-windres.exe")?;
-    let destination = out.ancestors().nth(4).expect("Cargo 提供 profile 目录");
+    let destination = out
+        .ancestors()
+        .nth(4)
+        .ok_or_else(|| io::Error::other("输出路径缺少 Cargo 构建配置目录"))?;
     cargo_directive(
         "rustc-env",
         format_args!("PADNORM_RUNTIME_DIR={}", destination.display()),
     );
-    let native = destination.parent().expect("profile 有父目录");
+    let native = destination
+        .parent()
+        .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少父目录"))?;
     let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
     fs::create_dir_all(&raw)?;
     // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
@@ -64,9 +69,12 @@ pub(super) fn prepare() -> io::Result<()> {
                 || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
             )
         });
-        prepare_manifest(&out, &windres)?;
-        viiper.join().expect("VIIPER 构建线程异常")?;
-        prepare_sdl.join().expect("SDL3 准备线程异常")
+        let manifest = prepare_manifest(&out, &windres);
+        let viiper = viiper.join();
+        let sdl = prepare_sdl.join();
+        manifest?;
+        viiper.map_err(|_| io::Error::other("VIIPER 构建线程异常"))??;
+        sdl.map_err(|_| io::Error::other("SDL3 准备线程异常"))?
     })?;
 
     let mut files = BTreeMap::new();
@@ -117,7 +125,9 @@ pub(super) fn prepare() -> io::Result<()> {
         &out.join("runtime-profile.inputs"),
         true,
     )?;
-    let profile = destination.file_name().expect("Cargo 提供 profile 名称");
+    let profile = destination
+        .file_name()
+        .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少名称"))?;
     let artifacts = checked_target(Some(&root.join("target")), Path::new(profile))?;
     fs::create_dir_all(&artifacts)?;
     sync_files(
@@ -126,6 +136,12 @@ pub(super) fn prepare() -> io::Result<()> {
         &out.join("runtime-artifacts.inputs"),
         true,
     )
+}
+
+fn cargo_path(name: &str) -> io::Result<PathBuf> {
+    env::var_os(name)
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other(format!("Cargo 未提供 {name}")))
 }
 
 fn find_llvm_tool(name: &str) -> io::Result<PathBuf> {

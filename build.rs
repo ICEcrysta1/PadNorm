@@ -33,6 +33,8 @@ fn cargo_directive(key: &str, value: impl std::fmt::Display) {
 }
 
 fn main() -> io::Result<()> {
+    // 桌面组件按目标后端的可用性编译，由构建入口统一声明。
+    cargo_directive("rustc-check-cfg", "cfg(padnorm_desktop)");
     cargo_directive("rerun-if-changed", "build.rs");
     cargo_directive("rerun-if-changed", "src/paths.rs");
     cargo_directive("rerun-if-changed", "src/i18n/build.rs");
@@ -49,6 +51,7 @@ fn main() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
+    cargo_directive("rustc-cfg", "padnorm_desktop");
     windows_build::prepare()
 }
 
@@ -121,7 +124,7 @@ fn fingerprint<'a>(paths: impl IntoIterator<Item = &'a Path>) -> io::Result<Opti
             metadata.modified()?,
             metadata.created().ok()
         )
-        .expect("写入字符串不会失败");
+        .map_err(io::Error::other)?;
     }
     Ok(complete.then_some(stamp))
 }
@@ -217,12 +220,17 @@ fn sync_files(
             .as_ref()
             .is_some_and(|value| cached.contains(format!("{source_stamp}{value}").as_str()));
         if !unchanged && !files_equal(source, &target)? {
-            fs::create_dir_all(target.parent().expect("资源文件有父目录"))?;
+            let parent = target
+                .parent()
+                .ok_or_else(|| io::Error::other("部署资源缺少父目录"))?;
+            fs::create_dir_all(parent)?;
             fs::copy(source, &target)?;
             target_stamp = fingerprint([target.as_path()])?;
         }
         if let Some(target_stamp) = target_stamp {
-            writeln!(signatures, "{source_stamp}{target_stamp}").expect("写入字符串不会失败");
+            signatures.push_str(&source_stamp);
+            signatures.push_str(&target_stamp);
+            signatures.push('\n');
         }
         manifest.push_str(&relative.to_string_lossy().replace('\\', "/"));
         manifest.push('\n');
@@ -256,7 +264,7 @@ fn collect_files(
         if metadata.is_dir() {
             collect_files(root, &path, files)?;
         } else if metadata.is_file() {
-            let relative = path.strip_prefix(root).expect("资源位于声明目录内");
+            let relative = path.strip_prefix(root).map_err(io::Error::other)?;
             let relative = padnorm_platform::filesystem::relative_resource(relative)?;
             validate_resource(&relative)?;
             checked_target(Some(root), &relative)?;

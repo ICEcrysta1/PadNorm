@@ -128,21 +128,18 @@ impl Status {
             if self.plugin_diagnostics.contains(&diagnostic) {
                 continue;
             }
-            if diagnostic.level == DiagnosticLevel::Warning
-                && self
-                    .plugin_diagnostics
-                    .iter()
-                    .filter(|item| item.level == DiagnosticLevel::Warning)
-                    .count()
-                    == WARNING_LIMIT
-            {
+            if diagnostic.level == DiagnosticLevel::Warning {
                 // 仅淘汰最旧警告，持续变化的日志不能挤掉错误诊断。
-                let oldest = self
+                let mut warnings = self
                     .plugin_diagnostics
                     .iter()
-                    .position(|item| item.level == DiagnosticLevel::Warning)
-                    .expect("警告历史已满");
-                self.plugin_diagnostics.remove(oldest);
+                    .enumerate()
+                    .filter(|(_, item)| item.level == DiagnosticLevel::Warning);
+                if let Some((oldest, _)) = warnings.next()
+                    && warnings.count() == WARNING_LIMIT - 1
+                {
+                    self.plugin_diagnostics.remove(oldest);
+                }
             }
             self.plugin_diagnostics.push(diagnostic);
             changed = true;

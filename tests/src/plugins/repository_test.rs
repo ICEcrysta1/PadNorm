@@ -7,7 +7,6 @@ use std::fs;
 
 use super::*;
 
-#[cfg(windows)]
 impl Plugin {
     fn load_preview(&mut self, agent: &ureq::Agent) -> io::Result<()> {
         self.load_manifest(agent)?;
@@ -16,7 +15,6 @@ impl Plugin {
     }
 }
 
-#[cfg(windows)]
 #[test]
 fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     use std::io::Read;
@@ -198,7 +196,6 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     assert_eq!(requests.lock().unwrap().len(), 6);
 }
 
-#[cfg(windows)]
 #[test]
 fn preview_only_reads_manifest_and_png_without_registering_or_loading_logic() {
     use std::io::Read;
@@ -427,7 +424,6 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
 }
 
 #[test]
-#[cfg(windows)]
 fn download_reuses_the_previewed_manifest_without_refetching() {
     use std::io::Read;
     use std::io::Write;

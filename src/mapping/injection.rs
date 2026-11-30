@@ -2,7 +2,7 @@
 
 use std::io;
 
-use padnorm_platform::input::SendInputError as NativeError;
+use padnorm_platform::input::SubmitError as NativeError;
 
 use super::keyboard::Key;
 use super::mouse::Action;
@@ -55,12 +55,12 @@ pub(crate) enum InputAction {
 }
 
 #[derive(Debug)]
-pub(crate) enum SendInputError {
+pub(crate) enum OutputError {
     Failed(InputAction, io::Error),
     Rejected(InputAction, u32),
 }
 
-impl std::error::Error for SendInputError {
+impl std::error::Error for OutputError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Failed(_, error) => Some(error),
@@ -73,9 +73,9 @@ impl InputAction {
     pub(super) fn send_error(self, error: NativeError) -> io::Error {
         match error {
             NativeError::Failed(error) => {
-                io::Error::new(error.kind(), SendInputError::Failed(self, error))
+                io::Error::new(error.kind(), OutputError::Failed(self, error))
             }
-            NativeError::Rejected(sent) => io::Error::other(SendInputError::Rejected(self, sent)),
+            NativeError::Rejected(sent) => io::Error::other(OutputError::Rejected(self, sent)),
         }
     }
 }

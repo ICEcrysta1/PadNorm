@@ -32,7 +32,6 @@ fn manifest() -> Manifest {
 }
 
 #[test]
-#[cfg(windows)]
 fn reload_reuses_unchanged_entries_and_refreshes_changed_assets() {
     let root = std::env::temp_dir().join(format!("padnorm-reload-{}", std::process::id()));
     let directory = root.join("offline/example");
@@ -427,7 +426,6 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(windows)]
 #[test]
 fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
     let root = std::env::temp_dir().join(format!("padnorm-png-{}", std::process::id()));

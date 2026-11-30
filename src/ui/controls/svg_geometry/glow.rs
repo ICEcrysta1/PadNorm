@@ -227,8 +227,13 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
         let mut previous = start;
         let mut route = Vec::new();
         loop {
+            #[expect(
+                clippy::expect_used,
+                reason = "等高线网格生成闭合环，回到起点前各顶点只访问一次"
+            )]
             let (point, neighbors) = nodes.remove(&current).expect("等高线必须闭合");
             route.push(point);
+            #[expect(clippy::expect_used, reason = "闭合环中每个顶点恰有两个邻点")]
             let next = *neighbors
                 .iter()
                 .find(|&&next| next != previous)
@@ -249,6 +254,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
             if area < 0.0 {
                 route.reverse();
             }
+            #[expect(clippy::expect_used, reason = "有面积的闭合轮廓含有顶点")]
             let first = (0..route.len())
                 .min_by(|&a, &b| {
                     route[a]
@@ -419,6 +425,7 @@ pub(super) fn render_inner_glow(
     );
     let falloff = glow_falloff(background, color, INNER_BLUR_RADII, INNER_GLOW_OPACITY);
     let [red, green, blue, _] = color.into_rgba8();
+    #[expect(clippy::expect_used, reason = "像素图复用已构建遮罩的宽高")]
     let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height())
         .expect("内光晕遮罩的尺寸必须能用于创建图像");
     for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {

@@ -319,8 +319,8 @@ messages! {
     mouse_wheel_right,
     app_error_title,
     err_device_thread_panicked,
-    #[cfg(not(windows))]
-    err_windows_usb_required,
+    #[cfg(not(padnorm_desktop))]
+    err_desktop_backend_unavailable,
     err_program_directory,
     err_settings_positive_height,
     err_settings_empty_devices,
@@ -541,7 +541,7 @@ formatted_messages! {
     err_ui_save_layout(error: Display) => (error = error);
     err_theme_color(field: Display) => (field);
     err_ui_svg_outline(id: Display) => (id = id);
-    err_ui_dwm(status: LowerHex) => (status = status);
+    err_ui_native_frame(status: LowerHex) => (status = status);
     err_hidhide_persistence(error: Display) => (error = error);
     message_context(context: Display, message: Display) => (context = context, message = message);
 }

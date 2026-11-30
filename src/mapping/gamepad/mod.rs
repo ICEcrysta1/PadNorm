@@ -2,7 +2,7 @@
 
 pub(crate) mod controls;
 pub(crate) mod device;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) mod discovery;
 pub(crate) mod inputs;
 mod mapper;
@@ -18,23 +18,23 @@ pub(crate) use controls::axes::TriggerOutput;
 pub(crate) use controls::buttons::ButtonBinding;
 pub(crate) use controls::touchpad::TouchpadAction;
 pub(crate) use controls::touchpad::TouchpadSide;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::Battery;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::Command;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::DeviceError;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::DeviceStatus;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::DeviceUpdate;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::Phase;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::StatusUpdate;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) use device::run;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub use device::run_guardian_if_requested;
 pub(crate) use inputs::Input;
 #[cfg(test)]

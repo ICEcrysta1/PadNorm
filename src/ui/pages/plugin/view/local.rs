@@ -251,12 +251,9 @@ impl Page {
         let toggle = controls::toggle(
             palette,
             self.enabled(entry),
-            entry.is_registered().then(|| {
-                Message::Toggle(
-                    manifest.expect("有效声明").guid.clone(),
-                    !self.enabled(entry),
-                )
-            }),
+            manifest
+                .filter(|_| entry.is_registered())
+                .map(|manifest| Message::Toggle(manifest.guid.clone(), !self.enabled(entry))),
         );
         container(
             row![

@@ -1,9 +1,9 @@
 //! 抽象手柄状态到各原生协议的编码与虚拟输出。
 
-#[cfg(any(windows, test))]
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) mod dualsense;
 mod quantization;
-#[cfg(windows)]
+#[cfg(padnorm_desktop)]
 pub(crate) mod viiper;
 pub(crate) mod xbox;
 
