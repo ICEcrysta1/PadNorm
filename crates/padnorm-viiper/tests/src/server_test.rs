@@ -5,6 +5,7 @@ use std::net::Ipv4Addr;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
+use std::sync::Arc;
 
 use super::UsbIpServer;
 use crate::Error;
@@ -21,6 +22,7 @@ pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
     assert_ne!(port, 0);
     drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))?);
     let mut replacement = unsafe { UsbIpServer::load(library_path, None)? };
+    assert!(Arc::ptr_eq(&server.library, &replacement.library));
     replacement.start(0)?;
     assert_ne!(server.bus, replacement.bus);
     assert_ne!(port, replacement.port);

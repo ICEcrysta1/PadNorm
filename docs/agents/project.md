@@ -227,11 +227,11 @@ Vision_output/
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
 │   │   │   │   ├── sdl.rs              SDL3 标准手柄发现、型号识别、事件、触点及传感器快照、实体电量、震动和灯色
-│   │   │   │   ├── session.rs          SDL 实体、平台隔离租约、按配置创建和切换虚拟端点及反馈的生命周期
+│   │   │   │   ├── session.rs          SDL 实体和隔离租约、虚拟端点的顺序更换与回退、实体反馈
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
-│   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、会话启停与转发统计
-│   │   │   │       ├── active.rs       应用新配置及输出型号，提交映射和插件处理后的手柄或键鼠状态
+│   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、输出切换与消息通知、Xbox 让槽后的输入恢复、会话启停与转发统计
+│   │   │   │       ├── active.rs       释放当前输出，提交映射和插件处理后的手柄或键鼠状态
 │   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
@@ -245,7 +245,7 @@ Vision_output/
 │   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
 │   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
 │   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           VIIPER 错误与平台重连清理结果的本地化诊断
+│   │   │       └── viiper.rs           原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、显示名称与期望按键状态
@@ -289,7 +289,7 @@ Vision_output/
 │       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
 │       │   │   ├── discovery/native_test.rs       HID/XUSB 接口实例标识解析
 │       │   │   └── outputs/
-│       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
+│       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧和双协议中立报告
 │       │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
 │       │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
 │       │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口

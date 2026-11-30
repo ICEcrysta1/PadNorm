@@ -8,6 +8,8 @@ pub(crate) mod viiper;
 pub(crate) mod xbox;
 
 use quantization::quantize;
+#[cfg(padnorm_desktop)]
+pub(super) use viiper::Endpoint;
 
 #[cfg(test)]
 #[path = "../../../../tests/src/mapping/gamepad/outputs/mod_test.rs"]

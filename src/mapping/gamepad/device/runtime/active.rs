@@ -53,15 +53,6 @@ impl Active {
         }
     }
 
-    pub(super) fn replace_profile(&mut self, profile: Profile) -> io::Result<()> {
-        if self.device.set_output(profile.output_kind(self.model))? {
-            // 替换后首帧一定提交给新端点，即使当前所有控件状态相同。
-            self.previous = None;
-        }
-        self.mapping.replace(profile);
-        Ok(())
-    }
-
     pub(super) fn forward(&mut self, next: Option<Sample>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
@@ -99,17 +90,32 @@ impl Active {
         Ok(mapping_time)
     }
 
-    pub(super) fn close(self, sdl: &Sdl) -> io::Result<()> {
+    pub(super) fn release_outputs(&mut self) -> io::Result<()> {
+        // 实体暂时无法采样或会话停止时，先撤销已提交的状态，再等待设备操作。
+        self.previous = None;
+        self.mapping.clear_output();
+        let result = crate::with_cleanup(Ok(()), self.keyboard.release(), crate::Cleanup::Keyboard);
+        let result = crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse);
+        if self.device.output_kind().is_some() {
+            let gamepad = self
+                .device
+                .submit(&GamepadOutput::default(), &Sample::default());
+            crate::with_cleanup(result, gamepad, crate::Cleanup::Device)
+        } else {
+            result
+        }
+    }
+
+    pub(super) fn close(mut self, sdl: &Sdl) -> io::Result<()> {
+        let released = self.release_outputs();
         let Self {
-            mut keyboard,
-            mut mouse,
+            keyboard,
+            mouse,
             device,
             mut plugins,
             id,
             ..
         } = self;
-        let keyboard_result = keyboard.release();
-        let mouse_result = mouse.release();
         drop(keyboard);
         drop(mouse);
         let stopped = plugins.stop();
@@ -117,15 +123,6 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        // 检查每个清理结果，多个失败时保留全部错误。
-        let mut combined = Ok(());
-        for (context, result) in [
-            (crate::Cleanup::Keyboard, keyboard_result),
-            (crate::Cleanup::Mouse, mouse_result),
-            (crate::Cleanup::Device, device_result),
-        ] {
-            combined = crate::with_cleanup(combined, result, context);
-        }
-        combined
+        crate::with_cleanup(released, device_result, crate::Cleanup::Device)
     }
 }

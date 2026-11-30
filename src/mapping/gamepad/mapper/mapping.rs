@@ -45,6 +45,27 @@ pub(crate) struct GamepadOutput {
     pub(crate) suppress_touch: [bool; 2],
 }
 
+const NEUTRAL_STICK: StickOutput = StickOutput {
+    position: [0.0; 2],
+    boundary: padnorm_plugin_api::StickBoundary::Square,
+    quantization: padnorm_plugin_api::Quantization::Nearest,
+};
+
+impl Default for GamepadOutput {
+    fn default() -> Self {
+        Self {
+            buttons: PressTable::default(),
+            axes: AxisTable::from_fn(|axis| match axis.kind() {
+                padnorm_plugin_api::AxisKind::Stick => AxisOutput::Stick(NEUTRAL_STICK),
+                padnorm_plugin_api::AxisKind::Trigger => {
+                    AxisOutput::Trigger(ButtonState::default())
+                }
+            }),
+            suppress_touch: [false; 2],
+        }
+    }
+}
+
 impl GamepadOutput {
     pub(crate) fn button(&self, button: GamepadButton) -> ButtonState {
         if let Some(axis) = button.trigger_axis()
@@ -63,11 +84,7 @@ impl GamepadOutput {
         if let AxisOutput::Stick(state) = self.axis(axis) {
             return state;
         }
-        StickOutput {
-            position: [0.0; 2],
-            boundary: padnorm_plugin_api::StickBoundary::Square,
-            quantization: padnorm_plugin_api::Quantization::Nearest,
-        }
+        NEUTRAL_STICK
     }
 }
 
@@ -269,6 +286,13 @@ impl Mapper {
         if let Some(input) = self.last_input {
             self.state.shifts.previous = self.prepare(&input);
             self.state.layers[0].reset(&self.state.shifts.previous[0]);
+        }
+    }
+
+    #[cfg(padnorm_desktop)]
+    pub(in crate::mapping::gamepad) fn replace_if_changed(&mut self, profile: Profile) {
+        if self.profiles != profile.layers {
+            self.replace(profile);
         }
     }
 
@@ -480,6 +504,11 @@ impl Mapper {
 
     pub(crate) fn mouse_state(&self) -> MouseState {
         self.output.mouse
+    }
+
+    #[cfg(padnorm_desktop)]
+    pub(in crate::mapping::gamepad) fn clear_output(&mut self) {
+        self.output.prepare();
     }
 }
 

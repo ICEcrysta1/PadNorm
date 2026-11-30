@@ -462,6 +462,17 @@ pub struct HidingLease {
 }
 
 impl HidingLease {
+    /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
+    pub fn open_xbox_output<T>(
+        &self,
+        open_output: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let mut suspended = suspend_device(&self.plan.device_instance_id, self.hooks.report)?;
+        let output = open_output()?;
+        suspended.resume()?;
+        Ok(output)
+    }
+
     /// 重枚举后的子设备可能换实例ID，由监护进程先登记恢复责任再加入隐藏名单。
     pub fn refresh(&mut self) -> io::Result<()> {
         if unsafe { ResetEvent(self.refreshed.0) } == 0 {
@@ -534,8 +545,8 @@ enum PreparationMode {
 }
 
 impl Preparation {
-    pub fn for_device(device_id: &str, xbox: bool, wireless: bool) -> io::Result<Self> {
-        let mode = if xbox {
+    pub fn for_device(device_id: &str, xbox_priority: bool, wireless: bool) -> io::Result<Self> {
+        let mode = if xbox_priority {
             PreparationMode::OutputFirst
         } else if wireless {
             PreparationMode::KeepConnection
@@ -654,13 +665,7 @@ pub fn activate<T>(
                 wait_device_task(&launch_device_task(CYCLE_ARGUMENT, instance_id, "")?)?;
                 Ok(None)
             }
-            PreparationMode::OutputFirst => {
-                // 虚拟 Xbox 等到占用 XInput 槽位后再归还实体设备。
-                let mut suspended = suspend_device(instance_id, hooks.report)?;
-                let output = open_output()?;
-                suspended.resume()?;
-                Ok(Some(output))
-            }
+            PreparationMode::OutputFirst => lease.open_xbox_output(open_output).map(Some),
         }
     })();
     match activated {

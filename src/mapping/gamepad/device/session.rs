@@ -1,7 +1,6 @@
 //! 实体输入、设备隔离与虚拟输出的共同会话。
 
 use std::io;
-use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
@@ -17,35 +16,15 @@ use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
-use crate::mapping::gamepad::outputs::dualsense::NativeDevice as DualSenseOutput;
-use crate::mapping::gamepad::outputs::dualsense::from_mapped as dualsense_state;
-use crate::mapping::gamepad::outputs::xbox::NativeDevice as XboxOutput;
-use crate::mapping::gamepad::outputs::xbox::OutputReport;
+use crate::mapping::gamepad::outputs::Endpoint;
 
 pub(super) struct Session {
-    endpoint: Endpoint,
-    output: DeviceKind,
+    endpoint: Option<Endpoint>,
     library: PathBuf,
     hiding: hiding::HidingLease,
     motors: [u8; 2],
     color: Option<[u8; 3]>,
     next_rumble: Option<Instant>,
-}
-
-enum Endpoint {
-    DualSense(DualSenseOutput),
-    Xbox(XboxOutput),
-}
-
-impl Endpoint {
-    fn open(library: &Path, output: DeviceKind) -> io::Result<Self> {
-        match output {
-            DeviceKind::Xbox360 => XboxOutput::open(library, 0).map(Self::Xbox),
-            DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
-                DualSenseOutput::open(library, output).map(Self::DualSense)
-            }
-        }
-    }
 }
 
 impl Session {
@@ -61,8 +40,8 @@ impl Session {
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let preparation = Preparation::for_device(
             &device.id,
-            model.is_xbox(),
-            device.connection == Connection::Wireless,
+            model.is_xbox() && output == DeviceKind::Xbox360,
+            !model.is_xbox() && device.connection == Connection::Wireless,
         )
         .map_err(hiding::localize_error)?;
         let reopen = preparation.reopens_input();
@@ -74,16 +53,7 @@ impl Session {
             prepare()?
         };
         let opened = (|| {
-            // 实体接口重新打开后再刷新受隔离的子设备清单。
-            let sample = sdl
-                .wait_for_sample(&device.id, Duration::from_secs(10), reopen)?
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        DeviceError::Disconnected(model.name),
-                    )
-                })?;
-            lease.refresh()?;
+            let sample = wait_for_input(sdl, &mut lease, &device.id, model, reopen)?;
             // 后端未提前挂接输出时，等待实体输入就绪。
             let endpoint = match early_output {
                 Some(output) => output,
@@ -94,8 +64,7 @@ impl Session {
         match opened {
             Ok((endpoint, sample)) => Ok((
                 Self {
-                    endpoint,
-                    output,
+                    endpoint: Some(endpoint),
                     library,
                     hiding: lease,
                     motors: [0; 2],
@@ -108,33 +77,73 @@ impl Session {
         }
     }
 
-    /// 只替换虚拟端点，实体 SDL 输入和隔离租约继续使用。
-    pub(super) fn set_output(&mut self, output: DeviceKind) -> io::Result<bool> {
-        if self.output == output {
-            return Ok(false);
-        }
-        self.endpoint = Endpoint::open(&self.library, output)?;
-        self.output = output;
+    pub(super) fn output_kind(&self) -> Option<DeviceKind> {
+        self.endpoint.as_ref().map(Endpoint::kind)
+    }
+
+    pub(super) fn switch_output(
+        &mut self,
+        output: DeviceKind,
+        id: &str,
+        model: &DeviceDefinition,
+        sdl: &mut Sdl,
+    ) -> io::Result<()> {
+        let previous = self.output_kind().ok_or(io::ErrorKind::NotConnected)?;
+        sdl.rumble(id, 0, 0);
+        self.motors = [0; 2];
         self.color = None;
-        Ok(true)
+        self.next_rumble = None;
+        drop(self.endpoint.take());
+
+        let mut open = |kind| {
+            let attach = || {
+                let endpoint = Endpoint::open(&self.library, kind)?;
+                endpoint.submit(&GamepadOutput::default(), &Sample::default())?;
+                Ok(endpoint)
+            };
+            if model.is_xbox() && kind == DeviceKind::Xbox360 {
+                sdl.with_gamepads_closed(|| self.hiding.open_xbox_output(attach))
+            } else {
+                attach()
+            }
+        };
+        let attempted = open(output);
+        let reopened = model.is_xbox()
+            && (output == DeviceKind::Xbox360
+                || (attempted.is_err() && previous == DeviceKind::Xbox360));
+        let (endpoint, result) = match attempted {
+            Ok(endpoint) => (Some(endpoint), Ok(())),
+            Err(error) => match open(previous) {
+                Ok(endpoint) => (Some(endpoint), Err(error)),
+                Err(restore) => (
+                    None,
+                    crate::with_cleanup(Err(error), Err(restore), crate::Cleanup::Device),
+                ),
+            },
+        };
+        if reopened && endpoint.is_some() {
+            // 让槽可能重枚举实体。即使已恢复旧输出，也须先确认输入和隔离已恢复。
+            let resumed = wait_for_input(sdl, &mut self.hiding, id, model, true);
+            if let Err(error) = resumed {
+                return crate::with_cleanup(result, Err(error), crate::Cleanup::Device);
+            }
+        }
+        self.endpoint = endpoint;
+        result
     }
 
     pub(super) fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
-        match &self.endpoint {
-            Endpoint::DualSense(native) => native.submit(dualsense_state(
-                self.output.output_buttons(),
-                output,
-                sample,
-            )),
-            Endpoint::Xbox(native) => native.submit(&OutputReport::from_mapped(output)),
-        }
+        self.endpoint
+            .as_ref()
+            .ok_or(io::ErrorKind::NotConnected)?
+            .submit(output, sample)
     }
 
     pub(super) fn feedback(&mut self, sdl: &Sdl, id: &str) {
-        let desired = match &self.endpoint {
-            Endpoint::DualSense(native) => native.feedback(),
-            Endpoint::Xbox(native) => native.feedback(),
+        let Some(endpoint) = &self.endpoint else {
+            return;
         };
+        let desired = endpoint.feedback();
         let now = Instant::now();
         if desired.motors != self.motors || self.next_rumble.is_some_and(|next| now >= next) {
             let [left, right] = desired.motors;
@@ -164,4 +173,24 @@ impl Session {
         sdl.rumble(id, 0, 0);
         hiding.release()
     }
+}
+
+fn wait_for_input(
+    sdl: &mut Sdl,
+    lease: &mut hiding::HidingLease,
+    id: &str,
+    model: &DeviceDefinition,
+    reopened: bool,
+) -> io::Result<Sample> {
+    // 实体接口就绪后再刷新受隔离的子设备清单。
+    let sample = sdl
+        .wait_for_sample(id, Duration::from_secs(10), reopened)?
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                DeviceError::Disconnected(model.name),
+            )
+        })?;
+    lease.refresh()?;
+    Ok(sample)
 }
