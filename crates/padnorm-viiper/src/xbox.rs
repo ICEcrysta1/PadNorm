@@ -5,8 +5,8 @@ use std::path::Path;
 
 use super::Error;
 use super::Feedback;
-use super::UsbIpServer;
 use super::server::FeedbackTarget;
+use super::server::UsbIpServer;
 
 type Create = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
 type Submit = unsafe extern "C" fn(usize, DeviceState) -> u8;

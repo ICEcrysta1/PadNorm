@@ -133,7 +133,7 @@ padnorm-viiper = { workspace = true }
 
 [dev-dependencies]
 padnorm-platform = { workspace = true, features = ["test-support"] }
-padnorm-viiper = { workspace = true }
+padnorm-viiper = { workspace = true, features = ["test-support"] }
 
 [build-dependencies]
 padnorm-platform = { workspace = true }

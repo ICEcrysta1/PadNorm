@@ -7,4 +7,5 @@ pub mod xbox;
 
 pub use error::Error;
 pub use server::Feedback;
-pub use server::UsbIpServer;
+#[cfg(feature = "test-support")]
+pub use server::test_support;

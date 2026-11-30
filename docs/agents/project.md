@@ -29,6 +29,7 @@ Vision_output/
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
+│   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── upstream/                   固定上游补丁、构建说明、准备脚本与缓存校验
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
@@ -290,7 +291,7 @@ Vision_output/
 │       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧
 │       │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
 │       │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
-│       │   │       └── viiper_test.rs             USB/IP 端口绑定与释放
+│       │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
 │       │   ├── keyboard/
 │       │   │   ├── state_test.rs                  跨位集字的独立按键状态
 │       │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志

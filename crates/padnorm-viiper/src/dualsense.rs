@@ -7,8 +7,8 @@ use std::ptr::null_mut;
 
 use super::Error;
 use super::Feedback;
-use super::UsbIpServer;
 use super::server::FeedbackTarget;
+use super::server::UsbIpServer;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

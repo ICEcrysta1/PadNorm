@@ -74,7 +74,7 @@ impl Drop for FeedbackTarget {
     }
 }
 
-pub struct UsbIpServer {
+pub(super) struct UsbIpServer {
     // Go 运行时会创建线程。会话结束后动态库需要保持加载。
     pub(super) library: std::mem::ManuallyDrop<libloading::Library>,
     pub(super) handle: usize,
@@ -87,21 +87,6 @@ pub struct UsbIpServer {
 }
 
 impl UsbIpServer {
-    /// 启动 USB/IP 监听服务，供仅需服务端口的调用方使用。
-    ///
-    /// # Safety
-    ///
-    /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
-    pub unsafe fn listen(path: &Path, port: u16) -> io::Result<Self> {
-        let mut server = unsafe { Self::load(path, None)? };
-        server.bind(port)?;
-        Ok(server)
-    }
-
-    pub fn local_port(&self) -> u16 {
-        self.port
-    }
-
     pub(super) unsafe fn load(
         path: &Path,
         cancel_reconnect: Option<fn(u16, u32)>,
@@ -199,3 +184,7 @@ impl Drop for UsbIpServer {
         }
     }
 }
+
+#[cfg(feature = "test-support")]
+#[path = "../tests/src/server_test.rs"]
+pub mod test_support;
