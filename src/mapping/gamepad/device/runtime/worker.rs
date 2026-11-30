@@ -237,7 +237,7 @@ impl Runtime {
         let reenumerated = (current.model.is_xbox()
             && (kind == DeviceKind::Xbox360 || previous == Some(DeviceKind::Xbox360)))
         .then(|| current.id.clone());
-        let switched = current.release_outputs().and_then(|()| {
+        let switched = current.release_injected_inputs().and_then(|()| {
             current
                 .device
                 .switch_output(kind, &current.id, current.model, &mut self.sdl)

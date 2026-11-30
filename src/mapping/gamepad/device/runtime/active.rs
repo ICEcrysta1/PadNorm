@@ -90,24 +90,16 @@ impl Active {
         Ok(mapping_time)
     }
 
-    pub(super) fn release_outputs(&mut self) -> io::Result<()> {
-        // 实体暂时无法采样或会话停止时，先撤销已提交的状态，再等待设备操作。
+    pub(super) fn release_injected_inputs(&mut self) -> io::Result<()> {
+        // 清空上一帧缓存，恢复时按新采样重新提交手柄和键鼠状态。
         self.previous = None;
         self.mapping.clear_output();
         let result = crate::with_cleanup(Ok(()), self.keyboard.release(), crate::Cleanup::Keyboard);
-        let result = crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse);
-        if self.device.output_kind().is_some() {
-            let gamepad = self
-                .device
-                .submit(&GamepadOutput::default(), &Sample::default());
-            crate::with_cleanup(result, gamepad, crate::Cleanup::Device)
-        } else {
-            result
-        }
+        crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse)
     }
 
     pub(super) fn close(mut self, sdl: &Sdl) -> io::Result<()> {
-        let released = self.release_outputs();
+        let released = self.release_injected_inputs();
         let Self {
             keyboard,
             mouse,

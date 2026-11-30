@@ -93,14 +93,14 @@ impl Session {
         self.motors = [0; 2];
         self.color = None;
         self.next_rumble = None;
-        drop(self.endpoint.take());
+        if let Err(error) = self.retire_output() {
+            padnorm_platform::notification::diagnostic(format_args!(
+                "旧虚拟手柄中立帧发送失败：{error}"
+            ));
+        }
 
         let mut open = |kind| {
-            let attach = || {
-                let endpoint = Endpoint::open(&self.library, kind)?;
-                endpoint.submit(&GamepadOutput::default(), &Sample::default())?;
-                Ok(endpoint)
-            };
+            let attach = || Endpoint::open(&self.library, kind);
             if model.is_xbox() && kind == DeviceKind::Xbox360 {
                 sdl.with_gamepads_closed(|| self.hiding.open_xbox_output(attach))
             } else {
@@ -163,15 +163,17 @@ impl Session {
         }
     }
 
-    pub(super) fn close(self, sdl: &Sdl, id: &str) -> io::Result<()> {
-        let Self {
-            endpoint,
-            mut hiding,
-            ..
-        } = self;
-        drop(endpoint);
+    fn retire_output(&mut self) -> io::Result<()> {
+        // 取走旧端点，中立帧提交失败也会立即释放。
+        self.endpoint.take().map_or(Ok(()), |endpoint| {
+            endpoint.submit(&GamepadOutput::default(), &Sample::default())
+        })
+    }
+
+    pub(super) fn close(mut self, sdl: &Sdl, id: &str) -> io::Result<()> {
+        let retired = self.retire_output();
         sdl.rumble(id, 0, 0);
-        hiding.release()
+        crate::with_cleanup(retired, self.hiding.release(), crate::Cleanup::Device)
     }
 }
 

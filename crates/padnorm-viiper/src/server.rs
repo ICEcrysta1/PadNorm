@@ -15,7 +15,7 @@ use libloading::Library;
 
 use crate::Error;
 
-// VIIPER 的总线注册表由进程内各服务共享；输出热切换时两个服务会短暂并存。
+// VIIPER 的总线注册表由进程内各服务共享，总线编号须在进程内唯一。
 static NEXT_BUS: AtomicU32 = AtomicU32::new(1);
 
 // Go 运行时会创建线程，每个 DLL 只加载一次并保留到进程退出。
