@@ -456,18 +456,18 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
                         .all(|(width, minimum)| width.round() >= minimum)
                 );
                 assert_eq!(after.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
-                let settings_regions = panels.settings_state.layout().pane_regions(
+                let two_panel_regions = panels.two_panel_state.layout().pane_regions(
                     PANE_SPACING,
                     MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
                     size,
                 );
-                for (pane, panel) in panels.settings_state.iter() {
+                for (pane, panel) in panels.two_panel_state.iter() {
                     assert_eq!(
-                        settings_regions[pane].width,
+                        two_panel_regions[pane].width,
                         match panel {
                             Panel::Left => after[0],
                             Panel::Main => after[1] + after[2] + PANE_SPACING,
-                            Panel::Right => unreachable!("设置布局不含独立属性栏"),
+                            Panel::Right => unreachable!("两栏布局不含独立属性栏"),
                         }
                     );
                 }

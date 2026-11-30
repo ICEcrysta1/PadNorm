@@ -26,6 +26,9 @@ macro_rules! message {
 
     // 导航与页面标题。
     (mapping_title) => { "按钮映射" };
+    (other_configuration_title) => { "其他配置" };
+    (other_configuration_output_model) => { "输出手柄型号" };
+    (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
     (settings_title) => { "设置" };
     (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };

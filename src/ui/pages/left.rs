@@ -270,6 +270,7 @@ impl Sidebar {
         let navigation = column(
             [
                 (Page::Mapping, message::mapping_title()),
+                (Page::OtherConfig, message::other_configuration_title()),
                 (Page::Plugin, message::plugin_title()),
             ]
             .into_iter()
@@ -656,6 +657,7 @@ fn gamepad(palette: Palette, size: u32) -> controls::Graphic {
 fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
     let data = match page {
         Page::Mapping => return gamepad(palette, SIDEBAR_ICON_SIZE),
+        Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
