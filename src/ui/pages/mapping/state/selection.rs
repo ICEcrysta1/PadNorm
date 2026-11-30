@@ -21,7 +21,7 @@ pub(in crate::ui) enum Selection {
 }
 
 impl Selection {
-    pub(in crate::ui::pages::button_mapping) fn for_device(
+    pub(in crate::ui::pages::mapping) fn for_device(
         device: &crate::mapping::gamepad::device::models::DeviceDefinition,
     ) -> impl Iterator<Item = Self> + '_ {
         device
@@ -36,7 +36,7 @@ impl Selection {
             )
     }
 
-    pub(in crate::ui::pages::button_mapping) const fn axis(self) -> Option<Axis> {
+    pub(in crate::ui::pages::mapping) const fn axis(self) -> Option<Axis> {
         match self {
             Self::LeftStick => Some(Axis::LeftStick),
             Self::RightStick => Some(Axis::RightStick),
@@ -45,7 +45,7 @@ impl Selection {
         }
     }
 
-    pub(in crate::ui::pages::button_mapping) fn plugin_slots(self) -> [Option<PluginSlot>; 2] {
+    pub(in crate::ui::pages::mapping) fn plugin_slots(self) -> [Option<PluginSlot>; 2] {
         match self {
             Self::LeftStick | Self::RightStick => [self.axis().map(PluginSlot::Axis), None],
             Self::Button(button) => [
@@ -65,7 +65,7 @@ impl Selection {
         }
     }
 
-    pub(in crate::ui::pages::button_mapping) fn is_supported(
+    pub(in crate::ui::pages::mapping) fn is_supported(
         self,
         capabilities: crate::mapping::gamepad::device::models::InputCapabilities,
     ) -> bool {
@@ -80,7 +80,7 @@ impl Selection {
         }
     }
 
-    pub(in crate::ui::pages::button_mapping) fn is_face_button(self) -> bool {
+    pub(in crate::ui::pages::mapping) fn is_face_button(self) -> bool {
         matches!(
             self,
             Self::Button(
@@ -92,7 +92,7 @@ impl Selection {
         )
     }
 
-    pub(in crate::ui::pages::button_mapping) fn parse(name: &str) -> io::Result<Self> {
+    pub(in crate::ui::pages::mapping) fn parse(name: &str) -> io::Result<Self> {
         let selection: Result<Self, serde::de::value::Error> = match name {
             "left_stick" => Ok(Self::LeftStick),
             "right_stick" => Ok(Self::RightStick),

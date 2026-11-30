@@ -13,7 +13,7 @@ use super::*;
 fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let palette = crate::ui::theme::Palette::default();
     use crate::mapping::GamepadButton;
-    use crate::ui::pages::button_mapping::button_icon;
+    use crate::ui::pages::mapping::button_icon;
 
     let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
     let labels = std::cell::RefCell::new(Vec::new());
@@ -296,7 +296,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let saved = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
-    let page = crate::ui::pages::button_mapping::Page::new(&saved);
+    let page = crate::ui::pages::mapping::Page::new(&saved);
     let registry = std::sync::Arc::new(crate::plugins::Registry::default());
     let icons = Default::default();
     let mut properties = page.properties(palette, false, &registry, &icons);

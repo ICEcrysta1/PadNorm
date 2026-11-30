@@ -301,16 +301,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::button_mapping::Page::new(&snapshot);
+    let mapping = pages::mapping::Page::new(&snapshot);
     let profiles = catalog::Catalog::new_test(directory.clone());
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
     let previous_registry = crate::plugins::registry().unwrap();
     drop(dirty.update(
-        pages::button_mapping::Message::Binding(
+        pages::mapping::Message::Binding(
             crate::mapping::GamepadButton::South.into(),
-            pages::button_mapping::BindingEdit::Turbo(true),
+            pages::mapping::BindingEdit::Turbo(true),
         ),
         &snapshot,
         &previous_registry,
@@ -398,7 +398,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             Size::new(MIN_RIGHT_WIDTH, 720.0),
         );
-        use crate::ui::pages::button_mapping::Selection;
+        use crate::ui::pages::mapping::Selection;
         let mut properties = mapping.clone();
         for selection in [
             Selection::LeftStick,
@@ -406,7 +406,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Selection::Touchpad(crate::mapping::TouchpadSide::Left),
         ] {
             drop(properties.update(
-                pages::button_mapping::Message::Select(selection),
+                pages::mapping::Message::Select(selection),
                 &snapshot,
                 plugins.registry(),
             ));

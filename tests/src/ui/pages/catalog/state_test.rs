@@ -461,9 +461,9 @@ fn switching_device_cancels_profile_name_edit() {
 /// 配置操作在途（Catalog.busy）时映射编辑被禁、草稿保持干净，避免激活/导入被误判外部冲突。
 #[test]
 fn mapping_edits_blocked_while_catalog_busy() {
-    use crate::ui::pages::button_mapping;
-    use crate::ui::pages::button_mapping::BindingEdit;
-    use crate::ui::pages::button_mapping::workspace;
+    use crate::ui::pages::mapping;
+    use crate::ui::pages::mapping::BindingEdit;
+    use crate::ui::pages::mapping::workspace;
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -473,7 +473,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
 
     let edit = workspace::Message::ButtonMapping(
         device.id,
-        button_mapping::Message::Binding(
+        mapping::Message::Binding(
             crate::mapping::GamepadButton::South.into(),
             BindingEdit::Turbo(true),
         ),
@@ -507,7 +507,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let completion = workspace.update(
         workspace::Message::ButtonMapping(
             device.id,
-            button_mapping::Message::Saved(Err("模拟保存失败".into())),
+            mapping::Message::Saved(Err("模拟保存失败".into())),
         ),
         &mut catalog,
         &registry,

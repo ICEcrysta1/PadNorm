@@ -61,7 +61,7 @@ pub(in crate::ui) enum CurveEdit {
 }
 
 impl CurveEdit {
-    pub(in crate::ui::pages::button_mapping) fn apply(
+    pub(in crate::ui::pages::mapping) fn apply(
         self,
         kind: &mut Curve,
         parameters: &mut CurveParameters,

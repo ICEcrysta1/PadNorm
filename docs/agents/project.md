@@ -103,7 +103,7 @@ Vision_output/
 │   │   │   │       ├── repositories.rs 在线仓库及来源刷新状态
 │   │   │   │       ├── mappings.rs     持久映射总开关与已记忆设备列表
 │   │   │   │       └── appearance.rs   语言、主题及下拉选项
-│   │   │   └── button_mapping/
+│   │   │   └── mapping/
 │   │   │       ├── mod.rs              映射页面、工作区和控件选区的模块声明及导出
 │   │   │       ├── state/
 │   │   │       │   ├── mod.rs          状态与消息模块声明及导出
@@ -312,7 +312,7 @@ Vision_output/
 │       │   │   │   ├── state_test.rs              基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、报错经messages原生通道断言
 │       │   │   │   └── view/
 │       │   │   │       └── menu_test.rs           菜单目标与关闭时机
-│       │   │   ├── button_mapping/
+│       │   │   ├── mapping/
 │       │   │   │   ├── state/
 │       │   │   │   │   ├── page_test.rs          草稿与外部基线冲突、连续外部变更及逐层差异
 │       │   │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步

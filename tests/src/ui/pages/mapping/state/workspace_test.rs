@@ -62,9 +62,9 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     drop(workspace.update(
         Message::ButtonMapping(
             first.id,
-            button_mapping::Message::Binding(
+            mapping::Message::Binding(
                 crate::mapping::GamepadButton::South.into(),
-                button_mapping::BindingEdit::Turbo(true),
+                mapping::BindingEdit::Turbo(true),
             ),
         ),
         &mut catalog,

@@ -22,20 +22,20 @@ use crate::ui::pages::catalog::Catalog;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
-    pub(in crate::ui::pages::button_mapping) device: &'static DeviceDefinition,
-    pub(in crate::ui::pages::button_mapping) capabilities: InputCapabilities,
+    pub(in crate::ui::pages::mapping) device: &'static DeviceDefinition,
+    pub(in crate::ui::pages::mapping) capabilities: InputCapabilities,
     /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     pub(super) saved: Snapshot,
-    pub(in crate::ui::pages::button_mapping) draft: Profile,
+    pub(in crate::ui::pages::mapping) draft: Profile,
     differences: [LayerDiff; 4],
     device_changed: bool,
-    pub(in crate::ui::pages::button_mapping) layer: usize,
-    pub(in crate::ui::pages::button_mapping) selected: Selection,
-    pub(in crate::ui::pages::button_mapping) diagram: diagram::Diagram,
+    pub(in crate::ui::pages::mapping) layer: usize,
+    pub(in crate::ui::pages::mapping) selected: Selection,
+    pub(in crate::ui::pages::mapping) diagram: diagram::Diagram,
     /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
     /// messages 原生弹窗通知，不再内联报错。
-    pub(in crate::ui::pages::button_mapping) conflict: bool,
+    pub(in crate::ui::pages::mapping) conflict: bool,
 }
 
 #[derive(Clone, Default)]
@@ -306,7 +306,7 @@ impl Page {
         }
     }
 
-    pub(in crate::ui::pages::button_mapping) fn layer_changes(&self) -> &BTreeSet<Selection> {
+    pub(in crate::ui::pages::mapping) fn layer_changes(&self) -> &BTreeSet<Selection> {
         &self.differences[self.layer].selections
     }
 }
@@ -335,5 +335,5 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/button_mapping/state/page_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/state/page_test.rs"]
 mod tests;

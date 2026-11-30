@@ -78,7 +78,7 @@ Vision_output/
 │   │       │   ├── state/page.rs      仓库草稿与来源保存、主题校验和应用、失败回退与外部变更合并
 │   │       │   ├── view/repositories.rs 在线仓库及来源刷新状态
 │   │       │   └── view/appearance.rs  界面语言与插件主题选择
-│   │       └── button_mapping/
+│   │       └── mapping/
 │   │           ├── view/properties.rs 五类按钮目标、使用传入注册快照生成按钮及摇杆和扳机选项的本地化标签与未加载提示、复用声明式表单的局部插件配置
 │   │           └── view/icons.rs      使用传入的插件PNG句柄、内置SVG中性前景随主题刷新且保留彩色与通用SVG回退
 │   └── mapping/

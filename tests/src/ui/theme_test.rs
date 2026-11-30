@@ -151,7 +151,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         geometry.prepare(palette, 100.0, None).handle().id()
     );
     let dpad_icon = |palette| {
-        crate::ui::pages::button_mapping::button_icon(
+        crate::ui::pages::mapping::button_icon(
             palette,
             crate::mapping::GamepadButton::DpadUp,
             crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap(),

@@ -196,7 +196,7 @@ impl Target {
 
 /// 引线、纹理和光晕共用一次后台准备。快速变化只保留最后一个尚未开始的请求。
 #[derive(Clone)]
-pub(in crate::ui::pages::button_mapping) struct Diagram {
+pub(in crate::ui::pages::mapping) struct Diagram {
     device: &'static DeviceDefinition,
     frame: Option<Arc<Prepared>>,
     requested: Option<Request>,
@@ -430,7 +430,7 @@ impl Layout {
 }
 
 impl Diagram {
-    pub(in crate::ui::pages::button_mapping) fn new(device: &'static DeviceDefinition) -> Self {
+    pub(in crate::ui::pages::mapping) fn new(device: &'static DeviceDefinition) -> Self {
         Self {
             device,
             frame: None,
@@ -439,10 +439,7 @@ impl Diagram {
         }
     }
 
-    pub(in crate::ui::pages::button_mapping) fn request(
-        &mut self,
-        request: Request,
-    ) -> Task<Message> {
+    pub(in crate::ui::pages::mapping) fn request(&mut self, request: Request) -> Task<Message> {
         if request.size.width < 8.0 || request.size.height < 8.0 {
             return Task::none();
         }
@@ -450,7 +447,7 @@ impl Diagram {
         self.start(None)
     }
 
-    pub(in crate::ui::pages::button_mapping) fn ready(
+    pub(in crate::ui::pages::mapping) fn ready(
         &mut self,
         result: Result<Arc<Prepared>, String>,
     ) -> Task<Message> {
@@ -1003,5 +1000,5 @@ fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/button_mapping/view/diagram_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/view/diagram_test.rs"]
 mod tests;

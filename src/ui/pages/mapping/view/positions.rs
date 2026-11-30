@@ -70,5 +70,5 @@ impl Groups {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/button_mapping/view/positions_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/view/positions_test.rs"]
 mod tests;

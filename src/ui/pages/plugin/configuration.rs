@@ -7,7 +7,7 @@ use iced::widget::row;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use super::super::button_mapping::button_icon;
+use super::super::mapping::button_icon;
 use crate::i18n::button_label;
 use crate::i18n::localized_text;
 use crate::i18n::message;

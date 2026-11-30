@@ -9,9 +9,9 @@ use iced::Task;
 use iced::widget::Space;
 use padnorm_plugin_api::Diagnostic;
 
-use super::button_mapping::workspace;
 use super::catalog;
 use super::catalog::Catalog;
+use super::mapping::workspace;
 use super::plugin;
 use super::setting;
 use crate::files::io::Background;

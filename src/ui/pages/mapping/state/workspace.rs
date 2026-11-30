@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use iced::Task;
 
-use super::super as button_mapping;
+use super::super as mapping;
 use crate::files::catalog::Snapshot;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
@@ -15,15 +15,15 @@ use crate::ui::pages::main;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
-    pub(in crate::ui::pages::button_mapping) selected: Option<&'static str>,
-    pub(in crate::ui::pages::button_mapping) pages: BTreeMap<&'static str, button_mapping::Page>,
-    pub(in crate::ui::pages::button_mapping) unconfigured: bool,
+    pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
+    pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
+    pub(in crate::ui::pages::mapping) unconfigured: bool,
     capabilities: Option<InputCapabilities>,
 }
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
-    ButtonMapping(&'static str, button_mapping::Message),
+    ButtonMapping(&'static str, mapping::Message),
 }
 
 impl Workspace {
@@ -62,7 +62,7 @@ impl Workspace {
         let page = self
             .pages
             .entry(device)
-            .or_insert_with(|| button_mapping::Page::new(baseline));
+            .or_insert_with(|| mapping::Page::new(baseline));
         if self.selected == Some(device) {
             page.set_capabilities(self.capabilities);
         }
@@ -94,9 +94,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn dirty(&self, device: &str) -> bool {
-        self.pages
-            .get(device)
-            .is_some_and(button_mapping::Page::dirty)
+        self.pages.get(device).is_some_and(mapping::Page::dirty)
     }
 
     pub(in crate::ui) fn apply_catalog(
@@ -123,10 +121,10 @@ impl Workspace {
         registry: &Registry,
     ) -> Task<main::Message> {
         let Message::ButtonMapping(device, message) = message;
-        if matches!(message, button_mapping::Message::Save) {
+        if matches!(message, mapping::Message::Save) {
             return self.save(device, catalog).map(main::Message::Mapping);
         }
-        if let button_mapping::Message::Saved(result) = &message {
+        if let mapping::Message::Saved(result) = &message {
             let result = result.clone();
             // 保存回执与目录基线在同一轮更新，避免中间帧看到两份配置。
             if let (Some(page), Some(baseline)) =
@@ -141,8 +139,7 @@ impl Workspace {
         if catalog.mapping_busy()
             && !matches!(
                 message,
-                button_mapping::Message::DiagramRequested(_)
-                    | button_mapping::Message::DiagramReady(_)
+                mapping::Message::DiagramRequested(_) | mapping::Message::DiagramReady(_)
             )
         {
             return Task::none();
@@ -163,5 +160,5 @@ impl Workspace {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/button_mapping/state/workspace_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/state/workspace_test.rs"]
 mod tests;

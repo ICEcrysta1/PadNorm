@@ -1010,5 +1010,5 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/button_mapping/view/properties_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/view/properties_test.rs"]
 mod tests;
