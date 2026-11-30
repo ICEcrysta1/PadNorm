@@ -10,6 +10,8 @@ use iced::widget::Space;
 use padnorm_plugin_api::Diagnostic;
 
 use super::button_mapping::workspace;
+use super::catalog;
+use super::catalog::Catalog;
 use super::plugin;
 use super::setting;
 use crate::files::io::Background;
@@ -19,8 +21,6 @@ use crate::plugins::repository;
 use crate::plugins::repository::Sources;
 use crate::plugins::repository::Update;
 use crate::plugins::runtime::PluginPhase;
-use crate::ui::catalog;
-use crate::ui::catalog::Catalog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::theme::Palette;

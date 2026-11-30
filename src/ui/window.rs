@@ -23,7 +23,7 @@ use iced::widget::responsive;
 use iced::widget::sensor;
 use iced::window;
 
-use super::catalog;
+use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
 use super::pages::right;

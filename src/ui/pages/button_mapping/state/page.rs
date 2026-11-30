@@ -18,7 +18,7 @@ use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
-use crate::ui::catalog::Catalog;
+use crate::ui::pages::catalog::Catalog;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -157,7 +157,7 @@ impl Page {
         let saved = self.saved.clone();
         let draft = self.draft.clone();
         catalog.operation(
-            crate::ui::catalog::OperationKind::Edit,
+            crate::ui::pages::catalog::OperationKind::Edit,
             Some(self.device.id),
             move |directory| saved.save(&directory, &draft).map(Box::new),
             Message::Saved,

@@ -179,5 +179,5 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/catalog/view/menu_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/catalog/view/menu_test.rs"]
 mod tests;

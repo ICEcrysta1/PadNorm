@@ -9,8 +9,8 @@ use crate::files::catalog::Snapshot;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
-use crate::ui::catalog;
-use crate::ui::catalog::Catalog;
+use crate::ui::pages::catalog;
+use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::main;
 
 #[derive(Clone)]

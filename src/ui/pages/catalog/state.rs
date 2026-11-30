@@ -526,5 +526,5 @@ pub(in crate::ui) fn profile_name(filename: &str) -> &str {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/catalog/state_test.rs"]
+#[path = "../../../../tests/src/ui/pages/catalog/state_test.rs"]
 mod tests;
