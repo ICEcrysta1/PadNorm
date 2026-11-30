@@ -109,6 +109,39 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
 }
 
 #[test]
+fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
+    use crate::mapping::gamepad::device::models::DEVICES;
+
+    for input in DEVICES {
+        let fallback = Profile::for_device(input);
+        let legacy = fallback.to_yaml().unwrap();
+        assert!(!legacy.contains("output:"));
+        assert_eq!(fallback.output_kind(input), input.kind);
+
+        for output in DEVICES {
+            let mut profile = fallback.clone();
+            profile.output = Some(output.kind);
+            profile.layers[0]
+                .binding_mut(GamepadButton::South)
+                .unwrap()
+                .target = GamepadButton::LeftFunction.into();
+
+            let yaml = profile.to_yaml().unwrap();
+            assert!(yaml.contains(&format!("output: {}", output.id)));
+            let loaded = Profile::parse_for_device(&yaml, input).unwrap();
+            assert_eq!(loaded, profile);
+            assert_eq!(loaded.output_kind(input), output.kind);
+            assert_eq!(Profile::repair(&yaml, input).unwrap(), profile);
+            assert_eq!(
+                Profile::merge_three_way(&fallback, &profile, &fallback),
+                profile
+            );
+        }
+        assert!(Profile::parse_for_device(&format!("output: unknown\n{legacy}"), input).is_err());
+    }
+}
+
+#[test]
 fn virtual_target_capability_is_independent_of_physical_buttons() {
     let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
     let device = xbox.with_test_inputs(&[GamepadButton::South]);

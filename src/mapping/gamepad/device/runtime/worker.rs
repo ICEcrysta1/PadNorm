@@ -214,8 +214,9 @@ impl Runtime {
             Update::Profile(next) => {
                 if let Some(current) = self.active.as_mut()
                     && current.model.id == next.device.id
+                    && let Err(error) = current.replace_profile(next.profile.clone())
                 {
-                    current.mapping.replace(next.profile.clone());
+                    let _ = self.close_active(Some(error));
                 }
                 self.profiles.insert(next.device.id, next.profile);
             }
@@ -358,12 +359,15 @@ impl Runtime {
         }
         self.status.set_session(&id, Phase::Starting, None);
         let capabilities = device.capabilities;
-        let opened = Session::open(&device, model, &mut self.sdl).and_then(|(device, sample)| {
+        let profile = self.profiles[model.id].clone();
+        let output = profile.output_kind(model);
+        let opened = Session::open(&device, model, output, &mut self.sdl);
+        let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(
                 id.clone(),
                 model,
                 device,
-                self.profiles[model.id].clone(),
+                profile,
                 capabilities,
                 self.plugin_registry.clone(),
                 self.wake.clone(),

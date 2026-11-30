@@ -53,6 +53,15 @@ impl Active {
         }
     }
 
+    pub(super) fn replace_profile(&mut self, profile: Profile) -> io::Result<()> {
+        if self.device.set_output(profile.output_kind(self.model))? {
+            // 替换后首帧一定提交给新端点，即使当前所有控件状态相同。
+            self.previous = None;
+        }
+        self.mapping.replace(profile);
+        Ok(())
+    }
+
     pub(super) fn forward(&mut self, next: Option<Sample>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
         self.keyboard.sync(self.mapping.keyboard_state())?;
@@ -82,7 +91,7 @@ impl Active {
         // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。
         let mapping_time = started.elapsed();
         if received || self.previous.as_ref() != Some(&mapped) {
-            self.device.submit(self.model, &mapped, &self.sample)?;
+            self.device.submit(&mapped, &self.sample)?;
             self.previous = Some(mapped);
         }
         self.keyboard.sync(self.mapping.keyboard_state())?;

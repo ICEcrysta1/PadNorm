@@ -1,6 +1,8 @@
 //! 实体输入、设备隔离与虚拟输出的共同会话。
 
 use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -11,6 +13,7 @@ use super::sdl::Sdl;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
@@ -21,6 +24,8 @@ use crate::mapping::gamepad::outputs::xbox::OutputReport;
 
 pub(super) struct Session {
     endpoint: Endpoint,
+    output: DeviceKind,
+    library: PathBuf,
     hiding: hiding::HidingLease,
     motors: [u8; 2],
     color: Option<[u8; 3]>,
@@ -32,28 +37,36 @@ enum Endpoint {
     Xbox(XboxOutput),
 }
 
+impl Endpoint {
+    fn open(library: &Path, output: DeviceKind) -> io::Result<Self> {
+        match output {
+            DeviceKind::Xbox360 => XboxOutput::open(library, 0).map(Self::Xbox),
+            DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
+                DualSenseOutput::open(library, output).map(Self::DualSense)
+            }
+        }
+    }
+}
+
 impl Session {
     pub(super) fn open(
         device: &DeviceInfo,
         model: &'static DeviceDefinition,
+        output: DeviceKind,
         sdl: &mut Sdl,
     ) -> io::Result<(Self, Sample)> {
         let library = padnorm_platform::virtual_usb::viiper_library()?;
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
-        let xbox = model.is_xbox();
-        let preparation =
-            Preparation::for_device(&device.id, xbox, device.connection == Connection::Wireless)
-                .map_err(hiding::localize_error)?;
+        let preparation = Preparation::for_device(
+            &device.id,
+            model.is_xbox(),
+            device.connection == Connection::Wireless,
+        )
+        .map_err(hiding::localize_error)?;
         let reopen = preparation.reopens_input();
-        let open_output = || {
-            if xbox {
-                XboxOutput::open(&library, 0).map(Endpoint::Xbox)
-            } else {
-                DualSenseOutput::open(&library, model.kind).map(Endpoint::DualSense)
-            }
-        };
+        let open_output = || Endpoint::open(&library, output);
         let prepare = || hiding::activate(preparation, open_output);
         let (mut lease, early_output) = if reopen {
             sdl.with_gamepads_closed(prepare)?
@@ -82,6 +95,8 @@ impl Session {
             Ok((endpoint, sample)) => Ok((
                 Self {
                     endpoint,
+                    output,
+                    library,
                     hiding: lease,
                     motors: [0; 2],
                     color: None,
@@ -93,16 +108,24 @@ impl Session {
         }
     }
 
-    pub(super) fn submit(
-        &self,
-        model: &'static DeviceDefinition,
-        output: &GamepadOutput,
-        sample: &Sample,
-    ) -> io::Result<()> {
+    /// 只替换虚拟端点，实体 SDL 输入和隔离租约继续使用。
+    pub(super) fn set_output(&mut self, output: DeviceKind) -> io::Result<bool> {
+        if self.output == output {
+            return Ok(false);
+        }
+        self.endpoint = Endpoint::open(&self.library, output)?;
+        self.output = output;
+        self.color = None;
+        Ok(true)
+    }
+
+    pub(super) fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
         match &self.endpoint {
-            Endpoint::DualSense(native) => {
-                native.submit(dualsense_state(model.kind.output_buttons(), output, sample))
-            }
+            Endpoint::DualSense(native) => native.submit(dualsense_state(
+                self.output.output_buttons(),
+                output,
+                sample,
+            )),
             Endpoint::Xbox(native) => native.submit(&OutputReport::from_mapped(output)),
         }
     }

@@ -26,9 +26,9 @@ src/mapping/gamepad/
 │   ├── runtime/
 │   │   ├── mod.rs                    设备运行时模块声明与导出
 │   │   ├── worker.rs                 SDL 设备线程、配置更新、会话启停与转发统计
-│   │   ├── active.rs                 以设备能力和插件注册快照初始化映射器、逐帧衔接插件与键鼠及手柄输出
+│   │   ├── active.rs                 初始化映射器、应用新配置及输出型号，逐帧衔接插件与键鼠及手柄输出
 │   │   └── status.rs                 实体清单、单设备接管阶段、统计与电量、已记忆设备和插件状态按变化发布，统一持有发送端
-│   ├── session.rs                    SDL 实体、平台隔离租约、同型号虚拟输出和反馈的启停
+│   ├── session.rs                    SDL 实体、平台隔离租约、按配置创建和切换虚拟端点及反馈
 │   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、触点及传感器快照、实体电量、震动和灯色
 │   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及本地化诊断
 ├── discovery/
@@ -50,7 +50,7 @@ src/mapping/gamepad/
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出
     │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
-    │   └── native.rs                 以 VIIPER 创建同型号虚拟端点，转换设备状态及本地化错误
+    │   └── native.rs                 以 VIIPER 创建指定型号的虚拟端点，转换设备状态及本地化错误
     └── xbox/
         ├── mod.rs                    Xbox 协议模块声明与导出
         ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
