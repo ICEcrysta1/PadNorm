@@ -36,6 +36,13 @@ impl Selection {
             )
     }
 
+    pub(in crate::ui::pages::mapping) fn is_active(self, touchpad_split: bool) -> bool {
+        match self {
+            Self::Touchpad(side) => side.is_active(touchpad_split),
+            _ => true,
+        }
+    }
+
     pub(in crate::ui::pages::mapping) const fn axis(self) -> Option<Axis> {
         match self {
             Self::LeftStick => Some(Axis::LeftStick),
@@ -96,6 +103,7 @@ impl Selection {
         let selection: Result<Self, serde::de::value::Error> = match name {
             "left_stick" => Ok(Self::LeftStick),
             "right_stick" => Ok(Self::RightStick),
+            "touchpad_whole" => Ok(Self::Touchpad(TouchpadSide::Whole)),
             "touchpad_left" => Ok(Self::Touchpad(TouchpadSide::Left)),
             "touchpad_right" => Ok(Self::Touchpad(TouchpadSide::Right)),
             "left_stick_press" => Ok(Self::Button(GamepadButton::LeftStick)),

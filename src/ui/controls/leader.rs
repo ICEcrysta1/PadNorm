@@ -78,7 +78,8 @@ impl Obstacle {
 /// 起终点、按钮障碍与已有路径必须使用同一坐标系。
 /// 调用方排除起点自身的按钮，以及与它共用起点的路径。
 /// 优先沿终点方向垂直出发，再以最大可行 45° 倒角接水平尾段。
-/// 此模板无解时才水平出发或使用直角骨架；按钮不可穿越、共线不可重合，交叉允许。
+/// 此模板无解时尝试其他单斜线路径，再使用直角骨架避障。
+/// 按钮不可穿越、共线不可重合，交叉允许。
 /// 通道受阻时返回空路径。
 pub(in crate::ui) fn route(
     start: Point,
@@ -193,7 +194,15 @@ pub(in crate::ui) fn route(
             }
         }
     }
-    // 三段路径确实无解时才增加直角避让段；交叉不构成绕路理由。
+    // 允许以 45° 接入，省去为了垂直入线而产生的绕行。
+    let approach = [start, Point::new(end.x - diagonal, start.y), end];
+    if diagonal > EPSILON && approach[1].x > start.x + EPSILON && scene.clear(&approach) {
+        return approach
+            .into_iter()
+            .map(|point| side.world(point))
+            .collect();
+    }
+    // 简单路径确实无解时才增加直角避让段；交叉不构成绕路理由。
     if scene.clear(&[tail_start, end])
         && let Some(points) = scene.rectangular(start, tail_start)
     {
@@ -205,6 +214,46 @@ pub(in crate::ui) fn route(
         }
     }
     Vec::new()
+}
+
+/// 按钮不随画布缩放。有余量时接到边缘中央，否则沿直边调整斜线落点。
+pub(in crate::ui) fn attach(points: &mut Vec<Point>, end: Point, side: Side, edge_length: f32) {
+    let [.., bend, last] = points.as_mut_slice() else {
+        return;
+    };
+    let bend = side.local(*bend);
+    let tip = side.local(*last);
+    let tail = tip - bend;
+    if tail.y.abs() < 0.001 || (tail.x - tail.y.abs()).abs() > 0.001 {
+        *last = end;
+        return;
+    }
+    let end = side.local(end);
+    // 放大后，斜线先到达按钮的中心线，再向外直达边缘。
+    if end.x - tip.x > EPSILON {
+        *last = side.world(Point::new(tip.x, end.y));
+        points.push(side.world(end));
+        return;
+    }
+    let before = points.len().saturating_sub(3);
+    let start = side.local(points[before]);
+    // 只在边的中央一半内滑动。余下的位移沿原来的直段吸收。
+    let inset = edge_length / 4.0;
+    let minimum = (tail.y.abs() - inset).max(EPSILON);
+    let diagonal = (end.x - bend.x)
+        .clamp(minimum, tail.y.abs() + inset)
+        .min(end.x - start.x);
+    if diagonal < minimum {
+        points.clear();
+        return;
+    }
+    let join = Point::new((end.x - diagonal).max(start.x), bend.y);
+    let entry = Point::new(end.x, bend.y + tail.y.signum() * (end.x - join.x));
+    points.truncate(before + 1);
+    if join.x > start.x {
+        points.push(side.world(join));
+    }
+    points.push(side.world(entry));
 }
 
 struct Scene<'a> {

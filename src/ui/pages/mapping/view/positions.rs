@@ -28,7 +28,11 @@ pub(super) struct Groups {
 }
 
 impl Groups {
-    pub(super) fn positions(self, selections: &[Selection]) -> io::Result<Vec<(Side, Rectangle)>> {
+    pub(super) fn positions(
+        self,
+        selections: &[Selection],
+        touchpad_split: bool,
+    ) -> io::Result<Vec<(Side, Rectangle)>> {
         let mut positions = vec![None; selections.len()];
         for (side, group) in [
             (Side::Top, self.top),
@@ -36,17 +40,22 @@ impl Groups {
             (Side::Right, self.right),
             (Side::Bottom, self.bottom),
         ] {
+            let mut group = group
+                .iter()
+                .map(|name| Selection::parse(name))
+                .collect::<io::Result<Vec<_>>>()?;
+            group.retain(|item| item.is_active(touchpad_split));
             let first_x =
                 (CANVAS.width - BUTTON.width - group.len().saturating_sub(1) as f32 * BUTTON_PITCH)
                     / 2.0;
-            for (index, name) in group.into_iter().enumerate() {
-                let selection = Selection::parse(&name)?;
+            for (index, selection) in group.into_iter().enumerate() {
                 let control = selections
                     .iter()
                     .position(|&item| item == selection)
                     .ok_or_else(|| io::Error::other(message::err_ui_layout_unsupported()))?;
-                let x = first_x + index as f32 * BUTTON_PITCH;
-                let y = 10.0 + index as f32 * BUTTON_PITCH;
+                let offset = index as f32 * BUTTON_PITCH;
+                let x = first_x + offset;
+                let y = 10.0 + offset;
                 let position = match side {
                     Side::Top => Point::new(x, 0.0),
                     Side::Left => Point::new(16.0, y),

@@ -50,7 +50,7 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
     }
     Input {
         raw,
-        touched: [false; 2],
+        ..Default::default()
     }
 }
 
@@ -93,11 +93,12 @@ impl DualSenseReport {
         self.0[offset] = (self.0[offset] & !mask) | if pressed { mask } else { 0 };
     }
 
-    /// 两个独立的硬件触点。报告原样保存，仅提取有效触点所在的半区。
-    pub(crate) fn contact_sides(&self) -> [Option<usize>; 2] {
+    fn contacts(&self) -> [Option<[f32; 2]>; 2] {
         CONTACT_OFFSETS.map(|offset| {
-            let x = u16::from(self.0[offset + 1]) | (u16::from(self.0[offset + 2] & 0x0f) << 8);
-            (self.0[offset] & 0x80 == 0).then_some(usize::from(x >= 960))
+            let bytes = &self.0;
+            let x = u16::from(bytes[offset + 1]) | (u16::from(bytes[offset + 2] & 15) << 8);
+            let y = (u16::from(bytes[offset + 2]) >> 4) | (u16::from(bytes[offset + 3]) << 4);
+            (bytes[offset] & 0x80 == 0).then_some([f32::from(x) / 1920.0, f32::from(y) / 1070.0])
         })
     }
 
@@ -174,11 +175,14 @@ pub(crate) fn dualsense_input(report: &DualSenseReport, controls: &[GamepadButto
             crate::mapping::gamepad::AxisInput::Stick(StickInput { position: [x, -y] }),
         );
     }
-    let mut touched = [false; 2];
-    for side in report.contact_sides().into_iter().flatten() {
-        touched[side] = true;
+    let mut input = Input {
+        raw,
+        ..Default::default()
+    };
+    for position in report.contacts().into_iter().flatten() {
+        input.record_touch(position);
     }
-    Input { raw, touched }
+    input
 }
 
 pub(crate) fn encode_dualsense(
@@ -186,17 +190,11 @@ pub(crate) fn encode_dualsense(
     controls: &[GamepadButton],
     output: &crate::mapping::gamepad::GamepadOutput,
 ) -> DualSenseReport {
-    let contacts = CONTACT_OFFSETS.map(|offset| {
-        let bytes = source.as_bytes();
-        let x = u16::from(bytes[offset + 1]) | (u16::from(bytes[offset + 2] & 15) << 8);
-        let y = (u16::from(bytes[offset + 2]) >> 4) | (u16::from(bytes[offset + 3]) << 4);
-        (bytes[offset] & 0x80 == 0).then_some([f32::from(x) / 1920.0, f32::from(y) / 1070.0])
-    });
     let state = super::dualsense::from_mapped(
         controls,
         output,
         &crate::mapping::gamepad::inputs::Sample {
-            contacts,
+            contacts: source.contacts(),
             ..Default::default()
         },
     );

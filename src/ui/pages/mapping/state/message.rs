@@ -28,6 +28,7 @@ pub(in crate::ui) enum Message {
     Select(Selection),
     Layer(usize),
     OutputModel(Option<DeviceKind>),
+    TouchpadSplit(bool),
     Binding(PressSource, BindingEdit),
     TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
     Curve(CurveEdit),

@@ -11,6 +11,8 @@ use super::Selection;
 use crate::files::catalog::Snapshot;
 use crate::i18n::message;
 use crate::mapping::ButtonBinding;
+use crate::mapping::TouchpadAction;
+use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::AxisConfig;
 use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -97,17 +99,38 @@ impl Page {
         self.profile_fields_changed || self.differences.iter().any(|layer| layer.dirty)
     }
 
+    pub(in crate::ui::pages::mapping) fn has_touchpad(&self) -> bool {
+        self.device.has_touchpad()
+            && self.capabilities.supports(PressSource::Touchpad(
+                TouchpadSide::Whole,
+                TouchpadAction::Touch,
+            ))
+    }
+
     fn replace_draft(&mut self, baseline: Snapshot) {
         self.draft = baseline.profile.clone();
+        self.refresh_touchpad_selection();
         self.saved = baseline;
         self.differences = Default::default();
         self.profile_fields_changed = false;
         self.conflict = false;
     }
 
+    fn refresh_touchpad_selection(&mut self) {
+        let split = self.draft.touchpad_split();
+        if !self.selected.is_active(split) {
+            self.selected = Selection::Touchpad(if split {
+                TouchpadSide::Left
+            } else {
+                TouchpadSide::Whole
+            });
+        }
+    }
+
     fn refresh_profile_diff(&mut self, baseline: &Snapshot) {
         self.profile_fields_changed = self.draft.device != baseline.profile.device
-            || self.draft.output != baseline.profile.output;
+            || self.draft.output != baseline.profile.output
+            || self.draft.touchpad_split != baseline.profile.touchpad_split;
     }
 
     fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
@@ -127,8 +150,9 @@ impl Page {
             self.replace_draft(new.clone());
             return;
         }
-        let mut profile_changed =
-            old.profile.device != new.profile.device || old.profile.output != new.profile.output;
+        let mut profile_changed = old.profile.device != new.profile.device
+            || old.profile.output != new.profile.output
+            || old.profile.touchpad_split != new.profile.touchpad_split;
         self.refresh_profile_diff(new);
         for (index, (old_layer, new_layer)) in old
             .profile
@@ -186,6 +210,7 @@ impl Page {
             }
             Message::Select(selected) => {
                 if selected.is_supported(self.capabilities)
+                    && selected.is_active(self.draft.touchpad_split())
                     && !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
                 {
                     self.selected = selected;
@@ -196,6 +221,13 @@ impl Page {
             Message::OutputModel(output) => {
                 self.draft.output = output;
                 self.refresh_profile_diff(baseline);
+            }
+            Message::TouchpadSplit(split) => {
+                if self.has_touchpad() {
+                    self.draft.touchpad_split = Some(split);
+                    self.refresh_touchpad_selection();
+                    self.refresh_profile_diff(baseline);
+                }
             }
             Message::Save => {}
             // 放弃草稿直接回到内存基线，零读盘；基线由 Catalog 监视保持新鲜。
@@ -259,15 +291,19 @@ impl Page {
             Message::Binding(source, ref edit) => {
                 let output = self.draft.output_kind(self.device);
                 if self.capabilities.supports(source)
+                    && !matches!(source, PressSource::Touchpad(side, _) if !side.is_active(self.draft.touchpad_split()))
                     && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
                 {
                     edit.clone().apply(binding, output, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {
+                let split = self.draft.touchpad_split();
                 let layer = &mut self.draft.layers[self.layer];
                 let source = PressSource::Touchpad(side, action);
-                if self.capabilities.supports(source) && enabled != layer.binding(source).is_some()
+                if side.is_active(split)
+                    && self.capabilities.supports(source)
+                    && enabled != layer.binding(source).is_some()
                 {
                     layer.set_touchpad_binding(
                         side,

@@ -627,9 +627,9 @@ impl Pad {
     }
 
     fn update_touch(&mut self) {
-        self.sample.input.touched = [false; 2];
-        for [x, _] in self.contacts.values() {
-            self.sample.input.touched[usize::from(*x >= 0.5)] = true;
+        self.sample.input.touchpad = [None; 2];
+        for &position in self.contacts.values() {
+            self.sample.input.record_touch(position);
         }
         self.sample.contacts = [0, 1].map(|finger| self.contacts.get(&(0, finger)).copied());
     }

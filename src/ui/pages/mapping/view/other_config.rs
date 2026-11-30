@@ -69,46 +69,75 @@ pub(in crate::ui::pages) fn view<'a>(
         }
     });
     let follow_device = message::other_configuration_follow_device();
-    let output = column![
-        container(controls::caption(
+    let mut categories = column![category(
+        palette,
+        message::other_configuration_output_model(),
+        message::other_configuration_output_mode(),
+        message::other_configuration_output_mode_hint(),
+        container(controls::select(
             palette,
-            message::other_configuration_output_model(),
+            &output_models,
+            output_model,
+            set_output,
+            move |model| model.map_or(follow_device, |model| model.name).to_owned(),
+            7,
+            (theme::CAPTION_SIZE, 16.0),
         ))
-        .padding(Padding::ZERO.bottom(10.0)),
+        .width(200),
+    )];
+    if let Some((page, _)) = selected.filter(|(page, _)| page.has_touchpad()) {
+        let split = page.draft.touchpad_split();
+        categories = categories.push(category(
+            palette,
+            message::ui_touchpad(),
+            message::other_configuration_touchpad_split(),
+            message::other_configuration_touchpad_split_hint(),
+            controls::toggle(
+                palette,
+                split,
+                Some(WorkspaceMessage::ButtonMapping(
+                    page.device.id,
+                    Message::TouchpadSplit(!split),
+                )),
+            ),
+        ));
+    }
+    let categories = categories
+        .push(controls::caption(
+            palette,
+            message::other_configuration_adaptive_triggers(),
+        ))
+        .spacing(20);
+    controls::lock_input(
+        catalog.mapping_busy(),
+        controls::list_panel(palette, header, categories),
+    )
+}
+
+fn category<'a>(
+    palette: Palette,
+    title: &'static str,
+    label: &'static str,
+    hint: &'static str,
+    control: impl Into<Element<'a, WorkspaceMessage>>,
+) -> Element<'a, WorkspaceMessage> {
+    column![
+        container(controls::caption(palette, title)).padding(Padding::ZERO.bottom(10.0)),
         container(
             row![
                 column![
-                    controls::label(palette, message::other_configuration_output_mode())
-                        .line_height(Pixels(19.0)),
-                    controls::caption(palette, message::other_configuration_output_mode_hint())
-                        .line_height(Pixels(16.0)),
+                    controls::label(palette, label).line_height(Pixels(19.0)),
+                    controls::caption(palette, hint).line_height(Pixels(16.0)),
                 ]
                 .spacing(3)
                 .width(Fill),
-                container(controls::select(
-                    palette,
-                    &output_models,
-                    output_model,
-                    set_output,
-                    move |model| model.map_or(follow_device, |model| model.name).to_owned(),
-                    7,
-                    (theme::CAPTION_SIZE, 16.0),
-                ))
-                .width(200),
+                control.into(),
             ]
             .spacing(12)
             .align_y(iced::Center),
         )
         .padding(12),
         controls::divider(palette),
-    ];
-    let categories = column![
-        output,
-        controls::caption(palette, message::other_configuration_adaptive_triggers()),
     ]
-    .spacing(20);
-    controls::lock_input(
-        catalog.mapping_busy(),
-        controls::list_panel(palette, header, categories),
-    )
+    .into()
 }

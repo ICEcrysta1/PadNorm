@@ -209,6 +209,7 @@ return {
 | `input.raw` | 类别 | 曲线处理前的实体输入。 |
 | `input.raw.buttons` | 实体按钮 ID | 按钮状态。 |
 | `input.raw.axes` | `left_stick`、`right_stick`、`left_trigger`、`right_trigger` | 与 Rust API 的 `Axis` 及宿主配置使用同一身份。 |
+| `input.touchpad` | `x`、`y` | 当前由本插件绑定取得的触点。无符合绑定的当前触点时为 `nil`。 |
 | `input.controls` | 类别 | 当前映射层绑定给插件的控件。 |
 | `input.controls.buttons` | 插件按钮 ID | 映射后的逻辑按钮状态。多来源按 OR / 最大行程合并。 |
 | `input.controls.sticks` | 插件摇杆 ID | 曲线处理前的摇杆坐标。 |
@@ -222,6 +223,18 @@ return {
 | `position` | 摇杆 | `{x, y}`，每轴 `-1..1` | X 向右，Y 向上。Lua 从 `1` 索引，方形角落的径向强度可超过 `1`。 |
 | `config` | 具有当前局部绑定的逻辑控件 | 字段 ID → 值 | 当前绑定生效的局部配置；切层后在下一帧更新，不重新 Init。 |
 | `binding_source` | 同上 | 字符串 | 当前绑定来源，如 `right_trigger`。 |
+
+触点使用整板归一化坐标，`x` 向右，`y` 向下，范围均为 `0..1`。左半区为 `x < 0.5`，右半区为 `x >= 0.5`。插件的左右半区绑定在双槽界面配置，在单槽和双槽模式下都由各自半区触发。单槽模式下的整板绑定可取任一半区的触点，两边同时接触时取左半区。
+
+每个插件的输入帧最多提供一个触点。同半区内有多个触点时，按 SDL 的触摸板索引和手指索引取第一点。声明了 `scope: binding` 配置项的插件，只从各逻辑按钮当前生效的绑定来源中选取触点。仅声明全局配置或未声明配置的插件，可从所有当前有效的触摸板绑定中选取触点。有多个符合条件的绑定时，优先使用最早触发的绑定，同帧触发时按映射来源顺序选择。
+
+```lua
+local contact = input.touchpad
+if contact then
+    local x, y = contact.x, contact.y
+    -- 使用当前触点坐标。
+end
+```
 
 Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curves` 的求值数据，不会重新 Init；宿主会失效受影响插件的旧层贡献，下一帧 Process 返回新结果。插件不需要知道当前层号。
 

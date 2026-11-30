@@ -5,6 +5,7 @@
 layout:
   top:
     - select
+    - touchpad_whole
     - touchpad_left
     - touchpad_right
     - start
@@ -102,6 +103,8 @@ controls:
     anchor: [712, 386.277]
     hit_size: [101, 101]
     shape_ids: [_摇杆_底座]
+  - control: touchpad_whole
+    shape_ids: [touchpad_region]
   - control: touchpad_left
     shape_ids: [touchpad_region]
     half: left

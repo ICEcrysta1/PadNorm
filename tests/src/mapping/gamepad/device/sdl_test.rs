@@ -225,7 +225,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
     assert_eq!(sample.contacts, [None, Some([0.75, 0.25])]);
-    assert_eq!(sample.input.touched, [false, true]);
+    assert_eq!(sample.input.touchpad, [None, Some([0.75, 0.25])]);
     assert_eq!(sample.gyro, gyro);
     assert_eq!(sample.accel, accel);
     let path = format!("sdl:{}", id.0);
@@ -259,9 +259,26 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     }
 
     // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
-    assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
+    assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
+    assert!(unsafe { touch(joystick, 0, 1, true, 0.875, 0.75, 1.0) });
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(
+        sdl.pads[&id.0].sample.input.touchpad,
+        [Some([0.125, 0.5]), Some([0.875, 0.75])]
+    );
+    assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(
+        sdl.pads[&id.0].sample.input.touchpad,
+        [Some([0.125, 0.5]), None]
+    );
+    assert!(unsafe { touch(joystick, 0, 0, false, 0.125, 0.5, 0.0) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(
+        sdl.pads[&id.0].sample.input.touchpad,
+        [Some([0.25, 0.75]), None]
+    );
     assert_eq!(sdl.take_report_count(&path), None);
 
     // 保持相同的陀螺仪读值，新到的报告仍然计入。

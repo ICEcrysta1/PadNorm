@@ -10,6 +10,34 @@ const SIZES: [Size; 6] = [
     Size::new(1280.0, 700.0),
 ];
 
+fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
+    let &[from, end] = route.last_chunk().unwrap();
+    let step = end - from;
+    let offset = end - target.link_end();
+    let (advance, lateral, edge_offset, slide, edge_length) = match target.side {
+        Side::Left => (-step.x, step.y, offset.x, offset.y, target.button.height),
+        Side::Right => (step.x, step.y, offset.x, offset.y, target.button.height),
+        Side::Top => (-step.y, step.x, offset.y, offset.x, target.button.width),
+        Side::Bottom => (step.y, step.x, offset.y, offset.x, target.button.width),
+    };
+    let diagonal = (advance - lateral.abs()).abs() < 0.001;
+    assert!(
+        advance > 0.0 && (lateral.abs() < 0.001 || diagonal),
+        "{route:?}"
+    );
+    assert!(edge_offset.abs() < 0.001, "{route:?}");
+    assert!(
+        slide.abs()
+            <= if diagonal {
+                edge_length / 4.0 + 0.001
+            } else {
+                0.001
+            },
+        "{route:?}"
+    );
+    diagonal
+}
+
 #[test]
 fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     use crate::assets::keys::playstation;
@@ -50,7 +78,7 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
 
 #[test]
 #[ignore = "需要GPU的无窗口事件回归"]
-fn stick_rings_and_touchpad_halves_select_independently() {
+fn stick_rings_and_touchpad_slots_select_independently() {
     let mut palette = crate::ui::theme::Palette::default();
     palette.mapping_line = palette.success_text;
     use iced::Event;
@@ -77,7 +105,11 @@ fn stick_rings_and_touchpad_halves_select_independently() {
     let mut sensor_tree = Tree::empty();
     let icons = Default::default();
     let changed = Default::default();
-    for device in DEVICES {
+    for (device, touchpad_split) in DEVICES.iter().flat_map(|&device| {
+        [(device, false), (device, true)]
+            .into_iter()
+            .filter(|&(_, split)| !split || device.has_touchpad())
+    }) {
         let mut diagram = Diagram::new(device);
         let profile = Layer::for_device(device);
         {
@@ -85,6 +117,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             let mut view = diagram.view(
                 palette,
                 Selection::LeftStick,
+                touchpad_split,
                 &profile,
                 &changed,
                 device.input_capabilities(),
@@ -110,7 +143,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &mut Shell::new(&mut messages),
                 &Rectangle::with_size(size),
             );
-            let request = Request::for_view(size, Selection::LeftStick, palette);
+            let request = Request::for_view(size, Selection::LeftStick, palette, touchpad_split);
             assert!(
                 matches!(messages.as_slice(), [Message::DiagramRequested(value)] if **value == request)
             );
@@ -120,11 +153,23 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             .map(|size| (size, size))
             .chain([(SIZES[5], SIZES[0])])
         {
-            let request = Request::for_view(prepared_size, Selection::LeftStick, palette);
+            let request =
+                Request::for_view(prepared_size, Selection::LeftStick, palette, touchpad_split);
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             let (presentation, _) = frame.presentation(size);
             diagram.frame = Some(frame.clone());
             let Layout { image, targets, .. } = presentation.as_ref();
+            assert_eq!(
+                targets
+                    .iter()
+                    .filter(|target| matches!(target.selection, Selection::Touchpad(_)))
+                    .count(),
+                if device.has_touchpad() {
+                    1 + usize::from(touchpad_split)
+                } else {
+                    0
+                },
+            );
             let offset = Vector::new(
                 (size.width - presentation.size.width) / 2.0,
                 (size.height - presentation.size.height) / 2.0,
@@ -132,6 +177,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
             let mut view = diagram.view(
                 palette,
                 Selection::LeftStick,
+                touchpad_split,
                 &profile,
                 &changed,
                 device.input_capabilities(),
@@ -199,7 +245,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                     .as_slice()
                     .last_chunk::<2>()
                     .unwrap();
-                assert_eq!(*end, target.link_end());
+                assert_button_arrival(target, &presentation.routes[index]);
                 let point = *end + (*from - *end) * 0.5 + offset;
                 let visible = (-2..=2).any(|dy| {
                     (-2..=2).any(|dx| {
@@ -287,7 +333,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 );
                 assert!(
                     matches!(messages.as_slice(), [Message::Select(selected)] if *selected == target.selection),
-                    "{} at {size:?}: 触摸板半区应独立选择 {:?}，实际为 {messages:?}",
+                    "{} at {size:?}: 应选中触摸板槽 {:?}，实际为 {messages:?}",
                     device.id,
                     target.selection
                 );
@@ -301,8 +347,14 @@ fn diagram_displays_completed_sizes_while_resize_requests_keep_arriving() {
     let device = DEVICES[0];
     let palette = Palette::default();
     let mut diagram = Diagram::new(device);
-    let request =
-        |width, height| Request::for_view(Size::new(width, height), Selection::LeftStick, palette);
+    let request = |width, height| {
+        Request::for_view(
+            Size::new(width, height),
+            Selection::LeftStick,
+            palette,
+            false,
+        )
+    };
     let mut current = request(560.0, 360.0);
     drop(diagram.request(current));
     for (width, height) in [(576.0, 376.0), (592.0, 392.0), (608.0, 408.0)] {
@@ -330,7 +382,14 @@ fn diagram_displays_completed_sizes_while_resize_requests_keep_arriving() {
 fn diagram_reuses_prepared_frame_when_only_horizontal_margin_changes() {
     let device = DEVICES[0];
     let palette = Palette::default();
-    let request = |width| Request::for_view(Size::new(width, 360.0), Selection::LeftStick, palette);
+    let request = |width| {
+        Request::for_view(
+            Size::new(width, 360.0),
+            Selection::LeftStick,
+            palette,
+            false,
+        )
+    };
     let mut diagram = Diagram::new(device);
     let first = request(1200.0);
     drop(diagram.request(first));
@@ -347,8 +406,18 @@ fn diagram_reuses_prepared_frame_when_only_horizontal_margin_changes() {
 fn returning_to_a_recent_size_reuses_routes_and_base_texture() {
     let device = DEVICES[0];
     let palette = Palette::default();
-    let a = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, palette);
-    let b = Request::for_view(Size::new(720.0, 446.0), Selection::LeftStick, palette);
+    let a = Request::for_view(
+        Size::new(560.0, 360.0),
+        Selection::LeftStick,
+        palette,
+        false,
+    );
+    let b = Request::for_view(
+        Size::new(720.0, 446.0),
+        Selection::LeftStick,
+        palette,
+        false,
+    );
     let first = Prepared::build(device, a, None).unwrap();
     let second = Prepared::build(device, b, Some(first.clone())).unwrap();
     assert!(!Arc::ptr_eq(&first.layout, &second.layout));
@@ -369,9 +438,19 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
     let palette = Palette::default();
-    let first = Request::for_view(Size::new(560.0, 360.0), Selection::LeftStick, palette);
-    let intermediate = Request::for_view(Size::new(575.0, 375.0), Selection::LeftStick, palette);
-    let latest = Request::for_view(first.size, Selection::RightStick, palette);
+    let first = Request::for_view(
+        Size::new(560.0, 360.0),
+        Selection::LeftStick,
+        palette,
+        false,
+    );
+    let intermediate = Request::for_view(
+        Size::new(575.0, 375.0),
+        Selection::LeftStick,
+        palette,
+        false,
+    );
+    let latest = Request::for_view(first.size, Selection::RightStick, palette, false);
 
     let _ = diagram.request(first);
     let _ = diagram.request(intermediate);
@@ -407,7 +486,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
         ))
         .unwrap();
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         let geometry = &builtin.geometry;
         let size = Size::new(
             377.25,
@@ -475,7 +554,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 #[test]
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for control in &builtin.controls {
             if let Some(shape) = &control.shape {
                 let (anchor, _) = source_geometry(&control.definition, Some(shape));
@@ -493,8 +572,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
             assert_eq!(
                 targets.len(),
-                device.input_capabilities().buttons().count()
-                    + if device.is_xbox() { 2 } else { 3 }
+                device.mapping_buttons().count() + 2 + usize::from(device.has_touchpad())
             );
             for (index, target) in targets.iter().enumerate() {
                 assert!(
@@ -523,7 +601,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
 #[test]
 fn external_controls_route_around_face_buttons_without_changing_x_departure() {
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let face_bounds = layout
@@ -557,16 +635,48 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 }
 
 #[test]
-fn dualsense_create_and_options_routes_use_one_diagonal() {
-    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-        let builtin = Builtin::load(device).unwrap();
-        for size in SIZES {
+fn dualsense_create_and_options_routes_clear_the_touchpad() {
+    for (device, split) in DEVICES
+        .into_iter()
+        .filter(|device| device.has_touchpad())
+        .flat_map(|device| [(device, false), (device, true)])
+    {
+        let builtin = Builtin::load(device, split).unwrap();
+        for size in SIZES.into_iter().chain([Size::new(864.0, 535.2)]) {
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if matches!(
                     target.selection,
                     Selection::Button(GamepadButton::Select | GamepadButton::Start)
                 ) {
+                    if !split {
+                        let diagonal = assert_button_arrival(target, route);
+                        if device.kind == DeviceKind::DualSenseEdge {
+                            let room_for_straight =
+                                size.width > CANVAS.width && size.height > CANVAS.height;
+                            assert_eq!(diagonal, !room_for_straight, "{size:?} {route:?}");
+                            assert!(
+                                route.len() <= 3 + usize::from(room_for_straight),
+                                "{size:?} {route:?}"
+                            );
+                        }
+                        let touchpad = layout
+                            .targets
+                            .iter()
+                            .find(|other| matches!(other.selection, Selection::Touchpad(_)))
+                            .unwrap();
+                        // 引线可以沿避障框边缘走，容许投影后的浮点舍入。
+                        let obstacle = Obstacle::Rectangle(touchpad.source.bounds().expand(-0.01));
+                        assert!(
+                            route
+                                .array_windows()
+                                .all(|[from, to]| { from.y >= to.y && !obstacle.hits(*from, *to) }),
+                            "{} {size:?} {:?} 的引线应向上绕开整板：{route:?}",
+                            device.id,
+                            target.selection
+                        );
+                        continue;
+                    }
                     let [source, departure, bend, end] = route.as_slice() else {
                         panic!(
                             "{} {size:?} {:?} 的引线应为竖线、斜线、竖线：{route:?}",
@@ -590,7 +700,7 @@ fn dualsense_create_and_options_routes_use_one_diagonal() {
 #[test]
 fn triangle_leader_clears_circle() {
     for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let triangle = layout
@@ -620,7 +730,7 @@ fn triangle_leader_clears_circle() {
 fn small_canvases_never_submit_empty_mesh_buffers() {
     let palette = crate::ui::theme::Palette::default();
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         let mut empty = false;
         for size in [
             Size::new(200.0, 200.0),
@@ -663,11 +773,11 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
 fn presentation_follows_individual_resize_pixels() {
     let palette = Palette::default();
     let size = Size::new(640.0, 400.0);
-    let request = Request::for_view(size, Selection::LeftStick, palette);
+    let request = Request::for_view(size, Selection::LeftStick, palette, false);
     let previous = Prepared::build(DEVICES[0], request, None).unwrap();
     let next_size = Size::new(size.width + 1.0, size.height + 1.0);
     let (preview, _) = previous.presentation(next_size);
-    let next_request = Request::for_view(next_size, request.selection, palette);
+    let next_request = Request::for_view(next_size, request.selection, palette, false);
     let next = Prepared::build(DEVICES[0], next_request, Some(previous.clone())).unwrap();
     assert!(preview.image.width > previous.layout.image.width);
     assert_eq!(preview.image, next.layout.image);
@@ -683,7 +793,7 @@ fn presentation_follows_individual_resize_pixels() {
 #[test]
 fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
     let palette = Palette::default();
-    let large = Request::for_view(SIZES[5], Selection::LeftStick, palette);
+    let large = Request::for_view(SIZES[5], Selection::LeftStick, palette, false);
     for device in DEVICES {
         let previous = Prepared::build(device, large, None).unwrap();
         let mut last = previous.presentation(Size::new(704.0, 450.0)).0;
@@ -711,7 +821,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
         ] {
             let (preview, _) = previous.presentation(size);
             assert_ne!(preview.size, previous.layout.size);
-            let request = Request::for_view(size, large.selection, palette);
+            let request = Request::for_view(size, large.selection, palette, false);
             let settled = Prepared::build(device, request, Some(previous.clone())).unwrap();
             for (target, (before, after)) in preview
                 .targets
@@ -725,14 +835,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
                 );
             }
             for (target, route) in preview.targets.iter().zip(&preview.routes) {
-                let [from, end] = route.as_slice().last_chunk::<2>().unwrap_or_else(|| {
-                    panic!(
-                        "{} {size:?} {:?} 缩放期间缺少引线",
-                        device.id, target.selection
-                    )
-                });
-                assert_eq!(*end, target.link_end());
-                let tail = *end - *from;
+                assert_button_arrival(target, route);
                 for [before, corner, after] in route.array_windows::<3>() {
                     let incoming = *corner - *before;
                     let outgoing = *after - *corner;
@@ -763,15 +866,6 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
                         target.selection
                     );
                 }
-                assert!(
-                    match target.side {
-                        Side::Left | Side::Right => tail.y.abs() < 0.001,
-                        Side::Top | Side::Bottom => tail.x.abs() < 0.001,
-                    },
-                    "{} {size:?} {:?} 的尾段必须垂直抵达按钮边缘",
-                    device.id,
-                    target.selection
-                );
             }
         }
     }
@@ -780,7 +874,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 #[test]
 fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
     for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let route = |selection| {
@@ -886,12 +980,13 @@ fn stick_selection_keeps_flow_and_top_glow() {
         Selection::Button(GamepadButton::RightStick),
         Selection::RightStick,
     ] {
-        let request = Request::for_view(size, selected, palette);
+        let request = Request::for_view(size, selected, palette, false);
         let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
         diagram.frame = Some(frame);
         let mut view = diagram.view(
             palette,
             selected,
+            false,
             &draft,
             &changed,
             device.input_capabilities(),
@@ -999,7 +1094,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
     {
         let frame = Prepared::build(
             device,
-            Request::for_view(prepared_size, selected, palette),
+            Request::for_view(prepared_size, selected, palette, false),
             diagram.frame.clone(),
         )
         .unwrap();
@@ -1020,6 +1115,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         let mut view = diagram.view(
             palette,
             selected,
+            false,
             &layer,
             &changed,
             device.input_capabilities(),
@@ -1088,7 +1184,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
 #[test]
 fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
@@ -1136,10 +1232,10 @@ fn highlighted_mesh_points(links: &mesh::Cache, accent: Color) -> impl Iterator<
 fn all_controls_keep_a_route_when_resized() {
     let mut missing = Vec::new();
     for device in DEVICES {
-        let builtin = Builtin::load(device).unwrap();
+        let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
-            let size =
-                Request::for_view(size, Selection::LeftStick, Palette::default()).layout_size();
+            let size = Request::for_view(size, Selection::LeftStick, Palette::default(), false)
+                .layout_size();
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if route.len() < 2 {
@@ -1153,17 +1249,8 @@ fn all_controls_keep_a_route_when_resized() {
                     "{} at {size:?}: {route:?}",
                     target.selection.label(device)
                 );
-                if let Some(tail) = route.as_slice().last_chunk::<2>() {
-                    let delta = tail[1] - tail[0];
-                    let straight = match target.side {
-                        Side::Left | Side::Right => delta.y.abs() < 0.001 && delta.x.abs() > 0.001,
-                        Side::Top | Side::Bottom => delta.x.abs() < 0.001 && delta.y.abs() > 0.001,
-                    };
-                    assert!(
-                        straight,
-                        "{} at {size:?}: 斜线直接抵达按钮 {route:?}",
-                        target.selection.label(device)
-                    );
+                if route.len() >= 2 {
+                    assert_button_arrival(target, route);
                 }
                 for edge in route.windows(2) {
                     let delta = edge[1] - edge[0];

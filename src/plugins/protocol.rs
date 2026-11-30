@@ -24,6 +24,7 @@ impl From<padnorm_plugin_api::InputFrame> for PluginInput {
             frame: padnorm_plugin_api::InputFrameData {
                 raw: Arc::new(frame.raw),
                 controls: frame.controls,
+                touchpad: frame.touchpad,
                 binding_config: frame
                     .binding_config
                     .into_iter()

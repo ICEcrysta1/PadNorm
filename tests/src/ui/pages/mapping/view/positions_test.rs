@@ -17,7 +17,7 @@ fn group_order_sets_positions_in_selection_order() {
         "right_shoulder",
     ]
     .map(|id| Selection::parse(id).unwrap());
-    let positions = groups.positions(&selections).unwrap();
+    let positions = groups.positions(&selections, false).unwrap();
     let [
         (Side::Left, left_shoulder),
         (Side::Top, start),
@@ -54,6 +54,37 @@ fn group_order_sets_positions_in_selection_order() {
 }
 
 #[test]
+fn touchpad_modes_use_the_same_top_button_pitch() {
+    for (split, slots) in [
+        (false, &["select", "touchpad_whole", "start"][..]),
+        (
+            true,
+            &["select", "touchpad_left", "touchpad_right", "start"][..],
+        ),
+    ] {
+        let groups: Groups = serde_saphyr::from_str(
+            "top: [select, touchpad_whole, touchpad_left, touchpad_right, start]\nleft: []\nright: []\nbottom: []\n",
+        )
+        .unwrap();
+        let selections: Vec<_> = slots
+            .iter()
+            .map(|id| Selection::parse(id).unwrap())
+            .collect();
+        let positions = groups.positions(&selections, split).unwrap();
+        assert_eq!(positions.len(), slots.len());
+        assert!(
+            positions
+                .windows(2)
+                .all(|pair| { pair[1].1.center_x() - pair[0].1.center_x() == BUTTON_PITCH })
+        );
+        assert_eq!(
+            (positions[0].1.center_x() + positions[positions.len() - 1].1.center_x()) / 2.0,
+            CANVAS.width / 2.0,
+        );
+    }
+}
+
+#[test]
 fn groups_require_each_control_exactly_once() {
     let selections = ["select", "start"].map(|id| Selection::parse(id).unwrap());
     for (top, left) in [
@@ -66,7 +97,7 @@ fn groups_require_each_control_exactly_once() {
         ))
         .unwrap();
         assert!(
-            groups.positions(&selections).is_err(),
+            groups.positions(&selections, false).is_err(),
             "布局包含重复、缺失或型号未声明的控件：{top} {left}"
         );
     }
