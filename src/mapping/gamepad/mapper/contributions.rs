@@ -354,6 +354,20 @@ impl Mapper {
                 frames[plugin].frame.controls.buttons.insert(id, *state);
             }
         }
+        let select_touch =
+            |input: &mut PluginInput, touch_owner: &mut Option<_>, (since, source)| {
+                if let PressSource::Touchpad(side, _) = source
+                    && let Some([x, y]) = match side {
+                        TouchpadSide::Left => left_touch,
+                        TouchpadSide::Right => right_touch,
+                        TouchpadSide::Whole => left_touch.or(right_touch),
+                    }
+                    && touch_owner.is_none_or(|owner| (since, source) < owner)
+                {
+                    *touch_owner = Some((since, source));
+                    input.frame.touchpad = Some(TouchpadContact { x, y });
+                }
+            };
         self.state.plugin_owners.report += 1;
         let mut button_owners = BTreeMap::new();
         for source in PressSource::all() {
@@ -365,6 +379,11 @@ impl Mapper {
             if let (Some((target, state, _)), Some(since)) = (state, held)
                 && let Some(binding) = &bindings.buttons[source]
             {
+                // 无局部配置时，逻辑按钮合并所有有效来源，触点也按这些来源选取。
+                let (enabled, touch_owner) = &mut frame_status[binding.plugin];
+                if *enabled && binding.config.is_none() {
+                    select_touch(&mut frames[binding.plugin], touch_owner, (since, source));
+                }
                 let candidate = (since, source, *state, binding);
                 let owner = button_owners.entry(target).or_insert(candidate);
                 if (since, source) < (owner.0, owner.1) {
@@ -379,21 +398,11 @@ impl Mapper {
                 continue;
             }
             let input = &mut frames[binding.plugin];
-            if let PressSource::Touchpad(side, _) = source
-                && let Some([x, y]) = match side {
-                    TouchpadSide::Left => left_touch,
-                    TouchpadSide::Right => right_touch,
-                    TouchpadSide::Whole => left_touch.or(right_touch),
-                }
-                && touch_owner.is_none_or(|owner| (since, source) < owner)
-            {
-                *touch_owner = Some((since, source));
-                input.frame.touchpad = Some(TouchpadContact { x, y });
-            }
             input
                 .sources
                 .insert(binding.control_id.clone(), binding.source.clone());
             if let Some(config) = &binding.config {
+                select_touch(input, touch_owner, (since, source));
                 input
                     .frame
                     .binding_config

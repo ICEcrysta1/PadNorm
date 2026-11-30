@@ -1100,6 +1100,94 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
     }
 }
 
+#[test]
+fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
+    use padnorm_plugin_api::TouchpadContact;
+
+    let root = std::env::temp_dir().join(format!("padnorm-shared-touchpad-{}", std::process::id()));
+    let directory = root.join("offline/local");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("manifest.yaml"),
+        "id: local\nguid: 00000000-0000-4000-8000-00000000000c\nname: {en: Local}\nconfig: config.yaml\nbuttons: [{id: action, name: {en: Action}}]",
+    ).unwrap();
+    std::fs::write(
+        directory.join("config.yaml"),
+        "fields: [{id: enabled, name: {en: Enabled}, scope: binding, type: toggle, value: true}]",
+    )
+    .unwrap();
+    let mut registry = Registry::load(&root).unwrap();
+    registry
+        .register(serde_saphyr::from_str("id: shared\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Shared}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
+        .unwrap();
+    let registry = Arc::new(registry);
+    let device = crate::mapping::gamepad::device::models::DEVICES[0];
+    let touch = Some([0.25, 0.5]);
+    let moved = Some([0.375, 0.75]);
+    for (index, local) in [true, false].into_iter().enumerate() {
+        let mut profile = Profile::for_device(device);
+        profile.touchpad_split = Some(true);
+        let target = Target::Plugin {
+            plugin: registry.button_targets()[index].clone(),
+        };
+        let layer = &mut profile.layers[0];
+        layer.binding_mut(GamepadButton::South).unwrap().target = target.clone();
+        layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(target));
+        let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
+        for (button, contact) in [
+            (true, None),
+            (true, touch),
+            (true, moved),
+            (true, None),
+            (true, touch),
+            (false, moved),
+            (false, None),
+        ] {
+            let mut input = Input {
+                touchpad: [contact, None],
+                ..Input::default()
+            };
+            let pressed = ButtonState {
+                pressed: button,
+                value: if button { 255 } else { 0 },
+            };
+            input.raw.set_control(GamepadButton::South, pressed);
+            mapper.apply(input, &[]);
+            let frames = mapper.plugin_inputs();
+            let frame = &frames[index].frame;
+            assert_eq!(
+                frame.controls.buttons["action"].pressed,
+                button || contact.is_some()
+            );
+            assert_eq!(
+                frame.touchpad,
+                contact
+                    .filter(|_| !local || !button)
+                    .map(|[x, y]| TouchpadContact { x, y }),
+            );
+            let source = if local && button {
+                Some("button_south")
+            } else if local && contact.is_some() {
+                Some("touchpad_left_touch")
+            } else {
+                None
+            };
+            assert_eq!(
+                frame
+                    .binding_config
+                    .get("action")
+                    .map(|config| config.source.as_str()),
+                source
+            );
+        }
+    }
+    std::fs::remove_file(directory.join("manifest.yaml")).unwrap();
+    std::fs::remove_file(directory.join("config.yaml")).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+    std::fs::remove_dir(root.join("offline")).unwrap();
+    std::fs::remove_dir(root).unwrap();
+}
+
 mod shift_tests {
     use super::ReportMapper;
     use super::TestReport as InputReport;
