@@ -11,6 +11,44 @@ const SIZES: [Size; 6] = [
 ];
 
 #[test]
+fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
+    use crate::assets::keys::playstation;
+    use crate::assets::keys::xbox;
+    use crate::ui::controls::Icon;
+    use crate::ui::controls::mapping_svg;
+
+    let palette = Palette::default();
+    let icons = Default::default();
+    for (button, output, expected) in [
+        (
+            GamepadButton::South,
+            DeviceKind::DualSenseEdge,
+            playstation::PLAYSTATION_BUTTON_COLOR_CROSS,
+        ),
+        (
+            GamepadButton::South,
+            DeviceKind::Xbox360,
+            xbox::XBOX_BUTTON_COLOR_A,
+        ),
+        (
+            GamepadButton::TouchpadClick,
+            DeviceKind::Xbox360,
+            playstation::PLAYSTATION5_TOUCHPAD_PRESS,
+        ),
+        (
+            GamepadButton::LeftPaddle,
+            DeviceKind::Xbox360,
+            playstation::PLAYSTATION5_ELITE_LB,
+        ),
+    ] {
+        let Icon::Svg(icon) = target_icon(palette, &button.into(), output, &icons) else {
+            panic!("手柄目标使用内置 SVG 图标");
+        };
+        assert_eq!(icon.id(), mapping_svg(palette, expected).id());
+    }
+}
+
+#[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn stick_rings_and_touchpad_halves_select_independently() {
     let mut palette = crate::ui::theme::Palette::default();
@@ -50,6 +88,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &profile,
                 &changed,
                 device.input_capabilities(),
+                device.kind,
                 &icons,
             );
             sensor_tree.diff(&view);
@@ -96,6 +135,7 @@ fn stick_rings_and_touchpad_halves_select_independently() {
                 &profile,
                 &changed,
                 device.input_capabilities(),
+                device.kind,
                 &icons,
             );
             let mut tree = Tree::new(&view);
@@ -855,6 +895,7 @@ fn stick_selection_keeps_flow_and_top_glow() {
             &draft,
             &changed,
             device.input_capabilities(),
+            device.kind,
             &icons,
         );
         tree.diff(&view);
@@ -982,6 +1023,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
             &layer,
             &changed,
             device.input_capabilities(),
+            device.kind,
             &icons,
         );
         let mut tree = Tree::new(&view);

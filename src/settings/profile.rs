@@ -322,7 +322,7 @@ impl Layer {
 pub(crate) struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
-    /// 未指定时沿用实体型号。显式指定时保留切换输出前的按钮目标。
+    /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) output: Option<DeviceKind>,
     pub(crate) layers: [Layer; 4],
@@ -412,8 +412,10 @@ impl Profile {
     }
 
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
+        let allow_inactive_targets =
+            self.output.is_some() || self.device.as_deref() == Some(device.id);
         for (index, layer) in self.layers.iter().enumerate() {
-            layer.validate_for_device(device, self.output.is_some())?;
+            layer.validate_for_device(device, allow_inactive_targets)?;
             let duplicate = if !distinct_axis_plugins(layer, false) {
                 Some(message::ui_stick())
             } else if !distinct_axis_plugins(layer, true) {
@@ -878,15 +880,20 @@ fn profile_source(
         .get_mut("output")
         .and_then(|output| output.scalar())
         .and_then(|output| DeviceKind::deserialize(output).ok());
+    let owner = root
+        .get_mut("device")
+        .and_then(|owner| owner.scalar())
+        .and_then(serde_json::Value::as_str);
+    let allow_inactive_targets = output.is_some() || owner == Some(device.id);
     if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
         for layer in layers {
-            filter_layer(layer, content, device, output.is_some());
+            filter_layer(layer, content, device, allow_inactive_targets);
         }
     }
     Ok((root.into_value(), output))
 }
 
-/// 按实体能力过滤输入。显式选择输出的配置保留已识别的抽象目标，由原生编码筛选。
+/// 按实体能力过滤输入。同型号或指定了输出的配置保留已识别的抽象目标，由原生编码筛选。
 fn filter_layer(
     layer: &mut SourceValue,
     content: &str,

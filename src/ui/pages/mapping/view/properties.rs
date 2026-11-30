@@ -47,6 +47,7 @@ use crate::mapping::gamepad::controls::axes::CURVE_POINT_COUNT;
 use crate::mapping::gamepad::controls::axes::CURVE_STRENGTH;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
@@ -117,6 +118,7 @@ const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutpu
 
 pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
+    output: DeviceKind,
     capabilities: InputCapabilities,
     selection: Selection,
     profile: &'a Layer,
@@ -128,6 +130,7 @@ impl<'a> From<&'a Page> for Editor<'a> {
     fn from(page: &'a Page) -> Self {
         Self {
             device: page.device,
+            output: page.draft.output_kind(page.device),
             capabilities: page.capabilities,
             selection: page.selected,
             profile: &page.draft.layers[page.layer],
@@ -146,6 +149,7 @@ pub(super) fn view<'a>(
 ) -> Element<'a, Message> {
     let Editor {
         device,
+        output,
         capabilities,
         selection,
         profile,
@@ -180,7 +184,7 @@ pub(super) fn view<'a>(
     };
     let selected = controls::selection_summary(
         palette,
-        controls::Graphic::square(selection.icon(palette, device), 42).into(),
+        controls::Graphic::square(selection.icon(palette, output), 42).into(),
         selection.label(device),
         None::<&str>,
     );
@@ -231,7 +235,7 @@ pub(super) fn view<'a>(
         content = content.push(
             binding_fields(
                 palette,
-                device,
+                output,
                 binding.clone(),
                 button.into(),
                 layer,
@@ -242,7 +246,7 @@ pub(super) fn view<'a>(
         );
     } else if let Selection::Touchpad(side) = selection {
         content = content.push(touchpad_fields(
-            palette, device, side, profile, layer, registry, icons,
+            palette, output, side, profile, layer, registry, icons,
         ));
     }
 
@@ -351,7 +355,7 @@ pub(super) fn view<'a>(
 
 fn touchpad_fields<'a>(
     palette: Palette,
-    device: &'static DeviceDefinition,
+    output: DeviceKind,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
@@ -383,7 +387,7 @@ fn touchpad_fields<'a>(
         .width(Fill);
         if let Some(binding) = binding {
             behavior = behavior.push(
-                binding_fields(palette, device, binding, source, layer, registry, icons)
+                binding_fields(palette, output, binding, source, layer, registry, icons)
                     .map(move |edit| Message::Binding(source, edit)),
             );
         }
@@ -456,17 +460,21 @@ fn output_type(
 
 fn binding_fields<'a>(
     palette: Palette,
-    device: &'static DeviceDefinition,
+    output: DeviceKind,
     binding: ButtonBinding,
     source: PressSource,
     layer: usize,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
-    let (default_button, show_labels) = match source {
-        PressSource::Button(button) => (button, true),
-        PressSource::Touchpad(..) => (GamepadButton::TouchpadClick, false),
+    let output_buttons = output.output_buttons();
+    let source_button = source.output_button();
+    let default_button = if output_buttons.contains(&source_button) {
+        source_button
+    } else {
+        GamepadButton::South
     };
+    let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
         column![body(palette, message::mapping_behavior()).color(palette.text)].spacing(12);
@@ -534,11 +542,11 @@ fn binding_fields<'a>(
     let target = match binding.target {
         Target::Gamepad { gamepad } => controls::icon_select(
             palette,
-            device.kind.output_buttons(),
+            output_buttons,
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
-            |button| button_label(*button, device).to_owned(),
-            move |button| button_icon(palette, button, device).into(),
+            move |button| button_label(*button, output).to_owned(),
+            move |button| button_icon(palette, button, output).into(),
         ),
         Target::Keyboard { keyboard } => controls::icon_select(
             palette,
@@ -546,7 +554,7 @@ fn binding_fields<'a>(
             Some(keyboard),
             Some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             ToString::to_string,
-            move |keyboard| target_icon(palette, &Target::Keyboard { keyboard }, device, icons),
+            move |keyboard| target_icon(palette, &Target::Keyboard { keyboard }, output, icons),
         ),
         Target::Mouse { mouse } => controls::icon_select(
             palette,
@@ -554,7 +562,7 @@ fn binding_fields<'a>(
             Some(mouse),
             Some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             ToString::to_string,
-            move |mouse| target_icon(palette, &Target::Mouse { mouse }, device, icons),
+            move |mouse| target_icon(palette, &Target::Mouse { mouse }, output, icons),
         ),
         Target::System { system } => controls::icon_select(
             palette,
@@ -562,7 +570,7 @@ fn binding_fields<'a>(
             Some(system),
             Some(|system| BindingEdit::Target(Target::System { system })),
             ToString::to_string,
-            move |system| target_icon(palette, &Target::System { system }, device, icons),
+            move |system| target_icon(palette, &Target::System { system }, output, icons),
         ),
         Target::Plugin { plugin } => controls::icon_select(
             palette,
@@ -570,7 +578,7 @@ fn binding_fields<'a>(
             Some(plugin),
             Some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
             move |target| plugin_label(target.key(), target.declaration(registry)),
-            move |plugin| target_icon(palette, &Target::Plugin { plugin }, device, icons),
+            move |plugin| target_icon(palette, &Target::Plugin { plugin }, output, icons),
         ),
     };
     let (output_type, target) = if show_labels {

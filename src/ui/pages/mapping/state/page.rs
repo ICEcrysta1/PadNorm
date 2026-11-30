@@ -257,10 +257,11 @@ impl Page {
                 return;
             }
             Message::Binding(source, ref edit) => {
+                let output = self.draft.output_kind(self.device);
                 if self.capabilities.supports(source)
                     && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
                 {
-                    edit.clone().apply(binding, self.device, self.layer);
+                    edit.clone().apply(binding, output, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {

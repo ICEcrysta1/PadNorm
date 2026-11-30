@@ -341,11 +341,13 @@ mod desktop {
 
     pub(crate) fn button_label(
         button: crate::mapping::GamepadButton,
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+        model: crate::mapping::gamepad::device::models::DeviceKind,
     ) -> &'static str {
         use crate::mapping::GamepadButton;
+        use crate::mapping::gamepad::device::models::DeviceKind;
 
-        match (device.is_xbox(), button) {
+        let xbox = model == DeviceKind::Xbox360 && model.output_buttons().contains(&button);
+        match (xbox, button) {
             (false, button) => match button {
                 GamepadButton::South => message::dualsense_cross(),
                 GamepadButton::East => message::dualsense_circle(),

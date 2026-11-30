@@ -136,6 +136,59 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+#[test]
+fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
+    use crate::mapping::GamepadButton;
+    use crate::mapping::gamepad::device::models::DeviceKind;
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "padnorm-output-edit-{}-{unique}",
+        std::process::id()
+    ));
+    let device = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    crate::files::catalog::load_active(&directory, &settings, device).unwrap();
+    let baseline = Snapshot::read(&directory, device).unwrap();
+    let mut page = Page::new(&baseline);
+    let registry = Registry::default();
+    let south = GamepadButton::South;
+    let paddle = GamepadButton::LeftPaddle;
+    let bind = |source: GamepadButton, target: GamepadButton| {
+        Message::Binding(source.into(), BindingEdit::Target(target.into()))
+    };
+
+    drop(page.update(bind(south, paddle), &baseline, &registry));
+    assert_eq!(page.draft, baseline.profile);
+    drop(page.update(
+        Message::OutputModel(Some(DeviceKind::DualSenseEdge)),
+        &baseline,
+        &registry,
+    ));
+    drop(page.update(bind(south, paddle), &baseline, &registry));
+    drop(page.update(bind(paddle, south), &baseline, &registry));
+    assert_eq!(
+        page.draft.layers[0].binding(south).unwrap().target,
+        paddle.into()
+    );
+    assert!(page.draft.layers[0].binding(paddle).is_none());
+
+    let saved = page.saved.save(&directory, &page.draft).unwrap();
+    let mut page = Page::new(&saved);
+    drop(page.update(Message::OutputModel(None), &saved, &registry));
+    drop(page.update(bind(south, GamepadButton::RightPaddle), &saved, &registry));
+    assert_eq!(page.draft.layers, saved.profile.layers);
+    page.saved.save(&directory, &page.draft).unwrap();
+    assert_eq!(
+        Snapshot::read(&directory, device).unwrap().profile,
+        page.draft
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 连续两次外部修改不得替换脏草稿：脏判断按草稿原始基线 saved，即便外部第一次
 /// 修改恰好等于草稿内容，第二次修改也不能把草稿误判未脏而跟随走。
 #[test]

@@ -113,8 +113,8 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         }),
-                        |button| button_label(*button, device).to_owned(),
-                        move |button| controls::Icon::Svg(button_icon(palette, button, device)),
+                        |button| button_label(*button, device.kind).to_owned(),
+                        move |button| button_icon(palette, button, device.kind).into(),
                     ));
                 } else {
                     editor = editor.push(controls::caption(

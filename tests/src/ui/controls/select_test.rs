@@ -34,7 +34,7 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         },
         |button| {
             icons.borrow_mut().push(button);
-            button_icon(palette, button, device).into()
+            button_icon(palette, button, device.kind).into()
         },
     );
     let mut tree = widget::Tree::new(&menu);

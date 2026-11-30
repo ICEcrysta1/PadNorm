@@ -13,6 +13,8 @@ use crate::i18n::message;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::TouchpadSide;
+use crate::mapping::gamepad::device::models::DeviceDefinition;
+use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
@@ -21,34 +23,29 @@ use crate::ui::controls::mapping_svg;
 use crate::ui::theme::Palette;
 
 impl Selection {
-    pub(super) fn label(
-        self,
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-    ) -> &'static str {
+    pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
         match self {
-            Self::Button(button) => button_label(button, device),
+            Self::Button(button) => button_label(button, device.kind),
             Self::Touchpad(_) => message::dualsense_touchpad_label(),
             Self::LeftStick => message::mapping_left_stick_label(),
             Self::RightStick => message::mapping_right_stick_label(),
         }
     }
 
-    pub(super) fn icon(
-        self,
-        palette: Palette,
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-    ) -> svg::Handle {
+    pub(super) fn icon(self, palette: Palette, output: DeviceKind) -> svg::Handle {
         let mapping_svg = |source| mapping_svg(palette, source);
         match self {
-            Self::Button(button) => button_icon(palette, button, device),
+            Self::Button(button) => button_icon(palette, button, output),
             Self::Touchpad(TouchpadSide::Left) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
             }
             Self::Touchpad(TouchpadSide::Right) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if device.is_xbox() => mapping_svg(xbox::XBOX_STICK_TOP_L),
-            Self::RightStick if device.is_xbox() => mapping_svg(xbox::XBOX_STICK_TOP_R),
+            Self::LeftStick if output == DeviceKind::Xbox360 => mapping_svg(xbox::XBOX_STICK_TOP_L),
+            Self::RightStick if output == DeviceKind::Xbox360 => {
+                mapping_svg(xbox::XBOX_STICK_TOP_R)
+            }
             Self::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_L),
             Self::RightStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_R),
         }
@@ -58,7 +55,7 @@ impl Selection {
 pub(super) fn target_icon(
     palette: Palette,
     target: &Target,
-    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    output: DeviceKind,
     icons: &crate::ui::pages::plugin::ButtonIcons,
 ) -> Icon {
     if let Target::Plugin { plugin } = target
@@ -66,17 +63,19 @@ pub(super) fn target_icon(
     {
         return Icon::Png(icon.handle.clone());
     }
-    builtin_icon(palette, target, device).into()
+    builtin_icon(palette, target, output).into()
 }
 
-fn builtin_icon(
+pub(in crate::ui) fn button_icon(
     palette: Palette,
-    target: &Target,
-    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+    button: GamepadButton,
+    output: DeviceKind,
 ) -> svg::Handle {
     let mapping_svg = |source| mapping_svg(palette, source);
-    match target {
-        Target::Gamepad { gamepad } if !device.is_xbox() => match gamepad {
+    // Xbox 360 没有对应图标的控件沿用其 PlayStation 图标。
+    let xbox = output == DeviceKind::Xbox360 && output.output_buttons().contains(&button);
+    match (xbox, button) {
+        (false, button) => match button {
             GamepadButton::South => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
             GamepadButton::East => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE),
             GamepadButton::West => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_SQUARE),
@@ -109,7 +108,7 @@ fn builtin_icon(
             GamepadButton::LeftPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_LB),
             GamepadButton::RightPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_RB),
         },
-        Target::Gamepad { gamepad } => match gamepad {
+        (true, button) => match button {
             GamepadButton::South => mapping_svg(xbox::XBOX_BUTTON_COLOR_A),
             GamepadButton::East => mapping_svg(xbox::XBOX_BUTTON_COLOR_B),
             GamepadButton::West => mapping_svg(xbox::XBOX_BUTTON_COLOR_X),
@@ -129,6 +128,12 @@ fn builtin_icon(
             GamepadButton::Home => mapping_svg(xbox::XBOX_GUIDE),
             _ => unreachable!("Xbox 只展示其声明的控件"),
         },
+    }
+}
+fn builtin_icon(palette: Palette, target: &Target, output: DeviceKind) -> svg::Handle {
+    let mapping_svg = |source| mapping_svg(palette, source);
+    match target {
+        Target::Gamepad { gamepad } => button_icon(palette, *gamepad, output),
         Target::Keyboard { keyboard } => match keyboard {
             KeyboardKey::A => mapping_svg(keyboard_mouse::KEYBOARD_A),
             KeyboardKey::B => mapping_svg(keyboard_mouse::KEYBOARD_B),
@@ -251,12 +256,4 @@ fn builtin_icon(
             SystemButton::Shift3 => mapping_svg(system::SHIFT3),
         },
     }
-}
-
-pub(in crate::ui) fn button_icon(
-    palette: Palette,
-    button: GamepadButton,
-    device: &crate::mapping::gamepad::device::models::DeviceDefinition,
-) -> svg::Handle {
-    builtin_icon(palette, &button.into(), device)
 }
