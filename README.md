@@ -82,7 +82,27 @@ cargo build --release --locked
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。
 
+发布时，`scripts/package_release.ps1` 从指定的 Cargo 产物目录读取 `padnorm.exe` 和 `padnorm.runtime-files`，将程序与清单所列资源组装到发行目录。
+
+```pwsh
+cargo build --release --locked --target x86_64-pc-windows-gnullvm --target-dir target/custom
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package_release.ps1 -ArtifactDirectory target/custom/x86_64-pc-windows-gnullvm/release -OutputDirectory target/dist/padnorm
+```
+
+使用默认构建命令时，将 `-ArtifactDirectory` 指向 `target/release`。
+
 虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/upstream/BUILD.md)。
+
+### Linux x86_64 构建与打包
+
+Cargo 将 `padnorm` 写入产物目录，并将 VIIPER 共享库及许可证登记到 `target/viiper_raw_linux/runtime/padnorm.runtime-files`。打包脚本将两处的产物合并到发行目录。
+
+```bash
+cargo +1.100.0 build --release --locked
+bash scripts/package_release.sh target/release target/dist/padnorm-linux-x86_64
+```
+
+使用 `--target` 或 `--target-dir` 时，第一个参数填写实际生成 `padnorm` 的目录。Linux 桌面入口和系统 USB/IP 挂接仍需平台后端支持。
 
 ## 许可
 
@@ -90,7 +110,7 @@ cargo build --release --locked
 
 随仓库提供的组件另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt) 和 [VIIPER GPL 全文](./third_party/viiper/COPYING.txt)。
 
-构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
+Windows 构建将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序同级，Linux 构建将这些文件置于 `target/viiper_raw_linux/runtime/`。两种构建均通过 `padnorm.runtime-files` 登记运行资源。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
 
 本项目采用 **GNU General Public License v3（GPL v3）**，完整条款见 [LICENSE](./LICENSE)。
 

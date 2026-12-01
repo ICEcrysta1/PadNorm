@@ -30,8 +30,8 @@ pub(super) fn prepare() -> io::Result<()> {
     let root = cargo_path("CARGO_MANIFEST_DIR")?;
     let out = cargo_path("OUT_DIR")?;
     cargo_directive("rerun-if-env-changed", "PATH");
-    let compiler = find_llvm_tool("x86_64-w64-mingw32-clang.exe")?;
-    let windres = find_llvm_tool("x86_64-w64-mingw32-windres.exe")?;
+    let compiler = find_build_tool("x86_64-w64-mingw32-clang.exe")?;
+    link_manifest(&root, &out)?;
     let destination = out
         .ancestors()
         .nth(4)
@@ -62,10 +62,8 @@ pub(super) fn prepare() -> io::Result<()> {
                 || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
             )
         });
-        let manifest = prepare_manifest(&out, &windres);
         let viiper = viiper.join();
         let sdl = prepare_sdl.join();
-        manifest?;
         viiper.map_err(|_| io::Error::other("VIIPER 构建线程异常"))??;
         sdl.map_err(|_| io::Error::other("SDL3 准备线程异常"))?
     })?;
@@ -117,24 +115,10 @@ pub(super) fn prepare() -> io::Result<()> {
         destination,
         &out.join("runtime-profile.inputs"),
         true,
-    )?;
-    let profile = destination
-        .file_name()
-        .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少名称"))?;
-    let artifacts = checked_target(Some(&root.join("target")), Path::new(profile))?;
-    if artifacts == destination {
-        return Ok(());
-    }
-    fs::create_dir_all(&artifacts)?;
-    sync_files(
-        &files,
-        &artifacts,
-        &out.join("runtime-artifacts.inputs"),
-        true,
     )
 }
 
-fn find_llvm_tool(name: &str) -> io::Result<PathBuf> {
+fn find_build_tool(name: &str) -> io::Result<PathBuf> {
     env::var_os("PATH")
         .iter()
         .flat_map(env::split_paths)
@@ -150,29 +134,41 @@ fn find_llvm_tool(name: &str) -> io::Result<PathBuf> {
         })
 }
 
-fn prepare_manifest(out: &Path, windres: &Path) -> io::Result<()> {
-    // LuaJIT 的窄字符文件接口使用 UTF-8，资源文件随每个 Windows 程序链接。
-    let manifest = out.join("windows-utf8.manifest");
+fn link_manifest(root: &Path, out: &Path) -> io::Result<()> {
+    let directory = checked_target(Some(root), Path::new("crates/padnorm-windows-support"))?;
+    let manifest = checked_target(Some(&directory), Path::new("padnorm.manifest"))?;
+    cargo_directive("rerun-if-changed", manifest.display());
+    // 主程序和运行 LuaJIT 的库单测都依赖进程 UTF-8 代码页。
+    if env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("llvm")
+        && let Ok(mt) = find_build_tool("mt.exe")
+    {
+        cargo_directive("rerun-if-changed", mt.display());
+        cargo_directive(
+            "rustc-link-arg",
+            "-Wl,-Xlink=/manifest:embed,-Xlink=/manifestuac:no",
+        );
+        cargo_directive("rustc-link-arg", "-Xlinker");
+        cargo_directive(
+            "rustc-link-arg",
+            format_args!("-Xlink=/manifestinput:{}", manifest.display()),
+        );
+        return Ok(());
+    }
+
+    // 常规 LLVM-MinGW 环境通过资源编译器提供清单。
+    let windres = find_build_tool("x86_64-w64-mingw32-windres.exe")?;
     let rc = out.join("windows-utf8.rc");
     let object = out.join("windows-utf8.o");
-    write_if_changed(
-        &manifest,
-        br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings>
-  </application>
-</assembly>
-"#,
-    )?;
-    write_if_changed(&rc, b"1 24 \"windows-utf8.manifest\"\n")?;
+    write_if_changed(&rc, b"1 24 \"padnorm.manifest\"\n")?;
     prepare_cached(
         &out.join("windows-utf8.inputs"),
-        &[windres, &manifest, &rc],
+        &[&windres, &manifest, &rc],
         &[&object],
         || {
-            let status = Command::new(windres)
+            let status = Command::new(&windres)
                 .current_dir(out)
+                .arg("-I")
+                .arg(&directory)
                 .args([
                     "-i",
                     "windows-utf8.rc",

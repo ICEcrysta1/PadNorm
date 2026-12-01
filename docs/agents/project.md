@@ -24,6 +24,7 @@ Vision_output/
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
+│   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
@@ -351,7 +352,9 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   └── runtime_paths.ps1               原生构建脚本共用的路径及缓存目录树重解析点检查
+│   ├── package_release.ps1             从指定 Cargo 产物目录读取运行资源清单并组装 Windows 发行目录
+│   ├── package_release.sh              从指定 Cargo 产物目录和 Linux 运行资源清单组装发行目录
+│   └── runtime_paths.ps1               原生构建和发行脚本共用的路径及重解析点检查
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引

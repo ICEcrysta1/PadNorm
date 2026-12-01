@@ -47,6 +47,7 @@ iced = { version = "0.14", default-features = false, features = [
     "svg",
     "image-without-codecs",
     "advanced",
+    "x11",
 ] }
 mlua = { version = "=0.12.2", features = [
     "luajit",
@@ -125,8 +126,6 @@ mlua = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
 iced = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }

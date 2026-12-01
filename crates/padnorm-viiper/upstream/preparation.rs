@@ -68,6 +68,11 @@ pub(super) fn prepare_linux() -> io::Result<()> {
     let mut files = BTreeMap::from([(PathBuf::from("libVIIPER_raw.so"), library)]);
     let license = root.join("third_party/viiper");
     for (relative, source) in [
+        ("LICENSE", root.join("LICENSE")),
+        (
+            "THIRD_PARTY_NOTICES.md",
+            root.join("third_party/THIRD_PARTY_NOTICES.md"),
+        ),
         ("licenses/VIIPER/LICENSE.txt", license.join("LICENSE.txt")),
         ("licenses/VIIPER/COPYING.txt", license.join("COPYING.txt")),
         ("licenses/VIIPER/raw.patch", patch),

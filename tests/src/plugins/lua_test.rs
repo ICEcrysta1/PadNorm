@@ -132,6 +132,13 @@ fn external_jit_modules_ffi_async_and_reset() {
                         assert(manifest.guid == '019b6bae-8fc4-49c9-aef2-2e392d022e7e')
                         assert(host.language == 'fr')
                         current_host, current_language = host, host.language
+                        local path = host.directory .. '/中文读写.txt'
+                        local file = assert(io.open(path, 'wb'))
+                        assert(file:write('中文内容'))
+                        assert(file:close())
+                        file = assert(io.open(path, 'rb'))
+                        assert(file:read('*a') == '中文内容')
+                        assert(file:close())
                         host.spawn(function() host.sleep(10); ready = true; host.request_update() end)
                     end,
                     language_changed = function(language, host)
@@ -151,6 +158,7 @@ fn external_jit_modules_ffi_async_and_reset() {
                 "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 测试}\nsticks: [{id: aim, name: {en: Aim}}]",
             ).unwrap();
             session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
+            assert_eq!(fs::read_to_string(directory.join("中文读写.txt")).unwrap(), "中文内容");
             let input = PluginInput::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);
             assert!(matches!(
