@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::PluginInput;
+use crate::files::io::checked_target;
 use crate::files::io::read_bytes;
 use crate::i18n::message;
 use crate::mapping::gamepad::AxisConfig;
@@ -118,7 +119,7 @@ impl Session {
                 Ok(())
             })?,
         )?;
-        let path = crate::paths::checked_target(Some(directory), Path::new("main.lua"))
+        let path = checked_target(Some(directory), Path::new("main.lua"))
             .map_err(mlua::Error::external)?;
         let source = read_bytes(&path).map_err(mlua::Error::external)?;
         let entry: Table = lua

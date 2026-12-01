@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
@@ -112,6 +113,10 @@ pub(crate) fn stop_refreshes() {
 
 pub(crate) async fn wait_for_saves() {
     let _ = SAVES.subscribe().wait_for(|state| state.pending == 0).await;
+}
+
+pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBuf> {
+    ::files::checked_target(root, relative).map_err(crate::i18n::paths::localize)
 }
 
 pub(crate) fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {

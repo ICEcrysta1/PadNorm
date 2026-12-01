@@ -31,6 +31,7 @@ use super::manifest::validate_id;
 use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
+use crate::files::io::checked_target;
 use crate::files::io::read_text;
 use crate::i18n::localized_text;
 use crate::i18n::message;
@@ -262,19 +263,18 @@ impl Registry {
         let mut paths = Vec::new();
         for source in [PluginSource::Offline, PluginSource::Online] {
             let root = directory.join(source.folder());
-            let entries =
-                match crate::paths::checked_target(Some(directory), Path::new(source.folder()))
-                    .and_then(fs::read_dir)
-                {
-                    Ok(entries) => entries,
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                    Err(error) => {
-                        return Err(io::Error::new(
-                            error.kind(),
-                            message::err_plugin_directory(&(root.display()), &error),
-                        ));
-                    }
-                };
+            let entries = match checked_target(Some(directory), Path::new(source.folder()))
+                .and_then(fs::read_dir)
+            {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        message::err_plugin_directory(&(root.display()), &error),
+                    ));
+                }
+            };
             for entry in entries {
                 let entry = entry?;
                 if entry.file_type()?.is_dir() {
@@ -288,8 +288,7 @@ impl Registry {
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
         for (source, directory) in paths {
-            let manifest_path =
-                crate::paths::checked_target(Some(&directory), Path::new("manifest.yaml"));
+            let manifest_path = checked_target(Some(&directory), Path::new("manifest.yaml"));
             let updated_at = manifest_path
                 .as_ref()
                 .ok()
@@ -554,7 +553,7 @@ impl Registry {
             .collect();
         for file in paths {
             let path = Path::new(file);
-            match crate::paths::checked_target(Some(directory), path)
+            match checked_target(Some(directory), path)
                 .and_then(|path| resvg::tiny_skia::Pixmap::load_png(path).map_err(io::Error::other))
             {
                 Ok(image) => {
@@ -658,7 +657,7 @@ fn asset_metadata(
         .into_iter()
         .map(|path| {
             let path = Path::new(path);
-            let meta = crate::paths::checked_target(Some(directory), path)
+            let meta = checked_target(Some(directory), path)
                 .and_then(fs::metadata)
                 .ok()
                 .and_then(|m| m.modified().ok().map(|modified| (modified, m.len())));
