@@ -48,11 +48,38 @@ fn main() -> io::Result<()> {
         "rerun-if-changed",
         "crates/padnorm-viiper/upstream/preparation.rs",
     );
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return Ok(());
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("windows") => {
+            cargo_directive("rustc-cfg", "padnorm_desktop");
+            windows_build::prepare()
+        }
+        Ok("linux") if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") => {
+            viiper_preparation::prepare_linux()
+        }
+        _ => Ok(()),
     }
-    cargo_directive("rustc-cfg", "padnorm_desktop");
-    windows_build::prepare()
+}
+
+fn cargo_path(name: &str) -> io::Result<PathBuf> {
+    env::var_os(name)
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other(format!("Cargo 未提供 {name}")))
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo 使用独立锁文件串行化原生资源准备"
+)]
+fn lock_native(directory: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(directory)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(checked_target(Some(directory), Path::new("build.lock"))?)?;
+    lock.lock()?;
+    Ok(lock)
 }
 
 fn run_powershell(script: &Path, destination: &Path, error: &str) -> io::Result<()> {

@@ -117,6 +117,7 @@ workspace = true
 [dependencies]
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
+padnorm-viiper = { workspace = true }
 resvg = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
@@ -129,7 +130,6 @@ ureq = { workspace = true }
 iced = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
-padnorm-viiper = { workspace = true }
 
 [dev-dependencies]
 padnorm-platform = { workspace = true, features = ["test-support"] }

@@ -78,7 +78,7 @@ cargo build --release --locked
 .\target\release\padnorm.exe
 ```
 
-发布文件位于 `target/release/`，编译缓存留在 `target/x86_64-pc-windows-gnullvm/`。构建过程会自动准备 VIIPER 原生扩展及运行资源。
+发布文件位于 `target/release/` ，构建过程会自动准备 VIIPER 原生扩展及运行资源。
 
 运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。
 

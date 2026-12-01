@@ -374,7 +374,7 @@ Vision_output/
 │       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
 │       └── LICENSE.txt                 项目许可证
 ├── .venv/                              本地 Python 虚拟环境，不入库
-├── target/                             Cargo产物、viiper_raw/runtime资源及EXE同级运行库清单，不入库
+├── target/                             Cargo 产物、Windows 同级运行资源与 Linux viiper_raw_linux/runtime 资源，不入库
 │   └── <profile>/                      debug或release构建产物；构建不复制插件
 │       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
 │           ├── offline/                本地安装插件，专属本地管理列表

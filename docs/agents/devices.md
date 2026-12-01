@@ -16,7 +16,7 @@ crates/
 └── padnorm-viiper/
     ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
     ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
-    └── upstream/                    固定上游补丁、构建脚本与发布资源说明
+    └── upstream/                    固定上游补丁、Windows DLL 与 Linux x86_64 共享库构建脚本及发布资源说明
 
 src/mapping/gamepad/
 ├── device/

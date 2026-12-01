@@ -495,7 +495,6 @@ impl Registry {
         self.preferences.get(guid).map_or(0, |item| item.last_used)
     }
 
-    #[cfg(padnorm_desktop)]
     pub(crate) fn theme_plugin(&self, selection: &ControlId) -> Option<usize> {
         self.manifests.iter().position(|manifest| {
             manifest.guid == selection.plugin

@@ -10,9 +10,11 @@ use std::process::Command;
 use std::thread;
 
 use super::cargo_directive;
+use super::cargo_path;
 use super::checked_file;
 use super::checked_target;
 use super::collect_files;
+use super::lock_native;
 use super::prepare_cached;
 use super::run_powershell;
 use super::sync_files;
@@ -42,19 +44,8 @@ pub(super) fn prepare() -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少父目录"))?;
     let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
-    fs::create_dir_all(&raw)?;
     // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Cargo 使用独立锁文件串行化原生资源准备"
-    )]
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(checked_target(Some(&raw), Path::new("build.lock"))?)?;
-    lock.lock()?;
+    let _lock = lock_native(&raw)?;
     let runtime = raw.join("runtime");
     let path_rules = checked_target(Some(&root), Path::new("scripts/runtime_paths.ps1"))?;
     let sdl = checked_target(Some(native), Path::new("sdl3"))?;
@@ -131,6 +122,9 @@ pub(super) fn prepare() -> io::Result<()> {
         .file_name()
         .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少名称"))?;
     let artifacts = checked_target(Some(&root.join("target")), Path::new(profile))?;
+    if artifacts == destination {
+        return Ok(());
+    }
     fs::create_dir_all(&artifacts)?;
     sync_files(
         &files,
@@ -138,12 +132,6 @@ pub(super) fn prepare() -> io::Result<()> {
         &out.join("runtime-artifacts.inputs"),
         true,
     )
-}
-
-fn cargo_path(name: &str) -> io::Result<PathBuf> {
-    env::var_os(name)
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other(format!("Cargo 未提供 {name}")))
 }
 
 fn find_llvm_tool(name: &str) -> io::Result<PathBuf> {

@@ -11,3 +11,22 @@ Windows x64 从仓库根目录执行 `cargo build`。构建入口并行准备 VI
 Cargo 将 `libVIIPER_raw.dll`、运行依赖和许可证增量部署到 EXE 同级目录，由 `padnorm.runtime-files` 记录。分发时携带清单内的资源，并按 GPL 提供对应版本源码与补丁。
 
 正式程序以 `127.0.0.1:0` 启动 USB/IP 服务。自动挂接与退出时取消 USB/IP 重连使用系统分配的实际端口。Go DLL 在会话释放后仍保持加载。
+
+## Linux x86_64
+
+安装 Bash、Git、curl、tar、gzip、GNU Make、本机 C 编译器及开发头文件后，在仓库根目录用 Linux Rust 工具链构建。
+
+```bash
+rustup toolchain install 1.100.0 --profile minimal
+cargo +1.100.0 build --locked
+```
+
+Cargo 按目标平台调用对应的原生构建脚本。Linux x86_64 的共享库和随附的许可证、补丁由 `target/viiper_raw_linux/runtime/padnorm.runtime-files` 登记。Linux 桌面入口和系统 USB/IP 挂接仍需平台后端支持。
+
+单独构建 VIIPER 可运行以下命令。
+
+```bash
+bash crates/padnorm-viiper/upstream/build_viiper_raw.sh
+```
+
+脚本校验并缓存固定版本的源码和 Go 1.27.2，应用同一份 `raw.patch`，运行 DualSense 与 USB/IP 回归测试。默认生成 `target/viiper_raw_linux/libVIIPER_raw.so` 和 `libVIIPER_raw.h`，可通过第一个参数指定输出目录。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。
