@@ -5,6 +5,7 @@ use std::io;
 use padnorm_platform::discovery;
 use padnorm_platform::hiding as native;
 use padnorm_platform::hiding::Event;
+use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::OwnedEntries;
 use padnorm_platform::hiding::Persistence;
 use padnorm_platform::hiding::Reconcile;
@@ -81,11 +82,14 @@ fn report(event: Event, error: io::Error) {
 pub(super) struct HidingLease(native::HidingLease);
 
 impl HidingLease {
-    pub(super) fn open_xbox_output<T>(
+    pub(super) fn attach_output<T>(
         &self,
+        preparation: OutputPreparation,
         open_output: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        self.0.open_xbox_output(open_output).map_err(localize_error)
+        self.0
+            .attach_output(preparation, open_output)
+            .map_err(localize_error)
     }
 
     pub(super) fn refresh(&mut self) -> io::Result<()> {

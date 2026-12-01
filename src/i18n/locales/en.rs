@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "Other Settings" };
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
-    (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping." };
+    (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping" };
     (other_configuration_follow_device) => { "Match Physical Controller" };
     (other_configuration_touchpad_split) => { "Split Touchpad into Two Slots" };
-    (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately." };
+    (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Settings" };
@@ -42,18 +42,18 @@ macro_rules! message {
     (settings_global_configuration) => { "Global Settings" };
 
     // 手柄连接与运行指标。
-    (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller." };
+    (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
     (device_not_found) => { "No controller detected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };
     (device_sdl_unknown_model) => { "Unnamed gamepad" };
-    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout." };
+    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout" };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
     (device_takeover_unavailable) => { "Takeover unavailable" };
     (device_debug_preview) => { "Debug preview · Disconnected" };
-    (device_connect_hint) => { "No supported controller detected. Connect a device." };
+    (device_connect_hint) => { "No supported controller detected. Connect a device" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "Rename" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "Only registered profiles can be modified" };
     (err_mapping_rename_default) => { "The default profile cannot be renamed" };
     (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
-    (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing." };
+    (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing" };
     (profile_list_title) => { "My Profiles" };
     (profile_name) => { "Profile name" };
-    (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles." };
+    (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles" };
     (profile_default) => { "Default Profile" };
     (mapping_loading) => { "Loading mapping profile…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "Press Mapping" };
     (mapping_region_dirty) => { "Region mapping has pending changes" };
     (mapping_property_dirty) => { "Settings have pending changes" };
-    (mapping_apply_hint) => { "Not yet active. Use Save & Apply above." };
+    (mapping_apply_hint) => { "Not yet active. Use Save & Apply above" };
     (mapping_settings_saved) => { "Current settings saved" };
-    (mapping_edit_apply_hint) => { "After editing, use Save & Apply above." };
+    (mapping_edit_apply_hint) => { "After editing, use Save & Apply above" };
     (mapping_touch) => { "Touch" };
     (mapping_press) => { "Press" };
     (mapping_unmapped) => { "Unmapped" };
@@ -109,7 +109,7 @@ macro_rules! message {
     (mapping_turbo) => { "Turbo" };
     (mapping_turbo_hint) => { "Repeat while held" };
     (mapping_toggle_mode) => { "Toggle Mode" };
-    (mapping_shift_toggle_hint) => { "Off: hold to switch layers. On: press again to release." };
+    (mapping_shift_toggle_hint) => { "Off: hold to switch layers. On: press again to release" };
     (mapping_toggle_hint) => { "Press again to release" };
     (mapping_pass_through_shift) => { "Pass Input to Target Layer" };
     (mapping_pass_through_shift_hint) => { "After switching, also send this input to the target layer's mapping" };
@@ -128,8 +128,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "Control Points" };
     (mapping_curve_point) => { "Point {} {}" };
     (err_mapping_curve_strength) => { "Curve strength must be between 0.01 and 4.0" };
-    (err_mapping_curve_points) => { "Custom curves require 1–5 control points with strictly increasing X between 0% and 100% and Y from 0% to 100%." };
-    (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output." };
+    (err_mapping_curve_points) => { "Custom curves require 1–5 control points with strictly increasing X between 0% and 100% and Y from 0% to 100%" };
+    (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output" };
     (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
     (mapping_curve_output) => { "Output" };
     (mapping_output_mode) => { "Output Mode" };
@@ -139,12 +139,12 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Swap up and down" };
     (mapping_circular) => { "Circular Range" };
     (mapping_circular_hint) => { "Correct the square range to a circle" };
-    (mapping_digital_trigger_hint) => { "Digital output follows the original pressed state and cannot be determined from travel alone." };
-    (mapping_trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest." };
+    (mapping_digital_trigger_hint) => { "Digital output follows the original pressed state and cannot be determined from travel alone" };
+    (mapping_trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest" };
     (mapping_trigger_advanced) => { "Advanced Trigger" };
     (mapping_default_actuation) => { "Default Actuation" };
     (mapping_preserve_press) => { "Keep Original Pressed State" };
-    (mapping_native_actuation_hint) => { "Pressed above 30/255 raw travel. Disable to customize." };
+    (mapping_native_actuation_hint) => { "Pressed above 30/255 raw travel. Disable to customize" };
     (mapping_custom_actuation_hint) => { "Disable to set an actuation point" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Release as the trigger moves back; reactivate on renewed press" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "Time" };
     (plugin_sort_recent) => { "Recent" };
     (plugin_search) => { "Search plugins by ID or name" };
-    (plugin_no_matches) => { "No matching plugins." };
+    (plugin_no_matches) => { "No matching plugins" };
     (plugin_install_file) => { "Install from File" };
     (plugin_local_library) => { "Local Plugins" };
     (plugin_enabled_count) => { "•  Enabled: {count}" };
-    (plugin_local_empty) => { "No local plugins. Use Install from File to select a plugin's manifest.yaml." };
-    (plugin_enabled_empty) => { "No enabled plugins." };
-    (plugin_disabled_empty) => { "No disabled plugins." };
-    (plugin_load_failed) => { "Load failed. See details." };
-    (plugin_runtime_failed) => { "Runtime error. See details." };
+    (plugin_local_empty) => { "No local plugins. Use Install from File to select a plugin's manifest.yaml" };
+    (plugin_enabled_empty) => { "No enabled plugins" };
+    (plugin_disabled_empty) => { "No disabled plugins" };
+    (plugin_load_failed) => { "Load failed. See details" };
+    (plugin_runtime_failed) => { "Runtime error. See details" };
     (plugin_configuration) => { "Plugin Settings" };
     (plugin_config_connect_hint) => { "Connect and select a controller to configure buttons" };
     (plugin_config_unsupported_button) => { "This controller does not support the configured button" };
     (plugin_details) => { "Plugin Details" };
-    (plugin_select_hint) => { "Select a plugin for details." };
+    (plugin_select_hint) => { "Select a plugin for details" };
     (plugin_integration) => { "Integration" };
     (plugin_license) => { "License" };
     (plugin_license_reserved) => { "All rights reserved" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "Enabled · Waiting for controller activation" };
     (plugin_config_save) => { "Save Settings" };
     (plugin_uninstall) => { "Uninstall Plugin" };
-    (plugin_uninstall_hint) => { "After uninstalling, button mappings using this plugin will need a new target." };
+    (plugin_uninstall_hint) => { "After uninstalling, button mappings using this plugin will need a new target" };
     (plugin_update_version) => { "Update to v{}" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "Not checked yet" };
     (plugin_last_check) => { "Last checked · {age}" };
     (plugin_online_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
-    (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again." };
+    (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again" };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
     (plugin_fetch_failed) => { "Fetch failed" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "Remember controller mapping state" };
-    (settings_restore_mapping_hint) => { "Keep remembered controllers hidden and resume mapping on startup or reconnection." };
+    (settings_restore_mapping_hint) => { "Keep remembered controllers hidden and resume mapping on startup or reconnection" };
     (settings_persistent_mapping) => { "Persistent mapping" };
     (settings_remembered_controller) => { "Remembered controller" };
-    (settings_no_remembered_devices) => { "No remembered controllers." };
+    (settings_no_remembered_devices) => { "No remembered controllers" };
     (settings_other) => { "Other" };
     (settings_interface_language) => { "Interface language" };
     (settings_interface_language_hint) => { "Language used for the interface and messages" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
-    (settings_repository_warning) => { "Third-party plugins lack official review. Check source trust before installing. Repositories refresh with update checks." };
+    (settings_repository_warning) => { "Third-party plugins lack official review. Check source trust before installing. Repositories refresh with update checks" };
     (settings_pending_apply) => { "Pending Save & Apply" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "Scroll Right" };
 
     // 应用错误对话框。
-    (app_error) => { "An error occurred while starting or closing PadNorm:\n\n{error}\0" };
-    (app_error_title) => { "PadNorm Error\0" };
+    (app_error) => { "An error occurred while starting or closing PadNorm:\n\n{error}" };
+    (app_error_title) => { "PadNorm Error" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Device thread terminated unexpectedly" };

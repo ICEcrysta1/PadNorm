@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "その他の設定" };
     (other_configuration_output_model) => { "出力" };
     (other_configuration_output_mode) => { "出力モード" };
-    (other_configuration_output_mode_hint) => { "マッピングに使う仮想コントローラーの機種を選択します。" };
+    (other_configuration_output_mode_hint) => { "マッピングに使う仮想コントローラーの機種を選択します" };
     (other_configuration_follow_device) => { "実機に合わせる" };
     (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
-    (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます。" };
+    (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_title) => { "設定" };
@@ -47,13 +47,13 @@ macro_rules! message {
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
-    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません。" };
+    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_starting) => { "再起動・制御取得中…" };
     (device_stopping) => { "制御を解放中…" };
     (device_takeover_unavailable) => { "制御できません" };
     (device_debug_preview) => { "デバッグプレビュー · 未接続" };
-    (device_connect_hint) => { "対応コントローラーが見つかりません。接続してください。" };
+    (device_connect_hint) => { "対応コントローラーが見つかりません。接続してください" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "名前を変更" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "登録済みのプロファイルのみ操作できます" };
     (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
     (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
-    (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください。" };
+    (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください" };
     (profile_list_title) => { "マイプロファイル" };
     (profile_name) => { "プロファイル名" };
-    (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能。" };
+    (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能" };
     (profile_default) => { "既定のプロファイル" };
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "押下時のマッピング" };
     (mapping_region_dirty) => { "この領域に未適用の変更があります" };
     (mapping_property_dirty) => { "設定に未適用の変更があります" };
-    (mapping_apply_hint) => { "未適用。上部の「保存して適用」で有効化。" };
+    (mapping_apply_hint) => { "未適用。上部の「保存して適用」で有効化" };
     (mapping_settings_saved) => { "現在の設定は保存済みです" };
-    (mapping_edit_apply_hint) => { "変更後は上部の「保存して適用」を押してください。" };
+    (mapping_edit_apply_hint) => { "変更後は上部の「保存して適用」を押してください" };
     (mapping_touch) => { "タッチ" };
     (mapping_press) => { "押し込み" };
     (mapping_unmapped) => { "割り当てなし" };
@@ -109,7 +109,7 @@ macro_rules! message {
     (mapping_turbo) => { "連射" };
     (mapping_turbo_hint) => { "押している間、繰り返し入力する" };
     (mapping_toggle_mode) => { "トグルモード" };
-    (mapping_shift_toggle_hint) => { "オフ：押している間だけ切り替え。オン：再度押すと解除。" };
+    (mapping_shift_toggle_hint) => { "オフ：押している間だけ切り替え。オン：再度押すと解除" };
     (mapping_toggle_hint) => { "再度押すと解除する" };
     (mapping_pass_through_shift) => { "切り替え先にも入力" };
     (mapping_pass_through_shift_hint) => { "切り替え後、この入力を切り替え先レイヤーのマッピングにも渡す" };
@@ -129,7 +129,7 @@ macro_rules! message {
     (mapping_curve_point) => { "点{} {}" };
     (err_mapping_curve_strength) => { "カーブの強度は 0.01～4.0 の範囲で指定してください" };
     (err_mapping_curve_points) => { "カスタムカーブには 1～5 個の制御点が必要です。X は 0% より大きく 100% 未満で厳密に昇順、Y は 0～100% にしてください" };
-    (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します。" };
+    (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します" };
     (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
     (mapping_curve_output) => { "出力" };
     (mapping_output_mode) => { "出力モード" };
@@ -139,12 +139,12 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向を入れ替える" };
     (mapping_circular) => { "円形範囲に補正" };
     (mapping_circular_hint) => { "四角形の範囲を円形に補正する" };
-    (mapping_digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない。" };
-    (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー。" };
+    (mapping_digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない" };
+    (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー" };
     (mapping_trigger_advanced) => { "トリガーの詳細設定" };
     (mapping_default_actuation) => { "既定の作動点を使用" };
     (mapping_preserve_press) => { "元の押下状態を維持" };
-    (mapping_native_actuation_hint) => { "実機の押し込み量 > 30/255 で作動。オフで変更可能。" };
+    (mapping_native_actuation_hint) => { "実機の押し込み量 > 30/255 で作動。オフで変更可能" };
     (mapping_custom_actuation_hint) => { "オフにすると作動点を設定できます" };
     (mapping_quick_trigger) => { "ラピッドトリガー" };
     (mapping_quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "日時" };
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "IDまたは名前で検索" };
-    (plugin_no_matches) => { "条件に合うプラグインはありません。" };
+    (plugin_no_matches) => { "条件に合うプラグインはありません" };
     (plugin_install_file) => { "ファイルから追加" };
     (plugin_local_library) => { "ローカルプラグイン" };
     (plugin_enabled_count) => { "•  有効：{count}件" };
-    (plugin_local_empty) => { "ローカルプラグインはありません。「ファイルから追加」で manifest.yaml を選択してください。" };
-    (plugin_enabled_empty) => { "有効なプラグインはありません。" };
-    (plugin_disabled_empty) => { "無効なプラグインはありません。" };
-    (plugin_load_failed) => { "読み込み失敗。詳細を確認してください。" };
-    (plugin_runtime_failed) => { "実行失敗。詳細を確認してください。" };
+    (plugin_local_empty) => { "ローカルプラグインはありません。「ファイルから追加」で manifest.yaml を選択してください" };
+    (plugin_enabled_empty) => { "有効なプラグインはありません" };
+    (plugin_disabled_empty) => { "無効なプラグインはありません" };
+    (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
+    (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
     (plugin_configuration) => { "プラグイン設定" };
     (plugin_config_connect_hint) => { "コントローラーを接続して選択すると、ボタンを設定できます" };
     (plugin_config_unsupported_button) => { "このコントローラーは設定済みのボタンに対応していません" };
     (plugin_details) => { "プラグインの詳細" };
-    (plugin_select_hint) => { "プラグインを選択すると詳細を表示します。" };
+    (plugin_select_hint) => { "プラグインを選択すると詳細を表示します" };
     (plugin_integration) => { "連携情報" };
     (plugin_license) => { "ライセンス" };
     (plugin_license_reserved) => { "すべての権利を留保" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "有効 · コントローラーの制御取得待ち" };
     (plugin_config_save) => { "設定を保存" };
     (plugin_uninstall) => { "アンインストール" };
-    (plugin_uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングの割り当て先を再設定。" };
+    (plugin_uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングの割り当て先を再設定" };
     (plugin_update_version) => { "v{} に更新" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "未確認" };
     (plugin_last_check) => { "前回の確認 · {age}" };
     (plugin_online_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
-    (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます。" };
+    (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
     (plugin_fetch_failed) => { "取得に失敗しました" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "コントローラーのマッピング状態を記憶" };
-    (settings_restore_mapping_hint) => { "記憶したコントローラーを非表示に保ち、起動時や再接続時にマッピングを自動再開します。" };
+    (settings_restore_mapping_hint) => { "記憶したコントローラーを非表示に保ち、起動時や再接続時にマッピングを自動再開します" };
     (settings_persistent_mapping) => { "マッピングの永続化" };
     (settings_remembered_controller) => { "記憶したコントローラー" };
-    (settings_no_remembered_devices) => { "記憶したコントローラーはありません。" };
+    (settings_no_remembered_devices) => { "記憶したコントローラーはありません" };
     (settings_other) => { "その他" };
     (settings_interface_language) => { "表示言語" };
     (settings_interface_language_hint) => { "画面とメッセージに使用する言語" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "オンラインリポジトリ" };
     (settings_add_repository) => { "外部リポジトリを追加" };
     (settings_repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };
-    (settings_repository_warning) => { "外部プラグインは公式未審査。インストール前に提供元の信頼性を確認。更新確認時にリポジトリも取得。" };
+    (settings_repository_warning) => { "外部プラグインは公式未審査。インストール前に提供元の信頼性を確認。更新確認時にリポジトリも取得" };
     (settings_pending_apply) => { "保存と適用が必要" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "右にスクロール" };
 
     // 应用错误对话框。
-    (app_error) => { "PadNorm の起動または終了時にエラーが発生しました：\n\n{error}\0" };
-    (app_error_title) => { "PadNorm エラー\0" };
+    (app_error) => { "PadNorm の起動または終了時にエラーが発生しました：\n\n{error}" };
+    (app_error_title) => { "PadNorm エラー" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "デバイススレッドが異常終了しました" };

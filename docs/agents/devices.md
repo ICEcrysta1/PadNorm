@@ -6,7 +6,7 @@
 
 ```text
 crates/
-├── padnorm-platform/src/lib.rs      按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
+├── padnorm-platform/src/lib.rs      按编译目标提供设备发现、实体隔离、虚拟输出、输出挂接准备和输入提交接口
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
 │   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、HidHide 驱动操作、隔离租约和监护进程
@@ -27,10 +27,10 @@ src/mapping/gamepad/
 │   ├── error.rs                      设备运行、虚拟端点及原生协议错误
 │   ├── runtime/
 │   │   ├── mod.rs                    设备运行时模块声明与导出
-│   │   ├── worker.rs                 SDL 设备线程、配置更新、输出切换与消息通知、Xbox 让槽后的输入恢复、会话启停与转发统计
+│   │   ├── worker.rs                 SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
 │   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
 │   │   └── status.rs                 实体清单、单设备接管阶段、统计与电量、已记忆设备和插件状态按变化发布，统一持有发送端
-│   ├── session.rs                    SDL 实体和隔离租约、虚拟端点的顺序更换与回退、实体反馈
+│   ├── session.rs                    SDL 实体和隔离租约、按平台准备挂接虚拟端点、切换与回退、实体反馈
 │   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、各半区首个触点及传感器快照、实体电量、震动和灯色
 │   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及本地化诊断
 ├── discovery/

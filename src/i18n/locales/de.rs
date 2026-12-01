@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "Weitere Einstellungen" };
     (other_configuration_output_model) => { "Ausgabe" };
     (other_configuration_output_mode) => { "Ausgabemodus" };
-    (other_configuration_output_mode_hint) => { "Virtuelles Controllermodell für das Mapping auswählen." };
+    (other_configuration_output_mode_hint) => { "Virtuelles Controllermodell für das Mapping auswählen" };
     (other_configuration_follow_device) => { "Wie physischer Controller" };
     (other_configuration_touchpad_split) => { "Touchpad in zwei Bereiche teilen" };
-    (other_configuration_touchpad_split_hint) => { "Linke und rechte Hälfte getrennt belegen." };
+    (other_configuration_touchpad_split_hint) => { "Linke und rechte Hälfte getrennt belegen" };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Einstellungen" };
@@ -42,18 +42,18 @@ macro_rules! message {
     (settings_global_configuration) => { "Globale Einstellungen" };
 
     // 手柄连接与运行指标。
-    (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden." };
+    (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden" };
     (device_not_found) => { "Kein Controller erkannt" };
     (device_sdl_wired) => { "Kabel" };
     (device_sdl_wireless) => { "Drahtlos" };
     (device_sdl_unknown_model) => { "Unbenannter Controller" };
-    (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout." };
+    (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout" };
     (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
     (device_starting) => { "Neustart und Übernahme…" };
     (device_stopping) => { "Wird freigegeben…" };
     (device_takeover_unavailable) => { "Übernahme nicht möglich" };
     (device_debug_preview) => { "Debug-Vorschau · Nicht verbunden" };
-    (device_connect_hint) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an." };
+    (device_connect_hint) => { "Kein unterstützter Controller erkannt. Schließen Sie ein Gerät an" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "Umbenennen" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "Nur registrierte Profile können bearbeitet werden" };
     (err_mapping_rename_default) => { "Das Standardprofil kann nicht umbenannt werden" };
     (err_mapping_rename_rollback) => { "Umbenennen fehlgeschlagen: {error}; Wiederherstellen des ursprünglichen Profils fehlgeschlagen: {rollback}" };
-    (profile_external_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden." };
+    (profile_external_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden" };
     (profile_list_title) => { "Meine Profile" };
     (profile_name) => { "Profilname" };
-    (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen." };
+    (profile_actions_hint) => { "Vor Profilwechsel, Erstellung oder Löschen Änderungen speichern oder verwerfen" };
     (profile_default) => { "Standardprofil" };
     (mapping_loading) => { "Belegungsprofil wird geladen…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "Belegung beim Drücken" };
     (mapping_region_dirty) => { "Bereichsbelegung: Änderungen ausstehend" };
     (mapping_property_dirty) => { "Einstellungen: Änderungen ausstehend" };
-    (mapping_apply_hint) => { "Noch nicht aktiv. Oben „Speichern & anwenden“ wählen." };
+    (mapping_apply_hint) => { "Noch nicht aktiv. Oben „Speichern & anwenden“ wählen" };
     (mapping_settings_saved) => { "Aktuelle Einstellungen gespeichert" };
-    (mapping_edit_apply_hint) => { "Nach Änderungen oben „Speichern & anwenden“ wählen." };
+    (mapping_edit_apply_hint) => { "Nach Änderungen oben „Speichern & anwenden“ wählen" };
     (mapping_touch) => { "Berühren" };
     (mapping_press) => { "Drücken" };
     (mapping_unmapped) => { "Unbelegt" };
@@ -109,7 +109,7 @@ macro_rules! message {
     (mapping_turbo) => { "Turbo" };
     (mapping_turbo_hint) => { "Beim Halten wiederholen" };
     (mapping_toggle_mode) => { "Umschaltmodus" };
-    (mapping_shift_toggle_hint) => { "Aus: Zum Ebenenwechsel halten. Ein: Erneut drücken zum Freigeben." };
+    (mapping_shift_toggle_hint) => { "Aus: Zum Ebenenwechsel halten. Ein: Erneut drücken zum Freigeben" };
     (mapping_toggle_hint) => { "Erneut drücken zum Freigeben" };
     (mapping_pass_through_shift) => { "Eingabe an Zielebene weitergeben" };
     (mapping_pass_through_shift_hint) => { "Nach Ebenenwechsel aktuelle Eingabe auch an die Zielbelegung weitergeben" };
@@ -128,8 +128,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "Kontrollpunkte" };
     (mapping_curve_point) => { "Punkt {} {}" };
     (err_mapping_curve_strength) => { "Die Kurvenstärke muss zwischen 0,01 und 4,0 liegen" };
-    (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen 1–5 Kontrollpunkte mit streng steigendem X zwischen 0 % und 100 % und Y von 0 % bis 100 %." };
-    (mapping_custom_digital_preview) => { "Die Kurve mit Punkten zeigt den kalibrierten Weg. Die Stufenlinie zeigt die digitale Ausgabe." };
+    (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen 1–5 Kontrollpunkte mit streng steigendem X zwischen 0 % und 100 % und Y von 0 % bis 100 %" };
+    (mapping_custom_digital_preview) => { "Die Kurve mit Punkten zeigt den kalibrierten Weg. Die Stufenlinie zeigt die digitale Ausgabe" };
     (err_plugin_slider_pair) => { "Auf einen gekoppelten Schieberegler muss im selben Geltungsbereich ein normaler Schieberegler folgen: {}" };
     (mapping_curve_output) => { "Ausgabe" };
     (mapping_output_mode) => { "Ausgabemodus" };
@@ -139,12 +139,12 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Oben/unten tauschen" };
     (mapping_circular) => { "Kreisförmiger Bereich" };
     (mapping_circular_hint) => { "Quadratischen Bereich zum Kreis korrigieren" };
-    (mapping_digital_trigger_hint) => { "Digitale Ausgabe folgt dem ursprünglichen Druckzustand, nicht allein dem Auslöseweg." };
-    (mapping_trigger_preview_hint) => { "Vorschau: Ausgabe beim schrittweisen Drücken aus gelöster Stellung." };
+    (mapping_digital_trigger_hint) => { "Digitale Ausgabe folgt dem ursprünglichen Druckzustand, nicht allein dem Auslöseweg" };
+    (mapping_trigger_preview_hint) => { "Vorschau: Ausgabe beim schrittweisen Drücken aus gelöster Stellung" };
     (mapping_trigger_advanced) => { "Trigger · Erweitert" };
     (mapping_default_actuation) => { "Standard-Auslösepunkt" };
     (mapping_preserve_press) => { "Original-Druckzustand behalten" };
-    (mapping_native_actuation_hint) => { "Rohweg > 30/255: gedrückt. Zum Anpassen ausschalten." };
+    (mapping_native_actuation_hint) => { "Rohweg > 30/255: gedrückt. Zum Anpassen ausschalten" };
     (mapping_custom_actuation_hint) => { "Deaktivieren, um den Auslösepunkt festzulegen" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Beim Zurückgehen lösen, beim erneuten Drücken auslösen" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "Zeit" };
     (plugin_sort_recent) => { "Zuletzt" };
     (plugin_search) => { "Plugins nach ID oder Name suchen" };
-    (plugin_no_matches) => { "Keine passenden Plugins." };
+    (plugin_no_matches) => { "Keine passenden Plugins" };
     (plugin_install_file) => { "Aus Datei installieren" };
     (plugin_local_library) => { "Lokale Plugins" };
     (plugin_enabled_count) => { "•  Aktiv: {count}" };
-    (plugin_local_empty) => { "Keine lokalen Plugins. Unter „Aus Datei installieren“ die Plugin-manifest.yaml wählen." };
-    (plugin_enabled_empty) => { "Keine aktivierten Plugins." };
-    (plugin_disabled_empty) => { "Keine deaktivierten Plugins." };
-    (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen." };
-    (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen." };
+    (plugin_local_empty) => { "Keine lokalen Plugins. Unter „Aus Datei installieren“ die Plugin-manifest.yaml wählen" };
+    (plugin_enabled_empty) => { "Keine aktivierten Plugins" };
+    (plugin_disabled_empty) => { "Keine deaktivierten Plugins" };
+    (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen" };
+    (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen" };
     (plugin_configuration) => { "Plugin-Einstellungen" };
     (plugin_config_connect_hint) => { "Für Tastenbelegung Controller verbinden und wählen" };
     (plugin_config_unsupported_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_details) => { "Plugin-Details" };
-    (plugin_select_hint) => { "Plugin für Details auswählen." };
+    (plugin_select_hint) => { "Plugin für Details auswählen" };
     (plugin_integration) => { "Einbindung" };
     (plugin_license) => { "Lizenz" };
     (plugin_license_reserved) => { "Alle Rechte vorbehalten" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "Aktiviert · Wartet auf Controller-Übernahme" };
     (plugin_config_save) => { "Einstellungen speichern" };
     (plugin_uninstall) => { "Plugin deinstallieren" };
-    (plugin_uninstall_hint) => { "Nach der Deinstallation benötigen Tastenbelegungen mit diesem Plugin ein neues Ziel." };
+    (plugin_uninstall_hint) => { "Nach der Deinstallation benötigen Tastenbelegungen mit diesem Plugin ein neues Ziel" };
     (plugin_update_version) => { "Auf v{} aktualisieren" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "Noch nicht geprüft" };
     (plugin_last_check) => { "Zuletzt geprüft · {age}" };
     (plugin_online_counts) => { "•  Aktiv: {enabled_count} · Updates: {updates}" };
-    (plugin_online_empty) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen." };
+    (plugin_online_empty) => { "Keine Online-Plugins. Mit „Updates suchen“ erneut versuchen" };
     (plugin_install) => { "Plugin installieren" };
     (plugin_previous_count) => { "Plugins: {} · Vorherige Ergebnisse" };
     (plugin_fetch_failed) => { "Abruf fehlgeschlagen" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "Controller-Mappingstatus merken" };
-    (settings_restore_mapping_hint) => { "Gespeicherte Controller verborgen halten und das Mapping beim Start oder Wiederverbinden fortsetzen." };
+    (settings_restore_mapping_hint) => { "Gespeicherte Controller verborgen halten und das Mapping beim Start oder Wiederverbinden fortsetzen" };
     (settings_persistent_mapping) => { "Dauerhaftes Mapping" };
     (settings_remembered_controller) => { "Gespeicherter Controller" };
-    (settings_no_remembered_devices) => { "Keine gespeicherten Controller." };
+    (settings_no_remembered_devices) => { "Keine gespeicherten Controller" };
     (settings_other) => { "Sonstiges" };
     (settings_interface_language) => { "Oberflächensprache" };
     (settings_interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Online-Repositorys" };
     (settings_add_repository) => { "Drittanbieter-Repository hinzufügen" };
     (settings_repository_address_hint) => { "YAML-Index-URL oder GitHub-Repository-Link eingeben" };
-    (settings_repository_warning) => { "Drittanbieter-Plugins ohne offizielle Prüfung. Vor Installation Quelle auf Vertrauenswürdigkeit prüfen. Repositorys laden bei Update-Suche." };
+    (settings_repository_warning) => { "Drittanbieter-Plugins ohne offizielle Prüfung. Vor Installation Quelle auf Vertrauenswürdigkeit prüfen. Repositorys laden bei Update-Suche" };
     (settings_pending_apply) => { "Speichern & anwenden ausstehend" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "Nach rechts scrollen" };
 
     // 应用错误对话框。
-    (app_error) => { "Beim Starten oder Beenden von PadNorm ist ein Fehler aufgetreten:\n\n{error}\0" };
-    (app_error_title) => { "PadNorm-Fehler\0" };
+    (app_error) => { "Beim Starten oder Beenden von PadNorm ist ein Fehler aufgetreten:\n\n{error}" };
+    (app_error_title) => { "PadNorm-Fehler" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Der Geräte-Thread wurde unerwartet beendet" };

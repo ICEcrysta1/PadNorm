@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "Autres paramètres" };
     (other_configuration_output_model) => { "Sortie" };
     (other_configuration_output_mode) => { "Mode de sortie" };
-    (other_configuration_output_mode_hint) => { "Choisir le modèle de manette virtuelle pour le mappage." };
+    (other_configuration_output_mode_hint) => { "Choisir le modèle de manette virtuelle pour le mappage" };
     (other_configuration_follow_device) => { "Comme la manette physique" };
     (other_configuration_touchpad_split) => { "Diviser le pavé tactile en deux" };
-    (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément." };
+    (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément" };
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Paramètres" };
@@ -42,18 +42,18 @@ macro_rules! message {
     (settings_global_configuration) => { "Paramètres généraux" };
 
     // 手柄连接与运行指标。
-    (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette." };
+    (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette" };
     (device_not_found) => { "Aucune manette détectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };
     (device_sdl_unknown_model) => { "Manette sans nom" };
-    (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée." };
+    (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée" };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_starting) => { "Redémarrage, prise en main…" };
     (device_stopping) => { "Libération de la manette…" };
     (device_takeover_unavailable) => { "Prise de contrôle indisponible" };
     (device_debug_preview) => { "Aperçu de débogage · Déconnecté" };
-    (device_connect_hint) => { "Aucune manette compatible détectée. Connectez un périphérique." };
+    (device_connect_hint) => { "Aucune manette compatible détectée. Connectez un périphérique" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "Renommer" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "Seuls les profils enregistrés peuvent être modifiés" };
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
-    (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition." };
+    (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition" };
     (profile_list_title) => { "Mes profils" };
     (profile_name) => { "Nom du profil" };
-    (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil." };
+    (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil" };
     (profile_default) => { "Profil par défaut" };
     (mapping_loading) => { "Chargement du profil d'affectation…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "Affectation de l'appui" };
     (mapping_region_dirty) => { "Affectation de zone à appliquer" };
     (mapping_property_dirty) => { "Réglages modifiés à appliquer" };
-    (mapping_apply_hint) => { "Inactif. En haut, « Enregistrer et appliquer » pour activer." };
+    (mapping_apply_hint) => { "Inactif. En haut, « Enregistrer et appliquer » pour activer" };
     (mapping_settings_saved) => { "Paramètres actuels enregistrés" };
-    (mapping_edit_apply_hint) => { "Après édition, « Enregistrer et appliquer » en haut." };
+    (mapping_edit_apply_hint) => { "Après édition, « Enregistrer et appliquer » en haut" };
     (mapping_touch) => { "Effleurement" };
     (mapping_press) => { "Appui" };
     (mapping_unmapped) => { "Non affecté" };
@@ -109,7 +109,7 @@ macro_rules! message {
     (mapping_turbo) => { "Turbo" };
     (mapping_turbo_hint) => { "Répéter pendant le maintien" };
     (mapping_toggle_mode) => { "Mode bascule" };
-    (mapping_shift_toggle_hint) => { "Désactivé : maintenir pour changer de couche. Activé : réappuyer pour relâcher." };
+    (mapping_shift_toggle_hint) => { "Désactivé : maintenir pour changer de couche. Activé : réappuyer pour relâcher" };
     (mapping_toggle_hint) => { "Réappuyer pour relâcher" };
     (mapping_pass_through_shift) => { "Transmettre à la couche cible" };
     (mapping_pass_through_shift_hint) => { "Après bascule, transmettre aussi cette entrée à l'affectation de la couche cible" };
@@ -128,8 +128,8 @@ macro_rules! message {
     (mapping_curve_point_count) => { "Points de contrôle" };
     (mapping_curve_point) => { "Point {} {}" };
     (err_mapping_curve_strength) => { "L’intensité de la courbe doit être comprise entre 0,01 et 4,0" };
-    (err_mapping_curve_points) => { "Une courbe personnalisée nécessite 1 à 5 points avec X strictement croissant entre 0 % et 100 % et Y de 0 % à 100 %." };
-    (mapping_custom_digital_preview) => { "La courbe à points montre la course calibrée. La ligne en escalier montre la sortie numérique." };
+    (err_mapping_curve_points) => { "Une courbe personnalisée nécessite 1 à 5 points avec X strictement croissant entre 0 % et 100 % et Y de 0 % à 100 %" };
+    (mapping_custom_digital_preview) => { "La courbe à points montre la course calibrée. La ligne en escalier montre la sortie numérique" };
     (err_plugin_slider_pair) => { "Un curseur associé doit être suivi d’un curseur ordinaire de même portée : {}" };
     (mapping_curve_output) => { "Sortie" };
     (mapping_output_mode) => { "Mode de sortie" };
@@ -139,12 +139,12 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Inverser le haut et le bas" };
     (mapping_circular) => { "Plage circulaire" };
     (mapping_circular_hint) => { "Corriger la plage carrée en cercle" };
-    (mapping_digital_trigger_hint) => { "La sortie numérique suit l'appui d'origine ; la course seule ne suffit pas." };
-    (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement." };
+    (mapping_digital_trigger_hint) => { "La sortie numérique suit l'appui d'origine ; la course seule ne suffit pas" };
+    (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement" };
     (mapping_trigger_advanced) => { "Gâchette · Avancé" };
     (mapping_default_actuation) => { "Seuil d'activation par défaut" };
     (mapping_preserve_press) => { "Conserver l'état d'appui initial" };
-    (mapping_native_actuation_hint) => { "Course brute > 30/255 : appui. Désactiver pour personnaliser." };
+    (mapping_native_actuation_hint) => { "Course brute > 30/255 : appui. Désactiver pour personnaliser" };
     (mapping_custom_actuation_hint) => { "Désactivez pour définir le seuil d'activation" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "Date" };
     (plugin_sort_recent) => { "Récents" };
     (plugin_search) => { "Rechercher par ID ou nom" };
-    (plugin_no_matches) => { "Aucun plugin correspondant." };
+    (plugin_no_matches) => { "Aucun plugin correspondant" };
     (plugin_install_file) => { "Installer depuis un fichier" };
     (plugin_local_library) => { "Plugins locaux" };
     (plugin_enabled_count) => { "•  Actifs : {count}" };
-    (plugin_local_empty) => { "Aucun plugin local. « Installer depuis un fichier » : choisir le manifest.yaml du plugin." };
-    (plugin_enabled_empty) => { "Aucun plugin activé." };
-    (plugin_disabled_empty) => { "Aucun plugin désactivé." };
-    (plugin_load_failed) => { "Échec du chargement. Voir les détails." };
-    (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails." };
+    (plugin_local_empty) => { "Aucun plugin local. « Installer depuis un fichier » : choisir le manifest.yaml du plugin" };
+    (plugin_enabled_empty) => { "Aucun plugin activé" };
+    (plugin_disabled_empty) => { "Aucun plugin désactivé" };
+    (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
+    (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };
     (plugin_configuration) => { "Paramètres du plugin" };
     (plugin_config_connect_hint) => { "Connectez et sélectionnez une manette pour configurer les boutons" };
     (plugin_config_unsupported_button) => { "Cette manette ne prend pas en charge le bouton configuré" };
     (plugin_details) => { "Détails du plugin" };
-    (plugin_select_hint) => { "Choisir un plugin pour ses détails." };
+    (plugin_select_hint) => { "Choisir un plugin pour ses détails" };
     (plugin_integration) => { "Intégration" };
     (plugin_license) => { "Licence" };
     (plugin_license_reserved) => { "Tous droits réservés" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "Activé · En attente du contrôle de la manette" };
     (plugin_config_save) => { "Enregistrer les paramètres" };
     (plugin_uninstall) => { "Désinstaller le plugin" };
-    (plugin_uninstall_hint) => { "Après désinstallation, redéfinir la cible des affectations utilisant ce plugin." };
+    (plugin_uninstall_hint) => { "Après désinstallation, redéfinir la cible des affectations utilisant ce plugin" };
     (plugin_update_version) => { "Mettre à jour vers v{}" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "Pas encore vérifié" };
     (plugin_last_check) => { "Dernière vérification · {age}" };
     (plugin_online_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
-    (plugin_online_empty) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »." };
+    (plugin_online_empty) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »" };
     (plugin_install) => { "Installer le plugin" };
     (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
     (plugin_fetch_failed) => { "Échec de la récupération" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "Mémoriser l’état du mappage" };
-    (settings_restore_mapping_hint) => { "Garder les manettes mémorisées masquées et reprendre le mappage au démarrage ou à la reconnexion." };
+    (settings_restore_mapping_hint) => { "Garder les manettes mémorisées masquées et reprendre le mappage au démarrage ou à la reconnexion" };
     (settings_persistent_mapping) => { "Mappage persistant" };
     (settings_remembered_controller) => { "Manette mémorisée" };
-    (settings_no_remembered_devices) => { "Aucune manette mémorisée." };
+    (settings_no_remembered_devices) => { "Aucune manette mémorisée" };
     (settings_other) => { "Autres" };
     (settings_interface_language) => { "Langue de l'interface" };
     (settings_interface_language_hint) => { "Langue de l'interface et des messages" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Dépôts en ligne" };
     (settings_add_repository) => { "Ajouter un dépôt tiers" };
     (settings_repository_address_hint) => { "URL d'index YAML ou de dépôt GitHub à saisir" };
-    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifier la fiabilité de la source avant installation. Dépôts rechargés à la recherche de mises à jour." };
+    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifier la fiabilité de la source avant installation. Dépôts rechargés à la recherche de mises à jour" };
     (settings_pending_apply) => { "Enregistrement et application requis" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "Défiler vers la droite" };
 
     // 应用错误对话框。
-    (app_error) => { "Une erreur est survenue au démarrage ou à la fermeture de PadNorm :\n\n{error}\0" };
-    (app_error_title) => { "Erreur PadNorm\0" };
+    (app_error) => { "Une erreur est survenue au démarrage ou à la fermeture de PadNorm :\n\n{error}" };
+    (app_error_title) => { "Erreur PadNorm" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "Le thread du périphérique s'est arrêté de façon inattendue" };

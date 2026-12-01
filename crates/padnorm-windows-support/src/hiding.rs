@@ -462,11 +462,20 @@ pub struct HidingLease {
 }
 
 impl HidingLease {
-    /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
-    pub fn open_xbox_output<T>(
+    pub fn attach_output<T>(
         &self,
+        preparation: OutputPreparation,
         open_output: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
+        if preparation.reopens_input() {
+            self.open_xbox_output(open_output)
+        } else {
+            open_output()
+        }
+    }
+
+    /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
+    fn open_xbox_output<T>(&self, open_output: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         let mut suspended = suspend_device(&self.plan.device_instance_id, self.hooks.report)?;
         let output = open_output()?;
         suspended.resume()?;
@@ -532,6 +541,23 @@ impl Drop for HidingLease {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct OutputPreparation {
+    suspend_input: bool,
+}
+
+impl OutputPreparation {
+    pub const fn for_devices(input_is_xbox: bool, output_is_xbox: bool) -> Self {
+        Self {
+            suspend_input: input_is_xbox && output_is_xbox,
+        }
+    }
+
+    pub const fn reopens_input(self) -> bool {
+        self.suspend_input
+    }
+}
+
 pub struct Preparation {
     instance_id: String,
     mode: PreparationMode,
@@ -545,10 +571,16 @@ enum PreparationMode {
 }
 
 impl Preparation {
-    pub fn for_device(device_id: &str, xbox_priority: bool, wireless: bool) -> io::Result<Self> {
-        let mode = if xbox_priority {
+    pub fn for_device(
+        device_id: &str,
+        input_is_xbox: bool,
+        output_is_xbox: bool,
+        wireless: bool,
+    ) -> io::Result<Self> {
+        let output = OutputPreparation::for_devices(input_is_xbox, output_is_xbox);
+        let mode = if output.reopens_input() {
             PreparationMode::OutputFirst
-        } else if wireless {
+        } else if wireless && !input_is_xbox {
             PreparationMode::KeepConnection
         } else {
             PreparationMode::Reconnect

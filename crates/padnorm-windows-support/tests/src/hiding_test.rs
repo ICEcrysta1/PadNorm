@@ -2,16 +2,29 @@ use super::*;
 
 #[test]
 fn preparation_keeps_wireless_input_and_attaches_xbox_output_first() {
-    for (xbox, wireless, expected, reopens) in [
-        (true, false, PreparationMode::OutputFirst, true),
-        (true, true, PreparationMode::OutputFirst, true),
-        (false, false, PreparationMode::Reconnect, true),
-        (false, true, PreparationMode::KeepConnection, false),
+    use PreparationMode::*;
+
+    for (input_is_xbox, output_is_xbox, wireless, expected) in [
+        (true, true, false, OutputFirst),
+        (true, true, true, OutputFirst),
+        (true, false, false, Reconnect),
+        (true, false, true, Reconnect),
+        (false, true, false, Reconnect),
+        (false, true, true, KeepConnection),
+        (false, false, false, Reconnect),
+        (false, false, true, KeepConnection),
     ] {
-        let preparation =
-            Preparation::for_device(r"\\?\HID#fixture#{guid}", xbox, wireless).unwrap();
+        let preparation = Preparation::for_device(
+            r"\\?\HID#fixture#{guid}",
+            input_is_xbox,
+            output_is_xbox,
+            wireless,
+        )
+        .unwrap();
         assert_eq!(preparation.mode, expected);
-        assert_eq!(preparation.reopens_input(), reopens);
+        assert_eq!(preparation.reopens_input(), expected != KeepConnection);
+        let output = OutputPreparation::for_devices(input_is_xbox, output_is_xbox);
+        assert_eq!(output.reopens_input(), expected == OutputFirst);
     }
 }
 
