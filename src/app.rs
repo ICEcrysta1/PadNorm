@@ -40,8 +40,8 @@ fn run_window() -> std::io::Result<()> {
     use std::sync::mpsc;
     use std::thread;
 
-    use crate::files::catalog::CatalogFeed;
-    use crate::files::catalog::CatalogWatch;
+    use crate::files::catalog::watch::CatalogFeed;
+    use crate::files::catalog::watch::CatalogWatch;
     use crate::mapping;
     use crate::settings;
     use crate::ui;

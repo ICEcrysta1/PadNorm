@@ -8,7 +8,7 @@ use std::time::Duration;
 use iced::Task;
 
 use super::Message;
-use crate::files::io::Background;
+use crate::files::background::Background;
 use crate::messages::Category;
 use crate::plugins::repository::Sources;
 use crate::settings::Language;

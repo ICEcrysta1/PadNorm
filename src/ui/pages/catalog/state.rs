@@ -12,11 +12,11 @@ use std::time::Instant;
 use iced::Subscription;
 use iced::Task;
 
-use crate::files::catalog::CatalogFeed;
-use crate::files::catalog::Observations;
+use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
+use crate::files::catalog::watch::CatalogFeed;
+use crate::files::catalog::watch::Observations;
 use crate::files::dialog;
-use crate::files::io::Background;
 use crate::i18n::message;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;

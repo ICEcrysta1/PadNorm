@@ -66,12 +66,12 @@ async fn subscription_reuses_already_published_settings_and_profiles() {
         crate::settings::Language::De
     };
     external.debug = !external.debug;
-    let (sender, feed) = crate::files::catalog::CatalogFeed::channel();
+    let (sender, feed) = crate::files::catalog::watch::CatalogFeed::channel();
     sender.send_modify(|view| {
         view.settings = Some(std::sync::Arc::new(external.clone()));
         view.profiles.insert(
             device.id,
-            crate::files::catalog::Observation {
+            crate::files::catalog::watch::Observation {
                 revision: 0,
                 started: std::time::Instant::now(),
                 snapshot: snapshot.clone(),

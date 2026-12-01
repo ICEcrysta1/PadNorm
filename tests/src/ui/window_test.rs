@@ -369,7 +369,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let mapping = pages::mapping::Page::new(&snapshot);
     let profiles = catalog::Catalog::new_test(directory.clone());
     let (commands, _) = mpsc::channel();
-    let (_, feed) = crate::files::catalog::CatalogFeed::channel();
+    let (_, feed) = crate::files::catalog::watch::CatalogFeed::channel();
     let mut other_config = pages::main::MainPage::new(
         directory.clone(),
         commands,
@@ -694,7 +694,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
             settings.repositories.clone(),
             settings.restore_mapping,
             settings.theme.clone(),
-            crate::files::catalog::CatalogFeed::channel().1,
+            crate::files::catalog::watch::CatalogFeed::channel().1,
         ),
         panels: Panels::new(settings.window),
         panels_size: Size::new(800.0, 600.0),

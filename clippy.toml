@@ -13,7 +13,7 @@ disallowed-macros = [
 
 # 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
 # 损坏写回用 repair_file，新建或显式导出用 save_file，流式资源用 save_stream。
-# 这些入口集中在 files::io，Win32 文件选择集中在 files::dialog。
+# 通用实现位于 files crate，应用本地化入口在 crate::files::io，文件选择在 crate::files::dialog。
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
@@ -37,9 +37,9 @@ disallowed-methods = [
     { path = "std::fs::OpenOptions::create", reason = "配置新建请用 save_file 或 create_if_missing。" },
     { path = "std::fs::OpenOptions::create_new", reason = "配置排他新建请用 save_file 和 WriteMode::CreateNew。" },
     { path = "std::fs::OpenOptions::truncate", reason = "配置变更请走统一保存及原子替换，避免直接截断文件。" },
-    { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 checked_target 或 reject_link，同时检查 Windows 联接和其他重解析点。" },
+    { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 files::checked_target，同时检查 Windows 联接和其他重解析点。" },
     { path = "std::thread::sleep", reason = "可中断延时请用 crate::wait::pause，可中断事件等待请用 crate::wait::wait_until。重试或就绪探测使用 crate::wait 的 retry、retry_forever 或 wait_for。特殊时序在调用处用 #[expect] 说明原因。" },
-    { path = "tokio::task::spawn_blocking", reason = "阻塞执行统一由 files::io::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
+    { path = "tokio::task::spawn_blocking", reason = "阻塞执行统一由 files::background::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
     { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用 files::directory 和 plugins::directory。" },
     { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },
     { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "运行时通知使用 crate::messages::{error, warning, info}。", allow-invalid = true },

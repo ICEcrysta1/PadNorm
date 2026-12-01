@@ -13,6 +13,7 @@ use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 
+use crate::files::io::checked_target;
 use crate::files::io::read_text;
 use crate::i18n::message;
 
@@ -34,7 +35,7 @@ fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBu
     if file.eq_ignore_ascii_case("manifest.yaml") || file.eq_ignore_ascii_case("main.lua") {
         return Err(invalid(message::err_plugin_config_path()));
     }
-    crate::paths::checked_target(directory, Path::new(file))
+    checked_target(directory, Path::new(file))
 }
 
 fn is_physical_config_control(control: &Control) -> bool {
@@ -183,7 +184,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
 }
 
 pub(super) fn validate_relative_file(file: &str) -> io::Result<()> {
-    crate::paths::checked_target(None, Path::new(file))
+    checked_target(None, Path::new(file))
         .map(drop)
         .map_err(|_| invalid(message::err_plugin_relative_file(&file)))
 }

@@ -22,6 +22,7 @@ use super::manifest::validate_identity;
 use super::manifest::validate_manifest;
 use super::manifest::validate_relative_file;
 use crate::files::io::WriteMode;
+use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
 use crate::i18n::message;
@@ -555,14 +556,13 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(invalid(message::err_repository_missing_main()));
     }
-    let manifest_path =
-        crate::paths::checked_target(Some(destination), Path::new("manifest.yaml"))?;
+    let manifest_path = checked_target(Some(destination), Path::new("manifest.yaml"))?;
     save_file(&manifest_path, &package.text, WriteMode::Overwrite)?;
     for file in &manifest.files {
         if file.eq_ignore_ascii_case("manifest.yaml") {
             continue;
         }
-        let target = crate::paths::checked_target(Some(destination), Path::new(file))?;
+        let target = checked_target(Some(destination), Path::new(file))?;
         let url = file_url(&plugin.release().download_url, file)?;
         let mut response = agent
             .get(&url)

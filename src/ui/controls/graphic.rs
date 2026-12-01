@@ -191,7 +191,8 @@ impl Graphic {
                 let tree = match handle.data() {
                     svg::Data::Bytes(bytes) => usvg::Tree::from_data(bytes, &options).ok()?,
                     svg::Data::Path(path) => {
-                        usvg::Tree::from_data(&std::fs::read(path).ok()?, &options).ok()?
+                        usvg::Tree::from_data(&crate::files::io::read_bytes(path).ok()?, &options)
+                            .ok()?
                     }
                 };
                 let natural = Size::new(tree.size().width(), tree.size().height());

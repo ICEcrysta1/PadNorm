@@ -25,9 +25,9 @@ use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
 use super::registry;
+use crate::files::io::checked_target;
 use crate::files::io::read_text;
 use crate::i18n::message;
-use crate::paths::checked_target;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 

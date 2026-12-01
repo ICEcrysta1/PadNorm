@@ -20,6 +20,12 @@ Vision_output/
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── build.rs                            按目标启用桌面组件并提供 Windows 图形子系统和 UTF-8 链接资源
 ├── crates/
+│   ├── files/                          仅依赖标准库的通用文件包
+│   │   ├── Cargo.toml                  独立包元信息
+│   │   ├── src/lib.rs                  导出文件操作和结构化错误
+│   │   ├── src/io.rs                   文本与字节读取、排他创建、同目录替换、流式写入、配置读改写和修复写回
+│   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
+│   │   └── tests/src/io_test.rs        排他新建、并发比较替换及流式中断回滚
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
@@ -43,7 +49,6 @@ Vision_output/
 │   ├── main.rs                         正式应用入口，仅调用 app::run
 │   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口、同步等待与Windows ui，合并操作和回滚错误
 │   ├── wait.rs                         同步重试与就绪探测，可中断延时及事件等待，统一检查截止时间与停止标志
-│   ├── paths.rs                        应用文件操作共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
 │   ├── i18n/
 │   │   ├── mod.rs                      本地化模块声明与统一入口
 │   │   ├── language.rs                 统一登记语言代码、显示名与译文模块，维护当前语言及切换通知
@@ -265,12 +270,13 @@ Vision_output/
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
 │   │   ├── mod.rs                     文件读写、持久化及原生文件选择入口
-│   │   ├── io.rs                      文本读取、串行配置读改写、排他新建、条件替换、损坏修复、流式资源写入及后台任务关闭策略
+│   │   ├── io.rs                      files 包的读写与路径校验入口、错误本地化
+│   │   ├── background.rs              后台任务、保存登记及退出等待
 │   │   ├── dialog.rs                  配置和清单选择的本地化选项及平台调用
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
-│   │   ├── catalog.rs                 按型号加载和管理映射配置，处理跨文件冲突与回滚，向界面和设备线程发布基线与目录监视结果
-│   │   ├── import.rs                  导入外部映射并按目标型号适配，复用已校验配置的激活路径
-│   │   └── export.rs                  导出通过冲突检查的配置原文
+│   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
+│   │   └── catalog/
+│   │       └── watch.rs               监视目录并向界面与设备线程发布已应用配置
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复
@@ -342,11 +348,11 @@ Vision_output/
 │       │   │   └── native_test.rs                 首帧前的原生客户区与透明顶栏底色
 │       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── files/
-│       │   ├── io_test.rs                        排他新建、并发比较替换、流式中断回滚与保存任务排空
+│       │   ├── background_test.rs                应用后台保存任务排空与失败通知
 │       │   ├── store_test.rs                     映射记忆、布局及偏好落盘与热加载
-│       │   ├── export_test.rs                    原文导出、旧配置及冲突
-│       │   ├── import_test.rs                    跨设备导入、重名保护与失败回滚
-│       │   └── catalog_test.rs                   配置编辑、冲突、回滚及热加载
+│       │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
+│       │   └── catalog/
+│       │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
 │       └── settings/
 │           ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
 │           └── profile_test.rs                    四层配置往返、能力与自身切层校验

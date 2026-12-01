@@ -1,16 +1,30 @@
-//! 插件等应用文件操作共用的目录内路径检查。
+//! 可移植相对路径与目录边界检查。
 
+use std::fmt;
 use std::fs;
 use std::io;
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
 use std::path::Path;
 use std::path::PathBuf;
 
 #[derive(Debug)]
-pub(crate) enum PathError {
+pub enum PathError {
     Relative(PathBuf),
     Parent(PathBuf),
     Outside(PathBuf),
     Link(PathBuf),
+}
+
+impl fmt::Display for PathError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Relative(path) => write!(formatter, "无效的相对路径 {}", path.display()),
+            Self::Parent(path) => write!(formatter, "路径中的父项必须是目录 {}", path.display()),
+            Self::Outside(path) => write!(formatter, "路径越出所属目录 {}", path.display()),
+            Self::Link(path) => write!(formatter, "路径包含链接或重解析点 {}", path.display()),
+        }
+    }
 }
 
 impl std::error::Error for PathError {}
@@ -25,8 +39,8 @@ impl From<PathError> for io::Error {
     }
 }
 
-/// 统一检查相对路径。在线声明尚未落盘时只检查写法，本地操作还检查实际目录。
-pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBuf> {
+/// 校验以 `/` 分隔的相对路径。指定根目录时，逐段检查已存在的目录和文件。
+pub fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBuf> {
     if relative
         .as_os_str()
         .as_encoded_bytes()
@@ -44,7 +58,7 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
         return Ok(relative.to_owned());
     };
 
-    // 检查根目录的上级，避免从已被替换为联接的目录之下开始检查。
+    // 先检查根目录的上级，避免从链接指向的目录之下开始检查。
     let absolute = std::path::absolute(root)?;
     let directories: Vec<_> = absolute.ancestors().collect();
     for directory in directories.into_iter().rev() {
@@ -81,8 +95,18 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
     Ok(root.join(relative))
 }
 
-pub(crate) fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()> {
-    if padnorm_platform::filesystem::is_link(metadata) {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "文件路径校验统一拒绝链接及重解析点"
+)]
+fn reject_link(metadata: &fs::Metadata, path: &Path) -> io::Result<()> {
+    let link = metadata.file_type().is_symlink();
+    #[cfg(windows)]
+    let link = {
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        link || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    };
+    if link {
         return Err(PathError::Link(path.to_owned()).into());
     }
     Ok(())

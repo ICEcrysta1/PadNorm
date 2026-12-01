@@ -525,7 +525,7 @@ impl Diagram {
             let device = self.device;
             let previous = prepared.or_else(|| self.frame.clone());
             background_task(
-                crate::files::io::Background::Detached,
+                crate::files::background::Background::Detached,
                 move |_| Prepared::build(device, request, previous),
                 Message::DiagramReady,
             )
