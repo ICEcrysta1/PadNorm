@@ -11,11 +11,8 @@ mod locales;
 )]
 #[macro_use]
 pub(crate) mod message;
-#[expect(
-    clippy::disallowed_macros,
-    reason = "与独立构建脚本共用路径错误文案的展开位置"
-)]
-mod paths;
+#[expect(clippy::disallowed_macros, reason = "共享文件包的路径错误在此本地化")]
+pub(crate) mod paths;
 
 #[cfg(padnorm_desktop)]
 pub(crate) use display::APP_BRAND;

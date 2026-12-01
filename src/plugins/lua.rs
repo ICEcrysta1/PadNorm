@@ -2,7 +2,6 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,6 +20,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::PluginInput;
+use crate::files::io::read_bytes;
 use crate::i18n::message;
 use crate::mapping::gamepad::AxisConfig;
 
@@ -120,7 +120,7 @@ impl Session {
         )?;
         let path = crate::paths::checked_target(Some(directory), Path::new("main.lua"))
             .map_err(mlua::Error::external)?;
-        let source = fs::read(&path).map_err(mlua::Error::external)?;
+        let source = read_bytes(&path).map_err(mlua::Error::external)?;
         let entry: Table = lua
             .load(&source)
             .set_name(path.to_string_lossy())

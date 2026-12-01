@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/files",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
     "crates/padnorm-viiper",
@@ -25,6 +26,7 @@ publish.workspace = true
 
 [workspace.dependencies]
 # 内部
+files = { path = "crates/files", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper" }
@@ -116,6 +118,7 @@ unwrap_used = "warn"
 workspace = true
 
 [dependencies]
+files = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-viiper = { workspace = true }

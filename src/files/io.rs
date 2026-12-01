@@ -1,21 +1,19 @@
-//! 配置与清单文本读写、条件落盘和后台文件操作。
+//! 文件错误本地化与后台保存生命周期。
 
-use std::fs;
 use std::future::Future;
 use std::io;
-use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
+use ::files::FileError;
+pub(crate) use ::files::WriteMode;
 use tokio::sync::watch;
 
 use crate::i18n::display::error_at;
 use crate::i18n::message;
 use crate::messages;
 use crate::messages::Category;
-
-static FILE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(Clone, Copy, Default)]
 struct SaveState {
@@ -116,46 +114,22 @@ pub(crate) async fn wait_for_saves() {
     let _ = SAVES.subscribe().wait_for(|state| state.pending == 0).await;
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum WriteMode<'a> {
-    CreateNew,
-    Overwrite,
-    IfUnchanged(&'a str),
+pub(crate) fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    ::files::read_bytes(path).map_err(localize)
 }
 
-impl<'a> WriteMode<'a> {
-    fn from_original(original: Option<&'a str>) -> Self {
-        original.map_or(Self::CreateNew, Self::IfUnchanged)
-    }
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "统一读取文本并为原始 I/O 错误附加路径"
-)]
 pub(crate) fn read_text(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path).map_err(|error| error_at(path, error))
+    ::files::read_text(path).map_err(localize)
 }
 
 pub(crate) fn read_if_present(path: &Path) -> io::Result<Option<String>> {
-    match read_text(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
+    ::files::read_if_present(path).map_err(localize)
 }
 
 pub(crate) fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    match save_file(path, content, WriteMode::CreateNew) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(error) => Err(error),
-    }
+    ::files::create_if_missing(path, content).map_err(localize)
 }
 
-/// 三类配置（profile/settings/plugins）共用的唯一保存流程：读磁盘原文→解析（含抢救/
-/// 兜底，由 parse 闭包决定）→应用修改→校验→IfUnchanged 原子写（缺失 CreateNew）。
-/// 返回新值与落盘原文。各配置只提供类型相关的解析/修改闭包，不再各自实现读改写。
 pub(crate) fn save_config<T>(
     path: &Path,
     parse: impl FnOnce(Option<&str>) -> io::Result<T>,
@@ -163,117 +137,40 @@ pub(crate) fn save_config<T>(
     validate: impl FnOnce(&mut T) -> io::Result<()>,
     serialize: impl FnOnce(&T) -> io::Result<String>,
 ) -> io::Result<(T, String)> {
-    let text = read_if_present(path)?;
-    let mut value = parse(text.as_deref())?;
-    mutate(&mut value)?;
-    validate(&mut value)?;
-    let content = serialize(&value)?;
-    save_file(path, &content, WriteMode::from_original(text.as_deref()))?;
-    Ok((value, content))
+    ::files::save_config(path, parse, mutate, validate, serialize).map_err(localize)
 }
 
-/// 三类配置共用的损坏/缺失修复写盘：IfUnchanged 条件写（缺失 CreateNew），失败重读
-/// 区分并发修改（采纳磁盘新内容）与真 I/O 故障（报错），不静默覆盖也不谎报成功。
-/// 返回修复后磁盘真实内容（成功为 last_good，并发修改为新内容）。
 pub(crate) fn repair_file(
     path: &Path,
-    corrupt: Option<&str>,
-    last_good: &str,
+    original: Option<&str>,
+    replacement: &str,
 ) -> io::Result<String> {
-    if let Err(error) = save_file(path, last_good, WriteMode::from_original(corrupt)) {
-        return match read_text(path) {
-            Ok(current) if corrupt != Some(current.as_str()) => Ok(current),
-            _ => Err(error),
-        };
-    }
-    Ok(last_good.to_owned())
+    ::files::repair_file(path, original, replacement).map_err(localize)
 }
 
-/// 配置文件统一写盘入口；串行完成原文检查和替换，首次创建保留排他语义。
 pub(crate) fn save_file(path: &Path, content: &str, mode: WriteMode<'_>) -> io::Result<()> {
-    let _write = FILE_WRITE
-        .lock()
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    write_file(path, mode, |file| file.write_all(content.as_bytes()))
+    ::files::save_file(path, content, mode).map_err(localize)
 }
 
-/// 将流直接写入同目录临时文件，完成后替换目标，不占用配置写锁。
-pub(crate) fn save_stream(path: &Path, mut source: impl io::Read) -> io::Result<()> {
-    write_file(path, WriteMode::Overwrite, |file| {
-        io::copy(&mut source, file).map(|_| ())
-    })
+pub(crate) fn save_stream(path: &Path, source: impl io::Read) -> io::Result<()> {
+    ::files::save_stream(path, source).map_err(localize)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "统一写盘流程负责排他创建、同步和失败清理"
-)]
-fn write_file(
-    path: &Path,
-    mode: WriteMode<'_>,
-    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
-) -> io::Result<()> {
-    use std::sync::atomic::AtomicU64;
-    use std::sync::atomic::Ordering;
-
-    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
-    let filename = path.file_name().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            message::err_settings_missing_filename(),
-        )
-    })?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let create_new = matches!(mode, WriteMode::CreateNew);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    let (destination, mut file) = if create_new {
-        (path.to_owned(), options.open(path)?)
-    } else {
-        loop {
-            let name = format!(
-                ".padnorm.{}.{}.tmp",
-                std::process::id(),
-                NEXT_FILE.fetch_add(1, Ordering::Relaxed),
-            );
-            if filename
-                .to_str()
-                .is_some_and(|filename| filename.eq_ignore_ascii_case(&name))
-            {
-                continue;
-            }
-            let temporary = path.with_file_name(name);
-            match options.open(&temporary) {
-                Ok(file) => break (temporary, file),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
+fn localize(error: io::Error) -> io::Error {
+    let kind = error.kind();
+    match error.downcast::<FileError>() {
+        Ok(FileError::Read { path, source }) => error_at(&path, source),
+        Ok(FileError::MissingFilename) => {
+            io::Error::new(kind, message::err_settings_missing_filename())
         }
-    };
-    let result = (|| {
-        write(&mut file)?;
-        file.sync_all()?;
-        drop(file);
-        if create_new {
-            return Ok(());
-        }
-        if let WriteMode::IfUnchanged(expected) = mode
-            && read_text(path)? != expected
-        {
-            return Err(io::Error::other(message::err_settings_external_change()));
-        }
-        fs::rename(&destination, path)
-    })();
-    if let Err(error) = result {
-        return crate::with_cleanup(
-            Err(error),
-            fs::remove_file(&destination),
+        Ok(FileError::Changed) => io::Error::new(kind, message::err_settings_external_change()),
+        Ok(FileError::Cleanup { operation, cleanup }) => crate::CleanupError::after_failure(
+            localize(operation),
+            Err(cleanup),
             crate::Cleanup::FileWrite,
-        );
+        ),
+        Err(error) => error,
     }
-    result
 }
 
 #[cfg(test)]

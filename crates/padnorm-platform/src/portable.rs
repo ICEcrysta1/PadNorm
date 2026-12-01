@@ -2,16 +2,10 @@
 
 pub mod filesystem {
     use std::borrow::Cow;
-    use std::fs::Metadata;
     use std::io;
     #[cfg(unix)]
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
-
-    #[expect(clippy::disallowed_methods, reason = "标准库回退实现统一路径链接检查")]
-    pub fn is_link(metadata: &Metadata) -> bool {
-        metadata.file_type().is_symlink()
-    }
 
     pub fn case_insensitive() -> bool {
         false
