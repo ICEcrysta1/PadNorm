@@ -44,42 +44,22 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let settings = Self::read_disk(path, None)?;
-        SETTINGS
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?
-            .insert(path.to_owned(), settings.clone());
-        Ok(settings)
+        Self::cache_at(path, Self::read_disk(path, None)?)
     }
 
     /// 日常读取只走已应用的内存设置，不读盘；外部编辑由监视事件经 reload_at 热加载进内存。
     pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
-        {
-            let loaded = SETTINGS
-                .lock()
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            if let Some(settings) = loaded.get(path) {
-                return Ok(settings.clone());
-            }
+        if let Some(settings) = Self::cached_at(path)? {
+            return Ok(settings);
         }
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
         // 等待写锁期间可能已被其他线程加载；磁盘修复不持有内存锁，读线程不被 fsync 阻塞。
-        {
-            let loaded = SETTINGS
-                .lock()
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            if let Some(settings) = loaded.get(path) {
-                return Ok(settings.clone());
-            }
+        if let Some(settings) = Self::cached_at(path)? {
+            return Ok(settings);
         }
-        let settings = Self::read_disk(path, None)?;
-        SETTINGS
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?
-            .insert(path.to_owned(), settings.clone());
-        Ok(settings)
+        Self::cache_at(path, Self::read_disk(path, None)?)
     }
 
     /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
@@ -90,12 +70,19 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let cached = SETTINGS
+        let cached = Self::cached_at(path)?;
+        Self::cache_at(path, Self::read_disk(path, cached)?)
+    }
+
+    fn cached_at(path: &Path) -> io::Result<Option<Self>> {
+        Ok(SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
             .get(path)
-            .cloned();
-        let settings = Self::read_disk(path, cached)?;
+            .cloned())
+    }
+
+    fn cache_at(path: &Path, settings: Self) -> io::Result<Self> {
         SETTINGS
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
@@ -157,11 +144,7 @@ impl Settings {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let cached = SETTINGS
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?
-            .get(path)
-            .cloned();
+        let cached = Self::cached_at(path)?;
         let (settings, _) = save_config(
             path,
             |text| {
@@ -173,11 +156,7 @@ impl Settings {
             Self::validate,
             |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
         )?;
-        SETTINGS
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?
-            .insert(path.to_owned(), settings.clone());
-        Ok(settings)
+        Self::cache_at(path, settings)
     }
 
     /// 合并内存中的设置并覆盖保存窗口布局。

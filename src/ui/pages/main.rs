@@ -15,7 +15,7 @@ use super::mapping::other_config_view;
 use super::mapping::workspace;
 use super::plugin;
 use super::setting;
-use crate::files::io::Background;
+use crate::files::background::Background;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::messages::Category;
 use crate::plugins::repository;
@@ -144,7 +144,7 @@ impl MainPage {
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
-        catalog_feed: crate::files::catalog::CatalogFeed,
+        catalog_feed: crate::files::catalog::watch::CatalogFeed,
     ) -> Self {
         Self {
             active: Page::Mapping,

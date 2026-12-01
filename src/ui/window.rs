@@ -28,9 +28,9 @@ use super::pages::left;
 use super::pages::main;
 use super::pages::right;
 use super::titlebar;
-use crate::files::io::Background;
-use crate::files::io::stop_refreshes;
-use crate::files::io::wait_for_saves;
+use crate::files::background::Background;
+use crate::files::background::stop_refreshes;
+use crate::files::background::wait_for_saves;
 use crate::i18n::message;
 use crate::mapping::gamepad::StatusUpdate;
 use crate::settings::MIN_LEFT_WIDTH;
@@ -250,7 +250,7 @@ pub(crate) fn run(
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
     statuses: tokio::sync::mpsc::UnboundedReceiver<StatusUpdate>,
     settings: &Settings,
-    catalog_feed: crate::files::catalog::CatalogFeed,
+    catalog_feed: crate::files::catalog::watch::CatalogFeed,
     shutdown: Shutdown,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();

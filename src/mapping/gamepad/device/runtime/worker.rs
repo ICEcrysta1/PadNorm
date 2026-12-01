@@ -25,8 +25,8 @@ use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
 use super::status::StatusUpdate;
-use crate::files::catalog::DeviceProfile;
-use crate::files::catalog::Update;
+use crate::files::catalog::watch::DeviceProfile;
+use crate::files::catalog::watch::Update;
 use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
@@ -582,7 +582,7 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
-                        let pending = crate::files::io::PendingSave::start();
+                        let pending = crate::files::background::PendingSave::start();
                         std::thread::spawn(move || {
                             let _pending = pending;
                             crate::plugins::manager::record_usage(started, worker_wake)

@@ -270,12 +270,13 @@ Vision_output/
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
 │   │   ├── mod.rs                     文件读写、持久化及原生文件选择入口
-│   │   ├── io.rs                      files 包的读写与路径校验入口、错误本地化、后台保存及退出等待
+│   │   ├── io.rs                      files 包的读写与路径校验入口、错误本地化
+│   │   ├── background.rs              后台任务、保存登记及退出等待
 │   │   ├── dialog.rs                  配置和清单选择的本地化选项及平台调用
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
-│   │   ├── catalog.rs                 按型号加载和管理映射配置，处理跨文件冲突与回滚，向界面和设备线程发布基线与目录监视结果
-│   │   ├── import.rs                  导入外部映射并按目标型号适配，复用已校验配置的激活路径
-│   │   └── export.rs                  导出通过冲突检查的配置原文
+│   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
+│   │   └── catalog/
+│   │       └── watch.rs               监视目录并向界面与设备线程发布已应用配置
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复
@@ -347,11 +348,11 @@ Vision_output/
 │       │   │   └── native_test.rs                 首帧前的原生客户区与透明顶栏底色
 │       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── files/
-│       │   ├── io_test.rs                        应用后台保存任务排空与失败通知
+│       │   ├── background_test.rs                应用后台保存任务排空与失败通知
 │       │   ├── store_test.rs                     映射记忆、布局及偏好落盘与热加载
-│       │   ├── export_test.rs                    原文导出、旧配置及冲突
-│       │   ├── import_test.rs                    跨设备导入、重名保护与失败回滚
-│       │   └── catalog_test.rs                   配置编辑、冲突、回滚及热加载
+│       │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
+│       │   └── catalog/
+│       │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
 │       └── settings/
 │           ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
 │           └── profile_test.rs                    四层配置往返、能力与自身切层校验
