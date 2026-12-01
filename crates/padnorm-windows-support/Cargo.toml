@@ -1,5 +1,6 @@
 [package]
 name = "padnorm-windows-support"
+build = "build_support.rs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

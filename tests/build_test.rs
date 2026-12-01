@@ -1,200 +1,29 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "测试直接构造外部写入或独立核对磁盘内容"
-)]
+#![cfg(any(windows, unix))]
 
-include!("../build.rs");
-
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
-
-#[cfg(windows)]
-use viiper_preparation::viiper_state_current;
-
-fn sync_runtime(source: &Path, destination: &Path) -> io::Result<()> {
-    let mut files = BTreeMap::new();
-    collect_files(source, source, &mut files)?;
-    sync_files(
-        &files,
-        destination,
-        &destination.with_extension("inputs"),
-        false,
-    )
-}
-
-fn fixture() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let root = env::temp_dir().join(format!(
-        "padnorm-runtime-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir(&root).unwrap();
-    for directory in ["source", "output", "outside"] {
-        fs::create_dir(root.join(directory)).unwrap();
-    }
-    fs::write(root.join("source/current.dll"), b"new").unwrap();
-    root
-}
-
-fn cleanup(root: &Path) {
-    assert!(
-        root.canonicalize()
-            .unwrap()
-            .starts_with(env::temp_dir().canonicalize().unwrap())
-    );
-    fs::remove_dir_all(root).unwrap();
-}
+include!("../crates/padnorm-viiper/upstream/preparation.rs");
 
 #[test]
-fn replaces_resources_and_only_removes_manifest_entries() {
-    let root = fixture();
-    let output = root.join("output");
-    fs::write(output.join("current.dll"), b"old").unwrap();
-    fs::write(output.join("old.dll"), b"old").unwrap();
-    fs::write(output.join("user.dll"), b"user").unwrap();
-    fs::write(output.join("padnorm.exe"), b"program").unwrap();
-    fs::create_dir(root.join("source/licenses")).unwrap();
-    fs::write(root.join("source/licenses/text.txt"), b"license").unwrap();
-    fs::create_dir(output.join("config")).unwrap();
-    fs::write(output.join("config/settings.yaml"), b"user").unwrap();
-    fs::write(output.join(MANIFEST), "old.dll\nmissing.dll\npadnorm.exe\n").unwrap();
-    sync_runtime(&root.join("source"), &output).unwrap();
-    assert_eq!(fs::read(output.join("current.dll")).unwrap(), b"new");
-    assert_eq!(
-        fs::read(output.join("licenses/text.txt")).unwrap(),
-        b"license"
-    );
-    assert!(!output.join("old.dll").exists());
-    assert_eq!(fs::read(output.join("user.dll")).unwrap(), b"user");
-    assert_eq!(fs::read(output.join("padnorm.exe")).unwrap(), b"program");
-    assert_eq!(
-        fs::read(output.join("config/settings.yaml")).unwrap(),
-        b"user"
-    );
-    let modified = fs::metadata(output.join("current.dll"))
-        .unwrap()
-        .modified()
-        .unwrap();
-    sync_runtime(&root.join("source"), &output).unwrap();
-    assert_eq!(
-        fs::metadata(output.join("current.dll"))
-            .unwrap()
-            .modified()
-            .unwrap(),
-        modified
-    );
-    // 等长覆盖仍需按内容修复，丢失的资源也应由源文件恢复。
-    let library = output.join("current.dll");
-    fs::write(&library, b"bad").unwrap();
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&library)
-        .unwrap()
-        .set_modified(modified + std::time::Duration::from_secs(1))
-        .unwrap();
-    sync_runtime(&root.join("source"), &output).unwrap();
-    assert_eq!(fs::read(&library).unwrap(), b"new");
-    fs::remove_file(&library).unwrap();
-    sync_runtime(&root.join("source"), &output).unwrap();
-    assert_eq!(fs::read(&library).unwrap(), b"new");
-    cleanup(&root);
-}
-
-#[test]
-fn native_preparation_reuses_outputs_and_recovers_stale_or_missing_files() {
-    let root = fixture();
-    let input = root.join("source/current.dll");
-    let output = root.join("output/current.dll");
-    let stamp = root.join("prepare.inputs");
-    let prepare = || fs::copy(&input, &output).map(drop);
-    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
-    prepare_cached(&stamp, &[&input], &[&output], || panic!("已有产物无需重建")).unwrap();
-    fs::write(&input, b"updated").unwrap();
-    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
-    assert_eq!(fs::read(&output).unwrap(), b"updated");
-    fs::remove_file(&output).unwrap();
-    prepare_cached(&stamp, &[&input], &[&output], prepare).unwrap();
-    assert_eq!(fs::read(&output).unwrap(), b"updated");
-    cleanup(&root);
-}
-
-#[cfg(windows)]
-#[test]
-fn viiper_reuses_only_complete_state_for_current_inputs_and_output_directory() {
-    let root = fixture();
-    let script = root.join("source/current.dll");
-    let compiler = root.join("source/compiler.exe");
-    let output = root.join("output");
-    let library = output.join("current.dll");
-    let stamp = output.join("build.sha256");
-    fs::write(&compiler, b"compiler").unwrap();
-    fs::copy(&script, &library).unwrap();
-    let mut state = format!("sha256\n{}\n", output.display());
-    for path in [&script, &compiler, &library] {
-        let metadata = fs::metadata(path).unwrap();
-        let (size, modified, created) =
-            padnorm_platform::filesystem::file_stamp(&metadata).unwrap();
-        writeln!(state, "{}\t{size}:{modified}:{created}", path.display()).unwrap();
-    }
-    fs::write(&stamp, &state).unwrap();
-    assert!(!viiper_state_current(&stamp, &script, &compiler).unwrap());
-    state.push_str("end\n");
-    fs::write(&stamp, &state).unwrap();
-    assert!(viiper_state_current(&stamp, &script, &compiler).unwrap());
-    assert!(!viiper_state_current(&stamp, &script, &root.join("source/other.exe")).unwrap());
-    let other_stamp = root.join("outside/build.sha256");
-    fs::write(&other_stamp, &state).unwrap();
-    assert!(!viiper_state_current(&other_stamp, &script, &compiler).unwrap());
-    fs::remove_file(library).unwrap();
-    assert!(!viiper_state_current(&stamp, &script, &compiler).unwrap());
-    cleanup(&root);
-}
-
-#[test]
-fn rejects_escaping_manifest_before_changing_any_files() {
-    let root = fixture();
-    let output = root.join("output");
-    fs::write(root.join("outside/keep.dll"), b"keep").unwrap();
-    for invalid in [
-        "../outside/keep.dll",
-        "C:/outside.dll",
-        "config/settings.yaml",
-        "file.dll:stream",
-        "nested/./file.dll",
-        "nested//file.dll",
-        "nested\\file.dll",
-    ] {
-        fs::write(output.join(MANIFEST), invalid).unwrap();
-        assert!(sync_runtime(&root.join("source"), &output).is_err());
-        assert!(!output.join("current.dll").exists());
-        assert_eq!(fs::read(root.join("outside/keep.dll")).unwrap(), b"keep");
-    }
-    cleanup(&root);
-}
-
-#[test]
-#[cfg(any(windows, unix))]
-fn rejects_linked_parent_without_removing_outside_file() {
+#[expect(clippy::disallowed_methods, reason = "构造目录链接拦截夹具")]
+fn viiper_staging_rejects_a_linked_destination() {
     use padnorm_platform::filesystem::test_support;
 
-    let root = fixture();
-    let output = root.join("output");
-    let linked = output.join("linked");
-    fs::write(root.join("outside/keep.dll"), b"keep").unwrap();
-    test_support::create_directory_link(&root.join("outside"), &linked).unwrap();
-    fs::write(output.join(MANIFEST), "linked/keep.dll\n").unwrap();
-    assert!(sync_runtime(&root.join("source"), &output).is_err());
-    // 即使缓存的第一个输出缺失，也必须检查后续输出，才允许调用准备脚本。
-    let cache_error = prepare_cached(
-        &root.join("prepare.inputs"),
-        &[&root.join("source/current.dll")],
-        &[&output.join("missing.dll"), &linked.join("keep.dll")],
-        || panic!("包含目录联接的路径必须在准备产物前拒绝"),
-    )
-    .unwrap_err();
-    assert_eq!(cache_error.kind(), io::ErrorKind::InvalidData);
-    assert_eq!(fs::read(root.join("outside/keep.dll")).unwrap(), b"keep");
-    test_support::remove_directory_link(&linked).unwrap();
-    cleanup(&root);
+    let root = env::temp_dir().join(format!("padnorm-build-stage-{}", std::process::id()));
+    let outside = root.join("outside");
+    let link = root.join("linked");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&outside).unwrap();
+    let source = root.join("runtime.bin");
+    let target = outside.join("runtime.bin");
+    fs::write(&source, b"new").unwrap();
+    fs::write(&target, b"outside").unwrap();
+    test_support::create_directory_link(&outside, &link).unwrap();
+
+    assert!(stage(&source, &link.join("runtime.bin")).is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"outside");
+
+    test_support::remove_directory_link(&link).unwrap();
+    fs::remove_file(target).unwrap();
+    fs::remove_dir(outside).unwrap();
+    fs::remove_file(source).unwrap();
+    fs::remove_dir(root).unwrap();
 }

@@ -10,6 +10,11 @@ use std::sync::Arc;
 use super::UsbIpServer;
 use crate::Error;
 
+#[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+pub fn built_library() -> &'static Path {
+    Path::new(env!("PADNORM_BUILT_VIIPER_LIBRARY"))
+}
+
 /// 验证切换期间两个服务可并存，释放后端口可重新绑定，以及端口占用错误。
 ///
 /// # Safety

@@ -18,12 +18,12 @@ Vision_output/
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按目标启用桌面组件并分派原生构建，提供缓存校验、路径检查及增量部署工具
+├── build.rs                            按目标启用桌面组件并提供 Windows 图形子系统和 UTF-8 链接资源
 ├── crates/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build_support.rs           正式程序的图形子系统、UTF-8 清单、原生运行库及许可证的构建与部署
+│   │   ├── build_support.rs           准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可，写入 Cargo 产物目录
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
@@ -31,7 +31,7 @@ Vision_output/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
-│   │   └── upstream/                   固定上游补丁、构建说明、准备脚本与缓存校验
+│   │   └── upstream/                   固定上游补丁、构建说明、组件 Cargo 入口和 Windows/Linux 原生构建脚本
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
@@ -41,14 +41,13 @@ Vision_output/
 │   ├── main.rs                         正式应用入口，仅调用 app::run
 │   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口、同步等待与Windows ui，合并操作和回滚错误
 │   ├── wait.rs                         同步重试与就绪探测，可中断延时及事件等待，统一检查截止时间与停止标志
-│   ├── paths.rs                        构建资源与插件共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
+│   ├── paths.rs                        应用文件操作共用的相对路径规则，逐段检查本地路径、拒绝链接及Windows重解析点并校验目录边界
 │   ├── i18n/
 │   │   ├── mod.rs                      本地化模块声明与统一入口
 │   │   ├── language.rs                 统一登记语言代码、显示名与译文模块，维护当前语言及切换通知
 │   │   ├── message.rs                  应用文案函数、译文分派与编译期格式参数校验
 │   │   ├── display.rs                  名称、数值、插件译文选择和运行时错误的显示格式
-│   │   ├── paths.rs                    应用与 Cargo 共用的路径错误展示
-│   │   ├── build.rs                    Cargo 构建时使用的共享路径错误文案入口
+│   │   ├── paths.rs                    应用路径错误展示
 │   │   └── locales/
 │   │       ├── mod.rs                  按语言登记表组合译文模块
 │   │       ├── zh-hans.rs              简体中文界面及宿主诊断，文案键按功能和手柄系列添加前缀并保留依赖错误原文
@@ -274,8 +273,8 @@ Vision_output/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复
 │       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的非活跃目标、能力校验、修复与三方合并
-├── tests/                                     构建脚本资源同步测试与正式模块单元测试，文件名加_test后缀
-│   ├── build_test.rs                          直接包含build.rs，使用平台测试夹具验证准备缓存、资源增量同步、清单清理及路径与链接拒绝
+├── tests/                                     正式模块单元测试，文件名加_test后缀
+│   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
 │       ├── mapping/
 │       │   ├── gamepad/
@@ -352,9 +351,7 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   ├── package_release.ps1             从指定 Cargo 产物目录读取运行资源清单并组装 Windows 发行目录
-│   ├── package_release.sh              从指定 Cargo 产物目录和 Linux 运行资源清单组装发行目录
-│   └── runtime_paths.ps1               原生构建和发行脚本共用的路径及重解析点检查
+│   └── package_release.py             供 CI 从已有 Cargo 产物组装 Windows/Linux 发行目录
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
@@ -363,7 +360,7 @@ Vision_output/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── third_party/                        第三方分发依赖及其原始许可证
-│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建同步到主程序输出目录
+│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，随发行包分发
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
@@ -377,8 +374,11 @@ Vision_output/
 │       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
 │       └── LICENSE.txt                 项目许可证
 ├── .venv/                              本地 Python 虚拟环境，不入库
-├── target/                             Cargo 产物、Windows 同级运行资源与 Linux viiper_raw_linux/runtime 资源，不入库
-│   └── <profile>/                      debug或release构建产物；构建不复制插件
+├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
+│   ├── <profile>/                      可执行文件和各组件写入的同级运行库
+│   ├── sdl3/                           SDL3 Windows DLL、许可和归档缓存
+│   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
+│   └── dist/                           按发布命令示例组装的发行目录
 │       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
 │           ├── offline/                本地安装插件，专属本地管理列表
 │           └── online/                 在线下载插件，专属在线管理列表

@@ -20,6 +20,27 @@ go_archive=go1.27.2.linux-amd64.tar.gz
 
 mkdir -p -- "$cache" "$output"
 output=$(cd -- "$output" && pwd -P)
+export CC="${CC:-cc}"
+compiler=$(command -v -- "${CC%% *}" || true)
+library="$output/libVIIPER_raw.so"
+header="$output/libVIIPER_raw.h"
+stamp="$output/build.sha256"
+
+# 并发调用共享下载缓存，由 VIIPER 校验自己的构建产物。
+exec 9>"$cache/build.lock"
+flock 9
+signature() {
+    printf '%s\n' "$CC"
+    sha256sum -- "$script_dir/build_viiper_raw.sh" "$script_dir/raw.patch" "$library" "$header"
+    if [[ -f $compiler ]]; then
+        sha256sum -- "$compiler"
+    fi
+}
+if [[ -f $library && -f $header && -f $stamp && $(<"$stamp") == "$(signature)" ]]; then
+    printf '%s\n' "$library"
+    exit 0
+fi
+
 work=$(mktemp -d -- "$output/.build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
@@ -51,7 +72,7 @@ tar -xzf "$cache/source.tar.gz" -C "$work"
 tar -xzf "$cache/$go_archive" -C "$work"
 
 export GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 CGO_ENABLED=1
-export GOPATH="$cache/gopath" GOCACHE="$cache/gocache" CC="${CC:-cc}"
+export GOPATH="$cache/gopath" GOCACHE="$cache/gocache"
 go="$work/go/bin/go"
 cd -- "$work/VIIPER-$commit"
 # 解压目录可能位于 PadNorm 仓库内，补丁以 VIIPER 源码目录为根。
@@ -61,6 +82,8 @@ GIT_CEILING_DIRECTORIES="$work" git apply "$script_dir/raw.patch"
     -o "$work/libVIIPER_raw.so" ./lib/viiper
 
 cd -- "$output"
-mv -fT -- "$work/libVIIPER_raw.h" "$output/libVIIPER_raw.h"
-mv -fT -- "$work/libVIIPER_raw.so" "$output/libVIIPER_raw.so"
-printf '%s\n' "$output/libVIIPER_raw.so"
+mv -fT -- "$work/libVIIPER_raw.h" "$header"
+mv -fT -- "$work/libVIIPER_raw.so" "$library"
+signature > "$work/build.sha256"
+mv -fT -- "$work/build.sha256" "$stamp"
+printf '%s\n' "$library"

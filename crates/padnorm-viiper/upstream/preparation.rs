@@ -1,6 +1,5 @@
-//! VIIPER 上游补丁产物及缓存登记，供部署它的应用构建脚本复用。
+// VIIPER 原生共享库的 Cargo 构建入口。
 
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io;
@@ -8,140 +7,126 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::cargo_directive;
-use super::cargo_path;
-use super::checked_file;
-use super::checked_target;
-use super::lock_native;
-use super::prepare_cached;
-use super::read_optional;
-use super::run_powershell;
-use super::sync_files;
-use super::write_if_changed;
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+fn main() -> io::Result<()> {
+    println!("cargo:rerun-if-changed=upstream/preparation.rs");
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
+        return Ok(());
+    }
+    let target = env::var("CARGO_CFG_TARGET_OS").map_err(io::Error::other)?;
+    let (script, cache, library, compiler, mut command) = match target.as_str() {
+        "windows" => {
+            let mut powershell = Command::new("powershell.exe");
+            powershell.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+            (
+                "upstream/build_viiper_raw.ps1",
+                "viiper_raw",
+                "libVIIPER_raw.dll",
+                "x86_64-w64-mingw32-clang.exe".to_owned(),
+                powershell,
+            )
+        }
+        "linux" => {
+            if env::var_os("HOST") != env::var_os("TARGET") {
+                return Err(io::Error::other(
+                    "VIIPER Linux x86_64 共享库需要在对应的 Linux 宿主上构建",
+                ));
+            }
+            println!("cargo:rerun-if-env-changed=CC");
+            (
+                "upstream/build_viiper_raw.sh",
+                "viiper_raw_linux",
+                "libVIIPER_raw.so",
+                env::var("CC").unwrap_or_else(|_| "cc".to_owned()),
+                Command::new("bash"),
+            )
+        }
+        _ => return Ok(()),
+    };
 
-pub(super) fn prepare_linux() -> io::Result<()> {
-    if env::var_os("HOST") != env::var_os("TARGET") {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "VIIPER Linux x86_64 共享库需要在对应的 Linux 宿主上构建",
-        ));
-    }
-    let root = cargo_path("CARGO_MANIFEST_DIR")?;
-    let out = cargo_path("OUT_DIR")?;
-    let upstream = checked_target(Some(&root), Path::new("crates/padnorm-viiper/upstream"))?;
-    let raw = checked_target(Some(&root), Path::new("target/viiper_raw_linux"))?;
-    let _lock = lock_native(&raw)?;
-    let script = upstream.join("build_viiper_raw.sh");
-    let patch = upstream.join("raw.patch");
-    let library = raw.join("libVIIPER_raw.so");
-    let header = raw.join("libVIIPER_raw.h");
-    let compiler_env = raw.join("compiler.env");
-    for key in ["CC", "PATH"] {
-        cargo_directive("rerun-if-env-changed", key);
-    }
-    let compiler = env::var_os("CC")
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "cc".into());
-    let compiler_path = env::var_os("PATH")
+    println!("cargo:rerun-if-env-changed=PATH");
+    println!("cargo:rerun-if-changed=upstream/raw.patch");
+    println!("cargo:rerun-if-changed={script}");
+    if let Some(compiler) = env::var_os("PATH")
         .iter()
         .flat_map(env::split_paths)
         .map(|directory| directory.join(&compiler))
         .find(|path| path.is_file())
-        .map(fs::canonicalize)
-        .transpose()?;
-    write_if_changed(&compiler_env, compiler.as_encoded_bytes())?;
-    let mut inputs = vec![script.as_path(), patch.as_path(), compiler_env.as_path()];
-    inputs.extend(compiler_path.as_deref());
-    prepare_cached(
-        &raw.join("prepared.inputs"),
-        &inputs,
-        &[&library, &header],
-        || {
-            let status = Command::new("bash").arg(&script).arg(&raw).status()?;
-            if !status.success() {
-                return Err(io::Error::other("构建 VIIPER Linux 运行库失败"));
-            }
-            Ok(())
-        },
-    )?;
-
-    let mut files = BTreeMap::from([(PathBuf::from("libVIIPER_raw.so"), library)]);
-    let license = root.join("third_party/viiper");
-    for (relative, source) in [
-        ("LICENSE", root.join("LICENSE")),
-        (
-            "THIRD_PARTY_NOTICES.md",
-            root.join("third_party/THIRD_PARTY_NOTICES.md"),
-        ),
-        ("licenses/VIIPER/LICENSE.txt", license.join("LICENSE.txt")),
-        ("licenses/VIIPER/COPYING.txt", license.join("COPYING.txt")),
-        ("licenses/VIIPER/raw.patch", patch),
-    ] {
-        cargo_directive("rerun-if-changed", source.display());
-        files.insert(PathBuf::from(relative), source);
+    {
+        println!("cargo:rerun-if-changed={}", compiler.display());
     }
-    let runtime = checked_target(Some(&raw), Path::new("runtime"))?;
-    fs::create_dir_all(&runtime)?;
-    sync_files(&files, &runtime, &out.join("viiper-runtime.inputs"), true)
-}
+    let out = PathBuf::from(
+        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
+    );
+    let profile = out
+        .ancestors()
+        .find(|path| path.ends_with("build"))
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))?;
+    let cache = profile.with_file_name(cache);
+    let source = cache.join(library);
+    let destination = profile.join(library);
+    for path in [
+        &source,
+        &destination,
+        &cache.join("build.sha256"),
+        &cache.join("libVIIPER_raw.h"),
+    ] {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
 
-pub(super) fn prepare_viiper(root: &Path, raw: &Path, compiler: &Path) -> io::Result<()> {
-    let script = checked_target(
-        Some(root),
-        Path::new("crates/padnorm-viiper/upstream/build_viiper_raw.ps1"),
-    )?;
-    let stamp = raw.join("build.sha256");
-    cargo_directive("rerun-if-changed", script.display());
-    cargo_directive("rerun-if-changed", stamp.display());
-    if !viiper_state_current(&stamp, &script, compiler)? {
-        run_powershell(&script, raw, "构建 VIIPER 运行库失败")?;
-        // 重新登记脚本刚发布的文件，输入清单由脚本维护。
-        viiper_state_current(&stamp, &script, compiler)?;
+    command.arg(script);
+    if target == "windows" {
+        command.arg("-OutputDirectory");
+    }
+    let status = command.arg(&cache).status()?;
+    if !status.success() {
+        return Err(io::Error::other("构建 VIIPER 运行库失败"));
+    }
+
+    stage(&source, &destination)?;
+    if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
+        println!(
+            "cargo:rustc-env=PADNORM_BUILT_VIIPER_LIBRARY={}",
+            destination.display()
+        );
     }
     Ok(())
 }
 
-pub(super) fn viiper_state_current(
-    stamp: &Path,
-    script: &Path,
-    compiler: &Path,
-) -> io::Result<bool> {
-    let data = read_optional(stamp)?;
-    let Ok(text) = str::from_utf8(&data) else {
-        return Ok(false);
-    };
-    let mut lines = text.lines();
-    if lines.next().is_none_or(str::is_empty)
-        || lines.next().map(Path::new) != stamp.parent()
-        || lines.next_back() != Some("end")
-    {
-        return Ok(false);
-    }
-    let mut current = true;
-    let (mut has_script, mut has_compiler) = (false, false);
-    for line in lines {
-        let Some((path, expected)) = line.split_once('\t') else {
-            return Ok(false);
-        };
-        let path = Path::new(path);
-        if !path.is_absolute() {
-            return Ok(false);
-        }
-        cargo_directive("rerun-if-changed", path.display());
-        has_script |= path == script;
-        has_compiler |= path == compiler;
-        match fs::metadata(checked_file(path)?) {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "构建产物路径同时检查符号链接和 Windows 重解析点"
+)]
+fn stage(source: &Path, destination: &Path) -> io::Result<()> {
+    for path in destination.ancestors() {
+        match fs::symlink_metadata(path) {
             Ok(metadata) => {
-                current &= metadata.is_file()
-                    && padnorm_platform::filesystem::file_stamp(&metadata).is_some_and(
-                        |(size, modified, created)| {
-                            expected == format!("{size}:{modified}:{created}")
-                        },
-                    );
+                let is_link = metadata.file_type().is_symlink();
+                #[cfg(windows)]
+                let is_link = {
+                    use std::os::windows::fs::MetadataExt;
+                    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+                    is_link || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+                };
+                if is_link {
+                    return Err(io::Error::other(format!(
+                        "构建产物路径包含链接：{}",
+                        path.display()
+                    )));
+                }
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => current = false,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(current && has_script && has_compiler)
+    let content = fs::read(source)?;
+    match fs::read(destination) {
+        Ok(previous) if content == previous => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    fs::copy(source, destination)?;
+    Ok(())
 }

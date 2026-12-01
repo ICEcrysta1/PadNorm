@@ -1,77 +1,51 @@
-//! Windows 目标的原生构建与运行资源准备。
+//! SDL3 和 LLVM-MinGW 运行库的 Cargo 构建入口。
 
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
-use std::thread;
 
-use super::cargo_directive;
-use super::cargo_path;
-use super::checked_file;
-use super::checked_target;
-use super::collect_files;
-use super::lock_native;
-use super::prepare_cached;
-use super::run_powershell;
-use super::sync_files;
-use super::viiper_preparation::prepare_viiper;
-use super::write_if_changed;
-
-pub(super) fn prepare() -> io::Result<()> {
-    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
-        return Err(io::Error::other("VIIPER 运行库仅支持 Windows x64"));
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+fn main() -> io::Result<()> {
+    println!("cargo:rerun-if-changed=build_support.rs");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return Ok(());
     }
-    // 让系统按图形子系统启动正式程序。
-    cargo_directive("rustc-link-arg-bin", "padnorm=-Wl,--subsystem,windows");
-    let root = cargo_path("CARGO_MANIFEST_DIR")?;
-    let out = cargo_path("OUT_DIR")?;
-    cargo_directive("rerun-if-env-changed", "PATH");
-    let compiler = find_build_tool("x86_64-w64-mingw32-clang.exe")?;
-    link_manifest(&root, &out)?;
-    let destination = out
-        .ancestors()
-        .nth(4)
-        .ok_or_else(|| io::Error::other("输出路径缺少 Cargo 构建配置目录"))?;
-    cargo_directive(
-        "rustc-env",
-        format_args!("PADNORM_RUNTIME_DIR={}", destination.display()),
-    );
-    let native = destination
-        .parent()
-        .ok_or_else(|| io::Error::other("Cargo 构建配置目录缺少父目录"))?;
-    let raw = checked_target(Some(native), Path::new("viiper_raw"))?;
-    // debug、release 共用原生构建；锁覆盖资源同步，避免读取正在替换的产物。
-    let _lock = lock_native(&raw)?;
-    let runtime = raw.join("runtime");
-    let path_rules = checked_target(Some(&root), Path::new("scripts/runtime_paths.ps1"))?;
-    let sdl = checked_target(Some(native), Path::new("sdl3"))?;
-    let sdl_library = sdl.join("SDL3.dll");
-    let sdl_license = sdl.join("LICENSE.txt");
-    thread::scope(|scope| {
-        let viiper = scope.spawn(|| prepare_viiper(&root, &raw, &compiler));
-        let prepare_sdl = scope.spawn(|| {
-            let script = root.join("crates/padnorm-windows-support/prepare_sdl.ps1");
-            prepare_cached(
-                &sdl.join("prepared.inputs"),
-                &[&script, &path_rules],
-                &[&sdl_library, &sdl_license],
-                || run_powershell(&script, &sdl, "准备 SDL3 运行库失败"),
-            )
-        });
-        let viiper = viiper.join();
-        let sdl = prepare_sdl.join();
-        viiper.map_err(|_| io::Error::other("VIIPER 构建线程异常"))??;
-        sdl.map_err(|_| io::Error::other("SDL3 准备线程异常"))?
-    })?;
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
+        return Err(io::Error::other("SDL3 运行库仅支持 Windows x64"));
+    }
+    println!("cargo:rerun-if-env-changed=PATH");
 
-    let mut files = BTreeMap::new();
-    collect_files(&runtime, &runtime, &mut files)?;
-    files.insert(PathBuf::from("SDL3.dll"), sdl_library);
-    files.insert(PathBuf::from("licenses/SDL3/LICENSE.txt"), sdl_license);
+    let out = PathBuf::from(
+        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
+    );
+    let profile = out
+        .ancestors()
+        .find(|path| path.ends_with("build"))
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))?;
+    let cache = profile.with_file_name("sdl3");
+    let script = Path::new("prepare_sdl.ps1");
+    println!("cargo:rerun-if-changed={}", script.display());
+    let status = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .arg("-OutputDirectory")
+        .arg(&cache)
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other("准备 SDL3 运行库失败"));
+    }
+
+    let compiler = env::var_os("PATH")
+        .iter()
+        .flat_map(env::split_paths)
+        .map(|directory| directory.join("x86_64-w64-mingw32-clang.exe"))
+        .find(|path| path.is_file())
+        .ok_or_else(|| io::Error::other("请将 LLVM-MinGW 的 bin 加入 PATH"))?;
+    println!("cargo:rerun-if-changed={}", compiler.display());
     let mut unwind = compiler.with_file_name("../x86_64-w64-mingw32/bin/libunwind.dll");
     if !unwind.try_exists()? {
         let output = Command::new(&compiler)
@@ -82,108 +56,58 @@ pub(super) fn prepare() -> io::Result<()> {
         }
         unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     }
-    fs::metadata(checked_file(&unwind)?)?;
-    cargo_directive("rerun-if-changed", unwind.display());
-    files.insert(PathBuf::from("libunwind.dll"), unwind);
-    // 许可与运行库使用同一部署清单，随主程序增量同步。
-    for (relative, source) in [
-        ("LICENSE", "LICENSE"),
+
+    for (source, destination) in [
+        (cache.join("SDL3.dll"), profile.join("SDL3.dll")),
         (
-            "THIRD_PARTY_NOTICES.md",
-            "third_party/THIRD_PARTY_NOTICES.md",
+            cache.join("LICENSE.txt"),
+            profile.join("licenses/SDL3/LICENSE.txt"),
         ),
-        (
-            "licenses/HidHide/LICENSE.txt",
-            "third_party/hidhide/LICENSE.txt",
-        ),
-        (
-            "licenses/USBip/LICENSE.txt",
-            "third_party/usbip-win2/LICENSE.txt",
-        ),
-        (
-            "licenses/VIIPER/COPYING.txt",
-            "third_party/viiper/COPYING.txt",
-        ),
+        (unwind, profile.join("libunwind.dll")),
     ] {
-        let source = checked_target(Some(&root), Path::new(source))?;
-        fs::metadata(&source)?;
-        cargo_directive("rerun-if-changed", source.display());
-        files.insert(PathBuf::from(relative), source);
+        println!("cargo:rerun-if-changed={}", source.display());
+        println!("cargo:rerun-if-changed={}", destination.display());
+        stage(&source, &destination)?;
     }
-    sync_files(
-        &files,
-        destination,
-        &out.join("runtime-profile.inputs"),
-        true,
-    )
+    if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
+        println!(
+            "cargo:rustc-env=PADNORM_BUILT_SDL_LIBRARY={}",
+            profile.join("SDL3.dll").display()
+        );
+    }
+    Ok(())
 }
 
-fn find_build_tool(name: &str) -> io::Result<PathBuf> {
-    env::var_os("PATH")
-        .iter()
-        .flat_map(env::split_paths)
-        .map(|directory| directory.join(name))
-        .find(|path| path.is_file())
-        .map(std::path::absolute)
-        .transpose()?
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("找不到 {name}，请确认 LLVM-MinGW 的 bin 已加入 PATH"),
-            )
-        })
-}
-
-fn link_manifest(root: &Path, out: &Path) -> io::Result<()> {
-    let directory = checked_target(Some(root), Path::new("crates/padnorm-windows-support"))?;
-    let manifest = checked_target(Some(&directory), Path::new("padnorm.manifest"))?;
-    cargo_directive("rerun-if-changed", manifest.display());
-    // 主程序和运行 LuaJIT 的库单测都依赖进程 UTF-8 代码页。
-    if env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("llvm")
-        && let Ok(mt) = find_build_tool("mt.exe")
-    {
-        cargo_directive("rerun-if-changed", mt.display());
-        cargo_directive(
-            "rustc-link-arg",
-            "-Wl,-Xlink=/manifest:embed,-Xlink=/manifestuac:no",
-        );
-        cargo_directive("rustc-link-arg", "-Xlinker");
-        cargo_directive(
-            "rustc-link-arg",
-            format_args!("-Xlink=/manifestinput:{}", manifest.display()),
-        );
-        return Ok(());
-    }
-
-    // 常规 LLVM-MinGW 环境通过资源编译器提供清单。
-    let windres = find_build_tool("x86_64-w64-mingw32-windres.exe")?;
-    let rc = out.join("windows-utf8.rc");
-    let object = out.join("windows-utf8.o");
-    write_if_changed(&rc, b"1 24 \"padnorm.manifest\"\n")?;
-    prepare_cached(
-        &out.join("windows-utf8.inputs"),
-        &[&windres, &manifest, &rc],
-        &[&object],
-        || {
-            let status = Command::new(&windres)
-                .current_dir(out)
-                .arg("-I")
-                .arg(&directory)
-                .args([
-                    "-i",
-                    "windows-utf8.rc",
-                    "-o",
-                    "windows-utf8.o",
-                    "-O",
-                    "coff",
-                ])
-                .status()?;
-            if !status.success() {
-                return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
+fn stage(source: &Path, destination: &Path) -> io::Result<()> {
+    for path in destination.ancestors() {
+        match fs::symlink_metadata(path) {
+            #[cfg(windows)]
+            Ok(metadata) => {
+                use std::os::windows::fs::MetadataExt;
+                const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+                if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    return Err(io::Error::other(format!(
+                        "构建产物路径包含重解析点：{}",
+                        path.display()
+                    )));
+                }
             }
-            Ok(())
-        },
-    )?;
-    cargo_directive("rustc-link-arg", object.display());
+            #[cfg(not(windows))]
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let content = fs::read(source)?;
+    match fs::read(destination) {
+        Ok(previous) if content == previous => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source, destination)?;
     Ok(())
 }

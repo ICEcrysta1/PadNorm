@@ -1,5 +1,6 @@
 [package]
 name = "padnorm-viiper"
+build = "upstream/preparation.rs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
