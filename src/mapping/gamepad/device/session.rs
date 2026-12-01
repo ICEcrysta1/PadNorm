@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::Preparation;
 
 use super::hiding;
@@ -40,8 +41,9 @@ impl Session {
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let preparation = Preparation::for_device(
             &device.id,
-            model.is_xbox() && output == DeviceKind::Xbox360,
-            !model.is_xbox() && device.connection == Connection::Wireless,
+            model.is_xbox(),
+            output == DeviceKind::Xbox360,
+            device.connection == Connection::Wireless,
         )
         .map_err(hiding::localize_error)?;
         let reopen = preparation.reopens_input();
@@ -81,14 +83,17 @@ impl Session {
         self.endpoint.as_ref().map(Endpoint::kind)
     }
 
+    /// 同时返回切换及回退过程中是否按平台要求重开过实体输入。
     pub(super) fn switch_output(
         &mut self,
         output: DeviceKind,
         id: &str,
         model: &DeviceDefinition,
         sdl: &mut Sdl,
-    ) -> io::Result<()> {
-        let previous = self.output_kind().ok_or(io::ErrorKind::NotConnected)?;
+    ) -> (io::Result<()>, bool) {
+        let Some(previous) = self.output_kind() else {
+            return (Err(io::ErrorKind::NotConnected.into()), false);
+        };
         sdl.rumble(id, 0, 0);
         self.motors = [0; 2];
         self.color = None;
@@ -99,19 +104,22 @@ impl Session {
             ));
         }
 
+        let mut reopened = false;
         let mut open = |kind| {
-            let attach = || Endpoint::open(&self.library, kind);
-            if model.is_xbox() && kind == DeviceKind::Xbox360 {
-                sdl.with_gamepads_closed(|| self.hiding.open_xbox_output(attach))
+            let preparation =
+                OutputPreparation::for_devices(model.is_xbox(), kind == DeviceKind::Xbox360);
+            let attach = || {
+                self.hiding
+                    .attach_output(preparation, || Endpoint::open(&self.library, kind))
+            };
+            if preparation.reopens_input() {
+                reopened = true;
+                sdl.with_gamepads_closed(attach)
             } else {
                 attach()
             }
         };
-        let attempted = open(output);
-        let reopened = model.is_xbox()
-            && (output == DeviceKind::Xbox360
-                || (attempted.is_err() && previous == DeviceKind::Xbox360));
-        let (endpoint, result) = match attempted {
+        let (endpoint, result) = match open(output) {
             Ok(endpoint) => (Some(endpoint), Ok(())),
             Err(error) => match open(previous) {
                 Ok(endpoint) => (Some(endpoint), Err(error)),
@@ -122,14 +130,17 @@ impl Session {
             },
         };
         if reopened && endpoint.is_some() {
-            // 让槽可能重枚举实体。即使已恢复旧输出，也须先确认输入和隔离已恢复。
+            // 即使已恢复旧输出，也须先确认重新枚举的输入和隔离已恢复。
             let resumed = wait_for_input(sdl, &mut self.hiding, id, model, true);
             if let Err(error) = resumed {
-                return crate::with_cleanup(result, Err(error), crate::Cleanup::Device);
+                return (
+                    crate::with_cleanup(result, Err(error), crate::Cleanup::Device),
+                    reopened,
+                );
             }
         }
         self.endpoint = endpoint;
-        result
+        (result, reopened)
     }
 
     pub(super) fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {

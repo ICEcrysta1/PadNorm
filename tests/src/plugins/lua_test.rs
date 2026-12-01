@@ -114,8 +114,13 @@ fn external_jit_modules_ffi_async_and_reset() {
         .unwrap();
     tokio::task::LocalSet::new().block_on(&runtime, async {
             let directory = std::env::temp_dir().join(format!("padnorm-lua-test-{}-中文目录", std::process::id()));
-            fs::create_dir_all(&directory).unwrap();
+            let nested_module = directory.join("nested").join("module");
+            fs::create_dir_all(&nested_module).unwrap();
             fs::write(directory.join("helper.lua"), "return { value = 7 }").unwrap();
+            fs::write(nested_module.join("init.lua"), "return 'nested module'").unwrap();
+            let native_name = format!("native_probe.{}", std::env::consts::DLL_EXTENSION);
+            // 探测原生模块的搜索路径，无需加载动态库。
+            fs::write(directory.join(&native_name), b"").unwrap();
             fs::write(directory.join("main.lua"), r#"
                 assert(jit.status())
                 local function hot() local v = 0; for i = 1, 10000 do v = v + i end; return v end
@@ -124,6 +129,8 @@ fn external_jit_modules_ffi_async_and_reset() {
                 local ffi = require('ffi')
                 assert(ffi.sizeof('int32_t') == 4)
                 local helper = require('helper')
+                assert(require('nested.module') == 'nested module')
+                assert(package.searchpath('native_probe', package.cpath))
                 local ready = false
                 local current_host, current_language
                 return {

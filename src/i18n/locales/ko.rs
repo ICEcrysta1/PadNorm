@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "기타 설정" };
     (other_configuration_output_model) => { "출력" };
     (other_configuration_output_mode) => { "출력 모드" };
-    (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다." };
+    (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다" };
     (other_configuration_follow_device) => { "실제 컨트롤러와 동일" };
     (other_configuration_touchpad_split) => { "터치패드를 두 슬롯으로 분할" };
-    (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다." };
+    (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
     (settings_title) => { "설정" };
@@ -47,13 +47,13 @@ macro_rules! message {
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };
     (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
-    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다." };
+    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다" };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_starting) => { "재시작 및 제어권 획득 중…" };
     (device_stopping) => { "제어권 해제 중…" };
     (device_takeover_unavailable) => { "제어할 수 없음" };
     (device_debug_preview) => { "디버그 미리 보기 · 연결 안 됨" };
-    (device_connect_hint) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요." };
+    (device_connect_hint) => { "지원하는 컨트롤러를 찾을 수 없습니다. 장치를 연결하세요" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "이름 변경" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "등록된 프로필만 변경할 수 있습니다" };
     (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
     (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
-    (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요." };
+    (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요" };
     (profile_list_title) => { "내 프로필" };
     (profile_name) => { "프로필 이름" };
-    (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요." };
+    (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요" };
     (profile_default) => { "기본 프로필" };
     (mapping_loading) => { "매핑 프로필을 불러오는 중…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "누름 매핑" };
     (mapping_region_dirty) => { "이 영역의 매핑에 적용할 변경 사항이 있습니다" };
     (mapping_property_dirty) => { "설정에 적용할 변경 사항이 있습니다" };
-    (mapping_apply_hint) => { "아직 미적용. 위쪽의 저장 후 적용을 누르세요." };
+    (mapping_apply_hint) => { "아직 미적용. 위쪽의 저장 후 적용을 누르세요" };
     (mapping_settings_saved) => { "현재 설정이 저장되었습니다" };
-    (mapping_edit_apply_hint) => { "변경 후 위쪽의 저장 후 적용을 누르세요." };
+    (mapping_edit_apply_hint) => { "변경 후 위쪽의 저장 후 적용을 누르세요" };
     (mapping_touch) => { "터치" };
     (mapping_press) => { "누르기" };
     (mapping_unmapped) => { "매핑 안 함" };
@@ -129,7 +129,7 @@ macro_rules! message {
     (mapping_curve_point) => { "점 {} {}" };
     (err_mapping_curve_strength) => { "곡선 강도는 0.01에서 4.0 사이여야 합니다" };
     (err_mapping_curve_points) => { "사용자 지정 곡선에는 제어점 1~5개가 필요합니다. X는 0%와 100% 사이에서 엄격히 증가해야 하며 Y는 0~100% 범위여야 합니다" };
-    (mapping_custom_digital_preview) => { "점이 표시된 곡선은 보정된 이동 거리를, 계단선은 디지털 출력을 나타냅니다." };
+    (mapping_custom_digital_preview) => { "점이 표시된 곡선은 보정된 이동 거리를, 계단선은 디지털 출력을 나타냅니다" };
     (err_plugin_slider_pair) => { "쌍을 이루는 슬라이더 뒤에는 같은 범위의 일반 슬라이더가 있어야 합니다: {}" };
     (mapping_curve_output) => { "출력" };
     (mapping_output_mode) => { "출력 모드" };
@@ -139,12 +139,12 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "위아래 방향 바꾸기" };
     (mapping_circular) => { "원형 범위 보정" };
     (mapping_circular_hint) => { "사각형 범위를 원형으로 보정" };
-    (mapping_digital_trigger_hint) => { "디지털 출력은 원래 눌림 상태를 따르며, 눌림 깊이만으로 결정되지 않습니다." };
-    (mapping_trigger_preview_hint) => { "놓인 상태에서 서서히 누를 때의 출력 미리 보기." };
+    (mapping_digital_trigger_hint) => { "디지털 출력은 원래 눌림 상태를 따르며, 눌림 깊이만으로 결정되지 않습니다" };
+    (mapping_trigger_preview_hint) => { "놓인 상태에서 서서히 누를 때의 출력 미리 보기" };
     (mapping_trigger_advanced) => { "트리거 고급 설정" };
     (mapping_default_actuation) => { "기본 작동 지점 사용" };
     (mapping_preserve_press) => { "원래 눌림 상태 유지" };
-    (mapping_native_actuation_hint) => { "원본 눌림 값 > 30/255일 때 작동. 끄면 직접 설정 가능." };
+    (mapping_native_actuation_hint) => { "원본 눌림 값 > 30/255일 때 작동. 끄면 직접 설정 가능" };
     (mapping_custom_actuation_hint) => { "끄면 작동 지점을 설정할 수 있습니다" };
     (mapping_quick_trigger) => { "래피드 트리거" };
     (mapping_quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "시간" };
     (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
-    (plugin_no_matches) => { "조건에 맞는 플러그인이 없습니다." };
+    (plugin_no_matches) => { "조건에 맞는 플러그인이 없습니다" };
     (plugin_install_file) => { "파일에서 설치" };
     (plugin_local_library) => { "로컬 플러그인" };
     (plugin_enabled_count) => { "•  활성: {count}개" };
-    (plugin_local_empty) => { "로컬 플러그인이 없습니다. 파일에서 설치를 눌러 플러그인의 manifest.yaml을 선택하세요." };
-    (plugin_enabled_empty) => { "활성화된 플러그인이 없습니다." };
-    (plugin_disabled_empty) => { "비활성화된 플러그인이 없습니다." };
-    (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요." };
-    (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요." };
+    (plugin_local_empty) => { "로컬 플러그인이 없습니다. 파일에서 설치를 눌러 플러그인의 manifest.yaml을 선택하세요" };
+    (plugin_enabled_empty) => { "활성화된 플러그인이 없습니다" };
+    (plugin_disabled_empty) => { "비활성화된 플러그인이 없습니다" };
+    (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
+    (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };
     (plugin_configuration) => { "플러그인 설정" };
     (plugin_config_connect_hint) => { "컨트롤러를 연결하고 선택하면 버튼을 설정할 수 있습니다" };
     (plugin_config_unsupported_button) => { "현재 컨트롤러는 설정된 버튼을 지원하지 않습니다" };
     (plugin_details) => { "플러그인 상세 정보" };
-    (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요." };
+    (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요" };
     (plugin_integration) => { "연동 정보" };
     (plugin_license) => { "라이선스" };
     (plugin_license_reserved) => { "모든 권리 보유" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "활성 · 컨트롤러 제어 대기 중" };
     (plugin_config_save) => { "설정 저장" };
     (plugin_uninstall) => { "플러그인 제거" };
-    (plugin_uninstall_hint) => { "제거 후 이 플러그인을 쓰는 버튼 매핑의 대상을 다시 지정하세요." };
+    (plugin_uninstall_hint) => { "제거 후 이 플러그인을 쓰는 버튼 매핑의 대상을 다시 지정하세요" };
     (plugin_update_version) => { "v{}로 업데이트" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "아직 확인하지 않음" };
     (plugin_last_check) => { "마지막 확인 · {age}" };
     (plugin_online_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
-    (plugin_online_empty) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요." };
+    (plugin_online_empty) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요" };
     (plugin_install) => { "플러그인 설치" };
     (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
     (plugin_fetch_failed) => { "가져오기 실패" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "컨트롤러 매핑 상태 기억" };
-    (settings_restore_mapping_hint) => { "기억한 컨트롤러를 숨기고 시작하거나 다시 연결하면 매핑을 자동으로 재개합니다." };
+    (settings_restore_mapping_hint) => { "기억한 컨트롤러를 숨기고 시작하거나 다시 연결하면 매핑을 자동으로 재개합니다" };
     (settings_persistent_mapping) => { "매핑 상태 유지" };
     (settings_remembered_controller) => { "기억한 컨트롤러" };
-    (settings_no_remembered_devices) => { "기억한 컨트롤러가 없습니다." };
+    (settings_no_remembered_devices) => { "기억한 컨트롤러가 없습니다" };
     (settings_other) => { "기타" };
     (settings_interface_language) => { "인터페이스 언어" };
     (settings_interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "온라인 저장소" };
     (settings_add_repository) => { "타사 저장소 추가" };
     (settings_repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };
-    (settings_repository_warning) => { "타사 플러그인은 공식 미검토입니다. 설치 전 출처의 신뢰성을 확인하세요. 업데이트 확인 시 저장소도 불러옵니다." };
+    (settings_repository_warning) => { "타사 플러그인은 공식 미검토입니다. 설치 전 출처의 신뢰성을 확인하세요. 업데이트 확인 시 저장소도 불러옵니다" };
     (settings_pending_apply) => { "저장 후 적용 필요" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "오른쪽으로 스크롤" };
 
     // 应用错误对话框。
-    (app_error) => { "PadNorm 시작 또는 종료 중 오류가 발생했습니다:\n\n{error}\0" };
-    (app_error_title) => { "PadNorm 오류\0" };
+    (app_error) => { "PadNorm 시작 또는 종료 중 오류가 발생했습니다:\n\n{error}" };
+    (app_error_title) => { "PadNorm 오류" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "장치 스레드가 비정상 종료되었습니다" };

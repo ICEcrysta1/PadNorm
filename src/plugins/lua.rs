@@ -13,6 +13,7 @@ use mlua::Lua;
 use mlua::LuaSerdeExt;
 use mlua::LuaString;
 use mlua::Table;
+use padnorm_platform::filesystem::lua_path_bytes;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
@@ -48,22 +49,23 @@ impl Session {
         #[cfg(test)]
         tests::install_worker_fixtures(&lua)?;
         let package: Table = lua.globals().get("package")?;
-        let root = directory.to_string_lossy().replace('\\', "/");
-        package.set(
-            "path",
-            format!(
-                "{root}/?.lua;{root}/?/init.lua;{}",
-                package.get::<String>("path")?
-            ),
-        )?;
-        package.set(
-            "cpath",
-            format!(
-                "{root}/?.{};{}",
-                std::env::consts::DLL_EXTENSION,
-                package.get::<String>("cpath")?
-            ),
-        )?;
+        let scripts = [
+            directory.join("?.lua"),
+            directory.join("?").join("init.lua"),
+        ];
+        let library = directory.join(format!("?.{}", std::env::consts::DLL_EXTENSION));
+        for (field, templates) in [
+            ("path", scripts.as_slice()),
+            ("cpath", std::slice::from_ref(&library)),
+        ] {
+            let mut search = Vec::new();
+            for template in templates {
+                search.extend_from_slice(&lua_path_bytes(template).map_err(mlua::Error::external)?);
+                search.push(b';');
+            }
+            search.extend_from_slice(&package.get::<LuaString>(field)?.as_bytes());
+            package.set(field, lua.create_string(search)?)?;
+        }
         // print 使用诊断通道；协议不与插件的标准输出共用。
         lua.load("print = function(...) local t = {}; for i = 1, select('#', ...) do t[i] = tostring(select(i, ...)) end; io.stderr:write(table.concat(t, '\\t'), '\\n') end").exec()?;
         let tasks = Rc::new(RefCell::new(Vec::<JoinHandle<()>>::new()));
@@ -84,7 +86,8 @@ impl Session {
                 Err(mlua::Error::external(message))
             })?,
         )?;
-        host.set("directory", root)?;
+        let root = lua_path_bytes(directory).map_err(mlua::Error::external)?;
+        host.set("directory", lua.create_string(root)?)?;
         host.set(
             "spawn",
             lua.create_function(move |_, function: Function| {

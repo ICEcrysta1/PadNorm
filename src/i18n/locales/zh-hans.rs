@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "其他配置" };
     (other_configuration_output_model) => { "输出" };
     (other_configuration_output_mode) => { "输出模式" };
-    (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号。" };
+    (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号" };
     (other_configuration_follow_device) => { "跟随实体手柄" };
     (other_configuration_touchpad_split) => { "开启触摸板双槽" };
-    (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边。" };
+    (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
     (settings_title) => { "设置" };
@@ -47,13 +47,13 @@ macro_rules! message {
     (device_sdl_wired) => { "有线" };
     (device_sdl_wireless) => { "无线" };
     (device_sdl_unknown_model) => { "未命名手柄" };
-    (device_sdl_unconfigured) => { "已读取手柄输入。此型号暂无内置映射布局。" };
+    (device_sdl_unconfigured) => { "已读取手柄输入，此型号暂无内置映射布局" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };
     (device_takeover_unavailable) => { "此设备无法接管" };
     (device_debug_preview) => { "调试预览 · 未连接" };
-    (device_connect_hint) => { "未检测到支持的手柄，请连接设备。" };
+    (device_connect_hint) => { "未检测到支持的手柄，请连接设备" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "重命名" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "只能操作已登记的配置" };
     (err_mapping_rename_default) => { "不能重命名默认配置" };
     (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
-    (profile_external_change) => { "配置已被外部修改，当前草稿已保留。请撤销修改并重新加载后再编辑。" };
+    (profile_external_change) => { "配置已被外部修改，当前草稿已保留，请撤销修改并重新加载后再编辑" };
     (profile_list_title) => { "我的配置" };
     (profile_name) => { "配置名称" };
-    (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置。" };
+    (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置" };
     (profile_default) => { "默认配置" };
     (mapping_loading) => { "正在加载映射配置…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "按下映射" };
     (mapping_region_dirty) => { "此分区的映射待应用" };
     (mapping_property_dirty) => { "此项设置有修改待应用" };
-    (mapping_apply_hint) => { "尚未生效，请在顶部保存并应用。" };
+    (mapping_apply_hint) => { "尚未生效，请在顶部保存并应用" };
     (mapping_settings_saved) => { "当前设置已保存" };
-    (mapping_edit_apply_hint) => { "更改后，请在顶部保存并应用。" };
+    (mapping_edit_apply_hint) => { "更改后，请在顶部保存并应用" };
     (mapping_touch) => { "轻触" };
     (mapping_press) => { "按压" };
     (mapping_unmapped) => { "不映射" };
@@ -129,7 +129,7 @@ macro_rules! message {
     (mapping_curve_point) => { "点{} {}" };
     (err_mapping_curve_strength) => { "曲线强度必须在 0.01 至 4.0 之间" };
     (err_mapping_curve_points) => { "自定义曲线须有 1 至 5 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
-    (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出。" };
+    (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出" };
     (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
     (mapping_curve_output) => { "输出" };
     (mapping_output_mode) => { "输出模式" };
@@ -139,8 +139,8 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向互换" };
     (mapping_circular) => { "圆形范围修正" };
     (mapping_circular_hint) => { "把方形范围修正为圆形" };
-    (mapping_digital_trigger_hint) => { "数字输出跟随原始按下位，无法仅由行程确定。" };
-    (mapping_trigger_preview_hint) => { "预览显示从释放到逐步压下时的输出。" };
+    (mapping_digital_trigger_hint) => { "数字输出跟随原始按下位，无法仅由行程确定" };
+    (mapping_trigger_preview_hint) => { "预览显示从释放到逐步压下时的输出" };
     (mapping_trigger_advanced) => { "扳机进阶" };
     (mapping_default_actuation) => { "使用默认触发行程" };
     (mapping_preserve_press) => { "保留原始按下位" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "时间" };
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜索插件id或名称" };
-    (plugin_no_matches) => { "没有符合条件的插件。" };
+    (plugin_no_matches) => { "没有符合条件的插件" };
     (plugin_install_file) => { "从文件安装" };
     (plugin_local_library) => { "本地插件库" };
     (plugin_enabled_count) => { "•  {count} 个已启用" };
-    (plugin_local_empty) => { "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml。" };
-    (plugin_enabled_empty) => { "暂无已启用的插件。" };
-    (plugin_disabled_empty) => { "暂无未启用的插件。" };
+    (plugin_local_empty) => { "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml" };
+    (plugin_enabled_empty) => { "暂无已启用的插件" };
+    (plugin_disabled_empty) => { "暂无未启用的插件" };
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };
     (plugin_configuration) => { "插件配置" };
     (plugin_config_connect_hint) => { "连接并选择手柄后可设置按钮" };
     (plugin_config_unsupported_button) => { "当前手柄不支持已配置按钮" };
     (plugin_details) => { "插件详情" };
-    (plugin_select_hint) => { "选择一个插件查看详情。" };
+    (plugin_select_hint) => { "选择一个插件查看详情" };
     (plugin_integration) => { "集成方式" };
     (plugin_license) => { "许可证" };
     (plugin_license_reserved) => { "保留所有权利" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "已启用，等待手柄接管" };
     (plugin_config_save) => { "保存配置" };
     (plugin_uninstall) => { "卸载插件" };
-    (plugin_uninstall_hint) => { "卸载后，引用该插件的按钮映射需要重新指定目标。" };
+    (plugin_uninstall_hint) => { "卸载后，引用该插件的按钮映射需要重新指定目标" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "尚未检查" };
     (plugin_last_check) => { "上次检查 · {age}" };
     (plugin_online_counts) => { "•  {enabled_count} 个已启用 · {updates} 个待更新" };
-    (plugin_online_empty) => { "暂无在线插件，可点击“检查更新”重试。" };
+    (plugin_online_empty) => { "暂无在线插件，可点击“检查更新”重试" };
     (plugin_install) => { "安装插件" };
     (plugin_previous_count) => { "{} 个插件 · 上次结果" };
     (plugin_fetch_failed) => { "获取失败" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "记住手柄映射状态" };
-    (settings_restore_mapping_hint) => { "持续隐藏已记忆的手柄，并在启动或重新连接后自动恢复映射。" };
+    (settings_restore_mapping_hint) => { "持续隐藏已记忆的手柄，并在启动或重新连接后自动恢复映射" };
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已记忆的手柄" };
-    (settings_no_remembered_devices) => { "暂无已记忆的手柄。" };
+    (settings_no_remembered_devices) => { "暂无已记忆的手柄" };
     (settings_other) => { "其他" };
     (settings_interface_language) => { "界面语言" };
     (settings_interface_language_hint) => { "应用界面与提示文字的语言" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "在线仓库" };
     (settings_add_repository) => { "添加第三方仓库" };
     (settings_repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };
-    (settings_repository_warning) => { "第三方插件未经官方审核，安装前请确认来源可信；检查更新时同步拉取仓库。" };
+    (settings_repository_warning) => { "第三方插件未经官方审核，安装前请确认来源可信；检查更新时同步拉取仓库" };
     (settings_pending_apply) => { "待保存并应用" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "滚轮向右" };
 
     // 应用错误对话框。
-    (app_error) => { "PadNorm 启动或退出时发生错误：\n\n{error}\0" };
-    (app_error_title) => { "PadNorm 错误\0" };
+    (app_error) => { "PadNorm 启动或退出时发生错误：\n\n{error}" };
+    (app_error_title) => { "PadNorm 错误" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "设备线程异常退出" };
@@ -369,7 +369,7 @@ macro_rules! message {
     (err_mapping_target_syntax) => { "{gamepad: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
     (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目标不能为空" };
-    (err_mapping_unknown_target) => { "未知的映射目标字段“{field}”。可用格式：{expected}" };
+    (err_mapping_unknown_target) => { "未知的映射目标字段“{field}”，可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目标只能包含一个gamepad、keyboard、mouse、system或plugin字段" };
     (err_mapping_unsupported_target) => { "{} 不支持{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };

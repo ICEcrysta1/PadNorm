@@ -29,7 +29,6 @@ use crate::files::catalog::DeviceProfile;
 use crate::files::catalog::Update;
 use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Registry;
@@ -234,14 +233,13 @@ impl Runtime {
             return;
         }
 
-        let reenumerated = (current.model.is_xbox()
-            && (kind == DeviceKind::Xbox360 || previous == Some(DeviceKind::Xbox360)))
-        .then(|| current.id.clone());
-        let switched = current.release_injected_inputs().and_then(|()| {
-            current
+        let (switched, reopened) = match current.release_injected_inputs() {
+            Ok(()) => current
                 .device
-                .switch_output(kind, &current.id, current.model, &mut self.sdl)
-        });
+                .switch_output(kind, &current.id, current.model, &mut self.sdl),
+            Err(error) => (Err(error), false),
+        };
+        let reenumerated = reopened.then(|| current.id.clone());
         let failure = if current.device.output_kind().is_some() {
             let resumed = (|| {
                 // 切换或回退后取当前实体样本，不能把暂停前的输出再次发送。

@@ -29,10 +29,10 @@ macro_rules! message {
     (other_configuration_title) => { "其他設定" };
     (other_configuration_output_model) => { "輸出" };
     (other_configuration_output_mode) => { "輸出模式" };
-    (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號。" };
+    (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號" };
     (other_configuration_follow_device) => { "跟隨實體控制器" };
     (other_configuration_touchpad_split) => { "啟用觸控板雙槽" };
-    (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊。" };
+    (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
     (settings_title) => { "設定" };
@@ -47,13 +47,13 @@ macro_rules! message {
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "未命名控制器" };
-    (device_sdl_unconfigured) => { "已讀取控制器輸入。此型號暫無內建映射配置。" };
+    (device_sdl_unconfigured) => { "已讀取控制器輸入，此型號暫無內建映射配置" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };
     (device_takeover_unavailable) => { "此裝置無法接管" };
     (device_debug_preview) => { "偵錯預覽 · 未連接" };
-    (device_connect_hint) => { "未偵測到支援的控制器，請連接裝置。" };
+    (device_connect_hint) => { "未偵測到支援的控制器，請連接裝置" };
 
     // 映射配置档案与保存。
     (profile_rename) => { "重新命名" };
@@ -72,10 +72,10 @@ macro_rules! message {
     (err_mapping_registered) => { "只能操作已登記的設定檔" };
     (err_mapping_rename_default) => { "無法重新命名預設設定檔" };
     (err_mapping_rename_rollback) => { "重新命名失敗：{error}；還原原設定檔失敗：{rollback}" };
-    (profile_external_change) => { "設定檔已被外部修改，目前草稿已保留。請復原修改並重新載入後再編輯。" };
+    (profile_external_change) => { "設定檔已被外部修改，目前草稿已保留，請復原修改並重新載入後再編輯" };
     (profile_list_title) => { "我的設定檔" };
     (profile_name) => { "設定檔名稱" };
-    (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔。" };
+    (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔" };
     (profile_default) => { "預設設定檔" };
     (mapping_loading) => { "正在載入映射設定檔…" };
 
@@ -98,9 +98,9 @@ macro_rules! message {
     (mapping_press_mapping) => { "按下映射" };
     (mapping_region_dirty) => { "此分區的映射待套用" };
     (mapping_property_dirty) => { "此項設定有修改待套用" };
-    (mapping_apply_hint) => { "尚未生效，請在頂部儲存並套用。" };
+    (mapping_apply_hint) => { "尚未生效，請在頂部儲存並套用" };
     (mapping_settings_saved) => { "目前設定已儲存" };
-    (mapping_edit_apply_hint) => { "更改後，請在頂部儲存並套用。" };
+    (mapping_edit_apply_hint) => { "更改後，請在頂部儲存並套用" };
     (mapping_touch) => { "輕觸" };
     (mapping_press) => { "按壓" };
     (mapping_unmapped) => { "不映射" };
@@ -129,7 +129,7 @@ macro_rules! message {
     (mapping_curve_point) => { "點{} {}" };
     (err_mapping_curve_strength) => { "曲線強度必須在 0.01 至 4.0 之間" };
     (err_mapping_curve_points) => { "自訂曲線須有 1 至 5 個控制點，X 嚴格遞增且介於 0% 和 100% 之間，Y 須在 0% 至 100% 範圍內" };
-    (mapping_custom_digital_preview) => { "帶圓點的曲線表示校準後的行程，階梯線表示數位輸出。" };
+    (mapping_custom_digital_preview) => { "帶圓點的曲線表示校準後的行程，階梯線表示數位輸出" };
     (err_plugin_slider_pair) => { "配對滑桿後必須緊跟同一範圍的普通滑桿：{}" };
     (mapping_curve_output) => { "輸出" };
     (mapping_output_mode) => { "輸出模式" };
@@ -139,8 +139,8 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向互換" };
     (mapping_circular) => { "圓形範圍修正" };
     (mapping_circular_hint) => { "把方形範圍修正為圓形" };
-    (mapping_digital_trigger_hint) => { "數位輸出跟隨原始按下位，無法僅由行程確定。" };
-    (mapping_trigger_preview_hint) => { "預覽顯示從釋放到逐步壓下時的輸出。" };
+    (mapping_digital_trigger_hint) => { "數位輸出跟隨原始按下位，無法僅由行程確定" };
+    (mapping_trigger_preview_hint) => { "預覽顯示從釋放到逐步壓下時的輸出" };
     (mapping_trigger_advanced) => { "扳機進階" };
     (mapping_default_actuation) => { "使用預設觸發行程" };
     (mapping_preserve_press) => { "保留原始按下位" };
@@ -212,20 +212,20 @@ macro_rules! message {
     (plugin_sort_time) => { "時間" };
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜尋外掛id或名稱" };
-    (plugin_no_matches) => { "沒有符合條件的外掛。" };
+    (plugin_no_matches) => { "沒有符合條件的外掛" };
     (plugin_install_file) => { "從檔案安裝" };
     (plugin_local_library) => { "本機外掛庫" };
     (plugin_enabled_count) => { "•  {count} 個已啟用" };
-    (plugin_local_empty) => { "暫無本機外掛，點選「從檔案安裝」選擇外掛的 manifest.yaml。" };
-    (plugin_enabled_empty) => { "暫無已啟用的外掛。" };
-    (plugin_disabled_empty) => { "暫無未啟用的外掛。" };
+    (plugin_local_empty) => { "暫無本機外掛，點選「從檔案安裝」選擇外掛的 manifest.yaml" };
+    (plugin_enabled_empty) => { "暫無已啟用的外掛" };
+    (plugin_disabled_empty) => { "暫無未啟用的外掛" };
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
     (plugin_config_connect_hint) => { "連接並選擇控制器後可設定按鈕" };
     (plugin_config_unsupported_button) => { "目前控制器不支援已設定的按鈕" };
     (plugin_details) => { "外掛詳情" };
-    (plugin_select_hint) => { "選擇一個外掛查看詳情。" };
+    (plugin_select_hint) => { "選擇一個外掛查看詳情" };
     (plugin_integration) => { "整合方式" };
     (plugin_license) => { "授權條款" };
     (plugin_license_reserved) => { "保留所有權利" };
@@ -243,7 +243,7 @@ macro_rules! message {
     (plugin_waiting_gamepad) => { "已啟用，等待控制器接管" };
     (plugin_config_save) => { "儲存設定" };
     (plugin_uninstall) => { "解除安裝外掛" };
-    (plugin_uninstall_hint) => { "解除安裝後，引用該外掛的按鈕映射需要重新指定目標。" };
+    (plugin_uninstall_hint) => { "解除安裝後，引用該外掛的按鈕映射需要重新指定目標" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unchecked) => { "尚未檢查" };
     (plugin_last_check) => { "上次檢查 · {age}" };
     (plugin_online_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
-    (plugin_online_empty) => { "暫無線上外掛，可點選「檢查更新」重試。" };
+    (plugin_online_empty) => { "暫無線上外掛，可點選「檢查更新」重試" };
     (plugin_install) => { "安裝外掛" };
     (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
     (plugin_fetch_failed) => { "取得失敗" };
@@ -264,10 +264,10 @@ macro_rules! message {
 
     // 全局设置与仓库编辑。
     (settings_restore_mapping) => { "記住控制器映射狀態" };
-    (settings_restore_mapping_hint) => { "持續隱藏已記憶的控制器，並在啟動或重新連線後自動恢復映射。" };
+    (settings_restore_mapping_hint) => { "持續隱藏已記憶的控制器，並在啟動或重新連線後自動恢復映射" };
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已記憶的控制器" };
-    (settings_no_remembered_devices) => { "尚無已記憶的控制器。" };
+    (settings_no_remembered_devices) => { "尚無已記憶的控制器" };
     (settings_other) => { "其他" };
     (settings_interface_language) => { "介面語言" };
     (settings_interface_language_hint) => { "應用程式介面與提示文字的語言" };
@@ -281,7 +281,7 @@ macro_rules! message {
     (settings_online_repositories) => { "線上儲存庫" };
     (settings_add_repository) => { "新增第三方儲存庫" };
     (settings_repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
-    (settings_repository_warning) => { "第三方外掛未經官方審核，安裝前請確認來源可信；檢查更新時同步擷取儲存庫。" };
+    (settings_repository_warning) => { "第三方外掛未經官方審核，安裝前請確認來源可信；檢查更新時同步擷取儲存庫" };
     (settings_pending_apply) => { "待儲存並套用" };
 
     // 键盘键名与媒体按键。
@@ -331,8 +331,8 @@ macro_rules! message {
     (mouse_wheel_right) => { "滾輪向右" };
 
     // 应用错误对话框。
-    (app_error) => { "PadNorm 啟動或退出時發生錯誤：\n\n{error}\0" };
-    (app_error_title) => { "PadNorm 錯誤\0" };
+    (app_error) => { "PadNorm 啟動或退出時發生錯誤：\n\n{error}" };
+    (app_error_title) => { "PadNorm 錯誤" };
 
     // 诊断：启动与全局配置。
     (err_device_thread_panicked) => { "裝置執行緒異常退出" };
@@ -369,7 +369,7 @@ macro_rules! message {
     (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
     (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目標不能為空" };
-    (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」。可用格式：{expected}" };
+    (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」，可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目標只能包含一個gamepad、keyboard、mouse、system或plugin欄位" };
     (err_mapping_unsupported_target) => { "{} 不支援{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
