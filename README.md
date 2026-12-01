@@ -78,11 +78,9 @@ cargo build --release --locked
 .\target\release\padnorm.exe
 ```
 
-发布文件位于 `target/release/`，编译缓存留在 `target/x86_64-pc-windows-gnullvm/`。构建过程会自动准备 VIIPER 原生扩展及运行资源。
+Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。开发时可直接使用 `cargo run --locked`。
 
-运行或复制构建产物时，请一并保留 `padnorm.runtime-files` 列出的同级 DLL、`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` 资源。
-
-虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/upstream/BUILD.md)。
+虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
 
 ## 许可
 
@@ -90,7 +88,7 @@ cargo build --release --locked
 
 随仓库提供的组件另保留独立原文：[HidHide](./third_party/hidhide/LICENSE.txt)、[USBip](./third_party/usbip-win2/LICENSE.txt)、[VIIPER](./third_party/viiper/LICENSE.txt) 和 [VIIPER GPL 全文](./third_party/viiper/COPYING.txt)。
 
-构建会自动将本项目 `LICENSE`、第三方清单和配套组件声明复制到主程序的输出目录，统一登记在 `padnorm.runtime-files` 中。发布时请保留清单所列文件，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
+发行目录包含主程序、运行库、本项目 `LICENSE`、第三方清单及 `licenses/` 中的组件声明。发布时请保留完整目录，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
 
 本项目采用 **GNU General Public License v3（GPL v3）**，完整条款见 [LICENSE](./LICENSE)。
 

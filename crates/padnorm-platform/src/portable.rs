@@ -2,9 +2,6 @@
 
 pub mod filesystem {
     use std::fs::Metadata;
-    use std::io;
-    use std::path::Path;
-    use std::path::PathBuf;
 
     #[expect(clippy::disallowed_methods, reason = "标准库回退实现统一路径链接检查")]
     pub fn is_link(metadata: &Metadata) -> bool {
@@ -13,14 +10,6 @@ pub mod filesystem {
 
     pub fn case_insensitive() -> bool {
         false
-    }
-
-    pub fn relative_resource(path: &Path) -> io::Result<PathBuf> {
-        Ok(path.to_path_buf())
-    }
-
-    pub fn file_stamp(_: &Metadata) -> Option<(u64, u64, u64)> {
-        None
     }
 
     #[cfg(all(unix, feature = "test-support"))]

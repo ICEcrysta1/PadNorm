@@ -74,6 +74,11 @@ pub fn sdl_library() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name("SDL3.dll"))
 }
 
+#[cfg(feature = "test-support")]
+pub fn built_sdl_library() -> &'static std::path::Path {
+    std::path::Path::new(env!("PADNORM_BUILT_SDL_LIBRARY"))
+}
+
 pub fn same_path(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }

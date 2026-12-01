@@ -14,9 +14,11 @@ crates/
 │   ├── virtual_usb.rs               VIIPER 运行库路径、Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 └── padnorm-viiper/
+    ├── build.rs                     调用对应平台的原生构建脚本并部署运行库
+    ├── patch/raw.patch              固定上游源码版本的补丁
     ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
     ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
-    └── upstream/                    固定上游补丁、构建脚本与发布资源说明
+    └── scripts/                     Windows DLL 与 Linux x86_64 共享库构建脚本及构建说明
 
 src/mapping/gamepad/
 ├── device/

@@ -47,6 +47,7 @@ iced = { version = "0.14", default-features = false, features = [
     "svg",
     "image-without-codecs",
     "advanced",
+    "x11",
 ] }
 mlua = { version = "=0.12.2", features = [
     "luajit",
@@ -117,6 +118,7 @@ workspace = true
 [dependencies]
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
+padnorm-viiper = { workspace = true }
 resvg = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
@@ -124,16 +126,10 @@ mlua = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
 iced = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
-padnorm-viiper = { workspace = true }
 
 [dev-dependencies]
 padnorm-platform = { workspace = true, features = ["test-support"] }
 padnorm-viiper = { workspace = true, features = ["test-support"] }
-
-[build-dependencies]
-padnorm-platform = { workspace = true }
