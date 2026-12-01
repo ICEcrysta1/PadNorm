@@ -80,7 +80,7 @@ cargo build --release --locked
 
 Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。开发时可直接使用 `cargo run --locked`。
 
-虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/upstream/BUILD.md)。
+虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
 
 ## 许可
 

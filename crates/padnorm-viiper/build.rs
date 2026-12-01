@@ -9,7 +9,7 @@ use std::process::Command;
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
-    println!("cargo:rerun-if-changed=upstream/preparation.rs");
+    println!("cargo:rerun-if-changed=build.rs");
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Ok(());
     }
@@ -19,7 +19,7 @@ fn main() -> io::Result<()> {
             let mut powershell = Command::new("powershell.exe");
             powershell.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
             (
-                "upstream/build_viiper_raw.ps1",
+                "scripts/build_viiper_raw.ps1",
                 "viiper_raw",
                 "libVIIPER_raw.dll",
                 "x86_64-w64-mingw32-clang.exe".to_owned(),
@@ -34,7 +34,7 @@ fn main() -> io::Result<()> {
             }
             println!("cargo:rerun-if-env-changed=CC");
             (
-                "upstream/build_viiper_raw.sh",
+                "scripts/build_viiper_raw.sh",
                 "viiper_raw_linux",
                 "libVIIPER_raw.so",
                 env::var("CC").unwrap_or_else(|_| "cc".to_owned()),
@@ -45,7 +45,7 @@ fn main() -> io::Result<()> {
     };
 
     println!("cargo:rerun-if-env-changed=PATH");
-    println!("cargo:rerun-if-changed=upstream/raw.patch");
+    println!("cargo:rerun-if-changed=patch/raw.patch");
     println!("cargo:rerun-if-changed={script}");
     if let Some(compiler) = env::var_os("PATH")
         .iter()

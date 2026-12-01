@@ -2,7 +2,7 @@
 
 PadNorm 使用 VIIPER 的 DualSense、DualSense Edge 和 Xbox 360 设备接口创建同型号虚拟 USB 手柄。实体输入由 SDL Gamepad 提供。DualSense 的虚拟报告和 Feature 响应由 VIIPER 生成，震动和可识别的灯色经 SDL 返回实体。
 
-本项目的源码补丁 `raw.patch` 基于 [VIIPER 源码提交 ef817d51ca1175c86c6c485c0bf52822c5d6ae49](https://github.com/Alia5/VIIPER/tree/ef817d51ca1175c86c6c485c0bf52822c5d6ae49)，沿用 GPL-3.0。补丁提供实际监听端口查询、USB/IP 总线访问同步和高速轮询间隔修正，并修正 DualSense 反馈回调同步、双触点 ID 和虚拟 USB 产品名称串用。官方发行文件位于 `third_party/viiper/`。
+本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER 源码提交 ef817d51ca1175c86c6c485c0bf52822c5d6ae49](https://github.com/Alia5/VIIPER/tree/ef817d51ca1175c86c6c485c0bf52822c5d6ae49)，沿用 GPL-3.0。补丁提供实际监听端口查询、USB/IP 总线访问同步和高速轮询间隔修正，并修正 DualSense 反馈回调同步、双触点 ID 和虚拟 USB 产品名称串用。官方发行文件位于 `third_party/viiper/`。
 
 从仓库根目录运行 `cargo build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
 

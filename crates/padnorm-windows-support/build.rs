@@ -9,7 +9,7 @@ use std::process::Command;
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
-    println!("cargo:rerun-if-changed=build_support.rs");
+    println!("cargo:rerun-if-changed=build.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }

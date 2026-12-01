@@ -23,15 +23,17 @@ Vision_output/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build_support.rs           准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可，写入 Cargo 产物目录
+│   │   ├── build.rs                   准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可，写入 Cargo 产物目录
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
+│   │   ├── build.rs                   构建并部署 Windows/Linux VIIPER 原生运行库
+│   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
-│   │   └── upstream/                   固定上游补丁、构建说明、组件 Cargo 入口和 Windows/Linux 原生构建脚本
+│   │   └── scripts/                    构建说明和 Windows/Linux 原生构建脚本
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约

@@ -1,6 +1,6 @@
 #![cfg(any(windows, unix))]
 
-include!("../crates/padnorm-viiper/upstream/preparation.rs");
+include!("../crates/padnorm-viiper/build.rs");
 
 #[test]
 #[expect(clippy::disallowed_methods, reason = "构造目录链接拦截夹具")]

@@ -12,6 +12,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
 fi
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+patch="$script_dir/../patch/raw.patch"
 repo=$(cd -- "$script_dir/../../.." && pwd -P)
 cache="$repo/.tmp/viiper_raw_linux"
 output=${1:-"$repo/target/viiper_raw_linux"}
@@ -31,7 +32,7 @@ exec 9>"$cache/build.lock"
 flock 9
 signature() {
     printf '%s\n' "$CC"
-    sha256sum -- "$script_dir/build_viiper_raw.sh" "$script_dir/raw.patch" "$library" "$header"
+    sha256sum -- "$script_dir/build_viiper_raw.sh" "$patch" "$library" "$header"
     if [[ -f $compiler ]]; then
         sha256sum -- "$compiler"
     fi
@@ -76,7 +77,7 @@ export GOPATH="$cache/gopath" GOCACHE="$cache/gocache"
 go="$work/go/bin/go"
 cd -- "$work/VIIPER-$commit"
 # 解压目录可能位于 PadNorm 仓库内，补丁以 VIIPER 源码目录为根。
-GIT_CEILING_DIRECTORIES="$work" git apply "$script_dir/raw.patch"
+GIT_CEILING_DIRECTORIES="$work" git apply "$patch"
 "$go" test -mod=readonly ./device/dualsense ./internal/server/usb -count=1 -timeout=30s
 "$go" build -mod=readonly -trimpath '-ldflags=-buildid=' -buildmode=c-shared \
     -o "$work/libVIIPER_raw.so" ./lib/viiper
