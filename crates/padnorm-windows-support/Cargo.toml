@@ -15,6 +15,7 @@ test-support = []
 
 [target.'cfg(windows)'.dependencies]
 libloading = { workspace = true }
+padnorm-wait = { workspace = true }
 raw-window-handle = { version = "0.6.2", features = ["std"] }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }

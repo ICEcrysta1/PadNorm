@@ -5,6 +5,7 @@ members = [
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
     "crates/padnorm-viiper",
+    "crates/padnorm-wait",
     "crates/padnorm-windows-support",
 ]
 exclude = ["plugins"]
@@ -32,6 +33,7 @@ iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper" }
+padnorm-wait = { path = "crates/padnorm-wait", version = "0.1.0" }
 
 # 外部
 # 在线仓库的后台 HTTP(S) 请求，不启用 Cookie、压缩及 JSON 专用功能。
@@ -125,6 +127,7 @@ iced-controls = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-viiper = { workspace = true }
+padnorm-wait = { workspace = true }
 resvg = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }

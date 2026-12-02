@@ -13,6 +13,7 @@ crates/
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               VIIPER 运行库路径、Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
+├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     调用对应平台的原生构建脚本并部署运行库
     ├── patch/raw.patch              固定上游源码版本的补丁

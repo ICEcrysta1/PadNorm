@@ -2,6 +2,7 @@
 
 use std::io;
 
+use iced_controls::graphics::leader::Side;
 use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
@@ -9,7 +10,6 @@ use iced_controls::style::DEFAULT_MAPPING_BUTTON_SIZE;
 use serde::Deserialize;
 
 use super::super::Selection;
-use super::leader::Side;
 use crate::i18n::message;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);

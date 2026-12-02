@@ -3,7 +3,6 @@
 pub(super) mod diagram;
 mod icons;
 mod layout;
-mod leader;
 pub(super) mod other_config;
 mod positions;
 mod properties;

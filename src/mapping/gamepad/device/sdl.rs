@@ -239,7 +239,7 @@ impl Sdl {
         timeout: Duration,
         restarted: bool,
     ) -> io::Result<Option<Sample>> {
-        crate::wait::wait_for(timeout, Duration::from_millis(50), || {
+        padnorm_wait::wait_for(timeout, Duration::from_millis(50), || {
             self.poll(|_, _| {})?;
             if let Some(sample) = self.sample_on_path(id) {
                 return Ok(Some(sample));

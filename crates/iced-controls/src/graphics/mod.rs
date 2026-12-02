@@ -25,6 +25,7 @@
 mod flow;
 mod glow;
 mod graphic;
+pub mod leader;
 mod svg;
 
 pub use flow::AnimationStatus;

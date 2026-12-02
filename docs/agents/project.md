@@ -26,7 +26,7 @@ Vision_output/
 │   │   ├── src/io.rs                   文本与字节读取、排他创建、同目录替换、流式写入、配置读改写和修复写回
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
 │   │   └── tests/src/io_test.rs        排他新建、并发比较替换及流式中断回滚
-│   ├── iced-controls/                 独立的 Iced 控件与 SVG 光效包，调用方提供内容、样式、消息及可选动画状态
+│   ├── iced-controls/                 独立的 Iced 控件、SVG 光效及引线路由包，调用方提供内容、样式、消息及可选动画状态
 │   │   ├── src/
 │   │   │   ├── lib.rs                声明职责模块并重导出公开接口
 │   │   │   ├── buttons/              mod.rs、按钮、分段按钮与开关
@@ -38,13 +38,15 @@ Vision_output/
 │   │   │   │   ├── graphic.rs        SVG 与 PNG 等比显示、指定色值替换、像素缓存与抗锯齿
 │   │   │   │   ├── svg.rs            可见范围、原色与线稿纹理、选区裁剪、命中及光效样式
 │   │   │   │   ├── glow.rs           内外发光卷积与衰减、剪影、流光轮廓与相位场
+│   │   │   │   ├── leader.rs         引线折角、避障、共享路径与接入
 │   │   │   │   └── flow.rs           GPU 外发光与流光、纹理缓存及由宿主状态驱动的动画计时
 │   │   │   ├── layout.rs             几何与尺寸类型、布局原语、字段、面板与滚动区
 │   │   │   ├── render.rs             重导出自绘控件、图像、SVG 句柄与网格接口，着色器和 WGPU 供包内使用
 │   │   │   ├── runtime.rs            应用启动、窗口、任务与订阅接口
 │   │   │   ├── style.rs              主题、字体、默认控件尺寸与间距、圆角及实例覆盖
 │   │   │   └── text.rs               文字、富文本与共用标签
-│   │   └── tests/src/                 镜像源码职责目录，验证控件样式与交互、SVG 几何和独立光效
+│   │   └── tests/src/                 镜像源码职责目录，验证控件样式与交互、SVG 几何、独立光效及引线路由
+│   │       └── graphics/leader_test.rs  折角路径、共享行及出发方向
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
@@ -53,6 +55,9 @@ Vision_output/
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
+│   ├── padnorm-wait/                   主程序与 Windows 支持包共用的同步等待原语
+│   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
+│   │   └── tests/src/lib_test.rs        探测间隔、截止时间、中断与错误返回
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   构建并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
@@ -66,8 +71,7 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         正式应用入口，仅调用 app::run
-│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口、同步等待与Windows ui，合并操作和回滚错误
-│   ├── wait.rs                         同步重试与就绪探测，可中断延时及事件等待，统一检查截止时间与停止标志
+│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、本地化、共享素材入口与Windows ui，合并操作和回滚错误
 │   ├── i18n/
 │   │   ├── mod.rs                      本地化模块声明与统一入口
 │   │   ├── language.rs                 统一登记语言代码、显示名与译文模块，维护当前语言及切换通知
@@ -151,8 +155,7 @@ Vision_output/
 │   │   │           ├── mod.rs          映射视图模块声明与导出
 │   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射工作区和属性栏入口
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
-│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线路由、分档纹理、映射目标图标及 SVG 错误本地化
-│   │   │           ├── leader.rs       引线折角、避障和共享路径
+│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区和引线参数、分档纹理、映射目标图标及 SVG 错误本地化
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
@@ -328,7 +331,6 @@ Vision_output/
 │       │   │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步
 │       │   │   │   └── view/
 │       │   │   │       ├── diagram_test.rs       布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
-│       │   │   │       ├── leader_test.rs        折角路径、共享行及出发方向
 │       │   │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
 │       │   │   │       └── properties_test.rs    切换选区后的曲线属性栏首帧
 │       │   │   ├── plugin/

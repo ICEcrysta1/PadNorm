@@ -12,7 +12,6 @@ pub mod mapping;
 pub mod messages;
 pub mod plugins;
 pub mod settings;
-mod wait;
 
 #[cfg(padnorm_desktop)]
 mod ui;
