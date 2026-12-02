@@ -39,8 +39,6 @@ use crate::style::Style;
 use crate::text::caption;
 use crate::text::label;
 
-pub const PROPERTY_PADDING: f32 = 20.0;
-
 /// 三个区域共用的面板，页面继续设置自身的内边距和内容。
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
@@ -55,7 +53,7 @@ pub fn panel<'a, Message: 'a>(
             background: Some(background.into()),
             border: Border {
                 color: palette.outline,
-                width: 1.0,
+                width: palette.dimensions.outline_width,
                 radius: palette.panel_radius,
             },
             ..container::Style::default()
@@ -78,18 +76,18 @@ pub fn selection_summary<'a, Message: 'a>(
             })
             .color(palette.blue_text),
     ]
-    .spacing(4)
+    .spacing(palette.dimensions.summary_text_spacing)
     .width(Fill);
     if let Some(detail) = detail {
         text = text.push(caption(palette, detail));
     }
     container(
         row![icon, text]
-            .spacing(8)
+            .spacing(palette.dimensions.summary_spacing)
             .align_y(alignment::Vertical::Center),
     )
     .width(Fill)
-    .padding(8)
+    .padding(palette.dimensions.summary_padding)
     .style(move |_| container::Style {
         background: Some(palette.accent_background.into()),
         border: Border {
@@ -116,8 +114,6 @@ fn scrollable_style(
     style
 }
 
-pub const PANEL_SCROLL_INSET: f32 = 8.0;
-
 pub fn panel_scroll<'a, Message: 'a>(
     palette: impl Into<Style>,
     content: impl Into<Element<'a, Message>>,
@@ -126,10 +122,10 @@ pub fn panel_scroll<'a, Message: 'a>(
     let palette = palette.into();
     scroll_column(
         palette,
-        container(content)
-            .width(Fill)
-            .padding(padding.right(palette.scrollbar_width + 2.0 * palette.panel_scroll_inset)),
-        scrollable::Scrollbar::default().margin(palette.panel_scroll_inset),
+        container(content).width(Fill).padding(padding.right(
+            palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset,
+        )),
+        scrollable::Scrollbar::default().margin(palette.dimensions.panel_scroll_inset),
     )
     .height(Fill)
 }
@@ -143,8 +139,8 @@ pub(super) fn scroll_column<'a, Message: 'a>(
         .style(move |theme, status| scrollable_style(palette, theme, status))
         .direction(scrollable::Direction::Vertical(
             scrollbar
-                .width(palette.scrollbar_width)
-                .scroller_width(palette.scrollbar_width),
+                .width(palette.dimensions.scrollbar_width)
+                .scroller_width(palette.dimensions.scrollbar_width),
         ))
 }
 
@@ -154,55 +150,59 @@ pub fn list_panel<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let padding = palette.dimensions.list_padding;
     panel(
         palette,
         column![
-            container(header).padding([0, 20]),
+            container(header).padding([0.0, padding]),
             panel_scroll(
                 palette,
                 content,
                 Padding::ZERO
-                    .bottom(20.0 - palette.panel_scroll_inset)
-                    .left(20.0)
+                    .bottom((padding - palette.dimensions.panel_scroll_inset).max(0.0))
+                    .left(padding)
             ),
         ]
-        .spacing(16)
-        .padding(Padding::ZERO.top(20.0).bottom(palette.panel_scroll_inset)),
+        .spacing(palette.dimensions.list_spacing)
+        .padding(
+            Padding::ZERO
+                .top(padding)
+                .bottom(palette.dimensions.panel_scroll_inset),
+        ),
         palette.background,
     )
     .into()
 }
 
-/// 右栏内容随同留白滚动，页脚固定；沿用映射页的滚动条预留与20px内容边距。
+/// 右栏内容随同留白滚动，页脚固定并与内容对齐。
 pub fn property_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
     content: impl Into<Element<'a, Message>>,
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let padding = palette.dimensions.property_padding;
     let editor = panel_scroll(
         palette,
         content,
         Padding::ZERO
-            .top(PROPERTY_PADDING - palette.panel_scroll_inset)
-            .left(PROPERTY_PADDING),
+            .top((padding - palette.dimensions.panel_scroll_inset).max(0.0))
+            .left(padding),
     )
     .width(Fill);
     column![
         editor,
         container(footer)
-            .padding(
-                Padding::ZERO
-                    .left(PROPERTY_PADDING)
-                    .right(palette.scrollbar_width + 2.0 * palette.panel_scroll_inset)
-            )
+            .padding(Padding::ZERO.left(padding).right(
+                palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
+            ))
             .width(Fill)
     ]
-    .spacing(14)
+    .spacing(palette.dimensions.property_spacing)
     .padding(Padding {
-        top: palette.panel_scroll_inset,
+        top: palette.dimensions.panel_scroll_inset,
         right: 0.0,
-        bottom: PROPERTY_PADDING,
+        bottom: padding,
         left: 0.0,
     })
     .width(Fill)
@@ -218,16 +218,16 @@ pub fn field<'a, Message: 'a>(
 ) -> Column<'a, Message> {
     let palette = palette.into();
     column![label(palette, title).color(palette.text), content.into(),]
-        .spacing(10)
+        .spacing(palette.dimensions.field_spacing)
         .width(Fill)
 }
 
 #[expect(clippy::disallowed_methods, reason = "统一绘制列表分隔线")]
 pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
     let palette = palette.into();
-    rule::horizontal(1).style(move |_| rule::Style {
+    rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
         color: palette.control_hover,
-        radius: 0.0.into(),
+        radius: palette.divider_radius,
         fill_mode: rule::FillMode::Full,
         snap: true,
     })
@@ -240,7 +240,8 @@ pub fn notice<'a, Message: 'a>(
     detail: &'a str,
 ) -> Column<'a, Message> {
     let palette = palette.into();
-    let dot = container(space().width(5).height(5)).style(move |_| container::Style {
+    let size = palette.dimensions.notice_dot_size;
+    let dot = container(space().width(size).height(size)).style(move |_| container::Style {
         background: Some(palette.warning.into()),
         border: Border {
             radius: palette.notice_radius,
@@ -250,11 +251,11 @@ pub fn notice<'a, Message: 'a>(
     });
     column![
         row![dot, caption(palette, message).color(palette.warning_text),]
-            .spacing(6)
+            .spacing(palette.dimensions.notice_title_spacing)
             .align_y(alignment::Vertical::Center),
         caption(palette, detail),
     ]
-    .spacing(5)
+    .spacing(palette.dimensions.notice_detail_spacing)
 }
 
 /// 创建可按需设置宽高的留白。

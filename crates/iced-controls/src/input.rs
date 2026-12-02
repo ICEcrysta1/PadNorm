@@ -17,7 +17,7 @@ pub fn view<'a, Message: Clone>(
     let palette = palette.into();
     raw(placeholder, value)
         .width(Fill)
-        .padding([9, 10])
+        .padding(palette.dimensions.input_padding)
         .font(palette.font)
         .size(palette.text_size)
         .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
@@ -34,7 +34,7 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
                 Status::Hovered => palette.outline,
                 Status::Active | Status::Disabled => palette.control_outline,
             },
-            width: 1.0,
+            width: palette.dimensions.outline_width,
             radius: palette.input_radius,
         },
         icon: palette.text,

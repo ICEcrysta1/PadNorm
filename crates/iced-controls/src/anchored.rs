@@ -31,13 +31,14 @@ pub struct Anchor {
     pub content: Rectangle,
 }
 
-type ContentLayout<Message> = fn(
-    &mut dyn Widget<Message, Theme, Renderer>,
-    &mut widget::Tree,
-    &Renderer,
-    Anchor,
-    Size,
-) -> layout::Node;
+type ContentLayout<'a, Message> = dyn Fn(
+        &mut dyn Widget<Message, Theme, Renderer>,
+        &mut widget::Tree,
+        &Renderer,
+        Anchor,
+        Size,
+    ) -> layout::Node
+    + 'a;
 type Shortcut<'a, Message> = dyn Fn(&Event, keyboard::Modifiers, Rectangle, mouse::Cursor, &mut Shell<'_, Message>) -> bool
     + 'a;
 type Content<'a, Message> =
@@ -52,7 +53,7 @@ struct State {
 pub struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
     content: Content<'a, Message>,
-    position: ContentLayout<Message>,
+    position: Box<ContentLayout<'a, Message>>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
     enabled: bool,
 }
@@ -60,12 +61,19 @@ impl<'a, Message> Anchored<'a, Message> {
     pub fn new(
         trigger: Button<'a, ()>,
         content: impl FnOnce() -> Element<'a, Message> + 'a,
-        position: ContentLayout<Message>,
+        position: impl Fn(
+            &mut dyn Widget<Message, Theme, Renderer>,
+            &mut widget::Tree,
+            &Renderer,
+            Anchor,
+            Size,
+        ) -> layout::Node
+        + 'a,
     ) -> Self {
         Self {
             trigger: trigger.into(),
             content: LazyCell::new(Box::new(content)),
-            position,
+            position: Box::new(position),
             on_shortcut: None,
             enabled: true,
         }
@@ -257,7 +265,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
                     bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
                     content: trigger.bounds() + translation,
                 },
-                position: self.position,
+                position: self.position.as_ref(),
                 parent_viewport: *viewport,
             }))
         })
@@ -269,7 +277,7 @@ struct Panel<'a, 'b, Message> {
     tree: &'a mut widget::Tree,
     open: &'a mut bool,
     anchor: Anchor,
-    position: ContentLayout<Message>,
+    position: &'a ContentLayout<'b, Message>,
     parent_viewport: Rectangle,
 }
 

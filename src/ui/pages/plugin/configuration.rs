@@ -1,7 +1,6 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
 use iced_controls::Element;
-use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
@@ -157,7 +156,11 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            slider::parallel(first, editor(index, next), control_layout::PROPERTY_PADDING)
+            slider::parallel(
+                first,
+                editor(index, next),
+                iced_controls::style::DEFAULT_PROPERTY_PADDING,
+            )
         } else {
             first
         });

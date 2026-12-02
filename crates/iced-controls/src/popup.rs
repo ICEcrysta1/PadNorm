@@ -15,14 +15,14 @@ use crate::anchored::Anchor;
 use crate::anchored::Anchored;
 use crate::style::Style;
 
-pub const CONTENT_PADDING: f32 = 10.0;
-
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
     trigger: Button<'a, ()>,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let padding = palette.dimensions.popup_padding;
+    let gap = palette.dimensions.popup_gap;
     let content = content.into();
     Element::new(Anchored::new(
         trigger,
@@ -37,10 +37,12 @@ pub fn panel<'a, Message: 'a>(
             )
             .width(Length::Shrink)
             .height(Length::Shrink)
-            .padding(CONTENT_PADDING)
+            .padding(padding)
             .into()
         },
-        position,
+        move |content, tree, renderer, anchor, bounds| {
+            position(content, tree, renderer, anchor, bounds, padding, gap)
+        },
     ))
 }
 
@@ -50,8 +52,9 @@ fn position<Message>(
     renderer: &Renderer,
     anchor: Anchor,
     bounds: Size,
+    padding: f32,
+    gap: f32,
 ) -> layout::Node {
-    let gap = 6.0;
     let above = (anchor.bounds.y - gap).max(0.0);
     let below = (bounds.height - anchor.bounds.y - anchor.bounds.height - gap).max(0.0);
     let node = content.layout(
@@ -61,8 +64,7 @@ fn position<Message>(
     );
     let position = Point::new(
         // 面板和菜单按钮各有一层留白，图标内容仍与触发图标对齐。
-        (anchor.content.x - CONTENT_PADDING * 2.0)
-            .clamp(0.0, (bounds.width - node.size().width).max(0.0)),
+        (anchor.content.x - padding * 2.0).clamp(0.0, (bounds.width - node.size().width).max(0.0)),
         if node.size().height <= below {
             anchor.bounds.y + anchor.bounds.height + gap
         } else {

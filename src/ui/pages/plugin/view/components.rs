@@ -99,7 +99,7 @@ pub(super) fn sort_menu(
             button::Tone::Menu,
         )
         .width(Fill)
-        .padding([8.0, popup::CONTENT_PADDING])
+        .padding([8.0, iced_controls::style::DEFAULT_POPUP_PADDING])
         .on_press(on_select(order))
     };
     popup::panel(

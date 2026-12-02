@@ -2,10 +2,10 @@
 
 use std::io;
 
-use iced_controls::button::MAPPING_BUTTON_SIZE;
 use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
+use iced_controls::style::DEFAULT_MAPPING_BUTTON_SIZE;
 use serde::Deserialize;
 
 use super::super::Selection;
@@ -16,7 +16,7 @@ pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;
 pub(super) const IMAGE_TOP: f32 = 22.0;
 pub(super) const BUTTON_PITCH: f32 = 50.0;
-const BUTTON: Size = Size::new(MAPPING_BUTTON_SIZE, MAPPING_BUTTON_SIZE);
+const BUTTON: Size = Size::new(DEFAULT_MAPPING_BUTTON_SIZE, DEFAULT_MAPPING_BUTTON_SIZE);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

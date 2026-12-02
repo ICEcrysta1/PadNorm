@@ -42,7 +42,7 @@ Vision_output/
 │   │   ├── src/segmented.rs           分段按钮的选中状态、等宽布局和默认样式
 │   │   ├── src/select.rs              文本和图标下拉的构造、外观、定位与快捷滚轮
 │   │   ├── src/slider.rs              滑块的数值编辑、轨道交互、默认样式和并排布局
-│   │   ├── src/style.rs               主题、颜色、字体、图标接口和实例样式
+│   │   ├── src/style.rs               主题、字体、默认控件尺寸与间距、圆角及实例覆盖
 │   │   ├── src/text.rs                文字、富文本与共用标签
 │   │   └── src/toggle.rs              开关轨道和滑块的尺寸、外观与点击交互
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作

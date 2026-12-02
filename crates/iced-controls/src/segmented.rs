@@ -4,6 +4,7 @@ use std::fmt::Display;
 
 use iced::Border;
 use iced::Fill;
+use iced::Padding;
 use iced::Pixels;
 use iced::widget::Button;
 use iced::widget::Container;
@@ -34,9 +35,10 @@ where
     Message: Clone + 'a,
 {
     let palette = palette.into();
-    let (padding, spacing, height) = match appearance {
-        Appearance::Inset => (3, 3, palette.control_height - 6.0),
-        Appearance::Tabs => (3, 3, 30.0),
+    let padding = palette.dimensions.segmented_padding;
+    let height = match appearance {
+        Appearance::Inset => (palette.dimensions.control_height - 2.0 * padding).max(0.0),
+        Appearance::Tabs => palette.dimensions.segmented_tab_height,
     };
     let (text_size, line_height) = if matches!(appearance, Appearance::Tabs) {
         (palette.caption_size, palette.caption_line_height)
@@ -65,10 +67,10 @@ where
                 },
             )
             .height(height)
-            .padding(0)
+            .padding(Padding::ZERO)
             .style(move |_, status| style(palette, appearance, selected, status))
         },
-        spacing,
+        palette.dimensions.segmented_spacing,
     )
     .padding(padding)
     .style(move |_| container::Style {

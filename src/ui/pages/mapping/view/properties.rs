@@ -954,7 +954,7 @@ fn curve_fields(
                 slider::parallel(
                     coordinate(0, "X", x),
                     coordinate(1, "Y", y),
-                    control_layout::PROPERTY_PADDING,
+                    iced_controls::style::DEFAULT_PROPERTY_PADDING,
                 ),
             )
         });

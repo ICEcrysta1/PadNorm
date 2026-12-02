@@ -4,6 +4,7 @@ use iced::Border;
 use iced::Color;
 use iced::Element;
 use iced::Length;
+use iced::Padding;
 use iced::alignment;
 pub use iced::widget::button::Button;
 pub use iced::widget::button::Status;
@@ -39,14 +40,12 @@ pub fn view<'a, Message: 'a>(
     raw(content)
         .width(Length::Shrink)
         .padding(if matches!(tone, Tone::Text | Tone::ListEntry) {
-            [0, 0]
+            palette.dimensions.text_button_padding
         } else {
-            [9, 13]
+            palette.dimensions.button_padding
         })
         .style(move |_, status| style(palette, tone, status))
 }
-
-pub const MAPPING_BUTTON_SIZE: f32 = 40.0;
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
 pub fn mapping<'a, Message: Clone + 'a>(
@@ -57,12 +56,14 @@ pub fn mapping<'a, Message: Clone + 'a>(
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let dimensions = palette.dimensions;
+    let size = dimensions.mapping_button_size;
     let opacity = if on_press.is_some() { 1.0 } else { 0.4 };
-    let icon = container(icon.view(32, opacity)).center(MAPPING_BUTTON_SIZE);
+    let icon = container(icon.view(dimensions.mapping_icon_size, opacity)).center(size);
     let button = raw(icon)
-        .width(MAPPING_BUTTON_SIZE)
-        .height(MAPPING_BUTTON_SIZE)
-        .padding(0)
+        .width(size)
+        .height(size)
+        .padding(Padding::ZERO)
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let mut style = style(
@@ -80,7 +81,12 @@ pub fn mapping<'a, Message: Clone + 'a>(
             }
             style
         });
-    let marker = container(space().width(6).height(6)).style(move |_| container::Style {
+    let marker = container(
+        space()
+            .width(dimensions.indicator_size)
+            .height(dimensions.indicator_size),
+    )
+    .style(move |_| container::Style {
         background: dirty.then(|| palette.warning.scale_alpha(opacity).into()),
         border: Border {
             radius: palette.indicator_radius,
@@ -91,9 +97,9 @@ pub fn mapping<'a, Message: Clone + 'a>(
     stack![
         button,
         container(marker)
-            .width(MAPPING_BUTTON_SIZE)
-            .height(MAPPING_BUTTON_SIZE)
-            .padding(3)
+            .width(size)
+            .height(size)
+            .padding(dimensions.indicator_inset)
             .align_x(alignment::Horizontal::Right),
     ]
     .into()
@@ -161,7 +167,7 @@ pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style 
             width: if matches!(tone, Tone::Text | Tone::Menu) {
                 0.0
             } else {
-                1.0
+                palette.dimensions.outline_width
             },
             radius: palette.button_radius,
         },

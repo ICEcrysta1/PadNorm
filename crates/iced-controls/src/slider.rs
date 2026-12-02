@@ -43,7 +43,15 @@ pub fn view<'a, Message: Clone + 'a>(
     on_change: Option<impl Fn(f32) -> Message + Clone + 'a>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let width = (display.chars().count().max(5) as f32 * palette.text_size * 0.65 + 8.0).ceil();
+    let dimensions = palette.dimensions;
+    let padding = dimensions.number_input_padding;
+    let characters = display
+        .chars()
+        .count()
+        .max(dimensions.number_input_min_chars);
+    let width = (characters as f32 * palette.text_size * dimensions.number_input_glyph_width_ratio
+        + (padding.left + padding.right))
+        .ceil();
     with_style(
         heading,
         SliderValue {
@@ -60,7 +68,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 font: palette.font,
                 text_size: palette.text_size,
                 line_height: text::LineHeight::Absolute(palette.text_line_height.into()),
-                padding: [0, 4].into(),
+                padding,
                 style: move |theme: &Theme, status| {
                     let mut style = super::input::style(palette, theme, status);
                     style.border.radius = palette.number_radius;
@@ -77,7 +85,7 @@ pub fn view<'a, Message: Clone + 'a>(
             track: move |_: &Theme, _| native_slider::Style {
                 rail: native_slider::Rail {
                     backgrounds: (palette.blue.into(), palette.control_outline.into()),
-                    width: 4.0,
+                    width: dimensions.slider_rail_thickness,
                     border: Border {
                         radius: palette.slider_radius,
                         ..Border::default()
@@ -98,10 +106,10 @@ pub fn view<'a, Message: Clone + 'a>(
                     ..Border::default()
                 },
             },
-            track_height: 14.0,
-            read_only_girth: 4.0,
-            header_spacing: 8.0,
-            spacing: 5.0,
+            track_height: dimensions.slider_height,
+            read_only_girth: dimensions.slider_rail_thickness,
+            header_spacing: dimensions.slider_header_spacing,
+            spacing: dimensions.slider_spacing,
         },
     )
 }

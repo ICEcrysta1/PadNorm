@@ -66,7 +66,7 @@ where
         })
         .into();
     }
-    let arrow_width = text_size.min(8.0);
+    let arrow_width = text_size.min(palette.dimensions.select_arrow_max_size);
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
     let header = button::raw(
         row![
@@ -84,7 +84,7 @@ where
                 |render| render(arrow_width, palette.text),
             ),
         ]
-        .spacing(8)
+        .spacing(palette.dimensions.select_spacing)
         .align_y(iced::Center),
     )
     .width(Fill)
@@ -122,10 +122,17 @@ where
     Message: Clone + 'a,
 {
     let palette = palette.into();
+    let dimensions = palette.dimensions;
+    let icon_size = dimensions.select_icon_size;
     let selected_icon: Element<'_, ()> = selected
         .as_ref()
-        .map(|value| icon(value.clone()).view(32, 1.0))
-        .unwrap_or_else(|| space().width(32).height(32).into());
+        .map(|value| icon(value.clone()).view(icon_size, 1.0))
+        .unwrap_or_else(|| {
+            space()
+                .width(icon_size as f32)
+                .height(icon_size as f32)
+                .into()
+        });
     let header = button::raw(
         row![
             selected_icon,
@@ -136,33 +143,33 @@ where
                 .width(Fill),
             text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
                 .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
-                .size(12)
+                .size(dimensions.icon_select_arrow_size)
                 .color(palette.text),
         ]
-        .spacing(8)
+        .spacing(dimensions.select_spacing)
         .align_y(iced::Center),
     )
     .width(Fill)
-    .height(40)
-    .padding([4, 12])
+    .height(palette.dimensions.control_height)
+    .padding(dimensions.icon_select_padding)
     .style(move |_, status| header_style(palette, status));
     let row = move |option: &T, is_selected| {
         option_row(
             palette,
             row![
-                icon(option.clone()).view(32, 1.0),
+                icon(option.clone()).view(icon_size, 1.0),
                 text(label(option))
                     .font(palette.font)
                     .size(palette.text_size)
                     .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
                     .width(Fill),
             ]
-            .spacing(8)
+            .spacing(dimensions.select_spacing)
             .align_y(iced::Center),
             is_selected,
-            Padding::from([4, 12]),
+            dimensions.icon_select_padding,
         )
-        .height(40)
+        .height(palette.dimensions.control_height)
     };
     dropdown(options, selected, on_select, header, row, move |rows| {
         menu(palette, rows)
@@ -179,7 +186,7 @@ fn header_style(palette: Style, status: button::Status) -> button::Style {
             } else {
                 palette.control_outline
             },
-            width: 1.0,
+            width: palette.dimensions.outline_width,
             radius: palette.select_trigger_radius,
         },
         ..Default::default()
@@ -221,16 +228,20 @@ fn option_row<'a, Message: 'a>(
 
 fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'a, Message> {
     container(
-        super::layout::scroll_column(palette, rows, scrollable::Scrollbar::default().spacing(4))
-            .width(Fill),
+        super::layout::scroll_column(
+            palette,
+            rows,
+            scrollable::Scrollbar::default().spacing(palette.dimensions.select_scrollbar_spacing),
+        )
+        .width(Fill),
     )
     .width(Fill)
-    .padding(1)
+    .padding(palette.dimensions.select_panel_padding)
     .style(move |_| container::Style {
         background: Some(palette.background.into()),
         border: Border {
             color: palette.control_outline,
-            width: 1.0,
+            width: palette.dimensions.outline_width,
             radius: palette.select_panel_radius,
         },
         ..container::Style::default()

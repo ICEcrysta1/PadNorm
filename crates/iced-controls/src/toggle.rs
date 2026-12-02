@@ -22,7 +22,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let palette = palette.into();
     let enabled = on_press.is_some();
     let opacity = if enabled { 1.0 } else { 0.45 };
-    // Iced 的 Toggler 固定为 2:1，这里用按钮组合保持设计稿的 30×18 尺寸。
+    // 用按钮组合使轨道与滑块可以独立设置宽高。
     let thumb = move |_: &iced::Theme| container::Style {
         background: Some(
             if value && enabled {
@@ -43,9 +43,9 @@ pub fn view<'a, Message: Clone + 'a>(
         value,
         on_press,
         ToggleLayout {
-            track: Size::new(30.0, 18.0),
-            thumb: Size::new(12.0, 12.0),
-            padding: 3.into(),
+            track: palette.dimensions.toggle_track_size,
+            thumb: palette.dimensions.toggle_thumb_size,
+            padding: palette.dimensions.toggle_padding,
         },
         move |_, status| {
             let background = if value {

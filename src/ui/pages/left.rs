@@ -330,7 +330,7 @@ impl Sidebar {
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = control_layout::PANEL_SCROLL_INSET;
+        let scrollbar_inset = iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
         let settings = button::view(
             palette,
             row![

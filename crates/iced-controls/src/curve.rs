@@ -65,16 +65,16 @@ pub fn preview<Message: 'static>(
                 caption(palette, maximum)
             ],
         ]
-        .spacing(8)
+        .spacing(palette.dimensions.curve_spacing)
         .width(Fill),
     )
-    .padding(12)
+    .padding(palette.dimensions.curve_padding)
     .width(Fill)
     .style(move |_| container::Style {
         background: Some(palette.background.into()),
         border: Border {
             color: palette.control_outline,
-            width: 1.0,
+            width: palette.dimensions.outline_width,
             radius: palette.curve_radius,
         },
         ..container::Style::default()
@@ -82,7 +82,6 @@ pub fn preview<Message: 'static>(
     .into()
 }
 
-const MARKER_RADIUS: f32 = 2.5;
 const MARKER_HIT_RADIUS: f32 = 7.0;
 const REMOVE_DISTANCE: f32 = 24.0;
 
@@ -107,10 +106,11 @@ struct Drag {
     outside: bool,
 }
 
-fn plot_area(bounds: Rectangle) -> Rectangle {
-    let side = (bounds.width - MARKER_RADIUS * 2.0).max(0.0);
+fn plot_area(bounds: Rectangle, marker_size: f32) -> Rectangle {
+    let side = (bounds.width - marker_size).max(0.0);
+    let inset = marker_size / 2.0;
     Rectangle::new(
-        bounds.position() + Vector::new(MARKER_RADIUS, MARKER_RADIUS),
+        bounds.position() + Vector::new(inset, inset),
         Size::new(side, side),
     )
 }
@@ -121,11 +121,12 @@ fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
 
 impl<F> Plot<F> {
     fn marker_at(&self, area: Rectangle, point: Point) -> Option<(usize, Point)> {
+        let hit_radius = MARKER_HIT_RADIUS.max(self.palette.dimensions.curve_marker_size / 2.0);
         self.markers
             .iter()
             .copied()
             .map(|(id, marker)| (id, project(area, marker)))
-            .filter(|(_, center)| center.distance(point) <= MARKER_HIT_RADIUS)
+            .filter(|(_, center)| center.distance(point) <= hit_radius)
             .min_by(|a, b| a.1.distance(point).total_cmp(&b.1.distance(point)))
     }
 }
@@ -175,7 +176,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         };
         let drag = tree.state.downcast_mut::<Option<Drag>>();
         let bounds = layout.bounds();
-        let area = plot_area(bounds);
+        let area = plot_area(bounds, self.palette.dimensions.curve_marker_size);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 *drag = cursor
@@ -265,10 +266,11 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
     ) {
         let palette = self.palette;
         let bounds = layout.bounds();
-        if bounds.width <= MARKER_RADIUS * 2.0 || !bounds.intersects(viewport) {
+        let marker_size = palette.dimensions.curve_marker_size;
+        if bounds.width <= marker_size || !bounds.intersects(viewport) {
             return;
         }
-        let area = plot_area(bounds);
+        let area = plot_area(bounds, marker_size);
         let side = area.width;
         let origin = area.position();
         let position = |point| project(area, point);
@@ -337,14 +339,14 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             .as_ref()
             .filter(|drag| drag.outside)
             .map(|drag| drag.id);
+        let marker_radius = marker_size / 2.0;
         for &(id, marker) in &self.markers {
             let center = position(marker);
-            let diameter = MARKER_RADIUS * 2.0;
             renderer.fill_quad(
                 renderer::Quad {
                     bounds: Rectangle::new(
-                        center - Vector::new(MARKER_RADIUS, MARKER_RADIUS),
-                        Size::new(diameter, diameter),
+                        center - Vector::new(marker_radius, marker_radius),
+                        Size::new(marker_size, marker_size),
                     ),
                     border: Border {
                         radius: palette.curve_marker_radius,
