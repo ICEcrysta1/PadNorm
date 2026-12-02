@@ -25,6 +25,7 @@ use iced_controls::render::svg_renderer as svg;
 use iced_controls::runtime::Subscription;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
+use iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
 use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
@@ -330,7 +331,7 @@ impl Sidebar {
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = theme::DIMENSIONS.panel_scroll_inset;
+        let scrollbar_inset = DEFAULT_PANEL_SCROLL_INSET;
         let settings = button::view(
             palette,
             row![

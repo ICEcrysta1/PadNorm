@@ -358,8 +358,8 @@ mod selection {
     #[test]
     fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         let palette = crate::ui::theme::Palette::default();
+        use crate::assets::keys::button_icon;
         use crate::mapping::GamepadButton;
-        use crate::ui::pages::mapping::button_icon;
 
         let device = crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap();
         let labels = std::cell::RefCell::new(Vec::new());
@@ -380,7 +380,11 @@ mod selection {
             },
             |button| {
                 icons.borrow_mut().push(button);
-                iced_controls::graphics::Icon::from(button_icon(palette, button, device.kind))
+                iced_controls::graphics::Icon::from(button_icon(
+                    button,
+                    device.kind,
+                    palette.mapping_icon_foreground,
+                ))
             },
         );
         let mut tree = widget::Tree::new(&menu);

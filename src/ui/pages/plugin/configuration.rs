@@ -6,19 +6,19 @@ use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::slider;
+use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use super::super::mapping::button_icon;
+use crate::assets::keys::button_icon;
 use crate::i18n::button_label;
 use crate::i18n::localized_text;
 use crate::i18n::message;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
-use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -120,9 +120,9 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                         |button| button_label(*button, device.kind).to_owned(),
                         move |button| {
                             iced_controls::graphics::Icon::from(button_icon(
-                                palette,
                                 button,
                                 device.kind,
+                                palette.mapping_icon_foreground,
                             ))
                         },
                     ));
@@ -157,7 +157,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            slider::parallel(first, editor(index, next), DIMENSIONS.property_padding)
+            slider::parallel(first, editor(index, next), DEFAULT_PROPERTY_PADDING)
         } else {
             first
         });

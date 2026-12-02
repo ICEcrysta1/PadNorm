@@ -18,6 +18,7 @@ use iced_controls::segmented;
 use iced_controls::select;
 use iced_controls::slider;
 use iced_controls::style::Border;
+use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;
@@ -30,9 +31,9 @@ use super::super::CurveEdit;
 use super::super::Message;
 use super::super::Page;
 use super::super::Selection;
-use super::icons::button_icon;
 use super::icons::target_icon;
 use crate::assets::action;
+use crate::assets::keys::button_icon;
 use crate::assets::navigation;
 use crate::i18n::button_label;
 use crate::i18n::localized_text;
@@ -553,7 +554,9 @@ fn binding_fields<'a>(
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
             move |button| button_label(*button, output).to_owned(),
-            move |button| graphics::Icon::from(button_icon(palette, button, output)),
+            move |button| {
+                graphics::Icon::from(button_icon(button, output, palette.mapping_icon_foreground))
+            },
         ),
         Target::Keyboard { keyboard } => select::with_icon(
             palette,
@@ -954,7 +957,7 @@ fn curve_fields(
                 slider::parallel(
                     coordinate(0, "X", x),
                     coordinate(1, "Y", y),
-                    theme::DIMENSIONS.property_padding,
+                    DEFAULT_PROPERTY_PADDING,
                 ),
             )
         });

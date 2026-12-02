@@ -170,11 +170,11 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
             .handle()
             .id()
     );
-    let dpad_icon = |palette| {
-        crate::ui::pages::mapping::button_icon(
-            palette,
+    let dpad_icon = |palette: Palette| {
+        crate::assets::keys::button_icon(
             crate::mapping::GamepadButton::DpadUp,
             crate::mapping::gamepad::device::models::DeviceKind::DualSenseEdge,
+            palette.mapping_icon_foreground,
         )
     };
     let original_icon = dpad_icon(palette);

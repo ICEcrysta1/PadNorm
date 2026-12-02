@@ -5,5 +5,4 @@ pub(super) mod left;
 pub(super) mod main;
 pub(super) mod mapping;
 pub(super) mod plugin;
-pub(super) mod right;
 pub(super) mod setting;

@@ -10,6 +10,7 @@ use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
+use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
 
 use super::super::Message;
@@ -18,7 +19,6 @@ use crate::assets::action;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
-use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 fn item(
@@ -45,7 +45,7 @@ fn item(
         button::Tone::Menu,
     )
     .width(Fill)
-    .padding([8.0, DIMENSIONS.popup_padding])
+    .padding([8.0, DEFAULT_POPUP_PADDING])
     .on_press_maybe(message)
 }
 

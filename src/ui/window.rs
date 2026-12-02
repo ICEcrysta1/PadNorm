@@ -15,6 +15,7 @@ use iced_controls::layout::Size;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
+use iced_controls::layout::panel as control_panel;
 use iced_controls::layout::responsive;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
@@ -26,7 +27,6 @@ use iced_controls::style::Theme;
 use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
-use super::pages::right;
 use super::titlebar;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
@@ -546,9 +546,12 @@ impl Window {
                         Message::LeftSidebar,
                     ),
                     Panel::Main => self.main_page.view().map(Message::MainPage),
-                    Panel::Right => {
-                        right::view(palette, self.main_page.properties()).map(Message::MainPage)
-                    }
+                    Panel::Right => Element::from(control_panel(
+                        palette,
+                        self.main_page.properties(),
+                        palette.panel,
+                    ))
+                    .map(Message::MainPage),
                 };
                 pane_grid::Content::new(content)
             })

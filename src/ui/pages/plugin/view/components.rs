@@ -10,6 +10,7 @@ use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
+use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
 
 use super::super::Message;
@@ -20,7 +21,6 @@ use super::super::state::SortOrder;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::plugins::PluginEntry;
-use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
@@ -100,7 +100,7 @@ pub(super) fn sort_menu(
             button::Tone::Menu,
         )
         .width(Fill)
-        .padding([8.0, DIMENSIONS.popup_padding])
+        .padding([8.0, DEFAULT_POPUP_PADDING])
         .on_press(on_select(order))
     };
     popup::panel(

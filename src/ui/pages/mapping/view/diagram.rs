@@ -44,7 +44,6 @@ use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
-use super::art::GamepadArt;
 use super::icons::target_icon;
 use super::leader;
 use super::leader::Obstacle;
@@ -54,6 +53,7 @@ use super::positions::CANVAS;
 use super::positions::Groups;
 use super::positions::IMAGE_TOP;
 use super::positions::IMAGE_WIDTH;
+use crate::assets::gamepad;
 use crate::i18n::message;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -117,13 +117,22 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
+fn controller_art(id: &str) -> Option<(&'static [u8], &'static str)> {
+    match id {
+        "dualsense_5" => Some(gamepad::DUALSENSE_5),
+        "dualsense_edge" => Some(gamepad::DUALSENSE_EDGE),
+        "xbox_360" => Some(gamepad::XBOX_360),
+        _ => None,
+    }
+}
+
 impl Builtin {
     fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
-        let art = GamepadArt::for_model(device.id)
+        let (svg, layout) = controller_art(device.id)
             .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
         let Definition { layout, controls } =
-            serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
-        let geometry = SvgGeometry::from_line_art(art.svg).map_err(svg_error)?;
+            serde_saphyr::from_str(layout).map_err(io::Error::other)?;
+        let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;
         let expected: Vec<_> = Selection::for_device(device).collect();
         let mut selections = Vec::new();
         let mut active_controls = Vec::new();
