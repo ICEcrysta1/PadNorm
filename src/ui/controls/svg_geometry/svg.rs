@@ -23,13 +23,11 @@ use iced::advanced::layout;
 use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 use iced::mouse;
-use iced::widget::Shader;
+use iced_controls::shader;
 use resvg::tiny_skia;
 use resvg::usvg;
 use serde::Deserialize;
 
-use super::super::graphic::TEXTURE_SCALE;
-use super::super::graphic::rgba_handle;
 use super::flow::FlowProgram;
 use super::flow::HighlightPatch;
 use super::flow::RESIDENT_SIZES;
@@ -40,6 +38,8 @@ use super::glow::INNER_BLUR_RADII;
 use super::glow::outer_blur_field;
 use super::glow::render_inner_glow;
 use super::glow::silhouette;
+use super::graphic::TEXTURE_SCALE;
+use super::graphic::rgba_handle;
 use crate::i18n::message;
 use crate::ui::theme::Palette;
 
@@ -151,10 +151,7 @@ impl ControllerImage {
         let full = Size::new(size.width + padding, size.height + padding);
         let mut program = self.0.clone();
         program.6 = Some(full.width);
-        Shader::new(program)
-            .width(full.width)
-            .height(full.height)
-            .into()
+        shader(program).width(full.width).height(full.height).into()
     }
 }
 

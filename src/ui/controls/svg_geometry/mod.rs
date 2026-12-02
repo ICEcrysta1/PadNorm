@@ -2,6 +2,7 @@
 
 mod flow;
 mod glow;
+pub(super) mod graphic;
 mod svg;
 
 pub(in crate::ui) use svg::ControllerImage;

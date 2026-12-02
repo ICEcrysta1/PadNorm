@@ -16,11 +16,6 @@ pub(super) const TEXT_SIZE: f32 = 14.0;
 pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
-pub(super) const ACTIVE_TOGGLE_KNOB: Color = Color::WHITE;
-// 公共控件尺寸，单位为界面逻辑像素。
-pub(super) const CONTROL_HEIGHT: f32 = 40.0;
-pub(super) const PANEL_RADIUS: f32 = 10.0;
-pub(super) const SCROLLBAR_WIDTH: f32 = 4.0;
 
 // 默认值、Lua 字段和运行时读取使用同一份字段表，避免新增配色时漏接调用入口。
 macro_rules! palette {
@@ -173,3 +168,41 @@ pub(in crate::ui) fn load(
 #[cfg(test)]
 #[path = "../../tests/src/ui/theme_test.rs"]
 mod tests;
+
+impl From<Palette> for iced_controls::style::Style {
+    fn from(palette: Palette) -> Self {
+        Self {
+            accent_background: palette.accent_background,
+            accent_emphasis: palette.accent_emphasis,
+            axis: palette.axis,
+            background: palette.background,
+            blue: palette.blue,
+            blue_text: palette.blue_text,
+            control: palette.control,
+            control_hover: palette.control_hover,
+            control_outline: palette.control_outline,
+            curve: palette.curve,
+            danger: palette.danger,
+            drag_handle: palette.drag_handle,
+            navigation_background: palette.navigation_background,
+            outline: palette.outline,
+            panel: palette.panel,
+            success: palette.success,
+            success_foreground: palette.success_foreground,
+            success_outline: palette.success_outline,
+            success_text: palette.success_text,
+            text: palette.text,
+            text_bright: palette.text_bright,
+            text_primary: palette.text_primary,
+            warning: palette.warning,
+            warning_text: palette.warning_text,
+            font: FONT,
+            text_size: TEXT_SIZE,
+            text_line_height: TEXT_LINE_HEIGHT,
+            caption_size: CAPTION_SIZE,
+            caption_line_height: CAPTION_LINE_HEIGHT,
+            dropdown_arrow: Some(crate::ui::controls::dropdown_arrow),
+            ..Self::default()
+        }
+    }
+}

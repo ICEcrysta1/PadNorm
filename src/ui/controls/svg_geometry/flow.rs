@@ -12,15 +12,15 @@ use iced::advanced::graphics::color;
 use iced::advanced::image;
 use iced::mouse;
 use iced::wgpu;
-use iced::widget::shader;
 use iced::window;
+use iced_controls::shader;
 
-use super::super::graphic::TEXTURE_SCALE;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
 use super::glow::OUTER_BLUR_RADII;
 use super::glow::OUTER_GLOW_OPACITY;
 use super::glow::glow_falloff;
+use super::graphic::TEXTURE_SCALE;
 use super::svg::IMAGE_PADDING;
 
 // 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。

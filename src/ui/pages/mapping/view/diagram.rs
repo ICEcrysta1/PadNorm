@@ -29,16 +29,21 @@ use iced::advanced::layout;
 use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 use iced::mouse;
-use iced::widget::Space;
-use iced::widget::Stack;
-use iced::widget::pin;
-use iced::widget::responsive;
-use iced::widget::sensor;
+use iced_controls::button;
+use iced_controls::interaction::sensor;
+use iced_controls::layout::pin;
+use iced_controls::layout::responsive;
+use iced_controls::layout::space;
+use iced_controls::layout::stack;
 use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
+use super::art::GamepadArt;
 use super::icons::target_icon;
+use super::leader;
+use super::leader::Obstacle;
+use super::leader::Side;
 use super::positions::BUTTON_PITCH;
 use super::positions::CANVAS;
 use super::positions::Groups;
@@ -50,11 +55,6 @@ use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::settings::profile::Layer;
-use crate::ui::controls;
-use crate::ui::controls::art::GamepadArt;
-use crate::ui::controls::leader;
-use crate::ui::controls::leader::Obstacle;
-use crate::ui::controls::leader::Side;
 use crate::ui::controls::svg_geometry::ControllerImage;
 use crate::ui::controls::svg_geometry::HorizontalHalf;
 use crate::ui::controls::svg_geometry::SvgGeometry;
@@ -560,10 +560,10 @@ impl Diagram {
                     .as_ref()
                     .filter(|frame| frame.request.touchpad_split == touchpad_split)
                 else {
-                    return Space::new().width(Fill).height(Fill).into();
+                    return space().width(Fill).height(Fill).into();
                 };
                 if size.width <= 0.0 || size.height <= 0.0 {
-                    return Space::new().width(Fill).height(Fill).into();
+                    return space().width(Fill).height(Fill).into();
                 }
                 let (presented, links) = frame.presentation(size);
                 let Layout { image, targets, .. } = presented.as_ref();
@@ -621,7 +621,7 @@ impl Diagram {
                         }
                         _ => target.selection.icon(palette, output).into(),
                     };
-                    let control = controls::mapping_button(
+                    let control = button::mapping(
                         palette,
                         icon,
                         selected == target.selection,
@@ -638,10 +638,8 @@ impl Diagram {
                     );
                 }
                 // 下层引线始终占位，选区切换时保留流光状态。光晕沿用页面的裁剪范围。
-                let underlay = links
-                    .underlay
-                    .map_or_else(|| Space::new().into(), draw_links);
-                Stack::with_children(content)
+                let underlay = links.underlay.map_or_else(|| space().into(), draw_links);
+                stack(content)
                     .push_under(underlay)
                     .width(size.width)
                     .height(size.height)

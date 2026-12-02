@@ -6,11 +6,11 @@ use iced::Font;
 use iced::Padding;
 use iced::alignment;
 use iced::font;
-use iced::widget::Space;
-use iced::widget::container;
-use iced::widget::mouse_area;
-use iced::widget::row;
-use iced::widget::text;
+use iced_controls::interaction::mouse_area;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::text::text;
 
 use super::Message;
 use super::Titlebar;
@@ -42,7 +42,7 @@ impl Titlebar {
                 .on_press(Message::Drag)
                 .on_double_click(Message::Maximize),
             // 留出原生窗口按钮区域，由平台绘制和响应。
-            Space::new().width(self.buttons_width).height(self.height),
+            space().width(self.buttons_width).height(self.height),
         ]
         .into()
     }

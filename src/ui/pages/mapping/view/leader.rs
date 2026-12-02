@@ -519,5 +519,5 @@ fn simplify(points: Vec<Point>) -> Vec<Point> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/controls/leader_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/mapping/view/leader_test.rs"]
 mod tests;

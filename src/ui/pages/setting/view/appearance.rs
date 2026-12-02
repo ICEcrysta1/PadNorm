@@ -4,16 +4,18 @@ use iced::Element;
 use iced::Fill;
 use iced::Padding;
 use iced::Pixels;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::select;
+use iced_controls::text as control_text;
 use padnorm_plugin_api::ControlId;
 
 use super::super::Message;
 use crate::i18n::message;
 use crate::plugins::Registry;
 use crate::settings::Language;
-use crate::ui::controls;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -56,21 +58,21 @@ pub(super) fn view<'a>(
         .find(|theme| theme.selection.as_ref() == selected_theme)
         .cloned();
     column![
-        container(controls::caption(palette, message::settings_other())).padding(Padding {
+        container(control_text::caption(palette, message::settings_other())).padding(Padding {
             bottom: 10.0,
             ..Padding::ZERO
         }),
         container(
             row![
                 column![
-                    controls::label(palette, message::settings_interface_language())
+                    control_text::label(palette, message::settings_interface_language())
                         .line_height(Pixels(19.0)),
-                    controls::caption(palette, message::settings_interface_language_hint())
+                    control_text::caption(palette, message::settings_interface_language_hint())
                         .line_height(Pixels(16.0)),
                 ]
                 .spacing(3)
                 .width(Fill),
-                container(controls::select(
+                container(select::view(
                     palette,
                     Language::ALL,
                     Some(language),
@@ -85,18 +87,18 @@ pub(super) fn view<'a>(
             .align_y(iced::Center),
         )
         .padding(12),
-        controls::divider(palette),
+        control_layout::divider(palette),
         container(
             row![
                 column![
-                    controls::label(palette, message::settings_color_theme())
+                    control_text::label(palette, message::settings_color_theme())
                         .line_height(Pixels(19.0)),
-                    controls::caption(palette, message::settings_color_theme_hint())
+                    control_text::caption(palette, message::settings_color_theme_hint())
                         .line_height(Pixels(16.0)),
                 ]
                 .spacing(3)
                 .width(Fill),
-                container(controls::select(
+                container(select::view(
                     palette,
                     &themes,
                     selected_theme,
@@ -111,7 +113,7 @@ pub(super) fn view<'a>(
             .align_y(iced::Center),
         )
         .padding(12),
-        controls::divider(palette),
+        control_layout::divider(palette),
     ]
     .into()
 }

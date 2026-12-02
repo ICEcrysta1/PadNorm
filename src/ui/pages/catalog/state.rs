@@ -295,8 +295,10 @@ impl Catalog {
                             name: profile_name(&name).to_owned(),
                             original: Some(name),
                         });
-                        return iced::widget::operation::focus("profile-name-editor")
-                            .chain(iced::widget::operation::select_all("profile-name-editor"));
+                        return iced_controls::interaction::operation::focus("profile-name-editor")
+                            .chain(iced_controls::interaction::operation::select_all(
+                                "profile-name-editor",
+                            ));
                     }
                     return Task::none();
                 }
@@ -335,7 +337,7 @@ impl Catalog {
                     original: None,
                     name: String::new(),
                 });
-                return iced::widget::operation::focus("profile-name-editor");
+                return iced_controls::interaction::operation::focus("profile-name-editor");
             }
             Message::ImportProfile if !draft_dirty && self.profile_edit.is_none() => {
                 let Some((_, saved)) = self.selected_snapshot() else {

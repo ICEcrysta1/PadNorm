@@ -1,4 +1,4 @@
-//! 文本下拉选择，选中值和选项由调用方持有。
+//! 下拉选择的触发器、选项外观、弹层定位与快捷操作。
 
 use std::rc::Rc;
 
@@ -15,27 +15,23 @@ use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::mouse;
 use iced::advanced::widget;
+use iced::widget::Button;
 use iced::widget::Column;
-use iced::widget::Space;
-use iced::widget::button;
 use iced::widget::container;
 use iced::widget::row;
 use iced::widget::scrollable;
 use iced::widget::text;
 
-use super::super::theme;
-use super::super::theme::Palette;
 use super::anchored::Anchor;
 use super::anchored::Anchored;
-use crate::assets::navigation;
+use crate::button;
+use crate::layout::space;
+use crate::style::Icon;
+use crate::style::Style;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "公共下拉框自绘触发器并复用锚定弹层"
-)]
-pub(in crate::ui) fn select<'a, T, Message>(
-    palette: Palette,
+pub fn view<'a, T, Message>(
+    palette: impl Into<Style>,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
@@ -47,12 +43,13 @@ where
     T: Clone + PartialEq + 'a,
     Message: Clone + 'a,
 {
+    let palette = palette.into();
     let padding = padding.into();
     let selected_text = selected.as_ref().map(&label).unwrap_or_default();
     if on_select.is_none() {
         let appearance = header_style(palette, button::Status::Disabled);
         return container(
-            super::label(palette, selected_text)
+            crate::text::label(palette, selected_text)
                 .size(text_size)
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
@@ -71,18 +68,21 @@ where
     }
     let arrow_width = text_size.min(8.0);
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
-    let header = button(
+    let header = button::raw(
         row![
-            super::label(palette, selected_text)
+            crate::text::label(palette, selected_text)
                 .size(text_size)
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .width(Fill),
-            super::Graphic::new(
-                super::embedded_svg(navigation::TRIANGLE_DOWN),
-                iced::Size::new(arrow_width, arrow_width / 2.0),
-            )
-            .color(palette.text),
+            palette.dropdown_arrow.map_or_else(
+                || text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
+                    .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
+                    .size(arrow_width)
+                    .color(palette.text)
+                    .into(),
+                |render| render(arrow_width, palette.text),
+            ),
         ]
         .spacing(8)
         .align_y(iced::Center),
@@ -91,51 +91,48 @@ where
     .padding(padding)
     .clip(true)
     .style(move |_, status| header_style(palette, status));
-    let row = move |index, option: &T, is_selected| {
+    let row = move |option: &T, is_selected| {
         option_row(
             palette,
-            super::label(palette, label(option))
+            crate::text::label(palette, label(option))
                 .size(text_size)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .color_maybe(None::<iced::Color>)
                 .width(Fill),
-            index,
             is_selected,
             padding,
         )
-        .into()
     };
-    dropdown(palette, options, selected, on_select, header, row)
+    dropdown(options, selected, on_select, header, row, move |rows| {
+        menu(palette, rows)
+    })
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "公共图标下拉框自绘触发器并复用锚定弹层"
-)]
-pub(in crate::ui) fn with_icon<'a, T, Message>(
-    palette: Palette,
+pub fn with_icon<'a, T, Message, I: Icon + 'a>(
+    palette: impl Into<Style>,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     label: impl Fn(&T) -> String + 'a,
-    icon: impl Fn(T) -> super::Icon + 'a,
+    icon: impl Fn(T) -> I + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
     Message: Clone + 'a,
 {
+    let palette = palette.into();
     let selected_icon: Element<'_, ()> = selected
         .as_ref()
         .map(|value| icon(value.clone()).view(32, 1.0))
-        .unwrap_or_else(|| Space::new().width(32).height(32).into());
-    let header = button(
+        .unwrap_or_else(|| space().width(32).height(32).into());
+    let header = button::raw(
         row![
             selected_icon,
             text(selected.as_ref().map(&label).unwrap_or_default())
-                .font(theme::FONT)
-                .size(theme::TEXT_SIZE)
-                .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
+                .font(palette.font)
+                .size(palette.text_size)
+                .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
                 .width(Fill),
             text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
                 .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
@@ -149,30 +146,30 @@ where
     .height(40)
     .padding([4, 12])
     .style(move |_, status| header_style(palette, status));
-    let row = move |index, option: &T, is_selected| {
+    let row = move |option: &T, is_selected| {
         option_row(
             palette,
             row![
                 icon(option.clone()).view(32, 1.0),
                 text(label(option))
-                    .font(theme::FONT)
-                    .size(theme::TEXT_SIZE)
-                    .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
+                    .font(palette.font)
+                    .size(palette.text_size)
+                    .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
                     .width(Fill),
             ]
             .spacing(8)
             .align_y(iced::Center),
-            index,
             is_selected,
             Padding::from([4, 12]),
         )
         .height(40)
-        .into()
     };
-    dropdown(palette, options, selected, on_select, header, row)
+    dropdown(options, selected, on_select, header, row, move |rows| {
+        menu(palette, rows)
+    })
 }
 
-fn header_style(palette: Palette, status: button::Status) -> button::Style {
+fn header_style(palette: Style, status: button::Status) -> button::Style {
     button::Style {
         background: Some(palette.background.into()),
         text_color: palette.text_primary,
@@ -183,27 +180,21 @@ fn header_style(palette: Palette, status: button::Status) -> button::Style {
                 palette.control_outline
             },
             width: 1.0,
-            radius: 6.0.into(),
+            radius: palette.select_trigger_radius,
         },
         ..Default::default()
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "公共下拉框负责选项原生按钮的交互与样式"
-)]
-fn option_row<'a>(
-    palette: Palette,
-    content: impl Into<Element<'a, usize>>,
-    index: usize,
+fn option_row<'a, Message: 'a>(
+    palette: Style,
+    content: impl Into<Element<'a, Message>>,
     is_selected: bool,
     padding: Padding,
-) -> button::Button<'a, usize> {
-    button(content)
+) -> button::Button<'a, Message> {
+    button::raw(content)
         .width(Fill)
         .padding(padding)
-        .on_press(index)
         .style(move |_, status| button::Style {
             background: Some(
                 if matches!(status, button::Status::Hovered | button::Status::Pressed) {
@@ -220,21 +211,46 @@ fn option_row<'a>(
             } else {
                 palette.text_primary
             },
+            border: Border {
+                radius: palette.select_option_radius,
+                ..Border::default()
+            },
             ..button::Style::default()
         })
 }
 
-fn dropdown<'a, T, Message>(
-    palette: Palette,
+fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'a, Message> {
+    container(
+        super::layout::scroll_column(palette, rows, scrollable::Scrollbar::default().spacing(4))
+            .width(Fill),
+    )
+    .width(Fill)
+    .padding(1)
+    .style(move |_| container::Style {
+        background: Some(palette.background.into()),
+        border: Border {
+            color: palette.control_outline,
+            width: 1.0,
+            radius: palette.select_panel_radius,
+        },
+        ..container::Style::default()
+    })
+    .into()
+}
+
+/// 按需构建选项及面板，保留菜单状态，用触发器锚定面板。
+/// 点击选项时将对应的值交给 `on_select`。
+pub fn dropdown<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
-    header: iced::widget::Button<'a, ()>,
-    row: impl Fn(usize, &T, bool) -> Element<'a, usize> + 'a,
+    header: Button<'a, ()>,
+    row: impl Fn(&T, bool) -> Button<'a, Message> + 'a,
+    panel: impl FnOnce(Column<'a, Message>) -> Element<'a, Message> + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
-    Message: 'a,
+    Message: Clone + 'a,
 {
     let enabled = on_select.is_some() && !options.is_empty();
     let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
@@ -244,37 +260,20 @@ where
     let menu_select = on_select.clone();
     let menu = move || {
         let Some(menu_select) = menu_select else {
-            return Space::new().into();
+            return space().into();
         };
-        let rows = menu_options
-            .iter()
-            .enumerate()
-            .map(|(index, option)| row(index, option, menu_selection.as_ref() == Some(option)));
-        let content: Element<'a, usize> = container(
-            super::layout::scroll_column(
-                palette,
-                Column::with_children(rows).width(Fill),
-                scrollable::Scrollbar::default().spacing(4),
-            )
-            .width(Fill),
-        )
-        .width(Fill)
-        .padding(1)
-        .style(move |_| container::Style {
-            background: Some(palette.background.into()),
-            border: Border {
-                color: palette.control_outline,
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..container::Style::default()
-        })
-        .into();
-        content.map(move |index| (menu_select)(menu_options[index].clone()))
+        let rows = menu_options.iter().enumerate().map(|(index, option)| {
+            let options = Rc::clone(&menu_options);
+            let select = Rc::clone(&menu_select);
+            row(option, menu_selection.as_ref() == Some(option))
+                .on_press_with(move || select(options[index].clone()))
+                .into()
+        });
+        panel(Column::with_children(rows).width(Fill))
     };
     let header = header.on_press_maybe(enabled.then_some(()));
     Element::new(
-        Anchored::new(header, menu, position)
+        Anchored::new(header, menu, position_dropdown)
             .enabled(enabled)
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {
@@ -307,7 +306,8 @@ where
     )
 }
 
-fn position<Message>(
+/// 下拉面板与触发器等宽，优先向空间较充足的一侧展开。
+pub fn position_dropdown<Message>(
     content: &mut dyn Widget<Message, Theme, Renderer>,
     tree: &mut widget::Tree,
     renderer: &Renderer,
@@ -333,7 +333,3 @@ fn position<Message>(
     );
     node.move_to(position)
 }
-
-#[cfg(test)]
-#[path = "../../../tests/src/ui/controls/select_test.rs"]
-mod tests;

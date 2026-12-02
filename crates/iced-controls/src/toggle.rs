@@ -1,33 +1,32 @@
-//! 受控开关，使用原生按钮处理点击和禁用，不维护内部开关状态。
+//! 受控开关的轨道、滑块、状态外观与点击交互。
 
 use iced::Border;
 use iced::Element;
 use iced::Fill;
-use iced::widget::Space;
-use iced::widget::button;
+use iced::Padding;
+use iced::Size;
+use iced::Theme;
 use iced::widget::container;
 use iced::widget::row;
 
-use super::super::theme;
-use super::super::theme::Palette;
+use crate::button;
+use crate::layout::space;
+use crate::style::Style;
 
 /// 值由调用方维护；没有消息时轨道和滑块同时进入禁用样式。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "公共开关使用原生按钮维持既定交互和尺寸"
-)]
-pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
-    palette: Palette,
+pub fn view<'a, Message: Clone + 'a>(
+    palette: impl Into<Style>,
     value: bool,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
+    let palette = palette.into();
     let enabled = on_press.is_some();
     let opacity = if enabled { 1.0 } else { 0.45 };
     // Iced 的 Toggler 固定为 2:1，这里用按钮组合保持设计稿的 30×18 尺寸。
-    let knob = container(Space::new().width(12).height(12)).style(move |_| container::Style {
+    let thumb = move |_: &iced::Theme| container::Style {
         background: Some(
             if value && enabled {
-                theme::ACTIVE_TOGGLE_KNOB
+                palette.active_thumb
             } else {
                 palette.text
             }
@@ -35,24 +34,20 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
             .into(),
         ),
         border: Border {
-            radius: 6.0.into(),
+            radius: palette.toggle_thumb_radius,
             ..Border::default()
         },
         ..container::Style::default()
-    });
-    let space = Space::new().width(Fill);
-    let content = if value {
-        row![space, knob]
-    } else {
-        row![knob, space]
     };
-
-    button(content)
-        .width(30)
-        .height(18)
-        .padding(3)
-        .on_press_maybe(on_press)
-        .style(move |_, status| {
+    with_style(
+        value,
+        on_press,
+        ToggleLayout {
+            track: Size::new(30.0, 18.0),
+            thumb: Size::new(12.0, 12.0),
+            padding: 3.into(),
+        },
+        move |_, status| {
             let background = if value {
                 palette.accent_emphasis
             } else {
@@ -74,11 +69,48 @@ pub(in crate::ui) fn toggle<'a, Message: Clone + 'a>(
                     .into(),
                 ),
                 border: Border {
-                    radius: 9.0.into(),
+                    radius: palette.toggle_track_radius,
                     ..Border::default()
                 },
                 ..button::Style::default()
             }
-        })
+        },
+        thumb,
+    )
+}
+
+pub struct ToggleLayout {
+    pub track: Size,
+    pub thumb: Size,
+    pub padding: Padding,
+}
+
+/// 调用方维护开关值。没有点击消息时，原生按钮进入禁用状态。
+pub fn with_style<'a, Message: Clone + 'a>(
+    value: bool,
+    on_press: Option<Message>,
+    layout: ToggleLayout,
+    track: impl Fn(&Theme, button::Status) -> button::Style + 'a,
+    thumb: impl Fn(&Theme) -> container::Style + 'a,
+) -> Element<'a, Message> {
+    let thumb = container(
+        space()
+            .width(layout.thumb.width)
+            .height(layout.thumb.height),
+    )
+    .style(thumb);
+    let spacer = space().width(Fill);
+    let content = if value {
+        row![spacer, thumb]
+    } else {
+        row![thumb, spacer]
+    };
+
+    button::raw(content)
+        .width(layout.track.width)
+        .height(layout.track.height)
+        .padding(layout.padding)
+        .on_press_maybe(on_press)
+        .style(track)
         .into()
 }

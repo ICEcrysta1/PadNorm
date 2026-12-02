@@ -29,18 +29,18 @@ const DURATION: Duration = Duration::from_millis(160);
 const DRAG_DISTANCE: f32 = 4.0;
 const LEFT_RELEASED: Event = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
 
-pub(in crate::ui) enum ReorderDrag<Key, Message> {
+pub enum ReorderDrag<Key, Message> {
     Disabled,
     /// 固定前 `pinned` 行，其余行可从第一个子控件开始拖动，松手时提交。
     Enabled {
         pinned: usize,
         on_drop: fn(&Key, &Key) -> Message,
     },
-    /// 松手提交后保留预览顺序，等目录返回保存结果。
+    /// 松手提交后保留预览顺序，等调用方更新顺序。
     Saving,
 }
 
-pub(in crate::ui) fn reorder_column<'a, Key: Clone + Eq + 'static, Message: 'a>(
+pub fn reorder_column<'a, Key: Clone + Eq + 'static, Message: 'a>(
     rows: impl IntoIterator<Item = (Key, Element<'a, Message>)>,
     spacing: f32,
     drag: ReorderDrag<Key, Message>,

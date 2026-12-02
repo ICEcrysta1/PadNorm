@@ -16,12 +16,12 @@ use iced::Subscription;
 use iced::Task;
 use iced::Theme;
 use iced::futures::SinkExt;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::pane_grid;
-use iced::widget::responsive;
-use iced::widget::sensor;
 use iced::window;
+use iced_controls::interaction::sensor;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::pane_grid;
+use iced_controls::layout::responsive;
 
 use super::pages::catalog;
 use super::pages::left;

@@ -1,6 +1,6 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
-use iced::widget::svg;
+use iced_controls::svg;
 
 use super::super::Selection;
 use crate::assets::keys::keyboard_mouse;

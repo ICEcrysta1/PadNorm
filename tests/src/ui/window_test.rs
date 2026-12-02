@@ -263,7 +263,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(hint.x, label.x);
             assert_eq!(hint.y - label.y - label.height, 3.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
-            assert_eq!(row.x + row.width, size.width - 2.0 * theme::PANEL_RADIUS);
+            let radius = iced_controls::style::Style::default().panel_radius.top_left;
+            assert_eq!(row.x + row.width, size.width - 2.0 * radius);
             assert_eq!(row.x + row.width - select.x - select.width, 12.0);
 
             let find = |name| {

@@ -2,9 +2,12 @@
 
 use iced::Element;
 use iced::Fill;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout::column;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::text::caption;
+use iced_controls::text::label;
 
 use super::super::Catalog;
 use super::super::Message;
@@ -17,8 +20,6 @@ use crate::assets::status;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::controls;
-use crate::ui::controls::caption;
-use crate::ui::controls::label;
 use crate::ui::theme::Palette;
 
 impl Catalog {
@@ -31,7 +32,7 @@ impl Catalog {
     ) -> Element<'_, Message> {
         let Some(snapshot) = self.snapshot(device) else {
             // 无快照（首载在途/失败）不内联报错，错误经 messages 原生弹窗投递。
-            return Space::new().into();
+            return space().into();
         };
         let catalog = &snapshot.settings.devices[snapshot.device.id];
         let device = snapshot.device.id;
@@ -47,7 +48,7 @@ impl Catalog {
         let mut content = column![
             row![
                 caption(palette, message::profile_list_title()),
-                Space::new().width(Fill),
+                space().width(Fill),
                 add
             ]
             .align_y(iced::Center),
@@ -62,7 +63,7 @@ impl Catalog {
                 return (key, menu::editor(palette, &edit.name, !dirty));
             }
             let active = name == &catalog.active;
-            let entry = controls::button(
+            let entry = button::view(
                 palette,
                 row![
                     profile_icon(palette, active),
@@ -76,7 +77,7 @@ impl Catalog {
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
-                controls::ButtonTone::Text,
+                button::Tone::Text,
             )
             .width(Fill)
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
@@ -89,18 +90,18 @@ impl Catalog {
             (key, item.into())
         });
         let drag = if reordering {
-            controls::ReorderDrag::Saving
+            iced_controls::reorder::ReorderDrag::Saving
         } else if enabled && !self.busy() && catalog.profiles.len() > pinned + 1 {
-            controls::ReorderDrag::Enabled {
+            iced_controls::reorder::ReorderDrag::Enabled {
                 pinned,
                 on_drop: |(device, source): &(&'static str, String), (_, target)| {
                     Message::MoveProfile(device, source.clone(), target.clone())
                 },
             }
         } else {
-            controls::ReorderDrag::Disabled
+            iced_controls::reorder::ReorderDrag::Disabled
         };
-        content = content.push(controls::reorder_column(entries, 14.0, drag));
+        content = content.push(iced_controls::reorder::reorder_column(entries, 14.0, drag));
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {
@@ -110,7 +111,7 @@ impl Catalog {
         if dirty {
             content = content.push(caption(palette, message::profile_actions_hint()));
         }
-        controls::lock_input(self.busy(), content)
+        iced_controls::interaction::lock_input(self.busy(), content)
     }
 }
 

@@ -10,11 +10,15 @@ use iced::Element;
 use iced::Fill;
 use iced::Font;
 use iced::font;
-use iced::widget::Column;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::segmented;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 
 use super::super::Message;
 use super::super::Page;
@@ -40,7 +44,6 @@ use crate::plugins::PluginSource;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
@@ -146,16 +149,16 @@ impl Page {
             .filter_map(|index| index.fetched_at)
             .max();
         let elapsed = last_check.map(crate::i18n::display::elapsed);
-        let status = iced::widget::responsive(move |size| {
+        let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.search, size.width, Message::Search);
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, palette.curve),
-                controls::label(palette, message::plugin_online_library())
+                control_text::label(palette, message::plugin_online_library())
                     .color(palette.text_bright)
             ]
             .spacing(9)
             .align_y(iced::Center);
-            let checked = controls::caption(
+            let checked = control_text::caption(
                 palette,
                 if refreshing {
                     message::plugin_checking().to_owned()
@@ -166,24 +169,24 @@ impl Page {
                     )
                 },
             );
-            let state = controls::caption(
+            let state = control_text::caption(
                 palette,
                 message::plugin_online_counts(&enabled_count, &updates),
             )
             .color(palette.success_outline);
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
-                    row![title, Space::new().width(Fill), state]
+                    row![title, space().width(Fill), state]
                         .spacing(10)
                         .align_y(iced::Center),
-                    row![search, Space::new().width(Fill), checked]
+                    row![search, space().width(Fill), checked]
                         .spacing(10)
                         .align_y(iced::Center)
                 ]
                 .spacing(10)
                 .into()
             } else {
-                row![title, search, Space::new().width(Fill), checked, state]
+                row![title, search, space().width(Fill), checked, state]
                     .spacing(10)
                     .align_y(iced::Center)
                     .into()
@@ -201,8 +204,8 @@ impl Page {
                 .into()
         })
         .height(iced::Shrink);
-        let filters = iced::widget::responsive(move |size| {
-            let tabs = controls::segmented(
+        let filters = iced_controls::layout::responsive(move |size| {
+            let tabs = segmented::view(
                 palette,
                 &[
                     Filter::All,
@@ -212,7 +215,7 @@ impl Page {
                 ],
                 |filter| filter == self.online_filter,
                 |filter| Some(Message::OnlineFilter(filter)),
-                controls::SegmentedAppearance::Tabs,
+                segmented::Appearance::Tabs,
             )
             .width(315);
             let sort = sort_menu(palette, self.online_sort, Message::OnlineSort);
@@ -221,7 +224,7 @@ impl Page {
                     .spacing(12)
                     .into()
             } else {
-                row![tabs, Space::new().width(Fill), sort]
+                row![tabs, space().width(Fill), sort]
                     .spacing(12)
                     .align_y(iced::Center)
                     .into()
@@ -252,7 +255,7 @@ impl Page {
             }),
         }
         let empty = plugins.is_empty();
-        let mut groups = Column::new().spacing(20).width(Fill);
+        let mut groups = column![].spacing(20).width(Fill);
         for is_enabled in [true, false] {
             let group: Vec<_> = plugins
                 .iter()
@@ -262,7 +265,7 @@ impl Page {
                 continue;
             }
             let mut rows = column![
-                container(controls::caption(
+                container(control_text::caption(
                     palette,
                     detail(
                         if is_enabled {
@@ -289,12 +292,12 @@ impl Page {
                 } else {
                     continue;
                 };
-                rows = rows.push(row).push(controls::divider(palette));
+                rows = rows.push(row).push(control_layout::divider(palette));
             }
             groups = groups.push(rows);
         }
         if empty && !refreshing {
-            groups = groups.push(controls::caption(
+            groups = groups.push(control_text::caption(
                 palette,
                 if query.is_empty() && self.online_filter == Filter::All {
                     message::plugin_online_empty()
@@ -328,9 +331,9 @@ impl Page {
             plugin_logo(self.online_logos.get(release), 40, palette.curve)
         };
         let icon: Element<'_, Message> = if item.has_update {
-            iced::widget::stack![
+            iced_controls::layout::stack![
                 icon,
-                container(container(Space::new().width(6).height(6)).style(move |_| {
+                container(container(space().width(6).height(6)).style(move |_| {
                     container::Style {
                         background: Some(palette.warning.into()),
                         border: Border {
@@ -350,12 +353,12 @@ impl Page {
         } else {
             icon
         };
-        let select = controls::button(
+        let select = button::view(
             palette,
             row![
                 icon,
                 column![
-                    controls::label(palette, item.name.clone())
+                    control_text::label(palette, item.name.clone())
                         .font(Font {
                             weight: font::Weight::Medium,
                             ..theme::FONT
@@ -365,7 +368,7 @@ impl Page {
                         } else {
                             palette.text
                         }),
-                    controls::caption(
+                    control_text::caption(
                         palette,
                         localized_text(
                             &plugin.listing.description,
@@ -378,7 +381,7 @@ impl Page {
             ]
             .spacing(12)
             .align_y(iced::Center),
-            controls::ButtonTone::ListEntry,
+            button::Tone::ListEntry,
         )
         .width(Fill)
         .on_press(Message::SelectOnline(
@@ -386,7 +389,7 @@ impl Page {
             release.guid.clone(),
         ));
         let action: Element<'_, Message> = if let Some(entry) = installed {
-            controls::toggle(
+            toggle::view(
                 palette,
                 enabled,
                 entry
@@ -394,10 +397,10 @@ impl Page {
                     .then(|| Message::Toggle(release.guid.clone(), !enabled)),
             )
         } else {
-            controls::button(
+            button::view(
                 palette,
                 container(operation_icon(action::DOWNLOAD, 14, palette.curve)).center(30),
-                controls::ButtonTone::Standard,
+                button::Tone::Standard,
             )
             .width(30)
             .height(30)
@@ -409,7 +412,7 @@ impl Page {
             row![
                 select,
                 row![
-                    controls::caption(
+                    control_text::caption(
                         palette,
                         version(
                             installed
@@ -419,7 +422,7 @@ impl Page {
                     )
                     .color(palette.text_tertiary)
                     .width(Fill),
-                    controls::lock_input(self.operation.running(), action),
+                    iced_controls::interaction::lock_input(self.operation.running(), action),
                 ]
                 .width(100)
                 .spacing(14)
@@ -444,14 +447,14 @@ impl Page {
     ) -> Element<'a, Message> {
         let content = column![
             row![
-                controls::label(palette, message::plugin_details())
+                control_text::label(palette, message::plugin_details())
                     .color(palette.text_bright)
                     .width(Fill),
                 operation_icon(status::INFO, 15, palette.text)
             ]
             .spacing(8)
             .align_y(iced::Center),
-            controls::selection_summary(
+            control_layout::selection_summary(
                 palette,
                 plugin_logo(self.online_logos.get(plugin.release()), 42, palette.curve),
                 localized_text(
@@ -460,7 +463,7 @@ impl Page {
                 ),
                 Some(plugin_id(&plugin.listing.id)),
             ),
-            controls::divider(palette),
+            control_layout::divider(palette),
             integration(
                 palette,
                 online_source_name(source),
@@ -471,11 +474,12 @@ impl Page {
                     plugin.manifest().map_or("", |item| item.license.as_str()),
                 ],
             ),
-            controls::divider(palette),
+            control_layout::divider(palette),
             if plugin.is_preview_pending() {
                 column![
-                    controls::label(palette, message::plugin_capabilities()).color(palette.text),
-                    controls::caption(palette, message::ui_reading())
+                    control_text::label(palette, message::plugin_capabilities())
+                        .color(palette.text),
+                    control_text::caption(palette, message::ui_reading())
                 ]
                 .spacing(10)
                 .into()
@@ -486,28 +490,28 @@ impl Page {
         .spacing(14)
         .width(Fill);
         // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
-        let footer = controls::button(
+        let footer = button::view(
             palette,
             container(
                 row![
                     operation_icon(action::DOWNLOAD, 14, palette.success_foreground),
-                    controls::label(palette, message::plugin_install())
+                    control_text::label(palette, message::plugin_install())
                         .color_maybe(None::<iced::Color>)
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
             )
             .center_x(Fill),
-            controls::ButtonTone::Success,
+            button::Tone::Success,
         )
         .width(Fill)
         .height(40)
         .padding([10, 0])
         .on_press_with(move || Message::Download(Box::new(plugin.clone())));
-        controls::property_panel(
+        control_layout::property_panel(
             palette,
             content,
-            controls::lock_input(self.operation.running(), footer),
+            iced_controls::interaction::lock_input(self.operation.running(), footer),
         )
     }
 }

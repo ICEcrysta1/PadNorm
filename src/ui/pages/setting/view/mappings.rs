@@ -6,14 +6,17 @@ use iced::Element;
 use iced::Fill;
 use iced::Padding;
 use iced::Pixels;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 
 use super::super::Message;
 use crate::assets::action;
 use crate::i18n::message;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
 
@@ -23,7 +26,7 @@ pub(super) fn view(
     mappings: &BTreeMap<String, String>,
 ) -> Element<'_, Message> {
     let mut mapping = column![
-        container(controls::caption(
+        container(control_text::caption(
             palette,
             message::settings_persistent_mapping()
         ))
@@ -34,14 +37,14 @@ pub(super) fn view(
         container(
             row![
                 column![
-                    controls::label(palette, message::settings_restore_mapping())
+                    control_text::label(palette, message::settings_restore_mapping())
                         .line_height(Pixels(19.0)),
-                    controls::caption(palette, message::settings_restore_mapping_hint())
+                    control_text::caption(palette, message::settings_restore_mapping_hint())
                         .line_height(Pixels(16.0)),
                 ]
                 .spacing(3)
                 .width(Fill),
-                controls::toggle(
+                toggle::view(
                     palette,
                     restore_mapping,
                     Some(Message::RestoreMapping(!restore_mapping))
@@ -51,14 +54,14 @@ pub(super) fn view(
             .align_y(iced::Center),
         )
         .padding(12),
-        controls::divider(palette),
+        control_layout::divider(palette),
     ];
     for (id, name) in mappings {
         mapping = mapping
             .push(
                 container(
                     row![
-                        controls::label(
+                        control_text::label(
                             palette,
                             if name.is_empty() {
                                 message::settings_remembered_controller()
@@ -68,10 +71,10 @@ pub(super) fn view(
                         )
                         .line_height(Pixels(19.0))
                         .width(Fill),
-                        controls::button(
+                        button::view(
                             palette,
                             container(operation_icon(action::TRASH, 13, palette.text)).center(30),
-                            controls::ButtonTone::Outline,
+                            button::Tone::Outline,
                         )
                         .width(30)
                         .height(30)
@@ -83,11 +86,11 @@ pub(super) fn view(
                 )
                 .padding(12),
             )
-            .push(controls::divider(palette));
+            .push(control_layout::divider(palette));
     }
     if mappings.is_empty() {
         mapping = mapping.push(
-            container(controls::caption(
+            container(control_text::caption(
                 palette,
                 message::settings_no_remembered_devices(),
             ))

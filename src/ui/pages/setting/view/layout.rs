@@ -7,9 +7,12 @@ use iced::Fill;
 use iced::Font;
 use iced::Pixels;
 use iced::font;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::text as control_text;
 
 use super::super::Message;
 use super::super::Page;
@@ -21,7 +24,6 @@ use crate::assets::action;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::plugins::repository::Catalog;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
@@ -35,7 +37,7 @@ impl Page {
         registry: &crate::plugins::Registry,
     ) -> Element<'a, Message> {
         let title = row![
-            controls::label(palette, message::settings_title())
+            control_text::label(palette, message::settings_title())
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -44,27 +46,28 @@ impl Page {
                 .line_height(Pixels(35.0))
                 .color(palette.text_bright)
                 .width(Fill),
-            controls::button(
+            button::view(
                 palette,
                 row![
                     operation_icon(action::ROTATE_CCW, 14, palette.text_primary),
-                    controls::label(palette, message::ui_reload())
+                    control_text::label(palette, message::ui_reload())
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
-                controls::ButtonTone::Standard,
+                button::Tone::Standard,
             )
             .height(38)
             .on_press(Message::Reload),
-            controls::button(
+            button::view(
                 palette,
                 row![
                     operation_icon(action::CHECK, 14, palette.success_foreground),
-                    controls::label(palette, message::ui_save_apply()).color_maybe(None::<Color>)
+                    control_text::label(palette, message::ui_save_apply())
+                        .color_maybe(None::<Color>)
                 ]
                 .spacing(7)
                 .align_y(iced::Center),
-                controls::ButtonTone::Success,
+                button::Tone::Success,
             )
             .height(38)
             .on_press(Message::Save),
@@ -72,7 +75,7 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let header = column![
-            controls::caption(palette, message::settings_breadcrumb()),
+            control_text::caption(palette, message::settings_breadcrumb()),
             title
         ]
         .spacing(5);
@@ -90,18 +93,18 @@ impl Page {
             row![
                 row![
                     operation_icon(navigation::LAYERS, 14, palette.curve),
-                    controls::label(palette, message::settings_global_configuration())
+                    control_text::label(palette, message::settings_global_configuration())
                         .color(palette.text_bright)
                 ]
                 .spacing(9)
                 .align_y(iced::Center)
                 .width(Fill),
-                controls::caption(palette, crate::i18n::display::status_with_bullet(status))
+                control_text::caption(palette, crate::i18n::display::status_with_bullet(status))
                     .color(color),
-                controls::button(
+                button::view(
                     palette,
-                    controls::caption(palette, message::ui_defaults()),
-                    controls::ButtonTone::Text
+                    control_text::caption(palette, message::ui_defaults()),
+                    button::Tone::Text
                 )
                 .on_press(Message::Defaults),
             ]
@@ -135,10 +138,10 @@ impl Page {
         let list = column![repositories, mappings, appearance].spacing(20);
         let content = column![header, status].spacing(20);
         let locked = work.is_some();
-        controls::list_panel(
+        control_layout::list_panel(
             palette,
-            controls::lock_input(locked, content),
-            controls::lock_input(locked, list),
+            iced_controls::interaction::lock_input(locked, content),
+            iced_controls::interaction::lock_input(locked, list),
         )
     }
 }

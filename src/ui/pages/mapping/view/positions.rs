@@ -5,12 +5,12 @@ use std::io;
 use iced::Point;
 use iced::Rectangle;
 use iced::Size;
+use iced_controls::button::MAPPING_BUTTON_SIZE;
 use serde::Deserialize;
 
 use super::super::Selection;
+use super::leader::Side;
 use crate::i18n::message;
-use crate::ui::controls::MAPPING_BUTTON_SIZE;
-use crate::ui::controls::leader::Side;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;

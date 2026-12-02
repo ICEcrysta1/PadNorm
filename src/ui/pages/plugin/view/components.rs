@@ -3,8 +3,12 @@
 use iced::Element;
 use iced::Fill;
 use iced::Pixels;
-use iced::widget::column;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::input;
+use iced_controls::layout::column;
+use iced_controls::layout::row;
+use iced_controls::popup;
+use iced_controls::text as control_text;
 
 use super::super::Message;
 use super::super::Page;
@@ -72,33 +76,33 @@ pub(super) fn sort_menu(
     current: SortOrder,
     on_select: fn(SortOrder) -> Message,
 ) -> Element<'static, Message> {
-    let trigger = controls::button(
+    let trigger = button::view(
         palette,
         row![
             operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
-            controls::caption(palette, format!("· {}", current.label())),
+            control_text::caption(palette, format!("· {}", current.label())),
         ]
         .spacing(6)
         .align_y(iced::Center),
-        controls::ButtonTone::Text,
+        button::Tone::Text,
     )
     .padding(6)
     .on_press(());
     let item = |order: SortOrder| {
-        controls::button(
+        button::view(
             palette,
-            controls::label(palette, order.label()).color(if order == current {
+            control_text::label(palette, order.label()).color(if order == current {
                 palette.blue_text
             } else {
                 palette.text_primary
             }),
-            controls::ButtonTone::Menu,
+            button::Tone::Menu,
         )
         .width(Fill)
-        .padding([8.0, controls::POPUP_PADDING])
+        .padding([8.0, popup::CONTENT_PADDING])
         .on_press(on_select(order))
     };
-    controls::popup_panel(
+    popup::panel(
         palette,
         trigger,
         column![
@@ -116,15 +120,15 @@ pub(super) fn search_input(
     value: &str,
     width: f32,
     on_input: fn(String) -> Message,
-) -> iced::widget::TextInput<'_, Message> {
-    controls::input(palette, message::plugin_search(), value)
+) -> iced_controls::input::TextInput<'_, Message> {
+    input::view(palette, message::plugin_search(), value)
         .width((width - 24.0).min(384.0))
         .size(12)
         .line_height(Pixels(17.0))
         .padding([6.5, 12.0])
         .on_input(on_input)
         .style(move |theme, status| {
-            let mut style = controls::input_style(palette, theme, status);
+            let mut style = input::style(palette, theme, status);
             style.background = palette.panel.into();
             style.placeholder = palette.text_tertiary;
             style

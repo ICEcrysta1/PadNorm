@@ -31,19 +31,20 @@ use iced::widget::container;
 use iced::widget::row;
 use iced::window;
 
-use super::super::theme::Palette;
-use super::caption;
-use crate::i18n::message;
+use crate::style::Style;
+use crate::text::caption;
 
-pub(in crate::ui) fn curve_preview<Message: 'static>(
-    palette: Palette,
+pub fn preview<Message: 'static>(
+    palette: impl Into<Style>,
+    labels: [std::borrow::Cow<'static, str>; 4],
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
     boundaries: [f64; 2],
     on_drag: Option<impl Fn(usize, MarkerEdit) -> Message + 'static>,
 ) -> Element<'static, Message> {
-    let (minimum, maximum, output_maximum) = crate::i18n::display::PERCENT_SCALE_LABELS;
+    let palette = palette.into();
+    let [output, minimum, maximum, output_maximum] = labels;
     let graph = Element::new(Plot {
         palette,
         points,
@@ -55,7 +56,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
     container(
         column![
             row![
-                caption(palette, message::mapping_curve_output()).width(Fill),
+                caption(palette, output).width(Fill),
                 caption(palette, output_maximum)
             ],
             graph,
@@ -74,7 +75,7 @@ pub(in crate::ui) fn curve_preview<Message: 'static>(
         border: Border {
             color: palette.control_outline,
             width: 1.0,
-            radius: 6.0.into(),
+            radius: palette.curve_radius,
         },
         ..container::Style::default()
     })
@@ -85,13 +86,13 @@ const MARKER_RADIUS: f32 = 2.5;
 const MARKER_HIT_RADIUS: f32 = 7.0;
 const REMOVE_DISTANCE: f32 = 24.0;
 
-pub(in crate::ui) enum MarkerEdit {
+pub enum MarkerEdit {
     Move([Option<f64>; 2]),
     Remove,
 }
 
 struct Plot<F> {
-    palette: Palette,
+    palette: Style,
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
@@ -346,7 +347,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                         Size::new(diameter, diameter),
                     ),
                     border: Border {
-                        radius: MARKER_RADIUS.into(),
+                        radius: palette.curve_marker_radius,
                         ..Border::default()
                     },
                     ..renderer::Quad::default()

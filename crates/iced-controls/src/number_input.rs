@@ -1,13 +1,12 @@
-//! 共用单行输入外观与滑块数值编辑。
+//! 滑块中的数值输入，数值草稿和提交沿用原生输入框交互。
 
 use std::ops::RangeInclusive;
 
-use iced::Border;
-use iced::Color;
 use iced::Element;
 use iced::Event;
-use iced::Fill;
+use iced::Font;
 use iced::Length;
+use iced::Padding;
 use iced::Rectangle;
 use iced::Renderer;
 use iced::Size;
@@ -27,68 +26,32 @@ use iced::widget::TextInput;
 use iced::widget::text;
 use iced::widget::text_input;
 
-use super::super::theme;
-use super::super::theme::Palette;
+use super::input;
 use super::interaction::forward_requests;
 
-#[expect(clippy::disallowed_methods, reason = "公共文本输入的原生控件入口")]
-pub(in crate::ui) fn input<'a, Message: Clone>(
-    palette: Palette,
-    placeholder: &str,
-    value: &str,
-) -> TextInput<'a, Message> {
-    text_input(placeholder, value)
-        .width(Fill)
-        .padding([9, 10])
-        .font(theme::FONT)
-        .size(theme::TEXT_SIZE)
-        .line_height(text::LineHeight::Absolute(theme::TEXT_LINE_HEIGHT.into()))
-        .style(move |theme, status| style(palette, theme, status))
-}
-
-pub(in crate::ui) fn style(
-    palette: Palette,
-    _: &iced::Theme,
-    status: text_input::Status,
-) -> text_input::Style {
-    text_input::Style {
-        background: palette.background.into(),
-        border: Border {
-            color: match status {
-                text_input::Status::Focused { .. } => palette.blue,
-                text_input::Status::Hovered => palette.outline,
-                text_input::Status::Active | text_input::Status::Disabled => {
-                    palette.control_outline
-                }
-            },
-            width: 1.0,
-            radius: 6.0.into(),
-        },
-        icon: palette.text,
-        placeholder: palette.text,
-        value: if matches!(status, text_input::Status::Disabled) {
-            palette.text
-        } else {
-            palette.text_primary
-        },
-        selection: palette.accent_background,
-    }
+pub struct NumberInputStyle<Style> {
+    pub width: f32,
+    pub font: Font,
+    pub text_size: f32,
+    pub line_height: text::LineHeight,
+    pub padding: Padding,
+    pub style: Style,
 }
 
 pub(super) fn number_input<'a, Message: 'a>(
-    palette: Palette,
+    appearance: NumberInputStyle<
+        impl Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
+    >,
     value: f32,
     display: String,
     range: RangeInclusive<f32>,
     on_change: impl Fn(f32) -> Message + 'a,
 ) -> Element<'a, Message> {
-    let width = (display.chars().count().max(5) as f32 * theme::TEXT_SIZE * 0.65 + 8.0).ceil();
     Element::new(NumberInput {
-        palette,
-        child: number_editor(palette, &display, width),
+        child: number_editor(&appearance, &display),
+        appearance,
         value,
         display,
-        width,
         range,
         on_change: Box::new(on_change),
     })
@@ -100,32 +63,29 @@ enum NumberEdit {
     Submit,
 }
 
-fn number_editor(palette: Palette, value: &str, width: f32) -> TextInput<'static, NumberEdit> {
-    input(palette, "", value)
-        .width(width)
-        .padding([0, 4])
+fn number_editor<'a>(
+    appearance: &NumberInputStyle<
+        impl Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
+    >,
+    value: &str,
+) -> TextInput<'a, NumberEdit> {
+    input::raw("", value)
+        .width(appearance.width)
+        .padding(appearance.padding)
+        .font(appearance.font)
+        .size(appearance.text_size)
+        .line_height(appearance.line_height)
         .align_x(iced::alignment::Horizontal::Right)
         .on_input(NumberEdit::Input)
         .on_submit(NumberEdit::Submit)
-        .style(move |theme, status| {
-            let mut appearance = style(palette, theme, status);
-            if !matches!(status, text_input::Status::Focused { .. }) {
-                appearance.background = Color::TRANSPARENT.into();
-                appearance.value = palette.blue_text;
-                if status != text_input::Status::Hovered {
-                    appearance.border.width = 0.0;
-                }
-            }
-            appearance
-        })
+        .style(appearance.style.clone())
 }
 
-struct NumberInput<'a, Message> {
-    palette: Palette,
-    child: TextInput<'static, NumberEdit>,
+struct NumberInput<'a, Message, Style> {
+    appearance: NumberInputStyle<Style>,
+    child: TextInput<'a, NumberEdit>,
     value: f32,
     display: String,
-    width: f32,
     range: RangeInclusive<f32>,
     on_change: Box<dyn Fn(f32) -> Message + 'a>,
 }
@@ -136,7 +96,10 @@ struct NumberDraft(Option<String>);
 
 type NativeInputState = text_input::State<<Renderer as iced::advanced::text::Renderer>::Paragraph>;
 
-impl<Message> Widget<Message, Theme, Renderer> for NumberInput<'_, Message> {
+impl<'a, Message, Style> Widget<Message, Theme, Renderer> for NumberInput<'a, Message, Style>
+where
+    Style: Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
+{
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<NumberDraft>()
     }
@@ -171,9 +134,8 @@ impl<Message> Widget<Message, Theme, Renderer> for NumberInput<'_, Message> {
             draft.0 = None;
         }
         self.child = number_editor(
-            self.palette,
+            &self.appearance,
             draft.0.as_deref().unwrap_or(&self.display),
-            self.width,
         );
         self.child.layout(child, renderer, limits, None)
     }

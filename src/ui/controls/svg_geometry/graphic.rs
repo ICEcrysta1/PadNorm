@@ -378,5 +378,18 @@ fn resize_rgba(pixels: &[u8], (width, height): (u32, u32), (out_w, out_h): (u32,
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/ui/controls/graphic_test.rs"]
+#[path = "../../../../tests/src/ui/controls/svg_geometry/graphic_test.rs"]
 mod tests;
+
+impl iced_controls::style::Icon for Icon {
+    fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message> {
+        self.view(size, opacity)
+    }
+}
+
+pub(in crate::ui) fn dropdown_arrow(width: f32, color: Color) -> Element<'static, ()> {
+    let handle = embedded_svg(crate::assets::navigation::TRIANGLE_DOWN);
+    Graphic::new(handle, Size::new(width, width / 2.0))
+        .color(color)
+        .into()
+}

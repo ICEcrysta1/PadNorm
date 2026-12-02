@@ -1,21 +1,22 @@
-//! 操作按钮统一使用同一模板，由色调区分用途。
+//! 按钮构造、状态外观及带指示标记的图标按钮。
 
 use iced::Border;
 use iced::Color;
 use iced::Element;
 use iced::Length;
 use iced::alignment;
-use iced::widget::Button;
-use iced::widget::Space;
-use iced::widget::button;
+pub use iced::widget::button::Button;
+pub use iced::widget::button::Status;
+pub use iced::widget::button::Style;
 use iced::widget::container;
 use iced::widget::stack;
 
-use super::super::theme::Palette;
-use super::Icon;
+use crate::layout::space;
+use crate::style::Icon;
+use crate::style::Style as ControlStyle;
 
 #[derive(Debug, Clone, Copy)]
-pub(in crate::ui) enum Tone {
+pub enum Tone {
     Standard,
     Success,
     SuccessOutline,
@@ -29,13 +30,13 @@ pub(in crate::ui) enum Tone {
 }
 
 /// 默认按内容取宽；调用方可使用原生接口指定尺寸、样式和点击消息。
-#[expect(clippy::disallowed_methods, reason = "公共操作按钮的原生实现")]
-pub(in crate::ui) fn view<'a, Message: 'a>(
-    palette: Palette,
+pub fn view<'a, Message: 'a>(
+    palette: impl Into<ControlStyle>,
     content: impl Into<Element<'a, Message>>,
     tone: Tone,
 ) -> Button<'a, Message> {
-    button(content)
+    let palette = palette.into();
+    raw(content)
         .width(Length::Shrink)
         .padding(if matches!(tone, Tone::Text | Tone::ListEntry) {
             [0, 0]
@@ -45,23 +46,20 @@ pub(in crate::ui) fn view<'a, Message: 'a>(
         .style(move |_, status| style(palette, tone, status))
 }
 
-pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
+pub const MAPPING_BUTTON_SIZE: f32 = 40.0;
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
-#[expect(
-    clippy::disallowed_methods,
-    reason = "映射按钮的图标、选择状态及待保存标记由公共控件绘制"
-)]
-pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
-    palette: Palette,
-    icon: Icon,
+pub fn mapping<'a, Message: Clone + 'a>(
+    palette: impl Into<ControlStyle>,
+    icon: impl Icon,
     selected: bool,
     dirty: bool,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
+    let palette = palette.into();
     let opacity = if on_press.is_some() { 1.0 } else { 0.4 };
     let icon = container(icon.view(32, opacity)).center(MAPPING_BUTTON_SIZE);
-    let button = button(icon)
+    let button = raw(icon)
         .width(MAPPING_BUTTON_SIZE)
         .height(MAPPING_BUTTON_SIZE)
         .padding(0)
@@ -76,16 +74,16 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
                 },
                 status,
             );
-            if matches!(status, button::Status::Disabled) {
+            if matches!(status, Status::Disabled) {
                 style.background = Some(palette.panel.scale_alpha(opacity).into());
                 style.border.color = palette.control_outline.scale_alpha(opacity);
             }
             style
         });
-    let marker = container(Space::new().width(6).height(6)).style(move |_| container::Style {
+    let marker = container(space().width(6).height(6)).style(move |_| container::Style {
         background: dirty.then(|| palette.warning.scale_alpha(opacity).into()),
         border: Border {
-            radius: 3.0.into(),
+            radius: palette.indicator_radius,
             ..Border::default()
         },
         ..container::Style::default()
@@ -101,7 +99,7 @@ pub(in crate::ui) fn mapping<'a, Message: Clone + 'a>(
     .into()
 }
 
-pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> button::Style {
+pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
     let (background, hover, outline, text) = match tone {
         Tone::Standard => (
             Some(palette.control),
@@ -148,14 +146,14 @@ pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> but
         ),
         Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, palette.text),
         Tone::ListEntry => {
-            return button::Style {
+            return Style {
                 text_color: palette.text_primary,
-                ..button::Style::default()
+                ..Style::default()
             };
         }
     };
 
-    let mut style = button::Style {
+    let mut style = Style {
         background: background.map(Into::into),
         text_color: text,
         border: Border {
@@ -165,25 +163,31 @@ pub(super) fn style(palette: Palette, tone: Tone, status: button::Status) -> but
             } else {
                 1.0
             },
-            radius: 6.0.into(),
+            radius: palette.button_radius,
         },
-        ..button::Style::default()
+        ..Style::default()
     };
 
     match status {
-        button::Status::Hovered | button::Status::Pressed if matches!(tone, Tone::Text) => {
+        Status::Hovered | Status::Pressed if matches!(tone, Tone::Text) => {
             style.text_color = palette.text_bright;
         }
-        button::Status::Hovered => style.background = Some(hover.into()),
-        button::Status::Disabled => {
+        Status::Hovered => style.background = Some(hover.into()),
+        Status::Disabled => {
             style.background = style
                 .background
                 .map(|background| background.scale_alpha(0.5));
             style.text_color = style.text_color.scale_alpha(0.5);
             style.border.color = style.border.color.scale_alpha(0.5);
         }
-        button::Status::Active | button::Status::Pressed => {}
+        Status::Active | Status::Pressed => {}
     }
 
     style
+}
+
+/// 创建可继续设置尺寸、消息和状态样式的按钮。
+#[expect(clippy::disallowed_methods, reason = "控件包的原生按钮入口")]
+pub fn raw<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Button<'a, Message> {
+    Button::new(content)
 }

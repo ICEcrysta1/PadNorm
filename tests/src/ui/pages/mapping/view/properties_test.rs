@@ -202,13 +202,14 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             vec![]
         };
         let has_marker = !markers.is_empty();
-        let mut view = controls::curve_preview::<()>(
+        let mut view = curve::preview::<()>(
             palette,
+            curve_labels(),
             vec![[0.0, y], [1.0, y]],
             markers,
             vec![],
             [0.2, 0.8],
-            None::<fn(usize, controls::MarkerEdit)>,
+            None::<fn(usize, curve::MarkerEdit)>,
         );
         tree.diff(&view);
         let node = view.as_widget_mut().layout(
@@ -288,8 +289,9 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         };
         let (points, markers) = parameters.preview(boundaries, gain, |x| config.response_at(x));
         iced::widget::column![
-            controls::curve_preview(
+            curve::preview(
                 palette,
+                curve_labels(),
                 points,
                 markers,
                 Vec::new(),

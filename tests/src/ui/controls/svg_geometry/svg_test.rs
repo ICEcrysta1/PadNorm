@@ -15,7 +15,7 @@ use super::super::glow::glow_contour;
 use super::super::glow::glow_falloff;
 use super::super::glow::smooth_flow_phases;
 use super::*;
-use crate::ui::controls::art::GamepadArt;
+use crate::ui::pages::mapping::GamepadArt;
 
 fn draw_highlight(
     shape: &SvgShape,
@@ -138,7 +138,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             map.height,
             vec![0; (map.width * map.height * 4) as usize],
         );
-        let mut view: Element<'_, ()> = Shader::new(FlowProgram(
+        let mut view: Element<'_, ()> = shader(FlowProgram(
             map,
             mask,
             empty,
@@ -380,10 +380,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
             Some("wgpu"),
         ))
         .unwrap();
-    let mut view: Element<'_, ()> = Shader::new(program)
-        .width(size.width)
-        .height(size.height)
-        .into();
+    let mut view: Element<'_, ()> = shader(program).width(size.width).height(size.height).into();
     let mut tree = Tree::new(&view);
     let node = view
         .as_widget_mut()

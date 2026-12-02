@@ -7,11 +7,16 @@ use iced::Element;
 use iced::Fill;
 use iced::Font;
 use iced::font;
-use iced::widget::Column;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::Column;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::segmented;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 
 use super::super::Message;
 use super::super::Page;
@@ -28,7 +33,6 @@ use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::runtime::PluginPhase;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
@@ -46,7 +50,7 @@ impl Page {
             .collect();
         let library_empty = entries.is_empty();
         let count = entries.iter().filter(|entry| self.enabled(entry)).count();
-        let status = iced::widget::responsive(move |size| {
+        let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(
                 palette,
                 &self.local_search,
@@ -55,12 +59,12 @@ impl Page {
             );
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, palette.curve),
-                controls::label(palette, message::plugin_local_library())
+                control_text::label(palette, message::plugin_local_library())
                     .color(palette.text_bright),
             ]
             .spacing(9)
             .align_y(iced::Center);
-            let state = controls::caption(
+            let state = control_text::caption(
                 palette,
                 if self.operation.running() {
                     message::ui_working().to_owned()
@@ -71,7 +75,7 @@ impl Page {
             .color(palette.success_outline);
             let inner: Element<'_, Message> = if size.width < 850.0 {
                 column![
-                    row![title, Space::new().width(Fill), state]
+                    row![title, space().width(Fill), state]
                         .spacing(10)
                         .align_y(iced::Center),
                     search,
@@ -79,7 +83,7 @@ impl Page {
                 .spacing(10)
                 .into()
             } else {
-                row![title, search, Space::new().width(Fill), state]
+                row![title, search, space().width(Fill), state]
                     .spacing(10)
                     .align_y(iced::Center)
                     .into()
@@ -98,15 +102,15 @@ impl Page {
         })
         .height(iced::Shrink);
         let filters = row![
-            controls::segmented(
+            segmented::view(
                 palette,
                 &[Filter::All, Filter::Enabled, Filter::Disabled],
                 |filter| filter == self.filter,
                 |filter| Some(Message::Filter(filter)),
-                controls::SegmentedAppearance::Tabs
+                segmented::Appearance::Tabs
             )
             .width(237),
-            Space::new().width(Fill),
+            space().width(Fill),
             sort_menu(palette, self.sort, Message::Sort)
         ]
         .spacing(12)
@@ -151,7 +155,7 @@ impl Page {
                 continue;
             }
             let mut rows = column![
-                container(controls::caption(
+                container(control_text::caption(
                     palette,
                     detail(
                         if enabled {
@@ -173,12 +177,12 @@ impl Page {
             for entry in group {
                 rows = rows
                     .push(self.entry(palette, entry))
-                    .push(controls::divider(palette));
+                    .push(control_layout::divider(palette));
             }
             list = list.push(rows);
         }
         if entries.is_empty() {
-            list = list.push(controls::caption(
+            list = list.push(control_text::caption(
                 palette,
                 if !query.is_empty() {
                     message::plugin_no_matches()
@@ -203,7 +207,7 @@ impl Page {
             self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
         let manifest = entry.manifest.as_deref();
         let mut description = column![
-            controls::label(palette, entry.name().into_owned())
+            control_text::label(palette, entry.name().into_owned())
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..theme::FONT
@@ -220,27 +224,27 @@ impl Page {
             .map(|item| localized_text(&item.description, item.default_language.as_deref()))
             .filter(|text| !text.is_empty())
         {
-            description = description.push(controls::caption(palette, text));
+            description = description.push(control_text::caption(palette, text));
         }
         if !entry.is_registered() {
             description = description.push(
-                controls::caption(palette, message::plugin_load_failed())
+                control_text::caption(palette, message::plugin_load_failed())
                     .color(palette.danger_text),
             );
         } else if manifest
             .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed)))
         {
             description = description.push(
-                controls::caption(palette, message::plugin_runtime_failed())
+                control_text::caption(palette, message::plugin_runtime_failed())
                     .color(palette.danger_text),
             );
         }
-        let select = controls::button(
+        let select = button::view(
             palette,
             row![self.logo(palette, entry, 40), description]
                 .spacing(12)
                 .align_y(iced::Center),
-            controls::ButtonTone::ListEntry,
+            button::Tone::ListEntry,
         )
         .width(Fill)
         .on_press(Message::Select(entry.directory.clone()));
@@ -248,7 +252,7 @@ impl Page {
             .filter(|item| !item.version.is_empty())
             .map(|item| version(&item.version))
             .unwrap_or_default();
-        let toggle = controls::toggle(
+        let toggle = toggle::view(
             palette,
             self.enabled(entry),
             manifest
@@ -259,10 +263,10 @@ impl Page {
             row![
                 select,
                 row![
-                    controls::caption(palette, version)
+                    control_text::caption(palette, version)
                         .color(palette.text_tertiary)
                         .width(Fill),
-                    controls::lock_input(self.operation.running(), toggle),
+                    iced_controls::interaction::lock_input(self.operation.running(), toggle),
                 ]
                 .width(100)
                 .spacing(14)

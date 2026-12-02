@@ -19,14 +19,18 @@ use iced::Subscription;
 use iced::advanced::svg;
 use iced::alignment;
 use iced::font;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::mouse_area;
-use iced::widget::rich_text;
-use iced::widget::row;
-use iced::widget::span;
-use iced::widget::text;
+use iced_controls::button;
+use iced_controls::interaction::mouse_area;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::text as control_text;
+use iced_controls::text::rich_text;
+use iced_controls::text::span;
+use iced_controls::text::text;
+use iced_controls::toggle;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::main::Page;
@@ -275,7 +279,7 @@ impl Sidebar {
             ]
             .into_iter()
             .map(|(page, title)| {
-                controls::button(
+                button::view(
                     palette,
                     row![
                         navigation_icon(palette, page).color(if active == page {
@@ -288,9 +292,9 @@ impl Sidebar {
                     .spacing(10)
                     .align_y(alignment::Vertical::Center),
                     if active == page {
-                        controls::ButtonTone::Navigation
+                        button::Tone::Navigation
                     } else {
-                        controls::ButtonTone::Text
+                        button::Tone::Text
                     },
                 )
                 .width(Fill)
@@ -303,7 +307,7 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
-            controls::caption(palette, message::device_not_found()).into()
+            control_text::caption(palette, message::device_not_found()).into()
         } else {
             column(
                 self.devices
@@ -322,12 +326,12 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                controls::caption(palette, message::ui_workspace()).into(),
+                control_text::caption(palette, message::ui_workspace()).into(),
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = controls::PANEL_SCROLL_INSET;
-        let settings = controls::button(
+        let scrollbar_inset = control_layout::PANEL_SCROLL_INSET;
+        let settings = button::view(
             palette,
             row![
                 navigation_icon(palette, Page::Setting).color(palette.text),
@@ -335,17 +339,18 @@ impl Sidebar {
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                controls::caption(palette, crate::i18n::APP_VERSION).color(palette.text_tertiary),
+                control_text::caption(palette, crate::i18n::APP_VERSION)
+                    .color(palette.text_tertiary),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
-            controls::ButtonTone::Text,
+            button::Tone::Text,
         )
         .width(Fill)
         .height(20)
         .padding(0)
         .on_press(on_message(Message::Navigate(Page::Setting)));
-        let content = controls::panel_scroll(
+        let content = control_layout::panel_scroll(
             palette,
             column![navigation.map(on_message), profiles].spacing(24),
             Padding::ZERO
@@ -361,7 +366,7 @@ impl Sidebar {
             bottom: 20.0 - scrollbar_inset,
             left: 20.0,
         });
-        controls::panel(palette, column![content, footer], palette.panel)
+        control_layout::panel(palette, column![content, footer], palette.panel)
             .padding(Padding::ZERO.top(scrollbar_inset).bottom(scrollbar_inset))
             .into()
     }
@@ -396,7 +401,7 @@ impl Sidebar {
                 })
                 .color(palette.text_bright)
                 .width(Fill),
-            controls::toggle(
+            toggle::view(
                 palette,
                 enabled,
                 (!busy && (device.info.can_takeover || enabled))
@@ -415,7 +420,7 @@ impl Sidebar {
             Phase::Released | Phase::Active => None,
         };
         let mut info = row![
-            connection.map(|label| controls::caption(palette, label)),
+            connection.map(|label| control_text::caption(palette, label)),
             device
                 .battery
                 .map(|battery| battery_indicator(palette, battery)),
@@ -427,7 +432,7 @@ impl Sidebar {
             .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
         if let Some(detail) = detail {
             info = info.push(
-                container(controls::caption(palette, detail).wrapping(text::Wrapping::None))
+                container(control_text::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
                     .clip(true),
             );
@@ -450,7 +455,7 @@ impl Sidebar {
                     span(crate::i18n::display::MICROSECONDS),
                 ]);
             }
-            info = info.push(Space::new().width(Fill)).push(
+            info = info.push(space().width(Fill)).push(
                 rich_text::<(), _, _, _>(spans)
                     .font(FONT)
                     .size(theme::CAPTION_SIZE)
@@ -486,7 +491,7 @@ impl Sidebar {
                         ..FONT
                     })
                     .color(palette.text_bright),
-                controls::caption(palette, message::device_debug_preview()),
+                control_text::caption(palette, message::device_debug_preview()),
             ]
             .spacing(6)
             .into(),

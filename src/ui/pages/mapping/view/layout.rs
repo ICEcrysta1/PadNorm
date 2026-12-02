@@ -6,13 +6,19 @@ use iced::Fill;
 use iced::Font;
 use iced::Pixels;
 use iced::font;
-use iced::widget::Container;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::responsive;
-use iced::widget::row;
-use iced::widget::text;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::Container;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::responsive;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::segmented;
+use iced_controls::text as control_text;
+use iced_controls::text::caption;
+use iced_controls::text::label;
+use iced_controls::text::text;
 
 use super::super::Message;
 use super::super::Page;
@@ -24,8 +30,6 @@ use crate::files::catalog::Snapshot;
 use crate::i18n::message;
 use crate::plugins::Registry;
 use crate::ui::controls;
-use crate::ui::controls::caption;
-use crate::ui::controls::label;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
 use crate::ui::pages::catalog::profile_icon;
@@ -70,9 +74,9 @@ impl Page {
             .spacing(20)
             .width(Fill)
             .height(Fill);
-        controls::lock_input(
+        iced_controls::interaction::lock_input(
             catalog.mapping_busy(),
-            controls::panel(palette, body, palette.background).padding(20),
+            control_layout::panel(palette, body, palette.background).padding(20),
         )
     }
 
@@ -84,7 +88,7 @@ impl Page {
         icons: &'a ButtonIcons,
     ) -> Element<'a, Message> {
         if !self.selected.is_supported(self.capabilities) {
-            return iced::widget::Space::new().into();
+            return iced_controls::layout::space().into();
         }
         properties::view(self.into(), palette, busy, registry, icons)
     }
@@ -119,7 +123,7 @@ pub(super) fn header(
                 .line_height(Pixels(35.0))
                 .color(palette.text_bright)
         };
-        let discard = controls::button(
+        let discard = button::view(
             palette,
             row![
                 controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
@@ -128,10 +132,10 @@ pub(super) fn header(
             ]
             .spacing(7)
             .align_y(iced::Center),
-            controls::ButtonTone::Standard,
+            button::Tone::Standard,
         )
         .on_press_maybe(discard.clone());
-        let save = controls::button(
+        let save = button::view(
             palette,
             row![
                 check_icon(14, palette.success_foreground).opacity(if save.is_some() {
@@ -143,10 +147,10 @@ pub(super) fn header(
             ]
             .spacing(7)
             .align_y(iced::Center),
-            controls::ButtonTone::Success,
+            button::Tone::Success,
         )
         .on_press_maybe(save.clone());
-        let save = controls::lock_input(saving_locked, save);
+        let save = iced_controls::interaction::lock_input(saving_locked, save);
         let actions: Element<'_, WorkspaceMessage> = if size.width < 300.0 {
             column![discard, save].spacing(8).into()
         } else {
@@ -187,12 +191,12 @@ pub(super) fn profile_bar<'a>(
     if let Some((id, current_layer)) = layer {
         bar = bar
             .push(label(palette, message::mapping_layer()).color(palette.text_bright))
-            .push(controls::segmented(
+            .push(segmented::view(
                 palette,
                 &[0, 1, 2, 3],
                 |layer| layer == current_layer,
                 |layer| Some(WorkspaceMessage::ButtonMapping(id, Message::Layer(layer))),
-                controls::SegmentedAppearance::Inset,
+                segmented::Appearance::Inset,
             ));
     }
     container(bar)
@@ -230,9 +234,9 @@ impl Workspace {
         } else {
             message::device_connect_hint()
         };
-        controls::panel(
+        control_layout::panel(
             palette,
-            container(controls::label(palette, text).color(palette.text)).center(Fill),
+            container(control_text::label(palette, text).color(palette.text)).center(Fill),
             palette.background,
         )
         .into()
@@ -253,6 +257,6 @@ impl Workspace {
                 .properties(palette, catalog.mapping_busy(), registry, icons)
                 .map(move |message| WorkspaceMessage::ButtonMapping(id, message));
         }
-        Space::new().into()
+        space().into()
     }
 }

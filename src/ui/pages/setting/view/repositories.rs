@@ -6,11 +6,15 @@ use iced::Element;
 use iced::Fill;
 use iced::Padding;
 use iced::Pixels;
-use iced::widget::Column;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::input;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 
 use super::super::Message;
 use crate::assets::action;
@@ -19,7 +23,6 @@ use crate::i18n::message;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Source;
 use crate::plugins::repository::Sources;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
 
@@ -31,8 +34,8 @@ pub(super) fn view<'a>(
     draft: &Sources,
     address: &str,
 ) -> Element<'a, Message> {
-    let mut list = Column::new().width(Fill).push(
-        container(controls::caption(
+    let mut list = column![].width(Fill).push(
+        container(control_text::caption(
             palette,
             message::settings_online_repositories(),
         ))
@@ -44,9 +47,9 @@ pub(super) fn view<'a>(
     for source in draft.list() {
         list = list
             .push(source_row(palette, catalog, refreshing, saved, source))
-            .push(controls::divider(palette));
+            .push(control_layout::divider(palette));
     }
-    let input = controls::input(palette, "https://example.com/online_repo.yaml", address)
+    let input = input::view(palette, "https://example.com/online_repo.yaml", address)
         .width(340)
         .size(12)
         .line_height(Pixels(17.0))
@@ -54,22 +57,23 @@ pub(super) fn view<'a>(
         .on_input(Message::Address)
         .on_submit(Message::Add)
         .style(move |theme, status| {
-            let mut style = controls::input_style(palette, theme, status);
+            let mut style = input::style(palette, theme, status);
             style.background = palette.panel.into();
             style.placeholder = palette.text_tertiary;
             style
         });
     let add = row![
         column![
-            controls::label(palette, message::settings_add_repository()).line_height(Pixels(19.0)),
-            controls::caption(palette, message::settings_repository_address_hint())
+            control_text::label(palette, message::settings_add_repository())
+                .line_height(Pixels(19.0)),
+            control_text::caption(palette, message::settings_repository_address_hint())
                 .line_height(Pixels(16.0)),
         ]
         .spacing(3)
         .width(Fill),
         row![
             input,
-            controls::button(
+            button::view(
                 palette,
                 column![
                     container(
@@ -78,7 +82,7 @@ pub(super) fn view<'a>(
                             container(operation_icon(action::PLUS, 13, palette.success_foreground))
                                 .width(14)
                                 .height(14),
-                            controls::caption(palette, message::ui_add())
+                            control_text::caption(palette, message::ui_add())
                                 .color_maybe(None::<Color>)
                         ]
                         .spacing(6)
@@ -86,10 +90,10 @@ pub(super) fn view<'a>(
                     )
                     .padding([0, 14]),
                     // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
-                    Space::new().width(100),
+                    space().width(100),
                 ]
                 .align_x(iced::Center),
-                controls::ButtonTone::Success,
+                button::Tone::Success,
             )
             .height(30)
             .padding([6.5, 0.0])
@@ -102,12 +106,13 @@ pub(super) fn view<'a>(
     .align_y(iced::Center);
     list = list
         .push(container(add).padding(12))
-        .push(controls::divider(palette))
+        .push(control_layout::divider(palette))
         .push(
             container(
                 row![
                     operation_icon(status::SHIELD_ALERT, 13, palette.warning),
-                    controls::caption(palette, message::settings_repository_warning()).width(Fill),
+                    control_text::caption(palette, message::settings_repository_warning())
+                        .width(Fill),
                 ]
                 .spacing(8)
                 .align_y(iced::Center),
@@ -166,8 +171,8 @@ fn source_row(
             .unwrap_or_else(|| message::plugin_third_party_repository().into())
     };
     let description = column![
-        controls::label(palette, name).line_height(Pixels(19.0)),
-        controls::caption(palette, crate::i18n::display::detail(&source.url, detail))
+        control_text::label(palette, name).line_height(Pixels(19.0)),
+        control_text::caption(palette, crate::i18n::display::detail(&source.url, detail))
             .line_height(Pixels(16.0)),
     ]
     .spacing(3)
@@ -176,7 +181,7 @@ fn source_row(
         container(
             row![
                 operation_icon(status::SHIELD_CHECK, 12, palette.blue_text),
-                controls::caption(palette, message::ui_official()).color(palette.blue_text),
+                control_text::caption(palette, message::ui_official()).color(palette.blue_text),
             ]
             .spacing(6)
             .align_y(iced::Center),
@@ -197,16 +202,16 @@ fn source_row(
         .into()
     } else {
         row![
-            controls::toggle(
+            toggle::view(
                 palette,
                 source.enabled,
                 Some(Message::Toggle(source.url.clone(), !source.enabled))
             ),
-            Space::new().width(Fill),
-            controls::button(
+            space().width(Fill),
+            button::view(
                 palette,
                 container(operation_icon(action::TRASH, 13, palette.text)).center(30),
-                controls::ButtonTone::Outline
+                button::Tone::Outline
             )
             .width(30)
             .height(30)

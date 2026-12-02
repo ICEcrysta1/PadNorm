@@ -66,7 +66,7 @@ src/mapping/
 src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
-└── controls/art.rs                   从型号 ID 选择手柄轮廓与布局
+└── pages/mapping/view/art.rs         从型号 ID 选择手柄轮廓与布局
 ```
 
 只允许修改目录树

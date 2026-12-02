@@ -1043,6 +1043,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "iced-controls"
+version = "0.1.0"
+dependencies = [
+ "iced",
+]
+
+[[package]]
 name = "iced_core"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2029,6 +2036,7 @@ version = "0.1.0"
 dependencies = [
  "files",
  "iced",
+ "iced-controls",
  "libloading",
  "mlua",
  "padnorm-platform",

@@ -5,15 +5,17 @@ use iced::Fill;
 use iced::Font;
 use iced::Pixels;
 use iced::font;
-use iced::widget::column;
-use iced::widget::row;
+use iced_controls::button;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::column;
+use iced_controls::layout::row;
+use iced_controls::text as control_text;
 
 use super::super::Message;
 use super::super::Page;
 use crate::assets::action;
 use crate::i18n::message;
 use crate::plugins::repository;
-use crate::ui::controls;
 use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
@@ -27,7 +29,7 @@ impl Page {
     ) -> Element<'a, crate::ui::pages::main::Message> {
         use crate::ui::pages::main::Message as MainMessage;
         let title = row![
-            controls::label(palette, message::ui_plugin())
+            control_text::label(palette, message::ui_plugin())
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
@@ -36,33 +38,33 @@ impl Page {
                 .line_height(Pixels(35.0))
                 .color(palette.text_bright)
                 .width(Fill),
-            controls::lock_input(
+            iced_controls::interaction::lock_input(
                 refreshing,
-                controls::button(
+                button::view(
                     palette,
                     row![
                         operation_icon(action::REFRESH_CW, 14, palette.text_primary),
-                        controls::label(palette, message::plugin_check_updates())
+                        control_text::label(palette, message::plugin_check_updates())
                     ]
                     .spacing(7)
                     .align_y(iced::Center),
-                    controls::ButtonTone::Standard,
+                    button::Tone::Standard,
                 )
                 .height(38)
                 .on_press(MainMessage::RefreshRepositories)
             ),
-            controls::lock_input(
+            iced_controls::interaction::lock_input(
                 self.operation.running(),
-                controls::button(
+                button::view(
                     palette,
                     row![
                         operation_icon(action::PLUS, 14, palette.success_foreground),
-                        controls::label(palette, message::plugin_install_file())
+                        control_text::label(palette, message::plugin_install_file())
                             .color_maybe(None::<iced::Color>)
                     ]
                     .spacing(7)
                     .align_y(iced::Center),
-                    controls::ButtonTone::Success
+                    button::Tone::Success
                 )
                 .height(38)
                 .on_press(MainMessage::Plugin(Message::Install))
@@ -71,7 +73,7 @@ impl Page {
         .spacing(8)
         .align_y(iced::Center);
         let header = column![
-            controls::caption(palette, message::plugin_breadcrumb()),
+            control_text::caption(palette, message::plugin_breadcrumb()),
             title
         ]
         .spacing(5);
@@ -82,6 +84,6 @@ impl Page {
             column![list, self.online_view(palette, catalog, refreshing)]
                 .spacing(16)
                 .into();
-        controls::list_panel(palette, content, entries.map(MainMessage::Plugin))
+        control_layout::list_panel(palette, content, entries.map(MainMessage::Plugin))
     }
 }

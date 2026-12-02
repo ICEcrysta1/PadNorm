@@ -19,9 +19,12 @@ use iced::advanced::widget::tree;
 use iced::keyboard;
 use iced::mouse;
 use iced::touch;
+pub use iced::widget::mouse_area;
+pub use iced::widget::operation;
+pub use iced::widget::sensor;
 
 /// 暂停提交输入，继续用原来的控件和状态布局、绘制及处理窗口事件。
-pub(in crate::ui) fn lock_input<'a, Message: 'a>(
+pub fn lock_input<'a, Message: 'a>(
     locked: bool,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
