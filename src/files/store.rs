@@ -3,14 +3,13 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::error::Error;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use padnorm_i18n::display::error_at;
-use padnorm_i18n::message;
+use padnorm_message::message;
 
+use super::io::error_at;
 use super::io::read_if_present;
 use super::io::read_text;
 use super::io::repair_file;
@@ -30,8 +29,8 @@ pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new((
 
 impl Settings {
     /// 从 EXE 同级 config 加载，补齐设备索引并修正过小的分区宽度。
-    pub fn load() -> Result<Self, Box<dyn Error>> {
-        Ok(Self::load_at(&directory()?.join("settings.yaml"))?)
+    pub fn load() -> io::Result<Self> {
+        Self::load_at(&directory()?.join("settings.yaml"))
     }
 
     /// 提交前检查和监护进程直接读取当前磁盘值，保留缓存和文件原样。

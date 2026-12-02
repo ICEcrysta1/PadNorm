@@ -47,8 +47,11 @@ pub(super) fn view<'a>(
                 plugin: manifest.guid.clone(),
                 id: item.id.clone(),
             }),
-            name: crate::plugins::localized_text(&item.name, manifest.default_language.as_deref())
-                .to_owned(),
+            name: crate::presentation::localized_text(
+                &item.name,
+                manifest.default_language.as_deref(),
+            )
+            .to_owned(),
         }
     }));
     // 默认配色固定在首位，其余配色按当前显示名称排序，忽略大小写。

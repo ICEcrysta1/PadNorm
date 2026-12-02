@@ -12,16 +12,17 @@ use std::time::Instant;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use padnorm_i18n::message;
+use padnorm_message::Text;
 
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
 use crate::files::catalog::watch::CatalogFeed;
 use crate::files::catalog::watch::Observations;
-use crate::files::dialog;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
 use crate::settings::Settings;
 use crate::settings::is_default_profile;
+use crate::ui::dialog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
@@ -90,9 +91,9 @@ pub(in crate::ui) enum Message {
     ProfileName(String),
     CancelProfile,
     SubmitProfileName,
-    Written(Result<Box<Snapshot>, String>),
+    Written(Result<Box<Snapshot>, Text>),
     Exported,
-    Imported(Result<Option<Box<Snapshot>>, String>),
+    Imported(Result<Option<Box<Snapshot>>, Text>),
 }
 
 #[derive(Debug, Clone)]
@@ -320,7 +321,9 @@ impl Catalog {
                     None,
                     move |directory| {
                         match action {
-                            Action::Copy => saved.copy(&directory, &name),
+                            Action::Copy => {
+                                saved.copy(&directory, &name, message::profile_copy_name)
+                            }
                             Action::Reset => saved.reset(&directory, &name),
                             Action::Delete => saved.delete(&directory, &name),
                             Action::Rename | Action::Export => {
@@ -451,7 +454,7 @@ impl Catalog {
         kind: OperationKind,
         reconcile: Option<&'static str>,
         work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
-        done: impl FnOnce(Result<T, String>) -> M + Send + 'static,
+        done: impl FnOnce(Result<T, Text>) -> M + Send + 'static,
     ) -> Task<M> {
         self.operation.run(kind, || {
             self.revision.fetch_add(1, Ordering::Relaxed);

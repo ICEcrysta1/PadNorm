@@ -4,29 +4,6 @@ use std::fmt;
 
 use super::message;
 
-pub fn context(label: impl fmt::Display, message: impl fmt::Display) -> String {
-    message::message_context(&label, &message)
-}
-
-#[derive(Debug)]
-struct FileError(std::path::PathBuf, std::io::Error);
-
-impl fmt::Display for FileError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&context(self.0.display(), &self.1))
-    }
-}
-
-impl std::error::Error for FileError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.1)
-    }
-}
-
-pub fn error_at(path: &std::path::Path, error: std::io::Error) -> std::io::Error {
-    std::io::Error::new(error.kind(), FileError(path.to_owned(), error))
-}
-
 pub const APP_NAME: &str = "PadNorm";
 pub const APP_BRAND: &str = "PadNorm / CONTROL";
 pub const HERTZ: &str = " Hz";
@@ -71,9 +48,14 @@ pub fn elapsed(age: u64) -> String {
     }
 }
 
+pub const PERCENT_SIGN: &str = "%";
+
 pub fn percent(value: f64) -> String {
     let number = format!("{value:.2}");
-    format!("{}%", number.trim_end_matches('0').trim_end_matches('.'))
+    format!(
+        "{}{PERCENT_SIGN}",
+        number.trim_end_matches('0').trim_end_matches('.')
+    )
 }
 
 pub fn sensitivity(value: f64) -> String {
@@ -111,15 +93,20 @@ pub fn shift(layer: usize) -> impl fmt::Display {
 
 /// 接收键盘键的标准名称，返回当前语言的键帽标签。
 pub fn keyboard_key(code: &str) -> &str {
+    keyboard_key_in(crate::language(), code)
+}
+
+#[expect(clippy::disallowed_macros, reason = "按键标签复用指定语言的译文")]
+pub(crate) fn keyboard_key_in(language: crate::Language, code: &str) -> &str {
     match code {
-        "ControlLeft" => message::key_control_left(),
-        "ControlRight" => message::key_control_right(),
-        "ShiftLeft" => message::key_shift_left(),
-        "ShiftRight" => message::key_shift_right(),
-        "AltLeft" => message::key_alt_left(),
-        "AltRight" => message::key_alt_right(),
-        "MetaLeft" => message::key_meta_left(),
-        "MetaRight" => message::key_meta_right(),
+        "ControlLeft" => i18n!(@language language, key_control_left),
+        "ControlRight" => i18n!(@language language, key_control_right),
+        "ShiftLeft" => i18n!(@language language, key_shift_left),
+        "ShiftRight" => i18n!(@language language, key_shift_right),
+        "AltLeft" => i18n!(@language language, key_alt_left),
+        "AltRight" => i18n!(@language language, key_alt_right),
+        "MetaLeft" => i18n!(@language language, key_meta_left),
+        "MetaRight" => i18n!(@language language, key_meta_right),
         "Escape" => "Esc",
         "PrintScreen" => "Print Screen",
         "ScrollLock" => "Scroll Lock",
@@ -135,8 +122,8 @@ pub fn keyboard_key(code: &str) -> &str {
         "Comma" => ",",
         "Period" => ".",
         "Slash" => "/",
-        "Space" => message::key_space(),
-        "ContextMenu" => message::key_context_menu(),
+        "Space" => i18n!(@language language, key_space),
+        "ContextMenu" => i18n!(@language language, key_context_menu),
         "PageUp" => "Page Up",
         "PageDown" => "Page Down",
         "ArrowUp" => "↑",
@@ -144,30 +131,30 @@ pub fn keyboard_key(code: &str) -> &str {
         "ArrowLeft" => "←",
         "ArrowRight" => "→",
         "NumLock" => "Num Lock",
-        "Numpad0" => message::key_numpad0(),
-        "Numpad1" => message::key_numpad1(),
-        "Numpad2" => message::key_numpad2(),
-        "Numpad3" => message::key_numpad3(),
-        "Numpad4" => message::key_numpad4(),
-        "Numpad5" => message::key_numpad5(),
-        "Numpad6" => message::key_numpad6(),
-        "Numpad7" => message::key_numpad7(),
-        "Numpad8" => message::key_numpad8(),
-        "Numpad9" => message::key_numpad9(),
-        "NumpadDivide" => message::key_numpad_divide(),
-        "NumpadMultiply" => message::key_numpad_multiply(),
-        "NumpadSubtract" => message::key_numpad_subtract(),
-        "NumpadAdd" => message::key_numpad_add(),
-        "NumpadEnter" => message::key_numpad_enter(),
-        "NumpadDecimal" => message::key_numpad_decimal(),
+        "Numpad0" => i18n!(@language language, key_numpad0),
+        "Numpad1" => i18n!(@language language, key_numpad1),
+        "Numpad2" => i18n!(@language language, key_numpad2),
+        "Numpad3" => i18n!(@language language, key_numpad3),
+        "Numpad4" => i18n!(@language language, key_numpad4),
+        "Numpad5" => i18n!(@language language, key_numpad5),
+        "Numpad6" => i18n!(@language language, key_numpad6),
+        "Numpad7" => i18n!(@language language, key_numpad7),
+        "Numpad8" => i18n!(@language language, key_numpad8),
+        "Numpad9" => i18n!(@language language, key_numpad9),
+        "NumpadDivide" => i18n!(@language language, key_numpad_divide),
+        "NumpadMultiply" => i18n!(@language language, key_numpad_multiply),
+        "NumpadSubtract" => i18n!(@language language, key_numpad_subtract),
+        "NumpadAdd" => i18n!(@language language, key_numpad_add),
+        "NumpadEnter" => i18n!(@language language, key_numpad_enter),
+        "NumpadDecimal" => i18n!(@language language, key_numpad_decimal),
         "IntlBackslash" => "ISO \\",
-        "VolumeMute" => message::key_volume_mute(),
-        "VolumeDown" => message::key_volume_down(),
-        "VolumeUp" => message::key_volume_up(),
-        "MediaPlayPause" => message::key_media_play_pause(),
-        "MediaStop" => message::key_media_stop(),
-        "MediaTrackNext" => message::key_media_track_next(),
-        "MediaTrackPrevious" => message::key_media_track_previous(),
+        "VolumeMute" => i18n!(@language language, key_volume_mute),
+        "VolumeDown" => i18n!(@language language, key_volume_down),
+        "VolumeUp" => i18n!(@language language, key_volume_up),
+        "MediaPlayPause" => i18n!(@language language, key_media_play_pause),
+        "MediaStop" => i18n!(@language language, key_media_stop),
+        "MediaTrackNext" => i18n!(@language language, key_media_track_next),
+        "MediaTrackPrevious" => i18n!(@language language, key_media_track_previous),
         _ => code.strip_prefix("Digit").unwrap_or(code),
     }
 }

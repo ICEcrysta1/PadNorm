@@ -2,7 +2,7 @@
 
 use std::io;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::input;
 
 use super::super::Key as KeyboardKey;
@@ -40,7 +40,9 @@ impl KeyboardOutput {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            padnorm_platform::notification::diagnostic(message::err_input_keyboard_release(&error));
+            crate::messages::diagnostic(message::err_input_keyboard_release(
+                &crate::errors::to_text(&error),
+            ));
         }
     }
 }

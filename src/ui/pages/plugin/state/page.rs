@@ -13,15 +13,14 @@ use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::SinkExt;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
-use padnorm_plugin_api::Diagnostic;
 
 use super::Filter;
 use super::Message;
 use super::SortOrder;
 use crate::files::background::Background;
-use crate::files::dialog;
 use crate::mapping::gamepad::Command;
 use crate::messages::Category;
+use crate::plugins::Diagnostic;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::PngIcon;
@@ -29,6 +28,7 @@ use crate::plugins::Registry;
 use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
+use crate::ui::dialog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 

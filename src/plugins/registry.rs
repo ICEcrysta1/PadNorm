@@ -1,6 +1,5 @@
 //! 插件条目、控件索引、图标与不可变注册快照。
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -13,19 +12,20 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 
 use super::manifest::apply_config_value;
 use super::manifest::invalid;
+use super::manifest::name_text;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_id;
@@ -34,7 +34,14 @@ use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::plugins::localized_text;
+
+/// 宿主的插件诊断，携带可在显示时翻译的正文。
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Diagnostic {
+    pub plugin: Option<String>,
+    pub level: DiagnosticLevel,
+    pub message: Text,
+}
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -84,22 +91,6 @@ pub struct PluginEntry {
 }
 
 impl PluginEntry {
-    /// 声明不可读时用目录名展示，不从损坏的 YAML 中猜测字段。
-    pub fn name(&self) -> Cow<'_, str> {
-        if let Some(name) = self
-            .manifest
-            .as_ref()
-            .map(|manifest| localized_text(&manifest.name, manifest.default_language.as_deref()))
-            .filter(|name| !name.trim().is_empty())
-        {
-            return Cow::Borrowed(name);
-        }
-        self.directory.file_name().map_or_else(
-            || self.directory.to_string_lossy(),
-            |name| name.to_string_lossy(),
-        )
-    }
-
     /// 仅表示能力声明注册成功，不代表脚本正在运行或全局启用。
     pub fn is_registered(&self) -> bool {
         self.manifest.is_some()
@@ -271,7 +262,7 @@ impl Registry {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        message::err_plugin_directory(&(root.display()), &error),
+                        message::err_plugin_directory(&root, &error),
                     ));
                 }
             };
@@ -409,9 +400,9 @@ impl Registry {
                         .as_ref()
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
-                    message: padnorm_i18n::display::context(
-                        entry.directory.join("manifest.yaml").display(),
-                        error,
+                    message: message::message_context(
+                        &entry.directory.join("manifest.yaml"),
+                        &error,
                     ),
                 });
             }
@@ -564,8 +555,8 @@ impl Registry {
                     plugin: Some(manifest.guid.clone()),
                     level: DiagnosticLevel::Warning,
                     message: message::err_plugin_icon(
-                        &(localized_text(&manifest.name, manifest.default_language.as_deref())),
-                        &(directory.join(path).display()),
+                        &name_text(manifest),
+                        &directory.join(path),
                         &error,
                     ),
                 }),
@@ -630,7 +621,7 @@ fn device(
     id: &str,
 ) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
     crate::mapping::gamepad::device::models::find(id)
-        .ok_or_else(|| invalid(message::err_unknown_device(&id)))
+        .ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
 /// 图标与配置文件的加载时元数据；与清单原文一起构成目录复用判据。

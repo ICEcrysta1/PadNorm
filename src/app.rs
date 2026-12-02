@@ -2,32 +2,41 @@
 
 use std::io;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::notification;
+
+use crate::presentation;
 
 type DesktopEntry = fn() -> io::Result<()>;
 
 pub fn run() -> io::Result<()> {
+    presentation::set_language(crate::settings::system_language());
+    crate::messages::set_diagnostic_sink(presentation::trace);
     let Some(run_window) = prepare()? else {
         return Ok(());
     };
-    let result = crate::messages::with_consumer(run_window);
+    let result = crate::messages::with_consumer(run_window, presentation::display_notifications);
     if let Err(error) = &result {
         notification::show(
-            &message::app_error(error),
-            message::app_error_title(),
+            &padnorm_i18n::render(&message::app_error(&crate::errors::to_text(error))),
+            padnorm_i18n::message::app_error_title(),
             notification::Level::Error,
         );
     }
     result
 }
 
+/// 将应用入口的错误交给命令行诊断出口。
+pub fn report_error(error: &io::Error) {
+    presentation::trace(&crate::errors::to_text(error));
+}
+
 /// 处理内部任务，正式启动时返回桌面入口。
 #[cfg(padnorm_desktop)]
 fn prepare() -> io::Result<Option<DesktopEntry>> {
-    crate::settings::set_language(crate::settings::system_language());
-    let internal = crate::plugins::run_if_requested()?
-        || crate::mapping::gamepad::run_internal_task_if_requested()?;
+    let internal = crate::plugins::run_if_requested(|language, text| {
+        notification::diagnostic(padnorm_i18n::render_in(language, text));
+    })? || crate::mapping::gamepad::run_internal_task_if_requested()?;
     Ok((!internal).then_some(run_window))
 }
 
@@ -45,9 +54,8 @@ fn run_window() -> std::io::Result<()> {
     use crate::settings;
     use crate::ui;
 
-    let settings =
-        settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
-    crate::settings::set_language(settings.language);
+    let settings = settings::Settings::load()?;
+    presentation::set_language(settings.language);
     let config_directory = crate::files::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let (observations, catalog_feed) = CatalogFeed::channel();

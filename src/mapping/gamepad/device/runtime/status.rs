@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use padnorm_plugin_api::Diagnostic;
+use padnorm_message::Text;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::mapping::gamepad::discovery::DeviceInfo;
+use crate::plugins::Diagnostic;
 use crate::plugins::runtime::PluginPhase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub(crate) enum Phase {
     Starting,
     Active,
     Stopping,
-    Failed(String),
+    Failed(Text),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,8 +60,8 @@ pub(crate) enum DeviceUpdate {
 pub(super) struct Status {
     updates: UnboundedSender<StatusUpdate>,
     pub(super) devices: Vec<DeviceStatus>,
-    /// 发现错误驱动恢复轮刷新；错误文本经 messages 弹窗投递。
-    pub(super) discovery_error: Option<String>,
+    /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
+    pub(super) discovery_error: Option<Text>,
     remembered_devices: BTreeMap<String, String>,
     plugin_diagnostics: Vec<Diagnostic>,
     plugin_phases: BTreeMap<String, PluginPhase>,
@@ -194,7 +195,7 @@ impl Status {
         let devices = match devices {
             Ok(devices) => devices,
             Err(error) => {
-                let error = error.to_string();
+                let error = crate::errors::to_text(&error);
                 if self.discovery_error.as_ref() == Some(&error) {
                     return;
                 }

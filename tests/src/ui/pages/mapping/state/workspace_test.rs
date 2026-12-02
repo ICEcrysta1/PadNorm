@@ -140,7 +140,9 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         catalog::Message::Written(Ok(Box::new(original.clone()))),
     ));
 
-    let copied = original.copy(&directory, "default.yaml").unwrap();
+    let copied = original
+        .copy(&directory, "default.yaml", |stem| format!("copy-{stem}"))
+        .unwrap();
     assert_eq!(copied.path, original.path);
     assert_eq!(copied.profile, original.profile);
     drop(workspace.apply_catalog(

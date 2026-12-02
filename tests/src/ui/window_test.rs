@@ -439,7 +439,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::settings::set_language(language);
+        crate::presentation::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
@@ -509,7 +509,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::settings::set_language(original_language);
+    crate::presentation::set_language(original_language);
     crate::plugins::publish((*previous_registry).clone()).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -791,14 +791,16 @@ fn exit_reports_layout_write_failure_through_notifications() {
     // 以同名目录阻断 settings.yaml 的读取和写入。
     std::fs::remove_file(&window.settings_path).unwrap();
     std::fs::create_dir(&window.settings_path).unwrap();
-    let error = Settings::save_window_at(&window.settings_path, WindowLayout::default())
-        .unwrap_err()
-        .to_string();
+    let error =
+        Settings::save_window_at(&window.settings_path, WindowLayout::default()).unwrap_err();
     finish();
     let batch = crate::messages::drain();
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].category, crate::messages::Category::App);
-    assert_eq!(batch[0].message, message::err_ui_save_layout(&error));
+    assert_eq!(
+        batch[0].message,
+        padnorm_message::message::err_ui_save_layout(&crate::errors::to_text(&error)),
+    );
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

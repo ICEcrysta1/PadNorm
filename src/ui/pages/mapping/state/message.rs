@@ -1,5 +1,6 @@
 //! 映射页面的编辑事件与后台任务结果。
 
+use padnorm_message::Text;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::ControlId;
 
@@ -24,7 +25,7 @@ use crate::settings::profile::PluginSlot;
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
     DiagramRequested(Box<diagram::Request>),
-    DiagramReady(Result<std::sync::Arc<diagram::Prepared>, String>),
+    DiagramReady(Result<std::sync::Arc<diagram::Prepared>, Text>),
     Select(Selection),
     Layer(usize),
     OutputModel(Option<DeviceKind>),
@@ -46,7 +47,7 @@ pub(in crate::ui) enum Message {
     Discard,
     Save,
     /// 保存完成结果；配置操作的 Written/Exported/Imported 已迁去 Catalog。
-    Saved(Result<Box<Snapshot>, String>),
+    Saved(Result<Box<Snapshot>, Text>),
 }
 
 #[derive(Debug, Clone, Copy)]

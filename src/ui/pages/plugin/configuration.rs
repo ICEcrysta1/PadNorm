@@ -17,7 +17,7 @@ use crate::assets::keys::button_icon;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
-use crate::plugins::localized_text;
+use crate::presentation::localized_text;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -116,7 +116,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         }),
-                        |button| button.label(device.kind).to_owned(),
+                        |button| padnorm_i18n::render(&button.label(device.kind)).into_owned(),
                         move |button| {
                             iced_controls::graphics::Icon::from(button_icon(
                                 button,

@@ -15,6 +15,8 @@ mod session;
 #[cfg(padnorm_desktop)]
 pub(crate) use error::DeviceError;
 #[cfg(padnorm_desktop)]
+pub(crate) use hiding::IsolationError;
+#[cfg(padnorm_desktop)]
 pub use hiding::run_internal_task_if_requested;
 #[cfg(padnorm_desktop)]
 pub(crate) use runtime::Battery;

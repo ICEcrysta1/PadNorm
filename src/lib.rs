@@ -5,12 +5,14 @@
 mod assets;
 
 pub mod app;
+mod errors;
 mod files;
 pub mod mapping;
 pub mod messages;
 pub mod plugins;
 pub mod settings;
 
+mod presentation;
 #[cfg(padnorm_desktop)]
 mod ui;
 
@@ -40,17 +42,25 @@ impl std::error::Error for CleanupError {}
 
 impl std::fmt::Display for CleanupError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use padnorm_i18n::message;
+        use padnorm_message::ToText;
 
-        let error = &self.operation;
-        let rollback = &self.cleanup;
+        self.to_text().fmt(formatter)
+    }
+}
+
+impl padnorm_message::ToText for CleanupError {
+    fn to_text(&self) -> padnorm_message::Text {
+        use padnorm_message::message;
+
+        let error = errors::to_text(&self.operation);
+        let rollback = errors::to_text(&self.cleanup);
         let context = match self.context {
             Cleanup::FileWrite => message::err_cleanup_write(),
             Cleanup::ProfileRename => {
-                return formatter.write_str(&message::err_mapping_rename_rollback(error, rollback));
+                return message::err_mapping_rename_rollback(&error, &rollback);
             }
             Cleanup::ProfileDelete => {
-                return formatter.write_str(&message::err_mapping_delete_rollback(error, rollback));
+                return message::err_mapping_delete_rollback(&error, &rollback);
             }
             Cleanup::PluginRestore => message::err_plugin_restore(),
             Cleanup::PluginDirectory => message::err_plugin_cleanup_directory(),
@@ -61,7 +71,7 @@ impl std::fmt::Display for CleanupError {
             #[cfg(padnorm_desktop)]
             Cleanup::Device => message::err_device_restore(),
         };
-        formatter.write_str(&message::err_cleanup(error, context, rollback))
+        message::err_cleanup(&error, &context, &rollback)
     }
 }
 

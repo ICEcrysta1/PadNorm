@@ -7,7 +7,7 @@ use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
 use iced_controls::style::DEFAULT_MAPPING_BUTTON_SIZE;
-use padnorm_i18n::message;
+use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Selection;

@@ -19,7 +19,7 @@ fn push_categorizes_levels_and_drains_in_order() {
     assert_eq!(batch.len(), 3);
     assert_eq!(batch[0].category, Category::Mapping);
     assert_eq!(batch[0].level, Level::Error);
-    assert_eq!(batch[0].message, "映射错误");
+    assert_eq!(batch[0].message, padnorm_message::Text::from("映射错误"));
     assert_eq!(batch[1].category, Category::Settings);
     assert_eq!(batch[1].level, Level::Warning);
     assert_eq!(batch[2].category, Category::Isolation);

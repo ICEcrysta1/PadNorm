@@ -1,8 +1,7 @@
 //! 键盘目标与各输入源合并后的期望状态。
 
-use std::fmt;
-
-use padnorm_i18n::display;
+use padnorm_message::Text;
+use padnorm_message::ToText;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -41,9 +40,9 @@ keys! {
     MediaPlayPause, MediaStop, MediaTrackNext, MediaTrackPrevious,
 }
 
-impl fmt::Display for Key {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(display::keyboard_key(self.native_name()))
+impl ToText for Key {
+    fn to_text(&self) -> Text {
+        Text::keyboard_key(self.native_name())
     }
 }
 

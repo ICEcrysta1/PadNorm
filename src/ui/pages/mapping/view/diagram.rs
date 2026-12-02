@@ -43,7 +43,8 @@ use iced_controls::render::widget::Tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Message;
@@ -92,7 +93,7 @@ fn svg_error(error: SvgError) -> io::Error {
     let text = match error {
         SvgError::MeasurementBuffer => message::err_ui_svg_buffer(),
         SvgError::Empty => message::err_ui_svg_empty(),
-        SvgError::MissingElement(id) => return io::Error::other(message::err_ui_svg_outline(&id)),
+        SvgError::MissingElement(id) => message::err_ui_svg_outline(&id),
         SvgError::MissingPath => message::err_ui_outline_path(),
         SvgError::HitRegion => message::err_ui_hit_region(),
         SvgError::InvalidTransform => message::err_ui_outline_transform(),
@@ -510,7 +511,7 @@ impl Diagram {
 
     pub(in crate::ui::pages::mapping) fn ready(
         &mut self,
-        result: Result<Arc<Prepared>, String>,
+        result: Result<Arc<Prepared>, Text>,
     ) -> Task<Message> {
         let completed = self.prepare.active().copied();
         self.prepare.finish();

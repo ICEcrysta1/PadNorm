@@ -15,7 +15,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     let failed = DeviceStatus {
         info: device.clone(),
         battery: None,
-        phase: Phase::Failed("虚拟设备初始化失败".into()),
+        phase: Phase::Failed(padnorm_message::message::err_device_xbox_capacity()),
         metrics: None,
     };
     let detected = |arrival| DeviceInfo {
@@ -93,8 +93,8 @@ fn discovery_error_updates_when_its_text_changes() {
         assert_eq!(crate::messages::drain_matching("盘点设备").len(), expected);
     }
     assert_eq!(
-        status.discovery_error.as_deref(),
-        Some("盘点设备第二次失败")
+        status.discovery_error,
+        Some(Text::from("盘点设备第二次失败"))
     );
     status.refresh(Ok(&[]), None, &mut attempts, |_| None);
     assert!(status.discovery_error.is_none());

@@ -15,7 +15,9 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
         let save = Background::Save(Category::Mapping).run(move || {
             entered.send(()).unwrap();
             ready.recv().unwrap();
-            Err::<(), _>(io::Error::other("模拟保存失败"))
+            Err::<(), _>(io::Error::other(
+                padnorm_message::message::err_mapping_external_change(),
+            ))
         });
 
         // 尚未轮询写任务时，退出仍能看见已排队的保存。
@@ -41,6 +43,9 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
         let batch = messages::drain();
         assert_eq!(batch.len(), 1);
         assert_eq!(batch[0].category, Category::Mapping);
-        assert_eq!(batch[0].message, "模拟保存失败");
+        assert_eq!(
+            batch[0].message,
+            padnorm_message::message::err_mapping_external_change()
+        );
     });
 }

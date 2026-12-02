@@ -1,10 +1,11 @@
 //! 手柄摇杆与扳机的死区、曲线及触发状态，保留各协议坐标精度。
 
-use std::fmt;
 use std::io;
 use std::time::Duration;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisKind;
 use padnorm_plugin_api::Processor;
@@ -119,14 +120,14 @@ pub(crate) enum Curve {
     Custom,
 }
 
-impl fmt::Display for Curve {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+impl ToText for Curve {
+    fn to_text(&self) -> Text {
+        match self {
             Self::Linear => message::mapping_curve_linear(),
             Self::EaseIn => message::mapping_curve_ease_in(),
             Self::EaseOut => message::mapping_curve_ease_out(),
             Self::Custom => message::mapping_curve_custom(),
-        })
+        }
     }
 }
 
@@ -654,12 +655,12 @@ pub(crate) enum TriggerOutput {
     Digital,
 }
 
-impl fmt::Display for TriggerOutput {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+impl ToText for TriggerOutput {
+    fn to_text(&self) -> Text {
+        match self {
             Self::Analog => message::mapping_analog_trigger(),
             Self::Digital => message::mapping_digital_trigger(),
-        })
+        }
     }
 }
 

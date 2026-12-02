@@ -226,6 +226,7 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
 
 #[test]
 fn profile_menu_operations_preserve_content_active_selection_and_existing_files() {
+    let suggested_copy_name = |stem: &str| format!("{stem}-copy");
     let root = std::env::temp_dir().join(format!(
         "padnorm-profile-menu-{}-{}",
         std::process::id(),
@@ -252,7 +253,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         );
         fs::write(&saved.path, &content).unwrap();
         let saved = Snapshot::read(&root, model).unwrap();
-        let copied = saved.copy(&root, "原件.yaml").unwrap();
+        let copied = saved.copy(&root, "原件.yaml", suggested_copy_name).unwrap();
         assert_eq!(copied.path, saved.path);
         let copy_name = copied.settings.devices[model.id]
             .profiles
@@ -261,7 +262,9 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
             .clone();
         let copy_path = root.join(model.id).join(&copy_name);
         assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
-        let copied_twice = copied.copy(&root, "原件.yaml").unwrap();
+        let copied_twice = copied
+            .copy(&root, "原件.yaml", suggested_copy_name)
+            .unwrap();
         assert_ne!(
             copied_twice.settings.devices[model.id]
                 .profiles
@@ -295,7 +298,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         assert!(renamed.rename(&root, "default.yaml", "新默认").is_err());
         assert_eq!(fs::read_to_string(&existing).unwrap(), "不能覆盖");
         for name in ["../越界.yaml", "未登记.yaml"] {
-            assert!(renamed.copy(&root, name).is_err());
+            assert!(renamed.copy(&root, name, suggested_copy_name).is_err());
             assert!(renamed.reset(&root, name).is_err());
         }
         let reset = renamed.reset(&root, "副本改名.yaml").unwrap();
@@ -307,9 +310,15 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         let reset = reset.reset(&root, "ACTIVE.yaml").unwrap();
         assert_eq!(reset.profile, Profile::for_device(model));
         assert!(renamed.rename(&root, "ACTIVE.yaml", "过期操作").is_err());
-        assert!(renamed.copy(&root, "ACTIVE.yaml").is_err());
+        assert!(
+            renamed
+                .copy(&root, "ACTIVE.yaml", suggested_copy_name)
+                .is_err()
+        );
         assert!(!root.join(model.id).join("过期操作.yaml").exists());
-        let copied_default = reset.copy(&root, "default.yaml").unwrap();
+        let copied_default = reset
+            .copy(&root, "default.yaml", suggested_copy_name)
+            .unwrap();
         assert_eq!(copied_default.path, reset.path);
         for (id, catalog) in &reset.settings.devices {
             if id != model.id {

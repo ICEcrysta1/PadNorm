@@ -3,7 +3,7 @@
 use std::io;
 
 #[cfg(padnorm_desktop)]
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::Control;
 use serde::Deserialize;
@@ -123,7 +123,7 @@ impl GamepadButton {
     }
 
     #[cfg(padnorm_desktop)]
-    pub(crate) fn label(self, model: DeviceKind) -> &'static str {
+    pub(crate) fn label(self, model: DeviceKind) -> padnorm_message::Text {
         let xbox = model == DeviceKind::Xbox360 && model.output_buttons().contains(&self);
         match (xbox, self) {
             (_, Self::DpadUp) => message::mapping_dpad_up(),

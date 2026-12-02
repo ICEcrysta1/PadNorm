@@ -1,11 +1,11 @@
 //! 后台配置任务、保存登记与应用退出时的等待。
 
-use std::fmt::Display;
 use std::future::Future;
 use std::io;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
+use padnorm_message::Text;
 use tokio::sync::watch;
 
 use crate::messages;
@@ -63,7 +63,7 @@ impl Background {
     pub(crate) fn run<T: Send + 'static>(
         self,
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
-    ) -> impl Future<Output = Result<T, String>> {
+    ) -> impl Future<Output = Result<T, Text>> {
         // 保存交给执行器之前即登记；退出等待不会漏掉尚未轮询的保存。
         let queued = matches!(self, Self::Save(_)).then(PendingSave::start);
         async move {
@@ -74,13 +74,12 @@ impl Background {
                         tokio::time::sleep(delay).await;
                     }
                     let guard = PendingSave::refresh()
-                        .ok_or_else(|| io::Error::from(io::ErrorKind::Interrupted).to_string())?;
+                        .ok_or_else(|| Text::from(io::Error::from(io::ErrorKind::Interrupted)))?;
                     (Some(guard), None)
                 }
                 Self::Detached => (None, None),
             };
-            let report = move |error: &dyn Display| {
-                let message = error.to_string();
+            let report = move |message: Text| {
                 if let Some(category) = category {
                     messages::error(category, message.clone());
                 }
@@ -91,10 +90,10 @@ impl Background {
             let worker = pending.clone();
             tokio::task::spawn_blocking(move || {
                 let _pending = worker;
-                work().map_err(|error| report(&error))
+                work().map_err(|error| report(crate::errors::to_text(&error)))
             })
             .await
-            .map_err(|error| report(&error))?
+            .map_err(|error| report(Text::raw(error)))?
         }
     }
 }

@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
-use std::fmt::Display;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -12,7 +11,9 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
@@ -47,8 +48,8 @@ pub(crate) fn age_since(timestamp: u64) -> u64 {
     unix_seconds().saturating_sub(timestamp)
 }
 
-fn report_source_error(url: &str, error: &impl Display) {
-    messages::error(Category::Plugin, padnorm_i18n::display::context(url, error));
+fn report_source_error(url: &str, error: &impl ToText) {
+    messages::error(Category::Plugin, message::message_context(url, error));
 }
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。
@@ -245,7 +246,7 @@ pub struct Index {
     pub plugins: Vec<Plugin>,
     /// 最近一次成功获取清单的 Unix 秒数，失败时保留旧值和旧清单。
     pub fetched_at: Option<u64>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -323,7 +324,7 @@ impl Catalog {
                                 index.error = None;
                             }
                             Err(error) => {
-                                let error = error.to_string();
+                                let error = Text::from(error);
                                 report_source_error(&index.source.url, &error);
                                 index.error = Some(error);
                             }
@@ -598,18 +599,18 @@ fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
     }
     let path = format!("{parent}/{encoded}")
         .parse()
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))?;
     let mut parts = uri.into_parts();
     parts.path_and_query = Some(path);
     Uri::from_parts(parts)
         .map(|uri| uri.to_string())
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))
 }
 
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
         return Err(invalid(message::err_repository_http()));
     }

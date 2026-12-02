@@ -48,9 +48,7 @@ fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
                     assert!(profile.validate_for_device(device).is_ok());
                     let yaml = profile.to_yaml().unwrap();
                     assert_eq!(Profile::parse_for_device(&yaml, device).unwrap(), profile);
-                    assert!(
-                        yaml.contains(&format!("system: {}", system.to_string().to_lowercase()))
-                    );
+                    assert!(yaml.contains(&format!("system: shift{index}")));
                 }
                 profile.layers[layer].binding_mut(source).unwrap().target = source.into();
             }
@@ -207,6 +205,67 @@ fn yaml_roundtrip_and_invalid_profiles() {
     assert!(parse(&serde_saphyr::to_string(&invalid).unwrap()).is_err());
     assert!(
         parse(&yaml.replace("  south:", "  south: {target: {gamepad: east}}\n  south:")).is_err()
+    );
+}
+
+#[test]
+fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings() {
+    for (source, expected) in [
+        ("false", message::err_mapping_target_syntax()),
+        ("{}", message::err_mapping_empty_target()),
+        (
+            "{gamepad: south, keyboard: n}",
+            message::err_mapping_single_target(),
+        ),
+        (
+            "{plugin: {plugin: ' alpha', id: action}}",
+            message::err_plugin_invalid_id(&" alpha"),
+        ),
+        (
+            "{plugin: {plugin: alpha, id: ''}}",
+            message::err_plugin_invalid_id(&""),
+        ),
+    ] {
+        let yaml = format!(
+            "layers:\n  - buttons:\n      south:\n        target: {source}\n  - {{}}\n  - {{}}\n  - {{}}\n"
+        );
+        let error = parse(&yaml).unwrap_err();
+        assert_eq!(crate::errors::to_text(&error), expected);
+        let unrelated_error = parse(&format!("device: [invalid]\n{yaml}")).unwrap_err();
+        assert_eq!(crate::errors::to_text(&unrelated_error), expected);
+        assert!(unrelated_error.get_ref().unwrap().source().is_none());
+        assert_eq!(
+            Profile::repair(&yaml, device()).unwrap(),
+            Profile::for_device(device())
+        );
+    }
+
+    let yaml = "device: [invalid]\nlayers:\n  - {}\n  - {}\n  - {}\n  - {}\n";
+    assert!(matches!(
+        crate::errors::to_text(&parse(yaml).unwrap_err()),
+        Text::Raw(_)
+    ));
+}
+
+#[test]
+fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
+    let yaml = "layers:\n  - axes:\n      left_stick: {kind: stick, plugin: {plugin: alpha, id: ''}}\n  - {}\n  - {}\n  - {}\n";
+    assert_eq!(
+        crate::errors::to_text(&parse(yaml).unwrap_err()),
+        message::err_plugin_invalid_id(&"")
+    );
+    assert_eq!(
+        Profile::repair(yaml, device()).unwrap(),
+        Profile::for_device(device())
+    );
+
+    let yaml = "layers:\n  - plugin_config:\n      button_south: {target: {plugin: alpha, id: ''}, values: {}}\n  - {}\n  - {}\n  - {}\n";
+    let profile = parse(yaml).unwrap();
+    assert!(
+        profile.layers[0].plugin_config()["button_south"]
+            .target
+            .id
+            .is_empty()
     );
 }
 

@@ -3,7 +3,9 @@
 use std::fmt;
 use std::io;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_platform::discovery;
 use padnorm_platform::hiding as native;
 use padnorm_platform::hiding::ErrorKind;
@@ -18,10 +20,10 @@ use crate::settings::ControllerState;
 use crate::settings::Settings;
 
 #[derive(Debug)]
-struct IsolationError(native::Error);
+pub(crate) struct IsolationError(native::Error);
 
-impl fmt::Display for IsolationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl ToText for IsolationError {
+    fn to_text(&self) -> Text {
         let (label, with_detail) = match self.0.kind() {
             ErrorKind::Busy => (message::err_isolation_busy(), false),
             ErrorKind::InvalidResponse => (message::err_isolation_invalid_response(), true),
@@ -37,10 +39,16 @@ impl fmt::Display for IsolationError {
             ErrorKind::InvalidDevice => (message::err_isolation_invalid_device(), false),
         };
         if with_detail {
-            formatter.write_str(&message::message_context(label, &self.0))
+            message::message_context(&label, &Text::raw(&self.0))
         } else {
-            formatter.write_str(label)
+            label
         }
+    }
+}
+
+impl fmt::Display for IsolationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.to_text().fmt(formatter)
     }
 }
 
@@ -50,7 +58,7 @@ impl std::error::Error for IsolationError {
     }
 }
 
-pub(super) fn localize_error(error: io::Error) -> io::Error {
+pub(super) fn device_error(error: io::Error) -> io::Error {
     let kind = error.kind();
     let error = match error.downcast::<native::Error>() {
         Ok(error) => return io::Error::new(kind, IsolationError(error)),
@@ -77,15 +85,15 @@ const HOOKS: native::Hooks = native::Hooks {
     report,
     cleanup: |error, cleanup| {
         crate::CleanupError::after_failure(
-            localize_error(error),
-            cleanup.map_err(localize_error),
+            device_error(error),
+            cleanup.map_err(device_error),
             crate::Cleanup::Device,
         )
     },
 };
 
 fn report(event: Event, error: io::Error) {
-    let error = localize_error(error);
+    let error = crate::errors::to_text(&device_error(error));
     let text = match event {
         Event::PersistenceSave => {
             crate::messages::error(
@@ -102,7 +110,7 @@ fn report(event: Event, error: io::Error) {
         Event::SuspendedRestore => message::err_device_suspended_restore(&error),
         Event::SuspendRetry => message::err_device_restore_retry(&error),
     };
-    padnorm_platform::notification::diagnostic(text);
+    crate::messages::diagnostic(text);
 }
 
 pub(super) struct HidingLease(native::HidingLease);
@@ -115,15 +123,15 @@ impl HidingLease {
     ) -> io::Result<T> {
         self.0
             .attach_output(preparation, open_output)
-            .map_err(localize_error)
+            .map_err(device_error)
     }
 
     pub(super) fn refresh(&mut self) -> io::Result<()> {
-        self.0.refresh().map_err(localize_error)
+        self.0.refresh().map_err(device_error)
     }
 
     pub(super) fn release(&mut self) -> io::Result<()> {
-        self.0.release().map_err(localize_error)
+        self.0.release().map_err(device_error)
     }
 }
 
@@ -133,11 +141,11 @@ pub(super) fn activate<T>(
 ) -> io::Result<(HidingLease, Option<T>)> {
     native::activate(HOOKS, preparation, open_output)
         .map(|(lease, device)| (HidingLease(lease), device))
-        .map_err(localize_error)
+        .map_err(device_error)
 }
 
 pub fn run_internal_task_if_requested() -> io::Result<bool> {
-    native::run_internal_task_if_requested(HOOKS).map_err(localize_error)
+    native::run_internal_task_if_requested(HOOKS).map_err(device_error)
 }
 
 impl From<&ControllerState> for OwnedEntries {
@@ -180,7 +188,7 @@ pub(crate) fn sync_persistent(
         })?;
         Ok(())
     })
-    .map_err(localize_error)?;
+    .map_err(device_error)?;
     state.set_isolation(&owned_entries);
     settings.controller_state = state;
     Ok(settings)
@@ -194,7 +202,7 @@ pub(crate) fn remember_mapping(
     let mapping = name
         .map(|name| native::isolation_targets(id).map(|targets| (name, targets)))
         .transpose()
-        .map_err(localize_error)?;
+        .map_err(device_error)?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
         if let Some((name, targets)) = mapping {
             state.mapped.insert(id.to_owned(), targets);

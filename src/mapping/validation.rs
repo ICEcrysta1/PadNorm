@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 
 use super::GamepadButton;
@@ -35,12 +37,10 @@ pub(crate) enum ValidationError {
     },
 }
 
-impl fmt::Display for ValidationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::AxisKind(axis) => {
-                return formatter.write_str(&message::err_mapping_axis_kind(&axis.name()));
-            }
+impl ToText for ValidationError {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::AxisKind(axis) => message::err_mapping_axis_kind(&axis.name()),
             Self::CurveStrength => message::err_mapping_curve_strength(),
             Self::CurvePoints => message::err_mapping_curve_points(),
             Self::Sensitivity => message::err_mapping_sensitivity(),
@@ -52,10 +52,7 @@ impl fmt::Display for ValidationError {
             Self::TargetSyntax => message::err_mapping_target_syntax(),
             Self::EmptyTarget => message::err_mapping_empty_target(),
             Self::UnknownTarget(field) => {
-                return formatter.write_str(&message::err_mapping_unknown_target(
-                    field,
-                    message::err_mapping_target_syntax(),
-                ));
+                message::err_mapping_unknown_target(field, &message::err_mapping_target_syntax())
             }
             Self::SingleTarget => message::err_mapping_single_target(),
             Self::UnsupportedTarget {
@@ -67,11 +64,15 @@ impl fmt::Display for ValidationError {
                     TargetRole::Button => message::err_mapping_target_button(),
                     TargetRole::Touchpad => message::err_mapping_touchpad_target(),
                 };
-                return formatter.write_str(&message::err_mapping_unsupported_target(
-                    device, role, button,
-                ));
+                message::err_mapping_unsupported_target(device, &role, button)
             }
-        })
+        }
+    }
+}
+
+impl fmt::Display for ValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.to_text().fmt(formatter)
     }
 }
 

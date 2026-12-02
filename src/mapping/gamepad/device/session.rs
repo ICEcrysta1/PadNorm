@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::Preparation;
 
@@ -46,7 +46,7 @@ impl Session {
             output == DeviceKind::Xbox360,
             device.connection == Connection::Wireless,
         )
-        .map_err(hiding::localize_error)?;
+        .map_err(hiding::device_error)?;
         let reopen = preparation.reopens_input();
         let open_output = || Endpoint::open(&library, output);
         let prepare = || hiding::activate(preparation, open_output);
@@ -100,7 +100,9 @@ impl Session {
         self.color = None;
         self.next_rumble = None;
         if let Err(error) = self.retire_output() {
-            padnorm_platform::notification::diagnostic(message::err_device_neutral_frame(&error));
+            crate::messages::diagnostic(message::err_device_neutral_frame(
+                &crate::errors::to_text(&error),
+            ));
         }
 
         let mut reopened = false;

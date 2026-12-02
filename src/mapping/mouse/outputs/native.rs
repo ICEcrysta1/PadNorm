@@ -2,7 +2,7 @@
 
 use std::io;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::input;
 
 use super::super::Action as MouseAction;
@@ -50,7 +50,9 @@ impl MouseOutput {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            padnorm_platform::notification::diagnostic(message::err_input_mouse_release(&error));
+            crate::messages::diagnostic(message::err_input_mouse_release(&crate::errors::to_text(
+                &error,
+            )));
         }
     }
 }

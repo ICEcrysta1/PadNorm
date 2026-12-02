@@ -3,11 +3,17 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_i18n::render_in;
+use padnorm_message::Language;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DiagnosticLevel;
 
 use super::*;
+
+fn error_text(error: io::Error) -> String {
+    render_in(Language::ZhHans, &Text::from(error)).into_owned()
+}
 use crate::plugins::preferences::read_preferences;
 
 const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
@@ -145,9 +151,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         )
         .unwrap();
         assert!(
-            install(&source.join("manifest.yaml"), &wake)
-                .unwrap_err()
-                .to_string()
+            error_text(install(&source.join("manifest.yaml"), &wake).unwrap_err())
                 .contains("相同 GUID")
         );
         fs::write(source.join("manifest.yaml"), &original).unwrap();
@@ -303,9 +307,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert_eq!(reloaded.last_used(SECOND_GUID), 0);
         assert!(!reloaded.preferences.contains_key("local"));
         assert!(
-            install_downloaded(GUID, &source, &commands, &wake)
-                .unwrap_err()
-                .to_string()
+            error_text(install_downloaded(GUID, &source, &commands, &wake).unwrap_err())
                 .contains("本地")
         );
         const ONLINE_GUID: &str = "00000000-0000-4000-8000-000000000002";

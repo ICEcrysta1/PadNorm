@@ -18,7 +18,8 @@ impl NativeDevice {
     pub fn open(path: &Path, port: u16) -> io::Result<Self> {
         virtual_usb::attach_xbox(|| {
             // 应用和测试传入随构建部署的 VIIPER 运行库。
-            unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }.map_err(viiper::localize)
+            unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }
+                .map_err(viiper::device_error)
         })
         .map_err(|error| {
             let kind = error.kind();
@@ -41,6 +42,6 @@ impl NativeDevice {
                 [input.left_trigger, input.right_trigger],
                 [input.left_stick, input.right_stick],
             )
-            .map_err(viiper::localize)
+            .map_err(viiper::device_error)
     }
 }

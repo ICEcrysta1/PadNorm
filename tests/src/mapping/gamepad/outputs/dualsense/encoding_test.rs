@@ -955,7 +955,7 @@ fn targets_roundtrip_with_one_explicit_device_field() {
         assert_eq!(
             Layer::parse_for_device(&mapped.to_yaml().unwrap(), device).unwrap(),
             mapped,
-            "{key}"
+            "{key:?}"
         );
     }
     for target in [

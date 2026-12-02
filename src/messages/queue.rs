@@ -4,9 +4,10 @@ use std::collections::VecDeque;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
+use std::sync::OnceLock;
 use std::sync::PoisonError;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
 use padnorm_platform::notification::Level;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
@@ -26,25 +27,12 @@ pub enum Category {
     App,
 }
 
-impl Category {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Mapping => message::message_mapping(),
-            Self::Settings => message::message_settings(),
-            Self::Isolation => message::message_isolation(),
-            Self::Plugin => message::message_plugin(),
-            Self::Device => message::message_device(),
-            Self::App => message::message_app(),
-        }
-    }
-}
-
 /// 一条待投递通知。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
     pub category: Category,
     pub level: Level,
-    pub message: String,
+    pub message: Text,
 }
 
 struct Queue {
@@ -58,13 +46,30 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
 });
 static READY: Condvar = Condvar::new();
 
+static DIAGNOSTIC_SINK: OnceLock<fn(&Text)> = OnceLock::new();
+
+/// 注册接收结构化诊断的显示出口，每个进程的首次注册生效。
+pub fn set_diagnostic_sink(sink: fn(&Text)) {
+    let _ = DIAGNOSTIC_SINK.set(sink);
+}
+
+/// 退出清理等诊断直接投递给终端出口。
+#[cfg(padnorm_desktop)]
+pub(crate) fn diagnostic(message: Text) {
+    if let Some(sink) = DIAGNOSTIC_SINK.get() {
+        sink(&message);
+    } else {
+        padnorm_platform::notification::diagnostic(message);
+    }
+}
+
 /// 通知队列锁； poisoning 不应让报错通道本身崩溃，取回内部数据继续。
 fn queue() -> MutexGuard<'static, Queue> {
     QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// 唯一推送入口：分类入队并唤醒消费端。已在队中的相同通知不重复入队，避免刷屏。
-pub fn push(category: Category, level: Level, message: impl Into<String>) {
+pub fn push(category: Category, level: Level, message: impl Into<Text>) {
     let notification = Notification {
         category,
         level,
@@ -79,17 +84,17 @@ pub fn push(category: Category, level: Level, message: impl Into<String>) {
 }
 
 /// 报错便捷入口。
-pub fn error(category: Category, message: impl Into<String>) {
+pub fn error(category: Category, message: impl Into<Text>) {
     push(category, Level::Error, message);
 }
 
 /// 警告便捷入口。
-pub fn warning(category: Category, message: impl Into<String>) {
+pub fn warning(category: Category, message: impl Into<Text>) {
     push(category, Level::Warning, message);
 }
 
 /// 通知便捷入口。
-pub fn info(category: Category, message: impl Into<String>) {
+pub fn info(category: Category, message: impl Into<Text>) {
     push(category, Level::Info, message);
 }
 
@@ -114,7 +119,7 @@ pub fn drain_matching(needle: &str) -> Vec<Notification> {
     let mut queue = queue();
     let mut matched = Vec::new();
     queue.items.retain(|item| {
-        if item.message.contains(needle) {
+        if item.message.to_string().contains(needle) {
             matched.push(item.clone());
             false
         } else {
@@ -125,7 +130,10 @@ pub fn drain_matching(needle: &str) -> Vec<Notification> {
 }
 
 /// 窗口及后台生产者退出后，等消费线程投递队列中和正在显示的通知。
-pub(crate) fn with_consumer<T>(run: impl FnOnce() -> T) -> T {
+pub(crate) fn with_consumer<T>(
+    run: impl FnOnce() -> T,
+    display: impl FnMut(&[Notification]) + Send + 'static,
+) -> T {
     let consumer = std::thread::spawn(|| consume(&QUEUE, &READY, display));
     let result = run();
     queue().finished = true;
@@ -148,27 +156,6 @@ fn consume(queue: &Mutex<Queue>, ready: &Condvar, mut display: impl FnMut(&[Noti
         display(&batch);
     }
 }
-
-/// 每批共用一条弹窗并按最高级别选图标。
-#[cfg(not(test))]
-fn display(batch: &[Notification]) {
-    let level = batch
-        .iter()
-        .map(|item| item.level)
-        .max()
-        .unwrap_or(Level::Info);
-    let mut text = String::new();
-    for item in batch {
-        text.push_str(&padnorm_i18n::display::notification_line(
-            item.category.label(),
-            &item.message,
-        ));
-    }
-    padnorm_platform::notification::show(text.trim_end(), message::message_title(), level);
-}
-
-#[cfg(test)]
-fn display(_: &[Notification]) {}
 
 #[cfg(test)]
 #[path = "../../tests/src/messages/queue_test.rs"]

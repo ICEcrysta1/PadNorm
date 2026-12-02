@@ -7,7 +7,7 @@ use iced_controls::Element;
 use iced_controls::layout::space;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
-use padnorm_plugin_api::Diagnostic;
+use padnorm_message::Text;
 
 use super::catalog;
 use super::catalog::Catalog;
@@ -52,7 +52,7 @@ pub(in crate::ui) enum Message {
     Setting(setting::Message),
     RefreshRepositories,
     RepositoryUpdated(Sources, Update),
-    RepositoriesRefreshed(Sources, Result<repository::Catalog, String>),
+    RepositoriesRefreshed(Sources, Result<repository::Catalog, Text>),
 }
 
 /// 两个页面共用的在线仓库目录及正在进行的刷新。
@@ -117,7 +117,7 @@ impl OnlineCatalog {
     fn complete(
         &mut self,
         sources: Sources,
-        result: Result<repository::Catalog, String>,
+        result: Result<repository::Catalog, Text>,
     ) -> (Task<Message>, bool) {
         self.refresh.finish();
         if sources != self.sources {
@@ -192,7 +192,7 @@ impl MainPage {
         &mut self,
         remembered_devices: &BTreeMap<String, String>,
         phases: Option<BTreeMap<String, PluginPhase>>,
-        diagnostics: Option<Vec<Diagnostic>>,
+        diagnostics: Option<Vec<crate::plugins::Diagnostic>>,
     ) -> Task<Message> {
         self.plugin.status(phases, diagnostics);
         self.setting

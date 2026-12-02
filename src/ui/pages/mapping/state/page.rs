@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use iced_controls::runtime::Task;
-use padnorm_i18n::message;
+use padnorm_message::message;
 
 use super::super::view::diagram;
 use super::BindingEdit;

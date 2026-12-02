@@ -41,10 +41,10 @@ use crate::assets::navigation;
 use crate::assets::status;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
-use crate::plugins::localized_text;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
+use crate::presentation::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -86,6 +86,7 @@ impl Page {
         catalog: &'a Catalog,
         refreshing: bool,
     ) -> Element<'a, Message> {
+        let language = padnorm_i18n::language();
         let mut plugins: Vec<_> = catalog
             .indexes
             .iter()
@@ -122,7 +123,7 @@ impl Page {
                     guid.is_none_or(|guid| listed.insert(guid)).then(|| Entry {
                         guid,
                         id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
-                        name: entry.name(),
+                        name: entry.name(language),
                         online: None,
                         installed: Some(entry),
                         enabled: self.enabled(entry),

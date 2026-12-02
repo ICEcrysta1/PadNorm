@@ -3,6 +3,7 @@ members = [
     "crates/files",
     "crates/iced-controls",
     "crates/padnorm-i18n",
+    "crates/padnorm-message",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
     "crates/padnorm-viiper",
@@ -32,6 +33,7 @@ publish.workspace = true
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
+padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper" }
@@ -127,6 +129,7 @@ workspace = true
 files = { workspace = true }
 iced-controls = { workspace = true }
 padnorm-i18n = { workspace = true }
+padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-viiper = { workspace = true }

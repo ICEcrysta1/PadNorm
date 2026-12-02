@@ -21,9 +21,9 @@ use crate::assets::action;
 use crate::assets::status;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
-use crate::plugins::localized_text;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
+use crate::presentation::localized_text;
 use crate::ui::theme::Palette;
 
 impl Page {
@@ -102,7 +102,7 @@ impl Page {
         let summary = control_layout::selection_summary(
             palette,
             self.logo(palette, entry, 42),
-            entry.name().into_owned(),
+            entry.name(padnorm_i18n::language()).into_owned(),
             Some(plugin_id(
                 manifest.map_or(message::ui_unreadable(), |item| item.id.as_str()),
             )),
@@ -198,13 +198,14 @@ impl Page {
             }
         }
         for diagnostic in diagnostics {
+            let text = padnorm_i18n::render(&diagnostic.message);
             let message: Element<'_, Message> = match diagnostic.level {
-                DiagnosticLevel::Warning => control_text::caption(palette, &diagnostic.message)
+                DiagnosticLevel::Warning => control_text::caption(palette, text)
                     .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
                     operation_icon(status::CIRCLE_X, 13, palette.danger),
-                    control_text::caption(palette, &diagnostic.message)
+                    control_text::caption(palette, text)
                         .color(palette.danger_text)
                         .width(Fill),
                 ]

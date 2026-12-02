@@ -3,11 +3,17 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_i18n::render_in;
+use padnorm_message::Language;
 use padnorm_plugin_api::ConfigValue;
 
 use super::*;
 use crate::plugins::apply_config_value;
 use crate::plugins::manifest::validate_configuration;
+
+fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
+    render_in(Language::ZhHans, text)
+}
 
 macro_rules! resolve_target {
     ($name:ident, $field:ident, $resolve:ident) => {
@@ -107,7 +113,7 @@ fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
         entry
             .diagnostics
             .iter()
-            .all(|item| item.message.contains("重解析点"))
+            .all(|item| diagnostic_text(&item.message).contains("重解析点"))
     );
     test_support::remove_directory_link(&assets).unwrap();
     fs::remove_dir_all(root).unwrap();
@@ -307,14 +313,15 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     let missing = Registry::load(&root).unwrap();
     assert!(missing.manifests().is_empty());
     assert_eq!(missing.entries().len(), 1);
-    assert_eq!(missing.entries()[0].name(), "b");
+    #[cfg(padnorm_desktop)]
+    assert_eq!(missing.entries()[0].name(Language::ZhHans), "b");
     assert_eq!(missing.entries()[0].directory, root.join("offline/b"));
     assert!(missing.entries()[0].manifest.is_none());
     assert_eq!(missing.entries()[0].updated_at, None);
     assert!(!missing.entries()[0].is_registered());
     assert_eq!(missing.entries()[0].diagnostics, missing.diagnostics());
     assert_eq!(missing.diagnostics()[0].level, DiagnosticLevel::Error);
-    assert!(missing.diagnostics()[0].message.contains("manifest.yaml"));
+    assert!(diagnostic_text(&missing.diagnostics()[0].message).contains("manifest.yaml"));
     let path = root.join("offline").join("b").join("manifest.yaml");
     fs::write(
             &path,
@@ -332,7 +339,8 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(loaded.manifests()[1].name.get("en", "en"), "初始名称");
     assert_eq!(loaded.entries().len(), 2);
     assert!(loaded.entries().iter().all(PluginEntry::is_registered));
-    assert_eq!(loaded.entries()[1].name(), "初始名称");
+    #[cfg(padnorm_desktop)]
+    assert_eq!(loaded.entries()[1].name(Language::ZhHans), "初始名称");
     assert_eq!(
         loaded.entries()[1].updated_at,
         Some(fs::metadata(&path).unwrap().modified().unwrap())
@@ -374,11 +382,10 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(invalid.entries().len(), 2);
     assert!(invalid.entries()[0].is_registered());
     assert!(!invalid.entries()[1].is_registered());
-    assert_eq!(invalid.entries()[1].name(), "b");
+    #[cfg(padnorm_desktop)]
+    assert_eq!(invalid.entries()[1].name(Language::ZhHans), "b");
     assert!(
-        invalid.diagnostics()[0]
-            .message
-            .contains(&path.display().to_string())
+        diagnostic_text(&invalid.diagnostics()[0].message).contains(&path.display().to_string())
     );
     fs::write(
         &path,
@@ -389,14 +396,15 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(duplicate.manifests().len(), 1);
     assert_eq!(duplicate.entries().len(), 2);
     assert!(!duplicate.entries()[1].is_registered());
-    assert_eq!(duplicate.entries()[1].name(), "重复插件");
+    #[cfg(padnorm_desktop)]
+    assert_eq!(duplicate.entries()[1].name(Language::ZhHans), "重复插件");
     assert_eq!(duplicate.entries()[1].manifest.as_ref().unwrap().id, "b");
     assert_eq!(
         duplicate.entries()[1].diagnostics[0].plugin.as_deref(),
         Some("00000000-0000-4000-8000-000000000001")
     );
     assert_eq!(duplicate.diagnostics()[0].level, DiagnosticLevel::Error);
-    assert!(duplicate.diagnostics()[0].message.contains("GUID 重复"));
+    assert!(diagnostic_text(&duplicate.diagnostics()[0].message).contains("GUID 重复"));
     fs::create_dir_all(root.join("online/conflict")).unwrap();
     fs::write(
         root.join("online/conflict/manifest.yaml"),
@@ -413,7 +421,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
             && entry
                 .diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.message.contains("两边均拒绝加载"))
+                .any(|diagnostic| diagnostic_text(&diagnostic.message).contains("两边均拒绝加载"))
     }));
     assert!(
         root.canonicalize()
@@ -472,7 +480,8 @@ fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
     assert!(rejected.manifests().is_empty());
     assert_eq!(rejected.entries().len(), 1);
     assert!(!rejected.entries()[0].is_registered());
-    assert_eq!(rejected.entries()[0].name(), "未通过声明");
+    #[cfg(padnorm_desktop)]
+    assert_eq!(rejected.entries()[0].name(Language::ZhHans), "未通过声明");
     assert!(rejected.logo(&rejected.entries()[0]).is_some());
     assert_eq!(
         rejected.entries()[0].diagnostics[0].level,
@@ -596,10 +605,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
     duplicate_guid.id = "renamed".into();
     duplicate_guid.guid.make_ascii_uppercase();
     assert!(
-        registry
-            .register(duplicate_guid)
-            .unwrap_err()
-            .to_string()
+        diagnostic_text(&Text::from(registry.register(duplicate_guid).unwrap_err()))
             .contains("GUID 重复")
     );
     let mut duplicate = manifest();
@@ -607,10 +613,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
     duplicate.guid = "00000000-0000-4000-8000-000000000001".into();
     duplicate.buttons[0].id = duplicate.sticks[0].id.clone();
     assert!(
-        registry
-            .register(duplicate)
-            .unwrap_err()
-            .to_string()
+        diagnostic_text(&Text::from(registry.register(duplicate).unwrap_err()))
             .contains("控件 ID 重复")
     );
     for invalid_id in ["", " example", "example "] {

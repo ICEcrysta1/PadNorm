@@ -8,8 +8,8 @@ use std::path::PathBuf;
 #[cfg(padnorm_desktop)]
 use std::sync::LazyLock;
 
-use padnorm_i18n::Language;
-use padnorm_i18n::message;
+use padnorm_message::Language;
+use padnorm_message::message;
 use serde::Deserialize;
 use serde::Serialize;
 #[cfg(padnorm_desktop)]
@@ -75,13 +75,18 @@ pub fn system_language() -> Language {
 
 #[cfg(padnorm_desktop)]
 static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
-    LazyLock::new(|| watch::channel(padnorm_i18n::language()).0);
+    LazyLock::new(|| watch::channel(Language::ZhHans).0);
 
-/// 同步应用译文，并通知正在运行的插件。
+/// 当前应用语言也用于插件的语言环境。
+#[cfg(padnorm_desktop)]
+pub(crate) fn language() -> Language {
+    *LANGUAGE_UPDATES.borrow()
+}
+
+/// 更新应用语言，并通知正在运行的插件。
 #[cfg(padnorm_desktop)]
 pub(crate) fn set_language(language: Language) {
     LANGUAGE_UPDATES.send_if_modified(|current| {
-        padnorm_i18n::set_language(language);
         let changed = *current != language;
         *current = language;
         changed

@@ -12,7 +12,7 @@ use mlua::Lua;
 use mlua::LuaSerdeExt;
 use mlua::LuaString;
 use mlua::Table;
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::filesystem::lua_path_bytes;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;

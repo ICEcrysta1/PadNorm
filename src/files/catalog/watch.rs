@@ -10,7 +10,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_i18n::display::error_at;
+use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
 use super::LoadedProfile;
@@ -18,6 +18,7 @@ use super::Snapshot;
 use super::load_active;
 use super::parse_at;
 use super::repair_profile;
+use crate::files::io::error_at;
 use crate::files::io::read_text;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
@@ -40,7 +41,7 @@ pub(crate) enum Update {
 struct ProfileWatch {
     device: &'static DeviceDefinition,
     current: Option<Arc<Snapshot>>,
-    error: Option<String>,
+    error: Option<Text>,
 }
 
 impl ProfileWatch {
@@ -376,11 +377,11 @@ impl CatalogWatch {
 /// 读错误去重后经 messages 原生弹窗投递（设备级归映射、settings 级归设置）；
 /// 恢复（None）只更新去重基线，不弹窗。错误不再经 UI 通道，忙/守门吞不掉。
 fn report_reload_error(
-    previous: &mut Option<String>,
+    previous: &mut Option<Text>,
     error: Option<io::Error>,
     device: Option<&'static str>,
 ) {
-    let error = error.map(|error| error.to_string());
+    let error = error.as_ref().map(crate::errors::to_text);
     if *previous != error {
         *previous = error.clone();
         if let Some(error) = error {

@@ -23,7 +23,6 @@ use iced_controls::runtime::futures::SinkExt;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
-use padnorm_i18n::message;
 
 use super::pages::catalog;
 use super::pages::left;
@@ -228,8 +227,11 @@ impl Shutdown {
         wait_for_saves().await;
         let _ = Background::Save(crate::messages::Category::App)
             .run(move || {
-                Settings::save_window_at(&path, window)
-                    .map_err(|error| io::Error::other(message::err_ui_save_layout(&error)))
+                Settings::save_window_at(&path, window).map_err(|error| {
+                    io::Error::other(padnorm_message::message::err_ui_save_layout(
+                        &crate::errors::to_text(&error),
+                    ))
+                })
             })
             .await;
     }

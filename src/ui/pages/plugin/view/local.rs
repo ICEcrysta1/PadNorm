@@ -32,8 +32,8 @@ use super::components::sort_menu;
 use crate::assets::navigation;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
-use crate::plugins::localized_text;
 use crate::plugins::runtime::PluginPhase;
+use crate::presentation::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -116,9 +116,10 @@ impl Page {
         .spacing(12)
         .align_y(iced_controls::layout::Center);
         let query = self.local_search.trim().to_lowercase();
+        let language = padnorm_i18n::language();
         entries.retain(|entry| {
             matches_search(
-                &entry.name(),
+                &entry.name(language),
                 entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
                 &query,
             ) && match self.filter {
@@ -128,9 +129,14 @@ impl Page {
             }
         });
         match self.sort {
-            SortOrder::Name => entries.sort_by_cached_key(|entry| entry.name().to_lowercase()),
+            SortOrder::Name => {
+                entries.sort_by_cached_key(|entry| entry.name(language).to_lowercase())
+            }
             SortOrder::Time => entries.sort_by_cached_key(|entry| {
-                (Reverse(entry.updated_at), entry.name().to_lowercase())
+                (
+                    Reverse(entry.updated_at),
+                    entry.name(language).to_lowercase(),
+                )
             }),
             SortOrder::Recent => entries.sort_by(|a, b| {
                 let used = |entry: &PluginEntry| {
@@ -188,7 +194,7 @@ impl Page {
             self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
         let manifest = entry.manifest.as_deref();
         let mut description = column![
-            control_text::label(palette, entry.name().into_owned())
+            control_text::label(palette, entry.name(padnorm_i18n::language()).into_owned())
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..theme::FONT

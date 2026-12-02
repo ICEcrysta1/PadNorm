@@ -5,7 +5,14 @@
 
 use std::fs;
 
+use padnorm_i18n::render_in;
+use padnorm_message::Language;
+
 use super::*;
+
+fn error_text(error: io::Error) -> String {
+    render_in(Language::ZhHans, &Text::from(error)).into_owned()
+}
 
 impl Plugin {
     fn load_preview(&mut self, agent: &ureq::Agent) -> io::Result<()> {
@@ -701,18 +708,8 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
         "Description par défaut"
     );
     assert!(fetch(&agent, &url).is_err());
-    assert!(
-        fetch(&agent, &url)
-            .unwrap_err()
-            .to_string()
-            .contains("GUID 重复")
-    );
-    assert!(
-        fetch(&agent, &url)
-            .unwrap_err()
-            .to_string()
-            .contains("GUID 格式无效")
-    );
-    assert!(fetch(&agent, &url).unwrap_err().to_string().contains("503"));
+    assert!(error_text(fetch(&agent, &url).unwrap_err()).contains("GUID 重复"));
+    assert!(error_text(fetch(&agent, &url).unwrap_err()).contains("GUID 格式无效"));
+    assert!(error_text(fetch(&agent, &url).unwrap_err()).contains("503"));
     server.join().unwrap();
 }

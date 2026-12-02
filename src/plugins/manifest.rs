@@ -5,27 +5,26 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
-use padnorm_plugin_api::LocalizedText;
 use padnorm_plugin_api::Manifest;
 
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
 
-/// 按当前界面语言显示插件声明的文本，缺失时使用插件自己的默认语言。
-pub(crate) fn localized_text<'a>(
-    text: &'a LocalizedText,
-    default_language: Option<&str>,
-) -> &'a str {
-    text.get(
-        padnorm_i18n::language().code(),
-        default_language.unwrap_or(DEFAULT_LANGUAGE),
+pub(super) fn name_text(manifest: &Manifest) -> Text {
+    Text::localized(
+        manifest.name.0.clone(),
+        manifest
+            .default_language
+            .as_deref()
+            .unwrap_or(DEFAULT_LANGUAGE),
     )
 }
 
@@ -198,7 +197,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
 pub(super) fn validate_relative_file(file: &str) -> io::Result<()> {
     checked_target(None, Path::new(file))
         .map(drop)
-        .map_err(|_| invalid(message::err_plugin_relative_file(&file)))
+        .map_err(|_| invalid(message::err_plugin_relative_file(file)))
 }
 
 pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
@@ -213,7 +212,7 @@ pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn validate_id(id: &str) -> io::Result<()> {
+pub(crate) fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
         return Err(invalid(message::err_plugin_invalid_id(&id)));
     }
@@ -227,6 +226,6 @@ fn validate_name(name: &padnorm_plugin_api::LocalizedText, language: &str) -> io
     Ok(())
 }
 
-pub(super) fn invalid(message: impl Into<String>) -> io::Error {
+pub(super) fn invalid(message: impl Into<Text>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }

@@ -11,11 +11,11 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_platform::process::WorkerListener;
 use padnorm_platform::process::spawn_worker;
 use padnorm_platform::wait::Wake;
-use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 #[cfg(test)]
 use padnorm_plugin_api::InputFrame;
@@ -25,8 +25,10 @@ use padnorm_plugin_api::ResetReason;
 use tokio::sync::mpsc as async_mpsc;
 use tokio::sync::oneshot;
 
+use super::Diagnostic;
 use super::PluginInput;
 use super::Registry;
+use super::manifest::name_text;
 use super::protocol::ipc::Request;
 use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
@@ -106,7 +108,7 @@ impl Worker {
                     ))
                 });
             if let Err(error) = result {
-                let _ = sender.try_send(WorkerEvent::Error(error.to_string()));
+                let _ = sender.try_send(WorkerEvent::Error(Text::from(error)));
                 wake.signal();
             }
         });
@@ -149,25 +151,15 @@ impl Worker {
         true
     }
 
-    fn diagnostic(&self, level: DiagnosticLevel, message: String) -> Diagnostic {
+    fn diagnostic(&self, level: DiagnosticLevel, text: Text) -> Diagnostic {
         Diagnostic {
             plugin: Some(self.manifest.guid.clone()),
             level,
-            message: padnorm_i18n::display::context(
-                crate::plugins::localized_text(
-                    &self.manifest.name,
-                    self.manifest.default_language.as_deref(),
-                ),
-                message,
-            ),
+            message: message::message_context(&name_text(&self.manifest), &text),
         }
     }
 
-    fn input(
-        &mut self,
-        input: &Arc<PluginInput>,
-        output: &mut OutputFrame,
-    ) -> Result<bool, &'static str> {
+    fn input(&mut self, input: &Arc<PluginInput>, output: &mut OutputFrame) -> Result<bool, Text> {
         if !self.ready() {
             return Ok(false);
         }
@@ -481,7 +473,7 @@ impl Runtime {
             }
         }
         for index in failures {
-            self.fail(index, message::err_plugin_input_overload().into());
+            self.fail(index, message::err_plugin_input_overload());
             changed = true;
         }
         if changed {
@@ -604,7 +596,7 @@ impl Runtime {
             match worker.input(&self.previous[index], &mut self.outputs[index]) {
                 Ok(changed) => recompute |= changed,
                 Err(error) => {
-                    self.fail(index, error.into());
+                    self.fail(index, error);
                     recompute = true;
                 }
             }
@@ -625,7 +617,7 @@ impl Runtime {
                     .warnings
                     .try_iter()
                     .take(64)
-                    .map(|message| worker.diagnostic(DiagnosticLevel::Warning, message)),
+                    .map(|message| worker.diagnostic(DiagnosticLevel::Warning, message.into())),
             );
             // 每轮最多消费一个队列容量，连续补入的结果不能饿死实体输入和停止命令。
             for _ in 0..256 {
@@ -633,20 +625,20 @@ impl Runtime {
                     Ok(response) => response,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        failure = Some(message::err_plugin_worker_exited().into());
+                        failure = Some(message::err_plugin_worker_exited());
                         break;
                     }
                 };
                 match response {
                     WorkerEvent::Theme(_) => {
-                        failure = Some(message::err_plugin_unexpected_theme().into());
+                        failure = Some(message::err_plugin_unexpected_theme());
                         break;
                     }
                     WorkerEvent::Ready => {
                         self.phases_dirty = true;
                         if worker.init != worker.configuration {
                             if !worker.send_init(&mut self.outputs[index]) {
-                                failure = Some(message::err_plugin_input_overload().into());
+                                failure = Some(message::err_plugin_input_overload());
                                 break;
                             }
                         } else {
@@ -682,14 +674,11 @@ impl Runtime {
                         .front()
                         .is_some_and(|started| started.elapsed() > TIMEOUT))
             {
-                failure = Some(
-                    if worker.ready() {
-                        message::err_plugin_execution_timeout()
-                    } else {
-                        message::err_plugin_initialization_timeout()
-                    }
-                    .into(),
-                );
+                failure = Some(if worker.ready() {
+                    message::err_plugin_execution_timeout()
+                } else {
+                    message::err_plugin_initialization_timeout()
+                });
             }
             // 主动重算与定期续帧都重用宿主的最近输入，且让已在途的实体报告先完成。
             let replay = (failure.is_none()
@@ -706,7 +695,7 @@ impl Runtime {
             if let Some(input) = replay {
                 match worker.input(input, &mut self.outputs[index]) {
                     Ok(input_changed) => changed |= input_changed,
-                    Err(error) => failure = Some(error.into()),
+                    Err(error) => failure = Some(error),
                 }
             }
             if let Some(error) = failure {
@@ -720,7 +709,7 @@ impl Runtime {
         changed
     }
 
-    fn fail(&mut self, index: usize, error: String) {
+    fn fail(&mut self, index: usize, error: Text) {
         if let Some(worker) = self.workers[index].take() {
             self.outputs[index] = OutputFrame::default();
             self.phases_dirty = true;

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::StreamExt;
+use padnorm_message::Text;
 
 use crate::files::background::Background;
 
@@ -15,7 +16,7 @@ use crate::files::background::Background;
 pub(super) fn background_task<T: Send + 'static, Message: Send + 'static>(
     policy: Background,
     work: impl FnOnce(&(dyn Fn(Message) + Sync)) -> io::Result<T> + Send + 'static,
-    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+    done: impl FnOnce(Result<T, Text>) -> Message + Send + 'static,
 ) -> Task<Message> {
     Task::stream(background_messages(policy, work, done))
 }
@@ -23,7 +24,7 @@ pub(super) fn background_task<T: Send + 'static, Message: Send + 'static>(
 fn background_messages<T: Send + 'static, Message: Send + 'static>(
     policy: Background,
     work: impl FnOnce(&(dyn Fn(Message) + Sync)) -> io::Result<T> + Send + 'static,
-    done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+    done: impl FnOnce(Result<T, Text>) -> Message + Send + 'static,
 ) -> impl iced_controls::runtime::futures::Stream<Item = Message> {
     use iced_controls::runtime::futures::stream;
     let (completion, updates) = tokio::sync::mpsc::channel(16);

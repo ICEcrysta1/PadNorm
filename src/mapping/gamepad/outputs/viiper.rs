@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_viiper::Feedback;
 
 use super::dualsense;
@@ -61,7 +61,7 @@ impl Endpoint {
     }
 }
 
-pub(super) fn localize(error: io::Error) -> io::Error {
+pub(super) fn device_error(error: io::Error) -> io::Error {
     match error.downcast::<padnorm_viiper::Error>() {
         Ok(error) => io::Error::other(DeviceError::Viiper(error)),
         Err(error) => error,
@@ -72,11 +72,11 @@ pub(super) fn cancel_reconnect(port: u16, bus: u32) {
     match padnorm_platform::virtual_usb::cancel_reconnect(port, bus) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-            padnorm_platform::notification::diagnostic(message::err_device_usbip_cancel_timeout())
+            crate::messages::diagnostic(message::err_device_usbip_cancel_timeout())
         }
-        Err(error) => {
-            padnorm_platform::notification::diagnostic(message::err_device_usbip_cleanup(&error))
-        }
+        Err(error) => crate::messages::diagnostic(message::err_device_usbip_cleanup(
+            &crate::errors::to_text(&error),
+        )),
     }
 }
 

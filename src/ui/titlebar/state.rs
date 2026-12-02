@@ -3,7 +3,8 @@
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::window;
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_platform::window as native;
 
 use crate::ui::theme::Palette;
@@ -22,9 +23,9 @@ enum Opening {
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
     Opened(window::Id),
-    Installed(window::Id, Result<(), String>),
+    Installed(window::Id, Result<(), Text>),
     Refresh(window::Id),
-    Measured(Result<Option<(f32, f32)>, String>),
+    Measured(Result<Option<(f32, f32)>, Text>),
     Drag,
     Maximize,
 }
@@ -66,7 +67,7 @@ impl Titlebar {
         &mut self,
         palette: Palette,
         message: Message,
-    ) -> Result<Task<Message>, String> {
+    ) -> Result<Task<Message>, Text> {
         Ok(match message {
             Message::Opened(id) => match &mut self.opening {
                 Opening::Ready => Self::install(palette, id),
@@ -120,10 +121,12 @@ impl Titlebar {
     }
 }
 
-fn native_error(error: native::Error) -> String {
+fn native_error(error: native::Error) -> Text {
     match error {
-        native::Error::UnsupportedHandle => message::err_ui_native_window().to_owned(),
-        native::Error::Frame(error) => message::err_ui_native_frame(&error),
-        native::Error::System(error) => error.to_string(),
+        native::Error::UnsupportedHandle => message::err_ui_native_window(),
+        native::Error::Frame(error) => {
+            message::err_ui_native_frame(&crate::errors::to_text(&error))
+        }
+        native::Error::System(error) => crate::errors::to_text(&error),
     }
 }

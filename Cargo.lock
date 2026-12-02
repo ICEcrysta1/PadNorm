@@ -2042,6 +2042,7 @@ dependencies = [
  "libloading",
  "mlua",
  "padnorm-i18n",
+ "padnorm-message",
  "padnorm-platform",
  "padnorm-plugin-api",
  "padnorm-viiper",
@@ -2057,6 +2058,13 @@ dependencies = [
 
 [[package]]
 name = "padnorm-i18n"
+version = "0.1.0"
+dependencies = [
+ "padnorm-message",
+]
+
+[[package]]
+name = "padnorm-message"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -9,7 +9,8 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
@@ -34,7 +35,7 @@ static OPERATIONS: Mutex<()> = Mutex::new(());
 fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
     OPERATIONS
         .lock()
-        .map_err(|error| io::Error::other(message::err_plugin_operation_lock(&error)))
+        .map_err(|error| io::Error::other(message::err_plugin_operation_lock(&Text::raw(error))))
 }
 
 fn save(
@@ -352,7 +353,7 @@ fn install_directory(
             let relative = Path::new(file);
             let path = checked_target(Some(source), relative)?;
             if !fs::metadata(&path)?.is_file() {
-                return Err(io::Error::other(message::err_plugin_regular_file(&file)));
+                return Err(io::Error::other(message::err_plugin_regular_file(file)));
             }
             let target = checked_target(Some(&destination), relative)?;
             let parent = target

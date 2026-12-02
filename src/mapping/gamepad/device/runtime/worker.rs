@@ -10,7 +10,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
 use padnorm_platform::discovery::bluetooth_disconnected;
 use padnorm_platform::discovery::sdl_library;
@@ -26,6 +26,7 @@ use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
 use super::status::StatusUpdate;
+use crate::errors::to_text;
 use crate::files::catalog::watch::DeviceProfile;
 use crate::files::catalog::watch::Update;
 use crate::mapping::gamepad::DeviceError;
@@ -76,7 +77,7 @@ pub(crate) fn run(
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -208,7 +209,7 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+                    crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
                 }
             }
             Update::Profile(next) => {
@@ -261,10 +262,7 @@ impl Runtime {
             match resumed {
                 Ok(()) => {
                     if let Err(error) = switched {
-                        crate::messages::error(
-                            crate::messages::Category::Mapping,
-                            error.to_string(),
-                        );
+                        crate::messages::error(crate::messages::Category::Mapping, to_text(&error));
                     }
                     None
                 }
@@ -398,15 +396,15 @@ impl Runtime {
         let Some(model) = device.model.filter(|_| device.can_takeover) else {
             self.status.set_session(
                 &id,
-                Phase::Failed(message::err_device_takeover_unsupported().to_owned()),
+                Phase::Failed(message::err_device_takeover_unsupported()),
                 None,
             );
             return false;
         };
         let error = if self.active.is_some() {
-            Some(message::err_device_release_first().to_owned())
+            Some(message::err_device_release_first())
         } else if !self.profiles.contains_key(model.id) {
-            Some(message::err_device_no_profile().to_owned())
+            Some(message::err_device_no_profile())
         } else {
             None
         };
@@ -464,7 +462,7 @@ impl Runtime {
             }
             Err(error) => {
                 self.status
-                    .set_session(&id, Phase::Failed(error.to_string()), None);
+                    .set_session(&id, Phase::Failed(to_text(&error)), None);
             }
         }
         // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
@@ -479,7 +477,7 @@ impl Runtime {
             }
             Err(error) => {
                 self.status
-                    .set_session(&id, Phase::Failed(error.to_string()), None);
+                    .set_session(&id, Phase::Failed(to_text(&error)), None);
                 return false;
             }
         }
@@ -489,7 +487,7 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+            crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
         }
         true
     }
@@ -516,7 +514,7 @@ impl Runtime {
         if let Err(error) = &result
             && self.active.is_some()
         {
-            failure.get_or_insert_with(|| io::Error::other(error.to_string()));
+            failure.get_or_insert_with(|| io::Error::other(to_text(error)));
         }
         let revision = self.sdl.revision();
         let inventory = result.and_then(|()| {
@@ -629,7 +627,7 @@ impl Runtime {
         );
         let phase = match &result {
             Ok(()) => Phase::Released,
-            Err(error) => Phase::Failed(error.to_string()),
+            Err(error) => Phase::Failed(to_text(error)),
         };
         self.status.set_session(&id, phase, None);
         result

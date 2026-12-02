@@ -14,7 +14,7 @@ Vision_output/
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
-├── Cargo.toml                          主程序版本及UI显示版本的唯一来源、接口workspace、Iced/HID、LuaJIT和异步管道及ureq在线清单依赖
+├── Cargo.toml                          主程序及显示版本、workspace 和各组件依赖
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
@@ -47,13 +47,21 @@ Vision_output/
 │   │   │   └── text.rs               文字、富文本与共用标签
 │   │   └── tests/src/                 镜像源码职责目录，验证控件样式与交互、SVG 几何、独立光效及引线路由
 │   │       └── graphics/leader_test.rs  折角路径、共享行及出发方向
-│   ├── padnorm-i18n/                   与平台和 GUI 无关的应用文案及格式化
-│   │   ├── Cargo.toml                 翻译包元信息与跨平台依赖
+│   ├── padnorm-message/                核心与显示出口共用的语言代码、消息标识和原始字段
+│   │   ├── Cargo.toml                 消息包元信息与 Serde 依赖
 │   │   └── src/
-│   │       ├── lib.rs                 导出语言、文案与显示格式
-│   │       ├── language.rs            统一登记语言代码、显示名及译文模块，维护当前译文语言
-│   │       ├── message.rs             接收业务字段与错误详情，分派译文并在编译期检查格式参数
-│   │       ├── display.rs             应用通用显示格式，保留依赖错误的原始详情
+│   │       ├── lib.rs                 导出 Language、Text 和消息构造接口
+│   │       ├── catalog.rs             统一声明消息标识与具名参数，供消息构造和译文格式检查使用
+│   │       ├── language.rs            配置与进程通信共用的语言代码、显示名和译文模块登记
+│   │       └── text.rs                可序列化的结构化消息、原始细节和错误来源包装
+│   ├── padnorm-i18n/                   应用译文和显示格式，依赖 padnorm-message
+│   │   ├── Cargo.toml                 翻译包元信息与消息契约依赖
+│   │   └── src/
+│   │       ├── lib.rs                 导出显示语言、文案、结构化消息渲染与显示格式
+│   │       ├── language.rs            当前显示语言
+│   │       ├── message.rs             界面可直接调用的文案接口与编译期格式检查
+│   │       ├── render.rs              按指定或当前语言渲染 Text 及嵌套字段
+│   │       ├── display.rs             单位、键帽、数值和其他共用显示格式
 │   │       └── locales/
 │   │           ├── mod.rs              按语言登记表组合译文模块
 │   │           ├── zh-hans.rs          简体中文界面及宿主诊断，文案键按功能和手柄系列添加前缀
@@ -87,13 +95,15 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         正式应用入口，仅调用 app::run
-│   ├── lib.rs                          导出app、mapping、messages、plugins与settings，内部声明文件操作、共享素材入口与Windows ui，合并操作和回滚错误
+│   ├── lib.rs                          导出 mapping、messages、plugins 和 settings，声明应用入口、显示出口和 Windows UI，合并操作与回滚错误
+│   ├── errors.rs                       从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
+│   ├── presentation.rs                 同步应用显示语言，根据当前语言渲染诊断和批量通知
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
 │   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验、插件译文回退
-│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
+│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验、按指定语言解析插件声明译文
+│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项加载并复用已校验预览、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
@@ -101,12 +111,13 @@ Vision_output/
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── messages/
 │   │   ├── mod.rs                      通知模块声明与统一入口
-│   │   └── queue.rs                    按来源和级别去重入队，独立线程格式化每批消息并调用平台通知
+│   │   └── queue.rs                    按来源和级别对结构化通知去重并入队，由独立线程调用显示出口
 │   ├── app.rs                          经 padnorm-platform 读取系统语言并回退、隐藏任务分派、应用配置语言后启动窗口与设备线程、后台逐型号发布共用配置基线、唯一配置监视器与设备线程联合退出回执、结束前等待通知投递
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
+│   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
 │   │   ├── window.rs                   Iced 三栏布局、侧栏尺寸和当前页面属性栏、设备与设置消息分发、向 SVG 动画提供可见性与缩放状态、退出保存和后台线程回收
-│   │   ├── task.rs                     界面共享后台任务、按序投递进度和完成消息、操作忙闲状态与重试延时
+│   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
 │   │   │   ├── left.rs                 设备实例选择、连接与电量、设备接管及状态批量处理、工作空间导航及设置入口、调试预览
@@ -156,7 +167,7 @@ Vision_output/
 │   │   │           ├── mod.rs          映射视图模块声明与导出
 │   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射工作区和属性栏入口
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
-│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区和引线参数、分档纹理、映射目标图标及 SVG 错误本地化
+│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
@@ -241,7 +252,7 @@ Vision_output/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
 │   │   │   │       ├── active.rs       释放键鼠输出，提交映射和插件处理后的手柄或键鼠状态
-│   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更
+│   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更，保留结构化失败详情
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
 │   │   │   │   └── state.rs            实体发现结果、连接类型及能力快照
@@ -257,7 +268,7 @@ Vision_output/
 │   │   │       └── viiper.rs           原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
-│   │   │   ├── state.rs                键盘目标、显示名称与期望按键状态
+│   │   │   ├── state.rs                键盘目标、键帽标识与期望按键状态
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              键盘原生输出模块声明与导出
 │   │   │       └── native.rs           按修饰键顺序同步映射输出，调用平台键盘提交
@@ -271,10 +282,9 @@ Vision_output/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
-│   │   ├── mod.rs                     文件读写、持久化及原生文件选择入口
-│   │   ├── io.rs                      files 包的读写与路径校验入口，向 padnorm-i18n 提供结构化路径错误
-│   │   ├── background.rs              后台任务、保存登记及退出等待
-│   │   ├── dialog.rs                  配置和清单选择的本地化选项及平台调用
+│   │   ├── mod.rs                     文件读写及持久化模块入口
+│   │   ├── io.rs                      files 包的读写与路径校验入口，保留结构化路径错误
+│   │   ├── background.rs              后台任务、保存登记、结构化失败结果及退出等待
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
 │   │   └── catalog/

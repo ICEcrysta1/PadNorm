@@ -17,8 +17,10 @@ pub use configuration::WindowLayout;
 pub(crate) use configuration::apply_draft_diff;
 pub(crate) use configuration::is_default_profile;
 #[cfg(padnorm_desktop)]
+pub(crate) use configuration::language;
+#[cfg(padnorm_desktop)]
 pub(crate) use configuration::set_language;
 #[cfg(padnorm_desktop)]
 pub(crate) use configuration::subscribe_language;
 pub use configuration::system_language;
-pub use padnorm_i18n::Language;
+pub use padnorm_message::Language;

@@ -139,7 +139,7 @@ impl Sidebar {
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
                     Ok(()) if enabled => Phase::Starting,
                     Ok(()) => Phase::Stopping,
-                    Err(_) => Phase::Failed(message::device_thread_stopped().into()),
+                    Err(_) => Phase::Failed(padnorm_message::message::device_thread_stopped()),
                 };
                 self.wake.signal();
             }
@@ -550,11 +550,14 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
                     palette.success_text,
                 ],
             );
-            rich_text::<(), _, _, _>([span(percent.to_string()).color(text_color), span("%")])
-                .font(FONT)
-                .size(theme::CAPTION_SIZE)
-                .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                .color(palette.text)
+            rich_text::<(), _, _, _>([
+                span(percent.to_string()).color(text_color),
+                span(padnorm_i18n::display::PERCENT_SIGN),
+            ])
+            .font(FONT)
+            .size(theme::CAPTION_SIZE)
+            .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+            .color(palette.text)
         }),
     ]
     .spacing(4)

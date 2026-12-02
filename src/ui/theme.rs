@@ -6,7 +6,7 @@ use iced_controls::graphics::SvgStyle;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
-use padnorm_i18n::message;
+use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeColors;
 

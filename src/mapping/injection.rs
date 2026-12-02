@@ -3,7 +3,9 @@
 use std::fmt;
 use std::io;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_platform::input::SubmitError as NativeError;
 
 use super::keyboard::Key;
@@ -62,16 +64,16 @@ pub(crate) enum OutputError {
     Rejected(InputAction),
 }
 
-impl fmt::Display for InputAction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&match self {
+impl ToText for InputAction {
+    fn to_text(&self) -> Text {
+        match self {
             Self::Keyboard(key, pressed) => {
                 let action = if *pressed {
                     message::err_input_press()
                 } else {
                     message::err_input_release()
                 };
-                message::err_input_keyboard(key, action)
+                message::err_input_keyboard(key, &action)
             }
             Self::Mouse(action, pressed) => {
                 let verb = if *pressed {
@@ -79,18 +81,26 @@ impl fmt::Display for InputAction {
                 } else {
                     message::err_input_release()
                 };
-                message::err_input_mouse(action, verb)
+                message::err_input_mouse(action, &verb)
             }
-        })
+        }
+    }
+}
+
+impl ToText for OutputError {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::Failed(context, error) => {
+                message::err_input_send_failed(context, &crate::errors::to_text(error))
+            }
+            Self::Rejected(context) => message::err_input_rejected(context),
+        }
     }
 }
 
 impl fmt::Display for OutputError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&match self {
-            Self::Failed(context, error) => message::err_input_send_failed(context, error),
-            Self::Rejected(context) => message::err_input_rejected(context),
-        })
+        self.to_text().fmt(formatter)
     }
 }
 

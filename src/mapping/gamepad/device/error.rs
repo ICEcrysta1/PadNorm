@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use padnorm_i18n::message;
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_platform::discovery::Error as DiscoveryError;
 use padnorm_platform::virtual_usb::OutputError;
 use padnorm_viiper::Error as ViiperError;
@@ -18,9 +20,9 @@ pub(crate) enum DeviceError {
     SdlLoad(std::path::PathBuf, std::io::Error),
 }
 
-impl fmt::Display for DeviceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+impl ToText for DeviceError {
+    fn to_text(&self) -> Text {
+        match self {
             Self::Discovery(error) => match error {
                 DiscoveryError::InvalidIdentity => message::err_device_identity(),
                 DiscoveryError::InvalidProperty => message::err_device_property(),
@@ -42,20 +44,22 @@ impl fmt::Display for DeviceError {
                 ViiperError::DualSenseAttach => message::err_device_dualsense_attach(),
                 ViiperError::DualSenseFeedback => message::err_device_dualsense_feedback(),
                 ViiperError::DualSenseSubmit => message::err_device_dualsense_submit(),
-                ViiperError::UsbIpStart(address) => {
-                    return formatter.write_str(&message::err_device_usbip_start(address));
-                }
+                ViiperError::UsbIpStart(address) => message::err_device_usbip_start(address),
             },
-            Self::Disconnected(model) => {
-                return formatter.write_str(&message::err_device_disconnected(model));
-            }
+            Self::Disconnected(model) => message::err_device_disconnected(model),
             Self::Library(path, error) => {
-                return formatter.write_str(&message::err_device_library(&path.display(), error));
+                message::err_device_library(&path.display(), &crate::errors::to_text(error))
             }
             Self::SdlLoad(path, error) => {
-                return formatter.write_str(&message::err_device_sdl_load(&path.display(), error));
+                message::err_device_sdl_load(&path.display(), &crate::errors::to_text(error))
             }
-        })
+        }
+    }
+}
+
+impl fmt::Display for DeviceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.to_text().fmt(formatter)
     }
 }
 

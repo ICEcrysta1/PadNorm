@@ -23,7 +23,7 @@ impl NativeDevice {
         // 应用和测试传入随构建部署的 VIIPER 运行库。
         let device = unsafe { DualSense::open(path, model, viiper::cancel_reconnect) }
             .map(Self)
-            .map_err(viiper::localize)?;
+            .map_err(viiper::device_error)?;
         device.submit(DeviceState::default())?;
         Ok(device)
     }
@@ -33,6 +33,6 @@ impl NativeDevice {
     }
 
     pub fn submit(&self, state: DeviceState) -> io::Result<()> {
-        self.0.submit(state).map_err(viiper::localize)
+        self.0.submit(state).map_err(viiper::device_error)
     }
 }
