@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Subscription;
-use iced::Task;
-use iced::futures::SinkExt;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::futures::SinkExt;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Diagnostic;
@@ -225,7 +225,7 @@ impl Page {
         // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
         // 未变化代数的做法一致）；订阅建立时先发一次，为插件和映射视图提供当前快照。
         Subscription::run(|| {
-            iced::stream::channel(1, async move |mut output| {
+            iced_controls::runtime::stream::channel(1, async move |mut output| {
                 let mut version = crate::plugins::registry_version();
                 let _ = output.send(Message::Tick).await;
                 loop {

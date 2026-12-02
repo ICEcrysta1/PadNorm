@@ -1,17 +1,17 @@
 //! 设置页标题、操作入口、状态和分区布局。
 
-use iced::Border;
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Pixels;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
+use iced_controls::style::Border;
+use iced_controls::style::Color;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 
 use super::super::Message;
@@ -53,7 +53,7 @@ impl Page {
                     control_text::label(palette, message::ui_reload())
                 ]
                 .spacing(7)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
                 button::Tone::Standard,
             )
             .height(38)
@@ -66,14 +66,14 @@ impl Page {
                         .color_maybe(None::<Color>)
                 ]
                 .spacing(7)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
                 button::Tone::Success,
             )
             .height(38)
             .on_press(Message::Save),
         ]
         .spacing(8)
-        .align_y(iced::Center);
+        .align_y(iced_controls::layout::Center);
         let header = column![
             control_text::caption(palette, message::settings_breadcrumb()),
             title
@@ -97,7 +97,7 @@ impl Page {
                         .color(palette.text_bright)
                 ]
                 .spacing(9)
-                .align_y(iced::Center)
+                .align_y(iced_controls::layout::Center)
                 .width(Fill),
                 control_text::caption(palette, crate::i18n::display::status_with_bullet(status))
                     .color(color),
@@ -109,7 +109,7 @@ impl Page {
                 .on_press(Message::Defaults),
             ]
             .spacing(10)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12)
         .style(move |_| container::Style {

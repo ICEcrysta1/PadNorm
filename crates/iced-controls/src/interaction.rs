@@ -1,23 +1,24 @@
 //! 共用的输入锁定与控件事件处理结果转发。
 
 use iced::Element;
-use iced::Event;
+pub use iced::Event;
 use iced::Length;
 use iced::Rectangle;
 use iced::Renderer;
 use iced::Size;
 use iced::Theme;
-use iced::advanced::Clipboard;
+pub use iced::advanced::Clipboard;
 use iced::advanced::Layout;
-use iced::advanced::Shell;
+pub use iced::advanced::Shell;
 use iced::advanced::Widget;
+pub use iced::advanced::clipboard;
 use iced::advanced::layout;
 use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::advanced::widget::Tree;
 use iced::advanced::widget::tree;
-use iced::keyboard;
-use iced::mouse;
+pub use iced::keyboard;
+pub use iced::mouse;
 use iced::touch;
 pub use iced::widget::mouse_area;
 pub use iced::widget::operation;

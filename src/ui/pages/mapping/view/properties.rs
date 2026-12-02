@@ -2,14 +2,13 @@
 
 use std::sync::OnceLock;
 
-use iced::Border;
-use iced::Element;
-use iced::Fill;
-use iced::alignment;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::curve;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Column;
+use iced_controls::layout::Fill;
+use iced_controls::layout::alignment;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -17,6 +16,7 @@ use iced_controls::layout::space;
 use iced_controls::segmented;
 use iced_controls::select;
 use iced_controls::slider;
+use iced_controls::style::Border;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;

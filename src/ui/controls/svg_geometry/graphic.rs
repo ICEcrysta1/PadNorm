@@ -5,24 +5,24 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use iced::Color;
-use iced::ContentFit;
-use iced::Element;
-use iced::Length;
-use iced::Point;
-use iced::Rectangle;
-use iced::Renderer;
-use iced::Size;
-use iced::Theme;
-use iced::advanced::Layout;
-use iced::advanced::Widget;
-use iced::advanced::image;
-use iced::advanced::layout;
-use iced::advanced::renderer;
-use iced::advanced::svg;
-use iced::advanced::widget::Tree;
-use iced::advanced::widget::tree;
-use iced::mouse;
+use iced_controls::Element;
+use iced_controls::interaction::mouse;
+use iced_controls::layout::ContentFit;
+use iced_controls::layout::Length;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
+use iced_controls::render::Layout;
+use iced_controls::render::Renderer;
+use iced_controls::render::Widget;
+use iced_controls::render::image;
+use iced_controls::render::layout;
+use iced_controls::render::renderer;
+use iced_controls::render::svg_renderer as svg;
+use iced_controls::render::widget::Tree;
+use iced_controls::render::widget::tree;
+use iced_controls::style::Color;
+use iced_controls::style::Theme;
 use resvg::tiny_skia;
 use resvg::usvg;
 
@@ -279,7 +279,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
         _: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        use iced::advanced::image::Renderer as _;
+        use iced_controls::render::image::Renderer as _;
 
         let bounds = layout.bounds();
         if !bounds.intersects(viewport) {

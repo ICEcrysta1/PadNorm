@@ -8,24 +8,24 @@ use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Border;
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Padding;
-use iced::Pixels;
-use iced::Subscription;
-use iced::advanced::svg;
-use iced::alignment;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::interaction::mouse_area;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
+use iced_controls::layout::alignment;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
+use iced_controls::render::svg_renderer as svg;
+use iced_controls::runtime::Subscription;
+use iced_controls::style::Border;
+use iced_controls::style::Color;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::text::rich_text;
 use iced_controls::text::span;
@@ -237,7 +237,7 @@ impl Sidebar {
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced::time::every(Duration::from_millis(100))
+        iced_controls::runtime::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
                 #[expect(

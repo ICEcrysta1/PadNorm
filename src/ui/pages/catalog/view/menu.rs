@@ -1,11 +1,11 @@
 //! 左侧配置菜单；面板四周与按钮左右共用10px内边距。
 
-use iced::Element;
-use iced::Fill;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::button::Button;
 use iced_controls::input;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
@@ -40,7 +40,7 @@ fn item(
             control_text::label(palette, title).color(text.scale_alpha(opacity)),
         ]
         .spacing(10)
-        .align_y(iced::Center),
+        .align_y(iced_controls::layout::Center),
         button::Tone::Menu,
     )
     .width(Fill)
@@ -179,7 +179,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
     .on_press(Message::CancelProfile);
     row![input, confirm, cancel]
         .spacing(6)
-        .align_y(iced::Center)
+        .align_y(iced_controls::layout::Center)
         .into()
 }
 

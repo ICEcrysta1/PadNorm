@@ -1,8 +1,8 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
-use iced::Element;
-use iced::Fill;
+use iced_controls::Element;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::select;
@@ -61,7 +61,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 )
             ]
             .spacing(8)
-            .align_y(iced::Center)
+            .align_y(iced_controls::layout::Center)
             .into(),
             ConfigControl::Slider {
                 min,

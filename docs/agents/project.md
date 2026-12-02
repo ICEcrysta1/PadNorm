@@ -27,20 +27,22 @@ Vision_output/
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
 │   │   └── tests/src/io_test.rs        排他新建、并发比较替换及流式中断回滚
 │   ├── iced-controls/                 独立的 Iced 控件包，调用方提供控件内容、样式与消息
-│   │   ├── src/lib.rs                 按职责导出模块以及 SVG 和着色器入口
+│   │   ├── src/lib.rs                 按职责导出模块与界面元素类型
 │   │   ├── src/anchored.rs            共用锚定弹层的状态、延迟构建、关闭和事件隔离
 │   │   ├── src/button.rs              原生按钮构造、状态外观和带指示标记的图标按钮
 │   │   ├── src/curve.rs               曲线网格、死区和可拖动控制点
 │   │   ├── src/input.rs               单行输入构造、字体和聚焦样式
-│   │   ├── src/interaction.rs         输入锁定、事件请求转发和控件操作入口
-│   │   ├── src/layout.rs              基础布局、字段、分隔线、面板与滚动区
+│   │   ├── src/interaction.rs         输入事件、剪贴板、输入锁定与控件操作入口
+│   │   ├── src/layout.rs              几何与尺寸类型、布局原语、字段、面板与滚动区
 │   │   ├── src/number_input.rs        滑块数值编辑的草稿、光标和提交
 │   │   ├── src/popup.rs               弹层面板的默认样式及定位
+│   │   ├── src/render.rs              自绘控件、图像、SVG、网格与着色器接口
 │   │   ├── src/reorder.rs             稳定键排序、拖动预览与换位动画
+│   │   ├── src/runtime.rs             应用启动、窗口、任务与订阅接口
 │   │   ├── src/segmented.rs           分段按钮的选中状态、等宽布局和默认样式
 │   │   ├── src/select.rs              文本和图标下拉的构造、外观、定位与快捷滚轮
 │   │   ├── src/slider.rs              滑块的数值编辑、轨道交互、默认样式和并排布局
-│   │   ├── src/style.rs               共用配色、度量、图标接口和可逐实例覆盖的圆角
+│   │   ├── src/style.rs               主题、颜色、字体、图标接口和实例样式
 │   │   ├── src/text.rs                文字、富文本与共用标签
 │   │   └── src/toggle.rs              开关轨道和滑块的尺寸、外观与点击交互
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作

@@ -3,12 +3,23 @@
 use std::borrow::Cow;
 
 use iced::Border;
+pub use iced::Center;
 use iced::Color;
+pub use iced::ContentFit;
 use iced::Element;
-use iced::Fill;
+pub use iced::Fill;
 use iced::Font;
-use iced::Padding;
-use iced::alignment;
+pub use iced::Length;
+pub use iced::Padding;
+pub use iced::Pixels;
+pub use iced::Point;
+pub use iced::Rectangle;
+pub use iced::Right;
+pub use iced::Shrink;
+pub use iced::Size;
+pub use iced::Transformation;
+pub use iced::Vector;
+pub use iced::alignment;
 use iced::font;
 pub use iced::widget::Column;
 pub use iced::widget::Container;

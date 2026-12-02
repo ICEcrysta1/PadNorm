@@ -5,18 +5,18 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
-use iced::Border;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::segmented;
+use iced_controls::style::Border;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 
@@ -157,7 +157,7 @@ impl Page {
                     .color(palette.text_bright)
             ]
             .spacing(9)
-            .align_y(iced::Center);
+            .align_y(iced_controls::layout::Center);
             let checked = control_text::caption(
                 palette,
                 if refreshing {
@@ -178,17 +178,17 @@ impl Page {
                 column![
                     row![title, space().width(Fill), state]
                         .spacing(10)
-                        .align_y(iced::Center),
+                        .align_y(iced_controls::layout::Center),
                     row![search, space().width(Fill), checked]
                         .spacing(10)
-                        .align_y(iced::Center)
+                        .align_y(iced_controls::layout::Center)
                 ]
                 .spacing(10)
                 .into()
             } else {
                 row![title, search, space().width(Fill), checked, state]
                     .spacing(10)
-                    .align_y(iced::Center)
+                    .align_y(iced_controls::layout::Center)
                     .into()
             };
             container(inner)
@@ -203,7 +203,7 @@ impl Page {
                 })
                 .into()
         })
-        .height(iced::Shrink);
+        .height(iced_controls::layout::Shrink);
         let filters = iced_controls::layout::responsive(move |size| {
             let tabs = segmented::view(
                 palette,
@@ -226,11 +226,11 @@ impl Page {
             } else {
                 row![tabs, space().width(Fill), sort]
                     .spacing(12)
-                    .align_y(iced::Center)
+                    .align_y(iced_controls::layout::Center)
                     .into()
             }
         })
-        .height(iced::Shrink);
+        .height(iced_controls::layout::Shrink);
         // 仓库抓取错误经 messages 原生弹窗投递，列表不再内联错误块。
         let content = column![status, filters].spacing(16).width(Fill);
         let query = self.search.trim().to_lowercase();
@@ -276,7 +276,7 @@ impl Page {
                         group.len()
                     )
                 ))
-                .padding(iced::Padding {
+                .padding(iced_controls::layout::Padding {
                     top: 0.0,
                     right: 12.0,
                     bottom: 12.0,
@@ -344,7 +344,7 @@ impl Page {
                     }
                 }))
                 .padding(6)
-                .align_x(iced::Right)
+                .align_x(iced_controls::layout::Right)
                 .width(40)
                 .height(40)
                 .style(move |_| container::Style::default())
@@ -380,7 +380,7 @@ impl Page {
                 .width(Fill)
             ]
             .spacing(12)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
             button::Tone::ListEntry,
         )
         .width(Fill)
@@ -426,10 +426,10 @@ impl Page {
                 ]
                 .width(100)
                 .spacing(14)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             ]
             .spacing(14)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12)
         .style(move |_| container::Style {
@@ -453,7 +453,7 @@ impl Page {
                 operation_icon(status::INFO, 15, palette.text)
             ]
             .spacing(8)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
             control_layout::selection_summary(
                 palette,
                 plugin_logo(self.online_logos.get(plugin.release()), 42, palette.curve),
@@ -496,10 +496,10 @@ impl Page {
                 row![
                     operation_icon(action::DOWNLOAD, 14, palette.success_foreground),
                     control_text::label(palette, message::plugin_install())
-                        .color_maybe(None::<iced::Color>)
+                        .color_maybe(None::<iced_controls::style::Color>)
                 ]
                 .spacing(8)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             )
             .center_x(Fill),
             button::Tone::Success,

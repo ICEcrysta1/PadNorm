@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use iced::Task;
+use iced_controls::runtime::Task;
 
 use super::super::view::diagram;
 use super::BindingEdit;

@@ -132,7 +132,6 @@ mlua = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-iced = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
 

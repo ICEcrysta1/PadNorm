@@ -1,20 +1,20 @@
 //! 映射工作区共用的工具栏、配置栏及图形和属性栏入口。
 
-use iced::Border;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Pixels;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Container;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::responsive;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::segmented;
+use iced_controls::style::Border;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::text::caption;
 use iced_controls::text::label;
@@ -128,10 +128,11 @@ pub(super) fn header(
             row![
                 controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
                     .opacity(if discard.is_some() { 1.0_f32 } else { 0.5_f32 }),
-                label(palette, message::ui_reload()).color_maybe(None::<iced::Color>),
+                label(palette, message::ui_reload())
+                    .color_maybe(None::<iced_controls::style::Color>),
             ]
             .spacing(7)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
             button::Tone::Standard,
         )
         .on_press_maybe(discard.clone());
@@ -143,10 +144,11 @@ pub(super) fn header(
                 } else {
                     0.5_f32
                 }),
-                label(palette, message::ui_save_apply()).color_maybe(None::<iced::Color>),
+                label(palette, message::ui_save_apply())
+                    .color_maybe(None::<iced_controls::style::Color>),
             ]
             .spacing(7)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
             button::Tone::Success,
         )
         .on_press_maybe(save.clone());
@@ -166,13 +168,13 @@ pub(super) fn header(
                 breadcrumb(),
                 row![title().width(Fill), actions]
                     .spacing(10)
-                    .align_y(iced::Center)
+                    .align_y(iced_controls::layout::Center)
             ]
             .spacing(5)
             .into()
         }
     })
-    .height(iced::Shrink)
+    .height(iced_controls::layout::Shrink)
     .into()
 }
 
@@ -186,8 +188,10 @@ pub(super) fn profile_bar<'a>(
         label(palette, profile).color(palette.text_bright),
     ]
     .spacing(9)
-    .align_y(iced::Center);
-    let mut bar = row![current].spacing(12).align_y(iced::Center);
+    .align_y(iced_controls::layout::Center);
+    let mut bar = row![current]
+        .spacing(12)
+        .align_y(iced_controls::layout::Center);
     if let Some((id, current_layer)) = layer {
         bar = bar
             .push(label(palette, message::mapping_layer()).color(palette.text_bright))

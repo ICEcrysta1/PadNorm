@@ -2035,7 +2035,6 @@ name = "padnorm"
 version = "0.1.0"
 dependencies = [
  "files",
- "iced",
  "iced-controls",
  "libloading",
  "mlua",

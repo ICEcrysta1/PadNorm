@@ -17,7 +17,7 @@ static BACKGROUND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// 时长计入相位。仅失焦但并排可见不属于后台，动画继续。
 #[test]
 fn flow_freezes_in_background_and_resumes_when_visible() {
-    use iced::widget::shader::Program;
+    use iced_controls::render::shader::Program;
     let _guard = BACKGROUND_LOCK.lock().unwrap();
     let program = FlowProgram(
         Arc::new(FlowMap {
@@ -78,7 +78,7 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
 /// 推进，不能被当成后台恢复而冻结。
 #[test]
 fn flow_advances_under_foreground_load() {
-    use iced::widget::shader::Program;
+    use iced_controls::render::shader::Program;
     let _guard = BACKGROUND_LOCK.lock().unwrap();
     let program = FlowProgram(
         Arc::new(FlowMap {
@@ -148,17 +148,17 @@ fn flow_does_not_catch_up_on_a_delayed_resize_frame() {
 #[test]
 #[ignore = "需要GPU的描边与外发光合成回归"]
 fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color() {
-    use iced::Element;
-    use iced::Renderer;
-    use iced::Size;
-    use iced::Theme;
-    use iced::advanced::Layout;
-    use iced::advanced::Renderer as _;
-    use iced::advanced::layout;
-    use iced::advanced::renderer;
-    use iced::advanced::widget::Tree;
+    use iced_controls::Element;
+    use iced_controls::layout::Size;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::Layout;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer;
+    use iced_controls::render::widget::Tree;
+    use iced_controls::style::Theme;
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             crate::ui::theme::FONT,
@@ -243,7 +243,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
 #[test]
 #[ignore = "需要GPU的卷积数值回归"]
 fn gpu_blur_matches_the_cpu_reference() {
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let (device, queue) = runtime.block_on(async {
         let instance = wgpu::Instance::default();
         let adapter = instance.request_adapter(&Default::default()).await.unwrap();
@@ -273,10 +273,13 @@ fn gpu_blur_matches_the_cpu_reference() {
         breath: 1.0,
         visible_uv: [1.0; 2],
     };
-    let size = iced::Size::new(mask.width, mask.height);
+    let size = iced_controls::layout::Size::new(mask.width, mask.height);
     let viewport = shader::Viewport::with_physical_size(size, 1.0);
-    let bounds = Rectangle::with_size(iced::Size::new(mask.width as f32, mask.height as f32));
-    use iced::widget::shader::Primitive as _;
+    let bounds = Rectangle::with_size(iced_controls::layout::Size::new(
+        mask.width as f32,
+        mask.height as f32,
+    ));
+    use iced_controls::render::shader::Primitive as _;
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
     let loaded = pipeline.loaded.front().unwrap();
     let uploaded_mask = loaded.mask_view.texture().clone();

@@ -7,21 +7,21 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Size;
-use iced::Subscription;
-use iced::Task;
-use iced::Theme;
-use iced::futures::SinkExt;
-use iced::window;
+use iced_controls::Element;
 use iced_controls::interaction::sensor;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Size;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
 use iced_controls::layout::responsive;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::futures::SinkExt;
+use iced_controls::runtime::window;
+use iced_controls::style::Color;
+use iced_controls::style::Theme;
 
 use super::pages::catalog;
 use super::pages::left;
@@ -274,7 +274,7 @@ pub(crate) fn run(
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
     let wait_for_theme = settings.theme.is_some();
-    iced::application(
+    iced_controls::runtime::application(
         move || {
             let mut main_page = main_page.clone();
             let load = main_page
@@ -318,7 +318,7 @@ pub(crate) fn run(
     .theme(Theme::Dark)
     .style(|window, _| {
         let palette = window.main_page.palette();
-        iced::theme::Style {
+        iced_controls::style::theme::Style {
             background_color: if padnorm_platform::window::TRANSPARENT {
                 Color::TRANSPARENT
             } else {
@@ -338,7 +338,7 @@ pub(crate) fn run(
 /// 轮询后台态，仅在翻转时发消息触发重绘，空转不重建 view（与插件页代数轮询一致）。
 fn background_subscription() -> Subscription<Message> {
     Subscription::run(|| {
-        iced::stream::channel(1, async move |mut output| {
+        iced_controls::runtime::stream::channel(1, async move |mut output| {
             let mut paused = padnorm_platform::window::background();
             set_background(paused);
             loop {
@@ -381,7 +381,7 @@ impl Window {
                 window::latest()
                     .and_then(|id| window::set_mode(id, window::Mode::Hidden))
                     .chain(shutdown.discard())
-                    .chain(iced::exit())
+                    .chain(iced_controls::runtime::exit())
             }
             Message::Exit => Task::none(),
             Message::MainPage(_)
@@ -515,7 +515,7 @@ impl Window {
                     Message::MainPage(main::Message::Catalog(message))
                 }
             }),
-            iced::time::every(Duration::from_millis(100))
+            iced_controls::runtime::time::every(Duration::from_millis(100))
                 .with(self.should_stop)
                 .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
             background_subscription(),

@@ -1,18 +1,18 @@
 //! 在线仓库列表、添加入口与来源状态。
 
-use iced::Border;
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Pixels;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::input;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
+use iced_controls::style::Border;
+use iced_controls::style::Color;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 
@@ -86,13 +86,13 @@ pub(super) fn view<'a>(
                                 .color_maybe(None::<Color>)
                         ]
                         .spacing(6)
-                        .align_y(iced::Center)
+                        .align_y(iced_controls::layout::Center)
                     )
                     .padding([0, 14]),
                     // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
                     space().width(100),
                 ]
-                .align_x(iced::Center),
+                .align_x(iced_controls::layout::Center),
                 button::Tone::Success,
             )
             .height(30)
@@ -100,10 +100,10 @@ pub(super) fn view<'a>(
             .on_press(Message::Add),
         ]
         .spacing(8)
-        .align_y(iced::Center),
+        .align_y(iced_controls::layout::Center),
     ]
     .spacing(12)
-    .align_y(iced::Center);
+    .align_y(iced_controls::layout::Center);
     list = list
         .push(container(add).padding(12))
         .push(control_layout::divider(palette))
@@ -115,7 +115,7 @@ pub(super) fn view<'a>(
                         .width(Fill),
                 ]
                 .spacing(8)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             )
             .padding(Padding {
                 top: 10.0,
@@ -184,13 +184,13 @@ fn source_row(
                 control_text::caption(palette, message::ui_official()).color(palette.blue_text),
             ]
             .spacing(6)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .width(100)
         .height(30)
         .padding([5, 9])
-        .align_x(iced::Center)
-        .align_y(iced::Center)
+        .align_x(iced_controls::layout::Center)
+        .align_y(iced_controls::layout::Center)
         .style(move |_| container::Style {
             background: Some(palette.accent_background.into()),
             border: Border {
@@ -219,10 +219,14 @@ fn source_row(
             .on_press(Message::Remove(source.url.clone())),
         ]
         .width(100)
-        .align_y(iced::Center)
+        .align_y(iced_controls::layout::Center)
         .into()
     };
-    container(row![description, actions].spacing(12).align_y(iced::Center))
-        .padding(12)
-        .into()
+    container(
+        row![description, actions]
+            .spacing(12)
+            .align_y(iced_controls::layout::Center),
+    )
+    .padding(12)
+    .into()
 }

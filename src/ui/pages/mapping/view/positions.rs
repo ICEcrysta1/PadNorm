@@ -2,10 +2,10 @@
 
 use std::io;
 
-use iced::Point;
-use iced::Rectangle;
-use iced::Size;
 use iced_controls::button::MAPPING_BUTTON_SIZE;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
 use serde::Deserialize;
 
 use super::super::Selection;

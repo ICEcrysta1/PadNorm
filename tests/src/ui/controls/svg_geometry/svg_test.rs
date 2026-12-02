@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use iced::advanced::image;
+use iced_controls::render::image;
 
 use super::super::flow::FlowAnimation;
 use super::super::glow::OUTER_BLUR_RADII;
@@ -88,11 +88,11 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
 
 #[test]
 fn flow_falloff_remains_visible_when_base_glow_matches_background() {
-    let background = iced::Color::from_rgb8(20, 21, 27);
+    let background = iced_controls::style::Color::from_rgb8(20, 21, 27);
     let hidden = glow_falloff(background, background, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
     let bright = glow_falloff(
         background,
-        iced::Color::WHITE,
+        iced_controls::style::Color::WHITE,
         OUTER_BLUR_RADII,
         OUTER_GLOW_OPACITY,
     );
@@ -111,10 +111,10 @@ fn flow_falloff_remains_visible_when_base_glow_matches_background() {
 #[ignore = "需要GPU的轮廓流光与循环回归"]
 fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
     let palette = crate::ui::theme::Palette::default();
-    use iced::advanced::Renderer as _;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::renderer::Headless;
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             crate::ui::theme::FONT,
@@ -171,7 +171,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
                 &mut renderer,
                 &Theme::Dark,
                 &renderer::Style {
-                    text_color: iced::Color::WHITE,
+                    text_color: iced_controls::style::Color::WHITE,
                 },
                 Layout::new(&node),
                 mouse::Cursor::Unavailable,
@@ -181,7 +181,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
                 &mut renderer,
                 Size::new(size.width as u32, size.height as u32),
                 1.0,
-                iced::Color::BLACK,
+                iced_controls::style::Color::BLACK,
             );
             if frame > 1 {
                 frame_times.push(frame_started.elapsed().as_secs_f64() * 1000.0);
@@ -297,15 +297,15 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
 #[test]
 #[ignore = "需要GPU的流光范围缩放回归"]
 fn glow_extent_is_independent_of_the_outline_texture_size() {
-    use iced::advanced::Renderer as _;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::renderer::Headless;
 
     let geometry = SvgGeometry::from_svg(
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="2"/></svg>"#,
     )
     .unwrap();
     let palette = Palette::default();
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             crate::ui::theme::FONT,
@@ -359,8 +359,8 @@ fn glow_extent_is_independent_of_the_outline_texture_size() {
 #[test]
 #[ignore = "需要GPU的 Xbox 扳机与肩键间隙回归"]
 fn xbox_trigger_gaps_keep_the_outer_glow() {
-    use iced::advanced::Renderer as _;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::renderer::Headless;
 
     let geometry = SvgGeometry::from_svg(GamepadArt::for_model("xbox_360").unwrap().svg).unwrap();
     let mut palette = Palette::default();
@@ -372,7 +372,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
     let (width, height, transform) = geometry.raster(FLOW_MAP_WIDTH);
     let size = Size::new(width as f32 / TEXTURE_SCALE, height as f32 / TEXTURE_SCALE);
     let bounds = Rectangle::with_size(size);
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             crate::ui::theme::FONT,
@@ -651,7 +651,7 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
             SvgGeometry::from_svg(GamepadArt::for_model(device.id).unwrap().svg).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.prepare(palette, width, None).handle();
-            let iced::advanced::image::Handle::Rgba {
+            let iced_controls::render::image::Handle::Rgba {
                 width: pixels_width,
                 pixels,
                 ..
@@ -714,8 +714,8 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
         let image = geometry.prepare(palette, 600.0, None).handle();
         let original_image = original.prepare(palette, 600.0, None).handle();
         let (
-            iced::advanced::image::Handle::Rgba { pixels, .. },
-            iced::advanced::image::Handle::Rgba {
+            iced_controls::render::image::Handle::Rgba { pixels, .. },
+            iced_controls::render::image::Handle::Rgba {
                 pixels: original_pixels,
                 ..
             },
@@ -822,7 +822,7 @@ fn visible_bounds_follow_svg_transforms() {
         image.id(),
         geometry.prepare(palette, 100.0, None).handle().id()
     );
-    let iced::advanced::image::Handle::Rgba {
+    let iced_controls::render::image::Handle::Rgba {
         width,
         height,
         pixels,
@@ -958,7 +958,11 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
             };
             assert!(alpha(inside) > 0, "{model} {id} 缺少选中高亮");
             // 机身采样往里移开描边宽度，检查内发光有无越界。
-            assert_eq!(alpha(body + iced::Vector::new(0.0, 3.0)), 0, "{model} {id}");
+            assert_eq!(
+                alpha(body + iced_controls::layout::Vector::new(0.0, 3.0)),
+                0,
+                "{model} {id}"
+            );
         }
     }
 }

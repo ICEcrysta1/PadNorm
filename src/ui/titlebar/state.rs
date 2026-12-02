@@ -1,8 +1,8 @@
 //! 标题栏的窗口事件、主题就绪状态及原生按钮测量。
 
-use iced::Subscription;
-use iced::Task;
-use iced::window;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::window;
 use padnorm_platform::window as native;
 
 use crate::i18n::message;
@@ -96,7 +96,7 @@ impl Titlebar {
     }
 
     fn install(palette: Palette, id: window::Id) -> Task<Message> {
-        let iced::Color { r, g, b, .. } = palette.background;
+        let iced_controls::style::Color { r, g, b, .. } = palette.background;
         window::run(id, move |window| {
             native::install(window, [r, g, b]).map_err(native_error)
         })
@@ -112,7 +112,7 @@ impl Titlebar {
     }
 
     fn measure(palette: Palette, id: window::Id) -> Task<Message> {
-        let iced::Color { r, g, b, .. } = palette.background;
+        let iced_controls::style::Color { r, g, b, .. } = palette.background;
         window::run(id, move |window| {
             native::measure(window, [r, g, b]).map_err(native_error)
         })

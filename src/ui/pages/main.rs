@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use iced::Element;
-use iced::Subscription;
-use iced::Task;
+use iced_controls::Element;
 use iced_controls::layout::space;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
 use padnorm_plugin_api::Diagnostic;
 
 use super::catalog;

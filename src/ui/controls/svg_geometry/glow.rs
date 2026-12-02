@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::collections::VecDeque;
 
-use iced::Point;
+use iced_controls::layout::Point;
 use resvg::tiny_skia;
 
 // 模糊半径使用双倍分辨率纹理的像素；内外发光共用三次盒式模糊和指数映射。
@@ -276,8 +276,8 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
     reason = "在两个主题色之间计算 sRGB 混合亮度，不生成界面配色"
 )]
 pub(super) fn glow_falloff(
-    background: iced::Color,
-    color: iced::Color,
+    background: iced_controls::style::Color,
+    color: iced_controls::style::Color,
     radii: [usize; 3],
     peak: f32,
 ) -> [[f32; 2]; FALLOFF_LUT_SIZE] {
@@ -299,7 +299,7 @@ pub(super) fn glow_falloff(
     }
     let luminance = |alpha: f32| {
         // web-colors 在编码后的 sRGB 中混合；求亮度前再解码，不能直接对 alpha 做 gamma。
-        let [r, g, b, _] = iced::Color::from_rgb(
+        let [r, g, b, _] = iced_controls::style::Color::from_rgb(
             background.r + (color.r - background.r) * alpha,
             background.g + (color.g - background.g) * alpha,
             background.b + (color.b - background.b) * alpha,
@@ -411,8 +411,8 @@ pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
 /// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
 pub(super) fn render_inner_glow(
     mask: &tiny_skia::Mask,
-    background: iced::Color,
-    color: iced::Color,
+    background: iced_controls::style::Color,
+    color: iced_controls::style::Color,
 ) -> tiny_skia::Pixmap {
     let mut field: Vec<f32> = mask.data().iter().map(|&alpha| alpha as f32).collect();
     let mut scratch = vec![0.0; field.len()];

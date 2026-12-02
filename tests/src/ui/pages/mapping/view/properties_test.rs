@@ -1,19 +1,19 @@
-use iced::Event;
-use iced::Point;
-use iced::Rectangle;
-use iced::Renderer;
-use iced::Size;
-use iced::Theme;
-use iced::Vector;
-use iced::advanced::Layout;
-use iced::advanced::Renderer as _;
-use iced::advanced::Shell;
-use iced::advanced::clipboard;
-use iced::advanced::layout;
-use iced::advanced::renderer;
-use iced::advanced::widget;
-use iced::keyboard;
-use iced::mouse;
+use iced_controls::interaction::Event;
+use iced_controls::interaction::Shell;
+use iced_controls::interaction::clipboard;
+use iced_controls::interaction::keyboard;
+use iced_controls::interaction::mouse;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
+use iced_controls::layout::Vector;
+use iced_controls::render::CoreRenderer as _;
+use iced_controls::render::Layout;
+use iced_controls::render::Renderer;
+use iced_controls::render::layout;
+use iced_controls::render::renderer;
+use iced_controls::render::widget;
+use iced_controls::style::Theme;
 
 use super::*;
 
@@ -59,7 +59,7 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
 #[test]
 #[ignore = "需要 GPU 的保存期间控件连续帧回归"]
 fn saving_keeps_property_editor_pixels_and_guards_actions() {
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::renderer::Headless;
 
     #[derive(Default)]
     struct ResetBounds(Option<Rectangle>);
@@ -77,7 +77,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
     }
 
     let palette = theme::Palette::default();
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::FONT,
@@ -130,7 +130,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         let mut messages = Vec::new();
         editor.as_widget_mut().update(
             &mut tree,
-            &Event::Window(iced::window::Event::RedrawRequested(
+            &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(
                 std::time::Instant::now(),
             )),
             layout,
@@ -181,9 +181,9 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
 #[ignore = "需要GPU的曲线连续帧回归"]
 fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     let palette = theme::Palette::default();
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::renderer::Headless;
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::FONT,
@@ -261,7 +261,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
 #[ignore = "需要GPU的曲线拖动事件回归"]
 fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let palette = theme::Palette::default();
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,
@@ -288,7 +288,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
             ..StickConfig::default()
         };
         let (points, markers) = parameters.preview(boundaries, gain, |x| config.response_at(x));
-        iced::widget::column![
+        iced_controls::layout::column![
             curve::preview(
                 palette,
                 curve_labels(),
@@ -415,7 +415,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let mut shell = Shell::new(&mut messages);
     view.as_widget_mut().update(
         &mut tree,
-        &Event::Window(iced::window::Event::RedrawRequested(
+        &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(
             std::time::Instant::now(),
         )),
         Layout::new(&node),
@@ -469,7 +469,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
 #[test]
 #[ignore = "需要GPU的无窗口属性栏回归"]
 fn axis_sidebar_draws_preset_and_custom_curves() {
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,
@@ -597,7 +597,10 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         Some("3".into()),
     ));
     assert!(messages.is_empty());
-    assert_eq!(redraw, iced::window::RedrawRequest::NextFrame);
+    assert_eq!(
+        redraw,
+        iced_controls::runtime::window::RedrawRequest::NextFrame
+    );
 
     let modifiers = keyboard::Modifiers::COMMAND;
     dispatch(Event::Keyboard(keyboard::Event::ModifiersChanged(
@@ -610,7 +613,10 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         None,
     ));
     assert!(messages.is_empty());
-    assert_eq!(redraw, iced::window::RedrawRequest::NextFrame);
+    assert_eq!(
+        redraw,
+        iced_controls::runtime::window::RedrawRequest::NextFrame
+    );
 
     dispatch(Event::Keyboard(keyboard::Event::ModifiersChanged(
         keyboard::Modifiers::default(),

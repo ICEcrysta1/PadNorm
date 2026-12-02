@@ -1,10 +1,10 @@
 //! 本地和在线插件库共用的图标、搜索和排序控件。
 
-use iced::Element;
-use iced::Fill;
-use iced::Pixels;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::input;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
@@ -62,7 +62,7 @@ impl Page {
 pub(super) fn plugin_logo(
     handle: Option<&PngHandle>,
     size: u32,
-    color: iced::Color,
+    color: iced_controls::style::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
         controls::Graphic::square(controls::Icon::Png(handle.handle.clone()), size).into()
@@ -83,7 +83,7 @@ pub(super) fn sort_menu(
             control_text::caption(palette, format!("· {}", current.label())),
         ]
         .spacing(6)
-        .align_y(iced::Center),
+        .align_y(iced_controls::layout::Center),
         button::Tone::Text,
     )
     .padding(6)

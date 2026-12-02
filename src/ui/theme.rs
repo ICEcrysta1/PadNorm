@@ -2,8 +2,8 @@
 
 use std::io;
 
-use iced::Color;
-use iced::Font;
+use iced_controls::style::Color;
+use iced_controls::style::Font;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeColors;
 
@@ -29,7 +29,7 @@ macro_rules! palette {
         #[expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "由主题字段表生成默认调色板，Iced 颜色宏展开为 RGBA 构造")]
         const DEFAULT: Palette = Palette {
             revision: 0,
-            $($name: iced::color!($value),)*
+            $($name: iced_controls::style::color!($value),)*
         };
 
         impl Default for Palette {

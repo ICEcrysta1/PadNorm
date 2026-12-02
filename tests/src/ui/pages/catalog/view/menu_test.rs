@@ -1,20 +1,20 @@
 #![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
 
-use iced::Event;
-use iced::Point;
-use iced::Rectangle;
-use iced::Renderer;
-use iced::Size;
-use iced::Theme;
-use iced::Vector;
-use iced::advanced::Layout;
-use iced::advanced::Renderer as _;
-use iced::advanced::Shell;
-use iced::advanced::clipboard;
-use iced::advanced::layout;
-use iced::advanced::mouse;
-use iced::advanced::renderer;
-use iced::advanced::widget;
+use iced_controls::interaction::Event;
+use iced_controls::interaction::Shell;
+use iced_controls::interaction::clipboard;
+use iced_controls::interaction::mouse;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
+use iced_controls::layout::Vector;
+use iced_controls::render::CoreRenderer as _;
+use iced_controls::render::Layout;
+use iced_controls::render::Renderer;
+use iced_controls::render::layout;
+use iced_controls::render::renderer;
+use iced_controls::render::widget;
+use iced_controls::style::Theme;
 
 use super::*;
 use crate::ui::theme;
@@ -25,7 +25,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
     let palette = crate::ui::theme::Palette::default();
     let previous_language = crate::i18n::language();
     crate::i18n::set_language(crate::settings::Language::ZhHans);
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,
@@ -327,30 +327,30 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
 }
 
 mod selection {
-    use iced::Element;
-    use iced::Event;
-    use iced::Fill;
-    use iced::Point;
-    use iced::Rectangle;
-    use iced::Renderer;
-    use iced::Size;
-    use iced::Theme;
-    use iced::Vector;
-    use iced::advanced::Layout;
-    use iced::advanced::Shell;
-    use iced::advanced::clipboard;
-    use iced::advanced::layout;
-    use iced::advanced::mouse;
-    use iced::advanced::overlay;
-    use iced::advanced::renderer;
-    use iced::advanced::widget;
-    use iced::keyboard;
-    use iced::widget::scrollable;
+    use iced_controls::Element;
     use iced_controls::anchored::Anchored;
     use iced_controls::button::raw as button;
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
+    use iced_controls::interaction::keyboard;
+    use iced_controls::interaction::mouse;
+    use iced_controls::layout::Fill;
+    use iced_controls::layout::Point;
+    use iced_controls::layout::Rectangle;
+    use iced_controls::layout::Size;
+    use iced_controls::layout::Vector;
+    use iced_controls::layout::scrollable;
     use iced_controls::layout::space;
+    use iced_controls::render::Layout;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::overlay;
+    use iced_controls::render::renderer;
+    use iced_controls::render::widget;
     use iced_controls::select;
     use iced_controls::slider;
+    use iced_controls::style::Theme;
     use iced_controls::text as control_text;
 
     use crate::ui::theme;
@@ -414,7 +414,7 @@ mod selection {
             }
         }
 
-        let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+        let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
         let renderer = runtime
             .block_on(<Renderer as renderer::Headless>::new(
                 theme::FONT,
@@ -423,7 +423,7 @@ mod selection {
             ))
             .expect("无窗口事件回归需要可用的GPU");
         // 保存期间的下拉框与数值轨道不接受输入，也不能打开菜单。
-        let mut readonly: Element<'_, usize> = iced::widget::column![
+        let mut readonly: Element<'_, usize> = iced_controls::layout::column![
             select::view(
                 palette,
                 &[0, 1],

@@ -13,14 +13,14 @@ use crate::ui::theme;
 #[ignore = "需要GPU的多语言页面布局回归"]
 fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let palette = crate::ui::theme::Palette::default();
-    use iced::Rectangle;
-    use iced::Renderer;
-    use iced::advanced::Layout;
-    use iced::advanced::Renderer as _;
-    use iced::advanced::layout;
-    use iced::advanced::mouse;
-    use iced::advanced::renderer;
-    use iced::advanced::widget;
+    use iced_controls::interaction::mouse;
+    use iced_controls::layout::Rectangle;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::Layout;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer;
+    use iced_controls::render::widget;
 
     #[derive(Default)]
     struct TextBounds(Vec<(String, Rectangle)>, Vec<Rectangle>, Vec<Rectangle>);
@@ -43,7 +43,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             _: Option<&widget::Id>,
             bounds: Rectangle,
             _: Rectangle,
-            _: iced::Vector,
+            _: iced_controls::layout::Vector,
             _: &mut dyn widget::operation::Scrollable,
         ) {
             self.2.push(bounds);
@@ -353,7 +353,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
     }
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,

@@ -1,8 +1,8 @@
 //! 左侧配置列表与共用的配置名称和图标。
 
-use iced::Element;
-use iced::Fill;
+use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
@@ -51,7 +51,7 @@ impl Catalog {
                 space().width(Fill),
                 add
             ]
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         ]
         .spacing(14)
         .width(Fill);
@@ -76,7 +76,7 @@ impl Catalog {
                         .width(Fill),
                 ]
                 .spacing(8)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
                 button::Tone::Text,
             )
             .width(Fill)
@@ -86,7 +86,7 @@ impl Catalog {
                 menu::view(palette, name, enabled, catalog.profiles.len() > 1)
             ]
             .spacing(8)
-            .align_y(iced::Center);
+            .align_y(iced_controls::layout::Center);
             (key, item.into())
         });
         let drag = if reordering {
@@ -115,7 +115,10 @@ impl Catalog {
     }
 }
 
-pub(in crate::ui) fn check_icon(size: u32, color: iced::Color) -> controls::Graphic {
+pub(in crate::ui) fn check_icon(
+    size: u32,
+    color: iced_controls::style::Color,
+) -> controls::Graphic {
     controls::operation_icon(action::CHECK, size, color)
 }
 

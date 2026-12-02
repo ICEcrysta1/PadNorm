@@ -81,10 +81,10 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
 fn stick_rings_and_touchpad_slots_select_independently() {
     let mut palette = crate::ui::theme::Palette::default();
     palette.mapping_line = palette.success_text;
-    use iced::Event;
-    use iced::advanced::Shell;
-    use iced::advanced::clipboard;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
+    use iced_controls::render::renderer::Headless;
 
     fn contains_bounds(layout: WidgetLayout<'_>, expected: Rectangle) -> bool {
         let bounds = layout.bounds();
@@ -94,7 +94,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                 .any(|child| contains_bounds(child, expected))
     }
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::FONT,
@@ -133,8 +133,8 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             let mut messages = Vec::new();
             view.as_widget_mut().update(
                 &mut sensor_tree,
-                &Event::Window(iced::window::Event::RedrawRequested(
-                    iced::time::Instant::now(),
+                &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(
+                    iced_controls::runtime::time::Instant::now(),
                 )),
                 WidgetLayout::new(&node),
                 mouse::Cursor::Unavailable,
@@ -475,9 +475,9 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     palette.controller_glow = palette.background;
     palette.controller_flow = palette.background;
     palette.blue = palette.warning;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::renderer::Headless;
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::FONT,
@@ -940,12 +940,12 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
 #[test]
 #[ignore = "需要 GPU 的摇杆选区切换与顶部流光回归"]
 fn stick_selection_keeps_flow_and_top_glow() {
-    use iced::Event;
-    use iced::advanced::Shell;
-    use iced::advanced::clipboard;
-    use iced::advanced::renderer::Headless;
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
+    use iced_controls::render::renderer::Headless;
 
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::FONT,
@@ -1000,10 +1000,11 @@ fn stick_selection_keeps_flow_and_top_glow() {
             .move_to(Point::new(0.0, top as f32));
         if previous.is_none() {
             // 先让流光远离初始相位，之后在同一时刻对比切换前后的绘制。
-            let now = iced::time::Instant::now() + std::time::Duration::from_secs(4);
+            let now =
+                iced_controls::runtime::time::Instant::now() + std::time::Duration::from_secs(4);
             view.as_widget_mut().update(
                 &mut tree,
-                &Event::Window(iced::window::Event::RedrawRequested(now)),
+                &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(now)),
                 WidgetLayout::new(&node),
                 mouse::Cursor::Unavailable,
                 &renderer,
@@ -1064,7 +1065,7 @@ fn highlighted_leaders_touch_their_own_outlines() {
 }
 
 fn assert_highlighted_leader_connection(selected: Selection) {
-    use iced::advanced::renderer::Headless;
+    use iced_controls::render::renderer::Headless;
     let mut palette = Palette::default();
     #[expect(
         clippy::disallowed_methods,
@@ -1074,7 +1075,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         palette.blue = Color::from_rgb8(240, 10, 20);
         palette.mapping_line = Color::from_rgb8(0, 255, 0);
     }
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::FONT,

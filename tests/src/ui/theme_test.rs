@@ -8,18 +8,18 @@ use super::*;
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
-    use iced::Element;
-    use iced::Rectangle;
-    use iced::Renderer;
-    use iced::Size;
-    use iced::Theme;
-    use iced::advanced::Layout;
-    use iced::advanced::Renderer as _;
-    use iced::advanced::layout;
-    use iced::advanced::renderer;
-    use iced::advanced::renderer::Headless;
-    use iced::advanced::widget::Tree;
-    use iced::mouse;
+    use iced_controls::Element;
+    use iced_controls::interaction::mouse;
+    use iced_controls::layout::Rectangle;
+    use iced_controls::layout::Size;
+    use iced_controls::render::CoreRenderer as _;
+    use iced_controls::render::Layout;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer;
+    use iced_controls::render::renderer::Headless;
+    use iced_controls::render::widget::Tree;
+    use iced_controls::style::Theme;
     const ISOLATED: &str = "PADNORM_TEST_GPU_THEME";
     if std::env::var_os(ISOLATED).is_none() {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
@@ -40,7 +40,7 @@ fn gpu_glow_refreshes_theme_colors() {
     let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             FONT,
@@ -56,8 +56,8 @@ fn gpu_glow_refreshes_theme_colors() {
     );
     let bounds = Rectangle::with_size(size);
     for color in [
-        iced::Color::from_rgb8(0x45, 0x67, 0x89),
-        iced::Color::from_rgb8(0xa0, 0x50, 0x30),
+        iced_controls::style::Color::from_rgb8(0x45, 0x67, 0x89),
+        iced_controls::style::Color::from_rgb8(0xa0, 0x50, 0x30),
     ] {
         let palette = Palette {
             controller_glow: color,
@@ -76,7 +76,7 @@ fn gpu_glow_refreshes_theme_colors() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: iced::Color::WHITE,
+                text_color: iced_controls::style::Color::WHITE,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
@@ -86,7 +86,7 @@ fn gpu_glow_refreshes_theme_colors() {
             &mut renderer,
             Size::new(size.width.ceil() as u32, size.height.ceil() as u32),
             1.0,
-            iced::Color::TRANSPARENT,
+            iced_controls::style::Color::TRANSPARENT,
         );
         let channels = color.into_rgba8();
         assert!(
@@ -223,7 +223,7 @@ themes: [{id: sample, name: {en: Sample}}]
     let changed_highlight = geometry.prepare(palette, 100.0, Some(&shape));
     assert_eq!(changed_highlight.handle().id(), changed.id());
     let (_, changed_highlight) = changed_highlight.highlight().unwrap();
-    let iced::advanced::image::Handle::Rgba { pixels, .. } = changed_highlight else {
+    let iced_controls::render::image::Handle::Rgba { pixels, .. } = changed_highlight else {
         panic!("预期 RGBA 纹理");
     };
     assert!(pixels.as_chunks::<4>().0.contains(&[0x12, 0x34, 0x56, 255]));
@@ -237,7 +237,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .unwrap();
     let inner = inner_geometry.prepare(palette, 100.0, Some(&inner_shape));
     let ([origin_x, origin_y], patch) = inner.highlight().unwrap();
-    let iced::advanced::image::Handle::Rgba { width, pixels, .. } = patch else {
+    let iced_controls::render::image::Handle::Rgba { width, pixels, .. } = patch else {
         panic!("预期 RGBA 纹理");
     };
     let scale = 100.0 / inner_geometry.bounds.width;
@@ -256,13 +256,13 @@ themes: [{id: sample, name: {en: Sample}}]
         changed.id(),
         geometry.prepare(palette, 100.0, None).handle().id()
     );
-    let iced::advanced::image::Handle::Rgba { pixels, .. } = &changed else {
+    let iced_controls::render::image::Handle::Rgba { pixels, .. } = &changed else {
         panic!("预期 RGBA 纹理");
     };
     assert!(pixels.as_chunks::<4>().0.contains(&[0x34, 0x56, 0x78, 255]));
     let changed_icon = dpad_icon(palette);
     assert_ne!(original_icon.id(), changed_icon.id());
-    let iced::advanced::svg::Data::Bytes(bytes) = changed_icon.data() else {
+    let iced_controls::render::svg_renderer::Data::Bytes(bytes) = changed_icon.data() else {
         panic!("按钮图标必须来自内存");
     };
     let tree = resvg::usvg::Tree::from_data(bytes, &Default::default()).unwrap();
@@ -305,7 +305,7 @@ themes: [{id: sample, name: {en: Sample}}]
     assert_eq!(page.palette.mapping_icon_foreground, Color::WHITE);
     let restored_icon = dpad_icon(page.palette);
     assert_ne!(restored_icon.id(), changed_icon.id());
-    let iced::advanced::svg::Data::Bytes(bytes) = restored_icon.data() else {
+    let iced_controls::render::svg_renderer::Data::Bytes(bytes) = restored_icon.data() else {
         panic!("按钮图标必须来自内存");
     };
     assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
@@ -378,10 +378,10 @@ themes: [{id: sample, name: {en: Sample}}]
     palette.apply(DEFAULT);
     let restored = geometry.prepare(palette, 100.0, None).handle();
     let (
-        iced::advanced::image::Handle::Rgba {
+        iced_controls::render::image::Handle::Rgba {
             pixels: original, ..
         },
-        iced::advanced::image::Handle::Rgba {
+        iced_controls::render::image::Handle::Rgba {
             pixels: restored, ..
         },
     ) = (original, restored)

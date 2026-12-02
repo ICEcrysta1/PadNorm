@@ -1,10 +1,10 @@
 //! 映射工作区内其他配置页的标题与分类。
 
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Pixels;
+use iced_controls::Element;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -137,7 +137,7 @@ fn category<'a>(
                 control.into(),
             ]
             .spacing(12)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12),
         control_layout::divider(palette),

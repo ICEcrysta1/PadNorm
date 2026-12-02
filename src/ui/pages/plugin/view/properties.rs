@@ -1,9 +1,9 @@
 //! 插件属性栏、配置表单与集成信息。
 
-use iced::Element;
-use iced::Fill;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -78,7 +78,7 @@ impl Page {
             operation_icon(status::INFO, 15, palette.text),
         ]
         .spacing(8)
-        .align_y(iced::Center);
+        .align_y(iced_controls::layout::Center);
         let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
             self.installed(guid)
         } else {
@@ -163,7 +163,7 @@ impl Page {
                         control_text::caption(palette, text)
                     ]
                     .spacing(7)
-                    .align_y(iced::Center),
+                    .align_y(iced_controls::layout::Center),
                 );
             }
             let status = if !has_controls && !manifest.themes.is_empty() {
@@ -209,7 +209,7 @@ impl Page {
                         .width(Fill),
                 ]
                 .spacing(7)
-                .align_y(iced::Center)
+                .align_y(iced_controls::layout::Center)
                 .into(),
             };
             state = state.push(message);
@@ -264,7 +264,7 @@ impl Page {
                     control_text::label(palette, label).color(foreground),
                 ]
                 .spacing(8)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             )
             .center_x(Fill),
             tone,
@@ -405,7 +405,7 @@ fn detail_row<'a>(palette: Palette, name: &'a str, value: String) -> Element<'a,
             .color(palette.text_primary)
             .width(Fill)
             .wrapping(iced_controls::text::text::Wrapping::WordOrGlyph)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(iced_controls::layout::alignment::Horizontal::Right)
     ]
     .spacing(8)
     .width(Fill)

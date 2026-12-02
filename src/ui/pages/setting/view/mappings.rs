@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Pixels;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -51,7 +51,7 @@ pub(super) fn view(
                 ),
             ]
             .spacing(12)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12),
         control_layout::divider(palette),
@@ -82,7 +82,7 @@ pub(super) fn view(
                         .on_press(Message::RemoveMapping(id.clone())),
                     ]
                     .spacing(12)
-                    .align_y(iced::Center),
+                    .align_y(iced_controls::layout::Center),
                 )
                 .padding(12),
             )

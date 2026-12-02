@@ -6,24 +6,24 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 
-use iced::Color;
-use iced::Element;
-use iced::Event;
-use iced::Length;
-use iced::Point;
-use iced::Rectangle;
-use iced::Renderer;
-use iced::Size;
-use iced::Theme;
-use iced::advanced::Clipboard;
-use iced::advanced::Layout;
-use iced::advanced::Shell;
-use iced::advanced::Widget;
-use iced::advanced::layout;
-use iced::advanced::renderer;
-use iced::advanced::widget::Tree;
-use iced::mouse;
-use iced_controls::shader;
+use iced_controls::Element;
+use iced_controls::interaction::Clipboard;
+use iced_controls::interaction::Event;
+use iced_controls::interaction::Shell;
+use iced_controls::interaction::mouse;
+use iced_controls::layout::Length;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
+use iced_controls::render::Layout;
+use iced_controls::render::Renderer;
+use iced_controls::render::Widget;
+use iced_controls::render::layout;
+use iced_controls::render::renderer;
+use iced_controls::render::shader;
+use iced_controls::render::widget::Tree;
+use iced_controls::style::Color;
+use iced_controls::style::Theme;
 use resvg::tiny_skia;
 use resvg::usvg;
 use serde::Deserialize;
@@ -75,11 +75,11 @@ struct Textures {
 struct BaseTexture {
     width: f32,
     foreground: [u8; 3],
-    image: iced::advanced::image::Handle,
+    image: iced_controls::render::image::Handle,
 }
 
 struct SelectedTexture {
-    base: iced::advanced::image::Id,
+    base: iced_controls::render::image::Id,
     shape: Arc<SvgShape>,
     colors: HighlightColors,
     patch: HighlightPatch,
@@ -117,18 +117,20 @@ pub(in crate::ui) struct ControllerImage(FlowProgram);
 
 impl ControllerImage {
     #[cfg(test)]
-    pub(in crate::ui) fn handle(&self) -> iced::advanced::image::Handle {
+    pub(in crate::ui) fn handle(&self) -> iced_controls::render::image::Handle {
         self.0.2.clone()
     }
 
     #[cfg(test)]
-    pub(in crate::ui) fn highlight(&self) -> Option<([u32; 2], &iced::advanced::image::Handle)> {
+    pub(in crate::ui) fn highlight(
+        &self,
+    ) -> Option<([u32; 2], &iced_controls::render::image::Handle)> {
         self.0.5.as_ref().map(|patch| (patch.origin, &patch.image))
     }
 
     #[cfg(test)]
-    pub(in crate::ui) fn flow_elapsed(tree: &iced::advanced::widget::Tree) -> Option<f32> {
-        use iced::advanced::widget::tree::State;
+    pub(in crate::ui) fn flow_elapsed(tree: &iced_controls::render::widget::Tree) -> Option<f32> {
+        use iced_controls::render::widget::tree::State;
 
         if let State::Some(state) = &tree.state
             && let Some(flow) = state.downcast_ref::<super::flow::FlowAnimation>()
@@ -453,11 +455,11 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> io::Res
 
 /// 只拷贝高亮覆盖区域，保留原来先做预乘合成再插值的像素关系。
 fn highlight_patch(
-    base: &iced::advanced::image::Handle,
+    base: &iced_controls::render::image::Handle,
     origin: [u32; 2],
     overlay: tiny_skia::Pixmap,
 ) -> HighlightPatch {
-    let iced::advanced::image::Handle::Rgba { width, pixels, .. } = base else {
+    let iced_controls::render::image::Handle::Rgba { width, pixels, .. } = base else {
         unreachable!("手柄底图必须是已解码RGBA");
     };
     #[expect(clippy::expect_used, reason = "高亮 Pixmap 的宽高来自有效尺寸")]

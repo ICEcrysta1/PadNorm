@@ -2,19 +2,19 @@
 
 use std::cmp::Reverse;
 
-use iced::Border;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Column;
+use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::segmented;
+use iced_controls::style::Border;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 
@@ -63,7 +63,7 @@ impl Page {
                     .color(palette.text_bright),
             ]
             .spacing(9)
-            .align_y(iced::Center);
+            .align_y(iced_controls::layout::Center);
             let state = control_text::caption(
                 palette,
                 if self.operation.running() {
@@ -77,7 +77,7 @@ impl Page {
                 column![
                     row![title, space().width(Fill), state]
                         .spacing(10)
-                        .align_y(iced::Center),
+                        .align_y(iced_controls::layout::Center),
                     search,
                 ]
                 .spacing(10)
@@ -85,7 +85,7 @@ impl Page {
             } else {
                 row![title, search, space().width(Fill), state]
                     .spacing(10)
-                    .align_y(iced::Center)
+                    .align_y(iced_controls::layout::Center)
                     .into()
             };
             container(inner)
@@ -100,7 +100,7 @@ impl Page {
                 })
                 .into()
         })
-        .height(iced::Shrink);
+        .height(iced_controls::layout::Shrink);
         let filters = row![
             segmented::view(
                 palette,
@@ -114,7 +114,7 @@ impl Page {
             sort_menu(palette, self.sort, Message::Sort)
         ]
         .spacing(12)
-        .align_y(iced::Center);
+        .align_y(iced_controls::layout::Center);
         let query = self.local_search.trim().to_lowercase();
         entries.retain(|entry| {
             matches_search(
@@ -166,7 +166,7 @@ impl Page {
                         group.len()
                     )
                 ))
-                .padding(iced::Padding {
+                .padding(iced_controls::layout::Padding {
                     top: 0.0,
                     right: 12.0,
                     bottom: 12.0,
@@ -243,7 +243,7 @@ impl Page {
             palette,
             row![self.logo(palette, entry, 40), description]
                 .spacing(12)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             button::Tone::ListEntry,
         )
         .width(Fill)
@@ -270,10 +270,10 @@ impl Page {
                 ]
                 .width(100)
                 .spacing(14)
-                .align_y(iced::Center),
+                .align_y(iced_controls::layout::Center),
             ]
             .spacing(14)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12)
         .style(move |_| container::Style {

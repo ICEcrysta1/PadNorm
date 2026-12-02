@@ -1,14 +1,14 @@
 //! 插件页标题、操作入口与栏目布局。
 
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Pixels;
-use iced::font;
+use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
+use iced_controls::style::Font;
+use iced_controls::style::font;
 use iced_controls::text as control_text;
 
 use super::super::Message;
@@ -47,7 +47,7 @@ impl Page {
                         control_text::label(palette, message::plugin_check_updates())
                     ]
                     .spacing(7)
-                    .align_y(iced::Center),
+                    .align_y(iced_controls::layout::Center),
                     button::Tone::Standard,
                 )
                 .height(38)
@@ -60,10 +60,10 @@ impl Page {
                     row![
                         operation_icon(action::PLUS, 14, palette.success_foreground),
                         control_text::label(palette, message::plugin_install_file())
-                            .color_maybe(None::<iced::Color>)
+                            .color_maybe(None::<iced_controls::style::Color>)
                     ]
                     .spacing(7)
-                    .align_y(iced::Center),
+                    .align_y(iced_controls::layout::Center),
                     button::Tone::Success
                 )
                 .height(38)
@@ -71,7 +71,7 @@ impl Page {
             )
         ]
         .spacing(8)
-        .align_y(iced::Center);
+        .align_y(iced_controls::layout::Center);
         let header = column![
             control_text::caption(palette, message::plugin_breadcrumb()),
             title

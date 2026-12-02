@@ -3,8 +3,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use iced::Point;
-use iced::Rectangle;
+use iced_controls::layout::Point;
+use iced_controls::layout::Rectangle;
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) enum Side {
@@ -396,8 +396,10 @@ impl Scene<'_> {
             let limit = incoming.x.hypot(incoming.y).min(
                 outgoing.x.hypot(outgoing.y) / if index + 2 < points.len() { 2.0 } else { 1.0 },
             );
-            let normal = iced::Vector::new(u.y + v.y, -u.x - v.x);
-            let dot = |a: iced::Vector, b: iced::Vector| a.x * b.x + a.y * b.y;
+            let normal = iced_controls::layout::Vector::new(u.y + v.y, -u.x - v.x);
+            let dot = |a: iced_controls::layout::Vector, b: iced_controls::layout::Vector| {
+                a.x * b.x + a.y * b.y
+            };
             let mut radii = vec![0.0, limit];
             for p in &vertices {
                 radii.push(dot(corner - *p, normal) / dot(u, normal));

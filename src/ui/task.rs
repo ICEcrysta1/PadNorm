@@ -3,8 +3,8 @@
 use std::io;
 use std::time::Duration;
 
-use iced::Task;
-use iced::futures::StreamExt;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::futures::StreamExt;
 
 use crate::files::background::Background;
 
@@ -24,8 +24,8 @@ fn background_messages<T: Send + 'static, Message: Send + 'static>(
     policy: Background,
     work: impl FnOnce(&(dyn Fn(Message) + Sync)) -> io::Result<T> + Send + 'static,
     done: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
-) -> impl iced::futures::Stream<Item = Message> {
-    use iced::futures::stream;
+) -> impl iced_controls::runtime::futures::Stream<Item = Message> {
+    use iced_controls::runtime::futures::stream;
     let (completion, updates) = tokio::sync::mpsc::channel(16);
     let progress = completion.clone();
     let result = policy.run(move || {

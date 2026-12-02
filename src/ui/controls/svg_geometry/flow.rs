@@ -5,15 +5,15 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
-use iced::Color;
-use iced::Event;
-use iced::Rectangle;
-use iced::advanced::graphics::color;
-use iced::advanced::image;
-use iced::mouse;
-use iced::wgpu;
-use iced::window;
-use iced_controls::shader;
+use iced_controls::interaction::Event;
+use iced_controls::interaction::mouse;
+use iced_controls::layout::Rectangle;
+use iced_controls::render::color;
+use iced_controls::render::image;
+use iced_controls::render::shader;
+use iced_controls::render::wgpu;
+use iced_controls::runtime::window;
+use iced_controls::style::Color;
 
 use super::glow::FlowMap;
 use super::glow::GlowMask;
