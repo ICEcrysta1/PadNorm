@@ -439,7 +439,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::presentation::set_language(language);
+        crate::integrations::presentation::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
@@ -509,7 +509,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::presentation::set_language(original_language);
+    crate::integrations::presentation::set_language(original_language);
     crate::plugins::publish((*previous_registry).clone()).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -799,7 +799,7 @@ fn exit_reports_layout_write_failure_through_notifications() {
     assert_eq!(batch[0].category, crate::messages::Category::App);
     assert_eq!(
         batch[0].message,
-        padnorm_message::message::err_ui_save_layout(&crate::errors::to_text(&error)),
+        padnorm_message::message::err_ui_save_layout(&crate::integrations::errors::to_text(&error)),
     );
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();

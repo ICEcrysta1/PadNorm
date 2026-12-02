@@ -93,7 +93,7 @@ const HOOKS: native::Hooks = native::Hooks {
 };
 
 fn report(event: Event, error: io::Error) {
-    let error = crate::errors::to_text(&device_error(error));
+    let error = crate::integrations::errors::to_text(&device_error(error));
     let text = match event {
         Event::PersistenceSave => {
             crate::messages::error(

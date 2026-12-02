@@ -41,7 +41,7 @@ impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
             crate::messages::diagnostic(message::err_input_keyboard_release(
-                &crate::errors::to_text(&error),
+                &crate::integrations::errors::to_text(&error),
             ));
         }
     }

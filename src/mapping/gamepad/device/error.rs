@@ -47,12 +47,14 @@ impl ToText for DeviceError {
                 ViiperError::UsbIpStart(address) => message::err_device_usbip_start(address),
             },
             Self::Disconnected(model) => message::err_device_disconnected(model),
-            Self::Library(path, error) => {
-                message::err_device_library(&path.display(), &crate::errors::to_text(error))
-            }
-            Self::SdlLoad(path, error) => {
-                message::err_device_sdl_load(&path.display(), &crate::errors::to_text(error))
-            }
+            Self::Library(path, error) => message::err_device_library(
+                &path.display(),
+                &crate::integrations::errors::to_text(error),
+            ),
+            Self::SdlLoad(path, error) => message::err_device_sdl_load(
+                &path.display(),
+                &crate::integrations::errors::to_text(error),
+            ),
         }
     }
 }

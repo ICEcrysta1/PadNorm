@@ -229,7 +229,7 @@ impl Shutdown {
             .run(move || {
                 Settings::save_window_at(&path, window).map_err(|error| {
                     io::Error::other(padnorm_message::message::err_ui_save_layout(
-                        &crate::errors::to_text(&error),
+                        &crate::integrations::errors::to_text(&error),
                     ))
                 })
             })

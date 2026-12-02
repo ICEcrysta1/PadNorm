@@ -47,7 +47,7 @@ pub(super) fn view<'a>(
                 plugin: manifest.guid.clone(),
                 id: item.id.clone(),
             }),
-            name: crate::presentation::localized_text(
+            name: crate::integrations::presentation::localized_text(
                 &item.name,
                 manifest.default_language.as_deref(),
             )

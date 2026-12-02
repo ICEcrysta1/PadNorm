@@ -230,9 +230,12 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
             "layers:\n  - buttons:\n      south:\n        target: {source}\n  - {{}}\n  - {{}}\n  - {{}}\n"
         );
         let error = parse(&yaml).unwrap_err();
-        assert_eq!(crate::errors::to_text(&error), expected);
+        assert_eq!(crate::integrations::errors::to_text(&error), expected);
         let unrelated_error = parse(&format!("device: [invalid]\n{yaml}")).unwrap_err();
-        assert_eq!(crate::errors::to_text(&unrelated_error), expected);
+        assert_eq!(
+            crate::integrations::errors::to_text(&unrelated_error),
+            expected
+        );
         assert!(unrelated_error.get_ref().unwrap().source().is_none());
         assert_eq!(
             Profile::repair(&yaml, device()).unwrap(),
@@ -242,7 +245,7 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
 
     let yaml = "device: [invalid]\nlayers:\n  - {}\n  - {}\n  - {}\n  - {}\n";
     assert!(matches!(
-        crate::errors::to_text(&parse(yaml).unwrap_err()),
+        crate::integrations::errors::to_text(&parse(yaml).unwrap_err()),
         Text::Raw(_)
     ));
 }
@@ -251,7 +254,7 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
 fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
     let yaml = "layers:\n  - axes:\n      left_stick: {kind: stick, plugin: {plugin: alpha, id: ''}}\n  - {}\n  - {}\n  - {}\n";
     assert_eq!(
-        crate::errors::to_text(&parse(yaml).unwrap_err()),
+        crate::integrations::errors::to_text(&parse(yaml).unwrap_err()),
         message::err_plugin_invalid_id(&"")
     );
     assert_eq!(

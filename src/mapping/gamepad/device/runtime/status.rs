@@ -195,7 +195,7 @@ impl Status {
         let devices = match devices {
             Ok(devices) => devices,
             Err(error) => {
-                let error = crate::errors::to_text(&error);
+                let error = crate::integrations::errors::to_text(&error);
                 if self.discovery_error.as_ref() == Some(&error) {
                     return;
                 }

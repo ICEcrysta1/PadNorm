@@ -90,7 +90,7 @@ impl Background {
             let worker = pending.clone();
             tokio::task::spawn_blocking(move || {
                 let _pending = worker;
-                work().map_err(|error| report(crate::errors::to_text(&error)))
+                work().map_err(|error| report(crate::integrations::errors::to_text(&error)))
             })
             .await
             .map_err(|error| report(Text::raw(error)))?

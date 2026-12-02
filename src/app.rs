@@ -5,7 +5,7 @@ use std::io;
 use padnorm_message::message;
 use padnorm_platform::notification;
 
-use crate::presentation;
+use crate::integrations::presentation;
 
 type DesktopEntry = fn() -> io::Result<()>;
 
@@ -18,7 +18,9 @@ pub fn run() -> io::Result<()> {
     let result = crate::messages::with_consumer(run_window, presentation::display_notifications);
     if let Err(error) = &result {
         notification::show(
-            &padnorm_i18n::render(&message::app_error(&crate::errors::to_text(error))),
+            &padnorm_i18n::render(&message::app_error(&crate::integrations::errors::to_text(
+                error,
+            ))),
             padnorm_i18n::message::app_error_title(),
             notification::Level::Error,
         );
@@ -28,7 +30,7 @@ pub fn run() -> io::Result<()> {
 
 /// 将应用入口的错误交给命令行诊断出口。
 pub fn report_error(error: &io::Error) {
-    presentation::trace(&crate::errors::to_text(error));
+    presentation::trace(&crate::integrations::errors::to_text(error));
 }
 
 /// 处理内部任务，正式启动时返回桌面入口。

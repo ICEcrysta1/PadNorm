@@ -381,7 +381,7 @@ fn report_reload_error(
     error: Option<io::Error>,
     device: Option<&'static str>,
 ) {
-    let error = error.as_ref().map(crate::errors::to_text);
+    let error = error.as_ref().map(crate::integrations::errors::to_text);
     if *previous != error {
         *previous = error.clone();
         if let Some(error) = error {

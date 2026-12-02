@@ -50,9 +50,9 @@ impl MouseOutput {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            crate::messages::diagnostic(message::err_input_mouse_release(&crate::errors::to_text(
-                &error,
-            )));
+            crate::messages::diagnostic(message::err_input_mouse_release(
+                &crate::integrations::errors::to_text(&error),
+            ));
         }
     }
 }

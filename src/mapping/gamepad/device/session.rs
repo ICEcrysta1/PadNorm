@@ -101,7 +101,7 @@ impl Session {
         self.next_rumble = None;
         if let Err(error) = self.retire_output() {
             crate::messages::diagnostic(message::err_device_neutral_frame(
-                &crate::errors::to_text(&error),
+                &crate::integrations::errors::to_text(&error),
             ));
         }
 

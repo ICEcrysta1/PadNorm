@@ -75,7 +75,7 @@ pub(super) fn cancel_reconnect(port: u16, bus: u32) {
             crate::messages::diagnostic(message::err_device_usbip_cancel_timeout())
         }
         Err(error) => crate::messages::diagnostic(message::err_device_usbip_cleanup(
-            &crate::errors::to_text(&error),
+            &crate::integrations::errors::to_text(&error),
         )),
     }
 }

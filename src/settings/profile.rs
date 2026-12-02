@@ -1092,7 +1092,7 @@ fn filter_control_target(value: &mut SourceValue, content: &str, target_error: &
     if let [Some(plugin), Some(control)] = fields
         && let Err(error) = validate_id(plugin).and_then(|()| validate_id(control))
     {
-        *target_error = Some(crate::errors::to_text(&error));
+        *target_error = Some(crate::integrations::errors::to_text(&error));
     }
 }
 

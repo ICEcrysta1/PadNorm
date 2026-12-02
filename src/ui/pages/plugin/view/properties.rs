@@ -19,11 +19,11 @@ use super::super::Page;
 use super::super::configuration;
 use crate::assets::action;
 use crate::assets::status;
+use crate::integrations::presentation::localized_text;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
-use crate::presentation::localized_text;
 use crate::ui::theme::Palette;
 
 impl Page {

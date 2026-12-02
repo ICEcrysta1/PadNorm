@@ -96,8 +96,10 @@ Vision_output/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         正式应用入口，仅调用 app::run
 │   ├── lib.rs                          导出 mapping、messages、plugins 和 settings，声明应用入口、显示出口和 Windows UI，合并操作与回滚错误
-│   ├── errors.rs                       从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
-│   ├── presentation.rs                 同步应用显示语言，根据当前语言渲染诊断和批量通知
+│   ├── integrations/
+│   │   ├── mod.rs                      宿主适配模块的声明
+│   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
+│   │   └── presentation.rs             同步应用显示语言，根据当前语言渲染诊断和批量通知
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标

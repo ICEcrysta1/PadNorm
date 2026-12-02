@@ -28,7 +28,7 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
 }
 
 pub(crate) fn error_at(path: &Path, error: io::Error) -> io::Error {
-    let detail = crate::errors::to_text(&error);
+    let detail = crate::integrations::errors::to_text(&error);
     io::Error::new(
         error.kind(),
         message::message_context(&path.display(), &detail).with_source(error),

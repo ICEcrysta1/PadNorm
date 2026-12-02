@@ -90,9 +90,10 @@ impl ToText for InputAction {
 impl ToText for OutputError {
     fn to_text(&self) -> Text {
         match self {
-            Self::Failed(context, error) => {
-                message::err_input_send_failed(context, &crate::errors::to_text(error))
-            }
+            Self::Failed(context, error) => message::err_input_send_failed(
+                context,
+                &crate::integrations::errors::to_text(error),
+            ),
             Self::Rejected(context) => message::err_input_rejected(context),
         }
     }

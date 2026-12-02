@@ -5,14 +5,13 @@
 mod assets;
 
 pub mod app;
-mod errors;
 mod files;
+mod integrations;
 pub mod mapping;
 pub mod messages;
 pub mod plugins;
 pub mod settings;
 
-mod presentation;
 #[cfg(padnorm_desktop)]
 mod ui;
 
@@ -52,8 +51,8 @@ impl padnorm_message::ToText for CleanupError {
     fn to_text(&self) -> padnorm_message::Text {
         use padnorm_message::message;
 
-        let error = errors::to_text(&self.operation);
-        let rollback = errors::to_text(&self.cleanup);
+        let error = integrations::errors::to_text(&self.operation);
+        let rollback = integrations::errors::to_text(&self.cleanup);
         let context = match self.context {
             Cleanup::FileWrite => message::err_cleanup_write(),
             Cleanup::ProfileRename => {
