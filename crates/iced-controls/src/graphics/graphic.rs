@@ -3,58 +3,66 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use iced_controls::Element;
-use iced_controls::interaction::mouse;
-use iced_controls::layout::ContentFit;
-use iced_controls::layout::Length;
-use iced_controls::layout::Point;
-use iced_controls::layout::Rectangle;
-use iced_controls::layout::Size;
-use iced_controls::render::Layout;
-use iced_controls::render::Renderer;
-use iced_controls::render::Widget;
-use iced_controls::render::image;
-use iced_controls::render::layout;
-use iced_controls::render::renderer;
-use iced_controls::render::svg_renderer as svg;
-use iced_controls::render::widget::Tree;
-use iced_controls::render::widget::tree;
-use iced_controls::style::Color;
-use iced_controls::style::Theme;
 use resvg::tiny_skia;
 use resvg::usvg;
 
-use crate::plugins::PngIcon;
-use crate::ui::theme::Palette;
+use crate::Element;
+use crate::interaction::mouse;
+use crate::layout::ContentFit;
+use crate::layout::Length;
+use crate::layout::Point;
+use crate::layout::Rectangle;
+use crate::layout::Size;
+use crate::render::Layout;
+use crate::render::Renderer;
+use crate::render::Widget;
+use crate::render::image;
+use crate::render::layout;
+use crate::render::renderer;
+use crate::render::svg_renderer as svg;
+use crate::render::widget::Tree;
+use crate::render::widget::tree;
+use crate::style::Color;
+use crate::style::Theme;
 
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
 pub(super) const TEXTURE_SCALE: f32 = 2.0;
 
-pub(in crate::ui) fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
+/// 以单色显示内嵌 SVG，保留其透明度和抗锯齿边缘。
+pub fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
     Graphic::square(embedded_svg(data), size)
         .color(color)
         .opacity(color.a)
 }
 
-pub(in crate::ui) fn embedded_svg(data: &'static [u8]) -> svg::Handle {
-    cached_svg(data, None, || Cow::Borrowed(data))
+pub fn embedded_svg(data: &'static [u8]) -> svg::Handle {
+    cached_svg(data, &[], None, || Cow::Borrowed(data))
 }
 
-/// 仅替换内置映射素材的中性前景，保留彩色符号。
-pub(in crate::ui) fn mapping_svg(palette: Palette, source: &'static str) -> svg::Handle {
-    let [red, green, blue, _] = palette.mapping_icon_foreground.into_rgba8();
-    cached_svg(source.as_bytes(), Some([red, green, blue]), || {
-        let color = format!("#{red:02x}{green:02x}{blue:02x}");
-        Cow::Owned(
-            source
-                .replace("#FFFFFF", &color)
-                .replace("#ffffff", &color)
-                .replace("#EEF2F6", &color)
-                .into_bytes(),
-        )
-    })
+/// 替换调用方指定的 SVG 颜色字面量，保留其余颜色。
+pub fn recolored_svg(
+    source: &'static str,
+    replaced: &'static [&'static str],
+    foreground: Color,
+) -> svg::Handle {
+    let Some((first, remaining)) = replaced.split_first() else {
+        return embedded_svg(source.as_bytes());
+    };
+    let [red, green, blue, _] = foreground.into_rgba8();
+    cached_svg(
+        source.as_bytes(),
+        replaced,
+        Some([red, green, blue]),
+        || {
+            let color = format!("#{red:02x}{green:02x}{blue:02x}");
+            let mut source = source.replace(*first, &color);
+            for from in remaining {
+                source = source.replace(from, &color);
+            }
+            Cow::Owned(source.into_bytes())
+        },
+    )
 }
 
 #[expect(
@@ -63,15 +71,17 @@ pub(in crate::ui) fn mapping_svg(palette: Palette, source: &'static str) -> svg:
 )]
 fn cached_svg(
     data: &'static [u8],
+    replaced: &'static [&'static str],
     foreground: Option<[u8; 3]>,
     render: impl FnOnce() -> Cow<'static, [u8]>,
 ) -> svg::Handle {
-    type SvgHandles = HashMap<(*const u8, usize, bool), (Option<[u8; 3]>, svg::Handle)>;
+    type SvgHandles =
+        HashMap<(*const u8, usize, &'static [&'static str]), (Option<[u8; 3]>, svg::Handle)>;
     thread_local! {
         static HANDLES: RefCell<SvgHandles> = RefCell::default();
     }
     // 原版和换色版各留一份；换主题只替换换色版，避免积累旧调色板。
-    let key = (data.as_ptr(), data.len(), foreground.is_some());
+    let key = (data.as_ptr(), data.len(), replaced);
     HANDLES.with(|handles| {
         let mut handles = handles.borrow_mut();
         if let Some((previous, handle)) = handles.get(&key)
@@ -90,31 +100,12 @@ fn cached_svg(
     clippy::disallowed_methods,
     reason = "生成解码图片及渲染纹理句柄的统一入口"
 )]
-pub(super) fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
+pub fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
     image::Handle::from_rgba(width, height, pixels)
 }
 
-/// 注册表和在线预览快照可共享解码后的素材，句柄跟随该素材的身份。
 #[derive(Clone)]
-pub(in crate::ui) struct PngHandle {
-    asset: Arc<PngIcon>,
-    pub(in crate::ui) handle: image::Handle,
-}
-
-impl PngHandle {
-    pub(in crate::ui) fn reuse(asset: &Arc<PngIcon>, previous: Option<&Self>) -> Self {
-        previous
-            .filter(|cached| Arc::ptr_eq(&cached.asset, asset))
-            .cloned()
-            .unwrap_or_else(|| Self {
-                asset: asset.clone(),
-                handle: rgba_handle(asset.width, asset.height, asset.rgba.clone()),
-            })
-    }
-}
-
-#[derive(Clone)]
-pub(in crate::ui) enum Icon {
+pub enum Icon {
     Svg(svg::Handle),
     Png(image::Handle),
 }
@@ -126,11 +117,7 @@ impl From<svg::Handle> for Icon {
 }
 
 impl Icon {
-    pub(in crate::ui) fn view<'a, Message: 'a>(
-        self,
-        size: u32,
-        opacity: f32,
-    ) -> Element<'a, Message> {
+    pub fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message> {
         Graphic::square(self, size).opacity(opacity).into()
     }
 
@@ -143,7 +130,7 @@ impl Icon {
     }
 }
 
-pub(in crate::ui) struct Graphic {
+pub struct Graphic {
     source: Icon,
     size: Size,
     color: Option<[u8; 3]>,
@@ -151,7 +138,7 @@ pub(in crate::ui) struct Graphic {
 }
 
 impl Graphic {
-    pub(in crate::ui) fn new(source: impl Into<Icon>, size: Size) -> Self {
+    pub fn new(source: impl Into<Icon>, size: Size) -> Self {
         Self {
             source: source.into(),
             size,
@@ -160,17 +147,17 @@ impl Graphic {
         }
     }
 
-    pub(in crate::ui) fn square(source: impl Into<Icon>, size: u32) -> Self {
+    pub fn square(source: impl Into<Icon>, size: u32) -> Self {
         Self::new(source, Size::new(size as f32, size as f32))
     }
 
-    pub(in crate::ui) fn color(mut self, color: Color) -> Self {
+    pub fn color(mut self, color: Color) -> Self {
         let [r, g, b, _] = color.into_rgba8();
         self.color = Some([r, g, b]);
         self
     }
 
-    pub(in crate::ui) fn opacity(mut self, opacity: f32) -> Self {
+    pub fn opacity(mut self, opacity: f32) -> Self {
         self.opacity = opacity;
         self
     }
@@ -191,8 +178,7 @@ impl Graphic {
                 let tree = match handle.data() {
                     svg::Data::Bytes(bytes) => usvg::Tree::from_data(bytes, &options).ok()?,
                     svg::Data::Path(path) => {
-                        usvg::Tree::from_data(&crate::files::io::read_bytes(path).ok()?, &options)
-                            .ok()?
+                        usvg::Tree::from_data(&files::read_bytes(path).ok()?, &options).ok()?
                     }
                 };
                 let natural = Size::new(tree.size().width(), tree.size().height());
@@ -279,7 +265,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
         _: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        use iced_controls::render::image::Renderer as _;
+        use crate::render::image::Renderer as _;
 
         let bounds = layout.bounds();
         if !bounds.intersects(viewport) {
@@ -378,18 +364,11 @@ fn resize_rgba(pixels: &[u8], (width, height): (u32, u32), (out_w, out_h): (u32,
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/controls/svg_geometry/graphic_test.rs"]
+#[path = "../../tests/src/graphics/graphic_test.rs"]
 mod tests;
 
-impl iced_controls::style::Icon for Icon {
+impl crate::style::Icon for Icon {
     fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message> {
         self.view(size, opacity)
     }
-}
-
-pub(in crate::ui) fn dropdown_arrow(width: f32, color: Color) -> Element<'static, ()> {
-    let handle = embedded_svg(crate::assets::navigation::TRIANGLE_DOWN);
-    Graphic::new(handle, Size::new(width, width / 2.0))
-        .color(color)
-        .into()
 }

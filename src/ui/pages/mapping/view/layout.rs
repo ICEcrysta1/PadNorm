@@ -2,6 +2,7 @@
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Container;
 use iced_controls::layout::Fill;
@@ -29,7 +30,6 @@ use crate::assets::action;
 use crate::files::catalog::Snapshot;
 use crate::i18n::message;
 use crate::plugins::Registry;
-use crate::ui::controls;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
 use crate::ui::pages::catalog::profile_icon;
@@ -126,7 +126,7 @@ pub(super) fn header(
         let discard = button::view(
             palette,
             row![
-                controls::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
+                graphics::operation_icon(action::ROTATE_CCW, 14, palette.text_primary)
                     .opacity(if discard.is_some() { 1.0_f32 } else { 0.5_f32 }),
                 label(palette, message::ui_reload())
                     .color_maybe(None::<iced_controls::style::Color>),

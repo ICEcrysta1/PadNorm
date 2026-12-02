@@ -380,7 +380,7 @@ mod selection {
             },
             |button| {
                 icons.borrow_mut().push(button);
-                crate::ui::controls::Icon::from(button_icon(palette, button, device.kind))
+                iced_controls::graphics::Icon::from(button_icon(palette, button, device.kind))
             },
         );
         let mut tree = widget::Tree::new(&menu);

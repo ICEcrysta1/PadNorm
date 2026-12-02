@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::curve;
+use iced_controls::graphics;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
@@ -67,7 +68,6 @@ use crate::plugins::StickTarget;
 use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
-use crate::ui::controls;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -191,7 +191,7 @@ pub(super) fn view<'a>(
     };
     let selected = control_layout::selection_summary(
         palette,
-        controls::Graphic::square(selection.icon(palette, output), 42).into(),
+        graphics::Graphic::square(selection.icon(palette, output), 42).into(),
         selection.label(device),
         None::<&str>,
     );
@@ -199,7 +199,7 @@ pub(super) fn view<'a>(
     let heading = row![
         body(palette, message::mapping_properties(&kind)).color(palette.text_bright),
         space().width(Fill),
-        controls::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, palette.text),
+        graphics::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, palette.text),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);
@@ -336,7 +336,7 @@ pub(super) fn view<'a>(
             palette,
             container(
                 row![
-                    controls::operation_icon(action::ROTATE_CCW, 14, palette.text),
+                    graphics::operation_icon(action::ROTATE_CCW, 14, palette.text),
                     body(palette, reset),
                 ]
                 .spacing(8)
@@ -553,7 +553,7 @@ fn binding_fields<'a>(
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
             move |button| button_label(*button, output).to_owned(),
-            move |button| controls::Icon::from(button_icon(palette, button, output)),
+            move |button| graphics::Icon::from(button_icon(palette, button, output)),
         ),
         Target::Keyboard { keyboard } => select::with_icon(
             palette,

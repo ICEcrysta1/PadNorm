@@ -199,5 +199,5 @@ pub fn raw<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Button<
 }
 
 #[cfg(test)]
-#[path = "../tests/src/button_test.rs"]
+#[path = "../../tests/src/buttons/button_test.rs"]
 mod tests;

@@ -55,5 +55,5 @@ pub fn raw<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, 
 }
 
 #[cfg(test)]
-#[path = "../tests/src/input_test.rs"]
+#[path = "../../tests/src/fields/input_test.rs"]
 mod tests;

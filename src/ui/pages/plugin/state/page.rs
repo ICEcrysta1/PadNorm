@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use iced_controls::graphics::rgba_handle;
+use iced_controls::render::image;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::SinkExt;
@@ -22,15 +24,34 @@ use crate::mapping::gamepad::Command;
 use crate::messages::Category;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
+use crate::plugins::PngIcon;
 use crate::plugins::Registry;
 use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
-use crate::ui::controls::PngHandle;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 
 pub(in crate::ui) type ButtonIcons = BTreeMap<crate::plugins::ButtonTarget, PngHandle>;
+
+/// 纹理跟随注册表或在线快照中已解码的素材身份。
+#[derive(Clone)]
+pub(in crate::ui) struct PngHandle {
+    asset: Arc<PngIcon>,
+    pub(in crate::ui) handle: image::Handle,
+}
+
+impl PngHandle {
+    fn reuse(asset: &Arc<PngIcon>, previous: Option<&Self>) -> Self {
+        previous
+            .filter(|cached| Arc::ptr_eq(&cached.asset, asset))
+            .cloned()
+            .unwrap_or_else(|| Self {
+                asset: asset.clone(),
+                handle: rgba_handle(asset.width, asset.height, asset.rgba.clone()),
+            })
+    }
+}
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {

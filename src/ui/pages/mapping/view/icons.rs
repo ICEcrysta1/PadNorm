@@ -1,5 +1,7 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
+use iced_controls::graphics::Icon;
+use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg;
 
 use super::super::Selection;
@@ -18,9 +20,16 @@ use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
-use crate::ui::controls::Icon;
-use crate::ui::controls::mapping_svg;
 use crate::ui::theme::Palette;
+
+/// 替换映射素材的中性前景，保留彩色符号。
+pub(super) fn mapping_svg(palette: Palette, source: &'static str) -> svg::Handle {
+    recolored_svg(
+        source,
+        &["#FFFFFF", "#ffffff", "#EEF2F6"],
+        palette.mapping_icon_foreground,
+    )
+}
 
 impl Selection {
     pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {

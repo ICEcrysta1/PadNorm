@@ -18,3 +18,7 @@ impl GamepadArt {
         Some(Self { svg, layout })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/ui/pages/mapping/view/art_test.rs"]
+mod tests;

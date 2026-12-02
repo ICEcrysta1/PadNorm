@@ -150,7 +150,7 @@ impl<Message> Widget<Message, Theme, Renderer> for LockedInput<'_, Message> {
 }
 
 /// 消费控件内部消息时，保留其重绘、布局、输入法和事件处理结果。
-pub(super) fn forward_requests<A, B>(
+pub(crate) fn forward_requests<A, B>(
     source: &iced::advanced::Shell<'_, A>,
     target: &mut iced::advanced::Shell<'_, B>,
 ) {
@@ -168,5 +168,5 @@ pub(super) fn forward_requests<A, B>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/interaction_test.rs"]
+#[path = "../../tests/src/interaction/events_test.rs"]
 mod tests;

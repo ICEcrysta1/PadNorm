@@ -7,20 +7,18 @@ use super::*;
 
 #[test]
 fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
-    let data = b"<svg fill='#FFFFFF'/>";
-    let original = embedded_svg(data);
-    let first = cached_svg(data, Some([1, 2, 3]), || {
-        Cow::Borrowed(b"<svg fill='#010203'/>")
-    });
-    let reused = cached_svg(data, Some([1, 2, 3]), || panic!("同色图标不应重建句柄"));
-    let changed = cached_svg(data, Some([4, 5, 6]), || {
-        Cow::Borrowed(b"<svg fill='#040506'/>")
-    });
+    let source = "<svg fill='#FFFFFF' stroke='#EEF2F6'/>";
+    let original = embedded_svg(source.as_bytes());
+    let first = recolored_svg(source, &["#FFFFFF"], Color::BLACK);
+    let reused = recolored_svg(source, &["#FFFFFF"], Color::BLACK);
+    let changed = recolored_svg(source, &["#FFFFFF"], Color::WHITE);
+    let different = recolored_svg(source, &["#EEF2F6"], Color::BLACK);
 
     assert_eq!(first.id(), reused.id());
     assert_ne!(first.id(), changed.id());
-    assert_eq!(embedded_svg(data).id(), original.id());
-    assert_ne!(changed.id(), original.id());
+    assert_ne!(first.id(), different.id());
+    assert_ne!(first.id(), original.id());
+    assert_eq!(embedded_svg(source.as_bytes()).id(), original.id());
 }
 
 #[test]

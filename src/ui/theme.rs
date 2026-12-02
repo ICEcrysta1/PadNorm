@@ -2,6 +2,10 @@
 
 use std::io;
 
+use iced_controls::Element;
+use iced_controls::graphics::Graphic;
+use iced_controls::graphics::SvgStyle;
+use iced_controls::graphics::embedded_svg;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Size;
 use iced_controls::style::Color;
@@ -216,6 +220,25 @@ impl Palette {
     }
 }
 
+pub(super) fn controller_style(palette: Palette) -> SvgStyle {
+    SvgStyle {
+        background: palette.background,
+        foreground: palette.controller_foreground,
+        outer_glow: palette.controller_glow,
+        flow: palette.controller_flow,
+        inner_glow: Color::TRANSPARENT,
+        selection_glow: palette.controller_inner_glow,
+        selection_outline: palette.blue,
+    }
+}
+
+fn dropdown_arrow(width: f32, color: Color) -> Element<'static, ()> {
+    let handle = embedded_svg(crate::assets::navigation::TRIANGLE_DOWN);
+    Graphic::new(handle, Size::new(width, width / 2.0))
+        .color(color)
+        .into()
+}
+
 pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
     selection.is_none_or(|selection| {
         crate::plugins::registry_snapshot()
@@ -275,7 +298,7 @@ impl From<Palette> for Style {
             caption_size: CAPTION_SIZE,
             caption_line_height: CAPTION_LINE_HEIGHT,
             active_thumb: Color::WHITE,
-            dropdown_arrow: Some(crate::ui::controls::dropdown_arrow),
+            dropdown_arrow: Some(dropdown_arrow),
             button_radius: 6.0.into(),
             indicator_radius: 3.0.into(),
             input_radius: 6.0.into(),

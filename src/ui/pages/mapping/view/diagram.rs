@@ -9,6 +9,11 @@ use std::sync::OnceLock;
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics::HorizontalHalf;
+use iced_controls::graphics::SvgError;
+use iced_controls::graphics::SvgGeometry;
+use iced_controls::graphics::SvgImage;
+use iced_controls::graphics::SvgShape;
 use iced_controls::interaction::mouse;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
@@ -55,10 +60,6 @@ use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::settings::profile::Layer;
-use crate::ui::controls::svg_geometry::ControllerImage;
-use crate::ui::controls::svg_geometry::HorizontalHalf;
-use crate::ui::controls::svg_geometry::SvgGeometry;
-use crate::ui::controls::svg_geometry::SvgShape;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::theme;
@@ -87,6 +88,20 @@ fn enabled() -> bool {
     true
 }
 
+fn svg_error(error: SvgError) -> io::Error {
+    let text = match error {
+        SvgError::MeasurementBuffer => message::err_ui_svg_buffer(),
+        SvgError::Empty => message::err_ui_svg_empty(),
+        SvgError::MissingElement(id) => return io::Error::other(message::err_ui_svg_outline(&id)),
+        SvgError::MissingPath => message::err_ui_outline_path(),
+        SvgError::HitRegion => message::err_ui_hit_region(),
+        SvgError::InvalidTransform => message::err_ui_outline_transform(),
+        SvgError::NonVector => message::err_ui_outline_vector(),
+        _ => return io::Error::other(error),
+    };
+    io::Error::other(text)
+}
+
 struct PlacedControl {
     definition: Control,
     selection: Selection,
@@ -108,7 +123,7 @@ impl Builtin {
             .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
         let Definition { layout, controls } =
             serde_saphyr::from_str(art.layout).map_err(io::Error::other)?;
-        let geometry = SvgGeometry::from_svg(art.svg)?;
+        let geometry = SvgGeometry::from_line_art(art.svg).map_err(svg_error)?;
         let expected: Vec<_> = Selection::for_device(device).collect();
         let mut selections = Vec::new();
         let mut active_controls = Vec::new();
@@ -149,7 +164,9 @@ impl Builtin {
             .zip(selections)
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
-                let shape = geometry.shape(&definition.shape_ids, definition.half)?;
+                let shape = geometry
+                    .shape(&definition.shape_ids, definition.half)
+                    .map_err(svg_error)?;
                 Ok(PlacedControl {
                     definition,
                     selection,
@@ -257,7 +274,7 @@ pub(in crate::ui) struct Prepared {
     request: Request,
     builtin: Arc<Builtin>,
     layout: Arc<Layout>,
-    controller: ControllerImage,
+    controller: SvgImage,
     raster_width: f32,
     links: LinkMeshes,
     presentation: Mutex<Option<(Arc<Layout>, LinkMeshes)>>,
@@ -299,7 +316,10 @@ impl Prepared {
         const TEXTURE_STEP: f32 = 32.0;
         let width = ((layout.image.width / TEXTURE_STEP).round() * TEXTURE_STEP).max(TEXTURE_STEP);
         let palette = request.theme;
-        let controller = builtin.geometry.prepare(palette, width, selected_shape);
+        let controller = builtin
+            .geometry
+            .prepare(theme::controller_style(palette), width, selected_shape)
+            .map_err(svg_error)?;
         let colors = [palette.blue, palette.mapping_line];
         let links = previous
             .as_ref()
@@ -572,7 +592,7 @@ impl Diagram {
                     (size.height - presented.size.height) / 2.0,
                 );
                 let image_position = image.position() + offset;
-                let padding = ControllerImage::padding(image.width);
+                let padding = frame.controller.display_padding(image.width);
                 let draw_links = |mesh| -> Element<'a, Message> {
                     pin(Element::new(Links {
                         size: presented.size,
@@ -582,9 +602,12 @@ impl Diagram {
                     .into()
                 };
                 let mut content = vec![
-                    pin(frame.controller.view(image.size()))
-                        .position(image_position - Vector::new(padding, padding))
-                        .into(),
+                    pin(frame.controller.view_with_animation(
+                        image.size(),
+                        Some(crate::ui::window::svg_animation_status),
+                    ))
+                    .position(image_position - Vector::new(padding, padding))
+                    .into(),
                     draw_links(links.overlay),
                 ];
                 // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
@@ -771,7 +794,7 @@ fn link_meshes(
         .clone()
         .filter(|(target, _)| target.selection == selected);
     let normal = routes.filter(|(target, _)| target.selection != selected);
-    let outline = ControllerImage::outline_half_width(layout.image.width, raster_width);
+    let outline = SvgImage::outline_half_width(layout.image.width, raster_width);
     // 选中引线最后绘制，重叠段也保留高亮色。
     for (target, route) in normal.chain(highlighted) {
         if route.len() < 2 {

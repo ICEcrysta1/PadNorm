@@ -1,10 +1,12 @@
-//! 手柄内外发光的共享模糊与衰减、闭合等高线及流光相位场计算。
+//! SVG 内外发光的模糊、衰减、等高线及流光相位场。
 
 use std::collections::HashMap;
 use std::collections::VecDeque;
 
-use iced_controls::layout::Point;
 use resvg::tiny_skia;
+
+use crate::layout::Point;
+use crate::style::Color;
 
 // 模糊半径使用双倍分辨率纹理的像素；内外发光共用三次盒式模糊和指数映射。
 /// 外发光三次盒式模糊的半径；调大会扩大轮廓向外的扩散范围。
@@ -49,6 +51,20 @@ pub(super) struct GlowMask {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) pixels: Vec<u8>,
+}
+
+impl GlowMask {
+    pub(super) fn from_alpha(pixmap: &tiny_skia::Pixmap) -> Self {
+        Self {
+            width: pixmap.width(),
+            height: pixmap.height(),
+            pixels: pixmap
+                .pixels()
+                .iter()
+                .map(|pixel| if pixel.alpha() == 0 { 0 } else { 255 })
+                .collect(),
+        }
+    }
 }
 
 impl FlowMap {
@@ -165,7 +181,16 @@ pub(super) fn smooth_flow_phases(phases: &mut Vec<[f32; 2]>, fixed: &[bool], col
 }
 
 pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Point> {
-    // 在模糊后的实体场上取同一等高线，连接线稿间的小断口并保留握把与凹边。
+    // 细小或狭长的图形模糊后可能达不到常规等高值，按峰值降低阈值。
+    let peak = field.iter().copied().fold(0.0, f32::max);
+    if peak == 0.0 {
+        return Vec::new();
+    }
+    let level = if peak > FLOW_CONTOUR_LEVEL {
+        FLOW_CONTOUR_LEVEL
+    } else {
+        peak * 0.5
+    };
     let mut nodes: HashMap<usize, (Point, Vec<usize>)> = HashMap::new();
     for y in 0..height - 1 {
         for x in 0..width - 1 {
@@ -175,7 +200,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
                 (y + 1) * width + x + 1,
                 (y + 1) * width + x,
             ];
-            let inside = corners.map(|index| field[index] >= FLOW_CONTOUR_LEVEL);
+            let inside = corners.map(|index| field[index] >= level);
             if inside.iter().all(|&value| value == inside[0]) {
                 continue;
             }
@@ -186,7 +211,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
                 }
                 let a = corners[a];
                 let b = corners[b];
-                let t = (FLOW_CONTOUR_LEVEL - field[a]) / (field[b] - field[a]);
+                let t = (level - field[a]) / (field[b] - field[a]);
                 let ax = (a % width) as f32;
                 let ay = (a / width) as f32;
                 let point = Point::new(
@@ -204,8 +229,7 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
             let pairs: &[(usize, usize)] = match crossings.len() {
                 2 => &[(0, 1)],
                 4 if inside[0]
-                    == (corners.iter().map(|&i| field[i]).sum::<f32>() / 4.0
-                        >= FLOW_CONTOUR_LEVEL) =>
+                    == (corners.iter().map(|&i| field[i]).sum::<f32>() / 4.0 >= level) =>
                 {
                     &[(0, 1), (2, 3)]
                 }
@@ -276,8 +300,8 @@ pub(super) fn glow_contour(field: &[f32], width: usize, height: usize) -> Vec<Po
     reason = "在两个主题色之间计算 sRGB 混合亮度，不生成界面配色"
 )]
 pub(super) fn glow_falloff(
-    background: iced_controls::style::Color,
-    color: iced_controls::style::Color,
+    background: Color,
+    color: Color,
     radii: [usize; 3],
     peak: f32,
 ) -> [[f32; 2]; FALLOFF_LUT_SIZE] {
@@ -299,7 +323,7 @@ pub(super) fn glow_falloff(
     }
     let luminance = |alpha: f32| {
         // web-colors 在编码后的 sRGB 中混合；求亮度前再解码，不能直接对 alpha 做 gamma。
-        let [r, g, b, _] = iced_controls::style::Color::from_rgb(
+        let [r, g, b, _] = Color::from_rgb(
             background.r + (color.r - background.r) * alpha,
             background.g + (color.g - background.g) * alpha,
             background.b + (color.b - background.b) * alpha,
@@ -350,7 +374,7 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
         .map(|pixel| u8::from(pixel.alpha() > 0))
         .collect();
 
-    // 沿原始线稿的透明区域泛洪，保留扳机和肩键等部件之间通向外部的窄缝。
+    // 沿线稿的透明区域泛洪，保留图形部件之间通向外部的窄缝。
     // 按连续行段标记外部，复用二值蒙版的第三个值。
     let mut queue = VecDeque::new();
     queue.push_back(0);
@@ -411,8 +435,8 @@ pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
 /// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
 pub(super) fn render_inner_glow(
     mask: &tiny_skia::Mask,
-    background: iced_controls::style::Color,
-    color: iced_controls::style::Color,
+    background: Color,
+    color: Color,
 ) -> tiny_skia::Pixmap {
     let mut field: Vec<f32> = mask.data().iter().map(|&alpha| alpha as f32).collect();
     let mut scratch = vec![0.0; field.len()];
@@ -429,7 +453,8 @@ pub(super) fn render_inner_glow(
     let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height())
         .expect("内光晕遮罩的尺寸必须能用于创建图像");
     for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {
-        let alpha = (sample_falloff(&falloff, 255.0 - value)[0] * coverage as f32).round() as u8;
+        let alpha =
+            (sample_falloff(&falloff, 255.0 - value)[0] * coverage as f32 * color.a).round() as u8;
         *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
     }
     pixmap
@@ -483,5 +508,5 @@ fn blur_field(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/src/ui/controls/svg_geometry/glow_test.rs"]
+#[path = "../../tests/src/graphics/glow_test.rs"]
 mod tests;

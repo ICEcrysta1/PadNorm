@@ -116,5 +116,5 @@ pub fn with_style<'a, Message: Clone + 'a>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/toggle_test.rs"]
+#[path = "../../tests/src/buttons/toggle_test.rs"]
 mod tests;

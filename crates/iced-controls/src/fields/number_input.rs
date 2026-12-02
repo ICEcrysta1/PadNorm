@@ -27,7 +27,7 @@ use iced::widget::text;
 use iced::widget::text_input;
 
 use super::input;
-use super::interaction::forward_requests;
+use crate::interaction::forward_requests;
 
 pub struct NumberInputStyle<Style> {
     pub width: f32,
@@ -253,5 +253,5 @@ fn parse_finite_number(value: &str) -> Option<f32> {
 }
 
 #[cfg(test)]
-#[path = "../tests/src/number_input_test.rs"]
+#[path = "../../tests/src/fields/number_input_test.rs"]
 mod tests;

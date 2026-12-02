@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics;
 use iced_controls::interaction::mouse_area;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
@@ -46,7 +47,6 @@ use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
-use crate::ui::controls;
 use crate::ui::theme;
 use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
@@ -615,16 +615,16 @@ fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
 }
 
 #[expect(clippy::disallowed_methods, reason = "电量与主题色共同决定动态 SVG")]
-fn battery_icon(palette: Palette, percent: u8, color: Color) -> controls::Graphic {
+fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphic {
     if percent == 0 {
-        return controls::operation_icon(
+        return graphics::operation_icon(
             status::BATTERY.as_bytes(),
             SIDEBAR_ICON_SIZE,
             palette.text,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
-    controls::Graphic::square(
+    graphics::Graphic::square(
         svg::Handle::from_memory(source.into_bytes()),
         SIDEBAR_ICON_SIZE,
     )
@@ -655,18 +655,18 @@ fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
         .replacen("<rect ", &fill, 1)
 }
 
-fn gamepad(palette: Palette, size: u32) -> controls::Graphic {
-    controls::operation_icon(navigation::GAMEPAD, size, palette.curve)
+fn gamepad(palette: Palette, size: u32) -> graphics::Graphic {
+    graphics::operation_icon(navigation::GAMEPAD, size, palette.curve)
 }
 
-fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
+fn navigation_icon(palette: Palette, page: Page) -> graphics::Graphic {
     let data = match page {
         Page::Mapping => return gamepad(palette, SIDEBAR_ICON_SIZE),
         Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
-    controls::Graphic::square(controls::embedded_svg(data), SIDEBAR_ICON_SIZE)
+    graphics::Graphic::square(graphics::embedded_svg(data), SIDEBAR_ICON_SIZE)
 }
 
 #[cfg(test)]

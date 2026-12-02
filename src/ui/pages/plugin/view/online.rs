@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics::operation_icon;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
@@ -44,7 +45,6 @@ use crate::plugins::PluginSource;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
-use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 

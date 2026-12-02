@@ -3,6 +3,9 @@
     reason = "测试构造插件文件和独立的预期 RGB 值以验证主题覆盖"
 )]
 
+use iced_controls::graphics::SvgGeometry;
+use iced_controls::graphics::SvgImage;
+
 use super::*;
 
 #[test]
@@ -37,7 +40,7 @@ fn gpu_glow_refreshes_theme_colors() {
         assert!(status.success());
         return;
     }
-    let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+    let geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
@@ -49,7 +52,7 @@ fn gpu_glow_refreshes_theme_colors() {
         ))
         .unwrap();
     let controller_size = Size::new(100.0, 100.0);
-    let padding = 2.0 * crate::ui::controls::svg_geometry::ControllerImage::padding(100.0);
+    let padding = 2.0 * SvgImage::padding(100.0);
     let size = Size::new(
         controller_size.width + padding,
         controller_size.height + padding,
@@ -64,7 +67,9 @@ fn gpu_glow_refreshes_theme_colors() {
             controller_flow: color,
             ..Palette::default()
         };
-        let image = geometry.prepare(palette, 100.0, None);
+        let image = geometry
+            .prepare(controller_style(palette), 100.0, None)
+            .unwrap();
         let mut view: Element<'_, ()> = image.view(controller_size);
         let mut tree = Tree::new(&view);
         let node =
@@ -125,13 +130,14 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         assert!(status.success());
         return;
     }
-    let geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+    let geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z"/></svg>"#,
         ).unwrap();
     let shape = geometry.shape(&["button".into()], None).unwrap().unwrap();
     let mut palette = DEFAULT;
     let selected = geometry
-        .prepare(palette, 100.0, Some(&shape))
+        .prepare(controller_style(palette), 100.0, Some(&shape))
+        .unwrap()
         .highlight()
         .unwrap()
         .1
@@ -144,17 +150,25 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(
         selected,
         geometry
-            .prepare(palette, 100.0, Some(&shape))
+            .prepare(controller_style(palette), 100.0, Some(&shape))
+            .unwrap()
             .highlight()
             .unwrap()
             .1
             .id()
     );
-    let original = geometry.prepare(palette, 100.0, None).handle();
+    let original = geometry
+        .prepare(controller_style(palette), 100.0, None)
+        .unwrap()
+        .handle();
     palette.apply(DEFAULT);
     assert_eq!(
         original.id(),
-        geometry.prepare(palette, 100.0, None).handle().id()
+        geometry
+            .prepare(controller_style(palette), 100.0, None)
+            .unwrap()
+            .handle()
+            .id()
     );
     let dpad_icon = |palette| {
         crate::ui::pages::mapping::button_icon(
@@ -218,9 +232,14 @@ themes: [{id: sample, name: {en: Sample}}]
         palette.success_foreground.into_rgba8(),
         [0x0a, 0x0c, 0x10, 255]
     );
-    let changed = geometry.prepare(palette, 100.0, None).handle();
+    let changed = geometry
+        .prepare(controller_style(palette), 100.0, None)
+        .unwrap()
+        .handle();
     assert_ne!(original.id(), changed.id());
-    let changed_highlight = geometry.prepare(palette, 100.0, Some(&shape));
+    let changed_highlight = geometry
+        .prepare(controller_style(palette), 100.0, Some(&shape))
+        .unwrap();
     assert_eq!(changed_highlight.handle().id(), changed.id());
     let (_, changed_highlight) = changed_highlight.highlight().unwrap();
     let iced_controls::render::image::Handle::Rgba { pixels, .. } = changed_highlight else {
@@ -228,20 +247,22 @@ themes: [{id: sample, name: {en: Sample}}]
     };
     assert!(pixels.as_chunks::<4>().0.contains(&[0x12, 0x34, 0x56, 255]));
     assert_ne!(selected, changed_highlight.id());
-    let inner_geometry = crate::ui::controls::svg_geometry::SvgGeometry::from_svg(
+    let inner_geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
         ).unwrap();
     let inner_shape = inner_geometry
         .shape(&["button".into()], None)
         .unwrap()
         .unwrap();
-    let inner = inner_geometry.prepare(palette, 100.0, Some(&inner_shape));
+    let inner = inner_geometry
+        .prepare(controller_style(palette), 100.0, Some(&inner_shape))
+        .unwrap();
     let ([origin_x, origin_y], patch) = inner.highlight().unwrap();
     let iced_controls::render::image::Handle::Rgba { width, pixels, .. } = patch else {
         panic!("预期 RGBA 纹理");
     };
     let scale = 100.0 / inner_geometry.bounds.width;
-    let padding = crate::ui::controls::svg_geometry::IMAGE_PADDING;
+    let padding = SvgImage::padding(320.0);
     let x = ((padding + (14.0 - inner_geometry.bounds.x) * scale) * 2.0) as usize;
     let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
     let pixel =
@@ -251,10 +272,17 @@ themes: [{id: sample, name: {en: Sample}}]
         let expected = (u16::from(pixel[3]) * channel).div_euclid(255) as u8;
         assert!(actual.abs_diff(expected) <= 1);
     }
-    let changed = geometry.prepare(palette, 100.0, None).handle();
+    let changed = geometry
+        .prepare(controller_style(palette), 100.0, None)
+        .unwrap()
+        .handle();
     assert_eq!(
         changed.id(),
-        geometry.prepare(palette, 100.0, None).handle().id()
+        geometry
+            .prepare(controller_style(palette), 100.0, None)
+            .unwrap()
+            .handle()
+            .id()
     );
     let iced_controls::render::image::Handle::Rgba { pixels, .. } = &changed else {
         panic!("预期 RGBA 纹理");
@@ -376,7 +404,10 @@ themes: [{id: sample, name: {en: Sample}}]
         .is_err()
     );
     palette.apply(DEFAULT);
-    let restored = geometry.prepare(palette, 100.0, None).handle();
+    let restored = geometry
+        .prepare(controller_style(palette), 100.0, None)
+        .unwrap()
+        .handle();
     let (
         iced_controls::render::image::Handle::Rgba {
             pixels: original, ..

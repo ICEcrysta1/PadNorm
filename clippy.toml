@@ -71,9 +71,9 @@ disallowed-methods = [
     { path = "iced::widget::checkbox", reason = "布尔项使用 iced_controls::toggle::view。", allow-invalid = true },
     { path = "iced::widget::Checkbox::new", reason = "布尔项使用 iced_controls::toggle::view。", allow-invalid = true },
     # 句柄从公共图像模块创建，保留内置素材、主题换色和解码后的缓存身份。
-    { path = "iced::advanced::svg::Handle::from_memory", reason = "内置 SVG 使用 controls::embedded_svg 或 operation_icon，映射换色使用 controls::mapping_svg。", allow-invalid = true },
+    { path = "iced::advanced::svg::Handle::from_memory", reason = "通过 iced_controls::graphics 加载、换色和复用嵌入的 SVG。", allow-invalid = true },
     { path = "iced::advanced::svg::Handle::from_path", reason = "请通过公共图像入口加载经过校验和缓存的 SVG。", allow-invalid = true },
-    { path = "iced::advanced::image::Handle::from_path", reason = "插件图片通过已校验并解码的 PngIcon 和 controls::PngHandle::reuse。", allow-invalid = true },
-    { path = "iced::advanced::image::Handle::from_bytes", reason = "插件图片通过已解码的 PngIcon 和 controls::PngHandle::reuse。", allow-invalid = true },
-    { path = "iced::advanced::image::Handle::from_rgba", reason = "插件图片使用 PngHandle::reuse，渲染器生成的纹理通过 controls::graphic 创建。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_path", reason = "插件图片通过已校验并解码的 PngIcon 和插件页的 PngHandle::reuse。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_bytes", reason = "插件图片通过已解码的 PngIcon 和插件页的 PngHandle::reuse。", allow-invalid = true },
+    { path = "iced::advanced::image::Handle::from_rgba", reason = "通过 iced_controls::graphics::rgba_handle 创建纹理，插件页负责缓存图片句柄。", allow-invalid = true },
 ]

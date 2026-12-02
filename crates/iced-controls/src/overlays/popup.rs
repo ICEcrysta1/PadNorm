@@ -75,5 +75,5 @@ fn position<Message>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/popup_test.rs"]
+#[path = "../../tests/src/overlays/popup_test.rs"]
 mod tests;

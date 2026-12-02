@@ -228,7 +228,7 @@ fn option_row<'a, Message: 'a>(
 
 fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'a, Message> {
     container(
-        super::layout::scroll_column(
+        crate::layout::scroll_column(
             palette,
             rows,
             scrollable::Scrollbar::default().spacing(palette.dimensions.select_scrollbar_spacing),
@@ -346,5 +346,5 @@ pub fn position_dropdown<Message>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/select_test.rs"]
+#[path = "../../tests/src/overlays/select_test.rs"]
 mod tests;

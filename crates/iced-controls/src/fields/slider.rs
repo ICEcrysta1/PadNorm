@@ -16,8 +16,8 @@ pub use iced::widget::slider as native_slider;
 use iced::widget::text;
 use iced::widget::text_input;
 
+pub use super::number_input::NumberInputStyle;
 use super::number_input::number_input;
-pub use crate::number_input::NumberInputStyle;
 use crate::style::Style;
 use crate::text::label;
 
@@ -193,5 +193,5 @@ pub fn with_style<'a, Message: Clone + 'a>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/slider_test.rs"]
+#[path = "../../tests/src/fields/slider_test.rs"]
 mod tests;

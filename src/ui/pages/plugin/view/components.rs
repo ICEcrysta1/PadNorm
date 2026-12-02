@@ -2,6 +2,8 @@
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics;
+use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Pixels;
@@ -13,13 +15,11 @@ use iced_controls::text as control_text;
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
+use super::super::state::PngHandle;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::plugins::PluginEntry;
-use crate::ui::controls;
-use crate::ui::controls::PngHandle;
-use crate::ui::controls::operation_icon;
 use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
@@ -66,7 +66,7 @@ pub(super) fn plugin_logo(
     color: iced_controls::style::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
-        controls::Graphic::square(controls::Icon::Png(handle.handle.clone()), size).into()
+        graphics::Graphic::square(graphics::Icon::Png(handle.handle.clone()), size).into()
     } else {
         operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
     }

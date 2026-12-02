@@ -40,10 +40,11 @@ fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
 
 #[test]
 fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
+    use iced_controls::graphics::Icon;
+
+    use super::super::icons::mapping_svg;
     use crate::assets::keys::playstation;
     use crate::assets::keys::xbox;
-    use crate::ui::controls::Icon;
-    use crate::ui::controls::mapping_svg;
 
     let palette = Palette::default();
     let icons = Default::default();
@@ -492,7 +493,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
         );
-        let padding = 2.0 * ControllerImage::padding(size.width);
+        let padding = 2.0 * SvgImage::padding(size.width);
         let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin
@@ -500,7 +501,9 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                 .iter()
                 .filter_map(|control| control.shape.as_ref())
             {
-                let image = geometry.prepare(palette, size.width, Some(shape));
+                let image = geometry
+                    .prepare(theme::controller_style(palette), size.width, Some(shape))
+                    .unwrap();
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
@@ -637,7 +640,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 #[test]
 fn dualsense_create_and_options_routes_clear_the_touchpad() {
     for (device, split) in DEVICES
-        .into_iter()
+        .iter()
         .filter(|device| device.has_touchpad())
         .flat_map(|device| [(device, false), (device, true)])
     {
@@ -1013,7 +1016,7 @@ fn stick_selection_keeps_flow_and_top_glow() {
                 &viewport,
             );
         }
-        let elapsed = ControllerImage::flow_elapsed(&tree).unwrap();
+        let elapsed = SvgImage::flow_elapsed(&tree).unwrap();
         assert!(elapsed > 1.0, "{selected:?} 的流光进度被重置：{elapsed}");
         renderer.reset(viewport);
         view.as_widget().draw(
@@ -1190,7 +1193,7 @@ fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
             let layout = builtin.routed_layout(size);
             // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
             let raster_width = IMAGE_WIDTH;
-            let outline = ControllerImage::outline_half_width(layout.image.width, raster_width);
+            let outline = SvgImage::outline_half_width(layout.image.width, raster_width);
             for target in &layout.targets {
                 let Some(radius) = target.face_radius else {
                     continue;

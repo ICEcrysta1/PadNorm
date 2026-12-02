@@ -3,6 +3,7 @@
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::button::Button;
+use iced_controls::graphics;
 use iced_controls::input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
@@ -17,7 +18,6 @@ use crate::assets::action;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
-use crate::ui::controls;
 use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
@@ -37,7 +37,7 @@ fn item(
     button::view(
         palette,
         row![
-            controls::operation_icon(data, 16, icon.scale_alpha(opacity)),
+            graphics::operation_icon(data, 16, icon.scale_alpha(opacity)),
             control_text::label(palette, title).color(text.scale_alpha(opacity)),
         ]
         .spacing(10)
@@ -52,7 +52,7 @@ fn item(
 pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> {
     let trigger = button::view(
         palette,
-        controls::operation_icon(action::PLUS, 16, palette.text),
+        graphics::operation_icon(action::PLUS, 16, palette.text),
         button::Tone::Text,
     )
     .padding(6)
@@ -89,7 +89,7 @@ pub(super) fn view(
 ) -> Element<'static, Message> {
     let trigger = button::view(
         palette,
-        controls::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
+        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
             1.0_f32
         } else {
             0.4_f32
@@ -173,7 +173,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
     .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = button::view(
         palette,
-        controls::operation_icon(action::X, 16, palette.danger),
+        graphics::operation_icon(action::X, 16, palette.danger),
         button::Tone::Text,
     )
     .padding(6)

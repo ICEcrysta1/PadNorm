@@ -457,5 +457,5 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
 }
 
 #[cfg(test)]
-#[path = "../tests/src/reorder_test.rs"]
+#[path = "../../tests/src/interaction/reorder_test.rs"]
 mod tests;

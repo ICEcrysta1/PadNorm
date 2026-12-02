@@ -2,6 +2,7 @@
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics::operation_icon;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Pixels;
@@ -16,7 +17,6 @@ use super::super::Page;
 use crate::assets::action;
 use crate::i18n::message;
 use crate::plugins::repository;
-use crate::ui::controls::operation_icon;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 

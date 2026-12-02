@@ -23,7 +23,7 @@ use iced::keyboard;
 use iced::touch;
 use iced::widget::Button;
 
-use super::interaction::forward_requests;
+use crate::interaction::forward_requests;
 
 #[derive(Clone, Copy)]
 pub struct Anchor {

@@ -2,6 +2,7 @@
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::graphics;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
@@ -19,7 +20,6 @@ use crate::assets::navigation;
 use crate::assets::status;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
-use crate::ui::controls;
 use crate::ui::theme::Palette;
 
 impl Catalog {
@@ -118,15 +118,15 @@ impl Catalog {
 pub(in crate::ui) fn check_icon(
     size: u32,
     color: iced_controls::style::Color,
-) -> controls::Graphic {
-    controls::operation_icon(action::CHECK, size, color)
+) -> graphics::Graphic {
+    graphics::operation_icon(action::CHECK, size, color)
 }
 
-pub(in crate::ui) fn profile_icon(palette: Palette, active: bool) -> controls::Graphic {
+pub(in crate::ui) fn profile_icon(palette: Palette, active: bool) -> graphics::Graphic {
     let (icon, color) = if active {
         (status::CIRCLE_DOT, palette.curve)
     } else {
         (navigation::FILE, palette.axis)
     };
-    controls::operation_icon(icon, 14, color)
+    graphics::operation_icon(icon, 14, color)
 }

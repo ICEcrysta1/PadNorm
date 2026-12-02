@@ -51,13 +51,16 @@ const MIN_WINDOW_SIZE: Size = Size::new(
 // 绘制线程一次读取即得一致快照，不会撞上「标志已翻转、代数尚未递增」的中间态。
 static BACKGROUND: AtomicU64 = AtomicU64::new(0);
 
-/// 一次读取返回（翻转代数, 是否后台），两者来自同一原子快照。
-pub(super) fn background_state() -> (u64, bool) {
+/// 将应用可见性与平台缩放状态交给 SVG 动画。
+pub(super) fn svg_animation_status() -> iced_controls::graphics::AnimationStatus {
     let value = BACKGROUND.load(Ordering::Relaxed);
-    (value, value & 1 == 1)
+    iced_controls::graphics::AnimationStatus {
+        background: (value, value & 1 == 1),
+        resizing: padnorm_platform::window::resize_state(),
+    }
 }
 
-pub(super) fn set_background(paused: bool) {
+fn set_background(paused: bool) {
     // 单写者（轮询）；仅实际翻转时递增，奇偶随之切到目标态。
     let current = BACKGROUND.load(Ordering::Relaxed) & 1 == 1;
     if current != paused {

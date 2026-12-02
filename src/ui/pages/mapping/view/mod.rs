@@ -1,6 +1,6 @@
 //! 映射工作区布局、其他配置、手柄图和属性面板。
 
-pub(super) mod art;
+mod art;
 pub(super) mod diagram;
 mod icons;
 mod layout;
