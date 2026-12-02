@@ -19,6 +19,7 @@ fn watch(
     directory: PathBuf,
     initial: Vec<LoadedProfile>,
     updates: Sender<Update>,
+    output: Output,
     should_stop: impl Fn() -> bool,
 ) {
     let settings = Settings::current_at(&directory.join("settings.yaml")).unwrap();
@@ -29,7 +30,7 @@ fn watch(
     let profiles = crate::mapping::gamepad::device::models::DEVICES
         .iter()
         .map(|&device| match initial.remove(device.id) {
-            Some(loaded) => ProfileWatch::seed(device, &settings, Ok(loaded)),
+            Some(loaded) => ProfileWatch::seed(device, &settings, Ok(loaded), &output),
             None => ProfileWatch {
                 device,
                 current: None,
@@ -42,12 +43,7 @@ fn watch(
         settings,
         profiles,
     }
-    .run(
-        updates,
-        Output::new(|_| {}),
-        Arc::new(AtomicU64::new(0)),
-        should_stop,
-    );
+    .run(updates, output, Arc::new(AtomicU64::new(0)), should_stop);
 }
 
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
@@ -98,7 +94,7 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
             .target,
         GamepadButton::East.into()
     );
-    let mut watch = ProfileWatch::seed(xbox, &settings, Ok(initial));
+    let mut watch = ProfileWatch::seed(xbox, &settings, Ok(initial), &Output::discard());
     let refreshed = watch.read(&directory, &settings).unwrap().unwrap();
     assert_eq!(refreshed.profile, loaded);
     watch.current = Some(Arc::new(refreshed));
@@ -113,7 +109,6 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
 
 #[test]
 fn file_creation_reload_recovery_and_no_overwrite() {
-    let _guard = crate::integrations::output::serial_guard();
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -151,6 +146,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     thread::scope(|scope| {
         let _stop = StopOnDrop;
         let (sender, receiver) = mpsc::channel();
+        let (output, events) = Output::capture();
         // 按型号过滤接收：损坏修复会引入其它型号的更新，不能假定首个更新即目标型号。
         let receive_device = |id: &'static str,
                               timeout: Duration|
@@ -168,7 +164,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         };
         let watched = directory.clone();
         scope.spawn(move || {
-            watch(watched, vec![initial], sender, || {
+            watch(watched, vec![initial], sender, output, || {
                 STOP.load(Ordering::Relaxed)
             })
         });
@@ -236,12 +232,12 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert!(receive_device(device().id, Duration::from_millis(600)).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
         assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
-        // 损坏修复成功不报错：按本测试目录隔离，messages 无映射类报错。
-        let batch = crate::integrations::output::drain_matching(&directory.display().to_string());
+        // 损坏修复成功时不投递映射报错。
+        let batch = events.try_iter().collect::<Vec<_>>();
         assert!(
             !batch
                 .iter()
-                .any(|item| item.category == crate::integrations::output::Category::Mapping),
+                .any(|event| matches!(event, Event::Notification(notice) if notice.category == Category::Mapping)),
             "batch: {batch:?}"
         );
         // 仅改注释：解析内容不变，不通知 Profile 更新。
@@ -276,11 +272,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         fs::write(&alternate, &original).unwrap();
         // 外部损坏的全局设置由 reload_at 修复为最后好版本，不阻断仍有效的映射配置恢复。
         let restored = receive_device(device().id, Duration::from_secs(3)).unwrap();
-        // 全局设置损坏修复成功不报错：按本测试目录隔离，messages 无设置类报错。
+        // 全局设置损坏修复成功时不投递设置报错。
         assert!(
-            !crate::integrations::output::drain_matching(&directory.display().to_string())
-                .iter()
-                .any(|item| item.category == crate::integrations::output::Category::Settings)
+            !events.try_iter().any(|event| matches!(event, Event::Notification(notice) if notice.category == Category::Settings))
         );
         assert_eq!(restored.device.id, device().id);
         mapper.replace(restored.profile);
@@ -347,7 +341,7 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     let (done_tx, done_rx) = mpsc::channel();
     let watched = directory.clone();
     let handle = thread::spawn(move || {
-        watch(watched, vec![initial], sender, || {
+        watch(watched, vec![initial], sender, Output::discard(), || {
             STOP.load(Ordering::Relaxed)
         });
         let _ = done_tx.send(());
@@ -437,10 +431,7 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     let _stop = StopOnDrop;
     let (sender, receiver) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
-    let (display_sender, display) = mpsc::channel();
-    let output = Output::new(move |event| {
-        let _ = display_sender.send(event);
-    });
+    let (output, display) = Output::capture();
     let revision = Arc::new(AtomicU64::new(0));
     let catalog = CatalogWatch::load(directory.clone(), settings, &output, &revision);
     // 启动快照在监视线程运行前就能交给显示端，新建订阅不依赖再次读盘。
@@ -567,10 +558,9 @@ fn watch_directory_retries_without_another_notification() {
     retried.expect("读取失败后未主动补读");
 }
 
-/// 监视器必须把映射文件读取错误投递到消息队列。
+/// 监视器必须把映射文件读取错误投递到传入的出口。
 #[test]
-fn mapping_watch_reports_read_errors_to_messages() {
-    let _guard = crate::integrations::output::serial_guard();
+fn mapping_watch_reports_read_errors_to_output() {
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -600,9 +590,10 @@ fn mapping_watch_reports_read_errors_to_messages() {
     thread::scope(|scope| {
         let _stop = StopOnDrop;
         let (sender, _receiver) = mpsc::channel();
+        let (output, events) = Output::capture();
         let watched = directory.clone();
         scope.spawn(move || {
-            watch(watched, vec![initial], sender, || {
+            watch(watched, vec![initial], sender, output, || {
                 STOP.load(Ordering::Relaxed)
             });
         });
@@ -611,17 +602,19 @@ fn mapping_watch_reports_read_errors_to_messages() {
         fs::create_dir(&path).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         let mut reported = false;
-        while std::time::Instant::now() < deadline {
-            if crate::integrations::output::drain_matching(&directory.display().to_string())
-                .iter()
-                .any(|item| item.category == crate::integrations::output::Category::Mapping)
+        let directory_name = directory.display().to_string();
+        while let Ok(event) =
+            events.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+        {
+            if matches!(event, Event::Notification(notice)
+                if notice.category == Category::Mapping
+                    && notice.message.to_string().contains(&directory_name))
             {
                 reported = true;
                 break;
             }
-            thread::sleep(Duration::from_millis(20));
         }
-        assert!(reported, "映射监视未把读错误投递到 messages");
+        assert!(reported, "映射监视未把读错误投递到指定出口");
     });
     fs::remove_dir(&path).unwrap();
     fs::remove_dir_all(directory).unwrap();

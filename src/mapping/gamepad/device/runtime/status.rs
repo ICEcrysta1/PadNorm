@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use padnorm_message::Text;
 
+use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::discovery::DeviceInfo;
@@ -51,7 +52,7 @@ pub enum DeviceUpdate {
 }
 
 pub(super) struct Status {
-    output: Output,
+    pub(super) output: Output,
     pub(super) devices: Vec<DeviceStatus>,
     /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
     pub(super) discovery_error: Option<Text>,
@@ -146,10 +147,7 @@ impl Status {
             }
             // 同时上报结构化错误和会话失败状态，前端可以分别呈现。
             if changed && let Phase::Failed(error) = &phase {
-                crate::integrations::output::error(
-                    crate::integrations::output::Category::Device,
-                    error.clone(),
-                );
+                self.output.error(Category::Device, error.clone());
             }
             device.phase = phase.clone();
             device.metrics = metrics;
@@ -187,10 +185,7 @@ impl Status {
                 if self.discovery_error.as_ref() == Some(&error) {
                     return;
                 }
-                crate::integrations::output::error(
-                    crate::integrations::output::Category::Device,
-                    error.clone(),
-                );
+                self.output.error(Category::Device, error.clone());
                 self.discovery_error = Some(error);
                 return;
             }

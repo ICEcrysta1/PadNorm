@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 use padnorm_message::Text;
 use tokio::sync::watch;
 
-use crate::integrations::output;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 
 #[derive(Clone, Copy, Default)]
 struct SaveState {
@@ -50,7 +50,7 @@ impl Drop for PendingSave {
 
 /// 后台工作的关闭语义由实际影响决定，界面共用结果投递。
 pub(crate) enum Background {
-    Save(Category),
+    Save(Category, Output),
     Refresh(std::time::Duration),
     Detached,
 }
@@ -65,10 +65,10 @@ impl Background {
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T, Text>> {
         // 保存交给执行器之前即登记；退出等待不会漏掉尚未轮询的保存。
-        let queued = matches!(self, Self::Save(_)).then(PendingSave::start);
+        let queued = matches!(self, Self::Save(..)).then(PendingSave::start);
         async move {
-            let (pending, category) = match self {
-                Self::Save(category) => (queued, Some(category)),
+            let (pending, target) = match self {
+                Self::Save(category, output) => (queued, Some((category, output))),
                 Self::Refresh(delay) => {
                     if !delay.is_zero() {
                         tokio::time::sleep(delay).await;
@@ -79,21 +79,24 @@ impl Background {
                 }
                 Self::Detached => (None, None),
             };
-            let report = move |message: Text| {
-                if let Some(category) = category {
-                    output::error(category, message.clone());
+            let report = |target: &Option<(Category, Output)>, message: Text| {
+                if let Some((category, output)) = target {
+                    output.error(*category, message.clone());
                 }
                 message
             };
             // 放在阻塞线程内，异步任务被丢弃也会等实际写入结束。
             let pending = pending.map(Arc::new);
             let worker = pending.clone();
+            let worker_target = target.clone();
             tokio::task::spawn_blocking(move || {
                 let _pending = worker;
-                work().map_err(|error| report(crate::integrations::errors::to_text(&error)))
+                work().map_err(|error| {
+                    report(&worker_target, crate::integrations::errors::to_text(&error))
+                })
             })
             .await
-            .map_err(|error| report(Text::raw(error)))?
+            .map_err(|error| report(&target, Text::raw(error)))?
         }
     }
 }

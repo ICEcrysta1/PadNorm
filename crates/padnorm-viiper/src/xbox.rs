@@ -41,8 +41,12 @@ impl Xbox360 {
     /// # Safety
     ///
     /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
-    pub unsafe fn open(path: &Path, port: u16, cancel_reconnect: fn(u16, u32)) -> io::Result<Self> {
-        let server = unsafe { UsbIpServer::load(path, Some(cancel_reconnect))? };
+    pub unsafe fn open(
+        path: &Path,
+        port: u16,
+        cancel_reconnect: impl Fn(u16, u32) + Send + Sync + 'static,
+    ) -> io::Result<Self> {
+        let server = unsafe { UsbIpServer::load(path, Some(Box::new(cancel_reconnect)))? };
         let library = &server.library;
         let create: Create = unsafe {
             *library

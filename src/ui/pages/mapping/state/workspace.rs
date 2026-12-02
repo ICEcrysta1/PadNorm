@@ -6,6 +6,7 @@ use iced_controls::runtime::Task;
 
 use super::super as mapping;
 use crate::files::catalog::Snapshot;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 use crate::plugins::Registry;
@@ -15,6 +16,7 @@ use crate::ui::pages::main;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
+    output: Output,
     pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
     pub(in crate::ui::pages::mapping) unconfigured: bool,
@@ -27,8 +29,9 @@ pub(in crate::ui) enum Message {
 }
 
 impl Workspace {
-    pub(in crate::ui) fn new() -> Self {
+    pub(in crate::ui) fn new(output: Output) -> Self {
         Self {
+            output,
             selected: None,
             pages: BTreeMap::new(),
             unconfigured: false,
@@ -62,7 +65,7 @@ impl Workspace {
         let page = self
             .pages
             .entry(device)
-            .or_insert_with(|| mapping::Page::new(baseline));
+            .or_insert_with(|| mapping::Page::new(baseline, self.output.clone()));
         if self.selected == Some(device) {
             page.set_capabilities(self.capabilities);
         }

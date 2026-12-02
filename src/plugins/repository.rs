@@ -28,8 +28,8 @@ use crate::files::io::WriteMode;
 use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
-use crate::integrations::output;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
@@ -48,8 +48,8 @@ pub(crate) fn age_since(timestamp: u64) -> u64 {
     unix_seconds().saturating_sub(timestamp)
 }
 
-fn report_source_error(url: &str, error: &impl ToText) {
-    output::error(Category::Plugin, message::message_context(url, error));
+fn report_source_error(output: &Output, url: &str, error: &impl ToText) {
+    output.error(Category::Plugin, message::message_context(url, error));
 }
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。
@@ -272,7 +272,12 @@ enum PreviewStage {
 
 impl Catalog {
     /// 清单先发布，随后并发补齐声明和图标；同步请求由后台任务调用。
-    pub(crate) fn refresh(&mut self, sources: &[Source], publish: impl Fn(Update) + Sync) {
+    pub(crate) fn refresh(
+        &mut self,
+        sources: &[Source],
+        publish: impl Fn(Update) + Sync,
+        output: &Output,
+    ) {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(20)))
             .build()
@@ -325,7 +330,7 @@ impl Catalog {
                             }
                             Err(error) => {
                                 let error = Text::from(error);
-                                report_source_error(&index.source.url, &error);
+                                report_source_error(output, &index.source.url, &error);
                                 index.error = Some(error);
                             }
                         }
@@ -343,10 +348,15 @@ impl Catalog {
                 })
                 .collect()
         });
-        self.refresh_plugins(&agent, &publish);
+        self.refresh_plugins(&agent, &publish, output);
     }
 
-    fn refresh_plugins(&mut self, agent: &ureq::Agent, publish: &(impl Fn(Update) + Sync)) {
+    fn refresh_plugins(
+        &mut self,
+        agent: &ureq::Agent,
+        publish: &(impl Fn(Update) + Sync),
+        output: &Output,
+    ) {
         let plugins: VecDeque<_> = self
             .indexes
             .iter_mut()
@@ -380,7 +390,7 @@ impl Catalog {
                         let changed = match result {
                             Ok(changed) => changed,
                             Err(error) => {
-                                report_source_error(source, &error);
+                                report_source_error(output, source, &error);
                                 if matches!(stage, PreviewStage::Manifest) {
                                     plugin.preview = Preview::Failed;
                                     true

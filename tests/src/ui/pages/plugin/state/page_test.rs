@@ -22,7 +22,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         .save_png(&logo)
         .unwrap();
     let (commands, _receiver) = mpsc::channel();
-    let mut page = Page::new(commands, Wake::new().unwrap());
+    let mut page = Page::new(commands, Wake::new().unwrap(), Output::discard());
     page.set_registry(Arc::new(Registry::load(&root).unwrap()));
     let first_logo = page.logos[&directory].handle.id();
     page.set_registry(Arc::new((*page.registry).clone()));

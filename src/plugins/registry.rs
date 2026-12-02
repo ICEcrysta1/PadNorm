@@ -35,9 +35,9 @@ use super::preferences::with_preferences;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
 #[cfg(padnorm_desktop)]
-use crate::integrations::output;
-#[cfg(padnorm_desktop)]
 use crate::integrations::output::Event;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Output;
 
 /// 宿主的插件诊断，携带可在显示时翻译的正文。
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -132,7 +132,7 @@ impl PngIcon {
 }
 
 static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
-// 首次扫描失败可重试；初始化与更新按同一顺序投递注册快照。
+// 首次扫描失败可重试；初始快照与后续更新串行投递。
 static REGISTRY_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -169,17 +169,27 @@ fn registry_slot() -> io::Result<&'static RwLock<Arc<Registry>>> {
         return Ok(slot);
     }
     let registry = Arc::new(with_preferences(Registry::load(&directory()?)?)?);
-    #[cfg(padnorm_desktop)]
-    let snapshot = registry.clone();
     let slot = REGISTRY.get_or_init(|| RwLock::new(registry));
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
-    #[cfg(padnorm_desktop)]
-    output::emit(Event::PluginRegistry(snapshot));
     Ok(slot)
 }
 
 #[cfg(padnorm_desktop)]
-pub(crate) fn publish(registry: Registry) -> io::Result<()> {
+pub(crate) fn publish_current(output: &Output) -> io::Result<()> {
+    let slot = registry_slot()?;
+    let _write = REGISTRY_WRITE
+        .lock()
+        .map_err(|error| invalid(error.to_string()))?;
+    let registry = slot
+        .read()
+        .map_err(|error| invalid(error.to_string()))?
+        .clone();
+    output.emit(Event::PluginRegistry(registry));
+    Ok(())
+}
+
+#[cfg(padnorm_desktop)]
+pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
     let slot = registry_slot()?;
     let _write = REGISTRY_WRITE
         .lock()
@@ -188,7 +198,7 @@ pub(crate) fn publish(registry: Registry) -> io::Result<()> {
     *slot.write().map_err(|error| invalid(error.to_string()))? = registry.clone();
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     // 投递期间只串行写入，读者可读取已提交的快照。
-    output::emit(Event::PluginRegistry(registry));
+    output.emit(Event::PluginRegistry(registry));
     Ok(())
 }
 

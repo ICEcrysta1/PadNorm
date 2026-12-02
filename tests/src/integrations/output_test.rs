@@ -1,41 +1,39 @@
-//! 核心回归测试观察统一出口收到的通知。
+//! 测试可显式选择自己的事件接收方。
 
-use std::sync::Mutex;
-use std::sync::MutexGuard;
-use std::sync::PoisonError;
+use std::sync::mpsc;
 
-use super::Notification;
+use super::Category;
+use super::Event;
+use super::Output;
 
-static NOTICES: Mutex<Vec<Notification>> = Mutex::new(Vec::new());
+impl Output {
+    pub(crate) fn capture() -> (Self, mpsc::Receiver<Event>) {
+        let (sender, receiver) = mpsc::channel();
+        let output = Self::new(move |event| {
+            let _ = sender.send(event);
+        });
+        (output, receiver)
+    }
 
-pub(super) fn capture(notification: Notification) {
-    NOTICES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(notification);
+    pub(crate) fn discard() -> Self {
+        Self::new(|_| {})
+    }
 }
 
-pub(crate) fn drain() -> Vec<Notification> {
-    std::mem::take(&mut *NOTICES.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-pub(crate) fn drain_matching(needle: &str) -> Vec<Notification> {
-    let mut notices = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut matched = Vec::new();
-    notices.retain(|notice| {
-        if notice.message.to_string().contains(needle) {
-            matched.push(notice.clone());
-            false
-        } else {
-            true
-        }
-    });
-    matched
-}
-
-pub(crate) fn serial_guard() -> MutexGuard<'static, ()> {
-    static SERIAL: Mutex<()> = Mutex::new(());
-    let guard = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
-    drain();
-    guard
+#[test]
+fn notification_reaches_only_the_given_output() {
+    let (first, first_events) = Output::capture();
+    let (second, second_events) = Output::capture();
+    first.error(Category::Settings, "配置");
+    second.error(Category::Plugin, "插件");
+    assert!(matches!(
+        first_events.try_recv(),
+        Ok(Event::Notification(notice)) if notice.category == Category::Settings
+    ));
+    assert!(matches!(
+        second_events.try_recv(),
+        Ok(Event::Notification(notice)) if notice.category == Category::Plugin
+    ));
+    assert!(first_events.try_recv().is_err());
+    assert!(second_events.try_recv().is_err());
 }

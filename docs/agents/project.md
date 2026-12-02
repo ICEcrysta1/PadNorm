@@ -99,7 +99,7 @@ Vision_output/
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
 │   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
-│   │   ├── output.rs                   对前端 crate 公开事件及数据，进程注册和显式投递共用同一事件类型
+│   │   ├── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   │   └── presentation.rs             通知文案键及按指定语言选择插件声明中的多语言字段
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
@@ -116,7 +116,7 @@ Vision_output/
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── display.rs                  接入桌面前端、同步应用语言，状态交给窗口、通知交给弹窗队列，诊断经翻译后写入终端
+│   │   ├── display.rs                  创建并传递桌面显示出口、同步应用语言，状态交给窗口、通知交给弹窗队列，诊断经翻译后写入终端
 │   │   ├── messages/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
@@ -289,7 +289,7 @@ Vision_output/
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
 │   │   ├── io.rs                      files 包的读写与路径校验入口，保留结构化路径错误
-│   │   ├── background.rs              后台任务、保存登记、结构化失败结果及退出等待
+│   │   ├── background.rs              后台任务、保存登记、向传入的出口投递保存错误及退出等待
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
 │   │   └── catalog/
@@ -301,7 +301,7 @@ Vision_output/
 ├── tests/                                     正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
-│       ├── integrations/output_test.rs        为核心错误测试捕获统一出口上的结构化通知
+│       ├── integrations/output_test.rs        为各测试创建独立出口，验证通知仅交给传入的接收方
 │       ├── mapping/
 │       │   ├── gamepad/
 │       │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流

@@ -203,7 +203,8 @@ themes: [{id: sample, name: {en: Sample}}]
         plugin: manifest.guid.clone(),
         id: declared.id.clone(),
     };
-    crate::plugins::publish(registry).unwrap();
+    let output = crate::integrations::output::Output::discard();
+    crate::plugins::publish(registry, &output).unwrap();
     let selected_palette = load(Some(&selection), crate::settings::Language::En).unwrap();
     assert_eq!(selected_palette.background, DEFAULT.background);
     let previous_revision = palette.revision();
@@ -304,6 +305,7 @@ themes: [{id: sample, name: {en: Sample}}]
         Default::default(),
         true,
         Some(selection.clone()),
+        output.clone(),
     );
     page.set_registry(crate::plugins::registry().unwrap());
     drop(page.load_theme());
@@ -313,7 +315,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .entry(selection.plugin.clone())
         .or_default()
         .enabled = false;
-    crate::plugins::publish(disabled).unwrap();
+    crate::plugins::publish(disabled, &output).unwrap();
     page.set_registry(crate::plugins::registry().unwrap());
     page.palette.apply(selected_palette);
     drop(page.load_theme());
@@ -421,7 +423,7 @@ themes: [{id: sample, name: {en: Sample}}]
         panic!("预期 RGBA 纹理");
     };
     assert_eq!(original, restored);
-    crate::plugins::publish(crate::plugins::Registry::default()).unwrap();
+    crate::plugins::publish(crate::plugins::Registry::default(), &output).unwrap();
     assert!(load(Some(&selection), crate::settings::Language::En).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }

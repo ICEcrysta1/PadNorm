@@ -365,7 +365,7 @@ fn diagram_displays_completed_sizes_while_resize_requests_keep_arriving() {
         let next = request(width, height);
         drop(diagram.request(next));
         let prepared = Prepared::build(device, current, diagram.frame.clone()).unwrap();
-        drop(diagram.ready(Ok(prepared.clone())));
+        drop(diagram.ready(Ok(prepared.clone()), &Output::discard()));
         assert!(
             diagram
                 .frame
@@ -378,7 +378,7 @@ fn diagram_displays_completed_sizes_while_resize_requests_keep_arriving() {
     let visible = diagram.frame.clone().unwrap();
     drop(diagram.request(visible.request));
     let prepared = Prepared::build(device, current, Some(visible.clone())).unwrap();
-    assert_eq!(diagram.ready(Ok(prepared)).units(), 0);
+    assert_eq!(diagram.ready(Ok(prepared), &Output::discard()).units(), 0);
     assert!(Arc::ptr_eq(diagram.frame.as_ref().unwrap(), &visible));
 }
 
@@ -399,7 +399,7 @@ fn diagram_reuses_prepared_frame_when_only_horizontal_margin_changes() {
     drop(diagram.request(first));
     let prepared = Prepared::build(device, first, None).unwrap();
     assert!(prepared.layout.size.width < first.size.width);
-    drop(diagram.ready(Ok(prepared.clone())));
+    drop(diagram.ready(Ok(prepared.clone()), &Output::discard()));
     for width in (1208..1304).step_by(8) {
         assert_eq!(diagram.request(request(width as f32)).units(), 0);
         assert!(Arc::ptr_eq(diagram.frame.as_ref().unwrap(), &prepared));
@@ -461,13 +461,13 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
     let _ = diagram.request(latest);
     assert_eq!(diagram.prepare.active().copied(), Some(first));
     let first_frame = Prepared::build(device, first, None).unwrap();
-    let _ = diagram.ready(Ok(first_frame.clone()));
+    let _ = diagram.ready(Ok(first_frame.clone()), &Output::discard());
     assert_eq!(diagram.prepare.active().copied(), Some(latest));
 
     assert!(diagram.frame.is_none(), "过期结果不进入显示树");
     let latest_frame = Prepared::build(device, latest, Some(first_frame.clone())).unwrap();
     assert!(Arc::ptr_eq(&first_frame.layout, &latest_frame.layout));
-    let _ = diagram.ready(Ok(latest_frame));
+    let _ = diagram.ready(Ok(latest_frame), &Output::discard());
     let _ = diagram.request(latest);
     assert_eq!(diagram.prepare.active().copied(), None);
 }

@@ -36,7 +36,6 @@ fn in_isolated_process(test: &str) -> bool {
 
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
-    let _guard = crate::integrations::output::serial_guard();
     if !in_isolated_process("completed_preferences_reject_theme_loads_started_while_working") {
         return;
     }
@@ -54,13 +53,15 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
         })
         .collect();
     assert_eq!(selections.len(), 2);
-    crate::plugins::publish(registry).unwrap();
+    let output = Output::discard();
+    crate::plugins::publish(registry, &output).unwrap();
     for reload in [false, true] {
         let mut page = Page::new(
             root.join("settings.yaml"),
             Sources::default(),
             true,
             Some(selections[0].clone()),
+            output.clone(),
         );
         page.set_registry(crate::plugins::registry().unwrap());
         drop(page.update(Message::Theme(Some(selections[1].clone()))));
@@ -104,6 +105,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
         Sources::default(),
         true,
         None,
+        Output::discard(),
     );
     let original = BTreeMap::from([
         ("offline".into(), "DualSense Edge".into()),
@@ -152,7 +154,12 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
 
 #[test]
 fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
-    let _guard = crate::integrations::output::serial_guard();
+    if !in_isolated_process(
+        "settings_operations_preserve_drafts_on_failure_and_apply_saved_sources",
+    ) {
+        return;
+    }
+    let (output, events) = Output::capture();
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
@@ -160,6 +167,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         old.clone(),
         true,
         None,
+        output,
     );
     drop(page.enter());
     drop(page.update(Message::Saved(Ok(Box::new((
@@ -209,7 +217,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         Err("旧主题结果".into()),
     )));
     // 过期主题结果被忽略，不产生新报错。
-    assert!(crate::integrations::output::drain().is_empty());
+    assert!(events.try_recv().is_err());
     for message in [
         Message::Saved(Ok(Box::new((
             preferences(page.saved.clone(), saved_language, true),
@@ -242,6 +250,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
         Sources::default(),
         true,
         None,
+        Output::discard(),
     );
     page.saved_language = Language::En;
     page.draft_language = Language::En;
@@ -278,6 +287,7 @@ fn external_repository_change_merges_with_dirty_draft() {
         Sources::default(),
         true,
         None,
+        Output::discard(),
     );
     let mut base = Sources::default();
     base.add("https://a.example/online_repo.yaml").unwrap();
@@ -317,6 +327,7 @@ fn external_change_is_resynced_after_save_or_reload() {
         Sources::default(),
         true,
         None,
+        Output::discard(),
     );
     for action in [Message::Save, Message::Reload] {
         page.saved_language = Language::En;

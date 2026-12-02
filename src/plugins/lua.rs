@@ -23,6 +23,7 @@ use tokio::task::JoinHandle;
 use super::PluginInput;
 use crate::files::io::checked_target;
 use crate::files::io::read_bytes;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
@@ -44,7 +45,7 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn load(directory: &Path) -> mlua::Result<Self> {
+    pub(super) fn load(directory: &Path, output: &Output) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
         #[cfg(test)]
@@ -68,10 +69,9 @@ impl Session {
             package.set(field, lua.create_string(search)?)?;
         }
         // 保留 Lua 的 tostring 与制表符分隔，文本经宿主显示出口投递。
-        let diagnostic = lua.create_function(|_, text: LuaString| {
-            crate::integrations::output::diagnostic(padnorm_message::Text::Raw(
-                text.to_string_lossy(),
-            ));
+        let output = output.clone();
+        let diagnostic = lua.create_function(move |_, text: LuaString| {
+            output.diagnostic(padnorm_message::Text::Raw(text.to_string_lossy()));
             Ok(())
         })?;
         let print = lua

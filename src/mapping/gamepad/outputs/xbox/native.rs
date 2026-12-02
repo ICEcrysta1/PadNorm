@@ -10,16 +10,18 @@ use padnorm_viiper::xbox::Xbox360;
 
 use super::super::viiper;
 use super::OutputReport;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 
 pub(crate) struct NativeDevice(Xbox360);
 
 impl NativeDevice {
-    pub fn open(path: &Path, port: u16) -> io::Result<Self> {
+    pub fn open(path: &Path, port: u16, output: &Output) -> io::Result<Self> {
         virtual_usb::attach_xbox(|| {
             // 应用和测试传入随构建部署的 VIIPER 运行库。
-            unsafe { Xbox360::open(path, port, viiper::cancel_reconnect) }
-                .map_err(viiper::device_error)
+            let output = output.clone();
+            let cancel_reconnect = move |port, bus| viiper::cancel_reconnect(&output, port, bus);
+            unsafe { Xbox360::open(path, port, cancel_reconnect) }.map_err(viiper::device_error)
         })
         .map_err(|error| {
             let kind = error.kind();

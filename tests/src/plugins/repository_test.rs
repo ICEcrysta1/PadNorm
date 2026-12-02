@@ -103,7 +103,11 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     let (published, updates) = mpsc::channel();
     let work = std::thread::spawn(move || {
         let mut catalog = Catalog::default();
-        catalog.refresh(&sources, |update| published.send(update).unwrap());
+        catalog.refresh(
+            &sources,
+            |update| published.send(update).unwrap(),
+            &Output::discard(),
+        );
         catalog
     });
     let Update::Index(index) = updates.recv_timeout(Duration::from_secs(3)).unwrap() else {
@@ -177,7 +181,11 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     assert_eq!(visible.indexes[0].plugins, catalog.indexes[0].plugins);
     let cached = catalog.indexes[0].plugins.clone();
     let events = Mutex::new(Vec::new());
-    catalog.refresh(&[source], |update| events.lock().unwrap().push(update));
+    catalog.refresh(
+        &[source],
+        |update| events.lock().unwrap().push(update),
+        &Output::discard(),
+    );
     assert_eq!(events.lock().unwrap().len(), 1);
     for (before, after) in cached.iter().zip(&catalog.indexes[0].plugins) {
         let (

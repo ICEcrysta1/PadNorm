@@ -642,7 +642,10 @@ mod selection {
         let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
         crate::files::catalog::load_active(&directory, &settings, device).unwrap();
         let saved = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
-        let page = crate::ui::pages::mapping::Page::new(&saved);
+        let page = crate::ui::pages::mapping::Page::new(
+            &saved,
+            crate::integrations::output::Output::discard(),
+        );
         let registry = std::sync::Arc::new(crate::plugins::Registry::default());
         let icons = Default::default();
         let mut properties = page.properties(palette, false, &registry, &icons);

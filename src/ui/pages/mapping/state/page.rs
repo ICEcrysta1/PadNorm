@@ -10,6 +10,8 @@ use super::BindingEdit;
 use super::Message;
 use super::Selection;
 use crate::files::catalog::Snapshot;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::ButtonBinding;
 use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;
@@ -24,6 +26,7 @@ use crate::ui::pages::catalog::Catalog;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
+    output: Output,
     pub(in crate::ui::pages::mapping) device: &'static DeviceDefinition,
     pub(in crate::ui::pages::mapping) capabilities: InputCapabilities,
     /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
@@ -61,9 +64,10 @@ impl LayerDiff {
 }
 
 impl Page {
-    pub(in crate::ui) fn new(baseline: &Snapshot) -> Self {
+    pub(in crate::ui) fn new(baseline: &Snapshot, output: Output) -> Self {
         let device = baseline.device;
         Self {
+            output,
             device,
             capabilities: device.input_capabilities(),
             saved: baseline.clone(),
@@ -171,10 +175,8 @@ impl Page {
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
             // 冲突只通知一次，避免每次基线刷新重复弹窗。
             if !self.conflict {
-                crate::integrations::output::warning(
-                    crate::integrations::output::Category::Mapping,
-                    message::profile_external_change(),
-                );
+                self.output
+                    .warning(Category::Mapping, message::profile_external_change());
             }
             self.conflict = true;
         }
@@ -202,7 +204,7 @@ impl Page {
     ) -> Task<Message> {
         match message {
             Message::DiagramRequested(request) => return self.diagram.request(*request),
-            Message::DiagramReady(result) => return self.diagram.ready(result),
+            Message::DiagramReady(result) => return self.diagram.ready(result, &self.output),
             Message::Saved(result) => {
                 if let Ok(saved) = result {
                     self.replace_draft(*saved);

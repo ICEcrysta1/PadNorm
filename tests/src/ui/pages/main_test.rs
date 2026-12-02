@@ -5,7 +5,7 @@ use crate::plugins::repository::Index;
 fn refresh_results_for_removed_repositories_are_discarded() {
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
-    let mut online = OnlineCatalog::new(old.clone());
+    let mut online = OnlineCatalog::new(old.clone(), Output::discard());
     let current = Sources::default();
     drop(online.refresh());
     assert!(online.update_sources(&current));

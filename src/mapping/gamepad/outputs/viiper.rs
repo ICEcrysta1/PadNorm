@@ -8,7 +8,7 @@ use padnorm_viiper::Feedback;
 
 use super::dualsense;
 use super::xbox;
-use crate::integrations::output::diagnostic;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;
@@ -21,15 +21,19 @@ pub(in crate::mapping::gamepad) enum Endpoint {
 }
 
 impl Endpoint {
-    pub(in crate::mapping::gamepad) fn open(library: &Path, kind: DeviceKind) -> io::Result<Self> {
+    pub(in crate::mapping::gamepad) fn open(
+        library: &Path,
+        kind: DeviceKind,
+        output: &Output,
+    ) -> io::Result<Self> {
         match kind {
             DeviceKind::DualSense5 => {
-                dualsense::NativeDevice::open(library, kind).map(Self::DualSense5)
+                dualsense::NativeDevice::open(library, kind, output).map(Self::DualSense5)
             }
             DeviceKind::DualSenseEdge => {
-                dualsense::NativeDevice::open(library, kind).map(Self::DualSenseEdge)
+                dualsense::NativeDevice::open(library, kind, output).map(Self::DualSenseEdge)
             }
-            DeviceKind::Xbox360 => xbox::NativeDevice::open(library, 0).map(Self::Xbox360),
+            DeviceKind::Xbox360 => xbox::NativeDevice::open(library, 0, output).map(Self::Xbox360),
         }
     }
 
@@ -69,13 +73,13 @@ pub(super) fn device_error(error: io::Error) -> io::Error {
     }
 }
 
-pub(super) fn cancel_reconnect(port: u16, bus: u32) {
+pub(super) fn cancel_reconnect(output: &Output, port: u16, bus: u32) {
     match padnorm_platform::virtual_usb::cancel_reconnect(port, bus) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-            diagnostic(message::err_device_usbip_cancel_timeout())
+            output.diagnostic(message::err_device_usbip_cancel_timeout())
         }
-        Err(error) => diagnostic(message::err_device_usbip_cleanup(
+        Err(error) => output.diagnostic(message::err_device_usbip_cleanup(
             &crate::integrations::errors::to_text(&error),
         )),
     }

@@ -14,7 +14,6 @@ use padnorm_message::message;
 use padnorm_platform::wait::Wake;
 
 use crate::files::catalog::watch::CatalogWatch;
-use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 use crate::mapping;
 pub use crate::mapping::gamepad::Command;
@@ -54,15 +53,11 @@ impl Hash for Shutdown {
     }
 }
 
-/// 宿主接好显示出口后调用。子进程使用同一可执行文件，需要先分派内部任务。
+/// 子进程使用同一可执行文件，需要先分派内部任务。诊断发往传入的出口。
 pub fn run_internal(output: &Output) -> io::Result<bool> {
     settings::set_language(settings::system_language());
-    Ok(crate::plugins::run_if_requested(|language, text| {
-        output.emit(Event::Diagnostic {
-            language: Some(language),
-            text: text.clone(),
-        });
-    })? || crate::mapping::gamepad::run_internal_task_if_requested()?)
+    Ok(crate::plugins::run_if_requested(output)?
+        || crate::mapping::gamepad::run_internal_task_if_requested(output)?)
 }
 
 /// 在当前线程运行宿主提供的前端，返回前停止并等待核心线程。
@@ -106,6 +101,7 @@ pub fn run(
             if device_shutdown.should_stop() {
                 return Ok(());
             }
+            crate::plugins::publish_current(&worker_output)?;
             let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
                 let _stop_on_exit = stop_on_exit;

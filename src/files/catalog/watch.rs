@@ -20,6 +20,7 @@ use super::parse_at;
 use super::repair_profile;
 use crate::files::io::error_at;
 use crate::files::io::read_text;
+use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -51,6 +52,7 @@ impl ProfileWatch {
         device: &'static DeviceDefinition,
         settings: &Settings,
         loaded: io::Result<LoadedProfile>,
+        output: &Output,
     ) -> Self {
         let mut error = None;
         let current = match loaded {
@@ -62,7 +64,7 @@ impl ProfileWatch {
                 settings: settings.clone(),
             })),
             Err(err) => {
-                report_reload_error(&mut error, Some(err), Some(device.id));
+                report_reload_error(output, Category::Mapping, &mut error, Some(err));
                 None
             }
         };
@@ -143,6 +145,7 @@ impl CatalogWatch {
                     device,
                     &settings,
                     load_active(&directory, &settings, device),
+                    output,
                 );
                 if let Some(snapshot) = &profile.current {
                     output.emit(Event::Profile {
@@ -259,14 +262,15 @@ impl CatalogWatch {
             let started = Instant::now();
             let settings = match Settings::reload_at(&settings_path) {
                 Ok(settings) => {
-                    report_reload_error(&mut settings_error, None, None);
+                    report_reload_error(&output, Category::Settings, &mut settings_error, None);
                     settings
                 }
                 Err(error) => {
                     report_reload_error(
+                        &output,
+                        Category::Settings,
                         &mut settings_error,
                         Some(error_at(&settings_path, error)),
-                        None,
                     );
                     return WatchRefresh::Retry;
                 }
@@ -288,7 +292,7 @@ impl CatalogWatch {
                 let device = profile.device;
                 match profile.read(&directory, &settings) {
                     Ok(next) => {
-                        report_reload_error(&mut profile.error, None, Some(device.id));
+                        report_reload_error(&output, Category::Mapping, &mut profile.error, None);
                         if let Some(snapshot) = next {
                             if profile
                                 .current
@@ -314,7 +318,12 @@ impl CatalogWatch {
                         }
                     }
                     Err(error) => {
-                        report_reload_error(&mut profile.error, Some(error), Some(device.id));
+                        report_reload_error(
+                            &output,
+                            Category::Mapping,
+                            &mut profile.error,
+                            Some(error),
+                        );
                         retry = true;
                     }
                 }
@@ -338,20 +347,16 @@ impl CatalogWatch {
 /// 读错误去重后经统一出口投递（设备级归映射、settings 级归设置）；
 /// 恢复（None）只更新去重基线，不弹窗。错误不再经 UI 通道，忙/守门吞不掉。
 fn report_reload_error(
+    output: &Output,
+    category: Category,
     previous: &mut Option<Text>,
     error: Option<io::Error>,
-    device: Option<&'static str>,
 ) {
     let error = error.as_ref().map(crate::integrations::errors::to_text);
     if *previous != error {
         *previous = error.clone();
         if let Some(error) = error {
-            let category = if device.is_some() {
-                crate::integrations::output::Category::Mapping
-            } else {
-                crate::integrations::output::Category::Settings
-            };
-            crate::integrations::output::error(category, error);
+            output.error(category, error);
         }
     }
 }

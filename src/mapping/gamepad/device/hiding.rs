@@ -15,7 +15,8 @@ use padnorm_platform::hiding::OwnedEntries;
 use padnorm_platform::hiding::Persistence;
 use padnorm_platform::hiding::Reconcile;
 
-use crate::integrations::output::diagnostic;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::settings::ControllerState;
 use crate::settings::Settings;
@@ -71,34 +72,37 @@ pub(super) fn device_error(error: io::Error) -> io::Error {
     }
 }
 
-const HOOKS: native::Hooks = native::Hooks {
-    persist: |action, reconcile| {
-        let path = crate::files::directory()?.join("settings.yaml");
-        restore_persistence(&path, action, reconcile)
-    },
-    sync: |only_existing| {
-        let path = crate::files::directory()?.join("settings.yaml");
-        if !only_existing || path.is_file() {
-            sync_persistent(&path, None)?;
-        }
-        Ok(())
-    },
-    report,
-    cleanup: |error, cleanup| {
-        crate::CleanupError::after_failure(
-            device_error(error),
-            cleanup.map_err(device_error),
-            crate::Cleanup::Device,
-        )
-    },
-};
+fn hooks(output: &Output) -> native::Hooks {
+    let output = output.clone();
+    native::Hooks {
+        persist: |action, reconcile| {
+            let path = crate::files::directory()?.join("settings.yaml");
+            restore_persistence(&path, action, reconcile)
+        },
+        sync: |only_existing| {
+            let path = crate::files::directory()?.join("settings.yaml");
+            if !only_existing || path.is_file() {
+                sync_persistent(&path, None)?;
+            }
+            Ok(())
+        },
+        report: Box::new(move |event, error| report(&output, event, error)),
+        cleanup: |error, cleanup| {
+            crate::CleanupError::after_failure(
+                device_error(error),
+                cleanup.map_err(device_error),
+                crate::Cleanup::Device,
+            )
+        },
+    }
+}
 
-fn report(event: Event, error: io::Error) {
+fn report(output: &Output, event: Event, error: io::Error) {
     let error = crate::integrations::errors::to_text(&device_error(error));
     let text = match event {
         Event::PersistenceSave => {
-            crate::integrations::output::error(
-                crate::integrations::output::Category::Isolation,
+            output.error(
+                Category::Isolation,
                 message::err_isolation_persistence(&error),
             );
             return;
@@ -111,7 +115,7 @@ fn report(event: Event, error: io::Error) {
         Event::SuspendedRestore => message::err_device_suspended_restore(&error),
         Event::SuspendRetry => message::err_device_restore_retry(&error),
     };
-    diagnostic(text);
+    output.diagnostic(text);
 }
 
 pub(super) struct HidingLease(native::HidingLease);
@@ -138,15 +142,16 @@ impl HidingLease {
 
 pub(super) fn activate<T>(
     preparation: native::Preparation,
+    output: &Output,
     open_output: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<(HidingLease, Option<T>)> {
-    native::activate(HOOKS, preparation, open_output)
+    native::activate(hooks(output), preparation, open_output)
         .map(|(lease, device)| (HidingLease(lease), device))
         .map_err(device_error)
 }
 
-pub fn run_internal_task_if_requested() -> io::Result<bool> {
-    native::run_internal_task_if_requested(HOOKS).map_err(device_error)
+pub fn run_internal_task_if_requested(output: &Output) -> io::Result<bool> {
+    native::run_internal_task_if_requested(hooks(output)).map_err(device_error)
 }
 
 impl From<&ControllerState> for OwnedEntries {

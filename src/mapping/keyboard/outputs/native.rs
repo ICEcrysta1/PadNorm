@@ -7,16 +7,23 @@ use padnorm_platform::input;
 
 use super::super::Key as KeyboardKey;
 use super::super::State as KeyboardState;
-use crate::integrations::output::diagnostic;
+use crate::integrations::output::Output;
 use crate::mapping::injection::InputAction;
 use crate::mapping::injection::sync_buttons;
 
-#[derive(Default)]
 pub(crate) struct KeyboardOutput {
     held: KeyboardState,
+    output: Output,
 }
 
 impl KeyboardOutput {
+    pub(crate) fn new(output: Output) -> Self {
+        Self {
+            held: KeyboardState::default(),
+            output,
+        }
+    }
+
     pub(crate) fn sync(&mut self, desired: KeyboardState) -> io::Result<()> {
         // 逆序释放，修饰键先按后松。
         sync_buttons(
@@ -41,7 +48,7 @@ impl KeyboardOutput {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            diagnostic(message::err_input_keyboard_release(
+            self.output.diagnostic(message::err_input_keyboard_release(
                 &crate::integrations::errors::to_text(&error),
             ));
         }

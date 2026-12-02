@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn repeated_empty_keyboard_sync_needs_no_system_input() {
-    let mut output = KeyboardOutput::default();
+    let mut output = KeyboardOutput::new(Output::discard());
     // 空状态与重复释放不需要任何系统输入。
     output.sync(KeyboardState::default()).unwrap();
     output.release().unwrap();

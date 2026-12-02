@@ -16,6 +16,7 @@ use super::Message;
 use super::SortOrder;
 use crate::files::background::Background;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::Command;
 use crate::plugins::Diagnostic;
 use crate::plugins::PluginEntry;
@@ -52,6 +53,7 @@ impl PngHandle {
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
+    output: Output,
     registry: Arc<Registry>,
     pending_registry: Option<Arc<Registry>>,
     commands: mpsc::Sender<Command>,
@@ -79,8 +81,9 @@ pub(in crate::ui) struct Page {
 }
 
 impl Page {
-    pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake) -> Self {
+    pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake, output: Output) -> Self {
         Self {
+            output,
             registry: Arc::default(),
             pending_registry: None,
             commands,
@@ -320,21 +323,26 @@ impl Page {
         }
         let wake = self.wake.clone();
         let commands = self.commands.clone();
+        let output = self.output.clone();
         self.operation.run((), || {
             background_task(
-                Background::Save(Category::Plugin),
+                Background::Save(Category::Plugin, self.output.clone()),
                 move |_| match message {
                     Message::Toggle(id, enabled) => {
-                        manager::set_enabled(&id, enabled, &commands, &wake)
+                        manager::set_enabled(&id, enabled, &commands, &wake, &output)
                     }
                     Message::Install => match dialog::choose_manifest()? {
-                        Some(path) => manager::install(&path, &wake),
+                        Some(path) => manager::install(&path, &wake, &output),
                         None => Ok(()),
                     },
-                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
-                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    Message::Uninstall(path) => {
+                        manager::uninstall(&path, &commands, &wake, &output)
+                    }
+                    Message::Download(plugin) => {
+                        manager::install_online(&plugin, &commands, &wake, &output)
+                    }
                     Message::SaveConfiguration(path, expected, configuration) => {
-                        manager::save_configuration(&path, &expected, configuration, &wake)
+                        manager::save_configuration(&path, &expected, configuration, &wake, &output)
                     }
                     _ => unreachable!("仅文件和启停操作进入后台"),
                 },

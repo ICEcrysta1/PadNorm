@@ -25,10 +25,6 @@ pub fn launch() -> ExitCode {
     padnorm_i18n::set_language(crate::settings::system_language());
     let display = Display::new();
     let output = &display.output;
-    // 内部任务也会发布诊断，因此在分派任务之前接好显示出口。
-    if !output.connect() {
-        return ExitCode::FAILURE;
-    }
     match app::run_internal(output) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => {
@@ -36,7 +32,7 @@ pub fn launch() -> ExitCode {
                 let settings = crate::settings::Settings::load()?;
                 padnorm_i18n::set_language(settings.language);
                 app::run(output, &settings, |session| {
-                    super::window::run(screen, session)
+                    super::window::run(screen, session, output)
                 })
             }) {
                 Ok(()) => ExitCode::SUCCESS,

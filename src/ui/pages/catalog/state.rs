@@ -16,6 +16,7 @@ use padnorm_message::Text;
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models;
 use crate::settings::is_default_profile;
 use crate::ui::dialog;
@@ -25,6 +26,7 @@ use crate::ui::task::next_retry_delay;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {
+    output: Output,
     directory: PathBuf,
     selected: Option<&'static str>,
     snapshots: BTreeMap<&'static str, Arc<Snapshot>>,
@@ -81,8 +83,9 @@ pub(in crate::ui) enum Message {
 }
 
 impl Catalog {
-    pub(in crate::ui) fn new(directory: PathBuf, revision: Arc<AtomicU64>) -> Self {
+    pub(in crate::ui) fn new(directory: PathBuf, revision: Arc<AtomicU64>, output: Output) -> Self {
         Self {
+            output,
             directory,
             selected: None,
             snapshots: BTreeMap::new(),
@@ -96,7 +99,7 @@ impl Catalog {
 
     #[cfg(test)]
     pub(in crate::ui) fn new_test(directory: PathBuf) -> Self {
-        Self::new(directory, Arc::default())
+        Self::new(directory, Arc::default(), Output::discard())
     }
 
     #[cfg(test)]
@@ -386,7 +389,7 @@ impl Catalog {
             self.pending.extend(reconcile);
             let directory = self.directory.clone();
             background_task(
-                Background::Save(Category::Mapping),
+                Background::Save(Category::Mapping, self.output.clone()),
                 move |_| work(directory),
                 done,
             )

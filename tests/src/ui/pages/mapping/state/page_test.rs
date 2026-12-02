@@ -8,9 +8,11 @@ use super::*;
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
+    use crate::integrations::output::Event;
+    use crate::integrations::output::Level;
     use crate::mapping::gamepad::device::models::DeviceKind;
 
-    let _guard = crate::integrations::output::serial_guard();
+    let (output, events) = Output::capture();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -21,7 +23,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut page = Page::new(&baseline);
+    let mut page = Page::new(&baseline, output);
     assert!(!page.dirty());
 
     // 未脏：外部修改直接同步草稿，不报冲突。
@@ -37,6 +39,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     assert_eq!(page.draft, external);
     assert!(!page.dirty());
     assert!(!page.conflict);
+    assert!(events.try_recv().is_err());
 
     // 草稿脏：外部修改不得覆盖草稿，且必须报冲突。
     drop(page.update(
@@ -71,6 +74,12 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     assert_eq!(page.draft, draft);
     assert!(page.dirty());
     assert!(page.conflict);
+    let Event::Notification(notice) = events.try_recv().unwrap() else {
+        panic!("需要收到配置冲突通知");
+    };
+    assert_eq!(notice.category, Category::Mapping);
+    assert_eq!(notice.level, Level::Warning);
+    assert_eq!(notice.message, message::profile_external_change());
     // 草稿原始基线不被外部刷新覆盖；保存以原始基线为 base 三方合并，
     // 草稿改过的字段（East）与外部改动（West）都保留，不再整份覆盖或拒绝。
     assert_eq!(page.saved.profile, changed.profile);
@@ -119,6 +128,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     page.sync_baseline(&conflict, &index_only);
     assert_eq!(page.draft, draft);
     assert!(!page.conflict);
+    assert!(events.try_recv().is_err());
 
     // 放弃草稿回到基线：内存权威，不再读盘。
     drop(page.update(Message::Discard, &index_only, &Registry::default()));
@@ -153,7 +163,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut page = Page::new(&baseline);
+    let mut page = Page::new(&baseline, Output::discard());
     let registry = Registry::default();
     let south = GamepadButton::South;
     let paddle = GamepadButton::LeftPaddle;
@@ -177,7 +187,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     assert!(page.draft.layers[0].binding(paddle).is_none());
 
     let saved = page.saved.save(&directory, &page.draft).unwrap();
-    let mut page = Page::new(&saved);
+    let mut page = Page::new(&saved, Output::discard());
     drop(page.update(Message::OutputModel(None), &saved, &registry));
     drop(page.update(bind(south, GamepadButton::RightPaddle), &saved, &registry));
     assert_eq!(page.draft.layers, saved.profile.layers);
@@ -193,7 +203,6 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
 /// 修改恰好等于草稿内容，第二次修改也不能把草稿误判未脏而跟随走。
 #[test]
 fn consecutive_external_changes_preserve_dirty_draft() {
-    let _guard = crate::integrations::output::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -206,7 +215,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     let settings = crate::settings::Settings::load_at(&directory.join("settings.yaml")).unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let baseline = Snapshot::read(&directory, device).unwrap();
-    let mut page = Page::new(&baseline);
+    let mut page = Page::new(&baseline, Output::discard());
 
     // 用户草稿 B：South turbo（原始基线 saved 仍为 A）。
     let south = crate::mapping::GamepadButton::South;

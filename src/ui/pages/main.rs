@@ -18,11 +18,13 @@ use super::plugin;
 use super::setting;
 use crate::files::background::Background;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::plugins::repository;
 use crate::plugins::repository::Sources;
 use crate::plugins::repository::Update;
 use crate::plugins::runtime::PluginPhase;
+use crate::settings::Settings;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::theme::Palette;
@@ -59,14 +61,16 @@ pub(in crate::ui) enum Message {
 /// 两个页面共用的在线仓库目录及正在进行的刷新。
 #[derive(Clone)]
 struct OnlineCatalog {
+    output: Output,
     sources: Sources,
     catalog: repository::Catalog,
     refresh: Operation,
 }
 
 impl OnlineCatalog {
-    fn new(sources: Sources) -> Self {
+    fn new(sources: Sources, output: Output) -> Self {
         Self {
+            output,
             sources,
             catalog: repository::Catalog::default(),
             refresh: Operation::default(),
@@ -90,12 +94,15 @@ impl OnlineCatalog {
             let sources = self.sources.clone();
             let request = sources.clone();
             let mut catalog = self.catalog.clone();
+            let output = self.output.clone();
             background_task(
                 Background::Detached,
                 move |publish| {
-                    catalog.refresh(&request.list(), |update| {
-                        publish(Message::RepositoryUpdated(request.clone(), update));
-                    });
+                    catalog.refresh(
+                        &request.list(),
+                        |update| publish(Message::RepositoryUpdated(request.clone(), update)),
+                        &output,
+                    );
                     Ok(catalog)
                 },
                 move |result| Message::RepositoriesRefreshed(sources, result),
@@ -130,7 +137,7 @@ impl OnlineCatalog {
                 (Task::none(), true)
             }
             Err(error) => {
-                crate::integrations::output::error(Category::Settings, error);
+                self.output.error(Category::Settings, error);
                 (Task::none(), false)
             }
         }
@@ -142,23 +149,23 @@ impl MainPage {
         directory: PathBuf,
         commands: std::sync::mpsc::Sender<crate::mapping::gamepad::Command>,
         wake: padnorm_platform::wait::Wake,
-        repositories: crate::plugins::repository::Sources,
-        restore_mapping: bool,
-        selected_theme: Option<padnorm_plugin_api::ControlId>,
+        settings: &Settings,
         revision: Arc<AtomicU64>,
+        output: &Output,
     ) -> Self {
         Self {
             active: Page::Mapping,
-            catalog: Catalog::new(directory.clone(), revision),
-            online: OnlineCatalog::new(repositories.clone()),
+            catalog: Catalog::new(directory.clone(), revision, output.clone()),
+            online: OnlineCatalog::new(settings.repositories.clone(), output.clone()),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
-                repositories,
-                restore_mapping,
-                selected_theme,
+                settings.repositories.clone(),
+                settings.restore_mapping,
+                settings.theme.clone(),
+                output.clone(),
             ),
-            mapping: workspace::Workspace::new(),
-            plugin: plugin::Page::new(commands, wake),
+            mapping: workspace::Workspace::new(output.clone()),
+            plugin: plugin::Page::new(commands, wake, output.clone()),
         }
     }
 

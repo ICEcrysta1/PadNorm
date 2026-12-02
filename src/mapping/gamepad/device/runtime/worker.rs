@@ -27,6 +27,7 @@ use super::status::Status;
 use crate::files::catalog::watch::DeviceProfile;
 use crate::files::catalog::watch::Update;
 use crate::integrations::errors::to_text;
+use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
@@ -76,10 +77,7 @@ pub(crate) fn run(
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::integrations::output::error(
-                crate::integrations::output::Category::Isolation,
-                to_text(&error),
-            );
+            status.output.error(Category::Isolation, to_text(&error));
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -211,10 +209,9 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::integrations::output::error(
-                        crate::integrations::output::Category::Isolation,
-                        to_text(&error),
-                    );
+                    self.status
+                        .output
+                        .error(Category::Isolation, to_text(&error));
                 }
             }
             Update::Profile(next) => {
@@ -267,10 +264,7 @@ impl Runtime {
             match resumed {
                 Ok(()) => {
                     if let Err(error) = switched {
-                        crate::integrations::output::error(
-                            crate::integrations::output::Category::Mapping,
-                            to_text(&error),
-                        );
+                        self.status.output.error(Category::Mapping, to_text(&error));
                     }
                     None
                 }
@@ -428,7 +422,7 @@ impl Runtime {
         let capabilities = device.capabilities;
         let profile = self.profiles[model.id].clone();
         let output = profile.output_kind(model);
-        let opened = Session::open(&device, model, output, &mut self.sdl);
+        let opened = Session::open(&device, model, output, &mut self.sdl, &self.status.output);
         let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(
                 id.clone(),
@@ -495,10 +489,9 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::integrations::output::error(
-                crate::integrations::output::Category::Isolation,
-                to_text(&error),
-            );
+            self.status
+                .output
+                .error(Category::Isolation, to_text(&error));
         }
         true
     }
@@ -591,10 +584,11 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
+                        let output = self.status.output.clone();
                         let pending = crate::files::background::PendingSave::start();
                         std::thread::spawn(move || {
                             let _pending = pending;
-                            crate::plugins::manager::record_usage(started, worker_wake)
+                            crate::plugins::manager::record_usage(started, worker_wake, &output)
                         });
                     }
                     self.status

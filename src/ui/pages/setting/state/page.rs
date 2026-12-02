@@ -11,6 +11,7 @@ use iced_controls::runtime::Task;
 use super::Message;
 use crate::files::background::Background;
 use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::plugins::Registry;
 use crate::plugins::repository::Sources;
 use crate::settings::Language;
@@ -29,6 +30,7 @@ pub(in crate::ui::pages::setting) enum Work {
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
+    output: Output,
     path: PathBuf,
     saved: Sources,
     pub(in crate::ui::pages::setting) draft: Sources,
@@ -72,9 +74,11 @@ impl Page {
         sources: Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
+        output: Output,
     ) -> Self {
         let language = crate::settings::language();
         Self {
+            output,
             path,
             saved: sources.clone(),
             draft: sources,
@@ -128,7 +132,7 @@ impl Page {
         }
         let path = self.path.clone();
         background_task(
-            Background::Save(Category::Settings),
+            Background::Save(Category::Settings, self.output.clone()),
             move |_| {
                 let settings = Settings::reconcile_theme_at(&path)?;
                 let palette = theme::load(settings.theme.as_ref(), settings.language)?;
@@ -229,7 +233,7 @@ impl Page {
                         self.draft_mappings.retain(|id, _| !removed.contains(id));
                     }
                     Err(error) => {
-                        crate::integrations::output::error(Category::Settings, error);
+                        self.output.error(Category::Settings, error);
                     }
                 }
                 return Task::none();
@@ -326,7 +330,7 @@ impl Page {
                     self.address.clear();
                 }
                 Err(error) => {
-                    crate::integrations::output::error(
+                    self.output.error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -334,7 +338,7 @@ impl Page {
             },
             Message::Remove(url) => {
                 if let Err(error) = self.draft.remove(&url) {
-                    crate::integrations::output::error(
+                    self.output.error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -342,7 +346,7 @@ impl Page {
             }
             Message::Toggle(url, enabled) => {
                 if let Err(error) = self.draft.set_enabled(&url, enabled) {
-                    crate::integrations::output::error(
+                    self.output.error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -388,7 +392,7 @@ impl Page {
                     .collect();
                 return self.preferences.run(Work::Save, || {
                     background_task(
-                        Background::Save(Category::Settings),
+                        Background::Save(Category::Settings, self.output.clone()),
                         move |_| {
                             let mut palette = theme::Palette::default();
                             Settings::save_preferences_at(
@@ -413,7 +417,7 @@ impl Page {
                 let path = self.prepare_preferences();
                 return self.preferences.run(Work::Reload, || {
                     background_task(
-                        Background::Save(Category::Settings),
+                        Background::Save(Category::Settings, self.output.clone()),
                         move |_| {
                             Settings::reload_at(&path)?;
                             let settings = Settings::reconcile_theme_at(&path)?;

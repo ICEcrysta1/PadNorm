@@ -37,6 +37,7 @@ use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
 use crate::files::background::wait_for_saves;
 use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 use crate::settings::MIN_LEFT_WIDTH;
 use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
@@ -202,6 +203,7 @@ impl Panels {
 }
 
 struct Window {
+    output: Output,
     shutdown: Shutdown,
     closing: bool,
     titlebar: titlebar::Titlebar,
@@ -215,13 +217,18 @@ struct Window {
     errors: mpsc::Sender<io::Error>,
 }
 
-async fn finish_shutdown(mut shutdown: Shutdown, path: PathBuf, window: WindowLayout) {
+async fn finish_shutdown(
+    mut shutdown: Shutdown,
+    path: PathBuf,
+    window: WindowLayout,
+    output: Output,
+) {
     // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
     wait_for_saves().await;
     shutdown.request();
     let _ = shutdown.finished.changed().await;
     wait_for_saves().await;
-    let _ = Background::Save(crate::integrations::output::Category::App)
+    let _ = Background::Save(crate::integrations::output::Category::App, output)
         .run(move || {
             Settings::save_window_at(&path, window).map_err(|error| {
                 io::Error::other(padnorm_message::message::err_ui_save_layout(
@@ -253,6 +260,7 @@ pub(super) fn run(
         revision,
         shutdown,
     }: Session<'_>,
+    output: &Output,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
     let left_sidebar = left::Sidebar::new(commands.clone(), settings.debug, shutdown.wake.clone());
@@ -262,14 +270,14 @@ pub(super) fn run(
         directory,
         commands,
         shutdown.wake.clone(),
-        settings.repositories.clone(),
-        settings.restore_mapping,
-        settings.theme.clone(),
+        settings,
         revision,
+        output,
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
     let wait_for_theme = settings.theme.is_some();
+    let output = output.clone();
     iced_controls::runtime::application(
         move || {
             let mut main_page = main_page.clone();
@@ -282,6 +290,7 @@ pub(super) fn run(
             let load_theme = main_page.load_theme().map(Message::MainPage);
             (
                 Window {
+                    output: output.clone(),
                     shutdown: shutdown.clone(),
                     closing: false,
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
@@ -372,6 +381,7 @@ impl Window {
                     self.shutdown.clone(),
                     self.settings_path.clone(),
                     window,
+                    self.output.clone(),
                 ));
                 // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
                 window::latest()

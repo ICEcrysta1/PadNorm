@@ -377,11 +377,10 @@ enum ReleaseReason {
 }
 
 /// 宿主负责保存设置、记录诊断并保留应用的操作和清理错误。
-#[derive(Clone, Copy)]
 pub struct Hooks {
     pub persist: fn(Persistence, &Reconcile<'_>) -> io::Result<Vec<String>>,
     pub sync: fn(only_existing: bool) -> io::Result<()>,
-    pub report: fn(Event, io::Error),
+    pub report: Box<dyn Fn(Event, io::Error) + Send + Sync>,
     pub cleanup: fn(io::Error, io::Result<()>) -> io::Error,
 }
 
@@ -389,7 +388,7 @@ pub struct Hooks {
 pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
 
 impl GuardianPlan {
-    fn persist(&self, action: Persistence, hooks: Hooks) -> io::Result<Vec<String>> {
+    fn persist(&self, action: Persistence, hooks: &Hooks) -> io::Result<Vec<String>> {
         (hooks.persist)(action, &|desired, owned| {
             self.reconcile(action, desired, owned)
         })
@@ -476,7 +475,8 @@ impl HidingLease {
 
     /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
     fn open_xbox_output<T>(&self, open_output: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let mut suspended = suspend_device(&self.plan.device_instance_id, self.hooks.report)?;
+        let mut suspended =
+            suspend_device(&self.plan.device_instance_id, self.hooks.report.as_ref())?;
         let output = open_output()?;
         suspended.resume()?;
         Ok(output)
@@ -512,7 +512,7 @@ impl HidingLease {
             && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
         {
             // 正常退出由主进程内存完成所有权移交并覆盖设置；异常退出仍由监护独立处理。
-            let persisted = self.plan.persist(Persistence::Save, self.hooks);
+            let persisted = self.plan.persist(Persistence::Save, &self.hooks);
             if let Err(error) = persisted {
                 (self.hooks.report)(Event::PersistenceSave, error);
             }
@@ -702,7 +702,7 @@ pub fn activate<T>(
     })();
     match activated {
         Ok(prepared) => Ok((lease, prepared)),
-        Err(error) => Err((hooks.cleanup)(error, lease.release())),
+        Err(error) => Err((lease.hooks.cleanup)(error, lease.release())),
     }
 }
 
@@ -722,9 +722,13 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
             return Err(HidHideError::SuspendArguments.into());
         };
         let parent_pid = parent_pid.parse().map_err(io::Error::other)?;
-        if let Err(error) =
-            suspend_until_requested(instance_id, parent_pid, ready, resume, hooks.report)
-        {
+        if let Err(error) = suspend_until_requested(
+            instance_id,
+            parent_pid,
+            ready,
+            resume,
+            hooks.report.as_ref(),
+        ) {
             let exit_code = error.raw_os_error().unwrap_or(1);
             (hooks.report)(Event::SuspendRestore, error);
             std::process::exit(exit_code);
@@ -812,7 +816,7 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
         retry_forever(
             Duration::from_millis(500),
-            || restore(&plan, reason, hooks),
+            || restore(&plan, reason, &hooks),
             |error| (hooks.report)(Event::RestoreRetry, error),
         );
     }
@@ -957,7 +961,7 @@ fn restored_snapshot(plan: &GuardianPlan, mut current: Snapshot, retained: &[Str
     current
 }
 
-fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: Hooks) -> io::Result<()> {
+fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: &Hooks) -> io::Result<()> {
     let action = match reason {
         ReleaseReason::Requested => Persistence::Read,
         ReleaseReason::ParentExited => Persistence::Recover,
@@ -1157,20 +1161,20 @@ pub fn isolation_targets(device_id: &str) -> io::Result<Vec<String>> {
 }
 
 /// 独立进程持有恢复职责，创建虚拟设备失败或父进程退出时也会重新启用实体。
-struct SuspendedDevice {
+struct SuspendedDevice<'a> {
     resume: Handle,
-    report: fn(Event, io::Error),
+    report: &'a dyn Fn(Event, io::Error),
     process: Handle,
 }
 
-impl SuspendedDevice {
+impl SuspendedDevice<'_> {
     fn resume(&mut self) -> io::Result<()> {
         self.resume.signal()?;
         wait_device_task(&self.process)
     }
 }
 
-impl Drop for SuspendedDevice {
+impl Drop for SuspendedDevice<'_> {
     fn drop(&mut self) {
         if let Err(error) = self.resume() {
             (self.report)(Event::SuspendedRestore, error);
@@ -1178,7 +1182,10 @@ impl Drop for SuspendedDevice {
     }
 }
 
-fn suspend_device(instance_id: &str, report: fn(Event, io::Error)) -> io::Result<SuspendedDevice> {
+fn suspend_device<'a>(
+    instance_id: &str,
+    report: &'a dyn Fn(Event, io::Error),
+) -> io::Result<SuspendedDevice<'a>> {
     let prefix = format!(r"Local\VisionOutput.SuspendUsb.{}", std::process::id());
     let ready_name = format!("{prefix}.ready");
     let resume_name = format!("{prefix}.resume");
@@ -1211,7 +1218,7 @@ fn suspend_until_requested(
     parent_pid: u32,
     ready_name: &str,
     resume_name: &str,
-    report: fn(Event, io::Error),
+    report: &dyn Fn(Event, io::Error),
 ) -> io::Result<()> {
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, parent_pid) })?;
     let ready_name = wide(ready_name);

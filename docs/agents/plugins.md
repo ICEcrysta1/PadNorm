@@ -29,7 +29,7 @@ Vision_output/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── integrations/
 │   │   ├── mod.rs                     宿主适配模块的声明
-│   │   ├── output.rs                  对前端 crate 公开插件状态和结构化诊断的事件契约
+│   │   ├── output.rs                  对前端 crate 公开插件状态和结构化诊断，由调用方传入事件出口
 │   │   └── presentation.rs            提供通知文案键，按指定语言读取插件声明译文
 │   ├── settings/
 │   │   ├── mod.rs                     设置与映射配置模型的声明和导出
@@ -38,7 +38,7 @@ Vision_output/
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
 │   │   ├── io.rs                      调用 files 包读写和校验路径，保留结构化错误
-│   │   ├── background.rs              管理后台保存生命周期
+│   │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
 │   │   ├── store.rs                   全局设置及主题引用的合并保存与清理
 │   │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
 │   │   └── catalog/

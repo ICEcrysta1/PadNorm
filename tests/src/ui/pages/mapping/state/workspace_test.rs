@@ -13,7 +13,6 @@ use crate::ui::pages::catalog::Catalog;
 
 #[test]
 fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
-    let _guard = crate::integrations::output::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -33,7 +32,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         std::time::Instant::now(),
         std::sync::Arc::new(first_snapshot),
     )));
-    let mut workspace = Workspace::new();
+    let mut workspace = Workspace::new(Output::discard());
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
     workspace.select(Some(first), None, &catalog);
     assert_eq!(workspace.selected, Some(first.id));
@@ -132,7 +131,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let original = Snapshot::read(&directory, device).unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
-    let mut workspace = Workspace::new();
+    let mut workspace = Workspace::new(Output::discard());
     drop(catalog.select(Some(device)));
     workspace.select(Some(device), None, &catalog);
     drop(workspace.apply_catalog(

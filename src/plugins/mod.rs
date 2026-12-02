@@ -28,6 +28,8 @@ pub(crate) use registry::TriggerTarget;
 pub(crate) use registry::directory;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::publish;
+#[cfg(padnorm_desktop)]
+pub(crate) use registry::publish_current;
 pub use registry::registry;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::registry_version;

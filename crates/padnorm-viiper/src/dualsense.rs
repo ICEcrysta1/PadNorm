@@ -60,13 +60,13 @@ impl DualSense {
     pub unsafe fn open(
         path: &Path,
         model: Model,
-        cancel_reconnect: fn(u16, u32),
+        cancel_reconnect: impl Fn(u16, u32) + Send + Sync + 'static,
     ) -> io::Result<Self> {
         let symbol: &[u8] = match model {
             Model::Standard => b"CreateDualSenseDevice\0",
             Model::Edge => b"CreateDualSenseEdgeDevice\0",
         };
-        let server = unsafe { UsbIpServer::load(path, Some(cancel_reconnect))? };
+        let server = unsafe { UsbIpServer::load(path, Some(Box::new(cancel_reconnect)))? };
         let library = &server.library;
         let create: Create = unsafe { *library.get(symbol).map_err(io::Error::other)? };
         let set_output: SetOutput = unsafe {

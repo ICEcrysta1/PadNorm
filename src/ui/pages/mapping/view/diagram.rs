@@ -56,6 +56,8 @@ use super::positions::Groups;
 use super::positions::IMAGE_TOP;
 use super::positions::IMAGE_WIDTH;
 use crate::assets::gamepad;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::DeviceKind;
@@ -512,6 +514,7 @@ impl Diagram {
     pub(in crate::ui::pages::mapping) fn ready(
         &mut self,
         result: Result<Arc<Prepared>, Text>,
+        output: &Output,
     ) -> Task<Message> {
         let completed = self.prepare.active().copied();
         self.prepare.finish();
@@ -530,10 +533,7 @@ impl Diagram {
                 Some(frame)
             }
             Err(error) => {
-                crate::integrations::output::error(
-                    crate::integrations::output::Category::Mapping,
-                    error,
-                );
+                output.error(Category::Mapping, error);
                 None
             }
         };

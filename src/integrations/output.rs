@@ -3,7 +3,6 @@
 #[cfg(padnorm_desktop)]
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::OnceLock;
 use std::time::Instant;
 
 use padnorm_message::Language;
@@ -90,7 +89,7 @@ pub enum Event {
     AppFailure(Text),
 }
 
-/// 前端只需提供一个接收显示事件的回调。
+/// 前端提供一个接收显示事件的回调，将出口显式传给产生事件的任务。
 ///
 /// ```
 /// use padnorm::integrations::output::Category;
@@ -123,58 +122,31 @@ impl Output {
         (self.0)(event);
     }
 
-    /// 注册进程内共享的出口。已有接收方时返回 `false`。
-    pub fn connect(&self) -> bool {
-        CURRENT.set(self.clone()).is_ok()
+    pub(crate) fn error(&self, category: Category, message: impl Into<Text>) {
+        self.emit(Event::Notification(Notification {
+            category,
+            level: Level::Error,
+            message: message.into(),
+        }));
     }
-}
 
-static CURRENT: OnceLock<Output> = OnceLock::new();
-
-pub(crate) fn emit(event: Event) {
-    let output = CURRENT.get();
-    #[cfg(test)]
-    if output.is_none()
-        && let Event::Notification(notification) = event
-    {
-        tests::capture(notification);
-        return;
+    #[cfg(padnorm_desktop)]
+    pub(crate) fn warning(&self, category: Category, message: impl Into<Text>) {
+        self.emit(Event::Notification(Notification {
+            category,
+            level: Level::Warning,
+            message: message.into(),
+        }));
     }
-    if let Some(output) = output {
-        output.emit(event);
+
+    pub(crate) fn diagnostic(&self, text: Text) {
+        self.emit(Event::Diagnostic {
+            language: None,
+            text,
+        });
     }
-}
-
-pub(crate) fn error(category: Category, message: impl Into<Text>) {
-    emit(Event::Notification(Notification {
-        category,
-        level: Level::Error,
-        message: message.into(),
-    }));
-}
-
-#[cfg(padnorm_desktop)]
-pub(crate) fn warning(category: Category, message: impl Into<Text>) {
-    emit(Event::Notification(Notification {
-        category,
-        level: Level::Warning,
-        message: message.into(),
-    }));
-}
-
-pub(crate) fn diagnostic(text: Text) {
-    emit(Event::Diagnostic {
-        language: None,
-        text,
-    });
 }
 
 #[cfg(test)]
 #[path = "../../tests/src/integrations/output_test.rs"]
 mod tests;
-#[cfg(test)]
-pub(crate) use tests::drain;
-#[cfg(test)]
-pub(crate) use tests::drain_matching;
-#[cfg(test)]
-pub(crate) use tests::serial_guard;

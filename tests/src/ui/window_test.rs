@@ -371,17 +371,17 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::mapping::Page::new(&snapshot);
+    let output = Output::discard();
+    let mapping = pages::mapping::Page::new(&snapshot, output.clone());
     let profiles = catalog::Catalog::new_test(directory.clone());
     let (commands, _) = mpsc::channel();
     let mut other_config = pages::main::MainPage::new(
         directory.clone(),
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
-        Default::default(),
-        true,
-        None,
+        &settings,
         Arc::default(),
+        &output,
     );
     drop(other_config.select(Some(device), None));
     drop(
@@ -424,10 +424,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         .entry("00000000-0000-4000-8000-000000000001".into())
         .or_default()
         .enabled = false;
-    crate::plugins::publish(registry).unwrap();
+    crate::plugins::publish(registry, &output).unwrap();
     let (commands, _) = mpsc::channel();
-    let mut plugins =
-        pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
+    let mut plugins = pages::plugin::Page::new(
+        commands,
+        padnorm_platform::wait::Wake::new().unwrap(),
+        output.clone(),
+    );
     plugins.set_registry(crate::plugins::registry().unwrap());
     let catalog = crate::plugins::repository::Catalog::default();
     let original_language = padnorm_i18n::language();
@@ -446,6 +449,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Default::default(),
             true,
             None,
+            output.clone(),
         );
         drop(settings.update(pages::setting::Message::MappingsLoaded(
             Default::default(),
@@ -511,7 +515,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
     }
     crate::ui::display::set_language(original_language);
-    crate::plugins::publish((*previous_registry).clone()).unwrap();
+    crate::plugins::publish((*previous_registry).clone(), &output).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -671,7 +675,7 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
 
-fn test_window(debug: bool) -> (Window, crate::integrations::output::Output) {
+fn test_window(debug: bool) -> (Window, Output) {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -684,6 +688,7 @@ fn test_window(debug: bool) -> (Window, crate::integrations::output::Output) {
     let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     let window = Window {
+        output: display.output.clone(),
         shutdown: Shutdown {
             stop: Arc::default(),
             wake: wake.clone(),
@@ -696,10 +701,9 @@ fn test_window(debug: bool) -> (Window, crate::integrations::output::Output) {
             directory.clone(),
             commands,
             wake,
-            settings.repositories.clone(),
-            settings.restore_mapping,
-            settings.theme.clone(),
+            &settings,
             Arc::default(),
+            &display.output,
         ),
         screen: display.screen(),
         panels: Panels::new(settings.window),
@@ -776,8 +780,8 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
 
 #[test]
 fn exit_reports_layout_write_failure_through_notifications() {
-    let _guard = crate::integrations::output::serial_guard();
     let (window, _) = test_window(false);
+    let (output, events) = Output::capture();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -786,26 +790,26 @@ fn exit_reports_layout_write_failure_through_notifications() {
             window.shutdown.clone(),
             window.settings_path.clone(),
             WindowLayout::default(),
+            output.clone(),
         ))
     };
     finish();
-    assert!(crate::integrations::output::drain().is_empty());
+    assert!(events.try_recv().is_err());
     // 以同名目录阻断 settings.yaml 的读取和写入。
     std::fs::remove_file(&window.settings_path).unwrap();
     std::fs::create_dir(&window.settings_path).unwrap();
     let error =
         Settings::save_window_at(&window.settings_path, WindowLayout::default()).unwrap_err();
     finish();
-    let batch = crate::integrations::output::drain();
-    assert_eq!(batch.len(), 1);
+    let Event::Notification(notice) = events.try_recv().unwrap() else {
+        panic!("需要收到窗口布局写入失败通知");
+    };
+    assert_eq!(notice.category, crate::integrations::output::Category::App);
     assert_eq!(
-        batch[0].category,
-        crate::integrations::output::Category::App
-    );
-    assert_eq!(
-        batch[0].message,
+        notice.message,
         padnorm_message::message::err_ui_save_layout(&crate::integrations::errors::to_text(&error)),
     );
+    assert!(events.try_recv().is_err());
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

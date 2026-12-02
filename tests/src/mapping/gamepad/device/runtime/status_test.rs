@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-
 use super::*;
 use crate::mapping::gamepad::discovery::Connection;
 
@@ -24,10 +22,8 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
         arrival,
         ..device.clone()
     };
-    let (updates, received) = mpsc::channel();
-    let mut status = Status::new(Output::new(move |event| {
-        let _ = updates.send(event);
-    }));
+    let (output, received) = Output::capture();
+    let mut status = Status::new(output);
     status.devices.push(failed.clone());
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
@@ -79,11 +75,8 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
 
 #[test]
 fn discovery_error_updates_when_its_text_changes() {
-    let _guard = crate::integrations::output::serial_guard();
-    let (updates, received) = mpsc::channel();
-    let mut status = Status::new(Output::new(move |event| {
-        let _ = updates.send(event);
-    }));
+    let (output, received) = Output::capture();
+    let mut status = Status::new(output);
     let mut attempts = BTreeMap::new();
     for (message, expected) in [
         ("盘点设备第一次失败", 1),
@@ -96,10 +89,14 @@ fn discovery_error_updates_when_its_text_changes() {
             &mut attempts,
             |_| None,
         );
-        assert_eq!(
-            crate::integrations::output::drain_matching("盘点设备").len(),
-            expected
-        );
+        let events: Vec<_> = received.try_iter().collect();
+        assert_eq!(events.len(), expected);
+        assert!(events.iter().all(|event| matches!(
+            event,
+            Event::Notification(notification)
+                if notification.category == Category::Device
+                    && notification.message == Text::from(message)
+        )));
     }
     assert_eq!(
         status.discovery_error,

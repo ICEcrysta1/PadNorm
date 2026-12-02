@@ -20,6 +20,8 @@ use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 
 use super::*;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
     render_in(Language::ZhHans, text)
@@ -921,9 +923,14 @@ fn worker_entry() {
         super::super::worker::run(
             std::path::Path::new(&directory),
             &endpoint,
-            |language, text| {
-                padnorm_platform::notification::diagnostic(render_in(language, text));
-            },
+            &Output::new(|event| {
+                if let Event::Diagnostic { language, text } = event {
+                    padnorm_platform::notification::diagnostic(render_in(
+                        language.unwrap_or(Language::ZhHans),
+                        &text,
+                    ));
+                }
+            }),
         )
         .unwrap();
     }

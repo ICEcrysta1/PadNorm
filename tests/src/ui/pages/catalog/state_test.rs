@@ -12,6 +12,7 @@ use super::Catalog;
 use super::Message;
 use crate::files::catalog::Snapshot;
 use crate::files::catalog::load_active;
+use crate::integrations::output::Output;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -146,7 +147,6 @@ fn synced_refreshes_baseline_without_mapping_page() {
 /// 配置操作语义回归：busy/profile_edit 守卫与写回基线语义与原映射页一致。
 #[test]
 fn profile_operations_keep_busy_guards_and_baseline_semantics() {
-    let _guard = crate::integrations::output::serial_guard();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -450,7 +450,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
-    let mut workspace = workspace::Workspace::new();
+    let mut workspace = workspace::Workspace::new(Output::discard());
     workspace.ensure_page(&snapshot);
     assert!(!workspace.dirty(device.id));
 

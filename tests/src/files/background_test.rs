@@ -1,8 +1,9 @@
 use super::*;
+use crate::integrations::output::Event;
 
 #[test]
 fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
-    let _guard = output::serial_guard();
+    let (output, events) = Output::capture();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -12,7 +13,7 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
 
         let (entered, started) = tokio::sync::oneshot::channel();
         let (release, ready) = std::sync::mpsc::channel();
-        let save = Background::Save(Category::Mapping).run(move || {
+        let save = Background::Save(Category::Mapping, output).run(move || {
             entered.send(()).unwrap();
             ready.recv().unwrap();
             Err::<(), _>(io::Error::other(
@@ -40,11 +41,13 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
             .unwrap();
         // 像关闭时丢弃页面完成消息一样，无须取任务结果就能得到报错。
         drop(saving);
-        let batch = output::drain();
-        assert_eq!(batch.len(), 1);
-        assert_eq!(batch[0].category, Category::Mapping);
+        let Event::Notification(notice) = events.try_recv().unwrap() else {
+            panic!("保存失败应投递通知");
+        };
+        assert!(events.try_recv().is_err());
+        assert_eq!(notice.category, Category::Mapping);
         assert_eq!(
-            batch[0].message,
+            notice.message,
             padnorm_message::message::err_mapping_external_change()
         );
     });

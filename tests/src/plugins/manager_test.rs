@@ -10,6 +10,7 @@ use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DiagnosticLevel;
 
 use super::*;
+use crate::integrations::output::Event;
 
 fn error_text(error: io::Error) -> String {
     render_in(Language::ZhHans, &Text::from(error)).into_owned()
@@ -54,6 +55,12 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(source.join("debug.log"), "不应安装").unwrap();
         fs::write(source.join("settings/private.yaml"), "不应安装").unwrap();
         let wake = Wake::new().unwrap();
+        let (output, events) = Output::capture();
+        crate::plugins::publish_current(&output).unwrap();
+        let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
+            panic!("启动时应发布插件注册表");
+        };
+        assert!(snapshot.entries().is_empty());
         let declared = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         for files in [
             "[]",
@@ -66,13 +73,17 @@ fn local_install_preferences_refresh_and_uninstall() {
                 declared.replace("[main.lua, settings/options.yaml]", files),
             )
             .unwrap();
-            assert!(install(&source.join("manifest.yaml"), &wake).is_err());
+            assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
             assert!(registry().unwrap().entries().is_empty());
             assert!(!directory().unwrap().join("offline/source").exists());
         }
         fs::write(source.join("manifest.yaml"), declared).unwrap();
-        install(&source.join("manifest.yaml"), &wake).unwrap();
+        install(&source.join("manifest.yaml"), &wake, &output).unwrap();
         let installed = registry().unwrap();
+        let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
+            panic!("安装后应发布插件注册表");
+        };
+        assert!(std::sync::Arc::ptr_eq(&snapshot, &installed));
         let installed_directory = &installed.entries()[0].directory;
         assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
         assert!(installed_directory.join("manifest.yaml").is_file());
@@ -107,7 +118,14 @@ fn local_install_preferences_refresh_and_uninstall() {
             value: Some(Control::Button(padnorm_plugin_api::Button::East)),
         };
         let installed_directory = &installed.entries()[0].directory;
-        save_configuration(installed_directory, &expected, configuration.clone(), &wake).unwrap();
+        save_configuration(
+            installed_directory,
+            &expected,
+            configuration.clone(),
+            &wake,
+            &output,
+        )
+        .unwrap();
         assert_eq!(registry().unwrap().configuration(GUID), configuration);
         assert_eq!(
             with_preferences(Registry::load(&directory().unwrap()).unwrap())
@@ -129,11 +147,25 @@ fn local_install_preferences_refresh_and_uninstall() {
             ["activation", "enabled", "strength"]
         );
         assert!(
-            save_configuration(installed_directory, &expected, expected.clone(), &wake).is_err()
+            save_configuration(
+                installed_directory,
+                &expected,
+                expected.clone(),
+                &wake,
+                &output
+            )
+            .is_err()
         );
         let mut reset = configuration.clone();
         reset.fields[1].control = expected.fields[1].control.clone();
-        save_configuration(installed_directory, &configuration, reset.clone(), &wake).unwrap();
+        save_configuration(
+            installed_directory,
+            &configuration,
+            reset.clone(),
+            &wake,
+            &output,
+        )
+        .unwrap();
         assert!(
             !registry().unwrap().preferences[GUID]
                 .config
@@ -141,7 +173,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert_eq!(registry().unwrap().configuration(GUID), reset);
         let target = installed.button_targets()[0].clone();
-        assert!(install(&source.join("manifest.yaml"), &wake).is_err());
+        assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
         let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         fs::write(
             source.join("manifest.yaml"),
@@ -151,7 +183,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         )
         .unwrap();
         assert!(
-            error_text(install(&source.join("manifest.yaml"), &wake).unwrap_err())
+            error_text(install(&source.join("manifest.yaml"), &wake, &output).unwrap_err())
                 .contains("相同 GUID")
         );
         fs::write(source.join("manifest.yaml"), &original).unwrap();
@@ -175,7 +207,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             second_source.join("settings/options.yaml"),
         )
         .unwrap();
-        install(&second_source.join("manifest.yaml"), &wake).unwrap();
+        install(&second_source.join("manifest.yaml"), &wake, &output).unwrap();
         let both = registry().unwrap();
         assert_eq!(both.manifests().len(), 2);
         assert!(both.manifests().iter().all(|item| item.id == "local"));
@@ -204,7 +236,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                 }
             }
         });
-        set_enabled(GUID, true, &commands, &wake).unwrap();
+        set_enabled(GUID, true, &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().enabled(GUID));
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
         let theme = padnorm_plugin_api::ControlId {
@@ -250,7 +282,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             Some(theme.clone()),
         );
         assert_eq!(registry().unwrap().themes().count(), 1);
-        set_enabled(GUID, false, &commands, &wake).unwrap();
+        set_enabled(GUID, false, &commands, &wake, &output).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().themes().count(), 0);
         assert!(target.plugin(&registry().unwrap()).is_some());
@@ -279,7 +311,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         )
         .unwrap();
         assert_eq!(saved, selected);
-        set_enabled(GUID, true, &commands, &wake).unwrap();
+        set_enabled(GUID, true, &commands, &wake, &output).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path)
                 .unwrap()
@@ -299,7 +331,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             |_| Ok(()),
         )
         .unwrap();
-        record_usage(vec![GUID.into()], wake.clone());
+        record_usage(vec![GUID.into()], wake.clone(), &output);
         let reloaded = with_preferences(Registry::load(&directory().unwrap()).unwrap()).unwrap();
         assert!(reloaded.enabled(GUID));
         assert!(reloaded.last_used(GUID) > 0);
@@ -307,7 +339,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert_eq!(reloaded.last_used(SECOND_GUID), 0);
         assert!(!reloaded.preferences.contains_key("local"));
         assert!(
-            error_text(install_downloaded(GUID, &source, &commands, &wake).unwrap_err())
+            error_text(install_downloaded(GUID, &source, &commands, &wake, &output).unwrap_err())
                 .contains("本地")
         );
         const ONLINE_GUID: &str = "00000000-0000-4000-8000-000000000002";
@@ -324,7 +356,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         .unwrap();
         fs::write(online_source.join("debug.log"), "不应安装").unwrap();
         fs::write(online_source.join("settings/private.yaml"), "不应安装").unwrap();
-        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake).unwrap();
+        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap();
         let online = registry().unwrap();
         let online_entry = online
             .entries()
@@ -354,9 +386,16 @@ fn local_install_preferences_refresh_and_uninstall() {
             panic!("应为滑块");
         };
         *value = 50.0;
-        save_configuration(&online_directory, &expected_online, edited_online, &wake).unwrap();
-        set_enabled(ONLINE_GUID, true, &commands, &wake).unwrap();
-        record_usage(vec![ONLINE_GUID.into()], wake.clone());
+        save_configuration(
+            &online_directory,
+            &expected_online,
+            edited_online,
+            &wake,
+            &output,
+        )
+        .unwrap();
+        set_enabled(ONLINE_GUID, true, &commands, &wake, &output).unwrap();
+        record_usage(vec![ONLINE_GUID.into()], wake.clone(), &output);
         // 在线更新失败恢复文件、偏好和快照，不改变本地插件。
         let used = registry().unwrap().last_used(ONLINE_GUID);
         fs::write(
@@ -376,7 +415,9 @@ fn local_install_preferences_refresh_and_uninstall() {
         let saved_preferences = preferences.with_extension("saved");
         fs::rename(&preferences, &saved_preferences).unwrap();
         fs::create_dir(&preferences).unwrap();
-        assert!(install_downloaded(ONLINE_GUID, &online_source, &commands, &wake).is_err());
+        assert!(
+            install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).is_err()
+        );
         assert_eq!(
             fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
             online_manifest
@@ -384,7 +425,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(registry().unwrap().enabled(ONLINE_GUID));
         fs::remove_dir(&preferences).unwrap();
         fs::rename(saved_preferences, &preferences).unwrap();
-        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake).unwrap();
+        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap();
         let updated = registry().unwrap();
         assert_eq!(
             updated
@@ -413,12 +454,12 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed.entries()[0].directory.join("manifest.yaml")).unwrap(),
             original
         );
-        uninstall(&online_directory, &commands, &wake).unwrap();
+        uninstall(&online_directory, &commands, &wake, &output).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
         );
-        uninstall(&installed.entries()[0].directory, &commands, &wake).unwrap();
+        uninstall(&installed.entries()[0].directory, &commands, &wake, &output).unwrap();
         selected.theme = None;
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
@@ -431,13 +472,13 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert_eq!(registry().unwrap().entries().len(), 1);
         assert!(!registry().unwrap().enabled(SECOND_GUID));
-        uninstall(&second_directory, &commands, &wake).unwrap();
+        uninstall(&second_directory, &commands, &wake, &output).unwrap();
         stopped.join().unwrap();
         assert!(registry().unwrap().entries().is_empty());
         assert!(source.join("main.lua").is_file());
         assert!(target.plugin(&registry().unwrap()).is_none());
         // 重新安装、控制表重排后，保留在草稿中的引用仍指向原 GUID 和控件 ID。
-        install(&source.join("manifest.yaml"), &wake).unwrap();
+        install(&source.join("manifest.yaml"), &wake, &output).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().configuration(GUID), reset);
@@ -446,7 +487,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",
             )
             .unwrap();
-        assert!(install(&source.join("manifest.yaml"), &wake).is_err());
+        assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
         assert_eq!(registry().unwrap().entries().len(), 1);
         return;
     }

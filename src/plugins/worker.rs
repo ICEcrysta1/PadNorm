@@ -6,7 +6,6 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use padnorm_message::Language;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::process::connect_worker;
@@ -19,8 +18,10 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 
-pub(crate) fn run_if_requested(report: impl Fn(Language, &Text)) -> io::Result<bool> {
+pub(crate) fn run_if_requested(output: &Output) -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(OsStr::new("--plugin-worker")) {
         return Ok(false);
@@ -31,15 +32,11 @@ pub(crate) fn run_if_requested(report: impl Fn(Language, &Text)) -> io::Result<b
     let endpoint = args
         .next()
         .ok_or_else(|| io::Error::other(message::err_plugin_worker_endpoint()))?;
-    run(Path::new(&directory), &endpoint, report)?;
+    run(Path::new(&directory), &endpoint, output)?;
     Ok(true)
 }
 
-pub(super) fn run(
-    directory: &Path,
-    endpoint: &OsStr,
-    report: impl Fn(Language, &Text),
-) -> io::Result<()> {
+pub(super) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -63,7 +60,7 @@ pub(super) fn run(
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(message::err_theme_unavailable(&id).into());
                     }
-                    let session = Session::load(directory)?;
+                    let session = Session::load(directory, output)?;
                     let colors = session.theme(&id, &configuration, language).await?;
                     send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(colors)))).await?;
                     return Ok(());
@@ -74,7 +71,7 @@ pub(super) fn run(
                 }
                 _ => return Err(message::err_plugin_missing_start().into()),
             };
-            let mut session = Session::load(directory)?;
+            let mut session = Session::load(directory, output)?;
             loop {
                 // Init 与重配共用执行入口，Lua 时钟从本次回调完成时起算。
                 session.init(&manifest, &configuration, language).await?;
@@ -124,7 +121,10 @@ pub(super) fn run(
             let error = worker_error(error.as_ref());
             let diagnostic = message::err_plugin_execution_failed(&error);
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error))).await;
-            report(language, &diagnostic);
+            output.emit(Event::Diagnostic {
+                language: Some(language),
+                text: diagnostic,
+            });
         }
         Ok(())
     })
