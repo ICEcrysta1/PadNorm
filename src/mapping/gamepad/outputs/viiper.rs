@@ -3,11 +3,11 @@
 use std::io;
 use std::path::Path;
 
+use padnorm_i18n::message;
 use padnorm_viiper::Feedback;
 
 use super::dualsense;
 use super::xbox;
-use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;

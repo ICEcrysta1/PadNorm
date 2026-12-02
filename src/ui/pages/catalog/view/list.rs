@@ -9,6 +9,7 @@ use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text::caption;
 use iced_controls::text::label;
+use padnorm_i18n::message;
 
 use super::super::Catalog;
 use super::super::Message;
@@ -18,7 +19,6 @@ use super::menu;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::theme::Palette;
 

@@ -3,13 +3,13 @@
 use std::collections::BTreeSet;
 
 use iced_controls::runtime::Task;
+use padnorm_i18n::message;
 
 use super::super::view::diagram;
 use super::BindingEdit;
 use super::Message;
 use super::Selection;
 use crate::files::catalog::Snapshot;
-use crate::i18n::message;
 use crate::mapping::ButtonBinding;
 use crate::mapping::TouchpadAction;
 use crate::mapping::TouchpadSide;

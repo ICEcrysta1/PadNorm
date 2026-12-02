@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
 
+use padnorm_i18n::message;
 use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
@@ -13,7 +14,6 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::apply_draft_diff;
-use crate::i18n::message;
 use crate::mapping::TargetRole;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisConfig;

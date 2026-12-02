@@ -2,9 +2,8 @@
 
 use std::io;
 
+use padnorm_i18n::message;
 use padnorm_platform::notification;
-
-use crate::i18n::message;
 
 type DesktopEntry = fn() -> io::Result<()>;
 
@@ -26,7 +25,7 @@ pub fn run() -> io::Result<()> {
 /// 处理内部任务，正式启动时返回桌面入口。
 #[cfg(padnorm_desktop)]
 fn prepare() -> io::Result<Option<DesktopEntry>> {
-    crate::i18n::set_language(crate::settings::Language::default());
+    crate::settings::set_language(crate::settings::system_language());
     let internal = crate::plugins::run_if_requested()?
         || crate::mapping::gamepad::run_internal_task_if_requested()?;
     Ok((!internal).then_some(run_window))
@@ -48,7 +47,7 @@ fn run_window() -> std::io::Result<()> {
 
     let settings =
         settings::Settings::load().map_err(|error| io::Error::other(error.to_string()))?;
-    crate::i18n::set_language(settings.language);
+    crate::settings::set_language(settings.language);
     let config_directory = crate::files::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let (observations, catalog_feed) = CatalogFeed::channel();

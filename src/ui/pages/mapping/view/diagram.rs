@@ -43,6 +43,7 @@ use iced_controls::render::widget::Tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
+use padnorm_i18n::message;
 use serde::Deserialize;
 
 use super::super::Message;
@@ -54,7 +55,6 @@ use super::positions::Groups;
 use super::positions::IMAGE_TOP;
 use super::positions::IMAGE_WIDTH;
 use crate::assets::gamepad;
-use crate::i18n::message;
 use crate::mapping::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::DeviceKind;

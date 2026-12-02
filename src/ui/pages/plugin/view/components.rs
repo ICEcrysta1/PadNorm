@@ -12,6 +12,7 @@ use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
@@ -19,7 +20,6 @@ use super::super::state::Filter;
 use super::super::state::PngHandle;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
-use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::ui::theme::Palette;
 
@@ -81,7 +81,7 @@ pub(super) fn sort_menu(
         palette,
         row![
             operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
-            control_text::caption(palette, format!("· {}", current.label())),
+            control_text::caption(palette, padnorm_i18n::display::sort_label(current.label())),
         ]
         .spacing(6)
         .align_y(iced_controls::layout::Center),

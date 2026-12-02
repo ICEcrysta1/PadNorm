@@ -8,10 +8,10 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use super::ControllerState;
-use super::Language;
 use super::Settings;
 use super::WindowLayout;
 use crate::files::io::create_if_missing;
+use crate::settings::Language;
 use crate::settings::MIN_LEFT_WIDTH;
 use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
@@ -129,7 +129,7 @@ fn window_layout_uses_memory_and_overwrites_external_edits() {
     let legacy = "debug: false\ndevices:\n  dualsense_5: {}\n";
     assert_eq!(
         Settings::parse(legacy).unwrap().language,
-        Language::default()
+        crate::settings::system_language()
     );
     for (locale, language) in [
         ("en", Language::En),

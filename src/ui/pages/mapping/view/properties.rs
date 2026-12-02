@@ -22,6 +22,10 @@ use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;
+use padnorm_i18n::display::milliseconds;
+use padnorm_i18n::display::percent;
+use padnorm_i18n::display::sensitivity;
+use padnorm_i18n::message;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::Manifest;
@@ -35,12 +39,6 @@ use super::icons::target_icon;
 use crate::assets::action;
 use crate::assets::keys::button_icon;
 use crate::assets::navigation;
-use crate::i18n::button_label;
-use crate::i18n::localized_text;
-use crate::i18n::message;
-use crate::i18n::milliseconds;
-use crate::i18n::percent;
-use crate::i18n::sensitivity;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
 use crate::mapping::GamepadButton;
@@ -67,6 +65,7 @@ use crate::plugins::ButtonTarget;
 use crate::plugins::Registry;
 use crate::plugins::StickTarget;
 use crate::plugins::TriggerTarget;
+use crate::plugins::localized_text;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
 use crate::ui::theme;
@@ -79,7 +78,7 @@ fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclara
         return message::err_plugin_unloaded(&key.plugin, &key.id);
     };
     let default_language = manifest.default_language.as_deref();
-    crate::i18n::display::control_title(
+    padnorm_i18n::display::control_title(
         localized_text(&manifest.name, default_language),
         localized_text(&control.name, default_language),
     )
@@ -553,7 +552,7 @@ fn binding_fields<'a>(
             output_buttons,
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
-            move |button| button_label(*button, output).to_owned(),
+            move |button| button.label(output).to_owned(),
             move |button| {
                 graphics::Icon::from(button_icon(button, output, palette.mapping_icon_foreground))
             },
@@ -1057,7 +1056,7 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 mod tests;
 
 fn curve_labels() -> [std::borrow::Cow<'static, str>; 4] {
-    let (minimum, maximum, output_maximum) = crate::i18n::display::PERCENT_SCALE_LABELS;
+    let (minimum, maximum, output_maximum) = padnorm_i18n::display::PERCENT_SCALE_LABELS;
     [
         message::mapping_curve_output().into(),
         minimum.into(),

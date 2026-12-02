@@ -1,22 +1,48 @@
 //! 设备隔离与手柄持久设置的衔接。
 
+use std::fmt;
 use std::io;
 
+use padnorm_i18n::message;
 use padnorm_platform::discovery;
 use padnorm_platform::hiding as native;
+use padnorm_platform::hiding::ErrorKind;
 use padnorm_platform::hiding::Event;
 use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::OwnedEntries;
 use padnorm_platform::hiding::Persistence;
 use padnorm_platform::hiding::Reconcile;
 
-use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::settings::ControllerState;
 use crate::settings::Settings;
 
 #[derive(Debug)]
-pub(crate) struct IsolationError(pub native::Error);
+struct IsolationError(native::Error);
+
+impl fmt::Display for IsolationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (label, with_detail) = match self.0.kind() {
+            ErrorKind::Busy => (message::err_isolation_busy(), false),
+            ErrorKind::InvalidResponse => (message::err_isolation_invalid_response(), true),
+            ErrorKind::IsolationUnconfirmed => (message::err_isolation_unconfirmed(), false),
+            ErrorKind::RestoreTimedOut => (message::err_isolation_restore_timeout(), false),
+            ErrorKind::RestoreFailed => (message::err_isolation_restore_failed(), true),
+            ErrorKind::IncompatibleSettings => {
+                (message::err_isolation_incompatible_settings(), true)
+            }
+            ErrorKind::SettingsChanged => (message::err_isolation_settings_changed(), false),
+            ErrorKind::PreparationFailed => (message::err_isolation_preparation_failed(), true),
+            ErrorKind::PreparationTimedOut => (message::err_isolation_preparation_timeout(), false),
+            ErrorKind::InvalidDevice => (message::err_isolation_invalid_device(), false),
+        };
+        if with_detail {
+            formatter.write_str(&message::message_context(label, &self.0))
+        } else {
+            formatter.write_str(label)
+        }
+    }
+}
 
 impl std::error::Error for IsolationError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {

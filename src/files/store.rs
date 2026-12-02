@@ -8,18 +8,19 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_i18n::display::error_at;
+use padnorm_i18n::message;
+
 use super::io::read_if_present;
 use super::io::read_text;
 use super::io::repair_file;
 use super::io::save_config;
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
-use crate::settings::Language;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
 use crate::settings::WindowLayout;
+use crate::settings::system_language;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -92,7 +93,7 @@ impl Settings {
 
     /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
     fn default_content() -> io::Result<String> {
-        let language = serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+        let language = serde_saphyr::to_string(&system_language()).map_err(io::Error::other)?;
         Ok(format!(
             "language: {language}\n{}",
             include_str!("../../config/settings.yaml")

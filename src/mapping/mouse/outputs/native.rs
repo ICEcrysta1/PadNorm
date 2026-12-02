@@ -2,11 +2,11 @@
 
 use std::io;
 
+use padnorm_i18n::message;
 use padnorm_platform::input;
 
 use super::super::Action as MouseAction;
 use super::super::State as MouseState;
-use crate::i18n::message;
 use crate::mapping::injection::InputAction;
 use crate::mapping::injection::sync_buttons;
 

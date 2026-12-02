@@ -1,17 +1,45 @@
 //! 通用文件操作的应用入口与错误本地化。
 
+use std::fmt;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
 use ::files::FileError;
+use ::files::PathError;
 pub(crate) use ::files::WriteMode;
-
-use crate::i18n::display::error_at;
-use crate::i18n::message;
+use padnorm_i18n::display::error_at;
+use padnorm_i18n::message;
 
 pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBuf> {
-    ::files::checked_target(root, relative).map_err(crate::i18n::paths::localize)
+    ::files::checked_target(root, relative).map_err(|error| {
+        let kind = error.kind();
+        match error.downcast::<PathError>() {
+            Ok(error) => io::Error::new(kind, LocalizedPathError(error)),
+            Err(error) => error,
+        }
+    })
+}
+
+#[derive(Debug)]
+struct LocalizedPathError(PathError);
+
+impl fmt::Display for LocalizedPathError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match &self.0 {
+            PathError::Relative(path) => message::err_path_relative(&path.display()),
+            PathError::Parent(path) => message::err_path_parent(&path.display()),
+            PathError::Outside(path) => message::err_path_outside(&path.display()),
+            PathError::Link(path) => message::err_path_link(&path.display()),
+        };
+        formatter.write_str(&text)
+    }
+}
+
+impl std::error::Error for LocalizedPathError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
 }
 
 pub(crate) fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {

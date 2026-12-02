@@ -5,18 +5,18 @@ use std::fmt::Display;
 
 macro_rules! render_for_language {
     (($key:ident $args:tt) $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
-        match $crate::i18n::language() {
-            $($crate::i18n::Language::$variant => i18n!(@render $locale $key $args),)+
+        match $crate::language() {
+            $($crate::Language::$variant => i18n!(@render $locale $key $args),)+
         }
     };
 }
 
 macro_rules! i18n {
     (@render $locale:ident $key:ident ()) => {
-        $crate::i18n::locales::$locale::message!($key)
+        $crate::locales::$locale::message!($key)
     };
     (@render $locale:ident $key:ident ($($args:tt)+)) => {
-        format!($crate::i18n::locales::$locale::message!($key), $($args)+)
+        format!($crate::locales::$locale::message!($key), $($args)+)
     };
     ($key:ident $(, $($args:tt)+)?) => {
         languages!(render_for_language ($key ($($($args)+)?)))
@@ -25,13 +25,13 @@ macro_rules! i18n {
 
 macro_rules! messages {
     ($($(#[$meta:meta])* $key:ident),+ $(,)?) => {
-        $($(#[$meta])* pub(crate) fn $key() -> &'static str { i18n!($key) })+
+        $($(#[$meta])* pub fn $key() -> &'static str { i18n!($key) })+
     };
 }
 
 macro_rules! formatted_messages {
     ($($key:ident($($name:ident: $kind:ident),+) => ($($args:tt)+);)+) => {
-        $(pub(crate) fn $key($($name: &(impl $kind + ?Sized)),+) -> String {
+        $(pub fn $key($($name: &(impl $kind + ?Sized)),+) -> String {
             i18n!($key, $($args)+)
         })+
     };
@@ -326,7 +326,6 @@ messages! {
     mouse_wheel_right,
     app_error_title,
     err_device_thread_panicked,
-    #[cfg(not(padnorm_desktop))]
     err_desktop_backend_unavailable,
     err_program_directory,
     err_settings_positive_height,
@@ -447,7 +446,6 @@ messages! {
     err_ui_layout_outline,
     err_ui_layout_anchor,
     err_ui_layout_incomplete,
-    #[cfg(not(test))]
     message_title,
     message_mapping,
     message_settings,
@@ -462,7 +460,7 @@ formatted_messages! {
     ui_minutes_ago(minutes: Display) => (minutes);
     ui_hours_ago(hours: Display) => (hours);
     ui_days_ago(days: Display) => (days);
-    mapping_breadcrumb(layer: Display) => (layer);
+    mapping_breadcrumb(device: Display, profile: Display) => (device, profile);
     err_device_sdl_load(path: Display, error: Display) => (path, error = error);
     profile_import_dialog_error(error: Display) => (error = error);
     profile_export_dialog_error(error: Display) => (error = error);
@@ -488,6 +486,13 @@ formatted_messages! {
     err_settings_missing_device(device: Display) => (device = device);
     err_settings_invalid_name(name: Display) => (name = name);
     err_mapping_delete_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
+    err_path_relative(path: Display) => (path = path);
+    err_path_parent(path: Display) => (path = path);
+    err_path_outside(path: Display) => (path = path);
+    err_path_link(path: Display) => (path = path);
+    err_mapping_axis_kind(axis: Display) => (axis = axis);
+    err_plugin_operation_lock(error: Display) => (error = error);
+    err_device_neutral_frame(error: Display) => (error = error);
     err_mapping_unknown_target(field: Display, expected: Display) => (field = field, expected = expected);
     err_mapping_unsupported_target(device: Display, role: Display, button: Debug) => (device, role = role, button = button);
     err_mapping_duplicate_axis_plugin(index: Display, axis: Display) => (index = index, axis = axis);

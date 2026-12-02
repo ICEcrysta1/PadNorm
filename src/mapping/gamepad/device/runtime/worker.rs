@@ -10,6 +10,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_i18n::message;
 use padnorm_platform::discovery::arrival_timestamp;
 use padnorm_platform::discovery::bluetooth_disconnected;
 use padnorm_platform::discovery::sdl_library;
@@ -27,7 +28,6 @@ use super::status::Status;
 use super::status::StatusUpdate;
 use crate::files::catalog::watch::DeviceProfile;
 use crate::files::catalog::watch::Update;
-use crate::i18n::message;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;

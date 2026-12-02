@@ -9,16 +9,15 @@ use iced_controls::slider;
 use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::message;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
 use crate::assets::keys::button_icon;
-use crate::i18n::button_label;
-use crate::i18n::localized_text;
-use crate::i18n::message;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
+use crate::plugins::localized_text;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -80,7 +79,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     min..=max,
                     value,
                     step,
-                    crate::i18n::display::with_unit(value, &unit),
+                    padnorm_i18n::display::with_unit(value, &unit),
                     Some(move |value| {
                         on_change(
                             index,
@@ -117,7 +116,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         }),
-                        |button| button_label(*button, device.kind).to_owned(),
+                        |button| button.label(device.kind).to_owned(),
                         move |button| {
                             iced_controls::graphics::Icon::from(button_icon(
                                 button,

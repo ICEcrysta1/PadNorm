@@ -1,5 +1,8 @@
 //! 键盘目标与各输入源合并后的期望状态。
 
+use std::fmt;
+
+use padnorm_i18n::display;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -13,7 +16,6 @@ macro_rules! keys {
         impl Key {
             pub(crate) const ALL: &'static [Self] = &[$(Self::$key),+];
 
-            #[cfg(padnorm_desktop)]
             pub(crate) const fn native_name(self) -> &'static str {
                 match self {
                     $(Self::$key => stringify!($key)),+
@@ -37,6 +39,12 @@ keys! {
     Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
     NumpadDivide, NumpadMultiply, NumpadSubtract, NumpadAdd, NumpadEnter, NumpadDecimal, IntlBackslash, VolumeMute, VolumeDown, VolumeUp,
     MediaPlayPause, MediaStop, MediaTrackNext, MediaTrackPrevious,
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(display::keyboard_key(self.native_name()))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

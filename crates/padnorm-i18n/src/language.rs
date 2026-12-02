@@ -1,10 +1,7 @@
-//! 语言登记表、当前语言及切换通知。
+//! 语言登记表及当前译文使用的语言。
 
-use std::sync::LazyLock;
 use std::sync::atomic::AtomicU8;
 use std::sync::atomic::Ordering;
-
-use tokio::sync::watch;
 
 // 语言代码同时用于配置、进程通信和插件，表的顺序也是设置页的显示顺序。
 macro_rules! languages {
@@ -30,7 +27,7 @@ macro_rules! declare_locale_modules {
 
 macro_rules! declare_languages {
     (() $($variant:ident, $code:literal, $label:literal, $locale:ident, $path:literal;)+) => {
-        /// 由统一配置管理的界面语言。
+        /// 应用支持的语言及其配置代码。
         #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
         #[repr(u8)]
         pub enum Language {
@@ -38,9 +35,9 @@ macro_rules! declare_languages {
         }
 
         impl Language {
-            pub(crate) const ALL: &[Self] = &[$(Self::$variant,)+];
+            pub const ALL: &[Self] = &[$(Self::$variant,)+];
 
-            pub(crate) const fn code(self) -> &'static str {
+            pub const fn code(self) -> &'static str {
                 match self { $(Self::$variant => $code,)+ }
             }
         }
@@ -56,19 +53,13 @@ languages!(declare_languages());
 
 // 只有语言枚举可写入原子量，读路径按同一张表取值。
 static LANGUAGE: AtomicU8 = AtomicU8::new(Language::ZhHans as u8);
-static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
-    LazyLock::new(|| watch::channel(language()).0);
 
-pub(crate) fn language() -> Language {
+/// 返回当前译文使用的语言。
+pub fn language() -> Language {
     Language::ALL[usize::from(LANGUAGE.load(Ordering::Relaxed))]
 }
 
-pub(crate) fn set_language(language: Language) {
-    if LANGUAGE.swap(language as u8, Ordering::Relaxed) != language as u8 {
-        LANGUAGE_UPDATES.send_replace(language);
-    }
-}
-
-pub(crate) fn subscribe() -> watch::Receiver<Language> {
-    LANGUAGE_UPDATES.subscribe()
+/// 设置当前译文使用的语言。系统语言的读取由调用方负责。
+pub fn set_language(language: Language) {
+    LANGUAGE.store(language as u8, Ordering::Relaxed);
 }

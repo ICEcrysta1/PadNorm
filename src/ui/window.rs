@@ -23,6 +23,7 @@ use iced_controls::runtime::futures::SinkExt;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
+use padnorm_i18n::message;
 
 use super::pages::catalog;
 use super::pages::left;
@@ -31,7 +32,6 @@ use super::titlebar;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
 use crate::files::background::wait_for_saves;
-use crate::i18n::message;
 use crate::mapping::gamepad::StatusUpdate;
 use crate::settings::MIN_LEFT_WIDTH;
 use crate::settings::MIN_MAIN_WIDTH;
@@ -307,7 +307,7 @@ pub(crate) fn run(
         Window::update,
         Window::view,
     )
-    .title(crate::i18n::APP_NAME)
+    .title(padnorm_i18n::display::APP_NAME)
     .window(window::Settings {
         size,
         min_size: Some(MIN_WINDOW_SIZE),

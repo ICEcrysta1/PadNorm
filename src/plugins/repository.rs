@@ -11,6 +11,7 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use padnorm_i18n::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
@@ -25,11 +26,18 @@ use crate::files::io::WriteMode;
 use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
-use crate::i18n::message;
 use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
     "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml";
+
+/// 在线索引的抓取时间和展示时长共用 UNIX 时间戳。
+pub(crate) fn unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -299,19 +307,14 @@ impl Catalog {
                                         plugin
                                     })
                                     .collect();
-                                index.fetched_at = Some(
-                                    SystemTime::now()
-                                        .duration_since(UNIX_EPOCH)
-                                        .unwrap_or_default()
-                                        .as_secs(),
-                                );
+                                index.fetched_at = Some(unix_seconds());
                                 index.error = None;
                             }
                             Err(error) => {
                                 let error = error.to_string();
                                 crate::messages::error(
                                     crate::messages::Category::Plugin,
-                                    crate::i18n::display::context(&index.source.url, &error),
+                                    padnorm_i18n::display::context(&index.source.url, &error),
                                 );
                                 index.error = Some(error);
                             }
@@ -369,7 +372,7 @@ impl Catalog {
                             Err(error) => {
                                 crate::messages::error(
                                     crate::messages::Category::Plugin,
-                                    crate::i18n::display::context(source, &error),
+                                    padnorm_i18n::display::context(source, &error),
                                 );
                                 if matches!(stage, PreviewStage::Manifest) {
                                     plugin.preview = Preview::Failed;

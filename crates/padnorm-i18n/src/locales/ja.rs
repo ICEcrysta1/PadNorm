@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_title) => { "設定" };
-    (mapping_breadcrumb) => { "ワークスペース   /   {}   /   ボタンマッピング" };
+    (mapping_breadcrumb) => { "ワークスペース   /   {}   /   {}   /   ボタンマッピング" };
     (plugin_breadcrumb) => { "ワークスペース   /   プラグイン" };
     (settings_breadcrumb) => { "ワークスペース   /   設定" };
     (settings_global_configuration) => { "全体設定" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "settings.yaml に登録済みのプロファイルのみ選択できます" };
     (err_mapping_external_change) => { "プロファイルが外部で変更されました。再読み込みしてから保存または切り替えてください" };
     (err_mapping_target_syntax) => { "{gamepad: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
+    (err_mapping_axis_kind) => { "{axis} の軸の種類が一致しません" };
     (mapping_yaml_value) => { "YAML 値" };
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
     (err_mapping_unknown_target) => { "不明なマッピング先フィールド「{field}」。指定できる形式：{expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未読み込み：{} / {}" };
     (err_plugin_directory) => { "プラグインディレクトリ {} を読み取れません：{error}" };
+    (err_plugin_operation_lock) => { "プラグイン管理のロックに失敗しました：{error}" };
     (err_plugin_guid_occupied) => { "GUID は既存のプラグインが使用中です。重複を拒否しました：{}" };
     (err_plugin_guid_sources) => { "offline と online で GUID が重複しているため、両方を拒否しました：{}" };
     (err_plugin_relative_file) => { "プラグインのファイルはディレクトリ内の相対パスで指定してください：{file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "現在マッピング中のコントローラーを解放してから、このデバイスを制御してください" };
     (err_device_no_profile) => { "このモデルに有効なマッピングプロファイルがありません" };
     (err_device_thread_stopped) => { "デバイススレッドが終了しました" };
+    (err_device_neutral_frame) => { "前の仮想コントローラーにニュートラルフレームを送信できませんでした：{error}" };
     (err_isolation_busy) => { "別のプロセスがデバイスを隔離または復元しています" };
     (err_isolation_invalid_response) => { "デバイス隔離サービスが無効なデータを返しました" };
     (err_isolation_unconfirmed) => { "デバイスの隔離を確認できませんでした" };

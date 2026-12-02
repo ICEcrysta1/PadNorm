@@ -4,8 +4,9 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_i18n::message;
+
 use super::*;
-use crate::i18n::message;
 use crate::ui::pages;
 use crate::ui::theme;
 
@@ -172,7 +173,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let language_value = text
                 .0
                 .iter()
-                .find(|(label, _)| label == &crate::i18n::language().to_string())
+                .find(|(label, _)| label == &padnorm_i18n::language().to_string())
                 .unwrap()
                 .1;
             let theme_value = text
@@ -297,7 +298,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .min_by(f32::total_cmp)
                     .expect("添加按钮应有30px高的容纳框");
                 assert!(width >= 100.0, "添加按钮小于100px：{width}");
-                if crate::i18n::language() == crate::settings::Language::En {
+                if padnorm_i18n::language() == crate::settings::Language::En {
                     assert_eq!(width, 100.0);
                 }
             }
@@ -305,12 +306,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert!(
                     bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
                     "{:?} {size:?} 控件文字换行：{label} {bounds:?}",
-                    crate::i18n::language()
+                    padnorm_i18n::language()
                 );
                 assert!(
                     bounds.x >= 0.0 && bounds.x + bounds.width <= size.width + 0.1,
                     "{:?} {size:?} 控件文字越界：{label} {bounds:?}",
-                    crate::i18n::language()
+                    padnorm_i18n::language()
                 );
                 checked += 1;
             }
@@ -340,7 +341,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
         );
-        if plugin_headers.len() == 2 && crate::i18n::language() == crate::settings::Language::ZhHans
+        if plugin_headers.len() == 2
+            && padnorm_i18n::language() == crate::settings::Language::ZhHans
         {
             let path = std::env::temp_dir()
                 .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
@@ -427,7 +429,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let (commands, _) = mpsc::channel();
     let plugins = pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
     let catalog = crate::plugins::repository::Catalog::default();
-    let original_language = crate::i18n::language();
+    let original_language = padnorm_i18n::language();
     for language in [
         crate::settings::Language::ZhHans,
         crate::settings::Language::ZhHant,
@@ -437,7 +439,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::i18n::set_language(language);
+        crate::settings::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
@@ -507,7 +509,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::i18n::set_language(original_language);
+    crate::settings::set_language(original_language);
     crate::plugins::publish((*previous_registry).clone()).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }

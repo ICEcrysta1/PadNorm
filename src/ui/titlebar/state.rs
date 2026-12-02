@@ -3,9 +3,9 @@
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::window;
+use padnorm_i18n::message;
 use padnorm_platform::window as native;
 
-use crate::i18n::message;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) struct Titlebar {

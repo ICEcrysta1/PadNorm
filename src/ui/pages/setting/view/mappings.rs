@@ -14,10 +14,10 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use crate::assets::action;
-use crate::i18n::message;
 use crate::ui::theme::Palette;
 
 pub(super) fn view(

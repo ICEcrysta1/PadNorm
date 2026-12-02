@@ -1,5 +1,10 @@
 //! 映射配置的结构化校验错误。
 
+use std::fmt;
+
+use padnorm_i18n::message;
+use padnorm_plugin_api::Axis;
+
 use super::GamepadButton;
 
 #[derive(Debug)]
@@ -10,6 +15,7 @@ pub(crate) enum TargetRole {
 
 #[derive(Debug)]
 pub(crate) enum ValidationError {
+    AxisKind(Axis),
     CurveStrength,
     CurvePoints,
     Sensitivity,
@@ -27,6 +33,46 @@ pub(crate) enum ValidationError {
         role: TargetRole,
         button: GamepadButton,
     },
+}
+
+impl fmt::Display for ValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::AxisKind(axis) => {
+                return formatter.write_str(&message::err_mapping_axis_kind(&axis.name()));
+            }
+            Self::CurveStrength => message::err_mapping_curve_strength(),
+            Self::CurvePoints => message::err_mapping_curve_points(),
+            Self::Sensitivity => message::err_mapping_sensitivity(),
+            Self::Actuation => message::err_mapping_actuation(),
+            Self::Deadzone => message::err_mapping_deadzone(),
+            Self::ShiftTurbo => message::err_mapping_shift_turbo(),
+            Self::TurboInterval => message::err_mapping_turbo_interval(),
+            Self::TurboJitter => message::err_mapping_turbo_jitter(),
+            Self::TargetSyntax => message::err_mapping_target_syntax(),
+            Self::EmptyTarget => message::err_mapping_empty_target(),
+            Self::UnknownTarget(field) => {
+                return formatter.write_str(&message::err_mapping_unknown_target(
+                    field,
+                    message::err_mapping_target_syntax(),
+                ));
+            }
+            Self::SingleTarget => message::err_mapping_single_target(),
+            Self::UnsupportedTarget {
+                device,
+                role,
+                button,
+            } => {
+                let role = match role {
+                    TargetRole::Button => message::err_mapping_target_button(),
+                    TargetRole::Touchpad => message::err_mapping_touchpad_target(),
+                };
+                return formatter.write_str(&message::err_mapping_unsupported_target(
+                    device, role, button,
+                ));
+            }
+        })
+    }
 }
 
 impl std::error::Error for ValidationError {}

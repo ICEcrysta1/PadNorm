@@ -10,6 +10,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_i18n::display::error_at;
 use padnorm_platform::directory_watch::ChangeWatch;
 
 use super::LoadedProfile;
@@ -18,7 +19,6 @@ use super::load_active;
 use super::parse_at;
 use super::repair_profile;
 use crate::files::io::read_text;
-use crate::i18n::display::error_at;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;

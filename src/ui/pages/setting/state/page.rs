@@ -74,8 +74,8 @@ impl Page {
             path,
             saved: sources.clone(),
             draft: sources,
-            saved_language: crate::i18n::language(),
-            draft_language: crate::i18n::language(),
+            saved_language: padnorm_i18n::language(),
+            draft_language: padnorm_i18n::language(),
             saved_theme: selected_theme.clone(),
             draft_theme: selected_theme,
             theme_request: 0,
@@ -238,7 +238,7 @@ impl Page {
                 self.draft_restore_mapping = restore_mapping;
                 self.saved_mappings = settings.controller_state.remembered_devices();
                 self.draft_mappings = self.saved_mappings.clone();
-                crate::i18n::set_language(language);
+                crate::settings::set_language(language);
                 let available = theme::available(self.saved_theme.as_ref());
                 if available {
                     self.palette.apply(palette);
@@ -291,7 +291,7 @@ impl Page {
                     Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
                 self.saved = settings.repositories;
                 // 全局应用语言；主题经 load_theme 异步加载应用（与 Saved/Reloaded 一致）。
-                crate::i18n::set_language(self.saved_language);
+                crate::settings::set_language(self.saved_language);
                 let load_theme = if theme_changed {
                     self.load_theme()
                 } else {
@@ -323,7 +323,7 @@ impl Page {
             }
             Message::Defaults => {
                 self.draft = Sources::default();
-                self.draft_language = Language::default();
+                self.draft_language = crate::settings::system_language();
                 self.draft_theme = None;
                 self.draft_restore_mapping = true;
                 self.draft_mappings = self.saved_mappings.clone();

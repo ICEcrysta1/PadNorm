@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
     (settings_title) => { "설정" };
-    (mapping_breadcrumb) => { "작업 공간   /   {}   /   버튼 매핑" };
+    (mapping_breadcrumb) => { "작업 공간   /   {}   /   {}   /   버튼 매핑" };
     (plugin_breadcrumb) => { "작업 공간   /   플러그인" };
     (settings_breadcrumb) => { "작업 공간   /   설정" };
     (settings_global_configuration) => { "전역 설정" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
     (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
+    (err_mapping_axis_kind) => { "{axis}의 축 유형이 일치하지 않습니다" };
     (mapping_yaml_value) => { "YAML 값" };
     (err_mapping_empty_target) => { "매핑 대상은 비워 둘 수 없습니다" };
     (err_mapping_unknown_target) => { "알 수 없는 매핑 대상 필드 “{field}”. 사용 가능한 형식: {expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "불러오지 않음: {} / {}" };
     (err_plugin_directory) => { "플러그인 디렉터리 {} 읽기 실패: {error}" };
+    (err_plugin_operation_lock) => { "플러그인 관리 잠금을 가져오지 못했습니다: {error}" };
     (err_plugin_guid_occupied) => { "기존 플러그인이 GUID를 사용 중이므로 중복 플러그인을 거부합니다: {}" };
     (err_plugin_guid_sources) => { "offline과 online에 같은 GUID가 있어 두 플러그인을 모두 거부합니다: {}" };
     (err_plugin_relative_file) => { "플러그인 파일은 해당 디렉터리 내부의 상대 경로여야 합니다: {file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
     (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };
+    (err_device_neutral_frame) => { "이전 가상 컨트롤러에 중립 프레임을 보내지 못했습니다: {error}" };
     (err_isolation_busy) => { "다른 프로세스가 장치를 격리하거나 복원하고 있습니다" };
     (err_isolation_invalid_response) => { "장치 격리 서비스가 잘못된 데이터를 반환했습니다" };
     (err_isolation_unconfirmed) => { "장치 격리를 확인할 수 없습니다" };

@@ -9,6 +9,7 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use padnorm_i18n::message;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
@@ -27,14 +28,13 @@ use super::preferences::with_preferences;
 use super::registry;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::message;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
 fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
     OPERATIONS
         .lock()
-        .map_err(|error| io::Error::other(format!("插件管理操作锁异常：{error}")))
+        .map_err(|error| io::Error::other(message::err_plugin_operation_lock(&error)))
 }
 
 fn save(

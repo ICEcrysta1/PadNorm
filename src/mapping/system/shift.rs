@@ -1,5 +1,8 @@
 //! 软件系统按键与跨层按压捕获，不生成键盘、鼠标或手柄事件。
 
+use std::fmt;
+
+use padnorm_i18n::display;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -28,6 +31,12 @@ impl Button {
             Self::Shift2 => 2,
             Self::Shift3 => 3,
         }
+    }
+}
+
+impl fmt::Display for Button {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        display::shift(self.layer()).fmt(formatter)
     }
 }
 

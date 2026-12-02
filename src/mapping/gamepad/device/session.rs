@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_i18n::message;
 use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::Preparation;
 
@@ -99,9 +100,7 @@ impl Session {
         self.color = None;
         self.next_rumble = None;
         if let Err(error) = self.retire_output() {
-            padnorm_platform::notification::diagnostic(format_args!(
-                "旧虚拟手柄中立帧发送失败：{error}"
-            ));
+            padnorm_platform::notification::diagnostic(message::err_device_neutral_frame(&error));
         }
 
         let mut reopened = false;

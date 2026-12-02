@@ -3,10 +3,9 @@
 use std::io;
 use std::path::PathBuf;
 
+use padnorm_i18n::message;
 use padnorm_platform::dialogs::Filter;
 use padnorm_platform::dialogs::select_file;
-
-use crate::i18n::message;
 
 /// 选择待导入的 YAML 映射文件。
 pub(crate) fn import_profile() -> io::Result<Option<PathBuf>> {

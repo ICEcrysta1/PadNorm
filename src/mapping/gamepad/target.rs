@@ -2,6 +2,8 @@
 
 use std::io;
 
+#[cfg(padnorm_desktop)]
+use padnorm_i18n::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::Control;
 use serde::Deserialize;
@@ -117,6 +119,49 @@ impl GamepadButton {
             Self::RightFunction => "right_function",
             Self::LeftPaddle => "left_paddle",
             Self::RightPaddle => "right_paddle",
+        }
+    }
+
+    #[cfg(padnorm_desktop)]
+    pub(crate) fn label(self, model: DeviceKind) -> &'static str {
+        let xbox = model == DeviceKind::Xbox360 && model.output_buttons().contains(&self);
+        match (xbox, self) {
+            (_, Self::DpadUp) => message::mapping_dpad_up(),
+            (_, Self::DpadRight) => message::mapping_dpad_right(),
+            (_, Self::DpadDown) => message::mapping_dpad_down(),
+            (_, Self::DpadLeft) => message::mapping_dpad_left(),
+            (true, Self::South) => message::xbox_a(),
+            (true, Self::East) => message::xbox_b(),
+            (true, Self::West) => message::xbox_x(),
+            (true, Self::North) => message::xbox_y(),
+            (true, Self::LeftShoulder) => message::xbox_lb(),
+            (true, Self::RightShoulder) => message::xbox_rb(),
+            (true, Self::LeftTrigger) => message::xbox_lt(),
+            (true, Self::RightTrigger) => message::xbox_rt(),
+            (true, Self::LeftStick) => message::xbox_ls(),
+            (true, Self::RightStick) => message::xbox_rs(),
+            (true, Self::Select) => message::xbox_back(),
+            (true, Self::Start) => message::xbox_start(),
+            (true, Self::Home) => message::xbox_guide(),
+            (false, Self::South) => message::dualsense_cross(),
+            (false, Self::East) => message::dualsense_circle(),
+            (false, Self::West) => message::dualsense_square(),
+            (false, Self::North) => message::dualsense_triangle(),
+            (false, Self::LeftShoulder) => message::dualsense_l1(),
+            (false, Self::RightShoulder) => message::dualsense_r1(),
+            (false, Self::LeftTrigger) => message::dualsense_l2(),
+            (false, Self::RightTrigger) => message::dualsense_r2(),
+            (false, Self::LeftStick) => message::dualsense_l3(),
+            (false, Self::RightStick) => message::dualsense_r3(),
+            (false, Self::Select) => message::dualsense_create(),
+            (false, Self::Start) => message::dualsense_options(),
+            (false, Self::Home) => message::dualsense_ps(),
+            (_, Self::Microphone) => message::dualsense_mute(),
+            (_, Self::TouchpadClick) => message::dualsense_touchpad_press(),
+            (_, Self::LeftFunction) => message::dualsense_fn_left(),
+            (_, Self::RightFunction) => message::dualsense_fn_right(),
+            (_, Self::LeftPaddle) => message::dualsense_rear_left(),
+            (_, Self::RightPaddle) => message::dualsense_rear_right(),
         }
     }
 

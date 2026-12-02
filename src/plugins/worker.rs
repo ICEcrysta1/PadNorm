@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
+use padnorm_i18n::message;
 use padnorm_platform::process::connect_worker;
 use tokio::sync::mpsc;
 
@@ -15,7 +16,6 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
-use crate::i18n::message;
 
 pub(crate) fn run_if_requested() -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);
@@ -51,7 +51,7 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
         let result: Result<(), Box<dyn std::error::Error>> = async {
             let (manifest, mut configuration) = match commands.recv().await {
                 Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
-                    crate::i18n::set_language(language);
+                    crate::settings::set_language(language);
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(message::err_theme_unavailable(&id).into());
                     }
@@ -61,7 +61,7 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
                     return Ok(());
                 }
                 Some(Ok(Request::Start(manifest, configuration, language))) => {
-                    crate::i18n::set_language(language);
+                    crate::settings::set_language(language);
                     (manifest, configuration)
                 }
                 _ => return Err(message::err_plugin_missing_start().into()),
@@ -69,7 +69,7 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
             let mut session = Session::load(directory)?;
             loop {
                 // Init 与重配共用执行入口，Lua 时钟从本次回调完成时起算。
-                session.init(&manifest, &configuration, crate::i18n::language()).await?;
+                session.init(&manifest, &configuration, padnorm_i18n::language()).await?;
                 let started = Instant::now();
                 send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await?;
                 configuration = loop {
@@ -87,7 +87,7 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
                     match command {
                         Some(Ok(Request::Init(configuration))) => break configuration,
                         Some(Ok(Request::Language(language))) => {
-                            crate::i18n::set_language(language);
+                            crate::settings::set_language(language);
                             session.language_changed(language).await?;
                         }
                         Some(Ok(Request::Input { context, reset, input })) => {

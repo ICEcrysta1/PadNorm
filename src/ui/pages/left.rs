@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::sync::Arc;
+use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -33,12 +34,12 @@ use iced_controls::text::rich_text;
 use iced_controls::text::span;
 use iced_controls::text::text;
 use iced_controls::toggle;
+use padnorm_i18n::message;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::main::Page;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::i18n::message;
 use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
@@ -53,6 +54,8 @@ use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
 
 const SIDEBAR_ICON_SIZE: u32 = 17;
+static APP_VERSION: LazyLock<String> =
+    LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
 #[derive(Clone)]
 pub(in crate::ui) struct Sidebar {
@@ -260,7 +263,7 @@ impl Sidebar {
     ) -> Element<'a, M> {
         let brand = row![
             gamepad(palette, 25),
-            text(crate::i18n::APP_BRAND)
+            text(padnorm_i18n::display::APP_BRAND)
                 .size(15)
                 .font(Font {
                     weight: font::Weight::Bold,
@@ -340,8 +343,7 @@ impl Sidebar {
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                control_text::caption(palette, crate::i18n::APP_VERSION)
-                    .color(palette.text_tertiary),
+                control_text::caption(palette, APP_VERSION.as_str()).color(palette.text_tertiary),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
@@ -442,7 +444,7 @@ impl Sidebar {
             if let Some(frequency_hz) = metrics.frequency_hz {
                 spans.extend([
                     span(frequency_hz.to_string()).color(palette.success_text),
-                    span(crate::i18n::display::HERTZ),
+                    span(padnorm_i18n::display::HERTZ),
                 ]);
             }
             if let Some(duration) = metrics.mapping_time {
@@ -452,8 +454,8 @@ impl Sidebar {
                     palette.success_text
                 };
                 spans.extend([
-                    span(crate::i18n::display::mapping_time(duration)).color(color),
-                    span(crate::i18n::display::MICROSECONDS),
+                    span(padnorm_i18n::display::mapping_time(duration)).color(color),
+                    span(padnorm_i18n::display::MICROSECONDS),
                 ]);
             }
             info = info.push(space().width(Fill)).push(

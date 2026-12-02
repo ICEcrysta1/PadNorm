@@ -6,6 +6,9 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_i18n::display::error_at;
+use padnorm_i18n::message;
+
 use super::store::SETTINGS_WRITE;
 use crate::files::io::WriteMode;
 use crate::files::io::create_if_missing;
@@ -13,8 +16,6 @@ use crate::files::io::read_text;
 use crate::files::io::repair_file;
 use crate::files::io::save_config;
 use crate::files::io::save_file;
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;

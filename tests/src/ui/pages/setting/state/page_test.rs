@@ -17,19 +17,27 @@ fn external_synced(settings: Settings) -> Message {
     Message::ExternalSynced(Duration::ZERO, Ok(Box::new(settings)))
 }
 
+/// 语言和插件注册表是全局状态，在独立进程中修改。
+fn in_isolated_process(test: &str) -> bool {
+    const ISOLATED: &str = "PADNORM_TEST_SETTING_PAGE_ISOLATED";
+    if std::env::var_os(ISOLATED).is_some() {
+        return true;
+    }
+    let name = format!("ui::pages::setting::state::page::tests::{test}");
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    let status = padnorm_platform::process::background(&mut command)
+        .args(["--exact", &name, "--nocapture"])
+        .env(ISOLATED, "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    false
+}
+
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
     let _guard = crate::messages::serial_guard();
-    const ISOLATED: &str = "PADNORM_TEST_THEME_SAVE_RACE";
-    if std::env::var_os(ISOLATED).is_none() {
-        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-        command
-            .args(["--exact", "ui::pages::setting::state::page::tests::completed_preferences_reject_theme_loads_started_while_working", "--nocapture"])
-            .env(ISOLATED, "1");
-        let status = padnorm_platform::process::background(&mut command)
-            .status()
-            .unwrap();
-        assert!(status.success());
+    if !in_isolated_process("completed_preferences_reject_theme_loads_started_while_working") {
         return;
     }
     let root = std::env::temp_dir().join(format!("padnorm-theme-save-race-{}", std::process::id()));
@@ -180,7 +188,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     assert_eq!(page.saved_theme, None);
     assert_eq!(page.draft_language, language);
     assert_eq!(page.saved_language, saved_language);
-    assert_eq!(crate::i18n::language(), saved_language);
+    assert_eq!(padnorm_i18n::language(), saved_language);
     drop(page.update(Message::Save));
     drop(page.update(Message::Saved(Err("写入失败".into()))));
     assert_eq!(page.draft, draft);
@@ -191,7 +199,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     assert_eq!(page.saved, Sources::default());
     assert_eq!(page.draft_language, language);
     assert_eq!(page.saved_language, saved_language);
-    assert_eq!(crate::i18n::language(), saved_language);
+    assert_eq!(padnorm_i18n::language(), saved_language);
     assert!(!page.preferences.running());
     assert_eq!(page.draft_theme, None);
     assert_eq!(page.saved_theme, None);
@@ -225,7 +233,9 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
 /// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。
 #[test]
 fn external_settings_change_applies_language_and_preserves_dirty_draft() {
-    let original_language = crate::i18n::language();
+    if !in_isolated_process("external_settings_change_applies_language_and_preserves_dirty_draft") {
+        return;
+    }
     let mut page = Page::new(
         PathBuf::from("unused/settings.yaml"),
         Sources::default(),
@@ -244,7 +254,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
     ))));
     assert_eq!(page.saved_language, Language::Ja);
     assert_eq!(page.draft_language, Language::ZhHans);
-    assert_eq!(crate::i18n::language(), Language::Ja);
+    assert_eq!(padnorm_i18n::language(), Language::Ja);
 
     // 未脏草稿：跟随外部新语言。
     page.draft_language = page.saved_language;
@@ -255,9 +265,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
     ))));
     assert_eq!(page.saved_language, Language::Ko);
     assert_eq!(page.draft_language, Language::Ko);
-    assert_eq!(crate::i18n::language(), Language::Ko);
-
-    crate::i18n::set_language(original_language);
+    assert_eq!(padnorm_i18n::language(), Language::Ko);
 }
 
 /// 仓库外部变更按 url 三方合并：草稿改过的仓库优先，外部对其它仓库的修改保留，
@@ -286,7 +294,7 @@ fn external_repository_change_merges_with_dirty_draft() {
         .unwrap();
     drop(page.update(external_synced(preferences(
         external.clone(),
-        Language::En,
+        page.saved_language,
         true,
     ))));
     // 合并结果：A 保留草稿停用，B 采纳外部停用，两者都不丢。
@@ -300,7 +308,9 @@ fn external_repository_change_merges_with_dirty_draft() {
 
 #[test]
 fn external_change_is_resynced_after_save_or_reload() {
-    let original_language = crate::i18n::language();
+    if !in_isolated_process("external_change_is_resynced_after_save_or_reload") {
+        return;
+    }
     let mut page = Page::new(
         PathBuf::from("unused/settings.yaml"),
         Sources::default(),
@@ -332,5 +342,4 @@ fn external_change_is_resynced_after_save_or_reload() {
         assert_eq!(page.saved_language, Language::Ja);
         assert_eq!(page.draft_language, Language::Ja);
     }
-    crate::i18n::set_language(original_language);
 }

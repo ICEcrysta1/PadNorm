@@ -1,7 +1,5 @@
 //! 应用、设备、映射与统一设置。
 
-mod i18n;
-
 #[cfg(padnorm_desktop)]
 #[path = "ui/assets/mod.rs"]
 mod assets;
@@ -39,6 +37,33 @@ struct CleanupError {
 }
 
 impl std::error::Error for CleanupError {}
+
+impl std::fmt::Display for CleanupError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use padnorm_i18n::message;
+
+        let error = &self.operation;
+        let rollback = &self.cleanup;
+        let context = match self.context {
+            Cleanup::FileWrite => message::err_cleanup_write(),
+            Cleanup::ProfileRename => {
+                return formatter.write_str(&message::err_mapping_rename_rollback(error, rollback));
+            }
+            Cleanup::ProfileDelete => {
+                return formatter.write_str(&message::err_mapping_delete_rollback(error, rollback));
+            }
+            Cleanup::PluginRestore => message::err_plugin_restore(),
+            Cleanup::PluginDirectory => message::err_plugin_cleanup_directory(),
+            #[cfg(padnorm_desktop)]
+            Cleanup::Keyboard => message::err_device_release_keyboard(),
+            #[cfg(padnorm_desktop)]
+            Cleanup::Mouse => message::err_device_release_mouse(),
+            #[cfg(padnorm_desktop)]
+            Cleanup::Device => message::err_device_restore(),
+        };
+        formatter.write_str(&message::err_cleanup(error, context, rollback))
+    }
+}
 
 impl CleanupError {
     fn after_failure(

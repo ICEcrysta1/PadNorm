@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
+use padnorm_i18n::message;
 use padnorm_platform::notification::Level;
 
 /// 通知来源分类，对应目前散落报错的几大归属。
@@ -23,6 +24,19 @@ pub enum Category {
     Device,
     /// 应用级（启动/退出/窗口等）。
     App,
+}
+
+impl Category {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mapping => message::message_mapping(),
+            Self::Settings => message::message_settings(),
+            Self::Isolation => message::message_isolation(),
+            Self::Plugin => message::message_plugin(),
+            Self::Device => message::message_device(),
+            Self::App => message::message_app(),
+        }
+    }
 }
 
 /// 一条待投递通知。
@@ -145,13 +159,12 @@ fn display(batch: &[Notification]) {
         .unwrap_or(Level::Info);
     let mut text = String::new();
     for item in batch {
-        text.push_str(&crate::i18n::display::notification_line(item));
+        text.push_str(&padnorm_i18n::display::notification_line(
+            item.category.label(),
+            &item.message,
+        ));
     }
-    padnorm_platform::notification::show(
-        text.trim_end(),
-        crate::i18n::message::message_title(),
-        level,
-    );
+    padnorm_platform::notification::show(text.trim_end(), message::message_title(), level);
 }
 
 #[cfg(test)]

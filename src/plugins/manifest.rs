@@ -5,17 +5,29 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_i18n::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
+use padnorm_plugin_api::LocalizedText;
 use padnorm_plugin_api::Manifest;
 
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::message;
+
+/// 按当前界面语言显示插件声明的文本，缺失时使用插件自己的默认语言。
+pub(crate) fn localized_text<'a>(
+    text: &'a LocalizedText,
+    default_language: Option<&str>,
+) -> &'a str {
+    text.get(
+        padnorm_i18n::language().code(),
+        default_language.unwrap_or(DEFAULT_LANGUAGE),
+    )
+}
 
 pub(super) fn read_configuration(
     directory: &Path,

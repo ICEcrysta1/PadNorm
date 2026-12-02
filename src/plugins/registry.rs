@@ -13,6 +13,7 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use padnorm_i18n::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
@@ -33,8 +34,7 @@ use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::localized_text;
-use crate::i18n::message;
+use crate::plugins::localized_text;
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -409,7 +409,7 @@ impl Registry {
                         .as_ref()
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
-                    message: crate::i18n::display::context(
+                    message: padnorm_i18n::display::context(
                         entry.directory.join("manifest.yaml").display(),
                         error,
                     ),

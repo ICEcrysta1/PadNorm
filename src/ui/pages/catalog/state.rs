@@ -11,13 +11,13 @@ use std::time::Instant;
 
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
+use padnorm_i18n::message;
 
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
 use crate::files::catalog::watch::CatalogFeed;
 use crate::files::catalog::watch::Observations;
 use crate::files::dialog;
-use crate::i18n::message;
 use crate::mapping::gamepad::device::models;
 use crate::messages::Category;
 use crate::settings::Settings;

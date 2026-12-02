@@ -6,6 +6,7 @@
 
 use std::process::Stdio;
 
+use padnorm_i18n::message;
 use padnorm_platform::process::background;
 use padnorm_platform::process::test_support::ProcessExit;
 use padnorm_plugin_api::ButtonState;
@@ -18,7 +19,6 @@ use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 
 use super::*;
-use crate::i18n::message;
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
 pub(super) fn configure_worker(
@@ -135,7 +135,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         assert!(status.success());
         return;
     }
-    crate::i18n::set_language(crate::settings::Language::Fr);
+    crate::settings::set_language(crate::settings::Language::Fr);
     let (mut registry, directory) = fixture(
         "language-updates",
         r#"
@@ -184,7 +184,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
             .any(|item| item.message == "Nom français : initial:fr")
     );
     let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
-    crate::i18n::set_language(crate::settings::Language::De);
+    crate::settings::set_language(crate::settings::Language::De);
     wait(&mut runtime, |runtime| {
         ["changed:de", "task:de"].iter().all(|message| {
             runtime
@@ -200,10 +200,10 @@ fn language_changes_reach_idle_plugin_without_restarting() {
             .any(|item| item.message == "默认名称: changed:de")
     );
     assert_eq!(
-        crate::i18n::localized_text(&registry.manifests[0].name, Some("zh-hans")),
+        crate::plugins::localized_text(&registry.manifests[0].name, Some("zh-hans")),
         "默认名称"
     );
-    crate::i18n::set_language(crate::settings::Language::Ko);
+    crate::settings::set_language(crate::settings::Language::Ko);
     wait(&mut runtime, |runtime| {
         runtime
             .diagnostics
@@ -211,10 +211,10 @@ fn language_changes_reach_idle_plugin_without_restarting() {
             .any(|item| item.message == "默认名称: changed:ko")
     });
     assert_eq!(
-        crate::i18n::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
+        crate::plugins::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
         "默认按钮"
     );
-    crate::i18n::set_language(crate::settings::Language::En);
+    crate::settings::set_language(crate::settings::Language::En);
     wait(&mut runtime, |runtime| {
         runtime
             .diagnostics

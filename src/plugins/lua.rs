@@ -12,6 +12,7 @@ use mlua::Lua;
 use mlua::LuaSerdeExt;
 use mlua::LuaString;
 use mlua::Table;
+use padnorm_i18n::message;
 use padnorm_platform::filesystem::lua_path_bytes;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
@@ -22,7 +23,6 @@ use tokio::task::JoinHandle;
 use super::PluginInput;
 use crate::files::io::checked_target;
 use crate::files::io::read_bytes;
-use crate::i18n::message;
 use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;

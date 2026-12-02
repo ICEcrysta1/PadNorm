@@ -15,6 +15,7 @@ Vision_output/
 │   └── settings.yaml                  全局设置模板，包含第三方在线仓库地址和启停配置
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换和目录边界检查
+│   ├── padnorm-i18n/                  宿主的插件界面文案与诊断格式化
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
 │   ├── padnorm-windows-support/src/
 │   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
@@ -27,7 +28,7 @@ Vision_output/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── settings/
 │   │   ├── mod.rs                     设置与映射配置模型的声明和导出
-│   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验
+│   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验、系统语言和语言切换通知
 │   │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
@@ -43,7 +44,7 @@ Vision_output/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
 │   │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
+│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验、插件译文回退
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按清单下载资源，经 files/io.rs 写入安装前暂存目录

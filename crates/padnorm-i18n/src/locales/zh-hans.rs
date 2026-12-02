@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
     (settings_title) => { "设置" };
-    (mapping_breadcrumb) => { "工作空间   /   {}   /   按钮映射" };
+    (mapping_breadcrumb) => { "工作空间   /   {}   /   {}   /   按钮映射" };
     (plugin_breadcrumb) => { "工作空间   /   插件" };
     (settings_breadcrumb) => { "工作空间   /   设置" };
     (settings_global_configuration) => { "全局配置" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "只能切换到 settings.yaml 中已登记的配置" };
     (err_mapping_external_change) => { "配置已被外部修改，请重新加载后再保存或切换" };
     (err_mapping_target_syntax) => { "{gamepad: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
+    (err_mapping_axis_kind) => { "{axis} 的轴类型不匹配" };
     (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目标不能为空" };
     (err_mapping_unknown_target) => { "未知的映射目标字段“{field}”，可用格式：{expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未加载：{} / {}" };
     (err_plugin_directory) => { "无法读取插件目录 {}：{error}" };
+    (err_plugin_operation_lock) => { "插件管理操作锁异常：{error}" };
     (err_plugin_guid_occupied) => { "相同 GUID 已由原插件占用，拒绝加载新的重复插件：{}" };
     (err_plugin_guid_sources) => { "offline 与 online 存在相同 GUID，两边均拒绝加载：{}" };
     (err_plugin_relative_file) => { "插件文件必须使用目录内的相对路径：{file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
     (err_device_no_profile) => { "当前型号尚无有效映射配置" };
     (err_device_thread_stopped) => { "设备线程已退出" };
+    (err_device_neutral_frame) => { "旧虚拟手柄中立帧发送失败：{error}" };
     (err_isolation_busy) => { "已有进程正在隔离或恢复设备" };
     (err_isolation_invalid_response) => { "设备隔离服务返回的数据无效" };
     (err_isolation_unconfirmed) => { "设备隔离未得到确认" };

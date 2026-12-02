@@ -23,8 +23,8 @@ use crate::ui::theme;
 #[ignore = "需要GPU的配置菜单消息、关闭及定位回归"]
 fn menu_targets_its_profile_and_closes_after_each_action() {
     let palette = crate::ui::theme::Palette::default();
-    let previous_language = crate::i18n::language();
-    crate::i18n::set_language(crate::settings::Language::ZhHans);
+    let previous_language = padnorm_i18n::language();
+    crate::settings::set_language(crate::settings::Language::ZhHans);
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
@@ -323,7 +323,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 .is_none()
         );
     }
-    crate::i18n::set_language(previous_language);
+    crate::settings::set_language(previous_language);
 }
 
 mod selection {

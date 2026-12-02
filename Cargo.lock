@@ -2041,6 +2041,7 @@ dependencies = [
  "iced-controls",
  "libloading",
  "mlua",
+ "padnorm-i18n",
  "padnorm-platform",
  "padnorm-plugin-api",
  "padnorm-viiper",
@@ -2052,6 +2053,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "ureq",
+]
+
+[[package]]
+name = "padnorm-i18n"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

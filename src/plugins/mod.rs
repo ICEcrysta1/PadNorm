@@ -14,6 +14,7 @@ pub(crate) mod runtime;
 mod worker;
 
 pub(crate) use manifest::apply_config_value;
+pub(crate) use manifest::localized_text;
 pub(crate) use protocol::PluginInput;
 pub(crate) use registry::ButtonTarget;
 pub use registry::PluginEntry;

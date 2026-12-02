@@ -11,6 +11,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_i18n::message;
 use padnorm_platform::process::WorkerListener;
 use padnorm_platform::process::spawn_worker;
 use padnorm_platform::wait::Wake;
@@ -31,7 +32,6 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
-use crate::i18n::message;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
@@ -77,7 +77,7 @@ impl Worker {
         let (stop, stopping) = oneshot::channel();
         let worker_directory = directory.clone();
         // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
-        let mut language = crate::i18n::subscribe();
+        let mut language = crate::settings::subscribe_language();
         let worker_language = *language.borrow_and_update();
         let start = theme.map_or_else(
             || Request::Start(manifest.clone(), configuration.clone(), worker_language),
@@ -153,8 +153,8 @@ impl Worker {
         Diagnostic {
             plugin: Some(self.manifest.guid.clone()),
             level,
-            message: crate::i18n::display::context(
-                crate::i18n::localized_text(
+            message: padnorm_i18n::display::context(
+                crate::plugins::localized_text(
                     &self.manifest.name,
                     self.manifest.default_language.as_deref(),
                 ),

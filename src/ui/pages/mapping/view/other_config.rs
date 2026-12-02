@@ -11,12 +11,12 @@ use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use super::layout;
-use crate::i18n::message;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::ui::pages::catalog::Catalog;
@@ -39,11 +39,11 @@ pub(in crate::ui::pages) fn view<'a>(
             let device = page.device.name;
             let profile = profile_name(&baseline.settings.devices[page.device.id].active);
             (
-                format!("{workspace}   /   {device}   /   {profile}   /   {title}"),
+                padnorm_i18n::display::breadcrumb(&[workspace, device, profile, title]),
                 Some(profile),
             )
         }
-        None => (format!("{workspace}   /   {title}"), None),
+        None => (padnorm_i18n::display::breadcrumb(&[workspace, title]), None),
     };
     let header = layout::header(
         palette,

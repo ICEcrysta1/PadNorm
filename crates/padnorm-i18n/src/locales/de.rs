@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Einstellungen" };
-    (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   Tastenbelegung" };
+    (mapping_breadcrumb) => { "Arbeitsbereich   /   {}   /   {}   /   Tastenbelegung" };
     (plugin_breadcrumb) => { "Arbeitsbereich   /   Plugins" };
     (settings_breadcrumb) => { "Arbeitsbereich   /   Einstellungen" };
     (settings_global_configuration) => { "Globale Einstellungen" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
     (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
+    (err_mapping_axis_kind) => { "Achsentyp für {axis} stimmt nicht überein" };
     (mapping_yaml_value) => { "ein YAML-Wert" };
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
     (err_mapping_unknown_target) => { "Unbekanntes Feld „{field}“ für das Belegungsziel. Erwartet: {expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Nicht geladen: {} / {}" };
     (err_plugin_directory) => { "Plugin-Verzeichnis {} kann nicht gelesen werden: {error}" };
+    (err_plugin_operation_lock) => { "Fehler beim Sperren der Plugin-Verwaltung: {error}" };
     (err_plugin_guid_occupied) => { "GUID bereits von einem vorhandenen Plugin belegt, Duplikat abgelehnt: {}" };
     (err_plugin_guid_sources) => { "Doppelte GUID in offline und online, beide Plugins abgelehnt: {}" };
     (err_plugin_relative_file) => { "Plugin-Datei muss einen relativen Pfad innerhalb des Verzeichnisses verwenden: {file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
     (err_device_thread_stopped) => { "Der Geräte-Thread wurde beendet" };
+    (err_device_neutral_frame) => { "Neutralzustand konnte nicht an den vorherigen virtuellen Controller gesendet werden: {error}" };
     (err_isolation_busy) => { "Ein anderer Prozess isoliert Geräte oder stellt sie wieder her" };
     (err_isolation_invalid_response) => { "Der Geräteisolationsdienst hat ungültige Daten zurückgegeben" };
     (err_isolation_unconfirmed) => { "Die Geräteisolation konnte nicht bestätigt werden" };

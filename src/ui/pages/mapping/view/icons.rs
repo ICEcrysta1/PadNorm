@@ -2,6 +2,7 @@
 
 use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
+use padnorm_i18n::message;
 
 use super::super::Selection;
 use crate::assets::keys::button_icon;
@@ -11,8 +12,6 @@ use crate::assets::keys::recolor_icon;
 use crate::assets::keys::system;
 use crate::assets::keys::xbox;
 use crate::assets::navigation;
-use crate::i18n::button_label;
-use crate::i18n::message;
 use crate::mapping::Target;
 use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -25,7 +24,7 @@ use crate::ui::theme::Palette;
 impl Selection {
     pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
         match self {
-            Self::Button(button) => button_label(button, device.kind),
+            Self::Button(button) => button.label(device.kind),
             Self::Touchpad(TouchpadSide::Whole) => message::ui_touchpad(),
             Self::Touchpad(_) => message::dualsense_touchpad_label(),
             Self::LeftStick => message::mapping_left_stick_label(),

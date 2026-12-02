@@ -20,6 +20,10 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::display::detail;
+use padnorm_i18n::display::plugin_id;
+use padnorm_i18n::display::version;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
@@ -35,13 +39,9 @@ use super::properties::online_source_name;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::i18n::display::detail;
-use crate::i18n::display::plugin_id;
-use crate::i18n::display::version;
-use crate::i18n::localized_text;
-use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
+use crate::plugins::localized_text;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
@@ -148,7 +148,11 @@ impl Page {
             .filter(|index| index.source.enabled)
             .filter_map(|index| index.fetched_at)
             .max();
-        let elapsed = last_check.map(crate::i18n::display::elapsed);
+        let elapsed = last_check.map(|timestamp| {
+            padnorm_i18n::display::elapsed(
+                crate::plugins::repository::unix_seconds().saturating_sub(timestamp),
+            )
+        });
         let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.search, size.width, Message::Search);
             let title = row![

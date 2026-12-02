@@ -5,12 +5,15 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+#[cfg(padnorm_desktop)]
+use std::sync::LazyLock;
 
+use padnorm_i18n::Language;
+use padnorm_i18n::message;
 use serde::Deserialize;
 use serde::Serialize;
-
-use crate::i18n::Language;
-use crate::i18n::message;
+#[cfg(padnorm_desktop)]
+use tokio::sync::watch;
 
 /// 草稿未动时保留磁盘值；同一修改单位内冲突时采用草稿值。
 pub(crate) fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T) -> T {
@@ -60,15 +63,34 @@ pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
 pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
 pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
 
-impl Default for Language {
-    fn default() -> Self {
-        let system = padnorm_platform::locale::ui_language();
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|language| language.code() == system)
-            .unwrap_or(Self::En)
-    }
+/// 使用系统显示语言，找不到对应译文时使用英语。
+pub fn system_language() -> Language {
+    let system = padnorm_platform::locale::ui_language();
+    Language::ALL
+        .iter()
+        .copied()
+        .find(|language| language.code() == system)
+        .unwrap_or(Language::En)
+}
+
+#[cfg(padnorm_desktop)]
+static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
+    LazyLock::new(|| watch::channel(padnorm_i18n::language()).0);
+
+/// 同步应用译文，并通知正在运行的插件。
+#[cfg(padnorm_desktop)]
+pub(crate) fn set_language(language: Language) {
+    LANGUAGE_UPDATES.send_if_modified(|current| {
+        padnorm_i18n::set_language(language);
+        let changed = *current != language;
+        *current = language;
+        changed
+    });
+}
+
+#[cfg(padnorm_desktop)]
+pub(crate) fn subscribe_language() -> watch::Receiver<Language> {
+    LANGUAGE_UPDATES.subscribe()
 }
 
 /// 调用方加载一次后传入各模块；参数由 EXE 同级 config/settings.yaml 管理。
@@ -81,7 +103,7 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) controller_state: ControllerState,
     /// 界面语言；缺失时按系统显示语言选择。
-    #[serde(default)]
+    #[serde(default = "system_language")]
     pub language: Language,
     /// default 使用内置默认配色，插件主题保存 GUID 与主题 ID。
     #[serde(
