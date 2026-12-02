@@ -9,7 +9,6 @@ mod theme;
 mod titlebar;
 mod window;
 
+#[cfg(test)]
 pub(crate) use display::Display;
-pub(crate) use display::Screen;
-pub(crate) use window::Shutdown;
-pub(crate) use window::run;
+pub use display::launch;

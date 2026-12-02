@@ -1,18 +1,19 @@
-//! 应用、设备、映射与统一设置。
+//! 应用生命周期、设备、映射与统一显示出口。
 
 #[cfg(padnorm_desktop)]
 #[path = "ui/assets/mod.rs"]
 mod assets;
 
+#[cfg(padnorm_desktop)]
 pub mod app;
 mod files;
-mod integrations;
+pub mod integrations;
 pub mod mapping;
 pub mod plugins;
 pub mod settings;
 
 #[cfg(padnorm_desktop)]
-mod ui;
+pub mod ui;
 
 #[derive(Debug)]
 enum Cleanup {

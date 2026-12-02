@@ -2,5 +2,5 @@
 
 mod state;
 
-pub(crate) use state::Connection;
-pub(crate) use state::DeviceInfo;
+pub use state::Connection;
+pub use state::DeviceInfo;

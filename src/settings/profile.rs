@@ -321,7 +321,7 @@ impl Layer {
 
 /// 四层使用相同的设备配置结构，序号固定为0、1、2、3。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Profile {
+pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
     /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
@@ -496,7 +496,7 @@ impl Profile {
         }
     }
 
-    pub(crate) fn to_yaml(&self) -> io::Result<String> {
+    pub fn to_yaml(&self) -> io::Result<String> {
         serde_saphyr::to_string(self).map_err(io::Error::other)
     }
 }

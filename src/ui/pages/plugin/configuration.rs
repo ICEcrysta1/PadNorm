@@ -14,10 +14,10 @@ use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
 use crate::assets::keys::button_icon;
-use crate::integrations::presentation::localized_text;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
+use crate::ui::display::localized_text;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(

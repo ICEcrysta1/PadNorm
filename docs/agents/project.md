@@ -94,13 +94,13 @@ Vision_output/
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
-│   ├── main.rs                         正式应用入口，仅调用 app::run
+│   ├── main.rs                         启动桌面前端，其他平台由入口渲染平台不可用诊断
 │   ├── lib.rs                          导出 mapping、plugins 和 settings，声明统一显示出口与 Windows UI，合并操作与回滚错误
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
 │   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
-│   │   ├── output.rs                   统一投递配置快照、设备和插件状态、结构化通知和诊断
-│   │   └── presentation.rs             同步应用语言，按语言格式化通知与插件名称，提供终端输出
+│   │   ├── output.rs                   对前端 crate 公开事件及数据，进程注册和显式投递共用同一事件类型
+│   │   └── presentation.rs             通知文案键及按指定语言选择插件声明中的多语言字段
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
@@ -112,11 +112,11 @@ Vision_output/
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
-│   ├── app.rs                          读取系统语言、接入统一显示出口、分派隐藏任务、按设置启动窗口与设备线程、管理配置监视、退出回执及通知投递
+│   ├── app.rs                          分派隐藏任务，启动配置监视和设备线程，在当前线程运行前端回调，退出时等待后台释放资源
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── display.rs                  桌面前端接收统一显示事件，将窗口事件交给 Screen、通知交给弹窗队列、诊断交给终端
+│   │   ├── display.rs                  接入桌面前端、同步应用语言，状态交给窗口、通知交给弹窗队列，诊断经翻译后写入终端
 │   │   ├── messages/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗

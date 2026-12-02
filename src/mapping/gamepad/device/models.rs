@@ -12,7 +12,7 @@ use crate::mapping::gamepad::controls::axes::AxisTable;
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct InputCapabilities {
+pub struct InputCapabilities {
     buttons: PressTable<bool>,
     axes: AxisTable<bool>,
     touchpad: bool,
@@ -60,7 +60,7 @@ impl InputCapabilities {
 pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum DeviceKind {
+pub enum DeviceKind {
     #[serde(rename = "dualsense_5")]
     DualSense5,
     #[serde(rename = "dualsense_edge")]
@@ -81,7 +81,7 @@ impl DeviceKind {
 
 /// 设备型号和控件能力。
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct DeviceDefinition {
+pub struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
     pub(in crate::mapping::gamepad) input_buttons: &'static [GamepadButton],

@@ -9,20 +9,36 @@ use std::time::Instant;
 use padnorm_message::Language;
 use padnorm_message::Text;
 
-use crate::files::catalog::Snapshot;
+pub use crate::files::catalog::Snapshot;
 #[cfg(padnorm_desktop)]
-use crate::mapping::gamepad::DeviceUpdate;
+pub use crate::mapping::gamepad::device::Battery;
 #[cfg(padnorm_desktop)]
-use crate::plugins::Diagnostic;
+pub use crate::mapping::gamepad::device::DeviceStatus;
 #[cfg(padnorm_desktop)]
-use crate::plugins::Registry;
+pub use crate::mapping::gamepad::device::DeviceUpdate;
 #[cfg(padnorm_desktop)]
-use crate::plugins::runtime::PluginPhase;
+pub use crate::mapping::gamepad::device::Metrics;
+#[cfg(padnorm_desktop)]
+pub use crate::mapping::gamepad::device::Phase;
+pub use crate::mapping::gamepad::device::models::DeviceDefinition;
+pub use crate::mapping::gamepad::device::models::DeviceKind;
+pub use crate::mapping::gamepad::device::models::InputCapabilities;
+#[cfg(padnorm_desktop)]
+pub use crate::mapping::gamepad::discovery::Connection;
+#[cfg(padnorm_desktop)]
+pub use crate::mapping::gamepad::discovery::DeviceInfo;
+#[cfg(padnorm_desktop)]
+pub use crate::plugins::Diagnostic;
+#[cfg(padnorm_desktop)]
+pub use crate::plugins::Registry;
+#[cfg(padnorm_desktop)]
+pub use crate::plugins::runtime::PluginPhase;
 use crate::settings::Settings;
+pub use crate::settings::profile::Profile;
 
 /// 通知来源由核心提供，前端可以按来源选择呈现方式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Category {
+pub enum Category {
     Mapping,
     Settings,
     Isolation,
@@ -32,22 +48,22 @@ pub(crate) enum Category {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Level {
+pub enum Level {
     Info,
     Warning,
     Error,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Notification {
-    pub(crate) category: Category,
-    pub(crate) level: Level,
-    pub(crate) message: Text,
+pub struct Notification {
+    pub category: Category,
+    pub level: Level,
+    pub message: Text,
 }
 
 /// 前端接收的状态和消息。文字在消费时按语言渲染。
 #[derive(Clone, Debug)]
-pub(crate) enum Event {
+pub enum Event {
     #[cfg(padnorm_desktop)]
     Device(DeviceUpdate),
     #[cfg(padnorm_desktop)]
@@ -75,40 +91,58 @@ pub(crate) enum Event {
 }
 
 /// 前端只需提供一个接收显示事件的回调。
+///
+/// ```
+/// use padnorm::integrations::output::Category;
+/// use padnorm::integrations::output::Event;
+/// use padnorm::integrations::output::Level;
+/// use padnorm::integrations::output::Notification;
+/// use padnorm::integrations::output::Output;
+///
+/// let (sender, receiver) = std::sync::mpsc::channel();
+/// let output = Output::new(move |event| sender.send(event).unwrap());
+/// output.emit(Event::Notification(Notification {
+///     category: Category::App,
+///     level: Level::Warning,
+///     message: "example".into(),
+/// }));
+/// let Event::Notification(notification) = receiver.recv().unwrap() else {
+///     panic!("expected a notification");
+/// };
+/// assert_eq!(notification.level, Level::Warning);
+/// ```
 #[derive(Clone)]
-pub(crate) struct Output(Arc<dyn Fn(Event) + Send + Sync>);
+pub struct Output(Arc<dyn Fn(Event) + Send + Sync>);
 
 impl Output {
-    pub(crate) fn new(receive: impl Fn(Event) + Send + Sync + 'static) -> Self {
+    pub fn new(receive: impl Fn(Event) + Send + Sync + 'static) -> Self {
         Self(Arc::new(receive))
     }
 
-    pub(crate) fn emit(&self, event: Event) {
+    pub fn emit(&self, event: Event) {
         (self.0)(event);
     }
 
-    #[cfg(padnorm_desktop)]
-    pub(crate) fn connect(&self) {
-        let _ = CURRENT.set(self.clone());
+    /// 注册进程内共享的出口。已有接收方时返回 `false`。
+    pub fn connect(&self) -> bool {
+        CURRENT.set(self.clone()).is_ok()
     }
 }
 
 static CURRENT: OnceLock<Output> = OnceLock::new();
 
 pub(crate) fn emit(event: Event) {
-    if let Some(output) = CURRENT.get() {
-        output.emit(event);
+    let output = CURRENT.get();
+    #[cfg(test)]
+    if output.is_none()
+        && let Event::Notification(notification) = event
+    {
+        tests::capture(notification);
         return;
     }
-    #[cfg(test)]
-    let event = match event {
-        Event::Notification(notification) => {
-            tests::capture(notification);
-            return;
-        }
-        event => event,
-    };
-    super::presentation::present_terminal(event);
+    if let Some(output) = output {
+        output.emit(event);
+    }
 }
 
 pub(crate) fn error(category: Category, message: impl Into<Text>) {

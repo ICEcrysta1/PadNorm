@@ -39,7 +39,7 @@ pub(super) const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(12);
 
 #[derive(Clone, Debug)]
-pub(crate) enum Command {
+pub enum Command {
     SetEnabled {
         id: String,
         enabled: bool,
@@ -58,7 +58,7 @@ pub(crate) fn run(
     output: Output,
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
-    should_stop: fn() -> bool,
+    should_stop: impl Fn() -> bool,
     wake: Wake,
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");

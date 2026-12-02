@@ -40,7 +40,6 @@ use super::icons::target_icon;
 use crate::assets::action;
 use crate::assets::keys::button_icon;
 use crate::assets::navigation;
-use crate::integrations::presentation::localized_text;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
 use crate::mapping::GamepadButton;
@@ -69,6 +68,7 @@ use crate::plugins::StickTarget;
 use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 

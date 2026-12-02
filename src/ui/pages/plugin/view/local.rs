@@ -30,10 +30,10 @@ use super::components::matches_search;
 use super::components::search_input;
 use super::components::sort_menu;
 use crate::assets::navigation;
-use crate::integrations::presentation::localized_text;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::runtime::PluginPhase;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 

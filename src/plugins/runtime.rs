@@ -323,7 +323,7 @@ async fn supervise(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PluginPhase {
+pub enum PluginPhase {
     Starting,
     Running,
     Failed,

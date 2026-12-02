@@ -4,9 +4,10 @@ mod active;
 mod status;
 mod worker;
 
-pub(crate) use status::Battery;
-pub(crate) use status::DeviceStatus;
-pub(crate) use status::DeviceUpdate;
-pub(crate) use status::Phase;
-pub(crate) use worker::Command;
+pub use status::Battery;
+pub use status::DeviceStatus;
+pub use status::DeviceUpdate;
+pub use status::Metrics;
+pub use status::Phase;
+pub use worker::Command;
 pub(crate) use worker::run;

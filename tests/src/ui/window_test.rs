@@ -440,7 +440,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::integrations::presentation::set_language(language);
+        crate::ui::display::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
@@ -510,7 +510,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::integrations::presentation::set_language(original_language);
+    crate::ui::display::set_language(original_language);
     crate::plugins::publish((*previous_registry).clone()).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -684,9 +684,8 @@ fn test_window(debug: bool) -> (Window, crate::integrations::output::Output) {
     let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     let window = Window {
-        should_stop: || false,
         shutdown: Shutdown {
-            request: || {},
+            stop: Arc::default(),
             wake: wake.clone(),
             finished: tokio::sync::watch::channel(()).1,
         },
@@ -783,12 +782,11 @@ fn exit_reports_layout_write_failure_through_notifications() {
         .build()
         .unwrap();
     let finish = || {
-        runtime.block_on(
-            window
-                .shutdown
-                .clone()
-                .finish(window.settings_path.clone(), WindowLayout::default()),
-        )
+        runtime.block_on(finish_shutdown(
+            window.shutdown.clone(),
+            window.settings_path.clone(),
+            WindowLayout::default(),
+        ))
     };
     finish();
     assert!(crate::integrations::output::drain().is_empty());

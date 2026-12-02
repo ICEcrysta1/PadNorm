@@ -12,7 +12,7 @@ use crate::plugins::Diagnostic;
 use crate::plugins::runtime::PluginPhase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Battery {
+pub enum Battery {
     Percent(u8),
     /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
     Estimated(u8),
@@ -20,7 +20,7 @@ pub(crate) enum Battery {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Phase {
+pub enum Phase {
     Released,
     Starting,
     Active,
@@ -29,7 +29,7 @@ pub(crate) enum Phase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DeviceStatus {
+pub struct DeviceStatus {
     pub info: DeviceInfo,
     pub battery: Option<Battery>,
     pub phase: Phase,
@@ -37,7 +37,7 @@ pub(crate) struct DeviceStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DeviceUpdate {
+pub enum DeviceUpdate {
     Inventory(Vec<DeviceStatus>),
     Battery {
         id: String,
@@ -61,7 +61,7 @@ pub(super) struct Status {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Metrics {
+pub struct Metrics {
     /// SDL 后端提供可逐份计数的实体报告时才显示频率。
     pub frequency_hz: Option<u32>,
     // 映射事件在原生提交前的平均处理耗时。

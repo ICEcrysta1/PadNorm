@@ -1,60 +1,62 @@
-//! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
+//! 核心运行生命周期：分派内部任务，启动设备与配置线程，退出时等待资源释放。
 
-#[cfg(padnorm_desktop)]
+use std::hash::Hash;
+use std::hash::Hasher;
 use std::io;
-use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::thread;
 
-#[cfg(padnorm_desktop)]
 use padnorm_message::message;
+use padnorm_platform::wait::Wake;
 
-#[cfg(padnorm_desktop)]
-use crate::integrations::errors::to_text;
+use crate::files::catalog::watch::CatalogWatch;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
-use crate::integrations::presentation;
+use crate::mapping;
+pub use crate::mapping::gamepad::Command;
+pub use crate::mapping::gamepad::DeviceError;
+use crate::settings;
+use crate::settings::Settings;
 
-pub fn run() -> ExitCode {
-    presentation::set_language(crate::settings::system_language());
-    let terminal = Output::new(presentation::present_terminal);
-    #[cfg(padnorm_desktop)]
-    {
-        match run_internal(&terminal) {
-            Ok(true) => ExitCode::SUCCESS,
-            Ok(false) => run_desktop(),
-            Err(error) => {
-                terminal.emit(Event::Diagnostic {
-                    language: None,
-                    text: to_text(&error),
-                });
-                ExitCode::FAILURE
-            }
-        }
+/// 前端运行期间用于发送操作、读取初始设置并协调停止的句柄。
+pub struct Session<'a> {
+    pub settings: &'a Settings,
+    pub commands: mpsc::Sender<Command>,
+    pub revision: Arc<AtomicU64>,
+    pub shutdown: Shutdown,
+}
+
+#[derive(Clone)]
+pub struct Shutdown {
+    pub(crate) stop: Arc<AtomicBool>,
+    pub wake: Wake,
+    pub finished: tokio::sync::watch::Receiver<()>,
+}
+
+impl Shutdown {
+    pub fn should_stop(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
     }
-    #[cfg(not(padnorm_desktop))]
-    {
-        terminal.emit(Event::Diagnostic {
-            language: None,
-            text: padnorm_message::message::err_desktop_backend_unavailable(),
-        });
-        ExitCode::FAILURE
+
+    pub fn request(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.wake.signal();
     }
 }
 
-#[cfg(padnorm_desktop)]
-fn run_desktop() -> ExitCode {
-    let display = crate::ui::Display::new();
-    display.output.connect();
-    match display.with_notifications(|screen| run_window(&display.output, screen)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            display.output.emit(Event::AppFailure(to_text(&error)));
-            ExitCode::FAILURE
-        }
+impl Hash for Shutdown {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.stop).hash(state);
     }
 }
 
-#[cfg(padnorm_desktop)]
-fn run_internal(output: &Output) -> io::Result<bool> {
+/// 宿主接好显示出口后调用。子进程使用同一可执行文件，需要先分派内部任务。
+pub fn run_internal(output: &Output) -> io::Result<bool> {
+    settings::set_language(settings::system_language());
     Ok(crate::plugins::run_if_requested(|language, text| {
         output.emit(Event::Diagnostic {
             language: Some(language),
@@ -63,60 +65,55 @@ fn run_internal(output: &Output) -> io::Result<bool> {
     })? || crate::mapping::gamepad::run_internal_task_if_requested()?)
 }
 
-#[cfg(padnorm_desktop)]
-fn run_window(output: &Output, screen: crate::ui::Screen) -> io::Result<()> {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-    use std::sync::atomic::AtomicU64;
-    use std::sync::atomic::Ordering;
-    use std::sync::mpsc;
-    use std::thread;
-
-    use crate::files::catalog::watch::CatalogWatch;
-    use crate::mapping;
-    use crate::settings;
-    use crate::ui;
-
-    let settings = settings::Settings::load()?;
-    presentation::set_language(settings.language);
+/// 在当前线程运行宿主提供的前端，返回前停止并等待核心线程。
+pub fn run(
+    output: &Output,
+    settings: &Settings,
+    frontend: impl FnOnce(Session<'_>) -> io::Result<()>,
+) -> io::Result<()> {
+    settings::set_language(settings.language);
     let config_directory = crate::files::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
     let revision = Arc::new(AtomicU64::new(0));
     let worker_revision = revision.clone();
     let worker_output = output.clone();
-    static STOP: AtomicBool = AtomicBool::new(false);
-    let wake = padnorm_platform::wait::Wake::new()?;
-    struct StopOnDrop(padnorm_platform::wait::Wake);
+    let wake = Wake::new()?;
+    struct StopOnDrop(Shutdown);
     impl Drop for StopOnDrop {
         fn drop(&mut self) {
-            STOP.store(true, Ordering::Relaxed);
-            self.0.signal();
+            self.0.request();
         }
     }
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
         let (running, finished) = tokio::sync::watch::channel(());
-        let device_wake = wake.clone();
+        let shutdown = Shutdown {
+            stop: Arc::default(),
+            wake,
+            finished,
+        };
+        let device_shutdown = shutdown.clone();
         let initial_settings = settings.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
             let _running = running;
-            let stop_on_exit = StopOnDrop(device_wake.clone());
+            let stop_on_exit = StopOnDrop(device_shutdown.clone());
             let catalog = CatalogWatch::load(
                 config_directory,
                 initial_settings,
                 &worker_output,
                 &worker_revision,
             );
-            if STOP.load(Ordering::Relaxed) {
+            if device_shutdown.should_stop() {
                 return Ok(());
             }
             let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
                 let _stop_on_exit = stop_on_exit;
                 let catalog_output = worker_output.clone();
+                let catalog_shutdown = device_shutdown.clone();
                 scope.spawn(move || {
                     catalog.run(mapping_sender, catalog_output, worker_revision, || {
-                        STOP.load(Ordering::Relaxed)
+                        catalog_shutdown.should_stop()
                     })
                 });
                 // 设备会话的创建、转发与释放均在此线程完成。
@@ -125,30 +122,24 @@ fn run_window(output: &Output, screen: crate::ui::Screen) -> io::Result<()> {
                     worker_output,
                     profiles,
                     mapping_updates,
-                    || STOP.load(Ordering::Relaxed),
-                    device_wake,
+                    || device_shutdown.should_stop(),
+                    device_shutdown.wake.clone(),
                 )
             })
         });
         // 异常退出也先通知设备停止，再由作用域等待线程释放资源。
-        let stop_on_exit = StopOnDrop(wake.clone());
-        let window_result = ui::run(
-            || STOP.load(Ordering::Relaxed),
+        let stop_on_exit = StopOnDrop(shutdown.clone());
+        let frontend_result = frontend(Session {
+            settings,
             commands,
-            screen,
-            &settings,
             revision,
-            ui::Shutdown {
-                request: || STOP.store(true, Ordering::Relaxed),
-                wake,
-                finished,
-            },
-        );
+            shutdown,
+        });
         drop(stop_on_exit);
         let device_result = worker
             .join()
             .map_err(|_| io::Error::other(message::err_device_thread_panicked()))?;
         device_result?;
-        window_result
+        frontend_result
     })
 }

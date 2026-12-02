@@ -29,8 +29,8 @@ Vision_output/
 │   ├── lib.rs                         导出宿主plugins模块
 │   ├── integrations/
 │   │   ├── mod.rs                     宿主适配模块的声明
-│   │   ├── output.rs                  插件状态、结构化诊断和终端输出共用的前端事件入口
-│   │   └── presentation.rs            设置显示语言、按当前语言读取插件声明译文并格式化终端诊断
+│   │   ├── output.rs                  对前端 crate 公开插件状态和结构化诊断的事件契约
+│   │   └── presentation.rs            提供通知文案键，按指定语言读取插件声明译文
 │   ├── settings/
 │   │   ├── mod.rs                     设置与映射配置模型的声明和导出
 │   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验、系统语言和语言切换通知
@@ -43,7 +43,7 @@ Vision_output/
 │   │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
 │   │   └── catalog/
 │   │       └── watch.rs               监视目录并经统一显示出口发布已应用配置快照
-│   ├── app.rs                         系统语言回退、隐藏插件工作进程分派、接入统一显示出口、应用配置语言后启动窗口及后台加载插件声明
+│   ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标

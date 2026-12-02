@@ -39,12 +39,12 @@ use super::properties::online_source_name;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::integrations::presentation::localized_text;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 

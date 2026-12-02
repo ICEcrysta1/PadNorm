@@ -10,7 +10,7 @@ use padnorm_platform::virtual_usb::OutputError;
 use padnorm_viiper::Error as ViiperError;
 
 #[derive(Debug)]
-pub(crate) enum DeviceError {
+pub enum DeviceError {
     Discovery(padnorm_platform::discovery::Error),
     Output(padnorm_platform::virtual_usb::OutputError),
     PluginReaperPanicked,

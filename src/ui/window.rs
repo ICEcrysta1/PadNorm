@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::PathBuf;
+#[cfg(test)]
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -30,6 +31,8 @@ use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
 use super::titlebar;
+use crate::app::Session;
+use crate::app::Shutdown;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
 use crate::files::background::wait_for_saves;
@@ -199,7 +202,6 @@ impl Panels {
 }
 
 struct Window {
-    should_stop: fn() -> bool,
     shutdown: Shutdown,
     closing: bool,
     titlebar: titlebar::Titlebar,
@@ -213,31 +215,21 @@ struct Window {
     errors: mpsc::Sender<io::Error>,
 }
 
-#[derive(Clone)]
-pub(crate) struct Shutdown {
-    pub(crate) request: fn(),
-    pub(crate) wake: padnorm_platform::wait::Wake,
-    pub(crate) finished: tokio::sync::watch::Receiver<()>,
-}
-
-impl Shutdown {
-    async fn finish(mut self, path: PathBuf, window: WindowLayout) {
-        // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
-        wait_for_saves().await;
-        (self.request)();
-        self.wake.signal();
-        let _ = self.finished.changed().await;
-        wait_for_saves().await;
-        let _ = Background::Save(crate::integrations::output::Category::App)
-            .run(move || {
-                Settings::save_window_at(&path, window).map_err(|error| {
-                    io::Error::other(padnorm_message::message::err_ui_save_layout(
-                        &crate::integrations::errors::to_text(&error),
-                    ))
-                })
+async fn finish_shutdown(mut shutdown: Shutdown, path: PathBuf, window: WindowLayout) {
+    // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
+    wait_for_saves().await;
+    shutdown.request();
+    let _ = shutdown.finished.changed().await;
+    wait_for_saves().await;
+    let _ = Background::Save(crate::integrations::output::Category::App)
+        .run(move || {
+            Settings::save_window_at(&path, window).map_err(|error| {
+                io::Error::other(padnorm_message::message::err_ui_save_layout(
+                    &crate::integrations::errors::to_text(&error),
+                ))
             })
-            .await;
-    }
+        })
+        .await;
 }
 
 #[derive(Debug, Clone)]
@@ -253,13 +245,14 @@ enum Message {
     BackgroundChanged,
 }
 
-pub(crate) fn run(
-    should_stop: fn() -> bool,
-    commands: mpsc::Sender<crate::mapping::gamepad::Command>,
+pub(super) fn run(
     screen: Screen,
-    settings: &Settings,
-    revision: Arc<AtomicU64>,
-    shutdown: Shutdown,
+    Session {
+        settings,
+        commands,
+        revision,
+        shutdown,
+    }: Session<'_>,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
     let left_sidebar = left::Sidebar::new(commands.clone(), settings.debug, shutdown.wake.clone());
@@ -289,7 +282,6 @@ pub(crate) fn run(
             let load_theme = main_page.load_theme().map(Message::MainPage);
             (
                 Window {
-                    should_stop,
                     shutdown: shutdown.clone(),
                     closing: false,
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
@@ -376,11 +368,11 @@ impl Window {
                     clippy::disallowed_methods,
                     reason = "窗口关闭等待设备线程及布局保存完成"
                 )]
-                let shutdown = Task::future(
-                    self.shutdown
-                        .clone()
-                        .finish(self.settings_path.clone(), window),
-                );
+                let shutdown = Task::future(finish_shutdown(
+                    self.shutdown.clone(),
+                    self.settings_path.clone(),
+                    window,
+                ));
                 // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
                 window::latest()
                     .and_then(|id| window::set_mode(id, window::Mode::Hidden))
@@ -526,9 +518,9 @@ impl Window {
             window::close_requests().map(|_| Message::Exit),
             self.titlebar.subscription().map(Message::Titlebar),
             iced_controls::runtime::time::every(Duration::from_millis(100))
-                .with((self.screen.clone(), self.should_stop))
-                .filter_map(|((screen, should_stop), _)| {
-                    if should_stop() {
+                .with((self.screen.clone(), self.shutdown.clone()))
+                .filter_map(|((screen, shutdown), _)| {
+                    if shutdown.should_stop() {
                         return Some(Message::Exit);
                     }
                     let events = screen.drain();

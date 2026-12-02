@@ -5,7 +5,7 @@ use std::io;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 
-pub(crate) fn to_text(error: &io::Error) -> Text {
+pub fn to_text(error: &io::Error) -> Text {
     let Some(inner) = error.get_ref() else {
         return Text::from_io(error);
     };

@@ -24,7 +24,7 @@ use crate::ui::theme;
 fn menu_targets_its_profile_and_closes_after_each_action() {
     let palette = crate::ui::theme::Palette::default();
     let previous_language = padnorm_i18n::language();
-    crate::integrations::presentation::set_language(crate::settings::Language::ZhHans);
+    crate::ui::display::set_language(crate::settings::Language::ZhHans);
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
@@ -323,7 +323,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 .is_none()
         );
     }
-    crate::integrations::presentation::set_language(previous_language);
+    crate::ui::display::set_language(previous_language);
 }
 
 mod selection {

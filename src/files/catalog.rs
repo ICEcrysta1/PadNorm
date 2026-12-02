@@ -90,11 +90,11 @@ fn repair_profile(
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
-pub(crate) struct Snapshot {
-    pub(crate) device: &'static DeviceDefinition,
-    pub(crate) settings: Settings,
-    pub(crate) path: PathBuf,
-    pub(crate) profile: Profile,
+pub struct Snapshot {
+    pub device: &'static DeviceDefinition,
+    pub settings: Settings,
+    pub path: PathBuf,
+    pub profile: Profile,
     profile_text: String,
 }
 
