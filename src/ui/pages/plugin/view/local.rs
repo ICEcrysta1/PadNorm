@@ -18,7 +18,6 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm_i18n::display::detail;
 use padnorm_i18n::display::version;
 use padnorm_i18n::message;
 
@@ -26,6 +25,7 @@ use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use super::components::group_heading;
 use super::components::matches_search;
 use super::components::search_input;
 use super::components::sort_menu;
@@ -154,26 +154,7 @@ impl Page {
             if group.is_empty() {
                 continue;
             }
-            let mut rows = column![
-                container(control_text::caption(
-                    palette,
-                    detail(
-                        if enabled {
-                            message::plugin_filter_enabled()
-                        } else {
-                            message::plugin_filter_disabled()
-                        },
-                        group.len()
-                    )
-                ))
-                .padding(iced_controls::layout::Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 12.0,
-                    left: 12.0
-                })
-            ]
-            .width(Fill);
+            let mut rows = column![group_heading(palette, enabled, group.len())].width(Fill);
             for entry in group {
                 rows = rows
                     .push(self.entry(palette, entry))

@@ -70,12 +70,13 @@ impl Page {
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
     ) -> Self {
+        let language = padnorm_i18n::language();
         Self {
             path,
             saved: sources.clone(),
             draft: sources,
-            saved_language: padnorm_i18n::language(),
-            draft_language: padnorm_i18n::language(),
+            saved_language: language,
+            draft_language: language,
             saved_theme: selected_theme.clone(),
             draft_theme: selected_theme,
             theme_request: 0,

@@ -1,4 +1,4 @@
-//! 本地和在线插件库共用的图标、搜索和排序控件。
+//! 本地和在线插件库共用的图标、分组标题、搜索和排序控件。
 
 use iced_controls::Element;
 use iced_controls::button;
@@ -6,12 +6,15 @@ use iced_controls::graphics;
 use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
 use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
+use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
+use padnorm_i18n::display::detail;
 use padnorm_i18n::message;
 
 use super::super::Message;
@@ -42,6 +45,26 @@ impl SortOrder {
             Self::Recent => message::plugin_sort_recent(),
         }
     }
+}
+
+pub(super) fn group_heading(
+    palette: Palette,
+    enabled: bool,
+    count: usize,
+) -> Element<'static, Message> {
+    let filter = if enabled {
+        Filter::Enabled
+    } else {
+        Filter::Disabled
+    };
+    container(control_text::caption(palette, detail(filter, count)))
+        .padding(Padding {
+            top: 0.0,
+            right: 12.0,
+            bottom: 12.0,
+            left: 12.0,
+        })
+        .into()
 }
 
 impl Page {

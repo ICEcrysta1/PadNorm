@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
+use std::fmt::Display;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -26,17 +27,28 @@ use crate::files::io::WriteMode;
 use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
+use crate::messages;
+use crate::messages::Category;
 use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
     "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml";
 
-/// 在线索引的抓取时间和展示时长共用 UNIX 时间戳。
-pub(crate) fn unix_seconds() -> u64 {
+fn unix_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+
+/// 距上次抓取的秒数，系统时间回拨时按零处理。
+#[cfg(padnorm_desktop)]
+pub(crate) fn age_since(timestamp: u64) -> u64 {
+    unix_seconds().saturating_sub(timestamp)
+}
+
+fn report_source_error(url: &str, error: &impl Display) {
+    messages::error(Category::Plugin, padnorm_i18n::display::context(url, error));
 }
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。
@@ -312,10 +324,7 @@ impl Catalog {
                             }
                             Err(error) => {
                                 let error = error.to_string();
-                                crate::messages::error(
-                                    crate::messages::Category::Plugin,
-                                    padnorm_i18n::display::context(&index.source.url, &error),
-                                );
+                                report_source_error(&index.source.url, &error);
                                 index.error = Some(error);
                             }
                         }
@@ -370,10 +379,7 @@ impl Catalog {
                         let changed = match result {
                             Ok(changed) => changed,
                             Err(error) => {
-                                crate::messages::error(
-                                    crate::messages::Category::Plugin,
-                                    padnorm_i18n::display::context(source, &error),
-                                );
+                                report_source_error(source, &error);
                                 if matches!(stage, PreviewStage::Manifest) {
                                     plugin.preview = Preview::Failed;
                                     true

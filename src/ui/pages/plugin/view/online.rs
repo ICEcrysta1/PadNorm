@@ -20,7 +20,6 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm_i18n::display::detail;
 use padnorm_i18n::display::plugin_id;
 use padnorm_i18n::display::version;
 use padnorm_i18n::message;
@@ -29,6 +28,7 @@ use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use super::components::group_heading;
 use super::components::matches_search;
 use super::components::plugin_logo;
 use super::components::search_input;
@@ -149,9 +149,7 @@ impl Page {
             .filter_map(|index| index.fetched_at)
             .max();
         let elapsed = last_check.map(|timestamp| {
-            padnorm_i18n::display::elapsed(
-                crate::plugins::repository::unix_seconds().saturating_sub(timestamp),
-            )
+            padnorm_i18n::display::elapsed(crate::plugins::repository::age_since(timestamp))
         });
         let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.search, size.width, Message::Search);
@@ -268,26 +266,7 @@ impl Page {
             if group.is_empty() {
                 continue;
             }
-            let mut rows = column![
-                container(control_text::caption(
-                    palette,
-                    detail(
-                        if is_enabled {
-                            message::plugin_filter_enabled()
-                        } else {
-                            message::plugin_filter_disabled()
-                        },
-                        group.len()
-                    )
-                ))
-                .padding(iced_controls::layout::Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 12.0,
-                    left: 12.0
-                })
-            ]
-            .width(Fill);
+            let mut rows = column![group_heading(palette, is_enabled, group.len())].width(Fill);
             for item in group {
                 let row = if let Some((source, plugin)) = item.online {
                     self.online_entry(palette, source, plugin, item)

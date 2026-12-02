@@ -151,12 +151,8 @@ fn source_row(
         } else if official {
             message::plugin_count(&(index.plugins.len()))
         } else {
-            message::plugin_index_updated(
-                &(padnorm_i18n::display::elapsed(
-                    crate::plugins::repository::unix_seconds()
-                        .saturating_sub(index.fetched_at.unwrap_or_default()),
-                )),
-            )
+            let age = crate::plugins::repository::age_since(index.fetched_at.unwrap_or_default());
+            message::plugin_index_updated(&padnorm_i18n::display::elapsed(age))
         }
     } else if refreshing {
         message::ui_reading().to_owned()

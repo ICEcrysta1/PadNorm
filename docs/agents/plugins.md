@@ -81,7 +81,7 @@ Vision_output/
 │   │       │       ├── local.rs        本地安装项展示、分组与排序
 │   │       │       ├── online.rs       在线库、断网管理、版本校验、下载与预览详情
 │   │       │       ├── properties.rs   本地详情、能力配置和诊断信息
-│   │       │       └── components.rs   共用搜索、排序、PNG 图标和能力控件
+│   │       │       └── components.rs   共用搜索、排序、分组标题、PNG 图标和能力控件
 │   │       ├── setting/
 │   │       │   ├── mod.rs             设置页模块声明与导出
 │   │       │   ├── state/page.rs      仓库草稿与来源保存、主题校验和应用、失败回退与外部变更合并

@@ -1,5 +1,6 @@
 //! 后台配置任务、保存登记与应用退出时的等待。
 
+use std::fmt::Display;
 use std::future::Future;
 use std::io;
 use std::sync::Arc;
@@ -78,25 +79,22 @@ impl Background {
                 }
                 Self::Detached => (None, None),
             };
+            let report = move |error: &dyn Display| {
+                let message = error.to_string();
+                if let Some(category) = category {
+                    messages::error(category, message.clone());
+                }
+                message
+            };
             // 放在阻塞线程内，异步任务被丢弃也会等实际写入结束。
             let pending = pending.map(Arc::new);
             let worker = pending.clone();
-            let result = tokio::task::spawn_blocking(move || {
+            tokio::task::spawn_blocking(move || {
                 let _pending = worker;
-                work().inspect_err(|error| {
-                    if let Some(category) = category {
-                        messages::error(category, error.to_string());
-                    }
-                })
+                work().map_err(|error| report(&error))
             })
             .await
-            .map_err(|error| {
-                if let Some(category) = category {
-                    messages::error(category, error.to_string());
-                }
-                error.to_string()
-            })?;
-            result.map_err(|error| error.to_string())
+            .map_err(|error| report(&error))?
         }
     }
 }

@@ -131,7 +131,7 @@ Vision_output/
 │   │   │   │       ├── local.rs        本地安装项、分组与排序
 │   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
 │   │   │   │       ├── properties.rs   本地插件详情、状态、能力与配置
-│   │   │   │       └── components.rs   共用搜索、排序、图标和能力控件
+│   │   │   │       └── components.rs   共用搜索、排序、分组标题、图标和能力控件
 │   │   │   ├── setting/
 │   │   │   │   ├── mod.rs              设置页模块声明与导出
 │   │   │   │   ├── state/
