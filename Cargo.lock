@@ -2044,6 +2044,7 @@ dependencies = [
  "padnorm-platform",
  "padnorm-plugin-api",
  "padnorm-viiper",
+ "padnorm-wait",
  "resvg",
  "sdl3-sys",
  "serde",
@@ -2075,10 +2076,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "padnorm-wait"
+version = "0.1.0"
+
+[[package]]
 name = "padnorm-windows-support"
 version = "0.1.0"
 dependencies = [
  "libloading",
+ "padnorm-wait",
  "raw-window-handle",
  "serde",
  "serde-saphyr",

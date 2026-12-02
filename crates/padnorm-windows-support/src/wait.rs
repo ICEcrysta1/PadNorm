@@ -1,4 +1,4 @@
-//! 设备循环使用的唤醒事件、高精度等待和原生设备就绪探测。
+//! 设备循环使用的 Windows 唤醒事件和高精度等待。
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -7,7 +7,6 @@ use std::os::windows::io::OwnedHandle;
 use std::ptr::null;
 use std::sync::Arc;
 use std::time::Duration;
-use std::time::Instant;
 
 use windows_sys::Win32::System::Threading::CREATE_WAITABLE_TIMER_HIGH_RESOLUTION;
 use windows_sys::Win32::System::Threading::CreateEventW;
@@ -92,35 +91,4 @@ impl PollTimer {
 
 pub(crate) fn wait_millis(timeout: Duration) -> u32 {
     timeout.as_millis().min(u128::from(u32::MAX - 1)) as u32
-}
-
-/// 限时重试，至少尝试一次，到期返回最后一次结果。
-#[expect(clippy::disallowed_methods, reason = "设备操作共用的限时重试间隔")]
-pub(crate) fn retry<T, E>(
-    timeout: Duration,
-    interval: Duration,
-    mut attempt: impl FnMut() -> Result<T, E>,
-) -> Result<T, E> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let result = attempt();
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if result.is_ok() || remaining.is_zero() {
-            return result;
-        }
-        std::thread::sleep(remaining.min(interval));
-    }
-}
-
-/// 只重试尚未就绪的探测，遇到错误立即返回，到期返回 `None`。
-pub(crate) fn wait_for<T>(
-    timeout: Duration,
-    interval: Duration,
-    mut probe: impl FnMut() -> io::Result<Option<T>>,
-) -> io::Result<Option<T>> {
-    retry(timeout, interval, || match probe() {
-        Ok(None) => Err(()),
-        result => Ok(result),
-    })
-    .unwrap_or(Ok(None))
 }

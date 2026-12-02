@@ -17,6 +17,8 @@ use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use padnorm_wait::retry;
+use padnorm_wait::wait_for;
 use serde::Deserialize;
 use serde::Serialize;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_OK;
@@ -68,8 +70,6 @@ use crate::discovery::device_property;
 use crate::discovery::interface_instance;
 use crate::discovery::usb_device;
 use crate::discovery::wide;
-use crate::wait::retry;
-use crate::wait::wait_for;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";

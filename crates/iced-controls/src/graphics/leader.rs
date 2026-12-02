@@ -3,11 +3,12 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use iced_controls::layout::Point;
-use iced_controls::layout::Rectangle;
+use crate::layout::Point;
+use crate::layout::Rectangle;
+use crate::layout::Vector;
 
 #[derive(Clone, Copy, Debug)]
-pub(in crate::ui) enum Side {
+pub enum Side {
     Left,
     Right,
     Top,
@@ -37,13 +38,13 @@ impl Side {
 const EPSILON: f32 = 0.02;
 
 #[derive(Clone, Copy, Debug)]
-pub(in crate::ui) enum Obstacle {
+pub enum Obstacle {
     Rectangle(Rectangle),
     Circle { center: Point, radius: f32 },
 }
 
 impl Obstacle {
-    pub(in crate::ui) fn bounds(self) -> Rectangle {
+    pub fn bounds(self) -> Rectangle {
         match self {
             Self::Rectangle(bounds) => bounds,
             Self::Circle { center, radius } => Rectangle {
@@ -55,7 +56,7 @@ impl Obstacle {
         }
     }
 
-    pub(in crate::ui) fn hits(self, a: Point, b: Point) -> bool {
+    pub fn hits(self, a: Point, b: Point) -> bool {
         match self {
             Self::Rectangle(bounds) => hits_rectangle(a, b, bounds),
             Self::Circle { center, radius } => {
@@ -81,7 +82,7 @@ impl Obstacle {
 /// 此模板无解时尝试其他单斜线路径，再使用直角骨架避障。
 /// 按钮不可穿越、共线不可重合，交叉允许。
 /// 通道受阻时返回空路径。
-pub(in crate::ui) fn route(
+pub fn route(
     start: Point,
     end: Point,
     side: Side,
@@ -217,7 +218,7 @@ pub(in crate::ui) fn route(
 }
 
 /// 按钮不随画布缩放。有余量时接到边缘中央，否则沿直边调整斜线落点。
-pub(in crate::ui) fn attach(points: &mut Vec<Point>, end: Point, side: Side, edge_length: f32) {
+pub fn attach(points: &mut Vec<Point>, end: Point, side: Side, edge_length: f32) {
     let [.., bend, last] = points.as_mut_slice() else {
         return;
     };
@@ -396,10 +397,8 @@ impl Scene<'_> {
             let limit = incoming.x.hypot(incoming.y).min(
                 outgoing.x.hypot(outgoing.y) / if index + 2 < points.len() { 2.0 } else { 1.0 },
             );
-            let normal = iced_controls::layout::Vector::new(u.y + v.y, -u.x - v.x);
-            let dot = |a: iced_controls::layout::Vector, b: iced_controls::layout::Vector| {
-                a.x * b.x + a.y * b.y
-            };
+            let normal = Vector::new(u.y + v.y, -u.x - v.x);
+            let dot = |a: Vector, b: Vector| a.x * b.x + a.y * b.y;
             let mut radii = vec![0.0, limit];
             for p in &vertices {
                 radii.push(dot(corner - *p, normal) / dot(u, normal));
@@ -521,5 +520,5 @@ fn simplify(points: Vec<Point>) -> Vec<Point> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/mapping/view/leader_test.rs"]
+#[path = "../../tests/src/graphics/leader_test.rs"]
 mod tests;

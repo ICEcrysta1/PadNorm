@@ -246,13 +246,13 @@ fn watch_directory(
             None
         };
         if let Some(change) = armed {
-            let outcome = crate::wait::wait_until(
+            let outcome = padnorm_wait::wait_until(
                 retry.map(|delay| Instant::now() + delay),
                 WATCH_WAIT_SLICE,
                 |chunk| change.wait(chunk),
                 &should_stop,
             );
-            if !matches!(outcome, Ok(crate::wait::WaitOutcome::Ready(()))) {
+            if !matches!(outcome, Ok(padnorm_wait::WaitOutcome::Ready(()))) {
                 if outcome.is_err() {
                     sleep_until_stop(WATCH_WAIT_SLICE, &should_stop);
                 }
@@ -269,7 +269,7 @@ const WATCH_WAIT_SLICE: Duration = Duration::from_millis(250);
 
 /// 使用与事件等待一致的切片进行可中断退避。
 fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
-    crate::wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
+    padnorm_wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
 }
 
 impl CatalogWatch {

@@ -9,10 +9,9 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use libloading::os::windows::Library;
+use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-
-use crate::wait::wait_for;
 
 // LOAD_LIBRARY_SEARCH_SYSTEM32，限制到系统目录加载 XInput。
 const SEARCH_SYSTEM32: u32 = 0x0000_0800;

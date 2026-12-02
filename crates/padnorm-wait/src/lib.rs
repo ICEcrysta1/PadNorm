@@ -6,7 +6,7 @@ use std::time::Instant;
 
 /// 可中断等待的结束原因。操作错误由 `Result` 原样返回。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum WaitOutcome<T> {
+pub enum WaitOutcome<T> {
     Ready(T),
     TimedOut,
     Interrupted,
@@ -18,7 +18,7 @@ pub(crate) enum WaitOutcome<T> {
 /// `Ok(Some(value))`，本轮超时时返回 `Ok(None)`，操作失败立即返回 `Err`。
 /// 本轮拿到结果时优先返回结果；空切片只做非阻塞探测。
 /// `slice` 应为非零时长，它决定阻塞期间复查停止标志的间隔。
-pub(crate) fn wait_until<T, E>(
+pub fn wait_until<T, E>(
     deadline: Option<Instant>,
     slice: Duration,
     mut poll: impl FnMut(Duration) -> Result<Option<T>, E>,
@@ -44,7 +44,7 @@ pub(crate) fn wait_until<T, E>(
 
 /// 分段睡到截止时间，在每段开始前检查停止标志。
 #[expect(clippy::disallowed_methods, reason = "共用的可中断延时入口")]
-pub(crate) fn pause(
+pub fn pause(
     deadline: Instant,
     slice: Duration,
     should_stop: impl Fn() -> bool,
@@ -63,7 +63,7 @@ pub(crate) fn pause(
 
 /// 有限时间内重试：至少尝试一次，未成功则按间隔睡眠，到期返回最后一次结果。
 #[expect(clippy::disallowed_methods, reason = "设备操作共用的限时重试间隔")]
-pub(crate) fn retry<T, E>(
+pub fn retry<T, E>(
     timeout: Duration,
     interval: Duration,
     mut attempt: impl FnMut() -> Result<T, E>,
@@ -83,7 +83,7 @@ pub(crate) fn retry<T, E>(
 ///
 /// 借助 `retry` 的“每 `interval` 尝试一次、到期收敛”语义：`Ok(None)` 映射为可重试，
 /// 其余结果原样保留，真实错误立即上抛。
-pub(crate) fn wait_for<T>(
+pub fn wait_for<T>(
     timeout: Duration,
     interval: Duration,
     mut probe: impl FnMut() -> io::Result<Option<T>>,
@@ -96,5 +96,5 @@ pub(crate) fn wait_for<T>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/wait_test.rs"]
+#[path = "../tests/src/lib_test.rs"]
 mod tests;
