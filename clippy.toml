@@ -63,7 +63,6 @@ disallowed-methods = [
     # 直接依赖 Iced 和使用内部原生构造由 iced-controls 管理。此处约束包公开的构造入口。
     { path = "iced_controls::button::Button::new", reason = "通过 iced-controls 创建按钮，业务按钮使用 iced_controls::button::view。", allow-invalid = true },
     { path = "iced_controls::input::TextInput::new", reason = "通过 iced-controls 创建文本框，业务文本框使用 iced_controls::input::view。", allow-invalid = true },
-    { path = "iced_controls::slider::native_slider", reason = "滑条使用 iced_controls::slider::view 或 iced_controls::slider::parallel。", allow-invalid = true },
     { path = "iced_controls::layout::rule::horizontal", reason = "列表分隔线使用 iced_controls::layout::divider。", allow-invalid = true },
     # 句柄从公共图像模块创建，保留内置素材、主题换色和解码后的缓存身份。
     { path = "iced_controls::render::svg_renderer::Handle::from_memory", reason = "通过 iced_controls::graphics 的 embedded_svg 或 recolored_svg 复用 SVG 句柄。", allow-invalid = true },

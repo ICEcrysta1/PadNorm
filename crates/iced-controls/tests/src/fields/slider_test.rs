@@ -22,12 +22,16 @@ fn edited_and_read_only_sliders_honor_the_instance_dimensions() {
         },
         ..Style::default()
     };
-    for editable in [true, false] {
-        let on_change = editable.then_some(std::convert::identity::<f32>);
+    let change = std::convert::identity::<f32>;
+    for (range, on_change, editable) in [
+        (0.0..=10.0, Some(change), true),
+        (0.0..=10.0, None, false),
+        (5.0..=5.0, Some(change), false),
+    ] {
         let slider = view(
             style,
             space().height(20),
-            0.0..=10.0,
+            range,
             5.0,
             1.0,
             "5".into(),
@@ -38,11 +42,12 @@ fn edited_and_read_only_sliders_honor_the_instance_dimensions() {
         let track = view.node.children()[1].bounds();
         assert_eq!(track.height, 26.0);
         assert_eq!(track.y - header.bounds().height, 9.0);
+        let value_width = header.children()[1].bounds().width;
+        let editor_width = 9.0 * style.text_size + 12.0;
         if editable {
-            assert_eq!(
-                header.children()[1].bounds().width,
-                9.0 * style.text_size + 12.0
-            );
+            assert_eq!(value_width, editor_width);
+        } else {
+            assert!(value_width < editor_width);
         }
     }
 }

@@ -29,7 +29,7 @@ use iced::widget::text_input;
 use super::input;
 use crate::interaction::forward_requests;
 
-pub struct NumberInputStyle<Style> {
+pub(super) struct NumberInputStyle<Style> {
     pub width: f32,
     pub font: Font,
     pub text_size: f32,
