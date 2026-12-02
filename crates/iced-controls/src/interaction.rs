@@ -166,3 +166,7 @@ pub(super) fn forward_requests<A, B>(
         target.invalidate_widgets();
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/src/interaction_test.rs"]
+mod tests;

@@ -344,3 +344,7 @@ pub fn position_dropdown<Message>(
     );
     node.move_to(position)
 }
+
+#[cfg(test)]
+#[path = "../tests/src/select_test.rs"]
+mod tests;

@@ -73,3 +73,7 @@ fn position<Message>(
     );
     node.move_to(position)
 }
+
+#[cfg(test)]
+#[path = "../tests/src/popup_test.rs"]
+mod tests;

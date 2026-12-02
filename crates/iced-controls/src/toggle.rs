@@ -114,3 +114,7 @@ pub fn with_style<'a, Message: Clone + 'a>(
         .style(track)
         .into()
 }
+
+#[cfg(test)]
+#[path = "../tests/src/toggle_test.rs"]
+mod tests;

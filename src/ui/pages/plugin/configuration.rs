@@ -18,6 +18,7 @@ use crate::i18n::message;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
+use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -156,11 +157,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            slider::parallel(
-                first,
-                editor(index, next),
-                iced_controls::style::DEFAULT_PROPERTY_PADDING,
-            )
+            slider::parallel(first, editor(index, next), DIMENSIONS.property_padding)
         } else {
             first
         });

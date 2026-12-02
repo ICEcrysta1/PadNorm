@@ -44,7 +44,8 @@ Vision_output/
 │   │   ├── src/slider.rs              滑块的数值编辑、轨道交互、默认样式和并排布局
 │   │   ├── src/style.rs               主题、字体、默认控件尺寸与间距、圆角及实例覆盖
 │   │   ├── src/text.rs                文字、富文本与共用标签
-│   │   └── src/toggle.rs              开关轨道和滑块的尺寸、外观与点击交互
+│   │   ├── src/toggle.rs              开关轨道和滑块的尺寸、外观与点击交互
+│   │   └── tests/src/                 逐模块验证尺寸与样式覆盖、键控件状态保留、数值解析和无窗口 GPU 交互布局
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
@@ -217,7 +218,7 @@ Vision_output/
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
 │   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
-│   │   └── theme.rs                    PadNorm 调色板、插件颜色覆盖校验，以及传给 iced-controls 的配色、字体和 SVG 素材
+│   │   └── theme.rs                    PadNorm 显式定义的控件尺寸、间距、圆角、字体与配色，以及 SVG 素材和插件颜色覆盖校验
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
 │   │   ├── validation.rs               映射配置校验的结构化错误

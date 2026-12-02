@@ -18,6 +18,7 @@ use crate::assets::navigation;
 use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::controls;
+use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 fn item(
@@ -44,7 +45,7 @@ fn item(
         button::Tone::Menu,
     )
     .width(Fill)
-    .padding([8.0, iced_controls::style::DEFAULT_POPUP_PADDING])
+    .padding([8.0, DIMENSIONS.popup_padding])
     .on_press_maybe(message)
 }
 

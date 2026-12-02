@@ -20,6 +20,7 @@ use crate::plugins::PluginEntry;
 use crate::ui::controls;
 use crate::ui::controls::PngHandle;
 use crate::ui::controls::operation_icon;
+use crate::ui::theme::DIMENSIONS;
 use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
@@ -99,7 +100,7 @@ pub(super) fn sort_menu(
             button::Tone::Menu,
         )
         .width(Fill)
-        .padding([8.0, iced_controls::style::DEFAULT_POPUP_PADDING])
+        .padding([8.0, DIMENSIONS.popup_padding])
         .on_press(on_select(order))
     };
     popup::panel(

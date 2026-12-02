@@ -1,9 +1,13 @@
-//! 公共排版、分组配色及插件覆盖；统一维护运行时颜色与缓存版本。
+//! PadNorm 控件尺寸、排版和配色；统一维护插件颜色覆盖与缓存版本。
 
 use std::io;
 
+use iced_controls::layout::Padding;
+use iced_controls::layout::Size;
 use iced_controls::style::Color;
+use iced_controls::style::Dimensions;
 use iced_controls::style::Font;
+use iced_controls::style::Style;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeColors;
 
@@ -16,6 +20,74 @@ pub(super) const TEXT_SIZE: f32 = 14.0;
 pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
+
+// PadNorm 控件和页面共用的尺寸，长度单位为逻辑像素。
+pub(super) const DIMENSIONS: Dimensions = Dimensions {
+    outline_width: 1.0,
+    control_height: 40.0,
+    button_padding: Padding {
+        top: 9.0,
+        bottom: 9.0,
+        ..Padding::new(13.0)
+    },
+    text_button_padding: Padding::ZERO,
+    mapping_button_size: 40.0,
+    mapping_icon_size: 32,
+    indicator_size: 6.0,
+    indicator_inset: 3.0,
+    input_padding: Padding {
+        top: 9.0,
+        bottom: 9.0,
+        ..Padding::new(10.0)
+    },
+    toggle_track_size: Size::new(30.0, 18.0),
+    toggle_thumb_size: Size::new(12.0, 12.0),
+    toggle_padding: Padding::new(3.0),
+    segmented_padding: 3.0,
+    segmented_spacing: 3.0,
+    segmented_tab_height: 30.0,
+    select_spacing: 8.0,
+    select_arrow_max_size: 8.0,
+    select_icon_size: 32,
+    icon_select_arrow_size: 12.0,
+    icon_select_padding: Padding {
+        top: 4.0,
+        bottom: 4.0,
+        ..Padding::new(12.0)
+    },
+    select_panel_padding: Padding::new(1.0),
+    select_scrollbar_spacing: 4.0,
+    slider_height: 14.0,
+    slider_rail_thickness: 4.0,
+    slider_header_spacing: 8.0,
+    slider_spacing: 5.0,
+    number_input_padding: Padding {
+        top: 0.0,
+        bottom: 0.0,
+        ..Padding::new(4.0)
+    },
+    number_input_min_chars: 5,
+    number_input_glyph_width_ratio: 0.65,
+    popup_padding: 10.0,
+    popup_gap: 6.0,
+    scrollbar_width: 4.0,
+    panel_scroll_inset: 8.0,
+    list_padding: 20.0,
+    list_spacing: 16.0,
+    property_padding: 20.0,
+    property_spacing: 14.0,
+    field_spacing: 10.0,
+    summary_text_spacing: 4.0,
+    summary_spacing: 8.0,
+    summary_padding: Padding::new(8.0),
+    divider_thickness: 1.0,
+    notice_dot_size: 5.0,
+    notice_title_spacing: 6.0,
+    notice_detail_spacing: 5.0,
+    curve_padding: Padding::new(12.0),
+    curve_spacing: 8.0,
+    curve_marker_size: 5.0,
+};
 
 // 默认值、Lua 字段和运行时读取使用同一份字段表，避免新增配色时漏接调用入口。
 macro_rules! palette {
@@ -169,9 +241,10 @@ pub(in crate::ui) fn load(
 #[path = "../../tests/src/ui/theme_test.rs"]
 mod tests;
 
-impl From<Palette> for iced_controls::style::Style {
+impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
         Self {
+            dimensions: DIMENSIONS,
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,
             axis: palette.axis,
@@ -201,8 +274,28 @@ impl From<Palette> for iced_controls::style::Style {
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,
             caption_line_height: CAPTION_LINE_HEIGHT,
+            active_thumb: Color::WHITE,
             dropdown_arrow: Some(crate::ui::controls::dropdown_arrow),
-            ..Self::default()
+            button_radius: 6.0.into(),
+            indicator_radius: 3.0.into(),
+            input_radius: 6.0.into(),
+            number_radius: 6.0.into(),
+            panel_radius: 10.0.into(),
+            popup_radius: 10.0.into(),
+            summary_radius: 6.0.into(),
+            notice_radius: 2.5.into(),
+            divider_radius: 0.0.into(),
+            segment_group_radius: 6.0.into(),
+            segment_radius: 4.0.into(),
+            select_trigger_radius: 6.0.into(),
+            select_panel_radius: 6.0.into(),
+            select_option_radius: 0.0.into(),
+            toggle_track_radius: 9.0.into(),
+            toggle_thumb_radius: 6.0.into(),
+            slider_radius: 2.0.into(),
+            read_only_slider_radius: 2.0.into(),
+            curve_radius: 6.0.into(),
+            curve_marker_radius: 2.5.into(),
         }
     }
 }

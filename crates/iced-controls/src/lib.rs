@@ -19,3 +19,7 @@ pub mod text;
 pub mod toggle;
 
 pub use iced::Element;
+
+#[cfg(test)]
+#[path = "../tests/src/lib_test.rs"]
+mod tests;

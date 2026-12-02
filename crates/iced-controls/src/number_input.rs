@@ -251,3 +251,7 @@ fn parse_finite_number(value: &str) -> Option<f32> {
         .ok()
         .filter(|value| value.is_finite())
 }
+
+#[cfg(test)]
+#[path = "../tests/src/number_input_test.rs"]
+mod tests;

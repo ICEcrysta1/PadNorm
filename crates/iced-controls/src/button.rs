@@ -197,3 +197,7 @@ pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style 
 pub fn raw<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Button<'a, Message> {
     Button::new(content)
 }
+
+#[cfg(test)]
+#[path = "../tests/src/button_test.rs"]
+mod tests;

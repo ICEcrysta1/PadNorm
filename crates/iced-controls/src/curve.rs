@@ -409,3 +409,7 @@ fn stroke(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/src/curve_test.rs"]
+mod tests;

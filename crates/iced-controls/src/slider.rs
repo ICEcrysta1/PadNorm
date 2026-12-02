@@ -191,3 +191,7 @@ pub fn with_style<'a, Message: Clone + 'a>(
     .spacing(style.spacing)
     .into()
 }
+
+#[cfg(test)]
+#[path = "../tests/src/slider_test.rs"]
+mod tests;

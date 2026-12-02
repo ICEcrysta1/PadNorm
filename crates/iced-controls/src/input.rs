@@ -53,3 +53,7 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
 pub fn raw<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
     TextInput::new(placeholder, value)
 }
+
+#[cfg(test)]
+#[path = "../tests/src/input_test.rs"]
+mod tests;
