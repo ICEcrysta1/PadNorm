@@ -38,7 +38,6 @@ pub(in crate::ui) enum Message {
     SelectOnline(String, String),
     Download(Box<repository::Plugin>),
     Finished,
-    Tick,
     Configure(PathBuf, usize, ConfigControl),
     SaveConfiguration(PathBuf, Configuration, Configuration),
 }

@@ -374,7 +374,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let mapping = pages::mapping::Page::new(&snapshot);
     let profiles = catalog::Catalog::new_test(directory.clone());
     let (commands, _) = mpsc::channel();
-    let (_, feed) = crate::files::catalog::watch::CatalogFeed::channel();
     let mut other_config = pages::main::MainPage::new(
         directory.clone(),
         commands,
@@ -382,7 +381,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         Default::default(),
         true,
         None,
-        feed,
+        Arc::default(),
     );
     drop(other_config.select(Some(device), None));
     drop(
@@ -427,7 +426,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         .enabled = false;
     crate::plugins::publish(registry).unwrap();
     let (commands, _) = mpsc::channel();
-    let plugins = pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
+    let mut plugins =
+        pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
+    plugins.set_registry(crate::plugins::registry().unwrap());
     let catalog = crate::plugins::repository::Catalog::default();
     let original_language = padnorm_i18n::language();
     for language in [
@@ -670,7 +671,7 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
 
-fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
+fn test_window(debug: bool) -> (Window, crate::integrations::output::Output) {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -679,8 +680,8 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
-    let (_status_tx, statuses) = tokio::sync::mpsc::unbounded_channel();
-    let (errors, errors_rx) = mpsc::channel();
+    let display = crate::ui::Display::new();
+    let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     let window = Window {
         should_stop: || false,
@@ -691,7 +692,7 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         },
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
-        left_sidebar: left::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
+        left_sidebar: left::Sidebar::new(commands.clone(), debug, wake.clone()),
         main_page: main::MainPage::new(
             directory.clone(),
             commands,
@@ -699,15 +700,16 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
             settings.repositories.clone(),
             settings.restore_mapping,
             settings.theme.clone(),
-            crate::files::catalog::watch::CatalogFeed::channel().1,
+            Arc::default(),
         ),
+        screen: display.screen(),
         panels: Panels::new(settings.window),
         panels_size: Size::new(800.0, 600.0),
         height: 600.0,
         settings_path: directory.join("settings.yaml"),
         errors,
     };
-    (window, errors_rx)
+    (window, display.output)
 }
 
 #[test]
@@ -752,7 +754,7 @@ fn first_window_uses_the_resolved_palette() {
 /// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
 #[test]
 fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
-    let (mut window, _) = test_window(true);
+    let (mut window, output) = test_window(true);
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.left_sidebar.selected_model();
     assert!(preview.is_some());
@@ -762,7 +764,9 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
     let mut external = Settings::current_at(&window.settings_path).unwrap();
     external.debug = false;
-    drop(window.update(Message::SettingsChanged(std::sync::Arc::new(external))));
+    output.emit(Event::Settings(Arc::new(external)));
+    let events = window.screen.drain();
+    drop(window.update(Message::Display(events)));
     assert!(window.left_sidebar.selected_model().is_none());
     assert_eq!(
         window.main_page.selected(),
@@ -773,7 +777,7 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
 
 #[test]
 fn exit_reports_layout_write_failure_through_notifications() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let (window, _) = test_window(false);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -787,16 +791,19 @@ fn exit_reports_layout_write_failure_through_notifications() {
         )
     };
     finish();
-    assert!(crate::messages::drain().is_empty());
+    assert!(crate::integrations::output::drain().is_empty());
     // 以同名目录阻断 settings.yaml 的读取和写入。
     std::fs::remove_file(&window.settings_path).unwrap();
     std::fs::create_dir(&window.settings_path).unwrap();
     let error =
         Settings::save_window_at(&window.settings_path, WindowLayout::default()).unwrap_err();
     finish();
-    let batch = crate::messages::drain();
+    let batch = crate::integrations::output::drain();
     assert_eq!(batch.len(), 1);
-    assert_eq!(batch[0].category, crate::messages::Category::App);
+    assert_eq!(
+        batch[0].category,
+        crate::integrations::output::Category::App
+    );
     assert_eq!(
         batch[0].message,
         padnorm_message::message::err_ui_save_layout(&crate::integrations::errors::to_text(&error)),

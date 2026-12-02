@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use iced_controls::Element;
 use iced_controls::layout::space;
-use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use padnorm_message::Text;
 
@@ -16,8 +17,8 @@ use super::mapping::workspace;
 use super::plugin;
 use super::setting;
 use crate::files::background::Background;
+use crate::integrations::output::Category;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::messages::Category;
 use crate::plugins::repository;
 use crate::plugins::repository::Sources;
 use crate::plugins::repository::Update;
@@ -129,7 +130,7 @@ impl OnlineCatalog {
                 (Task::none(), true)
             }
             Err(error) => {
-                crate::messages::error(Category::Settings, error);
+                crate::integrations::output::error(Category::Settings, error);
                 (Task::none(), false)
             }
         }
@@ -144,11 +145,11 @@ impl MainPage {
         repositories: crate::plugins::repository::Sources,
         restore_mapping: bool,
         selected_theme: Option<padnorm_plugin_api::ControlId>,
-        catalog_feed: crate::files::catalog::watch::CatalogFeed,
+        revision: Arc<AtomicU64>,
     ) -> Self {
         Self {
             active: Page::Mapping,
-            catalog: Catalog::new(directory.clone(), catalog_feed),
+            catalog: Catalog::new(directory.clone(), revision),
             online: OnlineCatalog::new(repositories.clone()),
             setting: setting::Page::new(
                 directory.join("settings.yaml"),
@@ -183,7 +184,7 @@ impl MainPage {
             };
             Task::batch([refresh, self.setting.enter().map(Message::Setting)])
         } else {
-            // 映射基线刷新归 Catalog 订阅，切回映射页无需额外读盘。
+            // 映射基线由统一显示事件更新，切回映射页无需额外读盘。
             Task::none()
         }
     }
@@ -270,16 +271,13 @@ impl MainPage {
         }
     }
 
-    pub(in crate::ui) fn observations(&self) -> Subscription<catalog::Observed> {
-        self.catalog.subscription()
-    }
-
     pub(in crate::ui) fn settings_changed(&mut self) -> Task<Message> {
         self.update(Message::Setting(setting::Message::ExternalChanged))
     }
 
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        self.plugin.subscription().map(Message::Plugin)
+    pub(in crate::ui) fn set_registry(&mut self, registry: Arc<crate::plugins::Registry>) {
+        self.setting.set_registry(registry.clone());
+        self.plugin.set_registry(registry);
     }
 
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {

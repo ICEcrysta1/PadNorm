@@ -49,13 +49,9 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
     )));
 }
 
-#[tokio::test]
-async fn subscription_reuses_already_published_settings_and_profiles() {
-    use std::time::Duration;
-
-    use iced_controls::runtime::futures::StreamExt;
-    use iced_controls::runtime::futures::stream;
-    use iced_controls::runtime::subscription::into_recipes;
+#[test]
+fn display_receives_settings_and_profiles_published_before_draining() {
+    use crate::integrations::output::Event;
 
     let (directory, device, snapshot) = setup();
     let snapshot = std::sync::Arc::new(snapshot);
@@ -66,36 +62,23 @@ async fn subscription_reuses_already_published_settings_and_profiles() {
         crate::settings::Language::De
     };
     external.debug = !external.debug;
-    let (sender, feed) = crate::files::catalog::watch::CatalogFeed::channel();
-    sender.send_modify(|view| {
-        view.settings = Some(std::sync::Arc::new(external.clone()));
-        view.profiles.insert(
-            device.id,
-            crate::files::catalog::watch::Observation {
-                revision: 0,
-                started: std::time::Instant::now(),
-                snapshot: snapshot.clone(),
-            },
-        );
+    let display = crate::ui::Display::new();
+    display
+        .output
+        .emit(Event::Settings(std::sync::Arc::new(external.clone())));
+    display.output.emit(Event::Profile {
+        id: device.id,
+        revision: 0,
+        started: std::time::Instant::now(),
+        snapshot: snapshot.clone(),
     });
-    let catalog = Catalog::new(directory.clone(), feed);
-    let recipe = into_recipes(catalog.subscription()).pop().unwrap();
-    let mut updates = recipe.stream(Box::pin(stream::empty()));
-    let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(matches!(message, super::Observed::Settings(settings) if *settings == external));
-
-    let message = tokio::time::timeout(Duration::from_secs(3), updates.next())
-        .await
-        .unwrap()
-        .unwrap();
+    let mut events = display.screen().drain().into_iter();
+    assert!(matches!(events.next(), Some(Event::Settings(settings)) if *settings == external));
     assert!(
-        matches!(message, super::Observed::Profile(Message::Synced(id, _, _, loaded)) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
+        matches!(events.next(), Some(Event::Profile { id, snapshot: loaded, .. }) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
     );
+    assert!(events.next().is_none());
 
-    drop(updates);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -163,7 +146,7 @@ fn synced_refreshes_baseline_without_mapping_page() {
 /// 配置操作语义回归：busy/profile_edit 守卫与写回基线语义与原映射页一致。
 #[test]
 fn profile_operations_keep_busy_guards_and_baseline_semantics() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());

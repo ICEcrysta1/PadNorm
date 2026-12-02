@@ -36,7 +36,7 @@ fn in_isolated_process(test: &str) -> bool {
 
 #[test]
 fn completed_preferences_reject_theme_loads_started_while_working() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     if !in_isolated_process("completed_preferences_reject_theme_loads_started_while_working") {
         return;
     }
@@ -62,6 +62,7 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
             true,
             Some(selections[0].clone()),
         );
+        page.set_registry(crate::plugins::registry().unwrap());
         drop(page.update(Message::Theme(Some(selections[1].clone()))));
         drop(page.update(if reload {
             Message::Reload
@@ -151,7 +152,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
 
 #[test]
 fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
@@ -208,7 +209,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         Err("旧主题结果".into()),
     )));
     // 过期主题结果被忽略，不产生新报错。
-    assert!(crate::messages::drain().is_empty());
+    assert!(crate::integrations::output::drain().is_empty());
     for message in [
         Message::Saved(Ok(Box::new((
             preferences(page.saved.clone(), saved_language, true),

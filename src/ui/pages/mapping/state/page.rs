@@ -169,10 +169,10 @@ impl Page {
         }
         if new.path != old.path || profile_changed {
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
-            // 冲突经 messages 通知一次，避免每次基线刷新重复弹窗。
+            // 冲突只通知一次，避免每次基线刷新重复弹窗。
             if !self.conflict {
-                crate::messages::warning(
-                    crate::messages::Category::Mapping,
+                crate::integrations::output::warning(
+                    crate::integrations::output::Category::Mapping,
                     message::profile_external_change(),
                 );
             }

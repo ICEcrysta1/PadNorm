@@ -34,6 +34,10 @@ use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Event;
 
 /// 宿主的插件诊断，携带可在显示时翻译的正文。
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -128,8 +132,8 @@ impl PngIcon {
 }
 
 static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
-// 首次扫描失败不缓存错误；初始化串行，后续调用可重试。
-static REGISTRY_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// 首次扫描失败可重试；初始化与更新按同一顺序投递注册快照。
+static REGISTRY_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
 
@@ -146,12 +150,6 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
         .join("plugins"))
 }
 
-/// 只读取已发布的不可变快照，界面可在启动扫描期间继续工作。
-#[cfg(padnorm_desktop)]
-pub(crate) fn registry_snapshot() -> Option<Arc<Registry>> {
-    REGISTRY.get()?.read().ok().map(|snapshot| snapshot.clone())
-}
-
 /// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
     registry_slot()?
@@ -164,24 +162,33 @@ fn registry_slot() -> io::Result<&'static RwLock<Arc<Registry>>> {
     if let Some(slot) = REGISTRY.get() {
         return Ok(slot);
     }
-    let _init = REGISTRY_INIT
+    let _write = REGISTRY_WRITE
         .lock()
         .map_err(|error| invalid(error.to_string()))?;
     if let Some(slot) = REGISTRY.get() {
         return Ok(slot);
     }
-    let registry = with_preferences(Registry::load(&directory()?)?)?;
-    let slot = REGISTRY.get_or_init(|| RwLock::new(Arc::new(registry)));
+    let registry = Arc::new(with_preferences(Registry::load(&directory()?)?)?);
+    #[cfg(padnorm_desktop)]
+    let snapshot = registry.clone();
+    let slot = REGISTRY.get_or_init(|| RwLock::new(registry));
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
+    #[cfg(padnorm_desktop)]
+    output::emit(Event::PluginRegistry(snapshot));
     Ok(slot)
 }
 
 #[cfg(padnorm_desktop)]
 pub(crate) fn publish(registry: Registry) -> io::Result<()> {
-    *registry_slot()?
-        .write()
-        .map_err(|error| invalid(error.to_string()))? = Arc::new(registry);
+    let slot = registry_slot()?;
+    let _write = REGISTRY_WRITE
+        .lock()
+        .map_err(|error| invalid(error.to_string()))?;
+    let registry = Arc::new(registry);
+    *slot.write().map_err(|error| invalid(error.to_string()))? = registry.clone();
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
+    // 投递期间只串行写入，读者可读取已提交的快照。
+    output::emit(Event::PluginRegistry(registry));
     Ok(())
 }
 

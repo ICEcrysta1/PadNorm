@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
-    let _guard = messages::serial_guard();
+    let _guard = output::serial_guard();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -40,7 +40,7 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
             .unwrap();
         // 像关闭时丢弃页面完成消息一样，无须取任务结果就能得到报错。
         drop(saving);
-        let batch = messages::drain();
+        let batch = output::drain();
         assert_eq!(batch.len(), 1);
         assert_eq!(batch[0].category, Category::Mapping);
         assert_eq!(

@@ -15,6 +15,7 @@ use padnorm_platform::hiding::OwnedEntries;
 use padnorm_platform::hiding::Persistence;
 use padnorm_platform::hiding::Reconcile;
 
+use crate::integrations::output::diagnostic;
 use crate::mapping::gamepad::DeviceError;
 use crate::settings::ControllerState;
 use crate::settings::Settings;
@@ -96,8 +97,8 @@ fn report(event: Event, error: io::Error) {
     let error = crate::integrations::errors::to_text(&device_error(error));
     let text = match event {
         Event::PersistenceSave => {
-            crate::messages::error(
-                crate::messages::Category::Isolation,
+            crate::integrations::output::error(
+                crate::integrations::output::Category::Isolation,
                 message::err_isolation_persistence(&error),
             );
             return;
@@ -110,7 +111,7 @@ fn report(event: Event, error: io::Error) {
         Event::SuspendedRestore => message::err_device_suspended_restore(&error),
         Event::SuspendRetry => message::err_device_restore_retry(&error),
     };
-    crate::messages::diagnostic(text);
+    diagnostic(text);
 }
 
 pub(super) struct HidingLease(native::HidingLease);

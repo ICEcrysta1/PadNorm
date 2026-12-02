@@ -31,8 +31,6 @@ pub(crate) use device::DeviceUpdate;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::Phase;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::StatusUpdate;
-#[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
 pub use device::run_internal_task_if_requested;

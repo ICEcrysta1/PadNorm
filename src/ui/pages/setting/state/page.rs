@@ -3,13 +3,15 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced_controls::runtime::Task;
 
 use super::Message;
 use crate::files::background::Background;
-use crate::messages::Category;
+use crate::integrations::output::Category;
+use crate::plugins::Registry;
 use crate::plugins::repository::Sources;
 use crate::settings::Language;
 use crate::settings::PreferenceChanges;
@@ -34,6 +36,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) draft_language: Language,
     saved_theme: Option<padnorm_plugin_api::ControlId>,
     pub(in crate::ui::pages::setting) draft_theme: Option<padnorm_plugin_api::ControlId>,
+    registry: Option<Arc<Registry>>,
     theme_request: u64,
     pub(in crate::ui) theme_loading: bool,
     pub(in crate::ui) palette: theme::Palette,
@@ -79,6 +82,7 @@ impl Page {
             draft_language: language,
             saved_theme: selected_theme.clone(),
             draft_theme: selected_theme,
+            registry: None,
             theme_request: 0,
             theme_loading: false,
             palette: theme::Palette::default(),
@@ -93,12 +97,24 @@ impl Page {
         }
     }
 
+    pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) {
+        self.registry = Some(registry);
+    }
+
+    fn theme_available(&self, selection: Option<&padnorm_plugin_api::ControlId>) -> bool {
+        selection.is_none_or(|selection| {
+            self.registry
+                .as_ref()
+                .is_some_and(|registry| registry.theme_plugin(selection).is_some())
+        })
+    }
+
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
         self.theme_request += 1;
         self.theme_loading = true;
         let request = self.theme_request;
         // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
-        if let Some(registry) = crate::plugins::registry_snapshot() {
+        if let Some(registry) = &self.registry {
             let missing = |selection: &padnorm_plugin_api::ControlId| {
                 registry.theme_plugin(selection).is_none()
             };
@@ -178,7 +194,8 @@ impl Page {
                 if request == self.theme_request && !self.preferences.running() {
                     match result {
                         Ok((selection, palette)) => {
-                            if !theme::available(selection.as_ref()) {
+                            if self.registry.is_some() && !self.theme_available(selection.as_ref())
+                            {
                                 return self.load_theme();
                             }
                             if self.draft_theme == self.saved_theme {
@@ -212,7 +229,7 @@ impl Page {
                         self.draft_mappings.retain(|id, _| !removed.contains(id));
                     }
                     Err(error) => {
-                        crate::messages::error(crate::messages::Category::Settings, error);
+                        crate::integrations::output::error(Category::Settings, error);
                     }
                 }
                 return Task::none();
@@ -240,7 +257,7 @@ impl Page {
                 self.saved_mappings = settings.controller_state.remembered_devices();
                 self.draft_mappings = self.saved_mappings.clone();
                 crate::integrations::presentation::set_language(language);
-                let available = theme::available(self.saved_theme.as_ref());
+                let available = self.theme_available(self.saved_theme.as_ref());
                 if available {
                     self.palette.apply(palette);
                 }
@@ -309,7 +326,7 @@ impl Page {
                     self.address.clear();
                 }
                 Err(error) => {
-                    crate::messages::error(
+                    crate::integrations::output::error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -317,7 +334,7 @@ impl Page {
             },
             Message::Remove(url) => {
                 if let Err(error) = self.draft.remove(&url) {
-                    crate::messages::error(
+                    crate::integrations::output::error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -325,7 +342,7 @@ impl Page {
             }
             Message::Toggle(url, enabled) => {
                 if let Err(error) = self.draft.set_enabled(&url, enabled) {
-                    crate::messages::error(
+                    crate::integrations::output::error(
                         Category::Settings,
                         crate::integrations::errors::to_text(&error),
                     );
@@ -343,7 +360,8 @@ impl Page {
                 self.draft_language = language;
             }
             Message::Theme(selection) => {
-                self.draft_theme = selection.filter(|selection| theme::available(Some(selection)));
+                self.draft_theme =
+                    selection.filter(|selection| self.theme_available(Some(selection)));
             }
             Message::RestoreMapping(enabled) => {
                 self.draft_restore_mapping = enabled;

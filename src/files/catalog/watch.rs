@@ -20,6 +20,8 @@ use super::parse_at;
 use super::repair_profile;
 use crate::files::io::error_at;
 use crate::files::io::read_text;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
@@ -31,7 +33,7 @@ pub(crate) struct DeviceProfile {
     pub(crate) profile: Profile,
 }
 
-/// 配置更新通道；读错误改经 messages 原生弹窗投递，不再占用此通道。
+/// 通知设备线程重新应用持久化配置或当前映射。
 #[derive(Clone, Debug)]
 pub(crate) enum Update {
     Persistence,
@@ -118,26 +120,6 @@ impl ProfileWatch {
     }
 }
 
-/// 一轮读取的快照同时供设备线程和界面使用。界面订阅也能读到订阅建立前的最新状态。
-#[derive(Clone, Default)]
-pub(crate) struct Observations {
-    pub(crate) settings: Option<Arc<Settings>>,
-    pub(crate) profiles: std::collections::BTreeMap<&'static str, Observation>,
-}
-
-#[derive(Clone)]
-pub(crate) struct Observation {
-    pub(crate) revision: u64,
-    pub(crate) started: Instant,
-    pub(crate) snapshot: Arc<Snapshot>,
-}
-
-#[derive(Clone)]
-pub(crate) struct CatalogFeed {
-    pub(crate) updates: tokio::sync::watch::Receiver<Observations>,
-    pub(crate) revision: Arc<AtomicU64>,
-}
-
 pub(crate) struct CatalogWatch {
     directory: PathBuf,
     settings: Settings,
@@ -149,7 +131,7 @@ impl CatalogWatch {
     pub(crate) fn load(
         directory: PathBuf,
         settings: Settings,
-        observations: &tokio::sync::watch::Sender<Observations>,
+        output: &Output,
         revision: &AtomicU64,
     ) -> Self {
         let profiles = crate::mapping::gamepad::device::models::DEVICES
@@ -163,15 +145,11 @@ impl CatalogWatch {
                     load_active(&directory, &settings, device),
                 );
                 if let Some(snapshot) = &profile.current {
-                    observations.send_modify(|view| {
-                        view.profiles.insert(
-                            device.id,
-                            Observation {
-                                revision,
-                                started,
-                                snapshot: snapshot.clone(),
-                            },
-                        );
+                    output.emit(Event::Profile {
+                        id: device.id,
+                        revision,
+                        started,
+                        snapshot: snapshot.clone(),
                     });
                 }
                 profile
@@ -195,19 +173,6 @@ impl CatalogWatch {
                 })
             })
             .collect()
-    }
-}
-
-impl CatalogFeed {
-    pub(crate) fn channel() -> (tokio::sync::watch::Sender<Observations>, Self) {
-        let (sender, updates) = tokio::sync::watch::channel(Observations::default());
-        (
-            sender,
-            Self {
-                updates,
-                revision: Arc::new(AtomicU64::new(0)),
-            },
-        )
     }
 }
 
@@ -278,7 +243,7 @@ impl CatalogWatch {
     pub(crate) fn run(
         self,
         updates: Sender<Update>,
-        observations: tokio::sync::watch::Sender<Observations>,
+        output: Output,
         revision: Arc<AtomicU64>,
         should_stop: impl Fn() -> bool,
     ) {
@@ -340,14 +305,12 @@ impl CatalogWatch {
                             }
                             let snapshot = Arc::new(snapshot);
                             profile.current = Some(snapshot.clone());
-                            changed.push((
-                                device.id,
-                                Observation {
-                                    revision: rev,
-                                    started,
-                                    snapshot,
-                                },
-                            ));
+                            changed.push(Event::Profile {
+                                id: device.id,
+                                revision: rev,
+                                started,
+                                snapshot,
+                            });
                         }
                     }
                     Err(error) => {
@@ -356,13 +319,11 @@ impl CatalogWatch {
                     }
                 }
             }
-            if global_changed || !changed.is_empty() {
-                observations.send_modify(|view| {
-                    if global_changed {
-                        view.settings = Some(Arc::new(settings.clone()));
-                    }
-                    view.profiles.extend(changed);
-                });
+            if global_changed {
+                output.emit(Event::Settings(Arc::new(settings.clone())));
+            }
+            for event in changed {
+                output.emit(event);
             }
             previous_settings = settings;
             if retry {
@@ -374,7 +335,7 @@ impl CatalogWatch {
     }
 }
 
-/// 读错误去重后经 messages 原生弹窗投递（设备级归映射、settings 级归设置）；
+/// 读错误去重后经统一出口投递（设备级归映射、settings 级归设置）；
 /// 恢复（None）只更新去重基线，不弹窗。错误不再经 UI 通道，忙/守门吞不掉。
 fn report_reload_error(
     previous: &mut Option<Text>,
@@ -386,11 +347,11 @@ fn report_reload_error(
         *previous = error.clone();
         if let Some(error) = error {
             let category = if device.is_some() {
-                crate::messages::Category::Mapping
+                crate::integrations::output::Category::Mapping
             } else {
-                crate::messages::Category::Settings
+                crate::integrations::output::Category::Settings
             };
-            crate::messages::error(category, error);
+            crate::integrations::output::error(category, error);
         }
     }
 }

@@ -11,6 +11,7 @@ use padnorm_platform::hiding::Preparation;
 
 use super::hiding;
 use super::sdl::Sdl;
+use crate::integrations::output::diagnostic;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -100,7 +101,7 @@ impl Session {
         self.color = None;
         self.next_rumble = None;
         if let Err(error) = self.retire_output() {
-            crate::messages::diagnostic(message::err_device_neutral_frame(
+            diagnostic(message::err_device_neutral_frame(
                 &crate::integrations::errors::to_text(&error),
             ));
         }

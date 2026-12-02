@@ -157,13 +157,6 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
     }
 }
 
-pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
-    selection.is_none_or(|selection| {
-        crate::plugins::registry_snapshot()
-            .is_some_and(|registry| registry.theme_plugin(selection).is_some())
-    })
-}
-
 pub(in crate::ui) fn load(
     selection: Option<&ControlId>,
     language: crate::settings::Language,

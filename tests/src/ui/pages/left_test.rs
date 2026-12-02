@@ -81,11 +81,9 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
 
 #[test]
 fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
-    let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let (commands, received) = mpsc::channel();
     let mut sidebar = Sidebar::new(
         commands,
-        events,
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );
@@ -137,14 +135,8 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
 
 #[test]
 fn debug_previews_follow_connections() {
-    let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let (commands, _) = mpsc::channel();
-    let mut sidebar = Sidebar::new(
-        commands,
-        events,
-        true,
-        padnorm_platform::wait::Wake::new().unwrap(),
-    );
+    let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
 
     let ds5 = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
@@ -166,11 +158,9 @@ fn debug_previews_follow_connections() {
 /// 全局 debug 热加载：同步预览开关，关闭时清除失效预览选区并回退已连接设备。
 #[test]
 fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
-    let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let (commands, _) = mpsc::channel();
     let mut sidebar = Sidebar::new(
         commands,
-        events,
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );

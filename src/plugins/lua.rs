@@ -67,8 +67,28 @@ impl Session {
             search.extend_from_slice(&package.get::<LuaString>(field)?.as_bytes());
             package.set(field, lua.create_string(search)?)?;
         }
-        // print 使用诊断通道；协议不与插件的标准输出共用。
-        lua.load("print = function(...) local t = {}; for i = 1, select('#', ...) do t[i] = tostring(select(i, ...)) end; io.stderr:write(table.concat(t, '\\t'), '\\n') end").exec()?;
+        // 保留 Lua 的 tostring 与制表符分隔，文本经宿主显示出口投递。
+        let diagnostic = lua.create_function(|_, text: LuaString| {
+            crate::integrations::output::diagnostic(padnorm_message::Text::Raw(
+                text.to_string_lossy(),
+            ));
+            Ok(())
+        })?;
+        let print = lua
+            .load(
+                r"
+                    local write = ...
+                    return function(...)
+                        local args = {}
+                        for i = 1, select('#', ...) do
+                            args[i] = tostring(select(i, ...))
+                        end
+                        write(table.concat(args, '\t'))
+                    end
+                    ",
+            )
+            .call::<Function>(diagnostic)?;
+        lua.globals().set("print", print)?;
         let tasks = Rc::new(RefCell::new(Vec::<JoinHandle<()>>::new()));
         let spawned = Rc::clone(&tasks);
         let (errors, failures) = mpsc::channel(64);

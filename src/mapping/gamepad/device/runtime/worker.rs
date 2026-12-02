@@ -16,7 +16,6 @@ use padnorm_platform::discovery::bluetooth_disconnected;
 use padnorm_platform::discovery::sdl_library;
 use padnorm_platform::wait::PollTimer;
 use padnorm_platform::wait::Wake;
-use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::hiding;
 use super::super::sdl::Sdl;
@@ -25,10 +24,10 @@ use super::active::Active;
 use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
-use super::status::StatusUpdate;
 use crate::files::catalog::watch::DeviceProfile;
 use crate::files::catalog::watch::Update;
 use crate::integrations::errors::to_text;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
@@ -56,7 +55,7 @@ pub(crate) enum Command {
 
 pub(crate) fn run(
     commands: Receiver<Command>,
-    updates: UnboundedSender<StatusUpdate>,
+    output: Output,
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
     should_stop: fn() -> bool,
@@ -73,11 +72,14 @@ pub(crate) fn run(
     // 先读代数再取快照：记录的代数不超前于实际持有的快照，期间的发布不会丢失。
     let registry_version = crate::plugins::registry_version();
     let plugin_registry = crate::plugins::registry()?;
-    let mut status = Status::new(updates);
+    let mut status = Status::new(output);
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
+            crate::integrations::output::error(
+                crate::integrations::output::Category::Isolation,
+                to_text(&error),
+            );
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -209,7 +211,10 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
+                    crate::integrations::output::error(
+                        crate::integrations::output::Category::Isolation,
+                        to_text(&error),
+                    );
                 }
             }
             Update::Profile(next) => {
@@ -262,7 +267,10 @@ impl Runtime {
             match resumed {
                 Ok(()) => {
                     if let Err(error) = switched {
-                        crate::messages::error(crate::messages::Category::Mapping, to_text(&error));
+                        crate::integrations::output::error(
+                            crate::integrations::output::Category::Mapping,
+                            to_text(&error),
+                        );
                     }
                     None
                 }
@@ -487,7 +495,10 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::messages::error(crate::messages::Category::Isolation, to_text(&error));
+            crate::integrations::output::error(
+                crate::integrations::output::Category::Isolation,
+                to_text(&error),
+            );
         }
         true
     }

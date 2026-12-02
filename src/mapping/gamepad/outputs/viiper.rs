@@ -8,6 +8,7 @@ use padnorm_viiper::Feedback;
 
 use super::dualsense;
 use super::xbox;
+use crate::integrations::output::diagnostic;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;
@@ -72,9 +73,9 @@ pub(super) fn cancel_reconnect(port: u16, bus: u32) {
     match padnorm_platform::virtual_usb::cancel_reconnect(port, bus) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-            crate::messages::diagnostic(message::err_device_usbip_cancel_timeout())
+            diagnostic(message::err_device_usbip_cancel_timeout())
         }
-        Err(error) => crate::messages::diagnostic(message::err_device_usbip_cleanup(
+        Err(error) => diagnostic(message::err_device_usbip_cleanup(
             &crate::integrations::errors::to_text(&error),
         )),
     }

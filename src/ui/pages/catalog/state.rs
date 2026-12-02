@@ -9,18 +9,14 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use padnorm_i18n::message;
 use padnorm_message::Text;
 
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
-use crate::files::catalog::watch::CatalogFeed;
-use crate::files::catalog::watch::Observations;
+use crate::integrations::output::Category;
 use crate::mapping::gamepad::device::models;
-use crate::messages::Category;
-use crate::settings::Settings;
 use crate::settings::is_default_profile;
 use crate::ui::dialog;
 use crate::ui::task::Operation;
@@ -32,7 +28,6 @@ pub(in crate::ui) struct Catalog {
     directory: PathBuf,
     selected: Option<&'static str>,
     snapshots: BTreeMap<&'static str, Arc<Snapshot>>,
-    observations: tokio::sync::watch::Receiver<Observations>,
     /// busy 期间到达的 Synced 不丢弃而是记入此集合：监视线程已推进指纹不会重发，
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
@@ -55,17 +50,6 @@ pub(in crate::ui) enum OperationKind {
 pub(super) struct ProfileNameEdit {
     pub(super) original: Option<String>,
     pub(super) name: String,
-}
-
-struct WatchKey {
-    observations: tokio::sync::watch::Receiver<Observations>,
-    revision: Arc<AtomicU64>,
-}
-
-impl std::hash::Hash for WatchKey {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        Arc::as_ptr(&self.revision).hash(state);
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -96,83 +80,23 @@ pub(in crate::ui) enum Message {
     Imported(Result<Option<Box<Snapshot>>, Text>),
 }
 
-#[derive(Debug, Clone)]
-pub(in crate::ui) enum Observed {
-    Profile(Message),
-    Settings(Arc<Settings>),
-}
-
 impl Catalog {
-    pub(in crate::ui) fn new(directory: PathBuf, feed: CatalogFeed) -> Self {
+    pub(in crate::ui) fn new(directory: PathBuf, revision: Arc<AtomicU64>) -> Self {
         Self {
             directory,
             selected: None,
             snapshots: BTreeMap::new(),
-            observations: feed.updates,
             pending: BTreeSet::new(),
             synced_at: BTreeMap::new(),
             profile_edit: None,
             operation: Operation::default(),
-            revision: feed.revision,
+            revision,
         }
     }
 
     #[cfg(test)]
     pub(in crate::ui) fn new_test(directory: PathBuf) -> Self {
-        Self::new(directory, CatalogFeed::channel().1)
-    }
-
-    /// 设备与界面共用设置侧的目录监视结果，订阅建立时先接收最新基线。
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Observed> {
-        let key = WatchKey {
-            observations: self.observations.clone(),
-            revision: self.revision.clone(),
-        };
-        Subscription::run_with(key, |key| {
-            let mut receiver = key.observations.clone();
-            iced_controls::runtime::stream::channel(1, async move |mut output| {
-                use iced_controls::runtime::futures::SinkExt;
-
-                let mut previous = Observations::default();
-                loop {
-                    let next = receiver.borrow_and_update().clone();
-                    if let Some(settings) = &next.settings
-                        && previous
-                            .settings
-                            .as_ref()
-                            .is_none_or(|old| !Arc::ptr_eq(old, settings))
-                        && output
-                            .send(Observed::Settings(settings.clone()))
-                            .await
-                            .is_err()
-                    {
-                        return;
-                    }
-                    for (&id, observed) in &next.profiles {
-                        if previous
-                            .profiles
-                            .get(id)
-                            .is_none_or(|old| !Arc::ptr_eq(&old.snapshot, &observed.snapshot))
-                            && output
-                                .send(Observed::Profile(Message::Synced(
-                                    id,
-                                    observed.revision,
-                                    observed.started,
-                                    observed.snapshot.clone(),
-                                )))
-                                .await
-                                .is_err()
-                        {
-                            return;
-                        }
-                    }
-                    previous = next;
-                    if receiver.changed().await.is_err() {
-                        return;
-                    }
-                }
-            })
-        })
+        Self::new(directory, Arc::default())
     }
 
     #[cfg(test)]

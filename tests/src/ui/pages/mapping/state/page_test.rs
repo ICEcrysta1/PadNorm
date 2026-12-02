@@ -10,7 +10,7 @@ use super::*;
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     use crate::mapping::gamepad::device::models::DeviceKind;
 
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -193,7 +193,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
 /// 修改恰好等于草稿内容，第二次修改也不能把草稿误判未脏而跟随走。
 #[test]
 fn consecutive_external_changes_preserve_dirty_draft() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

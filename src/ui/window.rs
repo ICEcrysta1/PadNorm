@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
@@ -24,6 +25,7 @@ use iced_controls::runtime::window;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
 
+use super::display::Screen;
 use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
@@ -31,7 +33,7 @@ use super::titlebar;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
 use crate::files::background::wait_for_saves;
-use crate::mapping::gamepad::StatusUpdate;
+use crate::integrations::output::Event;
 use crate::settings::MIN_LEFT_WIDTH;
 use crate::settings::MIN_MAIN_WIDTH;
 use crate::settings::MIN_RIGHT_WIDTH;
@@ -203,6 +205,7 @@ struct Window {
     titlebar: titlebar::Titlebar,
     left_sidebar: left::Sidebar,
     main_page: main::MainPage,
+    screen: Screen,
     panels: Panels,
     panels_size: Size,
     height: f32,
@@ -225,7 +228,7 @@ impl Shutdown {
         self.wake.signal();
         let _ = self.finished.changed().await;
         wait_for_saves().await;
-        let _ = Background::Save(crate::messages::Category::App)
+        let _ = Background::Save(crate::integrations::output::Category::App)
             .run(move || {
                 Settings::save_window_at(&path, window).map_err(|error| {
                     io::Error::other(padnorm_message::message::err_ui_save_layout(
@@ -243,7 +246,7 @@ enum Message {
     Titlebar(titlebar::Message),
     LeftSidebar(left::Message),
     MainPage(main::Message),
-    SettingsChanged(std::sync::Arc<Settings>),
+    Display(Vec<Event>),
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
     WindowSizeChanged(Size),
@@ -253,18 +256,13 @@ enum Message {
 pub(crate) fn run(
     should_stop: fn() -> bool,
     commands: mpsc::Sender<crate::mapping::gamepad::Command>,
-    statuses: tokio::sync::mpsc::UnboundedReceiver<StatusUpdate>,
+    screen: Screen,
     settings: &Settings,
-    catalog_feed: crate::files::catalog::watch::CatalogFeed,
+    revision: Arc<AtomicU64>,
     shutdown: Shutdown,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar = left::Sidebar::new(
-        commands.clone(),
-        statuses,
-        settings.debug,
-        shutdown.wake.clone(),
-    );
+    let left_sidebar = left::Sidebar::new(commands.clone(), settings.debug, shutdown.wake.clone());
     let directory = crate::files::directory()?;
     let settings_path = directory.join("settings.yaml");
     let main_page = main::MainPage::new(
@@ -274,7 +272,7 @@ pub(crate) fn run(
         settings.repositories.clone(),
         settings.restore_mapping,
         settings.theme.clone(),
-        catalog_feed,
+        revision,
     );
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
@@ -297,6 +295,7 @@ pub(crate) fn run(
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
                     left_sidebar: left_sidebar.clone(),
                     main_page,
+                    screen: screen.clone(),
                     panels: panels.clone(),
                     panels_size: Size::new(size.width - 2.0 * BODY_PADDING, size.height),
                     height: size.height,
@@ -340,7 +339,7 @@ pub(crate) fn run(
     receiver.try_recv().map_or(Ok(()), Err)
 }
 
-/// 轮询后台态，仅在翻转时发消息触发重绘，空转不重建 view（与插件页代数轮询一致）。
+/// 轮询后台态，仅在翻转时发消息触发重绘。
 fn background_subscription() -> Subscription<Message> {
     Subscription::run(|| {
         iced_controls::runtime::stream::channel(1, async move |mut output| {
@@ -391,7 +390,7 @@ impl Window {
             Message::Exit => Task::none(),
             Message::MainPage(_)
             | Message::LeftSidebar(_)
-            | Message::SettingsChanged(_)
+            | Message::Display(_)
             | Message::Titlebar(_)
                 if self.closing =>
             {
@@ -410,21 +409,7 @@ impl Window {
                     .map(Message::Titlebar);
                 Task::batch([task, theme_task])
             }
-            Message::SettingsChanged(settings) => {
-                let before = self.left_sidebar.selected_model();
-                self.left_sidebar.set_debug(settings.debug);
-                let task = self.main_page.settings_changed().map(Message::MainPage);
-                let current = self.left_sidebar.selected_model();
-                if before == current {
-                    task
-                } else {
-                    let selection = self
-                        .main_page
-                        .select(current, self.left_sidebar.selected_device())
-                        .map(Message::MainPage);
-                    Task::batch([task, selection])
-                }
-            }
+            Message::Display(events) => self.apply_display_events(events),
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
                 Task::none()
@@ -440,44 +425,6 @@ impl Window {
             }
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
             Message::BackgroundChanged => Task::none(),
-            Message::LeftSidebar(left::Message::Status(updates)) => {
-                let mut remembered = None;
-                let mut phases = None;
-                let mut diagnostics = None;
-                let inventory_changed =
-                    self.left_sidebar
-                        .update_devices(updates.into_iter().filter_map(|update| {
-                            match update {
-                                StatusUpdate::Device(update) => return Some(update),
-                                StatusUpdate::RememberedDevices(devices) => {
-                                    remembered = Some(devices)
-                                }
-                                StatusUpdate::PluginPhases(current) => phases = Some(current),
-                                StatusUpdate::PluginDiagnostics(current) => {
-                                    diagnostics = Some(current)
-                                }
-                            }
-                            None
-                        }));
-                if let Some(devices) = remembered {
-                    self.left_sidebar.set_remembered_devices(devices);
-                }
-                let status = self
-                    .main_page
-                    .status(self.left_sidebar.remembered_devices(), phases, diagnostics)
-                    .map(Message::MainPage);
-                let selection = if inventory_changed {
-                    self.main_page
-                        .select(
-                            self.left_sidebar.selected_model(),
-                            self.left_sidebar.selected_device(),
-                        )
-                        .map(Message::MainPage)
-                } else {
-                    Task::none()
-                };
-                Task::batch([status, selection])
-            }
             Message::LeftSidebar(message) => {
                 let navigation = if let left::Message::Navigate(page) = &message {
                     self.main_page.navigate(*page).map(Message::MainPage)
@@ -504,6 +451,72 @@ impl Window {
         }
     }
 
+    fn settings_changed(&mut self, settings: &Settings) -> Task<Message> {
+        let before = self.left_sidebar.selected_model();
+        self.left_sidebar.set_debug(settings.debug);
+        let task = self.main_page.settings_changed().map(Message::MainPage);
+        let current = self.left_sidebar.selected_model();
+        if before == current {
+            task
+        } else {
+            let selection = self
+                .main_page
+                .select(current, self.left_sidebar.selected_device())
+                .map(Message::MainPage);
+            Task::batch([task, selection])
+        }
+    }
+
+    fn apply_display_events(&mut self, events: Vec<Event>) -> Task<Message> {
+        let mut tasks = Vec::new();
+        let mut devices = Vec::new();
+        let mut remembered = None;
+        let mut phases = None;
+        let mut diagnostics = None;
+        for event in events {
+            match event {
+                Event::Device(update) => devices.push(update),
+                Event::RememberedDevices(current) => remembered = Some(current),
+                Event::PluginPhases(current) => phases = Some(current),
+                Event::PluginDiagnostics(current) => diagnostics = Some(current),
+                Event::PluginRegistry(registry) => self.main_page.set_registry(registry),
+                Event::Settings(settings) => tasks.push(self.settings_changed(&settings)),
+                Event::Profile {
+                    id,
+                    revision,
+                    started,
+                    snapshot,
+                } => tasks.push(self.update(Message::MainPage(main::Message::Catalog(
+                    catalog::Message::Synced(id, revision, started, snapshot),
+                )))),
+                Event::Notification(_) | Event::Diagnostic { .. } | Event::AppFailure(_) => {}
+            }
+        }
+        if !devices.is_empty() || remembered.is_some() || phases.is_some() || diagnostics.is_some()
+        {
+            let inventory_changed = self.left_sidebar.update_devices(devices.into_iter());
+            if let Some(remembered) = remembered {
+                self.left_sidebar.set_remembered_devices(remembered);
+            }
+            tasks.push(
+                self.main_page
+                    .status(self.left_sidebar.remembered_devices(), phases, diagnostics)
+                    .map(Message::MainPage),
+            );
+            if inventory_changed {
+                tasks.push(
+                    self.main_page
+                        .select(
+                            self.left_sidebar.selected_model(),
+                            self.left_sidebar.selected_device(),
+                        )
+                        .map(Message::MainPage),
+                );
+            }
+        }
+        Task::batch(tasks)
+    }
+
     fn subscription(&self) -> Subscription<Message> {
         if self.closing {
             return Subscription::none();
@@ -512,17 +525,15 @@ impl Window {
         Subscription::batch([
             window::close_requests().map(|_| Message::Exit),
             self.titlebar.subscription().map(Message::Titlebar),
-            self.left_sidebar.subscription().map(Message::LeftSidebar),
-            self.main_page.subscription().map(Message::MainPage),
-            self.main_page.observations().map(|event| match event {
-                catalog::Observed::Settings(settings) => Message::SettingsChanged(settings),
-                catalog::Observed::Profile(message) => {
-                    Message::MainPage(main::Message::Catalog(message))
-                }
-            }),
             iced_controls::runtime::time::every(Duration::from_millis(100))
-                .with(self.should_stop)
-                .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
+                .with((self.screen.clone(), self.should_stop))
+                .filter_map(|((screen, should_stop), _)| {
+                    if should_stop() {
+                        return Some(Message::Exit);
+                    }
+                    let events = screen.drain();
+                    (!events.is_empty()).then_some(Message::Display(events))
+                }),
             background_subscription(),
         ])
     }

@@ -37,13 +37,17 @@ fn watch(
             },
         })
         .collect();
-    let (observations, feed) = CatalogFeed::channel();
     CatalogWatch {
         directory,
         settings,
         profiles,
     }
-    .run(updates, observations, feed.revision, should_stop);
+    .run(
+        updates,
+        Output::new(|_| {}),
+        Arc::new(AtomicU64::new(0)),
+        should_stop,
+    );
 }
 
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
@@ -109,7 +113,7 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
 
 #[test]
 fn file_creation_reload_recovery_and_no_overwrite() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -233,11 +237,11 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
         assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
         // 损坏修复成功不报错：按本测试目录隔离，messages 无映射类报错。
-        let batch = crate::messages::drain_matching(&directory.display().to_string());
+        let batch = crate::integrations::output::drain_matching(&directory.display().to_string());
         assert!(
             !batch
                 .iter()
-                .any(|item| item.category == crate::messages::Category::Mapping),
+                .any(|item| item.category == crate::integrations::output::Category::Mapping),
             "batch: {batch:?}"
         );
         // 仅改注释：解析内容不变，不通知 Profile 更新。
@@ -274,9 +278,9 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         let restored = receive_device(device().id, Duration::from_secs(3)).unwrap();
         // 全局设置损坏修复成功不报错：按本测试目录隔离，messages 无设置类报错。
         assert!(
-            !crate::messages::drain_matching(&directory.display().to_string())
+            !crate::integrations::output::drain_matching(&directory.display().to_string())
                 .iter()
-                .any(|item| item.category == crate::messages::Category::Settings)
+                .any(|item| item.category == crate::integrations::output::Category::Settings)
         );
         assert_eq!(restored.device.id, device().id);
         mapper.replace(restored.profile);
@@ -408,8 +412,8 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
 }
 
 /// 同一个监视器发布起始界面基线，并把实际变更同时交给设备与界面。
-#[tokio::test]
-async fn watch_directory_syncs_external_changes_and_stops_promptly() {
+#[test]
+fn watch_directory_syncs_external_changes_and_stops_promptly() {
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -433,52 +437,58 @@ async fn watch_directory_syncs_external_changes_and_stops_promptly() {
     let _stop = StopOnDrop;
     let (sender, receiver) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
-    let (observations, mut feed) = CatalogFeed::channel();
-    let revision = feed.revision.clone();
-    let catalog = CatalogWatch::load(directory.clone(), settings, &observations, &revision);
-    assert!(feed.updates.borrow().profiles.contains_key(device().id));
+    let (display_sender, display) = mpsc::channel();
+    let output = Output::new(move |event| {
+        let _ = display_sender.send(event);
+    });
+    let revision = Arc::new(AtomicU64::new(0));
+    let catalog = CatalogWatch::load(directory.clone(), settings, &output, &revision);
+    // 启动快照在监视线程运行前就能交给显示端，新建订阅不依赖再次读盘。
+    let mut baseline = None;
+    for event in display.try_iter() {
+        if let Event::Profile { id, snapshot, .. } = event
+            && id == device().id
+        {
+            baseline = Some(snapshot);
+        }
+    }
+    let baseline = baseline.unwrap();
+    assert_eq!(baseline.profile, Profile::for_device(device()));
+    let watch_revision = revision.clone();
     let handle = thread::spawn(move || {
-        catalog.run(sender, observations, revision, || {
+        catalog.run(sender, output, watch_revision, || {
             STOP.load(Ordering::Relaxed)
         });
         let _ = done_tx.send(());
     });
-    let baseline = tokio::time::timeout(
-        Duration::from_secs(3),
-        feed.updates
-            .wait_for(|view| view.profiles.contains_key(device().id)),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-    .profiles[device().id]
-        .snapshot
-        .clone();
-    assert_eq!(baseline.profile, Profile::for_device(device()));
-    // 仅读取过的启动基线，未重复推送给已有同一配置的设备线程。
-    assert!(
-        tokio::time::timeout(Duration::from_millis(600), feed.updates.changed())
-            .await
-            .is_err()
-    );
+    // 已发布的启动基线不再给设备线程和显示端重复投递。
+    assert!(display.recv_timeout(Duration::from_millis(600)).is_err());
     assert!(receiver.try_recv().is_err());
     let mut changed = Profile::for_device(device());
     changed.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
         .target = GamepadButton::East.into();
+    revision.store(1, Ordering::Relaxed);
     fs::write(&path, changed.to_yaml().unwrap()).unwrap();
-    let synced = tokio::time::timeout(
-        Duration::from_secs(3),
-        feed.updates
-            .wait_for(|view| view.profiles[device().id].snapshot.profile == changed),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-    .profiles[device().id]
-        .snapshot
-        .clone();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let synced = loop {
+        let event = display
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .unwrap();
+        if let Event::Profile {
+            id,
+            revision,
+            snapshot,
+            ..
+        } = event
+            && id == device().id
+            && snapshot.profile == changed
+        {
+            assert_eq!(revision, 1);
+            break snapshot;
+        }
+    };
     assert_eq!(synced.path, path);
     assert!(matches!(
         receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
@@ -560,7 +570,7 @@ fn watch_directory_retries_without_another_notification() {
 /// 监视器必须把映射文件读取错误投递到消息队列。
 #[test]
 fn mapping_watch_reports_read_errors_to_messages() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
@@ -602,9 +612,9 @@ fn mapping_watch_reports_read_errors_to_messages() {
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         let mut reported = false;
         while std::time::Instant::now() < deadline {
-            if crate::messages::drain_matching(&directory.display().to_string())
+            if crate::integrations::output::drain_matching(&directory.display().to_string())
                 .iter()
-                .any(|item| item.category == crate::messages::Category::Mapping)
+                .any(|item| item.category == crate::integrations::output::Category::Mapping)
             {
                 reported = true;
                 break;

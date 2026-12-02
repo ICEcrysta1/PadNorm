@@ -6,9 +6,9 @@ allow-unwrap-in-tests = true
 disallowed-macros = [
     { path = "padnorm_i18n::message::i18n", reason = "请使用 padnorm_i18n::message 的文案函数或 padnorm_i18n::display 的显示格式。", allow-invalid = true },
     { path = "iced_controls::style::color", reason = "应用配色在 ui::theme 中定义，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "std::println", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
-    { path = "std::eprintln", reason = "用户提示请进入 crate::messages，内部排查请用 messages::diagnostic。" },
-    { path = "std::dbg", reason = "临时调试输出请移除，保留的内部排查信息使用 messages::diagnostic。" },
+    { path = "std::println", reason = "通知和诊断经 crate::integrations::output 投递。" },
+    { path = "std::eprintln", reason = "通知和诊断经 crate::integrations::output 投递。" },
+    { path = "std::dbg", reason = "临时调试输出请移除，保留的诊断交给 crate::integrations::output::diagnostic。" },
 ]
 
 # 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
@@ -17,7 +17,7 @@ disallowed-macros = [
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
-    { path = "tokio::sync::mpsc::UnboundedSender::send", reason = "设备状态发送只能经 mapping::gamepad::device::runtime::status::Status::publish；调用方使用状态层的更新方法。" },
+    { path = "tokio::sync::mpsc::UnboundedSender::send", reason = "显示事件由 integrations 统一投递；发布方使用显示出口。" },
     # 抽象控件按身份访问。协议层使用 RawInput 的写入口，业务以 PressSource / Axis 查能力和映射。
     { path = "padnorm::mapping::gamepad::target::GamepadButton::index", reason = "按键数组位置由统一控件表所有。请使用 PressSource 查绑定、RawInput 查输入或 GamepadOutput 查输出。" },
     { path = "padnorm::mapping::gamepad::inputs::state::InputKey::read_sample", reason = "按键、摇杆和扳机统一由 RawInput::control 读取。" },
@@ -42,7 +42,7 @@ disallowed-methods = [
     { path = "tokio::task::spawn_blocking", reason = "阻塞执行统一由 files::background::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
     { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用 files::directory 和 plugins::directory。" },
     { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },
-    { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "运行时通知使用 crate::messages::{error, warning, info}。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "通知交给统一显示出口，Windows 弹窗由 GUI 经 padnorm_platform::notification::show 显示。", allow-invalid = true },
     { path = "windows_sys::Win32::UI::Controls::Dialogs::GetOpenFileNameW", reason = "文件打开对话框请通过 crate::files::dialog 选择配置或插件清单。", allow-invalid = true },
     { path = "windows_sys::Win32::UI::Controls::Dialogs::GetSaveFileNameW", reason = "文件保存对话框请通过 crate::files::dialog 选择导出路径。", allow-invalid = true },
     { path = "windows_sys::Win32::UI::Input::KeyboardAndMouse::SendInput", reason = "键鼠事件通过 mapping::injection 统一提交和处理失败。", allow-invalid = true },

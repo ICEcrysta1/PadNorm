@@ -5,12 +5,11 @@ use std::borrow::Cow;
 
 use padnorm_message::Language;
 use padnorm_message::Text;
-#[cfg(not(test))]
 use padnorm_message::message;
 
-#[cfg(not(test))]
-use crate::messages::Category;
-use crate::messages::Notification;
+use super::output::Category;
+use super::output::Event;
+use super::output::Notification;
 
 pub(crate) fn set_language(language: Language) {
     #[cfg(padnorm_desktop)]
@@ -63,44 +62,35 @@ impl crate::plugins::PluginEntry {
     }
 }
 
-pub(crate) fn trace(text: &Text) {
-    padnorm_platform::notification::diagnostic(padnorm_i18n::render(text));
+/// 终端接收同一类事件，以文字输出通知和诊断。
+pub(crate) fn present_terminal(event: Event) {
+    match event {
+        Event::Notification(notification) => {
+            let line = notice_line(padnorm_i18n::language(), &notification);
+            padnorm_platform::notification::diagnostic(line.trim_end_matches('\n'));
+        }
+        Event::Diagnostic { language, text } => trace(language, &text),
+        #[cfg(padnorm_desktop)]
+        Event::AppFailure(text) => trace(None, &text),
+        _ => {}
+    }
 }
 
-#[cfg(not(test))]
-fn category_label(category: Category) -> Text {
-    match category {
+pub(crate) fn trace(language: Option<Language>, text: &Text) {
+    let language = language.unwrap_or_else(padnorm_i18n::language);
+    padnorm_platform::notification::diagnostic(padnorm_i18n::render_in(language, text));
+}
+
+pub(crate) fn notice_line(language: Language, notification: &Notification) -> String {
+    let category = match notification.category {
         Category::Mapping => message::message_mapping(),
         Category::Settings => message::message_settings(),
         Category::Isolation => message::message_isolation(),
         Category::Plugin => message::message_plugin(),
         Category::Device => message::message_device(),
         Category::App => message::message_app(),
-    }
+    };
+    let label = padnorm_i18n::render_in(language, &category);
+    let message = padnorm_i18n::render_in(language, &notification.message);
+    padnorm_i18n::display::notification_line(&label, &message)
 }
-
-#[cfg(not(test))]
-pub(crate) fn display_notifications(batch: &[Notification]) {
-    let level = batch
-        .iter()
-        .map(|item| item.level)
-        .max()
-        .unwrap_or(crate::messages::Level::Info);
-    let language = padnorm_i18n::language();
-    let mut body = String::new();
-    for item in batch {
-        let category = category_label(item.category);
-        let label = padnorm_i18n::render_in(language, &category);
-        let message = padnorm_i18n::render_in(language, &item.message);
-        body.push_str(&padnorm_i18n::display::notification_line(&label, &message));
-    }
-    let title = message::message_title();
-    padnorm_platform::notification::show(
-        body.trim_end(),
-        &padnorm_i18n::render_in(language, &title),
-        level,
-    );
-}
-
-#[cfg(test)]
-pub(crate) fn display_notifications(_: &[Notification]) {}

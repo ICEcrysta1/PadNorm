@@ -13,7 +13,7 @@ use crate::ui::pages::catalog::Catalog;
 
 #[test]
 fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
-    let _guard = crate::messages::serial_guard();
+    let _guard = crate::integrations::output::serial_guard();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

@@ -23,15 +23,15 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         .unwrap();
     let (commands, _receiver) = mpsc::channel();
     let mut page = Page::new(commands, Wake::new().unwrap());
-    page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+    page.set_registry(Arc::new(Registry::load(&root).unwrap()));
     let first_logo = page.logos[&directory].handle.id();
-    page.refresh_registry(Arc::new((*page.registry).clone()));
+    page.set_registry(Arc::new((*page.registry).clone()));
     assert_eq!(page.logos[&directory].handle.id(), first_logo);
     resvg::tiny_skia::Pixmap::new(3, 1)
         .unwrap()
         .save_png(logo)
         .unwrap();
-    page.refresh_registry(Arc::new(page.registry.reload(&root).unwrap()));
+    page.set_registry(Arc::new(page.registry.reload(&root).unwrap()));
     assert_ne!(page.logos[&directory].handle.id(), first_logo);
     assert_eq!(
         page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
@@ -53,7 +53,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         )
     };
     let _ = page.update(edit(), &mut false);
-    page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+    page.set_registry(Arc::new(Registry::load(&root).unwrap()));
     assert!(page.configurations.contains_key(&directory));
 
     // 偏好和展示版本变化不修改配置基线，未保存的编辑仍然有效。
@@ -68,7 +68,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         .entry("019b6bae-8fc4-49c9-aef2-2e392d022e7e".into())
         .or_default()
         .enabled = false;
-    page.refresh_registry(Arc::new(registry));
+    page.set_registry(Arc::new(registry));
     assert!(page.configurations.contains_key(&directory));
 
     // 更新改变当前值、范围、类型或新增字段时，不能用旧草稿覆盖新声明。
@@ -79,10 +79,10 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
             "fields: [{id: strength, name: {en: 强度}, type: slider, min: 0, max: 100, step: 1, value: 5}, {id: enabled, name: {en: 启用}, type: toggle, value: true}]\n".into(),
         ] {
             std::fs::write(directory.join("config.yaml"), original).unwrap();
-            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            page.set_registry(Arc::new(Registry::load(&root).unwrap()));
             let _ = page.update(edit(), &mut false);
             std::fs::write(directory.join("config.yaml"), updated).unwrap();
-            page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+            page.set_registry(Arc::new(Registry::load(&root).unwrap()));
             assert!(page.configurations.is_empty());
         }
     // 配置路径或目录中插件身份变化时，即使字段相同也不能沿用草稿。
@@ -95,11 +95,11 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     ] {
         std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
         std::fs::write(directory.join("config.yaml"), original).unwrap();
-        page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+        page.set_registry(Arc::new(Registry::load(&root).unwrap()));
         let _ = page.update(edit(), &mut false);
         std::fs::write(directory.join("options.yaml"), original).unwrap();
         std::fs::write(directory.join("manifest.yaml"), updated).unwrap();
-        page.refresh_registry(Arc::new(Registry::load(&root).unwrap()));
+        page.set_registry(Arc::new(Registry::load(&root).unwrap()));
         assert!(page.configurations.is_empty());
     }
     assert!(

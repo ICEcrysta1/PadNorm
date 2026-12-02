@@ -28,8 +28,8 @@ use crate::files::io::WriteMode;
 use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
-use crate::messages;
-use crate::messages::Category;
+use crate::integrations::output;
+use crate::integrations::output::Category;
 use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
@@ -49,7 +49,7 @@ pub(crate) fn age_since(timestamp: u64) -> u64 {
 }
 
 fn report_source_error(url: &str, error: &impl ToText) {
-    messages::error(Category::Plugin, message::message_context(url, error));
+    output::error(Category::Plugin, message::message_context(url, error));
 }
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。

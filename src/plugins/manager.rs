@@ -170,8 +170,8 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
         })
     })();
     if let Err(error) = result {
-        crate::messages::error(
-            crate::messages::Category::Plugin,
+        crate::integrations::output::error(
+            crate::integrations::output::Category::Plugin,
             message::err_plugin_save_usage(&error),
         );
     }

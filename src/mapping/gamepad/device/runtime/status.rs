@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use padnorm_message::Text;
-use tokio::sync::mpsc::UnboundedSender;
 
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Diagnostic;
 use crate::plugins::runtime::PluginPhase;
@@ -36,14 +37,6 @@ pub(crate) struct DeviceStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum StatusUpdate {
-    Device(DeviceUpdate),
-    RememberedDevices(BTreeMap<String, String>),
-    PluginPhases(BTreeMap<String, PluginPhase>),
-    PluginDiagnostics(Vec<Diagnostic>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DeviceUpdate {
     Inventory(Vec<DeviceStatus>),
     Battery {
@@ -58,7 +51,7 @@ pub(crate) enum DeviceUpdate {
 }
 
 pub(super) struct Status {
-    updates: UnboundedSender<StatusUpdate>,
+    output: Output,
     pub(super) devices: Vec<DeviceStatus>,
     /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
     pub(super) discovery_error: Option<Text>,
@@ -76,9 +69,9 @@ pub(crate) struct Metrics {
 }
 
 impl Status {
-    pub(super) fn new(updates: UnboundedSender<StatusUpdate>) -> Self {
+    pub(super) fn new(output: Output) -> Self {
         Self {
-            updates,
+            output,
             devices: Vec::new(),
             discovery_error: None,
             remembered_devices: BTreeMap::new(),
@@ -87,23 +80,17 @@ impl Status {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "设备状态唯一发送入口")]
-    fn publish(&self, update: StatusUpdate) {
-        // 窗口可能已关闭；设备线程仍按退出信号负责释放会话。
-        let _ = self.updates.send(update);
-    }
-
     pub(super) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
         if self.remembered_devices != devices {
             self.remembered_devices = devices.clone();
-            self.publish(StatusUpdate::RememberedDevices(devices));
+            self.output.emit(Event::RememberedDevices(devices));
         }
     }
 
     pub(super) fn set_plugin_phases(&mut self, phases: &BTreeMap<String, PluginPhase>) {
         if &self.plugin_phases != phases {
             self.plugin_phases.clone_from(phases);
-            self.publish(StatusUpdate::PluginPhases(phases.clone()));
+            self.output.emit(Event::PluginPhases(phases.clone()));
         }
     }
 
@@ -111,9 +98,8 @@ impl Status {
         let previous_len = self.plugin_diagnostics.len();
         self.plugin_diagnostics.retain(keep);
         if self.plugin_diagnostics.len() != previous_len {
-            self.publish(StatusUpdate::PluginDiagnostics(
-                self.plugin_diagnostics.clone(),
-            ));
+            self.output
+                .emit(Event::PluginDiagnostics(self.plugin_diagnostics.clone()));
         }
     }
 
@@ -146,9 +132,8 @@ impl Status {
             changed = true;
         }
         if changed {
-            self.publish(StatusUpdate::PluginDiagnostics(
-                self.plugin_diagnostics.clone(),
-            ));
+            self.output
+                .emit(Event::PluginDiagnostics(self.plugin_diagnostics.clone()));
         }
     }
 
@@ -159,13 +144,16 @@ impl Status {
             if !changed && metrics.is_some() {
                 return;
             }
-            // 会话失败属报错，经 messages 原生弹窗；卡片仅保留失败状态不内联错误文本。
+            // 同时上报结构化错误和会话失败状态，前端可以分别呈现。
             if changed && let Phase::Failed(error) = &phase {
-                crate::messages::error(crate::messages::Category::Device, error.clone());
+                crate::integrations::output::error(
+                    crate::integrations::output::Category::Device,
+                    error.clone(),
+                );
             }
             device.phase = phase.clone();
             device.metrics = metrics;
-            self.publish(StatusUpdate::Device(DeviceUpdate::Session {
+            self.output.emit(Event::Device(DeviceUpdate::Session {
                 id: id.to_owned(),
                 phase,
                 metrics,
@@ -178,7 +166,7 @@ impl Status {
             && device.battery != battery
         {
             device.battery = battery;
-            self.publish(StatusUpdate::Device(DeviceUpdate::Battery {
+            self.output.emit(Event::Device(DeviceUpdate::Battery {
                 id: id.to_owned(),
                 battery,
             }));
@@ -199,7 +187,10 @@ impl Status {
                 if self.discovery_error.as_ref() == Some(&error) {
                     return;
                 }
-                crate::messages::error(crate::messages::Category::Device, error.clone());
+                crate::integrations::output::error(
+                    crate::integrations::output::Category::Device,
+                    error.clone(),
+                );
                 self.discovery_error = Some(error);
                 return;
             }
@@ -242,7 +233,8 @@ impl Status {
         devices.sort_by(|left, right| left.info.id.cmp(&right.info.id));
         if self.devices != devices {
             self.devices.clone_from(&devices);
-            self.publish(StatusUpdate::Device(DeviceUpdate::Inventory(devices)));
+            self.output
+                .emit(Event::Device(DeviceUpdate::Inventory(devices)));
         }
     }
 }

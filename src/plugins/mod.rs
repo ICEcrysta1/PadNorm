@@ -30,8 +30,6 @@ pub(crate) use registry::directory;
 pub(crate) use registry::publish;
 pub use registry::registry;
 #[cfg(padnorm_desktop)]
-pub(crate) use registry::registry_snapshot;
-#[cfg(padnorm_desktop)]
 pub(crate) use registry::registry_version;
 #[cfg(padnorm_desktop)]
 pub(crate) use worker::run_if_requested;

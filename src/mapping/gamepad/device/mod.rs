@@ -29,6 +29,4 @@ pub(crate) use runtime::DeviceUpdate;
 #[cfg(padnorm_desktop)]
 pub(crate) use runtime::Phase;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::StatusUpdate;
-#[cfg(padnorm_desktop)]
 pub(crate) use runtime::run;

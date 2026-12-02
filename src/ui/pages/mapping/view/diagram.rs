@@ -530,7 +530,10 @@ impl Diagram {
                 Some(frame)
             }
             Err(error) => {
-                crate::messages::error(crate::messages::Category::Mapping, error);
+                crate::integrations::output::error(
+                    crate::integrations::output::Category::Mapping,
+                    error,
+                );
                 None
             }
         };

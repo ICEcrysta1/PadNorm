@@ -1,11 +1,7 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use std::collections::BTreeMap;
-use std::hash::Hash;
-use std::hash::Hasher;
-use std::sync::Arc;
 use std::sync::LazyLock;
-use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -23,7 +19,6 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
-use iced_controls::runtime::Subscription;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
@@ -35,7 +30,6 @@ use iced_controls::text::span;
 use iced_controls::text::text;
 use iced_controls::toggle;
 use padnorm_i18n::message;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::main::Page;
 use crate::assets::navigation;
@@ -45,7 +39,6 @@ use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
 use crate::mapping::gamepad::DeviceUpdate;
 use crate::mapping::gamepad::Phase;
-use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
@@ -61,7 +54,6 @@ static APP_VERSION: LazyLock<String> =
 pub(in crate::ui) struct Sidebar {
     commands: mpsc::Sender<Command>,
     wake: padnorm_platform::wait::Wake,
-    events: Events,
     devices: Vec<DeviceStatus>,
     remembered_devices: BTreeMap<String, String>,
     selected: Option<Selection>,
@@ -78,31 +70,18 @@ pub(in crate::ui) enum Selection {
 pub(in crate::ui) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
-    Status(Vec<StatusUpdate>),
     Navigate(Page),
-}
-
-// 订阅只在收到状态变更时发消息，空闲时不触发界面重绘。
-#[derive(Clone)]
-struct Events(Arc<Mutex<UnboundedReceiver<StatusUpdate>>>);
-
-impl Hash for Events {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        Arc::as_ptr(&self.0).hash(state);
-    }
 }
 
 impl Sidebar {
     pub(in crate::ui) fn new(
         commands: mpsc::Sender<Command>,
-        events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
         wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
             commands,
             wake,
-            events: Events(Arc::new(Mutex::new(events))),
             devices: Vec::new(),
             remembered_devices: BTreeMap::new(),
             selected: DEVICES
@@ -143,7 +122,6 @@ impl Sidebar {
                 };
                 self.wake.signal();
             }
-            Message::Status(_) => {}
             Message::Select(selection) => {
                 let available = match &selection {
                     Selection::Device(id) => {
@@ -238,20 +216,6 @@ impl Sidebar {
                     .iter()
                     .any(|device| device.info.model == Some(*model))
         })
-    }
-
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced_controls::runtime::time::every(Duration::from_millis(100))
-            .with(self.events.clone())
-            .filter_map(|(events, _)| {
-                #[expect(
-                    clippy::expect_used,
-                    reason = "状态接收器发生的 panic 无法作为正常断开处理"
-                )]
-                let mut receiver = events.0.lock().expect("设备状态接收器未发生异常");
-                let updates: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
-                (!updates.is_empty()).then_some(Message::Status(updates))
-            })
     }
 
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(

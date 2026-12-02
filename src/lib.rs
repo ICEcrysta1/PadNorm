@@ -8,7 +8,6 @@ pub mod app;
 mod files;
 mod integrations;
 pub mod mapping;
-pub mod messages;
 pub mod plugins;
 pub mod settings;
 

@@ -95,11 +95,12 @@ Vision_output/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
 ├── src/                                正式程序、界面、设备、映射与设置
 │   ├── main.rs                         正式应用入口，仅调用 app::run
-│   ├── lib.rs                          导出 mapping、messages、plugins 和 settings，声明应用入口、显示出口和 Windows UI，合并操作与回滚错误
+│   ├── lib.rs                          导出 mapping、plugins 和 settings，声明统一显示出口与 Windows UI，合并操作与回滚错误
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
 │   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
-│   │   └── presentation.rs             同步应用显示语言，根据当前语言渲染诊断和批量通知
+│   │   ├── output.rs                   统一投递配置快照、设备和插件状态、结构化通知和诊断
+│   │   └── presentation.rs             同步应用语言，按语言格式化通知与插件名称，提供终端输出
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
@@ -111,18 +112,20 @@ Vision_output/
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
-│   ├── messages/
-│   │   ├── mod.rs                      通知模块声明与统一入口
-│   │   └── queue.rs                    按来源和级别对结构化通知去重并入队，由独立线程调用显示出口
-│   ├── app.rs                          经 padnorm-platform 读取系统语言并回退、隐藏任务分派、应用配置语言后启动窗口与设备线程、后台逐型号发布共用配置基线、唯一配置监视器与设备线程联合退出回执、结束前等待通知投递
+│   ├── app.rs                          读取系统语言、接入统一显示出口、分派隐藏任务、按设置启动窗口与设备线程、管理配置监视、退出回执及通知投递
 │   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── window.rs                   Iced 三栏布局、侧栏尺寸和当前页面属性栏、设备与设置消息分发、向 SVG 动画提供可见性与缩放状态、退出保存和后台线程回收
+│   │   ├── display.rs                  桌面前端接收统一显示事件，将窗口事件交给 Screen、通知交给弹窗队列、诊断交给终端
+│   │   ├── messages/
+│   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
+│   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
+│   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、订阅 Screen 并分发设备和配置事件、向 SVG 动画提供可见性与缩放状态、退出保存和后台线程回收
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
-│   │   │   ├── left.rs                 设备实例选择、连接与电量、设备接管及状态批量处理、工作空间导航及设置入口、调试预览
+│   │   │   ├── left.rs                 设备实例选择、连接与电量、应用窗口分发的设备状态、设备接管、工作空间导航及设置入口、调试预览
 │   │   │   ├── main.rs                 映射工作区、插件与设置页面切换，统一维护在线仓库目录和刷新并分发跨页事件与注册快照
 │   │   │   ├── catalog/                共享的映射配置列表面板，跨页复用状态
 │   │   │   │   ├── mod.rs              配置列表模块声明与导出
@@ -254,7 +257,7 @@ Vision_output/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
 │   │   │   │       ├── active.rs       释放键鼠输出，提交映射和插件处理后的手柄或键鼠状态
-│   │   │   │       └── status.rs       集中发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更，保留结构化失败详情
+│   │   │   │       └── status.rs       经统一显示出口发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更，保留结构化失败详情
 │   │   │   ├── discovery/              发现结果与系统实例查询
 │   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
 │   │   │   │   └── state.rs            实体发现结果、连接类型及能力快照
@@ -290,7 +293,7 @@ Vision_output/
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载与原子保存
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
 │   │   └── catalog/
-│   │       └── watch.rs               监视目录并向界面与设备线程发布已应用配置
+│   │       └── watch.rs               监视目录，向设备线程应用配置，经统一显示出口发送设置及带基线代际的配置快照
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复、系统语言和语言切换通知
@@ -298,6 +301,7 @@ Vision_output/
 ├── tests/                                     正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
+│       ├── integrations/output_test.rs        为核心错误测试捕获统一出口上的结构化通知
 │       ├── mapping/
 │       │   ├── gamepad/
 │       │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流
@@ -319,8 +323,6 @@ Vision_output/
 │       │   │   ├── state_test.rs                  跨位集字的独立按键状态
 │       │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
 │       │   └── mouse/outputs/native_test.rs        鼠标按钮与有符号滚轮步长
-│       ├── messages/
-│       │   └── queue_test.rs                      通知顺序、去重与退出排空
 │       ├── plugins/
 │       │   ├── registry_test.rs                   清单、控件注册、图标、映射保留与资产路径
 │       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
@@ -329,13 +331,14 @@ Vision_output/
 │       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
 │       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
 │       ├── ui/
+│       │   ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
 │       │   ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
 │       │   ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
 │       │   ├── pages/
 │       │   │   ├── left_test.rs                   设备选择、调试预览与电量渲染
 │       │   │   ├── main_test.rs                   在线仓库过期增量及完成结果的归属回归
 │       │   │   ├── catalog/
-│       │   │   │   ├── state_test.rs              基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、报错经messages原生通道断言
+│       │   │   │   ├── state_test.rs              基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、结构化通知断言
 │       │   │   │   └── view/
 │       │   │   │       └── menu_test.rs           菜单目标、关闭时机、图标菜单惰性和滚动隔离
 │       │   │   ├── mapping/

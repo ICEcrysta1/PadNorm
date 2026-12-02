@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 use padnorm_message::Text;
 use tokio::sync::watch;
 
-use crate::messages;
-use crate::messages::Category;
+use crate::integrations::output;
+use crate::integrations::output::Category;
 
 #[derive(Clone, Copy, Default)]
 struct SaveState {
@@ -81,7 +81,7 @@ impl Background {
             };
             let report = move |message: Text| {
                 if let Some(category) = category {
-                    messages::error(category, message.clone());
+                    output::error(category, message.clone());
                 }
                 message
             };

@@ -305,6 +305,7 @@ themes: [{id: sample, name: {en: Sample}}]
         true,
         Some(selection.clone()),
     );
+    page.set_registry(crate::plugins::registry().unwrap());
     drop(page.load_theme());
     let mut disabled = (*crate::plugins::registry().unwrap()).clone();
     disabled
@@ -313,7 +314,7 @@ themes: [{id: sample, name: {en: Sample}}]
         .or_default()
         .enabled = false;
     crate::plugins::publish(disabled).unwrap();
-    assert!(!available(Some(&selection)));
+    page.set_registry(crate::plugins::registry().unwrap());
     page.palette.apply(selected_palette);
     drop(page.load_theme());
     assert_eq!(page.palette.text_bright, DEFAULT.text_bright);

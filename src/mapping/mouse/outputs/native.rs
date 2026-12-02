@@ -7,6 +7,7 @@ use padnorm_platform::input;
 
 use super::super::Action as MouseAction;
 use super::super::State as MouseState;
+use crate::integrations::output::diagnostic;
 use crate::mapping::injection::InputAction;
 use crate::mapping::injection::sync_buttons;
 
@@ -50,7 +51,7 @@ impl MouseOutput {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            crate::messages::diagnostic(message::err_input_mouse_release(
+            diagnostic(message::err_input_mouse_release(
                 &crate::integrations::errors::to_text(&error),
             ));
         }

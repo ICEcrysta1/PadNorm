@@ -1,56 +1,77 @@
 //! 应用生命周期：启动窗口与设备线程，退出时等待设备资源释放。
 
+#[cfg(padnorm_desktop)]
 use std::io;
+use std::process::ExitCode;
 
+#[cfg(padnorm_desktop)]
 use padnorm_message::message;
-use padnorm_platform::notification;
 
+#[cfg(padnorm_desktop)]
+use crate::integrations::errors::to_text;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 use crate::integrations::presentation;
 
-type DesktopEntry = fn() -> io::Result<()>;
-
-pub fn run() -> io::Result<()> {
+pub fn run() -> ExitCode {
     presentation::set_language(crate::settings::system_language());
-    crate::messages::set_diagnostic_sink(presentation::trace);
-    let Some(run_window) = prepare()? else {
-        return Ok(());
-    };
-    let result = crate::messages::with_consumer(run_window, presentation::display_notifications);
-    if let Err(error) = &result {
-        notification::show(
-            &padnorm_i18n::render(&message::app_error(&crate::integrations::errors::to_text(
-                error,
-            ))),
-            padnorm_i18n::message::app_error_title(),
-            notification::Level::Error,
-        );
+    let terminal = Output::new(presentation::present_terminal);
+    #[cfg(padnorm_desktop)]
+    {
+        match run_internal(&terminal) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => run_desktop(),
+            Err(error) => {
+                terminal.emit(Event::Diagnostic {
+                    language: None,
+                    text: to_text(&error),
+                });
+                ExitCode::FAILURE
+            }
+        }
     }
-    result
-}
-
-/// 将应用入口的错误交给命令行诊断出口。
-pub fn report_error(error: &io::Error) {
-    presentation::trace(&crate::integrations::errors::to_text(error));
-}
-
-/// 处理内部任务，正式启动时返回桌面入口。
-#[cfg(padnorm_desktop)]
-fn prepare() -> io::Result<Option<DesktopEntry>> {
-    let internal = crate::plugins::run_if_requested(|language, text| {
-        notification::diagnostic(padnorm_i18n::render_in(language, text));
-    })? || crate::mapping::gamepad::run_internal_task_if_requested()?;
-    Ok((!internal).then_some(run_window))
+    #[cfg(not(padnorm_desktop))]
+    {
+        terminal.emit(Event::Diagnostic {
+            language: None,
+            text: padnorm_message::message::err_desktop_backend_unavailable(),
+        });
+        ExitCode::FAILURE
+    }
 }
 
 #[cfg(padnorm_desktop)]
-fn run_window() -> std::io::Result<()> {
-    use std::io;
+fn run_desktop() -> ExitCode {
+    let display = crate::ui::Display::new();
+    display.output.connect();
+    match display.with_notifications(|screen| run_window(&display.output, screen)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            display.output.emit(Event::AppFailure(to_text(&error)));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(padnorm_desktop)]
+fn run_internal(output: &Output) -> io::Result<bool> {
+    Ok(crate::plugins::run_if_requested(|language, text| {
+        output.emit(Event::Diagnostic {
+            language: Some(language),
+            text: text.clone(),
+        });
+    })? || crate::mapping::gamepad::run_internal_task_if_requested()?)
+}
+
+#[cfg(padnorm_desktop)]
+fn run_window(output: &Output, screen: crate::ui::Screen) -> io::Result<()> {
+    use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::AtomicU64;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
     use std::thread;
 
-    use crate::files::catalog::watch::CatalogFeed;
     use crate::files::catalog::watch::CatalogWatch;
     use crate::mapping;
     use crate::settings;
@@ -60,8 +81,9 @@ fn run_window() -> std::io::Result<()> {
     presentation::set_language(settings.language);
     let config_directory = crate::files::directory()?;
     let (mapping_sender, mapping_updates) = mpsc::channel();
-    let (observations, catalog_feed) = CatalogFeed::channel();
-    let revision = catalog_feed.revision.clone();
+    let revision = Arc::new(AtomicU64::new(0));
+    let worker_revision = revision.clone();
+    let worker_output = output.clone();
     static STOP: AtomicBool = AtomicBool::new(false);
     let wake = padnorm_platform::wait::Wake::new()?;
     struct StopOnDrop(padnorm_platform::wait::Wake);
@@ -73,30 +95,34 @@ fn run_window() -> std::io::Result<()> {
     }
     thread::scope(|scope| {
         let (commands, command_receiver) = mpsc::channel();
-        let (status_sender, statuses) = tokio::sync::mpsc::unbounded_channel();
         let (running, finished) = tokio::sync::watch::channel(());
         let device_wake = wake.clone();
         let initial_settings = settings.clone();
         let worker = scope.spawn(move || -> io::Result<()> {
             let _running = running;
             let stop_on_exit = StopOnDrop(device_wake.clone());
-            let catalog =
-                CatalogWatch::load(config_directory, initial_settings, &observations, &revision);
+            let catalog = CatalogWatch::load(
+                config_directory,
+                initial_settings,
+                &worker_output,
+                &worker_revision,
+            );
             if STOP.load(Ordering::Relaxed) {
                 return Ok(());
             }
             let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
                 let _stop_on_exit = stop_on_exit;
+                let catalog_output = worker_output.clone();
                 scope.spawn(move || {
-                    catalog.run(mapping_sender, observations, revision, || {
+                    catalog.run(mapping_sender, catalog_output, worker_revision, || {
                         STOP.load(Ordering::Relaxed)
                     })
                 });
                 // 设备会话的创建、转发与释放均在此线程完成。
                 mapping::gamepad::run(
                     command_receiver,
-                    status_sender,
+                    worker_output,
                     profiles,
                     mapping_updates,
                     || STOP.load(Ordering::Relaxed),
@@ -109,9 +135,9 @@ fn run_window() -> std::io::Result<()> {
         let window_result = ui::run(
             || STOP.load(Ordering::Relaxed),
             commands,
-            statuses,
+            screen,
             &settings,
-            catalog_feed,
+            revision,
             ui::Shutdown {
                 request: || STOP.store(true, Ordering::Relaxed),
                 wake,
@@ -125,12 +151,4 @@ fn run_window() -> std::io::Result<()> {
         device_result?;
         window_result
     })
-}
-
-#[cfg(not(padnorm_desktop))]
-fn prepare() -> io::Result<Option<DesktopEntry>> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        message::err_desktop_backend_unavailable(),
-    ))
 }

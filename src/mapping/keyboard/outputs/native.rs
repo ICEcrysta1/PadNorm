@@ -7,6 +7,7 @@ use padnorm_platform::input;
 
 use super::super::Key as KeyboardKey;
 use super::super::State as KeyboardState;
+use crate::integrations::output::diagnostic;
 use crate::mapping::injection::InputAction;
 use crate::mapping::injection::sync_buttons;
 
@@ -40,7 +41,7 @@ impl KeyboardOutput {
 impl Drop for KeyboardOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            crate::messages::diagnostic(message::err_input_keyboard_release(
+            diagnostic(message::err_input_keyboard_release(
                 &crate::integrations::errors::to_text(&error),
             ));
         }
