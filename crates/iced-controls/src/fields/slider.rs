@@ -132,7 +132,6 @@ pub struct SliderStyle<Editor, Track, ReadOnlyTrack> {
 }
 
 /// 拖动或提交数值时通知调用方。未提供消息或范围长度为零时显示只读轨道。
-#[expect(clippy::disallowed_methods, reason = "数值滑块使用原生轨道处理拖动")]
 pub fn with_style<'a, Message: Clone + 'a>(
     heading: impl Into<Element<'a, Message>>,
     value: SliderValue,
