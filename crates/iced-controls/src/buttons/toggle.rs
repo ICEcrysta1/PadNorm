@@ -3,9 +3,6 @@
 use iced::Border;
 use iced::Element;
 use iced::Fill;
-use iced::Padding;
-use iced::Size;
-use iced::Theme;
 use iced::widget::container;
 use iced::widget::row;
 
@@ -20,10 +17,16 @@ pub fn view<'a, Message: Clone + 'a>(
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let dimensions = palette.dimensions;
     let enabled = on_press.is_some();
     let opacity = if enabled { 1.0 } else { 0.45 };
     // 用按钮组合使轨道与滑块可以独立设置宽高。
-    let thumb = move |_: &iced::Theme| container::Style {
+    let thumb = container(
+        space()
+            .width(dimensions.toggle_thumb_size.width)
+            .height(dimensions.toggle_thumb_size.height),
+    )
+    .style(move |_| container::Style {
         background: Some(
             if value && enabled {
                 palette.active_thumb
@@ -38,16 +41,20 @@ pub fn view<'a, Message: Clone + 'a>(
             ..Border::default()
         },
         ..container::Style::default()
+    });
+    let spacer = space().width(Fill);
+    let content = if value {
+        row![spacer, thumb]
+    } else {
+        row![thumb, spacer]
     };
-    with_style(
-        value,
-        on_press,
-        ToggleLayout {
-            track: palette.dimensions.toggle_track_size,
-            thumb: palette.dimensions.toggle_thumb_size,
-            padding: palette.dimensions.toggle_padding,
-        },
-        move |_, status| {
+
+    button::raw(content)
+        .width(dimensions.toggle_track_size.width)
+        .height(dimensions.toggle_track_size.height)
+        .padding(dimensions.toggle_padding)
+        .on_press_maybe(on_press)
+        .style(move |_, status| {
             let background = if value {
                 palette.accent_emphasis
             } else {
@@ -74,44 +81,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 },
                 ..button::Style::default()
             }
-        },
-        thumb,
-    )
-}
-
-pub struct ToggleLayout {
-    pub track: Size,
-    pub thumb: Size,
-    pub padding: Padding,
-}
-
-/// 调用方维护开关值。没有点击消息时，原生按钮进入禁用状态。
-pub fn with_style<'a, Message: Clone + 'a>(
-    value: bool,
-    on_press: Option<Message>,
-    layout: ToggleLayout,
-    track: impl Fn(&Theme, button::Status) -> button::Style + 'a,
-    thumb: impl Fn(&Theme) -> container::Style + 'a,
-) -> Element<'a, Message> {
-    let thumb = container(
-        space()
-            .width(layout.thumb.width)
-            .height(layout.thumb.height),
-    )
-    .style(thumb);
-    let spacer = space().width(Fill);
-    let content = if value {
-        row![spacer, thumb]
-    } else {
-        row![thumb, spacer]
-    };
-
-    button::raw(content)
-        .width(layout.track.width)
-        .height(layout.track.height)
-        .padding(layout.padding)
-        .on_press_maybe(on_press)
-        .style(track)
+        })
         .into()
 }
 

@@ -6,7 +6,6 @@ use iced::Border;
 use iced::Fill;
 use iced::Padding;
 use iced::Pixels;
-use iced::widget::Button;
 use iced::widget::Container;
 use iced::widget::Row;
 use iced::widget::container;
@@ -46,32 +45,37 @@ where
         (palette.text_size, palette.text_line_height)
     };
 
-    with_buttons(
-        options.iter().copied(),
-        is_selected,
-        on_press,
-        |option, selected| {
-            button::view(
-                palette,
-                container(
-                    text(option.to_string())
-                        .font(palette.font)
-                        .size(text_size)
-                        .line_height(Pixels(line_height)),
-                )
-                .center(Fill),
-                if selected {
-                    Tone::Accent
-                } else {
-                    Tone::Outline
-                },
+    let buttons = options.iter().copied().map(|option| {
+        let selected = is_selected(option);
+        button::view(
+            palette,
+            container(
+                text(option.to_string())
+                    .font(palette.font)
+                    .size(text_size)
+                    .line_height(Pixels(line_height)),
             )
-            .height(height)
-            .padding(Padding::ZERO)
-            .style(move |_, status| style(palette, appearance, selected, status))
-        },
-        palette.dimensions.segmented_spacing,
+            .center(Fill),
+            if selected {
+                Tone::Accent
+            } else {
+                Tone::Outline
+            },
+        )
+        .width(Fill)
+        .height(height)
+        .padding(Padding::ZERO)
+        .on_press_maybe(on_press(option))
+        .style(move |_, status| style(palette, appearance, selected, status))
+        .into()
+    });
+
+    container(
+        Row::with_children(buttons)
+            .spacing(palette.dimensions.segmented_spacing)
+            .width(Fill),
     )
+    .width(Fill)
     .padding(padding)
     .style(move |_| container::Style {
         background: match appearance {
@@ -125,21 +129,4 @@ fn style(
     }
 
     style
-}
-
-/// 由调用方决定选中状态和点击消息。按钮等宽，点击已选中的按钮仍会发送消息。
-pub fn with_buttons<'a, T: Copy, Message: Clone + 'a>(
-    options: impl IntoIterator<Item = T>,
-    is_selected: impl Fn(T) -> bool,
-    on_press: impl Fn(T) -> Option<Message>,
-    view: impl Fn(T, bool) -> Button<'a, Message>,
-    spacing: impl Into<Pixels>,
-) -> Container<'a, Message> {
-    let buttons = options.into_iter().map(|option| {
-        view(option, is_selected(option))
-            .width(Fill)
-            .on_press_maybe(on_press(option))
-            .into()
-    });
-    container(Row::with_children(buttons).spacing(spacing).width(Fill)).width(Fill)
 }
