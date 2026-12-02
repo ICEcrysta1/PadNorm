@@ -1,20 +1,24 @@
 //! 声明式插件配置表单；调用方持有草稿并处理编辑消息。
 
-use iced::Element;
-use iced::Fill;
-use iced::widget::column;
-use iced::widget::row;
+use iced_controls::Element;
+use iced_controls::layout::Fill;
+use iced_controls::layout::column;
+use iced_controls::layout::row;
+use iced_controls::select;
+use iced_controls::slider;
+use iced_controls::style::DEFAULT_PROPERTY_PADDING;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use super::super::mapping::button_icon;
+use crate::assets::keys::button_icon;
 use crate::i18n::button_label;
 use crate::i18n::localized_text;
 use crate::i18n::message;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
-use crate::ui::controls;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -25,9 +29,9 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     device: Option<(&'a DeviceDefinition, InputCapabilities)>,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let mut content = iced::widget::Column::new().spacing(12).width(Fill);
+    let mut content = iced_controls::layout::column![].spacing(12).width(Fill);
     if let Some(title) = title {
-        content = content.push(controls::label(palette, title.to_owned()).color(palette.text));
+        content = content.push(control_text::label(palette, title.to_owned()).color(palette.text));
     }
     let buttons = device
         .into_iter()
@@ -35,7 +39,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
         .collect::<Vec<_>>();
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {
         let on_change = on_change.clone();
-        let heading = column![controls::label(
+        let heading = column![control_text::label(
             palette,
             localized_text(&field.name, default_language).to_owned()
         )]
@@ -45,19 +49,19 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
         let heading = if description.is_empty() {
             heading
         } else {
-            heading.push(controls::caption(palette, description.to_owned()))
+            heading.push(control_text::caption(palette, description.to_owned()))
         };
         match &field.control {
             ConfigControl::Toggle { value } => row![
                 heading,
-                controls::toggle(
+                toggle::view(
                     palette,
                     *value,
                     Some(on_change(index, ConfigControl::Toggle { value: !value }))
                 )
             ]
             .spacing(8)
-            .align_y(iced::Center)
+            .align_y(iced_controls::layout::Center)
             .into(),
             ConfigControl::Slider {
                 min,
@@ -70,7 +74,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 let (min, max, step, value, pair_with_next) =
                     (*min, *max, *step, *value, *pair_with_next);
                 let unit = unit.clone();
-                controls::slider(
+                slider::view(
                     palette,
                     heading,
                     min..=max,
@@ -101,7 +105,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 });
                 let mut editor = column![heading].spacing(10);
                 if let Some((device, _)) = device.filter(|_| !buttons.is_empty()) {
-                    editor = editor.push(controls::icon_select(
+                    editor = editor.push(select::with_icon(
                         palette,
                         &buttons,
                         selected,
@@ -114,17 +118,23 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                             )
                         }),
                         |button| button_label(*button, device.kind).to_owned(),
-                        move |button| button_icon(palette, button, device.kind).into(),
+                        move |button| {
+                            iced_controls::graphics::Icon::from(button_icon(
+                                button,
+                                device.kind,
+                                palette.mapping_icon_foreground,
+                            ))
+                        },
                     ));
                 } else {
-                    editor = editor.push(controls::caption(
+                    editor = editor.push(control_text::caption(
                         palette,
                         message::plugin_config_connect_hint(),
                     ));
                 }
                 if device.is_some() && value.is_some() && selected.is_none() {
                     editor = editor.push(
-                        controls::caption(palette, message::plugin_config_unsupported_button())
+                        control_text::caption(palette, message::plugin_config_unsupported_button())
                             .color(palette.warning_text),
                     );
                 }
@@ -147,7 +157,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            controls::parallel_sliders(first, editor(index, next), controls::PROPERTY_PADDING)
+            slider::parallel(first, editor(index, next), DEFAULT_PROPERTY_PADDING)
         } else {
             first
         });

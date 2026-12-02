@@ -1,6 +1,5 @@
 //! 界面模块与应用窗口入口。
 
-mod controls;
 mod pages;
 mod task;
 mod theme;

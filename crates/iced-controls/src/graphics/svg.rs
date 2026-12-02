@@ -1,0 +1,848 @@
+//! 从 SVG 提取可见范围与命中轮廓，显示纹理按所需清晰度生成并复用。
+
+use std::collections::VecDeque;
+use std::error::Error;
+use std::fmt;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
+
+use resvg::tiny_skia;
+use resvg::usvg;
+use serde::Deserialize;
+
+use super::flow::AnimationStatus;
+use super::flow::FlowProgram;
+use super::flow::HighlightPatch;
+use super::flow::RESIDENT_SIZES;
+use super::flow::promote;
+use super::glow::FlowMap;
+use super::glow::GlowMask;
+use super::glow::INNER_BLUR_RADII;
+use super::glow::outer_blur_field;
+use super::glow::render_inner_glow;
+use super::glow::silhouette;
+use super::graphic::TEXTURE_SCALE;
+use super::graphic::rgba_handle;
+use crate::Element;
+use crate::interaction::Clipboard;
+use crate::interaction::Event;
+use crate::interaction::Shell;
+use crate::interaction::mouse;
+use crate::layout::Length;
+use crate::layout::Point;
+use crate::layout::Rectangle;
+use crate::layout::Size;
+use crate::render::Layout;
+use crate::render::Renderer;
+use crate::render::Widget;
+use crate::render::image;
+use crate::render::layout;
+use crate::render::renderer;
+use crate::render::shader;
+use crate::render::widget::Tree;
+use crate::style::Color;
+use crate::style::Theme;
+
+/// SVG 四周容纳外发光的留白，单位为逻辑像素。
+pub(super) const IMAGE_PADDING: f32 = 42.0;
+/// 选中轮廓的局部视口留白，单位为界面逻辑像素，需覆盖描边和抗锯齿边缘。
+const OUTLINE_PADDING: f32 = 3.0;
+/// 单色线稿及选中轮廓的描边宽度，单位为逻辑像素。
+const OUTLINE_WIDTH: f32 = 2.0;
+/// 剪影、外发光宽度和相位使用相同的参考尺寸。
+const FLOW_MAP_WIDTH: f32 = 320.0;
+const MAX_TEXTURE_DIMENSION: u32 = 8192;
+
+/// SVG 解析、可见范围和矢量选区错误，宿主可据此提供本地化提示。
+#[derive(Debug)]
+pub enum SvgError {
+    Parse(usvg::Error),
+    MeasurementBuffer,
+    Empty,
+    MissingElement(String),
+    MissingPath,
+    HitRegion,
+    InvalidTransform,
+    NonVector,
+    InvalidTextureSize,
+}
+
+impl fmt::Display for SvgError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Parse(error) => fmt::Display::fmt(error, formatter),
+            Self::MeasurementBuffer => formatter.write_str("无法创建 SVG 测量缓冲"),
+            Self::Empty => formatter.write_str("SVG 没有可见内容"),
+            Self::MissingElement(id) => write!(formatter, "SVG 找不到元素 {id}"),
+            Self::MissingPath => formatter.write_str("SVG 选区不包含路径"),
+            Self::HitRegion => formatter.write_str("无法创建 SVG 命中区域"),
+            Self::InvalidTransform => formatter.write_str("SVG 路径变换无效"),
+            Self::NonVector => formatter.write_str("SVG 选区必须是矢量路径"),
+            Self::InvalidTextureSize => formatter.write_str("SVG 纹理尺寸超出支持范围"),
+        }
+    }
+}
+
+impl Error for SvgError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Parse(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+/// 设置光效和选区颜色。透明的颜色关闭对应效果。
+#[derive(Clone, Copy)]
+pub struct SvgStyle {
+    /// 估算发光衰减所用的背景色。
+    pub background: Color,
+    pub outer_glow: Color,
+    /// 照亮 SVG 可见内容的内缘。
+    pub inner_glow: Color,
+    pub flow: Color,
+    /// 仅用于 `SvgGeometry::from_line_art`。
+    pub foreground: Color,
+    /// 矢量选区的附加描边颜色。
+    pub selection_outline: Color,
+    /// 只照亮所选矢量区域的内缘。
+    pub selection_glow: Color,
+}
+
+impl Default for SvgStyle {
+    fn default() -> Self {
+        Self {
+            background: Color::BLACK,
+            outer_glow: Color::TRANSPARENT,
+            inner_glow: Color::TRANSPARENT,
+            flow: Color::TRANSPARENT,
+            foreground: Color::WHITE,
+            selection_outline: Color::TRANSPARENT,
+            selection_glow: Color::TRANSPARENT,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HorizontalHalf {
+    Left,
+    Right,
+}
+
+pub struct SvgGeometry {
+    pub bounds: Rectangle,
+    tree: usvg::Tree,
+    line_art: bool,
+    textures: Mutex<Textures>,
+    flow: OnceLock<(Arc<FlowMap>, Arc<GlowMask>)>,
+}
+
+#[derive(Default)]
+struct Textures {
+    base: VecDeque<BaseTexture>,
+    highlights: VecDeque<SelectedTexture>,
+}
+
+struct BaseTexture {
+    width: f32,
+    foreground: [u8; 3],
+    inner_glow: Option<(Color, Color)>,
+    image: image::Handle,
+}
+
+struct SelectedTexture {
+    base: image::Id,
+    shape: Arc<SvgShape>,
+    colors: HighlightColors,
+    patch: HighlightPatch,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct HighlightColors {
+    outline: Color,
+    background: Color,
+    glow: Color,
+}
+
+impl HighlightColors {
+    fn current(style: SvgStyle) -> Self {
+        Self {
+            outline: style.selection_outline,
+            background: style.background,
+            glow: style.selection_glow,
+        }
+    }
+}
+
+/// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
+pub struct SvgShape {
+    paths: Vec<tiny_skia::Path>,
+    bounds: Rectangle,
+    mask: tiny_skia::Mask,
+    fill_mask: tiny_skia::Mask,
+    half: Option<HorizontalHalf>,
+}
+
+#[derive(Clone)]
+pub struct SvgImage(FlowProgram);
+
+impl SvgImage {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn handle(&self) -> image::Handle {
+        self.0.image.clone()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn highlight(&self) -> Option<([u32; 2], &image::Handle)> {
+        self.0
+            .highlight
+            .as_ref()
+            .map(|patch| (patch.origin, &patch.image))
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn flow_elapsed(tree: &Tree) -> Option<f32> {
+        use crate::render::widget::tree::State;
+
+        if let State::Some(state) = &tree.state
+            && let Some(flow) = state.downcast_ref::<super::flow::FlowAnimation>()
+        {
+            return Some(flow.elapsed);
+        }
+        tree.children.iter().find_map(Self::flow_elapsed)
+    }
+
+    /// 默认参考尺寸下的单侧发光留白。
+    pub fn padding(width: f32) -> f32 {
+        IMAGE_PADDING * width / FLOW_MAP_WIDTH
+    }
+
+    /// 当前图像在给定显示宽度下的单侧发光留白。
+    pub fn display_padding(&self, width: f32) -> f32 {
+        let reference = self.0.mask.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
+        IMAGE_PADDING * width / reference
+    }
+
+    /// 缩放后选区描边向轮廓外扩出的逻辑像素。
+    pub fn outline_half_width(width: f32, raster_width: f32) -> f32 {
+        OUTLINE_WIDTH * 0.5 * width / raster_width
+    }
+
+    /// 显示已准备的 SVG，`size` 是不含发光留白的可见内容尺寸。
+    pub fn view<'a, Message: 'a>(&self, size: Size) -> Element<'a, Message> {
+        self.view_with_animation(size, None)
+    }
+
+    /// 宿主可提供后台与拖动状态，供流光计时读取。
+    pub fn view_with_animation<'a, Message: 'a>(
+        &self,
+        size: Size,
+        status: Option<fn() -> AnimationStatus>,
+    ) -> Element<'a, Message> {
+        let padding = 2.0 * self.display_padding(size.width);
+        let full = Size::new(size.width + padding, size.height + padding);
+        let mut program = self.0.clone();
+        program.full_width = Some(full.width);
+        program.animation_status = status;
+        shader(program).width(full.width).height(full.height).into()
+    }
+}
+
+impl SvgGeometry {
+    /// 解析 SVG，保留原始颜色、透明度和绘制效果。
+    pub fn from_svg(bytes: &[u8]) -> Result<Self, SvgError> {
+        Self::parse(bytes, false)
+    }
+
+    /// 将矢量填充和描边渲染成单色线稿，描边宽度采用逻辑像素。
+    pub fn from_line_art(bytes: &[u8]) -> Result<Self, SvgError> {
+        Self::parse(bytes, true)
+    }
+
+    fn parse(bytes: &[u8], line_art: bool) -> Result<Self, SvgError> {
+        let mut options = usvg::Options::default();
+        if !line_art {
+            static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+            options.fontdb = FONTS
+                .get_or_init(|| {
+                    let mut fonts = usvg::fontdb::Database::new();
+                    fonts.load_system_fonts();
+                    Arc::new(fonts)
+                })
+                .clone();
+        }
+        let tree = usvg::Tree::from_data(bytes, &options).map_err(SvgError::Parse)?;
+        let size = Size::new(tree.size().width(), tree.size().height());
+        // 用有界精度栅格测量实际可见范围；显示纹理在页面需要时生成。
+        let scale = (2048.0 / size.width.max(size.height)).min(2.0);
+        let width = (size.width * scale).ceil() as u32 + 8;
+        let height = (size.height * scale).ceil() as u32 + 8;
+        let mut pixmap =
+            tiny_skia::Pixmap::new(width, height).ok_or(SvgError::MeasurementBuffer)?;
+        let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, 4.0, 4.0);
+        resvg::render(&tree, transform, &mut pixmap.as_mut());
+        let mut bounds = (width, height, 0, 0);
+        for (index, pixel) in pixmap.pixels().iter().enumerate() {
+            if pixel.alpha() > 0 {
+                let x = index as u32 % width;
+                let y = index as u32 / width;
+                bounds.0 = bounds.0.min(x);
+                bounds.1 = bounds.1.min(y);
+                bounds.2 = bounds.2.max(x + 1);
+                bounds.3 = bounds.3.max(y + 1);
+            }
+        }
+        if bounds.0 >= bounds.2 || bounds.1 >= bounds.3 {
+            return Err(SvgError::Empty);
+        }
+        let bounds = Rectangle::new(
+            Point::new(
+                (bounds.0 as f32 - 4.0) / scale,
+                (bounds.1 as f32 - 4.0) / scale,
+            ),
+            Size::new(
+                (bounds.2 - bounds.0) as f32 / scale,
+                (bounds.3 - bounds.1) as f32 / scale,
+            ),
+        );
+        Ok(Self {
+            bounds,
+            tree,
+            line_art,
+            textures: Mutex::new(Textures::default()),
+            flow: OnceLock::new(),
+        })
+    }
+
+    fn raster(&self, width: f32) -> Result<(u32, u32, tiny_skia::Transform), SvgError> {
+        if !width.is_finite() || width < 1.0 {
+            return Err(SvgError::InvalidTextureSize);
+        }
+        let scale = width / self.bounds.width;
+        let pixels = ((width + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
+        let height =
+            ((self.bounds.height * scale + 2.0 * IMAGE_PADDING) * TEXTURE_SCALE).ceil() as u32;
+        if pixels > MAX_TEXTURE_DIMENSION || height > MAX_TEXTURE_DIMENSION {
+            return Err(SvgError::InvalidTextureSize);
+        }
+        let transform = tiny_skia::Transform::from_row(
+            scale * TEXTURE_SCALE,
+            0.0,
+            0.0,
+            scale * TEXTURE_SCALE,
+            (IMAGE_PADDING - self.bounds.x * scale) * TEXTURE_SCALE,
+            (IMAGE_PADDING - self.bounds.y * scale) * TEXTURE_SCALE,
+        );
+        Ok((pixels, height, transform))
+    }
+
+    fn artwork(
+        &self,
+        (pixels, height, transform): (u32, u32, tiny_skia::Transform),
+        foreground: [u8; 3],
+    ) -> tiny_skia::Pixmap {
+        #[expect(clippy::expect_used, reason = "栅格尺寸已校验且保留正的边距")]
+        let mut pixmap = tiny_skia::Pixmap::new(pixels, height).expect("SVG 纹理尺寸必须有效");
+        if self.line_art {
+            render_fixed_strokes(self.tree.root(), transform, &mut pixmap, foreground);
+        } else {
+            resvg::render(&self.tree, transform, &mut pixmap.as_mut());
+        }
+        pixmap
+    }
+
+    /// 准备指定宽度的纹理和选区。多次调用会复用相同尺寸的底图和流光参考场，可在后台执行。
+    pub fn prepare(
+        &self,
+        style: SvgStyle,
+        width: f32,
+        selected: Option<&Arc<SvgShape>>,
+    ) -> Result<SvgImage, SvgError> {
+        let raster = self.raster(width)?;
+        let max_content = MAX_TEXTURE_DIMENSION as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING - 1.0;
+        let flow_width = FLOW_MAP_WIDTH.min(max_content / self.bounds.height * self.bounds.width);
+        let flow_raster = self.raster(flow_width.floor())?;
+        #[expect(
+            clippy::expect_used,
+            reason = "持锁渲染失败后不复用部分初始化的纹理缓存"
+        )]
+        let mut textures = self.textures.lock().expect("SVG 纹理缓存锁未中毒");
+        let [r, g, b, _] = style.foreground.into_rgba8();
+        let foreground = if self.line_art { [r, g, b] } else { [0; 3] };
+        let inner_glow = (style.inner_glow.a > 0.0).then_some((style.background, style.inner_glow));
+        if !promote(&mut textures.base, |base| {
+            base.width == width && base.foreground == foreground && base.inner_glow == inner_glow
+        }) {
+            let mut artwork = self.artwork(raster, foreground);
+            if let Some((background, color)) = inner_glow {
+                let mut mask =
+                    tiny_skia::Mask::from_pixmap(artwork.as_ref(), tiny_skia::MaskType::Alpha);
+                // 原图透明度由合成保留，模糊只按形状覆盖率计算距离。
+                for alpha in mask.data_mut() {
+                    *alpha = if *alpha == 0 { 0 } else { 255 };
+                }
+                let overlay = render_inner_glow(&mask, background, color);
+                artwork.draw_pixmap(
+                    0,
+                    0,
+                    overlay.as_ref(),
+                    &tiny_skia::PixmapPaint {
+                        blend_mode: tiny_skia::BlendMode::SourceAtop,
+                        ..Default::default()
+                    },
+                    tiny_skia::Transform::identity(),
+                    None,
+                );
+            }
+            textures.base.push_front(BaseTexture {
+                width,
+                foreground,
+                inner_glow,
+                image: rgba_handle(artwork.width(), artwork.height(), artwork.take()),
+            });
+            textures.base.truncate(RESIDENT_SIZES);
+        }
+        #[expect(clippy::expect_used, reason = "基础纹理已插入或移动到缓存首位")]
+        let base = textures.base.front().expect("基础纹理已生成或移到缓存首位");
+        let image = base.image.clone();
+        let colors = HighlightColors::current(style);
+        let patch = selected
+            .filter(|_| colors.glow.a > 0.0 || colors.outline.a > 0.0)
+            .and_then(|shape| {
+                if !promote(&mut textures.highlights, |entry| {
+                    entry.base == image.id()
+                        && Arc::ptr_eq(&entry.shape, shape)
+                        && entry.colors == colors
+                }) {
+                    let (width_pixels, height_pixels, transform) = raster;
+                    let (origin, glow) = shape.raster_highlight(
+                        width / self.bounds.width,
+                        transform,
+                        [width_pixels, height_pixels],
+                        colors,
+                    )?;
+                    textures.highlights.push_front(SelectedTexture {
+                        base: image.id(),
+                        shape: shape.clone(),
+                        colors,
+                        patch: highlight_patch(&image, origin, glow),
+                    });
+                    textures.highlights.truncate(2 * RESIDENT_SIZES);
+                }
+                #[expect(clippy::expect_used, reason = "本次高亮已插入或移动到缓存首位")]
+                let highlight = textures
+                    .highlights
+                    .front()
+                    .expect("选区高亮已生成或移到缓存首位");
+                Some(highlight.patch.clone())
+            });
+        drop(textures);
+        let (map, mask) = self.flow.get_or_init(|| {
+            let artwork = self.artwork(flow_raster, [255; 3]);
+            let mask = if self.line_art {
+                silhouette(&artwork)
+            } else {
+                GlowMask::from_alpha(&artwork)
+            };
+            let field = outer_blur_field(&mask);
+            let map = FlowMap::new(&field, (mask.width, mask.height));
+            (Arc::new(map), Arc::new(mask))
+        });
+        Ok(SvgImage(FlowProgram {
+            map: map.clone(),
+            mask: mask.clone(),
+            image,
+            color: style.flow,
+            falloff_colors: [style.background, style.outer_glow],
+            highlight: patch,
+            full_width: None,
+            animation_status: None,
+        }))
+    }
+
+    pub fn shape(
+        &self,
+        ids: &[String],
+        half: Option<HorizontalHalf>,
+    ) -> Result<Option<Arc<SvgShape>>, SvgError> {
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let mut paths = Vec::new();
+        for id in ids {
+            let node = self
+                .tree
+                .node_by_id(id)
+                .ok_or_else(|| SvgError::MissingElement(id.clone()))?;
+            collect_paths(node, &mut paths)?;
+        }
+        let first = paths.first().ok_or(SvgError::MissingPath)?.bounds();
+        let mut bounds = Rectangle::new(
+            Point::new(first.x(), first.y()),
+            Size::new(first.width(), first.height()),
+        );
+        for path in &paths[1..] {
+            let rect = path.bounds();
+            bounds = bounds.union(&Rectangle::new(
+                Point::new(rect.x(), rect.y()),
+                Size::new(rect.width(), rect.height()),
+            ));
+        }
+        let middle = bounds.center_x();
+        bounds = Rectangle::new(
+            Point::new(bounds.x.floor() - 3.0, bounds.y.floor() - 3.0),
+            Size::new(bounds.width.ceil() + 6.0, bounds.height.ceil() + 6.0),
+        );
+        // 从实际矢量轮廓中线分区；局部视口与命中蒙版使用同一裁剪范围。
+        match half {
+            Some(HorizontalHalf::Left) => bounds.width = middle - bounds.x,
+            Some(HorizontalHalf::Right) => {
+                bounds.width -= middle - bounds.x;
+                bounds.x = middle;
+            }
+            None => {}
+        }
+        let width = (bounds.width * 2.0).ceil() as u32;
+        let height = (bounds.height * 2.0).ceil() as u32;
+        if width > MAX_TEXTURE_DIMENSION || height > MAX_TEXTURE_DIMENSION {
+            return Err(SvgError::HitRegion);
+        }
+        let mut mask = tiny_skia::Mask::new(width, height).ok_or(SvgError::HitRegion)?;
+        let transform =
+            tiny_skia::Transform::from_row(2.0, 0.0, 0.0, 2.0, -bounds.x * 2.0, -bounds.y * 2.0);
+        for path in &paths {
+            mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, transform);
+        }
+        // 保留未扩张的形状供引线贴合描边；点击区域继续向外扩张。
+        let fill_mask = mask.clone();
+        for path in &paths {
+            if let Some(outline) = path.stroke(
+                &tiny_skia::Stroke {
+                    width: 3.0,
+                    ..Default::default()
+                },
+                2.0,
+            ) {
+                mask.fill_path(&outline, tiny_skia::FillRule::Winding, true, transform);
+            }
+        }
+        Ok(Some(Arc::new(SvgShape {
+            paths,
+            bounds,
+            mask,
+            fill_mask,
+            half,
+        })))
+    }
+}
+
+fn render_fixed_strokes(
+    group: &usvg::Group,
+    transform: tiny_skia::Transform,
+    pixmap: &mut tiny_skia::Pixmap,
+    foreground: [u8; 3],
+) {
+    let [red, green, blue] = foreground;
+    for node in group.children() {
+        match node {
+            usvg::Node::Group(group) => render_fixed_strokes(group, transform, pixmap, foreground),
+            usvg::Node::Path(path) if path.is_visible() => {
+                let Some(transformed) = path
+                    .data()
+                    .clone()
+                    .transform(path.abs_transform())
+                    .and_then(|path| path.transform(transform))
+                else {
+                    continue;
+                };
+                let mut paint = tiny_skia::Paint::default();
+                if let Some(fill) = path.fill() {
+                    paint.set_color_rgba8(red, green, blue, fill.opacity().to_u8());
+                    let rule = match fill.rule() {
+                        usvg::FillRule::NonZero => tiny_skia::FillRule::Winding,
+                        usvg::FillRule::EvenOdd => tiny_skia::FillRule::EvenOdd,
+                    };
+                    pixmap.fill_path(
+                        &transformed,
+                        &paint,
+                        rule,
+                        tiny_skia::Transform::identity(),
+                        None,
+                    );
+                }
+                if let Some(stroke) = path.stroke() {
+                    paint.set_color_rgba8(red, green, blue, stroke.opacity().to_u8());
+                    let mut stroke = stroke.to_tiny_skia();
+                    stroke.width = stroke.width.min(OUTLINE_WIDTH) * 2.0;
+                    pixmap.stroke_path(
+                        &transformed,
+                        &paint,
+                        &stroke,
+                        tiny_skia::Transform::identity(),
+                        None,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> Result<(), SvgError> {
+    match node {
+        usvg::Node::Path(path) => paths.push(
+            path.data()
+                .clone()
+                .transform(path.abs_transform())
+                .ok_or(SvgError::InvalidTransform)?,
+        ),
+        usvg::Node::Group(group) => {
+            for child in group.children() {
+                collect_paths(child, paths)?;
+            }
+        }
+        _ => return Err(SvgError::NonVector),
+    }
+    Ok(())
+}
+
+/// 只拷贝高亮覆盖区域，保留原来先做预乘合成再插值的像素关系。
+fn highlight_patch(
+    base: &image::Handle,
+    origin: [u32; 2],
+    overlay: tiny_skia::Pixmap,
+) -> HighlightPatch {
+    let image::Handle::Rgba { width, pixels, .. } = base else {
+        unreachable!("SVG 底图必须是已解码 RGBA");
+    };
+    #[expect(clippy::expect_used, reason = "高亮 Pixmap 的宽高来自有效尺寸")]
+    let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height())
+        .expect("高亮图像的宽高已通过尺寸校验");
+    let row_bytes = size.width() as usize * 4;
+    let mut local = Vec::with_capacity(row_bytes * size.height() as usize);
+    for row in origin[1]..origin[1] + size.height() {
+        let start = ((row * *width + origin[0]) * 4) as usize;
+        local.extend_from_slice(&pixels[start..start + row_bytes]);
+    }
+    #[expect(
+        clippy::expect_used,
+        reason = "底图按高亮尺寸逐行复制了完整的 RGBA 像素"
+    )]
+    let mut local =
+        tiny_skia::Pixmap::from_vec(local, size).expect("逐行复制的底图像素必须匹配高亮区域尺寸");
+    local.draw_pixmap(
+        0,
+        0,
+        overlay.as_ref(),
+        &tiny_skia::PixmapPaint::default(),
+        tiny_skia::Transform::identity(),
+        None,
+    );
+    HighlightPatch {
+        origin,
+        image: rgba_handle(size.width(), size.height(), local.take()),
+    }
+}
+
+impl SvgShape {
+    /// 局部高亮沿用底图的像素网格。
+    fn raster_highlight(
+        &self,
+        scale: f32,
+        transform: tiny_skia::Transform,
+        [width, height]: [u32; 2],
+        colors: HighlightColors,
+    ) -> Option<([u32; 2], tiny_skia::Pixmap)> {
+        let bounds = self.display_bounds(scale);
+        // 跨过裁剪中线保留完整卷积邻域，不能先裁掉相邻轮廓再模糊。
+        let padding = (INNER_BLUR_RADII.into_iter().sum::<usize>() + 1) as f32;
+        let x = (bounds.x * transform.sx + transform.tx - padding)
+            .floor()
+            .max(0.0) as u32;
+        let y = (bounds.y * transform.sy + transform.ty - padding)
+            .floor()
+            .max(0.0) as u32;
+        let right = ((bounds.x + bounds.width) * transform.sx + transform.tx + padding)
+            .ceil()
+            .min(width as f32) as u32;
+        let bottom = ((bounds.y + bounds.height) * transform.sy + transform.ty + padding)
+            .ceil()
+            .min(height as f32) as u32;
+        if right <= x || bottom <= y {
+            return None;
+        }
+        let mut local = transform;
+        local.tx -= x as f32;
+        local.ty -= y as f32;
+        #[expect(clippy::expect_used, reason = "选区已按轮廓解析并映射到底图的像素网格")]
+        let mut mask = tiny_skia::Mask::new(right - x, bottom - y)
+            .expect("高亮区域必须在栅格中形成有效的遮罩尺寸");
+        for path in &self.paths {
+            mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
+        }
+        let mut glow = render_inner_glow(&mask, colors.background, colors.glow);
+        let mut paint = tiny_skia::Paint::default();
+        let [r, g, b, alpha] = colors.outline.into_rgba8();
+        paint.set_color_rgba8(r, g, b, alpha);
+        let stroke = tiny_skia::Stroke {
+            width: OUTLINE_WIDTH / scale,
+            ..Default::default()
+        };
+        for path in &self.paths {
+            glow.stroke_path(path, &paint, &stroke, local, None);
+        }
+        if self.half.is_some() {
+            #[expect(clippy::expect_used, reason = "分区裁剪复用已构建遮罩的宽高")]
+            let mut clip = tiny_skia::Mask::new(mask.width(), mask.height())
+                .expect("分区裁剪遮罩复用已校验的高亮遮罩尺寸");
+            #[expect(clippy::expect_used, reason = "半区裁剪范围已从原轮廓得到")]
+            let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
+                .expect("选区边界必须形成有效的裁剪矩形");
+            clip.fill_path(
+                &tiny_skia::PathBuilder::from_rect(rect),
+                tiny_skia::FillRule::Winding,
+                true,
+                local,
+            );
+            glow.apply_mask(&clip);
+        }
+        Some(([x, y], glow))
+    }
+
+    pub fn bounds(&self) -> Rectangle {
+        self.bounds
+    }
+
+    pub fn display_bounds(&self, scale: f32) -> Rectangle {
+        let padding = OUTLINE_PADDING / scale;
+        let mut bounds = self.bounds.expand(padding);
+        // 半区的中线裁剪保持不动，只在外侧扩展描边留白。
+        match self.half {
+            Some(HorizontalHalf::Left) => bounds.width -= padding,
+            Some(HorizontalHalf::Right) => {
+                bounds.x += padding;
+                bounds.width -= padding;
+            }
+            None => {}
+        }
+        bounds
+    }
+
+    pub fn contains(&self, point: Point) -> bool {
+        self.mask_coverage(point, &self.mask) > 0
+    }
+
+    /// 按填充覆盖率定位真实形状边缘，排除命中留白和抗锯齿外侧的低覆盖像素。
+    pub fn contains_fill(&self, point: Point) -> bool {
+        self.mask_coverage(point, &self.fill_mask) >= 128
+    }
+
+    fn mask_coverage(&self, point: Point, mask: &tiny_skia::Mask) -> u8 {
+        if !self.bounds.contains(point)
+            || point.x >= self.bounds.x + self.bounds.width
+            || point.y >= self.bounds.y + self.bounds.height
+        {
+            return 0;
+        }
+        let x = ((point.x - self.bounds.x) * 2.0) as u32;
+        let y = ((point.y - self.bounds.y) * 2.0) as u32;
+        mask.data()[(y * mask.width() + x) as usize]
+    }
+
+    pub fn hit_area<'a, Message: Clone + 'a>(
+        self: &Arc<Self>,
+        viewport: Rectangle,
+        size: Size,
+        message: Option<Message>,
+    ) -> Element<'a, Message> {
+        Element::new(ShapeHit {
+            shape: self.clone(),
+            viewport,
+            size,
+            message,
+        })
+    }
+}
+
+struct ShapeHit<Message> {
+    shape: Arc<SvgShape>,
+    viewport: Rectangle,
+    size: Size,
+    message: Option<Message>,
+}
+
+impl<Message> ShapeHit<Message> {
+    fn contains(&self, layout: Layout<'_>, cursor: mouse::Cursor, viewport: &Rectangle) -> bool {
+        cursor
+            .position()
+            .filter(|point| viewport.contains(*point))
+            .and_then(|_| cursor.position_in(layout.bounds()))
+            .is_some_and(|point| {
+                self.shape.contains(Point::new(
+                    self.viewport.x + point.x * self.viewport.width / self.size.width,
+                    self.viewport.y + point.y * self.viewport.height / self.size.height,
+                ))
+            })
+    }
+}
+
+impl<Message: Clone> Widget<Message, Theme, Renderer> for ShapeHit<Message> {
+    fn size(&self) -> Size<Length> {
+        Size::new(self.size.width.into(), self.size.height.into())
+    }
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, _: &layout::Limits) -> layout::Node {
+        layout::Node::new(self.size)
+    }
+    fn draw(
+        &self,
+        _: &Tree,
+        _: &mut Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        _: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+    }
+    fn update(
+        &mut self,
+        _: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _: &Renderer,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+        ) && self.contains(layout, cursor, viewport)
+            && let Some(message) = &self.message
+        {
+            shell.publish(message.clone());
+            shell.capture_event();
+        }
+    }
+    fn mouse_interaction(
+        &self,
+        _: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        _: &Renderer,
+    ) -> mouse::Interaction {
+        if self.message.is_some() && self.contains(layout, cursor, viewport) {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::None
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/src/graphics/svg_test.rs"]
+mod tests;

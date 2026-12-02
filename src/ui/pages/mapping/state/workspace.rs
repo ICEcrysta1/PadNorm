@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use iced::Task;
+use iced_controls::runtime::Task;
 
 use super::super as mapping;
 use crate::files::catalog::Snapshot;

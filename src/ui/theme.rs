@@ -1,9 +1,11 @@
-//! 公共排版、分组配色及插件覆盖；统一维护运行时颜色与缓存版本。
+//! PadNorm 排版和配色；统一维护插件颜色覆盖与缓存版本。
 
 use std::io;
 
-use iced::Color;
-use iced::Font;
+use iced_controls::graphics::SvgStyle;
+use iced_controls::style::Color;
+use iced_controls::style::Font;
+use iced_controls::style::Style;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeColors;
 
@@ -16,11 +18,6 @@ pub(super) const TEXT_SIZE: f32 = 14.0;
 pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
-pub(super) const ACTIVE_TOGGLE_KNOB: Color = Color::WHITE;
-// 公共控件尺寸，单位为界面逻辑像素。
-pub(super) const CONTROL_HEIGHT: f32 = 40.0;
-pub(super) const PANEL_RADIUS: f32 = 10.0;
-pub(super) const SCROLLBAR_WIDTH: f32 = 4.0;
 
 // 默认值、Lua 字段和运行时读取使用同一份字段表，避免新增配色时漏接调用入口。
 macro_rules! palette {
@@ -34,7 +31,7 @@ macro_rules! palette {
         #[expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "由主题字段表生成默认调色板，Iced 颜色宏展开为 RGBA 构造")]
         const DEFAULT: Palette = Palette {
             revision: 0,
-            $($name: iced::color!($value),)*
+            $($name: iced_controls::style::color!($value),)*
         };
 
         impl Default for Palette {
@@ -149,6 +146,18 @@ impl Palette {
     }
 }
 
+pub(super) fn controller_style(palette: Palette) -> SvgStyle {
+    SvgStyle {
+        background: palette.background,
+        foreground: palette.controller_foreground,
+        outer_glow: palette.controller_glow,
+        flow: palette.controller_flow,
+        inner_glow: Color::TRANSPARENT,
+        selection_glow: palette.controller_inner_glow,
+        selection_outline: palette.blue,
+    }
+}
+
 pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
     selection.is_none_or(|selection| {
         crate::plugins::registry_snapshot()
@@ -173,3 +182,41 @@ pub(in crate::ui) fn load(
 #[cfg(test)]
 #[path = "../../tests/src/ui/theme_test.rs"]
 mod tests;
+
+impl From<Palette> for Style {
+    fn from(palette: Palette) -> Self {
+        Self {
+            accent_background: palette.accent_background,
+            accent_emphasis: palette.accent_emphasis,
+            axis: palette.axis,
+            background: palette.background,
+            blue: palette.blue,
+            blue_text: palette.blue_text,
+            control: palette.control,
+            control_hover: palette.control_hover,
+            control_outline: palette.control_outline,
+            curve: palette.curve,
+            danger: palette.danger,
+            drag_handle: palette.drag_handle,
+            navigation_background: palette.navigation_background,
+            outline: palette.outline,
+            panel: palette.panel,
+            success: palette.success,
+            success_foreground: palette.success_foreground,
+            success_outline: palette.success_outline,
+            success_text: palette.success_text,
+            text: palette.text,
+            text_bright: palette.text_bright,
+            text_primary: palette.text_primary,
+            warning: palette.warning,
+            warning_text: palette.warning_text,
+            font: FONT,
+            text_size: TEXT_SIZE,
+            text_line_height: TEXT_LINE_HEIGHT,
+            caption_size: CAPTION_SIZE,
+            caption_line_height: CAPTION_LINE_HEIGHT,
+            dropdown_arrow: Some(crate::assets::navigation::TRIANGLE_DOWN),
+            ..Self::default()
+        }
+    }
+}

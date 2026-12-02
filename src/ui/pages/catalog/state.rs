@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use iced::Subscription;
-use iced::Task;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
 
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
@@ -129,8 +129,8 @@ impl Catalog {
         };
         Subscription::run_with(key, |key| {
             let mut receiver = key.observations.clone();
-            iced::stream::channel(1, async move |mut output| {
-                use iced::futures::SinkExt;
+            iced_controls::runtime::stream::channel(1, async move |mut output| {
+                use iced_controls::runtime::futures::SinkExt;
 
                 let mut previous = Observations::default();
                 loop {
@@ -295,8 +295,10 @@ impl Catalog {
                             name: profile_name(&name).to_owned(),
                             original: Some(name),
                         });
-                        return iced::widget::operation::focus("profile-name-editor")
-                            .chain(iced::widget::operation::select_all("profile-name-editor"));
+                        return iced_controls::interaction::operation::focus("profile-name-editor")
+                            .chain(iced_controls::interaction::operation::select_all(
+                                "profile-name-editor",
+                            ));
                     }
                     return Task::none();
                 }
@@ -335,7 +337,7 @@ impl Catalog {
                     original: None,
                     name: String::new(),
                 });
-                return iced::widget::operation::focus("profile-name-editor");
+                return iced_controls::interaction::operation::focus("profile-name-editor");
             }
             Message::ImportProfile if !draft_dirty && self.profile_edit.is_none() => {
                 let Some((_, saved)) = self.selected_snapshot() else {

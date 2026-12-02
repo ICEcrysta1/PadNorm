@@ -1,16 +1,18 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
-use iced::widget::svg;
+use iced_controls::graphics::Icon;
+use iced_controls::render::svg_renderer as svg;
 
 use super::super::Selection;
+use crate::assets::keys::button_icon;
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::playstation;
+use crate::assets::keys::recolor_icon;
 use crate::assets::keys::system;
 use crate::assets::keys::xbox;
 use crate::assets::navigation;
 use crate::i18n::button_label;
 use crate::i18n::message;
-use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -18,8 +20,6 @@ use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::mapping::mouse::Action as MouseAction;
 use crate::mapping::system::Button as SystemButton;
-use crate::ui::controls::Icon;
-use crate::ui::controls::mapping_svg;
 use crate::ui::theme::Palette;
 
 impl Selection {
@@ -34,9 +34,9 @@ impl Selection {
     }
 
     pub(super) fn icon(self, palette: Palette, output: DeviceKind) -> svg::Handle {
-        let mapping_svg = |source| mapping_svg(palette, source);
+        let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
         match self {
-            Self::Button(button) => button_icon(palette, button, output),
+            Self::Button(button) => button_icon(button, output, palette.mapping_icon_foreground),
             Self::Touchpad(TouchpadSide::Whole) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS)
             }
@@ -70,74 +70,12 @@ pub(super) fn target_icon(
     builtin_icon(palette, target, output).into()
 }
 
-pub(in crate::ui) fn button_icon(
-    palette: Palette,
-    button: GamepadButton,
-    output: DeviceKind,
-) -> svg::Handle {
-    let mapping_svg = |source| mapping_svg(palette, source);
-    // Xbox 360 没有对应图标的控件沿用其 PlayStation 图标。
-    let xbox = output == DeviceKind::Xbox360 && output.output_buttons().contains(&button);
-    match (xbox, button) {
-        (false, button) => match button {
-            GamepadButton::South => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CROSS),
-            GamepadButton::East => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE),
-            GamepadButton::West => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_SQUARE),
-            GamepadButton::North => mapping_svg(playstation::PLAYSTATION_BUTTON_COLOR_TRIANGLE),
-            GamepadButton::DpadUp => mapping_svg(playstation::PLAYSTATION_DPAD_UP),
-            GamepadButton::DpadRight => mapping_svg(playstation::PLAYSTATION_DPAD_RIGHT),
-            GamepadButton::DpadDown => mapping_svg(playstation::PLAYSTATION_DPAD_DOWN),
-            GamepadButton::DpadLeft => mapping_svg(playstation::PLAYSTATION_DPAD_LEFT),
-            GamepadButton::LeftShoulder => {
-                mapping_svg(playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE)
-            }
-            GamepadButton::RightShoulder => {
-                mapping_svg(playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE)
-            }
-            GamepadButton::LeftTrigger => {
-                mapping_svg(playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE)
-            }
-            GamepadButton::RightTrigger => {
-                mapping_svg(playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE)
-            }
-            GamepadButton::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_SIDE_L),
-            GamepadButton::RightStick => mapping_svg(playstation::PLAYSTATION_STICK_SIDE_R),
-            GamepadButton::Select => mapping_svg(playstation::PLAYSTATION5_BUTTON_CREATE),
-            GamepadButton::Start => mapping_svg(playstation::PLAYSTATION5_BUTTON_OPTIONS),
-            GamepadButton::Home => mapping_svg(playstation::PLAYSTATION_BUTTON_ANALOG),
-            GamepadButton::Microphone => mapping_svg(playstation::PLAYSTATION5_BUTTON_MUTE),
-            GamepadButton::TouchpadClick => mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS),
-            GamepadButton::LeftFunction => mapping_svg(playstation::PLAYSTATION5_ELITE_FN_L),
-            GamepadButton::RightFunction => mapping_svg(playstation::PLAYSTATION5_ELITE_FN_R),
-            GamepadButton::LeftPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_LB),
-            GamepadButton::RightPaddle => mapping_svg(playstation::PLAYSTATION5_ELITE_RB),
-        },
-        (true, button) => match button {
-            GamepadButton::South => mapping_svg(xbox::XBOX_BUTTON_COLOR_A),
-            GamepadButton::East => mapping_svg(xbox::XBOX_BUTTON_COLOR_B),
-            GamepadButton::West => mapping_svg(xbox::XBOX_BUTTON_COLOR_X),
-            GamepadButton::North => mapping_svg(xbox::XBOX_BUTTON_COLOR_Y),
-            GamepadButton::DpadUp => mapping_svg(xbox::XBOX_DPAD_UP),
-            GamepadButton::DpadRight => mapping_svg(xbox::XBOX_DPAD_RIGHT),
-            GamepadButton::DpadDown => mapping_svg(xbox::XBOX_DPAD_DOWN),
-            GamepadButton::DpadLeft => mapping_svg(xbox::XBOX_DPAD_LEFT),
-            GamepadButton::LeftShoulder => mapping_svg(xbox::XBOX_LB),
-            GamepadButton::RightShoulder => mapping_svg(xbox::XBOX_RB),
-            GamepadButton::LeftTrigger => mapping_svg(xbox::XBOX_LT),
-            GamepadButton::RightTrigger => mapping_svg(xbox::XBOX_RT),
-            GamepadButton::LeftStick => mapping_svg(xbox::XBOX_STICK_SIDE_L),
-            GamepadButton::RightStick => mapping_svg(xbox::XBOX_STICK_SIDE_R),
-            GamepadButton::Select => mapping_svg(xbox::XBOX_BUTTON_VIEW),
-            GamepadButton::Start => mapping_svg(xbox::XBOX_BUTTON_MENU),
-            GamepadButton::Home => mapping_svg(xbox::XBOX_GUIDE),
-            _ => unreachable!("Xbox 只展示其声明的控件"),
-        },
-    }
-}
 fn builtin_icon(palette: Palette, target: &Target, output: DeviceKind) -> svg::Handle {
-    let mapping_svg = |source| mapping_svg(palette, source);
+    let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
     match target {
-        Target::Gamepad { gamepad } => button_icon(palette, *gamepad, output),
+        Target::Gamepad { gamepad } => {
+            button_icon(*gamepad, output, palette.mapping_icon_foreground)
+        }
         Target::Keyboard { keyboard } => match keyboard {
             KeyboardKey::A => mapping_svg(keyboard_mouse::KEYBOARD_A),
             KeyboardKey::B => mapping_svg(keyboard_mouse::KEYBOARD_B),

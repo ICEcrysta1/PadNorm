@@ -53,9 +53,9 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
 async fn subscription_reuses_already_published_settings_and_profiles() {
     use std::time::Duration;
 
-    use iced::advanced::subscription::into_recipes;
-    use iced::futures::StreamExt;
-    use iced::futures::stream;
+    use iced_controls::runtime::futures::StreamExt;
+    use iced_controls::runtime::futures::stream;
+    use iced_controls::runtime::subscription::into_recipes;
 
     let (directory, device, snapshot) = setup();
     let snapshot = std::sync::Arc::new(snapshot);
@@ -241,18 +241,18 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
 #[test]
 #[ignore = "需要 GPU 的配置拖动事件回归"]
 fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
-    use iced::Event;
-    use iced::Point;
-    use iced::Rectangle;
-    use iced::Renderer;
-    use iced::Size;
-    use iced::advanced::Shell;
-    use iced::advanced::clipboard;
-    use iced::advanced::layout;
-    use iced::advanced::renderer::Headless;
-    use iced::advanced::widget;
-    use iced::advanced::widget::Tree;
-    use iced::mouse;
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
+    use iced_controls::interaction::mouse;
+    use iced_controls::layout::Point;
+    use iced_controls::layout::Rectangle;
+    use iced_controls::layout::Size;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer::Headless;
+    use iced_controls::render::widget;
+    use iced_controls::render::widget::Tree;
 
     let (directory, device, snapshot) = setup();
     let snapshot = snapshot
@@ -263,7 +263,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let palette = crate::ui::theme::Palette::default();
-    let runtime = <iced::executor::Default as iced::executor::Executor>::new().unwrap();
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as Headless>::new(
             crate::ui::theme::FONT,
@@ -352,7 +352,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     assert!(send(moved(default), default).0.is_empty());
     std::thread::sleep(std::time::Duration::from_millis(180));
     let (messages, positions) = send(
-        Event::Window(iced::window::Event::RedrawRequested(
+        Event::Window(iced_controls::runtime::window::Event::RedrawRequested(
             std::time::Instant::now(),
         )),
         default,

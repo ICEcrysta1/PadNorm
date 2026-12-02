@@ -7,26 +7,26 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Size;
-use iced::Subscription;
-use iced::Task;
-use iced::Theme;
-use iced::futures::SinkExt;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::pane_grid;
-use iced::widget::responsive;
-use iced::widget::sensor;
-use iced::window;
+use iced_controls::Element;
+use iced_controls::interaction::sensor;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Size;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::pane_grid;
+use iced_controls::layout::panel as control_panel;
+use iced_controls::layout::responsive;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::futures::SinkExt;
+use iced_controls::runtime::window;
+use iced_controls::style::Color;
+use iced_controls::style::Theme;
 
 use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
-use super::pages::right;
 use super::titlebar;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
@@ -51,13 +51,16 @@ const MIN_WINDOW_SIZE: Size = Size::new(
 // 绘制线程一次读取即得一致快照，不会撞上「标志已翻转、代数尚未递增」的中间态。
 static BACKGROUND: AtomicU64 = AtomicU64::new(0);
 
-/// 一次读取返回（翻转代数, 是否后台），两者来自同一原子快照。
-pub(super) fn background_state() -> (u64, bool) {
+/// 将应用可见性与平台缩放状态交给 SVG 动画。
+pub(super) fn svg_animation_status() -> iced_controls::graphics::AnimationStatus {
     let value = BACKGROUND.load(Ordering::Relaxed);
-    (value, value & 1 == 1)
+    iced_controls::graphics::AnimationStatus {
+        background: (value, value & 1 == 1),
+        resizing: padnorm_platform::window::resize_state(),
+    }
 }
 
-pub(super) fn set_background(paused: bool) {
+fn set_background(paused: bool) {
     // 单写者（轮询）；仅实际翻转时递增，奇偶随之切到目标态。
     let current = BACKGROUND.load(Ordering::Relaxed) & 1 == 1;
     if current != paused {
@@ -274,7 +277,7 @@ pub(crate) fn run(
     let panels = Panels::new(settings.window);
     let size = Panels::window_size(settings.window);
     let wait_for_theme = settings.theme.is_some();
-    iced::application(
+    iced_controls::runtime::application(
         move || {
             let mut main_page = main_page.clone();
             let load = main_page
@@ -318,7 +321,7 @@ pub(crate) fn run(
     .theme(Theme::Dark)
     .style(|window, _| {
         let palette = window.main_page.palette();
-        iced::theme::Style {
+        iced_controls::style::theme::Style {
             background_color: if padnorm_platform::window::TRANSPARENT {
                 Color::TRANSPARENT
             } else {
@@ -338,7 +341,7 @@ pub(crate) fn run(
 /// 轮询后台态，仅在翻转时发消息触发重绘，空转不重建 view（与插件页代数轮询一致）。
 fn background_subscription() -> Subscription<Message> {
     Subscription::run(|| {
-        iced::stream::channel(1, async move |mut output| {
+        iced_controls::runtime::stream::channel(1, async move |mut output| {
             let mut paused = padnorm_platform::window::background();
             set_background(paused);
             loop {
@@ -381,7 +384,7 @@ impl Window {
                 window::latest()
                     .and_then(|id| window::set_mode(id, window::Mode::Hidden))
                     .chain(shutdown.discard())
-                    .chain(iced::exit())
+                    .chain(iced_controls::runtime::exit())
             }
             Message::Exit => Task::none(),
             Message::MainPage(_)
@@ -515,7 +518,7 @@ impl Window {
                     Message::MainPage(main::Message::Catalog(message))
                 }
             }),
-            iced::time::every(Duration::from_millis(100))
+            iced_controls::runtime::time::every(Duration::from_millis(100))
                 .with(self.should_stop)
                 .filter_map(|(should_stop, _)| should_stop().then_some(Message::Exit)),
             background_subscription(),
@@ -543,9 +546,12 @@ impl Window {
                         Message::LeftSidebar,
                     ),
                     Panel::Main => self.main_page.view().map(Message::MainPage),
-                    Panel::Right => {
-                        right::view(palette, self.main_page.properties()).map(Message::MainPage)
-                    }
+                    Panel::Right => Element::from(control_panel(
+                        palette,
+                        self.main_page.properties(),
+                        palette.panel,
+                    ))
+                    .map(Message::MainPage),
                 };
                 pane_grid::Content::new(content)
             })

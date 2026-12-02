@@ -8,25 +8,31 @@ use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Border;
-use iced::Color;
-use iced::Element;
-use iced::Fill;
-use iced::Font;
-use iced::Padding;
-use iced::Pixels;
-use iced::Subscription;
-use iced::advanced::svg;
-use iced::alignment;
-use iced::font;
-use iced::widget::Space;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::mouse_area;
-use iced::widget::rich_text;
-use iced::widget::row;
-use iced::widget::span;
-use iced::widget::text;
+use iced_controls::Element;
+use iced_controls::button;
+use iced_controls::graphics;
+use iced_controls::interaction::mouse_area;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
+use iced_controls::layout::alignment;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::render::svg_renderer as svg;
+use iced_controls::runtime::Subscription;
+use iced_controls::style::Border;
+use iced_controls::style::Color;
+use iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
+use iced_controls::style::Font;
+use iced_controls::style::font;
+use iced_controls::text as control_text;
+use iced_controls::text::rich_text;
+use iced_controls::text::span;
+use iced_controls::text::text;
+use iced_controls::toggle;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::main::Page;
@@ -42,7 +48,6 @@ use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
-use crate::ui::controls;
 use crate::ui::theme;
 use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
@@ -233,7 +238,7 @@ impl Sidebar {
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced::time::every(Duration::from_millis(100))
+        iced_controls::runtime::time::every(Duration::from_millis(100))
             .with(self.events.clone())
             .filter_map(|(events, _)| {
                 #[expect(
@@ -275,7 +280,7 @@ impl Sidebar {
             ]
             .into_iter()
             .map(|(page, title)| {
-                controls::button(
+                button::view(
                     palette,
                     row![
                         navigation_icon(palette, page).color(if active == page {
@@ -288,9 +293,9 @@ impl Sidebar {
                     .spacing(10)
                     .align_y(alignment::Vertical::Center),
                     if active == page {
-                        controls::ButtonTone::Navigation
+                        button::Tone::Navigation
                     } else {
-                        controls::ButtonTone::Text
+                        button::Tone::Text
                     },
                 )
                 .width(Fill)
@@ -303,7 +308,7 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
-            controls::caption(palette, message::device_not_found()).into()
+            control_text::caption(palette, message::device_not_found()).into()
         } else {
             column(
                 self.devices
@@ -322,12 +327,12 @@ impl Sidebar {
         let navigation: Element<'_, Message> = content
             .extend([
                 devices,
-                controls::caption(palette, message::ui_workspace()).into(),
+                control_text::caption(palette, message::ui_workspace()).into(),
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = controls::PANEL_SCROLL_INSET;
-        let settings = controls::button(
+        let scrollbar_inset = DEFAULT_PANEL_SCROLL_INSET;
+        let settings = button::view(
             palette,
             row![
                 navigation_icon(palette, Page::Setting).color(palette.text),
@@ -335,17 +340,18 @@ impl Sidebar {
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                controls::caption(palette, crate::i18n::APP_VERSION).color(palette.text_tertiary),
+                control_text::caption(palette, crate::i18n::APP_VERSION)
+                    .color(palette.text_tertiary),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
-            controls::ButtonTone::Text,
+            button::Tone::Text,
         )
         .width(Fill)
         .height(20)
         .padding(0)
         .on_press(on_message(Message::Navigate(Page::Setting)));
-        let content = controls::panel_scroll(
+        let content = control_layout::panel_scroll(
             palette,
             column![navigation.map(on_message), profiles].spacing(24),
             Padding::ZERO
@@ -361,7 +367,7 @@ impl Sidebar {
             bottom: 20.0 - scrollbar_inset,
             left: 20.0,
         });
-        controls::panel(palette, column![content, footer], palette.panel)
+        control_layout::panel(palette, column![content, footer], palette.panel)
             .padding(Padding::ZERO.top(scrollbar_inset).bottom(scrollbar_inset))
             .into()
     }
@@ -396,7 +402,7 @@ impl Sidebar {
                 })
                 .color(palette.text_bright)
                 .width(Fill),
-            controls::toggle(
+            toggle::view(
                 palette,
                 enabled,
                 (!busy && (device.info.can_takeover || enabled))
@@ -415,7 +421,7 @@ impl Sidebar {
             Phase::Released | Phase::Active => None,
         };
         let mut info = row![
-            connection.map(|label| controls::caption(palette, label)),
+            connection.map(|label| control_text::caption(palette, label)),
             device
                 .battery
                 .map(|battery| battery_indicator(palette, battery)),
@@ -427,7 +433,7 @@ impl Sidebar {
             .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
         if let Some(detail) = detail {
             info = info.push(
-                container(controls::caption(palette, detail).wrapping(text::Wrapping::None))
+                container(control_text::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
                     .clip(true),
             );
@@ -450,7 +456,7 @@ impl Sidebar {
                     span(crate::i18n::display::MICROSECONDS),
                 ]);
             }
-            info = info.push(Space::new().width(Fill)).push(
+            info = info.push(space().width(Fill)).push(
                 rich_text::<(), _, _, _>(spans)
                     .font(FONT)
                     .size(theme::CAPTION_SIZE)
@@ -486,7 +492,7 @@ impl Sidebar {
                         ..FONT
                     })
                     .color(palette.text_bright),
-                controls::caption(palette, message::device_debug_preview()),
+                control_text::caption(palette, message::device_debug_preview()),
             ]
             .spacing(6)
             .into(),
@@ -610,16 +616,16 @@ fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
 }
 
 #[expect(clippy::disallowed_methods, reason = "电量与主题色共同决定动态 SVG")]
-fn battery_icon(palette: Palette, percent: u8, color: Color) -> controls::Graphic {
+fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphic {
     if percent == 0 {
-        return controls::operation_icon(
+        return graphics::operation_icon(
             status::BATTERY.as_bytes(),
             SIDEBAR_ICON_SIZE,
             palette.text,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
-    controls::Graphic::square(
+    graphics::Graphic::square(
         svg::Handle::from_memory(source.into_bytes()),
         SIDEBAR_ICON_SIZE,
     )
@@ -650,18 +656,18 @@ fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
         .replacen("<rect ", &fill, 1)
 }
 
-fn gamepad(palette: Palette, size: u32) -> controls::Graphic {
-    controls::operation_icon(navigation::GAMEPAD, size, palette.curve)
+fn gamepad(palette: Palette, size: u32) -> graphics::Graphic {
+    graphics::operation_icon(navigation::GAMEPAD, size, palette.curve)
 }
 
-fn navigation_icon(palette: Palette, page: Page) -> controls::Graphic {
+fn navigation_icon(palette: Palette, page: Page) -> graphics::Graphic {
     let data = match page {
         Page::Mapping => return gamepad(palette, SIDEBAR_ICON_SIZE),
         Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
-    controls::Graphic::square(controls::embedded_svg(data), SIDEBAR_ICON_SIZE)
+    graphics::Graphic::square(graphics::embedded_svg(data), SIDEBAR_ICON_SIZE)
 }
 
 #[cfg(test)]

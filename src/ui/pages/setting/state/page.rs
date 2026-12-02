@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use iced::Task;
+use iced_controls::runtime::Task;
 
 use super::Message;
 use crate::files::background::Background;

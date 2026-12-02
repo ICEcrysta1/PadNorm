@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/files",
+    "crates/iced-controls",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
     "crates/padnorm-viiper",
@@ -27,6 +28,7 @@ publish.workspace = true
 [workspace.dependencies]
 # 内部
 files = { path = "crates/files", version = "0.1.0" }
+iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper" }
@@ -119,6 +121,7 @@ workspace = true
 
 [dependencies]
 files = { workspace = true }
+iced-controls = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-viiper = { workspace = true }
@@ -129,10 +132,10 @@ mlua = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-iced = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
 
 [dev-dependencies]
+iced-controls = { workspace = true, features = ["test-support"] }
 padnorm-platform = { workspace = true, features = ["test-support"] }
 padnorm-viiper = { workspace = true, features = ["test-support"] }

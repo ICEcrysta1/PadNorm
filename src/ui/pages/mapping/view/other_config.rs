@@ -1,12 +1,16 @@
 //! 映射工作区内其他配置页的标题与分类。
 
-use iced::Element;
-use iced::Fill;
-use iced::Padding;
-use iced::Pixels;
-use iced::widget::column;
-use iced::widget::container;
-use iced::widget::row;
+use iced_controls::Element;
+use iced_controls::layout as control_layout;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
+use iced_controls::layout::row;
+use iced_controls::select;
+use iced_controls::text as control_text;
+use iced_controls::toggle;
 
 use super::super::Message;
 use super::super::workspace::Message as WorkspaceMessage;
@@ -15,7 +19,6 @@ use super::layout;
 use crate::i18n::message;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::ui::controls;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
 use crate::ui::theme;
@@ -74,7 +77,7 @@ pub(in crate::ui::pages) fn view<'a>(
         message::other_configuration_output_model(),
         message::other_configuration_output_mode(),
         message::other_configuration_output_mode_hint(),
-        container(controls::select(
+        container(select::view(
             palette,
             &output_models,
             output_model,
@@ -92,7 +95,7 @@ pub(in crate::ui::pages) fn view<'a>(
             message::ui_touchpad(),
             message::other_configuration_touchpad_split(),
             message::other_configuration_touchpad_split_hint(),
-            controls::toggle(
+            toggle::view(
                 palette,
                 split,
                 Some(WorkspaceMessage::ButtonMapping(
@@ -103,14 +106,14 @@ pub(in crate::ui::pages) fn view<'a>(
         ));
     }
     let categories = categories
-        .push(controls::caption(
+        .push(control_text::caption(
             palette,
             message::other_configuration_adaptive_triggers(),
         ))
         .spacing(20);
-    controls::lock_input(
+    iced_controls::interaction::lock_input(
         catalog.mapping_busy(),
-        controls::list_panel(palette, header, categories),
+        control_layout::list_panel(palette, header, categories),
     )
 }
 
@@ -122,22 +125,22 @@ fn category<'a>(
     control: impl Into<Element<'a, WorkspaceMessage>>,
 ) -> Element<'a, WorkspaceMessage> {
     column![
-        container(controls::caption(palette, title)).padding(Padding::ZERO.bottom(10.0)),
+        container(control_text::caption(palette, title)).padding(Padding::ZERO.bottom(10.0)),
         container(
             row![
                 column![
-                    controls::label(palette, label).line_height(Pixels(19.0)),
-                    controls::caption(palette, hint).line_height(Pixels(16.0)),
+                    control_text::label(palette, label).line_height(Pixels(19.0)),
+                    control_text::caption(palette, hint).line_height(Pixels(16.0)),
                 ]
                 .spacing(3)
                 .width(Fill),
                 control.into(),
             ]
             .spacing(12)
-            .align_y(iced::Center),
+            .align_y(iced_controls::layout::Center),
         )
         .padding(12),
-        controls::divider(palette),
+        control_layout::divider(palette),
     ]
     .into()
 }

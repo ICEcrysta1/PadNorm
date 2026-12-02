@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use iced::Element;
-use iced::Subscription;
-use iced::Task;
-use iced::widget::Space;
+use iced_controls::Element;
+use iced_controls::layout::space;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
 use padnorm_plugin_api::Diagnostic;
 
 use super::catalog;
@@ -324,14 +324,14 @@ impl MainPage {
                 .plugin
                 .properties(palette, &self.online.catalog)
                 .map(Message::Plugin),
-            Page::OtherConfig | Page::Setting => Space::new().into(),
+            Page::OtherConfig | Page::Setting => space().into(),
         }
     }
 
     pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
         let palette = self.palette();
         let Some(selected) = self.catalog.selected() else {
-            return Space::new().into();
+            return space().into();
         };
         let dirty = self.mapping.selected_dirty();
         self.catalog

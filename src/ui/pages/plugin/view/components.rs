@@ -1,21 +1,26 @@
 //! 本地和在线插件库共用的图标、搜索和排序控件。
 
-use iced::Element;
-use iced::Fill;
-use iced::Pixels;
-use iced::widget::column;
-use iced::widget::row;
+use iced_controls::Element;
+use iced_controls::button;
+use iced_controls::graphics;
+use iced_controls::graphics::operation_icon;
+use iced_controls::input;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Pixels;
+use iced_controls::layout::column;
+use iced_controls::layout::row;
+use iced_controls::popup;
+use iced_controls::style::DEFAULT_POPUP_PADDING;
+use iced_controls::text as control_text;
 
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
+use super::super::state::PngHandle;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
 use crate::i18n::message;
 use crate::plugins::PluginEntry;
-use crate::ui::controls;
-use crate::ui::controls::PngHandle;
-use crate::ui::controls::operation_icon;
 use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
@@ -58,10 +63,10 @@ impl Page {
 pub(super) fn plugin_logo(
     handle: Option<&PngHandle>,
     size: u32,
-    color: iced::Color,
+    color: iced_controls::style::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
-        controls::Graphic::square(controls::Icon::Png(handle.handle.clone()), size).into()
+        graphics::Graphic::square(graphics::Icon::Png(handle.handle.clone()), size).into()
     } else {
         operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
     }
@@ -72,33 +77,33 @@ pub(super) fn sort_menu(
     current: SortOrder,
     on_select: fn(SortOrder) -> Message,
 ) -> Element<'static, Message> {
-    let trigger = controls::button(
+    let trigger = button::view(
         palette,
         row![
             operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
-            controls::caption(palette, format!("· {}", current.label())),
+            control_text::caption(palette, format!("· {}", current.label())),
         ]
         .spacing(6)
-        .align_y(iced::Center),
-        controls::ButtonTone::Text,
+        .align_y(iced_controls::layout::Center),
+        button::Tone::Text,
     )
     .padding(6)
     .on_press(());
     let item = |order: SortOrder| {
-        controls::button(
+        button::view(
             palette,
-            controls::label(palette, order.label()).color(if order == current {
+            control_text::label(palette, order.label()).color(if order == current {
                 palette.blue_text
             } else {
                 palette.text_primary
             }),
-            controls::ButtonTone::Menu,
+            button::Tone::Menu,
         )
         .width(Fill)
-        .padding([8.0, controls::POPUP_PADDING])
+        .padding([8.0, DEFAULT_POPUP_PADDING])
         .on_press(on_select(order))
     };
-    controls::popup_panel(
+    popup::panel(
         palette,
         trigger,
         column![
@@ -116,15 +121,15 @@ pub(super) fn search_input(
     value: &str,
     width: f32,
     on_input: fn(String) -> Message,
-) -> iced::widget::TextInput<'_, Message> {
-    controls::input(palette, message::plugin_search(), value)
+) -> iced_controls::input::TextInput<'_, Message> {
+    input::view(palette, message::plugin_search(), value)
         .width((width - 24.0).min(384.0))
         .size(12)
         .line_height(Pixels(17.0))
         .padding([6.5, 12.0])
         .on_input(on_input)
         .style(move |theme, status| {
-            let mut style = controls::input_style(palette, theme, status);
+            let mut style = input::style(palette, theme, status);
             style.background = palette.panel.into();
             style.placeholder = palette.text_tertiary;
             style

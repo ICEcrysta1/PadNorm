@@ -3,8 +3,7 @@
 pub(super) mod diagram;
 mod icons;
 mod layout;
+mod leader;
 pub(super) mod other_config;
 mod positions;
 mod properties;
-
-pub(in crate::ui) use icons::button_icon;

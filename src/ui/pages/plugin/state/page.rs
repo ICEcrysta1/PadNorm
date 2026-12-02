@@ -6,9 +6,11 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use iced::Subscription;
-use iced::Task;
-use iced::futures::SinkExt;
+use iced_controls::graphics::rgba_handle;
+use iced_controls::render::image;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::Task;
+use iced_controls::runtime::futures::SinkExt;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Diagnostic;
@@ -22,15 +24,34 @@ use crate::mapping::gamepad::Command;
 use crate::messages::Category;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
+use crate::plugins::PngIcon;
 use crate::plugins::Registry;
 use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
-use crate::ui::controls::PngHandle;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 
 pub(in crate::ui) type ButtonIcons = BTreeMap<crate::plugins::ButtonTarget, PngHandle>;
+
+/// 纹理跟随注册表或在线快照中已解码的素材身份。
+#[derive(Clone)]
+pub(in crate::ui) struct PngHandle {
+    asset: Arc<PngIcon>,
+    pub(in crate::ui) handle: image::Handle,
+}
+
+impl PngHandle {
+    fn reuse(asset: &Arc<PngIcon>, previous: Option<&Self>) -> Self {
+        previous
+            .filter(|cached| Arc::ptr_eq(&cached.asset, asset))
+            .cloned()
+            .unwrap_or_else(|| Self {
+                asset: asset.clone(),
+                handle: rgba_handle(asset.width, asset.height, asset.rgba.clone()),
+            })
+    }
+}
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -225,7 +246,7 @@ impl Page {
         // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
         // 未变化代数的做法一致）；订阅建立时先发一次，为插件和映射视图提供当前快照。
         Subscription::run(|| {
-            iced::stream::channel(1, async move |mut output| {
+            iced_controls::runtime::stream::channel(1, async move |mut output| {
                 let mut version = crate::plugins::registry_version();
                 let _ = output.send(Message::Tick).await;
                 loop {
