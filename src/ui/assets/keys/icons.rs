@@ -1,7 +1,7 @@
 //! 内置按键图标的素材选择与主题换色。
 
 use iced_controls::graphics::recolored_svg;
-use iced_controls::render::svg;
+use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
 
 use super::playstation;

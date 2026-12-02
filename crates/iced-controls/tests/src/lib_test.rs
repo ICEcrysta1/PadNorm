@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use iced::Element;
 use iced::Event;
 use iced::Point;
@@ -18,21 +16,10 @@ use iced::advanced::widget::Tree;
 use iced::mouse;
 use iced::widget::text_input;
 
-use crate::layout::space;
-use crate::style::Icon;
 use crate::style::Style;
 
 pub(super) type TextInputState =
     text_input::State<<Renderer as iced::advanced::text::Renderer>::Paragraph>;
-
-pub(super) struct IconProbe<'a>(pub(super) &'a Cell<Option<(u32, f32)>>);
-
-impl Icon for IconProbe<'_> {
-    fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message> {
-        self.0.set(Some((size, opacity)));
-        space().into()
-    }
-}
 
 pub(super) fn headless_renderer() -> Renderer {
     let runtime = iced::executor::Default::new().expect("无窗口回归测试需要 Iced 执行器");

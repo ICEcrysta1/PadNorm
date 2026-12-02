@@ -12,6 +12,5 @@ pub use iced::advanced::overlay;
 pub use iced::advanced::renderer;
 pub use iced::advanced::svg as svg_renderer;
 pub use iced::advanced::widget;
-pub use iced::wgpu;
-pub use iced::widget::shader;
-pub use iced::widget::svg;
+pub(crate) use iced::wgpu;
+pub(crate) use iced::widget::shader;

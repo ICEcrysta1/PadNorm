@@ -26,9 +26,9 @@ use iced::widget::Button;
 use crate::interaction::forward_requests;
 
 #[derive(Clone, Copy)]
-pub struct Anchor {
-    pub bounds: Rectangle,
-    pub content: Rectangle,
+pub(super) struct Anchor {
+    pub(super) bounds: Rectangle,
+    pub(super) content: Rectangle,
 }
 
 type ContentLayout<'a, Message> = dyn Fn(
@@ -50,7 +50,7 @@ struct State {
     modifiers: keyboard::Modifiers,
 }
 
-pub struct Anchored<'a, Message> {
+pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
     content: Content<'a, Message>,
     position: Box<ContentLayout<'a, Message>>,
@@ -58,7 +58,7 @@ pub struct Anchored<'a, Message> {
     enabled: bool,
 }
 impl<'a, Message> Anchored<'a, Message> {
-    pub fn new(
+    pub(super) fn new(
         trigger: Button<'a, ()>,
         content: impl FnOnce() -> Element<'a, Message> + 'a,
         position: impl Fn(
@@ -79,12 +79,12 @@ impl<'a, Message> Anchored<'a, Message> {
         }
     }
 
-    pub fn enabled(mut self, enabled: bool) -> Self {
+    pub(super) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
 
-    pub fn on_shortcut(
+    pub(super) fn on_shortcut(
         mut self,
         shortcut: impl Fn(
             &Event,

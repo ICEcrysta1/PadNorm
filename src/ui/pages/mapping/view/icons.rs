@@ -1,7 +1,7 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
 use iced_controls::graphics::Icon;
-use iced_controls::render::svg;
+use iced_controls::render::svg_renderer as svg;
 
 use super::super::Selection;
 use crate::assets::keys::button_icon;

@@ -1,10 +1,18 @@
 use super::*;
 use crate::input;
+use crate::style::Style;
 use crate::tests::TextInputState;
 
 fn list(keys: [u32; 3]) -> Element<'static, ()> {
     reorder_column(
-        keys.map(|key| (key, input::raw("名称", "").on_input(|_| ()).into())),
+        keys.map(|key| {
+            (
+                key,
+                input::view(Style::default(), "名称", "")
+                    .on_input(|_| ())
+                    .into(),
+            )
+        }),
         0.0,
         ReorderDrag::Disabled,
     )

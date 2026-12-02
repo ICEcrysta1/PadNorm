@@ -2,11 +2,10 @@
 
 use std::ops::RangeInclusive;
 
+use iced::Color;
 use iced::Element;
 use iced::Event;
-use iced::Font;
 use iced::Length;
-use iced::Padding;
 use iced::Rectangle;
 use iced::Renderer;
 use iced::Size;
@@ -23,35 +22,34 @@ use iced::advanced::widget::tree;
 use iced::keyboard;
 use iced::mouse;
 use iced::widget::TextInput;
-use iced::widget::text;
 use iced::widget::text_input;
 
 use super::input;
 use crate::interaction::forward_requests;
-
-pub(super) struct NumberInputStyle<Style> {
-    pub width: f32,
-    pub font: Font,
-    pub text_size: f32,
-    pub line_height: text::LineHeight,
-    pub padding: Padding,
-    pub style: Style,
-}
+use crate::style::Style;
 
 pub(super) fn number_input<'a, Message: 'a>(
-    appearance: NumberInputStyle<
-        impl Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
-    >,
+    palette: Style,
     value: f32,
     display: String,
     range: RangeInclusive<f32>,
     on_change: impl Fn(f32) -> Message + 'a,
 ) -> Element<'a, Message> {
+    let dimensions = palette.dimensions;
+    let padding = dimensions.number_input_padding;
+    let characters = display
+        .chars()
+        .count()
+        .max(dimensions.number_input_min_chars);
+    let width = (characters as f32 * palette.text_size * dimensions.number_input_glyph_width_ratio
+        + (padding.left + padding.right))
+        .ceil();
     Element::new(NumberInput {
-        child: number_editor(&appearance, &display),
-        appearance,
+        palette,
+        child: number_editor(palette, &display, width),
         value,
         display,
+        width,
         range,
         on_change: Box::new(on_change),
     })
@@ -63,29 +61,33 @@ enum NumberEdit {
     Submit,
 }
 
-fn number_editor<'a>(
-    appearance: &NumberInputStyle<
-        impl Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
-    >,
-    value: &str,
-) -> TextInput<'a, NumberEdit> {
-    input::raw("", value)
-        .width(appearance.width)
-        .padding(appearance.padding)
-        .font(appearance.font)
-        .size(appearance.text_size)
-        .line_height(appearance.line_height)
+fn number_editor(palette: Style, value: &str, width: f32) -> TextInput<'static, NumberEdit> {
+    input::view(palette, "", value)
+        .width(width)
+        .padding(palette.dimensions.number_input_padding)
         .align_x(iced::alignment::Horizontal::Right)
         .on_input(NumberEdit::Input)
         .on_submit(NumberEdit::Submit)
-        .style(appearance.style.clone())
+        .style(move |theme, status| {
+            let mut style = input::style(palette, theme, status);
+            style.border.radius = palette.number_radius;
+            if !matches!(status, text_input::Status::Focused { .. }) {
+                style.background = Color::TRANSPARENT.into();
+                style.value = palette.blue_text;
+                if status != text_input::Status::Hovered {
+                    style.border.width = 0.0;
+                }
+            }
+            style
+        })
 }
 
-struct NumberInput<'a, Message, Style> {
-    appearance: NumberInputStyle<Style>,
-    child: TextInput<'a, NumberEdit>,
+struct NumberInput<'a, Message> {
+    palette: Style,
+    child: TextInput<'static, NumberEdit>,
     value: f32,
     display: String,
+    width: f32,
     range: RangeInclusive<f32>,
     on_change: Box<dyn Fn(f32) -> Message + 'a>,
 }
@@ -96,10 +98,7 @@ struct NumberDraft(Option<String>);
 
 type NativeInputState = text_input::State<<Renderer as iced::advanced::text::Renderer>::Paragraph>;
 
-impl<'a, Message, Style> Widget<Message, Theme, Renderer> for NumberInput<'a, Message, Style>
-where
-    Style: Fn(&Theme, text_input::Status) -> text_input::Style + Clone + 'a,
-{
+impl<Message> Widget<Message, Theme, Renderer> for NumberInput<'_, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<NumberDraft>()
     }
@@ -134,8 +133,9 @@ where
             draft.0 = None;
         }
         self.child = number_editor(
-            &self.appearance,
+            self.palette,
             draft.0.as_deref().unwrap_or(&self.display),
+            self.width,
         );
         self.child.layout(child, renderer, limits, None)
     }

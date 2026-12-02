@@ -25,8 +25,10 @@ use iced::widget::text;
 use super::anchored::Anchor;
 use super::anchored::Anchored;
 use crate::button;
+use crate::graphics::Graphic;
+use crate::graphics::Icon;
+use crate::graphics::embedded_svg;
 use crate::layout::space;
-use crate::style::Icon;
 use crate::style::Style;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
@@ -68,6 +70,16 @@ where
     }
     let arrow_width = text_size.min(palette.dimensions.select_arrow_max_size);
     // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
+    let arrow: Element<'_, ()> = match palette.dropdown_arrow {
+        Some(svg) => Graphic::new(embedded_svg(svg), Size::new(arrow_width, arrow_width / 2.0))
+            .color(palette.text)
+            .into(),
+        None => text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
+            .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
+            .size(arrow_width)
+            .color(palette.text)
+            .into(),
+    };
     let header = button::raw(
         row![
             crate::text::label(palette, selected_text)
@@ -75,14 +87,7 @@ where
                 .wrapping(text::Wrapping::None)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .width(Fill),
-            palette.dropdown_arrow.map_or_else(
-                || text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
-                    .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
-                    .size(arrow_width)
-                    .color(palette.text)
-                    .into(),
-                |render| render(arrow_width, palette.text),
-            ),
+            arrow,
         ]
         .spacing(palette.dimensions.select_spacing)
         .align_y(iced::Center),
@@ -103,19 +108,17 @@ where
             padding,
         )
     };
-    dropdown(options, selected, on_select, header, row, move |rows| {
-        menu(palette, rows)
-    })
+    dropdown(palette, options, selected, on_select, header, row)
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
-pub fn with_icon<'a, T, Message, I: Icon + 'a>(
+pub fn with_icon<'a, T, Message>(
     palette: impl Into<Style>,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     label: impl Fn(&T) -> String + 'a,
-    icon: impl Fn(T) -> I + 'a,
+    icon: impl Fn(T) -> Icon + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
@@ -171,9 +174,7 @@ where
         )
         .height(palette.dimensions.control_height)
     };
-    dropdown(options, selected, on_select, header, row, move |rows| {
-        menu(palette, rows)
-    })
+    dropdown(palette, options, selected, on_select, header, row)
 }
 
 fn header_style(palette: Style, status: button::Status) -> button::Style {
@@ -251,13 +252,13 @@ fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'
 
 /// 按需构建选项及面板，保留菜单状态，用触发器锚定面板。
 /// 点击选项时将对应的值交给 `on_select`。
-pub fn dropdown<'a, T, Message>(
+fn dropdown<'a, T, Message>(
+    palette: Style,
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     header: Button<'a, ()>,
     row: impl Fn(&T, bool) -> Button<'a, Message> + 'a,
-    panel: impl FnOnce(Column<'a, Message>) -> Element<'a, Message> + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
@@ -269,7 +270,7 @@ where
     let menu_selection = selected.clone();
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
-    let menu = move || {
+    let build_menu = move || {
         let Some(menu_select) = menu_select else {
             return space().into();
         };
@@ -280,11 +281,11 @@ where
                 .on_press_with(move || select(options[index].clone()))
                 .into()
         });
-        panel(Column::with_children(rows).width(Fill))
+        menu(palette, Column::with_children(rows).width(Fill))
     };
     let header = header.on_press_maybe(enabled.then_some(()));
     Element::new(
-        Anchored::new(header, menu, position_dropdown)
+        Anchored::new(header, build_menu, position_dropdown)
             .enabled(enabled)
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {
@@ -318,7 +319,7 @@ where
 }
 
 /// 下拉面板与触发器等宽，优先向空间较充足的一侧展开。
-pub fn position_dropdown<Message>(
+fn position_dropdown<Message>(
     content: &mut dyn Widget<Message, Theme, Renderer>,
     tree: &mut widget::Tree,
     renderer: &Renderer,

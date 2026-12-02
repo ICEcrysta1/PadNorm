@@ -6,17 +6,13 @@ use iced::Border;
 use iced::Color;
 use iced::Element;
 use iced::Fill;
-use iced::Theme;
 use iced::widget::Slider;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::progress_bar;
 use iced::widget::row;
 use iced::widget::slider as native_slider;
-use iced::widget::text;
-use iced::widget::text_input;
 
-use super::number_input::NumberInputStyle;
 use super::number_input::number_input;
 use crate::style::Style;
 use crate::text::label;
@@ -53,36 +49,8 @@ pub fn view<'a, Message: Clone + 'a>(
     };
 
     let (number, track): (_, Element<'a, Message>) = if let Some(change) = on_change {
-        let padding = dimensions.number_input_padding;
-        let characters = display
-            .chars()
-            .count()
-            .max(dimensions.number_input_min_chars);
-        let width =
-            (characters as f32 * palette.text_size * dimensions.number_input_glyph_width_ratio
-                + (padding.left + padding.right))
-                .ceil();
-        let editor = NumberInputStyle {
-            width,
-            font: palette.font,
-            text_size: palette.text_size,
-            line_height: text::LineHeight::Absolute(palette.text_line_height.into()),
-            padding,
-            style: move |theme: &Theme, status| {
-                let mut style = super::input::style(palette, theme, status);
-                style.border.radius = palette.number_radius;
-                if !matches!(status, text_input::Status::Focused { .. }) {
-                    style.background = Color::TRANSPARENT.into();
-                    style.value = palette.blue_text;
-                    if status != text_input::Status::Hovered {
-                        style.border.width = 0.0;
-                    }
-                }
-                style
-            },
-        };
         (
-            number_input(editor, value, display, range.clone(), change.clone()),
+            number_input(palette, value, display, range.clone(), change.clone()),
             Slider::new(range, value, change)
                 .step(step)
                 .width(Fill)

@@ -23,16 +23,16 @@ pub use iced::alignment;
 use iced::font;
 pub use iced::widget::Column;
 pub use iced::widget::Container;
-pub use iced::widget::Row;
-pub use iced::widget::Rule;
+use iced::widget::Rule;
 pub use iced::widget::column;
 pub use iced::widget::container;
 pub use iced::widget::pane_grid;
 pub use iced::widget::pin;
 pub use iced::widget::responsive;
 pub use iced::widget::row;
-pub use iced::widget::rule;
+use iced::widget::rule;
 pub use iced::widget::scrollable;
+pub use iced::widget::space;
 pub use iced::widget::stack;
 
 use crate::style::Style;
@@ -222,7 +222,6 @@ pub fn field<'a, Message: 'a>(
         .width(Fill)
 }
 
-#[expect(clippy::disallowed_methods, reason = "统一绘制列表分隔线")]
 pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
     let palette = palette.into();
     rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
@@ -256,9 +255,4 @@ pub fn notice<'a, Message: 'a>(
         caption(palette, detail),
     ]
     .spacing(palette.dimensions.notice_detail_spacing)
-}
-
-/// 创建可按需设置宽高的留白。
-pub fn space() -> iced::widget::Space {
-    iced::widget::Space::new()
 }

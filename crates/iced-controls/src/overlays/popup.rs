@@ -11,8 +11,8 @@ use iced::advanced::layout;
 use iced::advanced::widget;
 use iced::widget::Button;
 
-use crate::anchored::Anchor;
-use crate::anchored::Anchored;
+use super::anchored::Anchor;
+use super::anchored::Anchored;
 use crate::style::Style;
 
 pub fn panel<'a, Message: 'a>(

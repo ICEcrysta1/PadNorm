@@ -2,7 +2,6 @@
 
 pub use iced::Border;
 pub use iced::Color;
-use iced::Element;
 pub use iced::Font;
 use iced::Padding;
 use iced::Size;
@@ -11,11 +10,6 @@ pub use iced::border::Radius;
 pub use iced::color;
 pub use iced::font;
 pub use iced::theme;
-
-/// 图标由调用方提供，渲染成控件要求的尺寸和不透明度。
-pub trait Icon {
-    fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message>;
-}
 
 pub const DEFAULT_MAPPING_BUTTON_SIZE: f32 = 40.0;
 pub const DEFAULT_PANEL_SCROLL_INSET: f32 = 8.0;
@@ -172,7 +166,7 @@ pub struct Style {
     pub caption_size: f32,
     pub caption_line_height: f32,
     pub active_thumb: Color,
-    pub dropdown_arrow: Option<fn(f32, Color) -> Element<'static, ()>>,
+    pub dropdown_arrow: Option<&'static [u8]>,
     pub button_radius: Radius,
     pub indicator_radius: Radius,
     pub input_radius: Radius,

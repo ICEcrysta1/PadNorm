@@ -328,20 +328,15 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
 
 mod selection {
     use iced_controls::Element;
-    use iced_controls::anchored::Anchored;
-    use iced_controls::button::raw as button;
     use iced_controls::interaction::Event;
     use iced_controls::interaction::Shell;
     use iced_controls::interaction::clipboard;
     use iced_controls::interaction::keyboard;
     use iced_controls::interaction::mouse;
-    use iced_controls::layout::Fill;
     use iced_controls::layout::Point;
     use iced_controls::layout::Rectangle;
     use iced_controls::layout::Size;
     use iced_controls::layout::Vector;
-    use iced_controls::layout::scrollable;
-    use iced_controls::layout::space;
     use iced_controls::render::Layout;
     use iced_controls::render::Renderer;
     use iced_controls::render::layout;
@@ -701,29 +696,27 @@ mod selection {
                 assert_eq!(probe.0, before);
             }
         }
-        let content: Element<'_, usize> = scrollable(space().width(Fill).height(1000))
-            .width(Fill)
-            .height(120)
-            .into();
-        let trigger = button(space().width(200).height(40))
-            .padding(0)
-            .on_press(());
+        let options = (0_usize..64).collect::<Vec<_>>();
         let builds = std::cell::Cell::new(0);
-        let mut control: Element<'_, usize> = Element::new(Anchored::new(
-            trigger,
-            || {
+        let mut control = select::view(
+            palette,
+            &options,
+            None,
+            Some(std::convert::identity),
+            |option| {
                 builds.set(builds.get() + 1);
-                content
+                option.to_string()
             },
-            iced_controls::select::position_dropdown,
-        ));
+            [10, 12],
+            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
+        );
         let mut control_tree = widget::Tree::new(&control);
         let trigger_node = control
             .as_widget_mut()
             .layout(
                 &mut control_tree,
                 &renderer,
-                &layout::Limits::new(Size::ZERO, Size::new(640.0, 480.0)),
+                &layout::Limits::new(Size::ZERO, Size::new(200.0, 480.0)),
             )
             .move_to(Point::new(20.0, 20.0));
         let open_control = |control: &mut Element<'_, usize>, tree: &mut widget::Tree| {
@@ -755,7 +748,7 @@ mod selection {
                 Vector::ZERO,
             )
             .unwrap();
-        assert_eq!(builds.get(), 1);
+        assert_eq!(builds.get(), options.len());
         let menu = menu_overlay.as_overlay_mut();
         let node = menu.layout(&renderer, Size::new(640.0, 480.0));
         let inside = Point::new(100.0, 100.0);
@@ -860,7 +853,7 @@ mod selection {
                     .is_none()
             );
         }
-        assert_eq!(builds.get(), 1);
+        assert_eq!(builds.get(), options.len());
         let cleanup = directory.canonicalize().unwrap();
         assert!(cleanup.starts_with(&temporary_root) && cleanup != temporary_root);
         std::fs::remove_dir_all(cleanup).unwrap();

@@ -19,7 +19,6 @@ pub use fields::input;
 pub use fields::slider;
 pub use iced::Element;
 pub use interaction::reorder;
-pub use overlays::anchored;
 pub use overlays::popup;
 pub use overlays::select;
 

@@ -366,9 +366,3 @@ fn resize_rgba(pixels: &[u8], (width, height): (u32, u32), (out_w, out_h): (u32,
 #[cfg(test)]
 #[path = "../../tests/src/graphics/graphic_test.rs"]
 mod tests;
-
-impl crate::style::Icon for Icon {
-    fn view<'a, Message: 'a>(self, size: u32, opacity: f32) -> Element<'a, Message> {
-        self.view(size, opacity)
-    }
-}

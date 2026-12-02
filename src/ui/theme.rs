@@ -2,11 +2,7 @@
 
 use std::io;
 
-use iced_controls::Element;
-use iced_controls::graphics::Graphic;
 use iced_controls::graphics::SvgStyle;
-use iced_controls::graphics::embedded_svg;
-use iced_controls::layout::Size;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
@@ -162,13 +158,6 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
     }
 }
 
-fn dropdown_arrow(width: f32, color: Color) -> Element<'static, ()> {
-    let handle = embedded_svg(crate::assets::navigation::TRIANGLE_DOWN);
-    Graphic::new(handle, Size::new(width, width / 2.0))
-        .color(color)
-        .into()
-}
-
 pub(in crate::ui) fn available(selection: Option<&ControlId>) -> bool {
     selection.is_none_or(|selection| {
         crate::plugins::registry_snapshot()
@@ -226,7 +215,7 @@ impl From<Palette> for Style {
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,
             caption_line_height: CAPTION_LINE_HEIGHT,
-            dropdown_arrow: Some(dropdown_arrow),
+            dropdown_arrow: Some(crate::assets::navigation::TRIANGLE_DOWN),
             ..Self::default()
         }
     }

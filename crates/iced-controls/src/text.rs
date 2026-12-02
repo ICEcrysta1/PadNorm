@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use iced::Pixels;
-pub use iced::widget::Text;
+use iced::widget::Text;
 pub use iced::widget::rich_text;
 pub use iced::widget::span;
 pub use iced::widget::text;

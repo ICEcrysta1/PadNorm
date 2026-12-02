@@ -12,8 +12,8 @@ pub use iced::widget::button::Style;
 use iced::widget::container;
 use iced::widget::stack;
 
+use crate::graphics::Icon;
 use crate::layout::space;
-use crate::style::Icon;
 use crate::style::Style as ControlStyle;
 
 #[derive(Debug, Clone, Copy)]
@@ -50,7 +50,7 @@ pub fn view<'a, Message: 'a>(
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
 pub fn mapping<'a, Message: Clone + 'a>(
     palette: impl Into<ControlStyle>,
-    icon: impl Icon,
+    icon: Icon,
     selected: bool,
     dirty: bool,
     on_press: Option<Message>,
@@ -194,7 +194,9 @@ pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style 
 
 /// 创建可继续设置尺寸、消息和状态样式的按钮。
 #[expect(clippy::disallowed_methods, reason = "控件包的原生按钮入口")]
-pub fn raw<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Button<'a, Message> {
+pub(crate) fn raw<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Button<'a, Message> {
     Button::new(content)
 }
 

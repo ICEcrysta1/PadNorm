@@ -9,13 +9,15 @@ pub use iced::widget::text_input::Style;
 
 use crate::style::Style as ControlStyle;
 
+/// 创建使用原生文本编辑交互的单行输入。
+#[expect(clippy::disallowed_methods, reason = "控件包的原生文本框入口")]
 pub fn view<'a, Message: Clone>(
     palette: impl Into<ControlStyle>,
     placeholder: &str,
     value: &str,
 ) -> TextInput<'a, Message> {
     let palette = palette.into();
-    raw(placeholder, value)
+    TextInput::new(placeholder, value)
         .width(Fill)
         .padding(palette.dimensions.input_padding)
         .font(palette.font)
@@ -46,12 +48,6 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
         },
         selection: palette.accent_background,
     }
-}
-
-/// 创建使用原生文本编辑交互的单行输入。
-#[expect(clippy::disallowed_methods, reason = "控件包的原生文本框入口")]
-pub fn raw<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
-    TextInput::new(placeholder, value)
 }
 
 #[cfg(test)]
