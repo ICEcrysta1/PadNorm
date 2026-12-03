@@ -9,7 +9,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [HidHide](https://github.com/nefarius/HidHide) | 1.5.230；许可声明采用官方 master 原文 | [MIT](https://github.com/nefarius/HidHide/blob/master/LICENSE) |
 | [USBip](https://github.com/vadimgrn/usbip-win2) | 0.9.8.1 | [BSD-2-Clause](https://github.com/vadimgrn/usbip-win2/blob/55e1fa7f0c2157017b02dc1f3236e98169a535e4/LICENSE.txt) |
 | [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.9.0；原生扩展基于 ef817d51ca1175c86c6c485c0bf52822c5d6ae49 | [GPL v3](https://github.com/Alia5/VIIPER/blob/ef817d51ca1175c86c6c485c0bf52822c5d6ae49/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
-| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.20 Windows x64 | [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.20/LICENSE.txt)，构建随附 licenses/SDL3/LICENSE.txt |
+| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 | [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt)，构建随附 licenses/SDL3/LICENSE.txt |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
 仓库保留上述组件的独立许可原文。Windows 构建会将项目 LICENSE、本文和运行库配套声明一起复制到主程序输出目录，并登记在 padnorm.runtime-files 中。
@@ -101,7 +101,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [gpu-alloc-types](https://github.com/zakarumych/gpu-alloc) | 0.3.1 | MIT OR Apache-2.0 | [声明 057](#notice-057) · [声明 058](#notice-058) |
 | [gpu-descriptor](https://github.com/zakarumych/gpu-descriptor) | 0.3.2 | MIT OR Apache-2.0 | [声明 060](#notice-060) · [声明 061](#notice-061) |
 | [gpu-descriptor-types](https://github.com/zakarumych/gpu-descriptor) | 0.2.0 | MIT OR Apache-2.0 | [声明 060](#notice-060) · [声明 061](#notice-061) |
-| [granit-parser](https://github.com/bourumir-wyngs/granit-parser) | 2.0.0 | MIT OR Apache-2.0 | [声明 062](#notice-062) |
+| [granit-parser](https://github.com/bourumir-wyngs/granit-parser) | 2.2.0 | MIT OR Apache-2.0 | [声明 062](#notice-062) |
 | [guillotiere](https://github.com/nical/guillotiere) | 0.6.2 | MIT/Apache-2.0 | [声明 063](#notice-063) |
 | [half](https://github.com/VoidStarKat/half-rs) | 2.7.1 | MIT OR Apache-2.0 | [声明 064](#notice-064) |
 | [harfrust](https://github.com/harfbuzz/harfrust) | 0.3.2 | MIT | [声明 065](#notice-065) · [声明 066](#notice-066) |
@@ -193,12 +193,12 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [rustybuzz](https://github.com/harfbuzz/rustybuzz) | 0.20.1 | MIT | [声明 065](#notice-065) · [声明 066](#notice-066) |
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 | [声明 127](#notice-127) |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only | [声明 020](#notice-020) · [声明 128](#notice-128) |
-| [sdl3-sys](https://crates.io/crates/sdl3-sys) | 0.7.3+SDL-3.4.20 | Zlib | [声明 178](#notice-178) |
+| [sdl3-sys](https://crates.io/crates/sdl3-sys) | 0.7.4+SDL-3.4.22 | Zlib | [声明 178](#notice-178) |
 | [serde](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde_core](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde_derive](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde_json](https://github.com/serde-rs/json) | 1.0.154 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
-| [serde-saphyr](https://github.com/bourumir-wyngs/serde-saphyr) | 2.0.0 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [serde-saphyr](https://github.com/bourumir-wyngs/serde-saphyr) | 2.2.0 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde-value](https://github.com/arcnmx/serde-value) | 0.7.0 | MIT | [声明 129](#notice-129) |
 | [shlex](https://github.com/comex/rust-shlex) | 2.0.1 | MIT OR Apache-2.0 | [声明 130](#notice-130) |
 | [simd-adler32](https://github.com/mcountryman/simd-adler32) | 0.3.10 | MIT | [声明 131](#notice-131) |
@@ -249,8 +249,8 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [unicode-vo](https://github.com/RazrFalcon/unicode-vo) | 0.1.0 | MIT/Apache-2.0 | [声明 132](#notice-132) |
 | [unicode-width](https://github.com/unicode-rs/unicode-width) | 0.2.2 | MIT OR Apache-2.0 | [声明 155](#notice-155) · [声明 152](#notice-152) |
 | [untrusted](https://github.com/briansmith/untrusted) | 0.9.0 | ISC | [声明 157](#notice-157) |
-| [ureq](https://github.com/algesten/ureq) | 3.5.0 | MIT OR Apache-2.0 | [声明 158](#notice-158) |
-| [ureq-proto](https://github.com/algesten/ureq-proto) | 0.6.5 | MIT OR Apache-2.0 | [声明 159](#notice-159) |
+| [ureq](https://github.com/algesten/ureq) | 3.5.2 | MIT OR Apache-2.0 | [声明 158](#notice-158) |
+| [ureq-proto](https://github.com/algesten/ureq-proto) | 0.7.1 | MIT OR Apache-2.0 | [声明 159](#notice-159) |
 | [usvg](https://github.com/linebender/resvg) | 0.45.1 | Apache-2.0 OR MIT | [声明 114](#notice-114) |
 | [utf8-zero](https://github.com/algesten/utf8-zero) | 0.8.1 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [version_check](https://github.com/SergioBenitez/version_check) | 0.9.5 | MIT/Apache-2.0 | [声明 160](#notice-160) |
@@ -298,7 +298,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 <a id="notice-001"></a>
 
 <details>
-<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.17 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.229 / LICENSE-MIT；serde_core-1.0.229 / LICENSE-MIT；serde_derive-1.0.229 / LICENSE-MIT；serde_json-1.0.154 / LICENSE-MIT；serde-saphyr-2.0.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
+<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.17 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.229 / LICENSE-MIT；serde_core-1.0.229 / LICENSE-MIT；serde_derive-1.0.229 / LICENSE-MIT；serde_json-1.0.154 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/adler2/adler2-2.0.1.crate#adler2-2.0.1/LICENSE-MIT)
 
@@ -3248,9 +3248,9 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-062"></a>
 
 <details>
-<summary>声明 062：granit-parser-2.0.0 / LICENSE</summary>
+<summary>声明 062：granit-parser-2.2.0 / LICENSE</summary>
 
-[上游原文来源](https://static.crates.io/crates/granit-parser/granit-parser-2.0.0.crate#granit-parser-2.0.0/LICENSE)
+[上游原文来源](https://static.crates.io/crates/granit-parser/granit-parser-2.2.0.crate#granit-parser-2.2.0/LICENSE)
 
 ````text
 Inherited license notices:
@@ -7852,9 +7852,9 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-158"></a>
 
 <details>
-<summary>声明 158：ureq-3.5.0 / LICENSE-MIT</summary>
+<summary>声明 158：ureq-3.5.2 / LICENSE-MIT</summary>
 
-[上游原文来源](https://static.crates.io/crates/ureq/ureq-3.5.0.crate#ureq-3.5.0/LICENSE-MIT)
+[上游原文来源](https://static.crates.io/crates/ureq/ureq-3.5.2.crate#ureq-3.5.2/LICENSE-MIT)
 
 ````text
 MIT License
@@ -7885,9 +7885,9 @@ SOFTWARE.
 <a id="notice-159"></a>
 
 <details>
-<summary>声明 159：ureq-proto-0.6.5 / LICENSE-MIT.txt</summary>
+<summary>声明 159：ureq-proto-0.7.1 / LICENSE-MIT.txt</summary>
 
-[上游原文来源](https://static.crates.io/crates/ureq-proto/ureq-proto-0.6.5.crate#ureq-proto-0.6.5/LICENSE-MIT.txt)
+[上游原文来源](https://static.crates.io/crates/ureq-proto/ureq-proto-0.7.1.crate#ureq-proto-0.7.1/LICENSE-MIT.txt)
 
 ````text
 Copyright 2022 Martin Algesten
@@ -9038,9 +9038,9 @@ Lesser General Public License for more details.
 <a id="notice-178"></a>
 
 <details>
-<summary>声明 178：sdl3-sys-0.7.3+SDL-3.4.20 / LICENSE.md</summary>
+<summary>声明 178：sdl3-sys-0.7.4+SDL-3.4.22 / LICENSE.md</summary>
 
-[上游原文来源](https://docs.rs/crate/sdl3-sys/0.7.3%2BSDL-3.4.20/source/LICENSE.md)
+[上游原文来源](https://docs.rs/crate/sdl3-sys/0.7.4%2BSDL-3.4.22/source/LICENSE.md)
 
 ```text
 zlib License

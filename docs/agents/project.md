@@ -78,7 +78,8 @@ Vision_output/
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   编译并传递 UTF-8 进程清单，准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
-│   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
+│   │   ├── scripts/
+│   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        原生窗口与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
@@ -89,7 +90,7 @@ Vision_output/
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
-│   │   └── scripts/                    构建说明和 Windows/Linux 原生构建脚本
+│   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
@@ -130,7 +131,7 @@ Vision_output/
 └── .tmp/                               本地临时文件，不入库
 
 crates/padnorm-core/
-├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，原生运行时依赖按 Windows 目标启用
+├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，SDL3 与 VIIPER 等桌面设备依赖按 Windows 目标启用
 ├── build.rs                            按目标启用核心桌面能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误

@@ -29,14 +29,28 @@ fn main() -> io::Result<()> {
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))?;
     let cache = profile.with_file_name("sdl3");
-    let script = Path::new("prepare_sdl.ps1");
+    let script = Path::new("scripts/prepare_sdl.py");
     println!("cargo:rerun-if-changed={}", script.display());
-    let status = Command::new("powershell.exe")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(script)
-        .arg("-OutputDirectory")
-        .arg(&cache)
-        .status()?;
+    let (venv, system_python) = if cfg!(windows) {
+        ("../../.venv/Scripts/python.exe", "python.exe")
+    } else {
+        ("../../.venv/bin/python3", "python3")
+    };
+    let run = |python| {
+        Command::new(python)
+            .args(["-I", "-S", "-X", "utf8"])
+            .arg(script)
+            .arg(&cache)
+            .status()
+    };
+    let status = run(system_python).or_else(|error| {
+        if error.kind() == io::ErrorKind::NotFound && Path::new(venv).is_file() {
+            println!("cargo:rerun-if-changed={venv}");
+            run(venv)
+        } else {
+            Err(error)
+        }
+    })?;
     if !status.success() {
         return Err(io::Error::other("准备 SDL3 运行库失败"));
     }

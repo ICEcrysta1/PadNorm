@@ -15,11 +15,11 @@ crates/
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
-    ├── build.rs                     调用对应平台的原生构建脚本并部署运行库
+    ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
     ├── src/                         EXE 同级运行库定位、C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
     ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
-    └── scripts/                     Windows DLL 与 Linux x86_64 共享库构建脚本及构建说明
+    └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
 crates/padnorm-core/src/mapping/gamepad/
 ├── device/
