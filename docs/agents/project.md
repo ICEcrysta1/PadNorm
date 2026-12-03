@@ -20,9 +20,9 @@ Vision_output/
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── crates/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
-│   ├── padnorm-build/                  VIIPER 和 Windows 支持包共用的 Cargo 构建依赖
+│   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   └── src/lib.rs                  定位 Python，Windows 上直接启动所选环境的基础解释器
+│   │   └── src/lib.rs                  定位 Python 并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
 │   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，详见下方目录树
 │   ├── files/                          通用文件包，原生通知由调用方提供
@@ -101,7 +101,7 @@ Vision_output/
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   └── package_release.py             供 CI 从已有 Cargo 产物组装 Windows/Linux 发行目录
+│   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
@@ -110,7 +110,7 @@ Vision_output/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── third_party/                        第三方分发依赖及其原始许可证
-│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，随发行包分发
+│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
@@ -126,6 +126,8 @@ Vision_output/
 ├── .venv/                              本地 Python 虚拟环境，不入库
 ├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
 │   ├── <profile>/                      可执行文件和各组件写入的同级运行库
+│   │   ├── THIRD_PARTY_NOTICES.md      padnorm-app 部署的第三方许可清单，供发行脚本取用
+│   │   └── licenses/SDL3/LICENSE.txt   Windows 支持包部署的 SDL3 许可
 │   ├── sdl3/                           SDL3 Windows DLL、许可和归档缓存
 │   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
 │   └── dist/                           按发布命令示例组装的发行目录
@@ -270,6 +272,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
+├── build.rs                            通过 padnorm-build 将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/

@@ -28,11 +28,7 @@ fn main() -> io::Result<()> {
     let out = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
-    let profile = out
-        .ancestors()
-        .find(|path| path.ends_with("build"))
-        .and_then(Path::parent)
-        .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))?;
+    let profile = padnorm_build::profile_dir(&out)?;
     let built = padnorm_build::run_python(|python| {
         python
             .arg(script)

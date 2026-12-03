@@ -1,11 +1,38 @@
 //! 工作区共用的 Cargo 构建辅助接口。
 
+use std::env;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 
+use files::copy_if_changed;
+
 const STANDARD_LIBRARY: [&str; 4] = ["-I", "-S", "-X", "utf8"];
+
+/// 从 Cargo 的 `OUT_DIR` 找到同一配置的产物目录。
+pub fn profile_dir(out: &Path) -> io::Result<&Path> {
+    out.ancestors()
+        .find(|path| path.ends_with("build"))
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))
+}
+
+/// 将仓库的第三方许可声明复制到程序同级。
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+pub fn stage_third_party_notices() -> io::Result<()> {
+    let out = PathBuf::from(
+        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
+    );
+    let profile = profile_dir(&out)?;
+    let name = Path::new("THIRD_PARTY_NOTICES.md");
+    let source = Path::new("../../third_party").join(name);
+    for path in [&source, &profile.join(name)] {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    copy_if_changed(&source, profile, name)
+}
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 pub fn run_python<T>(invoke: impl Fn(&mut Command) -> io::Result<T>) -> io::Result<T> {

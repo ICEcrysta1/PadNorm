@@ -38,7 +38,7 @@ def assemble(artifacts: Path, output: Path) -> None:
     cargo_files = ["padnorm", "libVIIPER_raw.so"]
     files = {
         "LICENSE": ROOT / "LICENSE",
-        "THIRD_PARTY_NOTICES.md": ROOT / "third_party/THIRD_PARTY_NOTICES.md",
+        "THIRD_PARTY_NOTICES.md": artifacts / "THIRD_PARTY_NOTICES.md",
         "licenses/VIIPER/LICENSE.txt": ROOT / "third_party/viiper/LICENSE.txt",
         "licenses/VIIPER/COPYING.txt": ROOT / "third_party/viiper/COPYING.txt",
         "licenses/VIIPER/raw.patch": ROOT / "crates/padnorm-viiper/patch/raw.patch",

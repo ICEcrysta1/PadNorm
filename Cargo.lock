@@ -2040,12 +2040,16 @@ dependencies = [
 name = "padnorm-app"
 version = "0.1.0"
 dependencies = [
+ "padnorm-build",
  "padnorm-gui",
 ]
 
 [[package]]
 name = "padnorm-build"
 version = "0.1.0"
+dependencies = [
+ "files",
+]
 
 [[package]]
 name = "padnorm-core"
