@@ -7,7 +7,6 @@ use std::io::BufReader;
 use std::io::Write;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
-use std::os::windows::process::CommandExt;
 use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
@@ -47,7 +46,6 @@ use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
 use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
 use windows_sys::Win32::System::IO::DeviceIoControl;
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys::Win32::System::Threading::CreateEventW;
 use windows_sys::Win32::System::Threading::EVENT_MODIFY_STATE;
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -70,6 +68,7 @@ use crate::discovery::device_property;
 use crate::discovery::interface_instance;
 use crate::discovery::usb_device;
 use crate::discovery::wide;
+use crate::process::background;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
@@ -629,9 +628,8 @@ pub fn activate<T>(
     let armed = Handle::event(&plan.armed_event)?;
     let refresh = Handle::event(&plan.refresh_event)?;
     let refreshed = Handle::event(&plan.refreshed_event)?;
-    let guardian = Command::new(executable_path)
+    let guardian = background(&mut Command::new(executable_path))
         .arg(GUARDIAN_ARGUMENT)
-        .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

@@ -148,6 +148,17 @@ pub enum Control {
     Trigger(ControlId),
 }
 
+impl Control {
+    /// 判断该控件能否作为配置中的实体按钮或扳机选择。
+    pub fn is_physical_button_or_trigger(&self) -> bool {
+        match self {
+            Self::Button(button) => !matches!(button, Button::Plugin(_)),
+            Self::Axis(axis) => axis.kind() == AxisKind::Trigger,
+            Self::Stick(_) | Self::Trigger(_) => false,
+        }
+    }
+}
+
 /// 展示文字统一使用以语言代码为键的映射，单语言也只填写对应语言键。
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
@@ -156,17 +167,33 @@ pub struct LocalizedText(pub std::collections::BTreeMap<String, String>);
 impl LocalizedText {
     /// 读取指定语言的非空译文，校验必填语言时使用。
     pub fn translation(&self, language: &str) -> Option<&str> {
-        self.0
-            .get(language)
-            .map(String::as_str)
-            .filter(|text| !Self::is_blank(text))
+        Self::translation_in(&self.0, language)
     }
 
     /// 当前语言的译文缺失或空白时，直接回退到插件默认语言。
     pub fn get(&self, language: &str, default_language: &str) -> &str {
-        self.translation(language)
-            .or_else(|| self.translation(default_language))
+        Self::resolve(&self.0, language, default_language)
+    }
+
+    /// 从借用的语言映射中选择译文，使用与插件声明相同的回退规则。
+    pub fn resolve<'a>(
+        entries: &'a std::collections::BTreeMap<String, String>,
+        language: &str,
+        default_language: &str,
+    ) -> &'a str {
+        Self::translation_in(entries, language)
+            .or_else(|| Self::translation_in(entries, default_language))
             .unwrap_or_default()
+    }
+
+    fn translation_in<'a>(
+        entries: &'a std::collections::BTreeMap<String, String>,
+        language: &str,
+    ) -> Option<&'a str> {
+        entries
+            .get(language)
+            .map(String::as_str)
+            .filter(|text| !Self::is_blank(text))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -333,6 +360,34 @@ pub enum ConfigControl {
     Button {
         value: Option<Control>,
     },
+}
+
+impl ConfigControl {
+    /// 应用符合控件类型、滑块范围和实体控件限制的配置值。
+    /// 值不符合约束时返回 false，并保留当前值。
+    pub fn apply_value(&mut self, value: &ConfigValue) -> bool {
+        match (self, value) {
+            (Self::Toggle { value: current }, ConfigValue::Toggle(value)) => *current = *value,
+            (
+                Self::Slider {
+                    min,
+                    max,
+                    value: current,
+                    ..
+                },
+                ConfigValue::Slider(value),
+            ) if (*min..=*max).contains(value) => *current = *value,
+            (Self::Button { value: current }, ConfigValue::Button(value))
+                if value
+                    .as_ref()
+                    .is_none_or(Control::is_physical_button_or_trigger) =>
+            {
+                current.clone_from(value);
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// 用户值保持与字段声明独立，Lua 收到布尔值、数字或实体控件表。

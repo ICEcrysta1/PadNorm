@@ -12,6 +12,7 @@ use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::popup;
+use iced_controls::render::image;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
 use padnorm_core::plugins::PluginEntry;
@@ -20,7 +21,6 @@ use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
-use super::super::PngHandle;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
@@ -84,12 +84,12 @@ impl Page {
 }
 
 pub(super) fn plugin_logo(
-    handle: Option<&PngHandle>,
+    handle: Option<&image::Handle>,
     size: u32,
     color: iced_controls::style::Color,
 ) -> Element<'static, Message> {
     if let Some(handle) = handle {
-        graphics::Graphic::square(graphics::Icon::Png(handle.handle.clone()), size).into()
+        graphics::Graphic::square(graphics::Icon::Png(handle.clone()), size).into()
     } else {
         operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
     }

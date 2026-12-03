@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use iced_controls::render::image;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
@@ -24,7 +25,6 @@ use padnorm_plugin_api::Configuration;
 use super::super::images::ButtonIcons;
 use super::super::images::IconCache;
 use super::super::images::LocalIcons;
-use super::super::images::PngHandle;
 use super::Filter;
 use super::Message;
 use super::SortOrder;
@@ -32,7 +32,7 @@ use crate::ui::dialog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 
-pub(in crate::ui) type OnlineLogos = BTreeMap<repository::Release, PngHandle>;
+pub(in crate::ui) type OnlineLogos = BTreeMap<repository::Release, image::Handle>;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -48,7 +48,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) phases: BTreeMap<String, PluginPhase>,
     pub(in crate::ui::pages::plugin) diagnostics: Vec<Diagnostic>,
     pub(in crate::ui::pages::plugin) operation: Operation,
-    pub(in crate::ui::pages::plugin) logos: BTreeMap<PathBuf, PngHandle>,
+    pub(in crate::ui::pages::plugin) logos: BTreeMap<PathBuf, image::Handle>,
     pub(in crate::ui) button_icons: ButtonIcons,
     icon_cache: Arc<IconCache>,
     icon_diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
@@ -211,7 +211,11 @@ impl Page {
         &self.online_logos
     }
 
-    pub(in crate::ui) fn set_online_logo(&mut self, release: repository::Release, logo: PngHandle) {
+    pub(in crate::ui) fn set_online_logo(
+        &mut self,
+        release: repository::Release,
+        logo: image::Handle,
+    ) {
         self.online_logos.insert(release, logo);
     }
 

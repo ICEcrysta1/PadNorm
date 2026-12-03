@@ -7,6 +7,7 @@ pub(crate) mod discovery;
 pub(crate) mod inputs;
 mod mapper;
 pub(crate) mod outputs;
+mod quantization;
 mod target;
 
 pub use controls::NumberParameter;

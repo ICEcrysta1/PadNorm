@@ -10,6 +10,8 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use super::checked_target;
+
 static FILE_WRITE: Mutex<()> = Mutex::new(());
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
@@ -162,6 +164,22 @@ pub fn save_stream(path: &Path, mut source: impl io::Read) -> io::Result<()> {
     write_file(path, WriteMode::Overwrite, |file| {
         io::copy(&mut source, file).map(|_| ())
     })
+}
+
+/// 校验目标路径，只在内容变化时复制文件，沿用源文件权限。
+pub fn copy_if_changed(source: &Path, root: &Path, relative: &Path) -> io::Result<()> {
+    let destination = checked_target(Some(root), relative)?;
+    let content = read_bytes(source)?;
+    match fs::read(&destination) {
+        Ok(previous) if content == previous => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source, destination).map(|_| ())
 }
 
 #[expect(

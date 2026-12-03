@@ -2,6 +2,8 @@
 members = [
     "crates/files",
     "crates/iced-controls",
+    "crates/padnorm-app",
+    "crates/padnorm-build",
     "crates/padnorm-core",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
@@ -26,6 +28,7 @@ publish = false
 # 内部
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
+padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
 padnorm-core = { path = "crates/padnorm-core" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
@@ -42,7 +45,7 @@ resvg = { version = "0.45.1", default-features = false }
 # 复用现有依赖树中的动态库加载器。
 libloading = "0.8.9"
 # SDL ABI 由绑定提供，官方 Windows DLL 随应用加载。
-sdl3-sys = { version = "=0.7.3", default-features = false, features = ["no-link"] }
+sdl3-sys = { version = "=0.7.4", default-features = false, features = ["no-link"] }
 # 原生窗口布局与顶栏，设备转发仍由独立线程推进。
 iced = { version = "0.14", default-features = false, features = [
     "wgpu",

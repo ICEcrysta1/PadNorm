@@ -66,11 +66,11 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 - Windows x64，Rust **1.100.0**，使用 `x86_64-pc-windows-gnullvm` 工具链。
 - LLVM-MinGW（UCRT）和 GNU Make。
-- Git、Windows PowerShell、`curl.exe`，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
+- Git、Python 3.12 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
 
-在 PowerShell 中执行：
+在终端中执行：
 
-```pwsh
+```text
 git clone https://github.com/ICEcrysta1/PadNorm.git
 cd PadNorm
 
@@ -78,7 +78,7 @@ cargo build --release --locked
 .\target\release\padnorm.exe
 ```
 
-Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。开发时可直接使用 `cargo run --locked`。
+Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。Windows 上由 Cargo 直接启动所选环境的基础解释器。开发时可直接使用 `cargo run --locked`。
 
 虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
 

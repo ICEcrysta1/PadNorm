@@ -1,29 +1,20 @@
 """CI 将 Cargo 已构建的产物组装成 PadNorm 发行目录。"""
 
 import argparse
-import os
 import platform
 import shutil
-import stat
 import sys
+from functools import partial
 from pathlib import Path
+from runpy import run_path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 
-
-def check_path(path: Path) -> Path:
-    path = Path(os.path.abspath(path))
-    for entry in (*reversed(path.parents), path):
-        try:
-            info = entry.lstat()
-        except FileNotFoundError:
-            break
-        if stat.S_ISLNK(info.st_mode) or (
-            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            raise ValueError(f"打包路径包含链接或重解析点：{entry}")
-    return path
+check_path = partial(
+    run_path(str(ROOT / "crates/padnorm-build/scripts/path_safety.py"))["check_path"],
+    context="打包路径",
+)
 
 
 def assemble(artifacts: Path, output: Path) -> None:
@@ -38,7 +29,7 @@ def assemble(artifacts: Path, output: Path) -> None:
     cargo_files = ["padnorm", "libVIIPER_raw.so"]
     files = {
         "LICENSE": ROOT / "LICENSE",
-        "THIRD_PARTY_NOTICES.md": ROOT / "third_party/THIRD_PARTY_NOTICES.md",
+        "THIRD_PARTY_NOTICES.md": artifacts / "THIRD_PARTY_NOTICES.md",
         "licenses/VIIPER/LICENSE.txt": ROOT / "third_party/viiper/LICENSE.txt",
         "licenses/VIIPER/COPYING.txt": ROOT / "third_party/viiper/COPYING.txt",
         "licenses/VIIPER/raw.patch": ROOT / "crates/padnorm-viiper/patch/raw.patch",

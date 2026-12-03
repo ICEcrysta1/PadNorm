@@ -6,6 +6,7 @@ pub mod watch;
 
 pub use io::FileError;
 pub use io::WriteMode;
+pub use io::copy_if_changed;
 pub use io::read_bytes;
 pub use io::read_if_present;
 pub use io::read_or_create_text;

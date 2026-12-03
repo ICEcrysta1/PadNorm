@@ -68,7 +68,7 @@ pub(super) fn target_icon(
     if let Target::Plugin { plugin } = target
         && let Some(icon) = icons.get(plugin)
     {
-        return Icon::Png(icon.handle.clone());
+        return Icon::Png(icon.clone());
     }
     builtin_icon(palette, target, output).into()
 }

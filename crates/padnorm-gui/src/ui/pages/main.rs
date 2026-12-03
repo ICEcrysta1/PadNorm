@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
 use iced_controls::Element;
+use iced_controls::graphics::decode_png;
 use iced_controls::layout::space;
+use iced_controls::render::image;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
@@ -58,7 +60,7 @@ pub(in crate::ui) enum Message {
     Setting(setting::Message),
     RefreshRepositories,
     RepositoryUpdated(Sources, Update),
-    RepositoryLogo(Sources, String, repository::Release, plugin::PngHandle),
+    RepositoryLogo(Sources, String, repository::Release, image::Handle),
     RepositoriesRefreshed(Sources, Result<repository::Catalog, Text>),
 }
 
@@ -106,12 +108,12 @@ impl OnlineCatalog {
                     catalog.refresh(
                         &request.list(),
                         |update| publish(Message::RepositoryUpdated(request.clone(), update)),
-                        |agent, source, plugin| {
+                        |fetch_logo, source, plugin| {
                             let release = plugin.release();
                             let logo = if let Some(cached) = cached_logos.get(release) {
                                 Ok(Some(cached.clone()))
                             } else {
-                                load_online_logo(agent, plugin)
+                                load_online_logo(plugin, fetch_logo)
                             };
                             match logo {
                                 Ok(Some(logo)) => publish(Message::RepositoryLogo(
@@ -184,47 +186,39 @@ impl OnlineCatalog {
 }
 
 fn load_online_logo(
-    agent: &ureq::Agent,
     plugin: &repository::Plugin,
-) -> io::Result<Option<plugin::PngHandle>> {
-    let Some(path) = plugin
-        .manifest()
-        .and_then(|manifest| manifest.logo.as_deref())
-    else {
-        return Ok(None);
-    };
-    let invalid = || {
+    fetch_logo: impl FnOnce() -> io::Result<Option<Vec<u8>>>,
+) -> io::Result<Option<image::Handle>> {
+    let invalid_png = || {
         io::Error::new(
             io::ErrorKind::InvalidData,
             message::err_plugin_preview_png(),
         )
     };
-    if !path.to_ascii_lowercase().ends_with(".png") {
-        return Err(invalid());
+    if plugin
+        .manifest()
+        .and_then(|manifest| manifest.logo.as_deref())
+        .is_some_and(|path| !path.to_ascii_lowercase().ends_with(".png"))
+    {
+        return Err(invalid_png());
     }
-    let url = plugin.release().resource_url(path)?;
-    let bytes = agent
-        .get(&url)
-        .header("User-Agent", "PadNorm")
-        .call()
-        .map_err(io::Error::other)?
-        .body_mut()
-        .read_to_vec()
-        .map_err(io::Error::other)?;
-    // 在 PNG 解码分配像素缓冲区前限制尺寸。
-    if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-        return Err(invalid());
-    }
-    let dimensions = bytes.get(16..24).ok_or_else(invalid)?;
+    let Some(bytes) = fetch_logo()? else {
+        return Ok(None);
+    };
+    // 解码器按 PNG 声明的尺寸分配像素缓冲区，先检查宽高。
+    let dimensions = bytes
+        .strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+        .and_then(|rest| rest.first_chunk::<8>())
+        .ok_or_else(invalid_png)?;
     if dimensions
         .as_chunks::<4>()
         .0
         .iter()
         .any(|value| u32::from_be_bytes(*value) > 4096)
     {
-        return Err(invalid());
+        return Err(invalid_png());
     }
-    plugin::PngHandle::decode(&bytes).map(Some)
+    decode_png(&bytes).map(Some)
 }
 
 impl MainPage {

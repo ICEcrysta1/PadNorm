@@ -2,12 +2,10 @@
 
 #[cfg(any(padnorm_desktop, test))]
 pub(crate) mod dualsense;
-mod quantization;
 #[cfg(padnorm_desktop)]
 pub(crate) mod viiper;
 pub(crate) mod xbox;
 
-use quantization::quantize;
 #[cfg(padnorm_desktop)]
 pub(super) use viiper::Endpoint;
 

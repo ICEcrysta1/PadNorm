@@ -11,3 +11,4 @@ workspace = true
 
 [dependencies]
 padnorm-message = { workspace = true }
+padnorm-plugin-api = { workspace = true }

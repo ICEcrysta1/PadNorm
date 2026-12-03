@@ -16,6 +16,7 @@ use mlua::LuaString;
 use mlua::Table;
 use padnorm_message::message;
 use padnorm_platform::filesystem::lua_path_bytes;
+use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
@@ -191,12 +192,7 @@ impl Session {
         self.set_language(language)?;
         let values = self.lua.create_table()?;
         for field in &configuration.fields {
-            use padnorm_plugin_api::ConfigControl;
-            let value = match &field.control {
-                ConfigControl::Toggle { value } => self.lua.to_value(value)?,
-                ConfigControl::Slider { value, .. } => self.lua.to_value(value)?,
-                ConfigControl::Button { value } => self.lua.to_value(value)?,
-            };
+            let value = self.lua.to_value(&ConfigValue::from(&field.control))?;
             values.set(field.id.as_str(), value)?;
         }
         self.host.set("config", values)?;

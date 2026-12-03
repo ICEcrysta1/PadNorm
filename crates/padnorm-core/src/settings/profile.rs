@@ -120,7 +120,7 @@ impl Layer {
         registry.local_fields(&target.plugin).map(move |field| {
             let mut control = field.control.clone();
             if let Some(value) = overrides.and_then(|entry| entry.values.get(&field.id)) {
-                crate::plugins::apply_config_value(&mut control, value);
+                control.apply_value(value);
             }
             (field, control)
         })
@@ -159,7 +159,7 @@ impl Layer {
             return;
         };
         let mut control = field.control.clone();
-        if !crate::plugins::apply_config_value(&mut control, &value) {
+        if !control.apply_value(&value) {
             return;
         }
         let key = slot.key();

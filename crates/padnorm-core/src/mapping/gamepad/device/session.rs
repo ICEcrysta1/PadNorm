@@ -39,7 +39,7 @@ impl Session {
         sdl: &mut Sdl,
         events: &Output,
     ) -> io::Result<(Self, Sample)> {
-        let library = padnorm_platform::virtual_usb::viiper_library()?;
+        let library = padnorm_viiper::bundled_library()?;
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;

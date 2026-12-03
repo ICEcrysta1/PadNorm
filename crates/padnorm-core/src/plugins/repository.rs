@@ -64,6 +64,10 @@ impl Source {
     pub fn is_official(&self) -> bool {
         self.url == OFFICIAL_URL
     }
+
+    pub fn host(&self) -> Option<String> {
+        http_url(&self.url).ok()?.host().map(str::to_owned)
+    }
 }
 
 impl Sources {
@@ -259,19 +263,18 @@ enum PreviewStage {
     Verified,
 }
 
+type FetchLogo<'a> = dyn Fn() -> io::Result<Option<Vec<u8>>> + 'a;
+
 impl Catalog {
-    /// 先发布清单，再发布校验后的声明；后续处理排在尚未开始的声明请求之后。
+    /// 先发布清单，再发布校验后的声明；预览图标可在后续处理时按需获取。
     pub fn refresh(
         &mut self,
         sources: &[Source],
         publish: impl Fn(Update) + Sync,
-        on_verified: impl Fn(&ureq::Agent, &str, &Plugin) + Sync,
+        on_verified: impl Fn(&FetchLogo<'_>, &str, &Plugin) + Sync,
         output: &Output,
     ) {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(20)))
-            .build()
-            .into();
+        let agent = http_agent();
         let mut previous = std::mem::take(&mut self.indexes);
         self.indexes = std::thread::scope(|scope| {
             let requests: Vec<_> = sources
@@ -345,7 +348,7 @@ impl Catalog {
         &mut self,
         agent: &ureq::Agent,
         publish: &(impl Fn(Update) + Sync),
-        on_verified: &(impl Fn(&ureq::Agent, &str, &Plugin) + Sync),
+        on_verified: &(impl Fn(&FetchLogo<'_>, &str, &Plugin) + Sync),
         output: &Output,
     ) {
         let plugins: VecDeque<_> = self
@@ -375,7 +378,7 @@ impl Catalog {
                             break;
                         };
                         if matches!(stage, PreviewStage::Verified) {
-                            on_verified(agent, source, plugin);
+                            on_verified(&|| plugin.fetch_logo(agent), source, plugin);
                             continue;
                         }
                         let changed = match plugin.load_manifest(agent) {
@@ -442,11 +445,7 @@ impl Catalog {
 }
 
 fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
-    let content = agent
-        .get(url)
-        .header("User-Agent", "PadNorm")
-        .call()
-        .map_err(io::Error::other)?
+    let content = get(agent, url)?
         .body_mut()
         .read_to_string()
         .map_err(io::Error::other)?;
@@ -468,6 +467,27 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
 }
 
 impl Release {
+    /// 点分数字版本按位比较，不能比较的版本不提示更新。
+    pub fn is_newer_than(&self, installed: &str) -> bool {
+        let parse = |version: &str| {
+            version
+                .trim_start_matches('v')
+                .split('.')
+                .map(str::parse::<u64>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+        };
+        match (parse(&self.version), parse(installed)) {
+            (Some(mut candidate), Some(mut installed)) => {
+                let length = candidate.len().max(installed.len());
+                candidate.resize(length, 0);
+                installed.resize(length, 0);
+                candidate > installed
+            }
+            _ => false,
+        }
+    }
+
     /// 基于清单地址解析相对文件，并按 URL 路径编码文件名。
     pub fn resource_url(&self, path: &str) -> io::Result<String> {
         file_url(&self.download_url, path)
@@ -475,11 +495,7 @@ impl Release {
 
     fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<VerifiedManifest> {
         http_url(&self.download_url)?;
-        let content = agent
-            .get(&self.download_url)
-            .header("User-Agent", "PadNorm")
-            .call()
-            .map_err(io::Error::other)?
+        let content = get(agent, &self.download_url)?
             .body_mut()
             .read_to_string()
             .map_err(io::Error::other)?;
@@ -497,6 +513,22 @@ impl Release {
 }
 
 impl Plugin {
+    /// 从已校验清单获取预览图标的原始字节。
+    fn fetch_logo(&self, agent: &ureq::Agent) -> io::Result<Option<Vec<u8>>> {
+        let Some(path) = self
+            .manifest()
+            .and_then(|manifest| manifest.logo.as_deref())
+        else {
+            return Ok(None);
+        };
+        let url = self.release().resource_url(path)?;
+        let bytes = get(agent, &url)?
+            .body_mut()
+            .read_to_vec()
+            .map_err(io::Error::other)?;
+        Ok(Some(bytes))
+    }
+
     fn load_manifest(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
         if matches!(self.preview, Preview::Ready { .. }) {
             return Ok(false);
@@ -510,10 +542,7 @@ impl Plugin {
 
 /// 按 manifest.yaml 中的相对文件列表下载，不依赖任何代码托管平台的 API。
 pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into();
+    let agent = http_agent();
     // 预览已下载并校验过清单时直接复用；未预览或预览失败才重新获取。
     let package = match &plugin.preview {
         Preview::Ready { package } => package.clone(),
@@ -531,14 +560,25 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
         }
         let target = checked_target(Some(destination), Path::new(file))?;
         let url = plugin.release().resource_url(file)?;
-        let mut response = agent
-            .get(&url)
-            .header("User-Agent", "PadNorm")
-            .call()
-            .map_err(io::Error::other)?;
+        let mut response = get(&agent, &url)?;
         save_stream(&target, response.body_mut().as_reader())?;
     }
     Ok(())
+}
+
+fn http_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .build()
+        .into()
+}
+
+fn get(agent: &ureq::Agent, url: &str) -> io::Result<ureq::http::Response<ureq::Body>> {
+    agent
+        .get(url)
+        .header("User-Agent", "PadNorm")
+        .call()
+        .map_err(io::Error::other)
 }
 
 fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {

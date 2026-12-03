@@ -31,6 +31,7 @@ mod svg;
 pub use flow::AnimationStatus;
 pub use graphic::Graphic;
 pub use graphic::Icon;
+pub use graphic::decode_png;
 pub use graphic::embedded_svg;
 pub use graphic::operation_icon;
 pub use graphic::recolored_svg;

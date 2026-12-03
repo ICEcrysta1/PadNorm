@@ -82,7 +82,7 @@ impl Page {
     pub(super) fn has_update(plugin: &Plugin, installed: Option<&PluginEntry>) -> bool {
         installed
             .and_then(|entry| entry.manifest.as_ref())
-            .is_some_and(|manifest| newer(&plugin.release().version, &manifest.version))
+            .is_some_and(|manifest| plugin.release().is_newer_than(&manifest.version))
     }
 
     pub(super) fn online_view<'a>(
@@ -502,28 +502,3 @@ impl Page {
         )
     }
 }
-
-// 当前插件使用点分数字版本；无法比较的展示版本不触发更新，更不自动降级。
-fn newer(candidate: &str, installed: &str) -> bool {
-    let parse = |version: &str| {
-        version
-            .trim_start_matches('v')
-            .split('.')
-            .map(str::parse::<u64>)
-            .collect::<Result<Vec<_>, _>>()
-            .ok()
-    };
-    match (parse(candidate), parse(installed)) {
-        (Some(mut candidate), Some(mut installed)) => {
-            let length = candidate.len().max(installed.len());
-            candidate.resize(length, 0);
-            installed.resize(length, 0);
-            candidate > installed
-        }
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/plugin/view/online_test.rs"]
-mod tests;

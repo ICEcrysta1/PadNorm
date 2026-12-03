@@ -8,6 +8,7 @@ use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::Input;
 use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
+use crate::mapping::gamepad::quantization::decode_i16;
 
 pub(crate) fn button(
     control: SDL_GamepadButton,
@@ -83,7 +84,7 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
         }
         _ => return,
     };
-    let value = f64::from(value) / if value < 0 { 32768.0 } else { 32767.0 };
+    let value = decode_i16(value);
     let mut state = match input.raw.control(stick) {
         Some(AxisInput::Stick(state)) => state,
         _ => StickInput::default(),

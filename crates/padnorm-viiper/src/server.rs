@@ -21,6 +21,12 @@ static NEXT_BUS: AtomicU32 = AtomicU32::new(1);
 // Go 运行时会创建线程，每个 DLL 只加载一次并保留到进程退出。
 static LIBRARIES: Mutex<BTreeMap<PathBuf, Arc<Library>>> = Mutex::new(BTreeMap::new());
 
+/// 返回构建部署在主程序同级的 VIIPER 运行库路径。
+pub fn bundled_library() -> io::Result<PathBuf> {
+    let name = option_env!("PADNORM_VIIPER_LIBRARY_NAME").ok_or(io::ErrorKind::Unsupported)?;
+    Ok(std::env::current_exe()?.with_file_name(name))
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Feedback {
     pub motors: [u8; 2],
