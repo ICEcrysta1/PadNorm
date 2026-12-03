@@ -7,14 +7,15 @@ import os
 import platform
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
 import zipfile
+from functools import partial
 from pathlib import Path
+from runpy import run_path
 from typing import BinaryIO
 from urllib.request import urlopen
 
@@ -24,17 +25,10 @@ PATCH = SCRIPT.parents[1] / "patch" / "raw.patch"
 COMMIT = "ef817d51ca1175c86c6c485c0bf52822c5d6ae49"
 GO_VERSION = "go1.27.4"
 
-
-def check_path(path: Path) -> None:
-    for entry in (*reversed(path.parents), path):
-        try:
-            info = entry.lstat()
-        except FileNotFoundError:
-            break
-        if stat.S_ISLNK(info.st_mode) or (
-            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            raise ValueError(f"VIIPER 构建路径包含链接或重解析点：{entry}")
+check_path = partial(
+    run_path(str(ROOT / "crates/padnorm-build/scripts/path_safety.py"))["check_path"],
+    context="VIIPER 构建路径",
+)
 
 
 def digest(path: Path) -> str:

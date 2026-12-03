@@ -4,33 +4,27 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import os
 import shutil
-import stat
+from functools import partial
 from io import BytesIO
 from pathlib import Path
+from runpy import run_path
 from typing import BinaryIO
 from urllib.request import urlopen
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
+ROOT = Path(__file__).resolve().parents[3]
 VERSION = "3.4.22"
 ASSET = f"SDL3-{VERSION}-win32-x64.zip"
 CHECKSUM = "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417"
 URL = f"https://github.com/libsdl-org/SDL/releases/download/release-{VERSION}/{ASSET}"
 FILES = ("SDL3.dll", "LICENSE.txt")
 
-
-def check_path(path: Path) -> None:
-    for entry in (*reversed(path.parents), path):
-        try:
-            info = entry.lstat()
-        except FileNotFoundError:
-            break
-        if stat.S_ISLNK(info.st_mode) or (
-            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            raise ValueError(f"SDL 构建路径包含链接或重解析点：{entry}")
+check_path = partial(
+    run_path(str(ROOT / "crates/padnorm-build/scripts/path_safety.py"))["check_path"],
+    context="SDL 构建路径",
+)
 
 
 def sha256(path: Path) -> str:
@@ -59,9 +53,9 @@ def stage(source: BinaryIO, target: Path, checksum: str | None = None) -> None:
 
 
 def prepare(output: Path) -> None:
-    output = Path(os.path.abspath(output))
-    archive = output / ASSET
-    for name in (ASSET, *FILES):
+    archive = check_path(output / ASSET)
+    output = archive.parent
+    for name in FILES:
         check_path(output / name)
     output.mkdir(parents=True, exist_ok=True)
 

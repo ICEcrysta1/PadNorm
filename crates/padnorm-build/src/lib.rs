@@ -36,6 +36,10 @@ pub fn stage_third_party_notices() -> io::Result<()> {
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 pub fn run_python<T>(invoke: impl Fn(&mut Command) -> io::Result<T>) -> io::Result<T> {
+    println!(
+        "cargo:rerun-if-changed={}",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/path_safety.py")
+    );
     let (system, venv) = if cfg!(windows) {
         ("python.exe", "../../.venv/Scripts/python.exe")
     } else {

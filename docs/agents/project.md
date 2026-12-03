@@ -20,9 +20,11 @@ Vision_output/
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── crates/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
-│   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖
+│   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖及 Python 脚本辅助
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   └── src/lib.rs                  定位 Python 并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
+│   │   ├── src/lib.rs                  定位 Python 并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
+│   │   └── scripts/
+│   │       └── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
 │   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，详见下方目录树
 │   ├── files/                          通用文件包，原生通知由调用方提供
@@ -83,7 +85,7 @@ Vision_output/
 │   │   ├── build.rs                   编译并传递 UTF-8 进程清单，通过 padnorm-build 启动 SDL3 准备脚本，部署 SDL3、LLVM-MinGW 运行库及 SDL3 许可
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── scripts/
-│   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可
+│   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可，复用 path_safety.py 检查路径
 │   │   ├── src/                        原生窗口与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
@@ -94,14 +96,14 @@ Vision_output/
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
-│   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py
+│   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
-│   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录
+│   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径
 ├── docs/
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
