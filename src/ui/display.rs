@@ -52,11 +52,6 @@ pub fn launch() -> ExitCode {
     }
 }
 
-pub(in crate::ui) fn set_language(language: Language) {
-    crate::settings::set_language(language);
-    padnorm_i18n::set_language(language);
-}
-
 pub(in crate::ui) fn localized_text<'a>(
     text: &'a padnorm_plugin_api::LocalizedText,
     default_language: Option<&str>,

@@ -22,7 +22,10 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
         });
 
         // 尚未轮询写任务时，退出仍能看见已排队的保存。
-        let mut drained = std::pin::pin!(wait_for_saves());
+        let mut drained = std::pin::pin!(Background::Detached.run(|| {
+            wait_for_saves();
+            Ok(())
+        }));
         assert!(
             tokio::time::timeout(Duration::from_millis(10), &mut drained)
                 .await
@@ -38,6 +41,7 @@ fn drain_waits_for_queued_and_running_saves_even_if_they_fail() {
         release.send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(5), drained)
             .await
+            .unwrap()
             .unwrap();
         // 像关闭时丢弃页面完成消息一样，无须取任务结果就能得到报错。
         drop(saving);

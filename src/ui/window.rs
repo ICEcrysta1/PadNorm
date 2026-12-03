@@ -35,7 +35,6 @@ use crate::app::Session;
 use crate::app::Shutdown;
 use crate::files::background::Background;
 use crate::files::background::stop_refreshes;
-use crate::files::background::wait_for_saves;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 use crate::settings::MIN_LEFT_WIDTH;
@@ -217,17 +216,8 @@ struct Window {
     errors: mpsc::Sender<io::Error>,
 }
 
-async fn finish_shutdown(
-    mut shutdown: Shutdown,
-    path: PathBuf,
-    window: WindowLayout,
-    output: Output,
-) {
-    // 插件保存可能依赖设备线程确认；设备退出前又可能投递插件使用记录。
-    wait_for_saves().await;
-    shutdown.request();
-    let _ = shutdown.finished.changed().await;
-    wait_for_saves().await;
+async fn finish_shutdown(shutdown: Shutdown, path: PathBuf, window: WindowLayout, output: Output) {
+    shutdown.finish().await;
     let _ = Background::Save(crate::integrations::output::Category::App, output)
         .run(move || {
             Settings::save_window_at(&path, window).map_err(|error| {

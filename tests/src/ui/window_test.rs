@@ -443,7 +443,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::ui::display::set_language(language);
+        padnorm_i18n::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
@@ -514,7 +514,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::ui::display::set_language(original_language);
+    padnorm_i18n::set_language(original_language);
     crate::plugins::publish((*previous_registry).clone(), &output).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -776,6 +776,49 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
         window.left_sidebar.selected_model().map(|model| model.id)
     );
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn exit_waits_for_saves_queued_before_and_during_device_shutdown() {
+    use crate::files::background::PendingSave;
+
+    let (running, finished) = tokio::sync::watch::channel(());
+    let shutdown = Shutdown {
+        stop: Arc::default(),
+        wake: padnorm_platform::wait::Wake::new().unwrap(),
+        finished,
+    };
+    let before_stop = PendingSave::start();
+    let (recorded, recording) = tokio::sync::oneshot::channel();
+    let device_shutdown = shutdown.clone();
+    let device = std::thread::spawn(move || {
+        device_shutdown.wake.wait(Duration::from_secs(5));
+        assert!(device_shutdown.should_stop());
+        assert!(recorded.send(PendingSave::start()).is_ok());
+        drop(running);
+    });
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let mut closing = std::pin::pin!(shutdown.clone().finish());
+            let blocked = Duration::from_millis(10);
+            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
+            assert!(!shutdown.should_stop());
+            drop(before_stop);
+
+            let last_save = tokio::time::timeout(Duration::from_secs(5), recording)
+                .await
+                .unwrap()
+                .unwrap();
+            device.join().unwrap();
+            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
+            drop(last_save);
+            tokio::time::timeout(Duration::from_secs(5), closing)
+                .await
+                .unwrap();
+        });
 }
 
 #[test]

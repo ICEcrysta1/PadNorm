@@ -3,48 +3,52 @@
 use std::future::Future;
 use std::io;
 use std::sync::Arc;
-use std::sync::LazyLock;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 
 use padnorm_message::Text;
-use tokio::sync::watch;
 
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 
-#[derive(Clone, Copy, Default)]
 struct SaveState {
     pending: usize,
     closing: bool,
 }
 
-static SAVES: LazyLock<watch::Sender<SaveState>> =
-    LazyLock::new(|| watch::channel(SaveState::default()).0);
+static SAVES: Mutex<SaveState> = Mutex::new(SaveState {
+    pending: 0,
+    closing: false,
+});
+static IDLE: Condvar = Condvar::new();
 
 pub(crate) struct PendingSave(());
 
 impl PendingSave {
     pub(crate) fn start() -> Self {
-        SAVES.send_modify(|state| state.pending += 1);
+        SAVES.lock().unwrap_or_else(PoisonError::into_inner).pending += 1;
         Self(())
     }
 
     /// 刷新读盘也可能修复文件，关闭后停止开始新的刷新。
     fn refresh() -> Option<Self> {
-        SAVES
-            .send_if_modified(|state| {
-                if state.closing {
-                    return false;
-                }
-                state.pending += 1;
-                true
-            })
-            .then(|| Self(()))
+        let mut state = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.closing {
+            return None;
+        }
+        state.pending += 1;
+        Some(Self(()))
     }
 }
 
 impl Drop for PendingSave {
     fn drop(&mut self) {
-        SAVES.send_modify(|state| state.pending -= 1);
+        let mut state = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+        state.pending -= 1;
+        if state.pending == 0 {
+            IDLE.notify_all();
+        }
     }
 }
 
@@ -102,11 +106,12 @@ impl Background {
 }
 
 pub(crate) fn stop_refreshes() {
-    SAVES.send_modify(|state| state.closing = true);
+    SAVES.lock().unwrap_or_else(PoisonError::into_inner).closing = true;
 }
 
-pub(crate) async fn wait_for_saves() {
-    let _ = SAVES.subscribe().wait_for(|state| state.pending == 0).await;
+pub(crate) fn wait_for_saves() {
+    let state = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+    drop(IDLE.wait_while(state, |state| state.pending != 0));
 }
 
 #[cfg(test)]

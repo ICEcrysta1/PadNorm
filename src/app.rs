@@ -13,6 +13,8 @@ use std::thread;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
 
+use crate::files::background::Background;
+use crate::files::background::wait_for_saves;
 use crate::files::catalog::watch::CatalogWatch;
 use crate::integrations::output::Output;
 use crate::mapping;
@@ -45,6 +47,30 @@ impl Shutdown {
         self.stop.store(true, Ordering::Relaxed);
         self.wake.signal();
     }
+
+    fn request_after_saves(&self) {
+        // 插件保存可能需要尚在运行的设备线程确认。
+        wait_for_saves();
+        self.request();
+    }
+
+    pub(crate) async fn finish(mut self) {
+        let shutdown = self.clone();
+        let _ = Background::Detached
+            .run(move || {
+                shutdown.request_after_saves();
+                Ok(())
+            })
+            .await;
+        let _ = self.finished.changed().await;
+        let _ = Background::Detached
+            .run(|| {
+                // 设备停止前仍可能登记最后一批插件使用记录。
+                wait_for_saves();
+                Ok(())
+            })
+            .await;
+    }
 }
 
 impl Hash for Shutdown {
@@ -60,7 +86,7 @@ pub fn run_internal(output: &Output) -> io::Result<bool> {
         || crate::mapping::gamepad::run_internal_task_if_requested(output)?)
 }
 
-/// 在当前线程运行宿主提供的前端，返回前停止并等待核心线程。
+/// 在当前线程运行宿主提供的前端，返回前停止核心线程并等后台保存完成。
 pub fn run(
     output: &Output,
     settings: &Settings,
@@ -124,18 +150,17 @@ pub fn run(
             })
         });
         // 异常退出也先通知设备停止，再由作用域等待线程释放资源。
-        let stop_on_exit = StopOnDrop(shutdown.clone());
+        let _stop_on_exit = StopOnDrop(shutdown.clone());
         let frontend_result = frontend(Session {
             settings,
             commands,
             revision,
-            shutdown,
+            shutdown: shutdown.clone(),
         });
-        drop(stop_on_exit);
-        let device_result = worker
-            .join()
-            .map_err(|_| io::Error::other(message::err_device_thread_panicked()))?;
-        device_result?;
+        shutdown.request_after_saves();
+        let device_result = worker.join();
+        wait_for_saves();
+        device_result.map_err(|_| io::Error::other(message::err_device_thread_panicked()))??;
         frontend_result
     })
 }

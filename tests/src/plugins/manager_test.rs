@@ -253,12 +253,19 @@ fn local_install_preferences_refresh_and_uninstall() {
         })
         .unwrap();
         let settings = crate::settings::Settings::current_at(&settings_path).unwrap();
+        let mut plugin_language = crate::settings::subscribe_language();
+        assert_eq!(*plugin_language.borrow_and_update(), settings.language);
+        let language = if settings.language == Language::Fr {
+            Language::De
+        } else {
+            Language::Fr
+        };
         let mut selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &settings.repositories,
             &settings.repositories,
             crate::settings::PreferenceChanges {
-                language: Some(crate::settings::Language::Fr),
+                language: Some(language),
                 theme: Some(Some(theme.clone())),
                 restore_mapping: Some(false),
             },
@@ -267,6 +274,8 @@ fn local_install_preferences_refresh_and_uninstall() {
         )
         .unwrap();
         assert_eq!(selected.theme, Some(theme.clone()));
+        assert!(plugin_language.has_changed().unwrap());
+        assert_eq!(*plugin_language.borrow_and_update(), language);
         // 仓库等其它偏好保存时，保留磁盘上已经选中的主题。
         assert_eq!(
             crate::settings::Settings::save_preferences_at(
@@ -281,6 +290,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             .theme,
             Some(theme.clone()),
         );
+        assert!(!plugin_language.has_changed().unwrap());
         assert_eq!(registry().unwrap().themes().count(), 1);
         set_enabled(GUID, false, &commands, &wake, &output).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
@@ -489,6 +499,12 @@ fn local_install_preferences_refresh_and_uninstall() {
             .unwrap();
         assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
         assert_eq!(registry().unwrap().entries().len(), 1);
+        let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
+        external.language = Language::Ja;
+        fs::write(&settings_path, serde_saphyr::to_string(&external).unwrap()).unwrap();
+        crate::settings::Settings::reload_at(&settings_path).unwrap();
+        assert!(plugin_language.has_changed().unwrap());
+        assert_eq!(*plugin_language.borrow_and_update(), Language::Ja);
         return;
     }
     // 独立进程拥有独立 EXE 同级目录，不触碰真实插件库和全局 OnceLock。

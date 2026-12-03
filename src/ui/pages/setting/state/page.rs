@@ -260,7 +260,7 @@ impl Page {
                 self.draft_restore_mapping = restore_mapping;
                 self.saved_mappings = settings.controller_state.remembered_devices();
                 self.draft_mappings = self.saved_mappings.clone();
-                crate::ui::display::set_language(language);
+                padnorm_i18n::set_language(language);
                 let available = self.theme_available(self.saved_theme.as_ref());
                 if available {
                     self.palette.apply(palette);
@@ -312,8 +312,7 @@ impl Page {
                 self.draft =
                     Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
                 self.saved = settings.repositories;
-                // 全局应用语言；主题经 load_theme 异步加载应用（与 Saved/Reloaded 一致）。
-                crate::ui::display::set_language(self.saved_language);
+                padnorm_i18n::set_language(self.saved_language);
                 let load_theme = if theme_changed {
                     self.load_theme()
                 } else {
