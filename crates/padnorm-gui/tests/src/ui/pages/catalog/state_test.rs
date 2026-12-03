@@ -7,12 +7,12 @@
 
 use std::path::PathBuf;
 
-use padnorm::files::catalog::Snapshot;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::GamepadButton;
-use padnorm::mapping::gamepad::models;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::settings::Settings;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::gamepad::models;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::settings::Settings;
 
 use super::Action;
 use super::Catalog;
@@ -51,15 +51,15 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
 
 #[test]
 fn display_receives_settings_and_profiles_published_before_draining() {
-    use padnorm::integrations::output::Event;
+    use padnorm_core::integrations::output::Event;
 
     let (directory, device, snapshot) = setup();
     let snapshot = std::sync::Arc::new(snapshot);
     let mut external = snapshot.settings.clone();
-    external.language = if external.language == padnorm::settings::Language::De {
-        padnorm::settings::Language::En
+    external.language = if external.language == padnorm_core::settings::Language::De {
+        padnorm_core::settings::Language::En
     } else {
-        padnorm::settings::Language::De
+        padnorm_core::settings::Language::De
     };
     let display = crate::ui::Display::new();
     display
@@ -454,12 +454,12 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let edit = workspace::Message::ButtonMapping(
         device.id,
         mapping::Message::Binding(
-            padnorm::mapping::GamepadButton::South.into(),
+            padnorm_core::mapping::GamepadButton::South.into(),
             BindingEdit::Turbo(true),
         ),
     );
     // 置忙：编辑被禁，草稿不变。
-    let registry = padnorm::plugins::Registry::default();
+    let registry = padnorm_core::plugins::Registry::default();
     catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Edit);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));

@@ -3,8 +3,8 @@
 use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
-use padnorm::mapping::GamepadButton;
-use padnorm::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::gamepad::models::DeviceKind;
 use padnorm_i18n::message;
 
 use super::playstation;

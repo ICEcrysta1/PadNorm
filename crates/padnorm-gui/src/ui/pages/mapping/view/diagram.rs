@@ -43,13 +43,13 @@ use iced_controls::render::widget::Tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::GamepadButton;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::mapping::gamepad::models::DeviceKind;
-use padnorm::mapping::gamepad::models::InputCapabilities;
-use padnorm::settings::profile::Layer;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::settings::profile::Layer;
 use padnorm_message::Text;
 use padnorm_message::message;
 use serde::Deserialize;
@@ -558,7 +558,7 @@ impl Diagram {
             let device = self.device;
             let previous = prepared.or_else(|| self.frame.clone());
             background_task(
-                padnorm::files::background::Background::Detached,
+                padnorm_core::files::background::Background::Detached,
                 move |_| Prepared::build(device, request, previous),
                 Message::DiagramReady,
             )

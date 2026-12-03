@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use iced_controls::graphics::SvgGeometry;
 use iced_controls::graphics::SvgImage;
-use padnorm::integrations::output::Output;
+use padnorm_core::integrations::output::Output;
 
 use super::*;
 
@@ -159,8 +159,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     );
     let dpad_icon = |palette: Palette| {
         crate::assets::keys::button_icon(
-            padnorm::mapping::GamepadButton::DpadUp,
-            padnorm::mapping::gamepad::models::DeviceKind::DualSenseEdge,
+            padnorm_core::mapping::GamepadButton::DpadUp,
+            padnorm_core::mapping::gamepad::models::DeviceKind::DualSenseEdge,
             palette.mapping_icon_foreground,
         )
     };
@@ -280,13 +280,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let mut page = crate::ui::pages::setting::Page::new(
         "unused".into(),
         Default::default(),
-        padnorm::settings::Language::En,
+        padnorm_core::settings::Language::En,
         true,
         Some(selection.clone()),
         Output::new(|_| {}),
     );
     drop(page.load_theme());
-    assert!(page.set_registry(Arc::new(padnorm::plugins::Registry::default())));
+    assert!(page.set_registry(Arc::new(padnorm_core::plugins::Registry::default())));
     page.palette.apply(selected_palette);
     drop(page.load_theme());
     assert_eq!(page.palette.text_bright, DEFAULT.text_bright);

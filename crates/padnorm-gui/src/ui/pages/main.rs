@@ -9,15 +9,15 @@ use std::sync::atomic::AtomicU64;
 use iced_controls::Element;
 use iced_controls::layout::space;
 use iced_controls::runtime::Task;
-use padnorm::files::background::Background;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::plugins::PluginPhase;
-use padnorm::plugins::repository;
-use padnorm::plugins::repository::Sources;
-use padnorm::plugins::repository::Update;
-use padnorm::settings::Settings;
+use padnorm_core::files::background::Background;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::plugins::PluginPhase;
+use padnorm_core::plugins::repository;
+use padnorm_core::plugins::repository::Sources;
+use padnorm_core::plugins::repository::Update;
+use padnorm_core::settings::Settings;
 use padnorm_message::Text;
 use padnorm_message::message;
 
@@ -230,7 +230,7 @@ fn load_online_logo(
 impl MainPage {
     pub(in crate::ui) fn new(
         directory: PathBuf,
-        commands: std::sync::mpsc::Sender<padnorm::mapping::gamepad::Command>,
+        commands: std::sync::mpsc::Sender<padnorm_core::mapping::gamepad::Command>,
         wake: padnorm_platform::wait::Wake,
         settings: &Settings,
         gui: &GuiSettings,
@@ -285,7 +285,7 @@ impl MainPage {
         &mut self,
         remembered_devices: &BTreeMap<String, String>,
         phases: Option<BTreeMap<String, PluginPhase>>,
-        diagnostics: Option<Vec<padnorm::plugins::Diagnostic>>,
+        diagnostics: Option<Vec<padnorm_core::plugins::Diagnostic>>,
     ) -> Task<Message> {
         self.plugin.status(phases, diagnostics);
         self.setting
@@ -296,7 +296,7 @@ impl MainPage {
     pub(in crate::ui) fn select(
         &mut self,
         device: Option<&'static DeviceDefinition>,
-        connected: Option<&padnorm::mapping::gamepad::DeviceStatus>,
+        connected: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
     ) -> Task<Message> {
         self.plugin.select_device(connected);
         self.mapping
@@ -383,7 +383,7 @@ impl MainPage {
 
     pub(in crate::ui) fn set_registry(
         &mut self,
-        registry: Arc<padnorm::plugins::Registry>,
+        registry: Arc<padnorm_core::plugins::Registry>,
     ) -> Task<Message> {
         let refresh_theme = self.setting.set_registry(registry.clone());
         let plugins = self.plugin.set_registry(registry).map(Message::Plugin);

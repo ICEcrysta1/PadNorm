@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
-use padnorm::integrations::output::Notification;
+use padnorm_core::integrations::output::Notification;
 
 use super::popup::show_batch;
 

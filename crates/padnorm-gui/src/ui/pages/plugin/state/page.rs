@@ -7,17 +7,17 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 use iced_controls::runtime::Task;
-use padnorm::files::background::Background;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::gamepad::Command;
-use padnorm::plugins;
-use padnorm::plugins::Diagnostic;
-use padnorm::plugins::PluginEntry;
-use padnorm::plugins::PluginPhase;
-use padnorm::plugins::PluginSource;
-use padnorm::plugins::Registry;
-use padnorm::plugins::repository;
+use padnorm_core::files::background::Background;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::gamepad::Command;
+use padnorm_core::plugins;
+use padnorm_core::plugins::Diagnostic;
+use padnorm_core::plugins::PluginEntry;
+use padnorm_core::plugins::PluginPhase;
+use padnorm_core::plugins::PluginSource;
+use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::repository;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
 
@@ -59,8 +59,8 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages::plugin) online_selected: Option<(String, String)>,
     pub(in crate::ui::pages::plugin) device: Option<(
-        &'static padnorm::mapping::gamepad::models::DeviceDefinition,
-        padnorm::mapping::gamepad::models::InputCapabilities,
+        &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
+        padnorm_core::mapping::gamepad::models::InputCapabilities,
     )>,
     pub(in crate::ui::pages::plugin) configurations: BTreeMap<PathBuf, Configuration>,
 }
@@ -217,7 +217,7 @@ impl Page {
 
     pub(in crate::ui) fn select_device(
         &mut self,
-        device: Option<&padnorm::mapping::gamepad::DeviceStatus>,
+        device: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
     ) {
         self.device = device.and_then(|device| {
             device

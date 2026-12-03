@@ -4,13 +4,13 @@
 
 ## 目录与职责
 
-`plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm`、引用 `src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
+`plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm-core`、引用 `crates/padnorm-core/src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
 
 根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
 ```text
 Vision_output/
-├── Cargo.toml                         主程序与共享接口包的workspace及依赖、ureq在线清单请求
+├── Cargo.toml                         工作区成员与公共依赖，含 ureq 在线清单请求
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
@@ -66,48 +66,49 @@ Vision_output/
 │   │       └── mapping/
 │   │           ├── view/properties.rs 五类按钮目标、使用传入注册快照生成按钮及摇杆和扳机选项的本地化标签与未加载提示、复用声明式表单的局部插件配置
 │   │           └── view/icons.rs      使用传入的插件PNG句柄、内置SVG中性前景随主题刷新且保留彩色与通用SVG回退
-│   └── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
-│       ├── Cargo.toml                 接口包元信息与Serde依赖
+│   ├── padnorm-plugin-api/            主程序与第三方插件共同依赖的独立接口包
+│   │   ├── Cargo.toml                 接口包元信息与Serde依赖
+│   │   └── src/
+│   │       └── lib.rs                 抽象控件、摇杆与扳机共用的轴身份及按轴组织的原始输入帧、主题能力声明及含成功色、警告和危险的基色与文字色、映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、必填固定GUID及可选版本作者许可证简介、统一语言映射的插件名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、逻辑输入和输出贡献共用的控件表、含可选单触点的输入帧与内置Processor的配置校验、处理及复位契约
+│   └── padnorm-core/                  核心库包的宿主插件实现
 │       └── src/
-│           └── lib.rs                 抽象控件、摇杆与扳机共用的轴身份及按轴组织的原始输入帧、主题能力声明及含成功色、警告和危险的基色与文字色、映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、必填固定GUID及可选版本作者许可证简介、统一语言映射的插件名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、逻辑输入和输出贡献共用的控件表、含可选单触点的输入帧与内置Processor的配置校验、处理及复位契约
-├── src/
-│   ├── lib.rs                         导出宿主plugins模块
-│   ├── integrations/
-│   │   ├── mod.rs                     宿主适配模块的声明
-│   │   ├── errors.rs                  将文件、路径和其他 I/O 错误转换为结构化诊断
-│   │   └── output.rs                  对前端 crate 公开插件状态和结构化诊断，由调用方传入事件出口
-│   ├── settings/
-│   │   ├── mod.rs                     设置与映射配置模型的声明和导出
-│   │   ├── configuration.rs           核心设置的 YAML 模型和校验、系统语言和插件语言切换通知
-│   │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
-│   ├── files/
-│   │   ├── mod.rs                     核心配置持久化入口，文件读写直接调用 files 包
-│   │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
-│   │   ├── store.rs                   核心设置的合并保存与缓存刷新
-│   │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
-│   │   └── catalog/
-│   │       └── watch.rs               从 files 接收目录通知，经统一显示出口发布已应用的核心配置快照
-│   ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
-│   ├── plugins/
-│   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照及依清单建立的控件索引
-│   │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
-│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
-│   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、获取并校验清单及其资源来源、按GUID、版本及声明地址复用已校验清单、按清单下载资源，经 files 包写入安装前暂存目录
-│   │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
-│   │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
-│   │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
-│   └── mapping/
-│       └── gamepad/
-│           ├── target.rs                  五类绑定目标与抽象按键身份
-│           ├── mapper/
-│           │   ├── mod.rs                 手柄映射模块声明与导出
-│           │   ├── mapping.rs             抽象输入、Shift 与插件映射结果合并、独立于槽位模式的半区插件绑定
-│           │   └── contributions.rs       会话共享的插件注册快照、按采样共享原始输入、按绑定共享预解析曲线与局部参数、曲线前的轴输入、按键归属、按有效绑定选择单触点及异步贡献
-│           ├── device/models.rs           实体输入能力与插件抽象控件身份
-│           └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
+│           ├── lib.rs                         导出宿主plugins模块
+│           ├── integrations/
+│           │   ├── mod.rs                     宿主适配模块的声明
+│           │   ├── errors.rs                  将文件、路径和其他 I/O 错误转换为结构化诊断
+│           │   └── output.rs                  对前端 crate 公开插件状态和结构化诊断，由调用方传入事件出口
+│           ├── settings/
+│           │   ├── mod.rs                     设置与映射配置模型的声明和导出
+│           │   ├── configuration.rs           核心设置的 YAML 模型和校验、系统语言和插件语言切换通知
+│           │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
+│           ├── files/
+│           │   ├── mod.rs                     核心配置持久化入口，文件读写直接调用 files 包
+│           │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
+│           │   ├── store.rs                   核心设置的合并保存与缓存刷新
+│           │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
+│           │   └── catalog/
+│           │       └── watch.rs               从 files 接收目录通知，经统一显示出口发布已应用的核心配置快照
+│           ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
+│           ├── plugins/
+│           │   ├── mod.rs                      插件模块声明与统一入口
+│           │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照及依清单建立的控件索引
+│           │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
+│           │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
+│           │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
+│           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、获取并校验清单及其资源来源、按GUID、版本及声明地址复用已校验清单、按清单下载资源，经 files 包写入安装前暂存目录
+│           │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│           │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
+│           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
+│           └── mapping/
+│               └── gamepad/
+│                   ├── target.rs                  五类绑定目标与抽象按键身份
+│                   ├── mapper/
+│                   │   ├── mod.rs                 手柄映射模块声明与导出
+│                   │   ├── mapping.rs             抽象输入、Shift 与插件映射结果合并、独立于槽位模式的半区插件绑定
+│                   │   └── contributions.rs       会话共享的插件注册快照、按采样共享原始输入、按绑定共享预解析曲线与局部参数、曲线前的轴输入、按键归属、按有效绑定选择单触点及异步贡献
+│                   ├── device/models.rs           实体输入能力与插件抽象控件身份
+│                   └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
 └── plugins/                           第三方子模块，不承载宿主注册逻辑
     ├── README.md                      插件约定与接口文档入口
     └── <插件目录>/                     外置插件子模块；目录名不参与身份

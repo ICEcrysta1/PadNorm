@@ -32,14 +32,14 @@ use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
-use padnorm::app::Session;
-use padnorm::app::Shutdown;
-use padnorm::files::background::Background;
-use padnorm::files::background::stop_refreshes;
-use padnorm::integrations::errors::to_text;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Event;
-use padnorm::integrations::output::Output;
+use padnorm_core::app::Session;
+use padnorm_core::app::Shutdown;
+use padnorm_core::files::background::Background;
+use padnorm_core::files::background::stop_refreshes;
+use padnorm_core::integrations::errors::to_text;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Event;
+use padnorm_core::integrations::output::Output;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
@@ -253,7 +253,7 @@ async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output)
             .map(|_| ())
             .map_err(|error| {
                 io::Error::other(padnorm_message::message::err_ui_save_layout(
-                    &padnorm::integrations::errors::to_text(&error),
+                    &padnorm_core::integrations::errors::to_text(&error),
                 ))
             })
         })

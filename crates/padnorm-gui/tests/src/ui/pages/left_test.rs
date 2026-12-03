@@ -64,7 +64,7 @@ fn battery_fill_reaches_the_svg_outline() {
 
 fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
     DeviceStatus {
-        info: padnorm::integrations::output::DeviceInfo {
+        info: padnorm_core::integrations::output::DeviceInfo {
             id: id.into(),
             arrival: 0,
             can_takeover: model.is_some(),
@@ -87,7 +87,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );
-    let edge = padnorm::mapping::gamepad::models::find("dualsense_edge");
+    let edge = padnorm_core::mapping::gamepad::models::find("dualsense_edge");
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
@@ -139,7 +139,7 @@ fn debug_previews_follow_connections() {
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
 
-    let ds5 = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
     sidebar.update(Message::Select(Selection::Preview(ds5.id)));
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
@@ -181,7 +181,7 @@ fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
     // 有已连接设备时关闭 debug：预览选区回退到首个设备。
     sidebar.set_debug(true);
     sidebar.update(Message::Select(Selection::Preview(DEVICES[0].id)));
-    let ds5 = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
             "1",

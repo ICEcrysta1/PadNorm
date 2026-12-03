@@ -16,9 +16,9 @@ use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm::plugins::repository::Catalog;
-use padnorm::plugins::repository::Source;
-use padnorm::plugins::repository::Sources;
+use padnorm_core::plugins::repository::Catalog;
+use padnorm_core::plugins::repository::Source;
+use padnorm_core::plugins::repository::Sources;
 use padnorm_i18n::message;
 
 use super::super::Message;

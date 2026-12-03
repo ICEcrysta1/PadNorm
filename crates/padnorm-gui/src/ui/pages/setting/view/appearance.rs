@@ -10,8 +10,8 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
-use padnorm::plugins::Registry;
-use padnorm::settings::Language;
+use padnorm_core::plugins::Registry;
+use padnorm_core::settings::Language;
 use padnorm_i18n::message;
 use padnorm_plugin_api::ControlId;
 

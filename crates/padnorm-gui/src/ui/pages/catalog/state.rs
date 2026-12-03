@@ -10,12 +10,12 @@ use std::time::Duration;
 use std::time::Instant;
 
 use iced_controls::runtime::Task;
-use padnorm::files::background::Background;
-use padnorm::files::catalog::Snapshot;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::gamepad::models;
-use padnorm::settings::is_default_profile;
+use padnorm_core::files::background::Background;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::gamepad::models;
+use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 use padnorm_message::Text;
 

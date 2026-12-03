@@ -4,13 +4,13 @@ use std::borrow::Cow;
 
 use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
-use padnorm::mapping::KeyboardKey;
-use padnorm::mapping::MouseAction;
-use padnorm::mapping::SystemButton;
-use padnorm::mapping::Target;
-use padnorm::mapping::TouchpadSide;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::KeyboardKey;
+use padnorm_core::mapping::MouseAction;
+use padnorm_core::mapping::SystemButton;
+use padnorm_core::mapping::Target;
+use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::DeviceKind;
 use padnorm_i18n::message;
 
 use super::super::Selection;

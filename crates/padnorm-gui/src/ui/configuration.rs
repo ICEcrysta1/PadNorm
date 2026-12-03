@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use padnorm::integrations::errors::error_at;
+use padnorm_core::integrations::errors::error_at;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use serde::Deserialize;

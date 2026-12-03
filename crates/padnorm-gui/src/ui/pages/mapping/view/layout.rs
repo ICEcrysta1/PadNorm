@@ -20,8 +20,8 @@ use iced_controls::text as control_text;
 use iced_controls::text::caption;
 use iced_controls::text::label;
 use iced_controls::text::text;
-use padnorm::files::catalog::Snapshot;
-use padnorm::plugins::Registry;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::plugins::Registry;
 use padnorm_i18n::message;
 
 use super::super::Message;

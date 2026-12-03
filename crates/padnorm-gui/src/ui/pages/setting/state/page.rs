@@ -9,14 +9,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced_controls::runtime::Task;
-use padnorm::files::background::Background;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::plugins::Registry;
-use padnorm::plugins::repository::Sources;
-use padnorm::settings::Language;
-use padnorm::settings::PreferenceChanges;
-use padnorm::settings::Settings;
+use padnorm_core::files::background::Background;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::repository::Sources;
+use padnorm_core::settings::Language;
+use padnorm_core::settings::PreferenceChanges;
+use padnorm_core::settings::Settings;
 use padnorm_plugin_api::ControlId;
 
 use super::Message;
@@ -391,7 +391,7 @@ impl Page {
                 Err(error) => {
                     self.output.error(
                         Category::Settings,
-                        padnorm::integrations::errors::to_text(&error),
+                        padnorm_core::integrations::errors::to_text(&error),
                     );
                 }
             },
@@ -399,7 +399,7 @@ impl Page {
                 if let Err(error) = self.draft.remove(&url) {
                     self.output.error(
                         Category::Settings,
-                        padnorm::integrations::errors::to_text(&error),
+                        padnorm_core::integrations::errors::to_text(&error),
                     );
                 }
             }
@@ -407,13 +407,13 @@ impl Page {
                 if let Err(error) = self.draft.set_enabled(&url, enabled) {
                     self.output.error(
                         Category::Settings,
-                        padnorm::integrations::errors::to_text(&error),
+                        padnorm_core::integrations::errors::to_text(&error),
                     );
                 }
             }
             Message::Defaults => {
                 self.draft = Sources::default();
-                self.draft_language = padnorm::settings::system_language();
+                self.draft_language = padnorm_core::settings::system_language();
                 self.draft_theme = None;
                 self.draft_restore_mapping = true;
                 self.draft_mappings = self.saved_mappings.clone();
@@ -457,7 +457,9 @@ impl Page {
                                 .and_then(|gui| {
                                     load_appearance(&gui_path, gui.theme, core.language)
                                 })
-                                .map_err(|error| padnorm::integrations::errors::to_text(&error));
+                                .map_err(|error| {
+                                    padnorm_core::integrations::errors::to_text(&error)
+                                });
                             Ok(Box::new(AppliedPreferences {
                                 core: Some(core),
                                 appearance,
@@ -521,7 +523,7 @@ impl DraftPreferences {
                 Ok((gui.theme, Box::new(palette)))
             })
         }
-        .map_err(|error| padnorm::integrations::errors::to_text(&error));
+        .map_err(|error| padnorm_core::integrations::errors::to_text(&error));
         Ok(AppliedPreferences { core, appearance })
     }
 }
@@ -530,7 +532,7 @@ fn available_theme(selection: Option<ControlId>) -> io::Result<Option<ControlId>
     let Some(selection) = selection else {
         return Ok(None);
     };
-    Ok(padnorm::plugins::registry()?
+    Ok(padnorm_core::plugins::registry()?
         .has_theme(&selection)
         .then_some(selection))
 }

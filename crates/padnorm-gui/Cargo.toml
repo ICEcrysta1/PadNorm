@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 files = { workspace = true }
 iced-controls = { workspace = true }
-padnorm = { path = "../.." }
+padnorm-core = { workspace = true }
 padnorm-i18n = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }

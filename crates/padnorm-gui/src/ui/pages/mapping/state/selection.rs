@@ -2,12 +2,12 @@
 
 use std::io;
 
-use padnorm::mapping::GamepadButton;
-use padnorm::mapping::TouchpadAction;
-use padnorm::mapping::TouchpadSide;
-use padnorm::mapping::gamepad::Axis;
-use padnorm::mapping::gamepad::PressSource;
-use padnorm::settings::profile::PluginSlot;
+use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::TouchpadAction;
+use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::gamepad::Axis;
+use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::settings::profile::PluginSlot;
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 
@@ -21,7 +21,7 @@ pub(in crate::ui) enum Selection {
 
 impl Selection {
     pub(in crate::ui::pages::mapping) fn for_device(
-        device: &padnorm::mapping::gamepad::models::DeviceDefinition,
+        device: &padnorm_core::mapping::gamepad::models::DeviceDefinition,
     ) -> impl Iterator<Item = Self> + '_ {
         device
             .mapping_buttons()
@@ -73,7 +73,7 @@ impl Selection {
 
     pub(in crate::ui::pages::mapping) fn is_supported(
         self,
-        capabilities: padnorm::mapping::gamepad::models::InputCapabilities,
+        capabilities: padnorm_core::mapping::gamepad::models::InputCapabilities,
     ) -> bool {
         match self {
             Self::Button(button) => capabilities.supports(button.into()),

@@ -2,6 +2,7 @@
 members = [
     "crates/files",
     "crates/iced-controls",
+    "crates/padnorm-core",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
     "crates/padnorm-message",
@@ -11,7 +12,6 @@ members = [
     "crates/padnorm-wait",
     "crates/padnorm-windows-support",
 ]
-default-members = [".", "crates/padnorm-gui"]
 exclude = ["plugins"]
 resolver = "3"
 
@@ -22,18 +22,11 @@ rust-version = "1.100"
 license = "GPL-3.0-only"
 publish = false
 
-[package]
-name = "padnorm"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
-
 [workspace.dependencies]
 # 内部
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
+padnorm-core = { path = "crates/padnorm-core" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }
@@ -123,27 +116,3 @@ unnecessary_lazy_evaluations = "deny"
 unnecessary_sort_by = "deny"
 unnecessary_to_owned = "deny"
 unwrap_used = "warn"
-
-[lints]
-workspace = true
-
-[dependencies]
-files = { workspace = true }
-padnorm-message = { workspace = true }
-padnorm-platform = { workspace = true }
-padnorm-plugin-api = { workspace = true }
-padnorm-viiper = { workspace = true }
-padnorm-wait = { workspace = true }
-serde = { workspace = true }
-serde-saphyr = { workspace = true }
-mlua = { workspace = true }
-tokio = { workspace = true }
-serde_json = { workspace = true }
-ureq = { workspace = true }
-libloading = { workspace = true }
-sdl3-sys = { workspace = true }
-
-[dev-dependencies]
-padnorm-i18n = { workspace = true }
-padnorm-platform = { workspace = true, features = ["test-support"] }
-padnorm-viiper = { workspace = true, features = ["test-support"] }

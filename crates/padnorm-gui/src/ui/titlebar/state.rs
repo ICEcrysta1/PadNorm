@@ -125,8 +125,8 @@ fn native_error(error: native::Error) -> Text {
     match error {
         native::Error::UnsupportedHandle => message::err_ui_native_window(),
         native::Error::Frame(error) => {
-            message::err_ui_native_frame(&padnorm::integrations::errors::to_text(&error))
+            message::err_ui_native_frame(&padnorm_core::integrations::errors::to_text(&error))
         }
-        native::Error::System(error) => padnorm::integrations::errors::to_text(&error),
+        native::Error::System(error) => padnorm_core::integrations::errors::to_text(&error),
     }
 }

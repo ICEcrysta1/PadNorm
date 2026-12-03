@@ -134,7 +134,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
             Some("wgpu"),
         ))
         .unwrap();
-    let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let mut layer = default_layer(device);
     let AxisConfig::Stick(config) = layer.edit_axis(Axis::LeftStick) else {
         unreachable!()
@@ -527,7 +527,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             Some("wgpu"),
         ))
         .unwrap();
-    let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let size = Size::new(400.0, 740.0);
     let bounds = Rectangle::with_size(size);
     let mut profile = default_layer(device);

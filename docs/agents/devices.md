@@ -21,7 +21,7 @@ crates/
     ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     Windows DLL 与 Linux x86_64 共享库构建脚本及构建说明
 
-src/mapping/gamepad/
+crates/padnorm-core/src/mapping/gamepad/
 ├── device/
 │   ├── mod.rs                        设备运行入口、模型与隔离模块
 │   ├── models.rs                     内置型号、抽象输入能力快照、离线配置能力及协议输出能力
@@ -59,7 +59,7 @@ src/mapping/gamepad/
         ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
         └── native.rs                 协调 Xbox 360 虚拟端点创建、平台就绪检查和状态提交
 
-src/mapping/
+crates/padnorm-core/src/mapping/
 ├── keyboard/outputs/native.rs       同步键盘映射状态并提交平台输出
 ├── mouse/outputs/native.rs           同步鼠标映射状态并提交平台输出
 └── injection.rs                      键鼠共用的边沿同步和结构化输出错误

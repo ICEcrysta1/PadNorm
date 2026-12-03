@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use padnorm::plugins::Registry;
-use padnorm::plugins::repository;
+use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::repository;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Configuration;

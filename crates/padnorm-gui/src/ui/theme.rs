@@ -159,12 +159,12 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
 
 pub(in crate::ui) fn load(
     selection: Option<&ControlId>,
-    language: padnorm::settings::Language,
+    language: padnorm_core::settings::Language,
 ) -> io::Result<Palette> {
     match selection {
         None => Ok(DEFAULT),
-        Some(selection) => Palette::from_plugin(padnorm::plugins::load_theme(
-            padnorm::plugins::registry()?.as_ref(),
+        Some(selection) => Palette::from_plugin(padnorm_core::plugins::load_theme(
+            padnorm_core::plugins::registry()?.as_ref(),
             selection,
             language,
         )?),

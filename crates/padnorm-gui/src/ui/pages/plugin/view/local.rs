@@ -18,9 +18,9 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm::plugins::PluginEntry;
-use padnorm::plugins::PluginPhase;
-use padnorm::plugins::PluginSource;
+use padnorm_core::plugins::PluginEntry;
+use padnorm_core::plugins::PluginPhase;
+use padnorm_core::plugins::PluginSource;
 use padnorm_i18n::display::version;
 use padnorm_i18n::message;
 

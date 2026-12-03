@@ -3,19 +3,19 @@
 use std::collections::BTreeSet;
 
 use iced_controls::runtime::Task;
-use padnorm::files::catalog::Snapshot;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::ButtonBinding;
-use padnorm::mapping::TouchpadAction;
-use padnorm::mapping::TouchpadSide;
-use padnorm::mapping::gamepad::AxisConfig;
-use padnorm::mapping::gamepad::PressSource;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::mapping::gamepad::models::InputCapabilities;
-use padnorm::plugins::Registry;
-use padnorm::settings::profile::Layer;
-use padnorm::settings::profile::Profile;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::ButtonBinding;
+use padnorm_core::mapping::TouchpadAction;
+use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::gamepad::AxisConfig;
+use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::plugins::Registry;
+use padnorm_core::settings::profile::Layer;
+use padnorm_core::settings::profile::Profile;
 use padnorm_message::message;
 
 use super::super::view::diagram;
@@ -75,7 +75,7 @@ impl Page {
             differences: Default::default(),
             profile_fields_changed: false,
             layer: 0,
-            selected: Selection::Button(padnorm::mapping::GamepadButton::South),
+            selected: Selection::Button(padnorm_core::mapping::GamepadButton::South),
             diagram: diagram::Diagram::new(device),
             conflict: false,
         }

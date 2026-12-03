@@ -24,7 +24,7 @@ use crate::ui::theme;
 fn menu_targets_its_profile_and_closes_after_each_action() {
     let palette = crate::ui::theme::Palette::default();
     let previous_language = padnorm_i18n::language();
-    padnorm_i18n::set_language(padnorm::settings::Language::ZhHans);
+    padnorm_i18n::set_language(padnorm_core::settings::Language::ZhHans);
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
@@ -354,11 +354,11 @@ mod selection {
     #[test]
     fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         let palette = crate::ui::theme::Palette::default();
-        use padnorm::mapping::GamepadButton;
+        use padnorm_core::mapping::GamepadButton;
 
         use crate::assets::keys::button_icon;
 
-        let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
+        let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
         let labels = std::cell::RefCell::new(Vec::new());
         let icons = std::cell::RefCell::new(Vec::new());
         let menu = select::with_icon(
@@ -639,13 +639,13 @@ mod selection {
             "padnorm-properties-{}-{unique}",
             std::process::id()
         ));
-        let device = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+        let device = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
         let saved = default_snapshot(&directory, device);
         let page = crate::ui::pages::mapping::Page::new(
             &saved,
-            padnorm::integrations::output::Output::new(|_| {}),
+            padnorm_core::integrations::output::Output::new(|_| {}),
         );
-        let registry = std::sync::Arc::new(padnorm::plugins::Registry::default());
+        let registry = std::sync::Arc::new(padnorm_core::plugins::Registry::default());
         let icons = Default::default();
         let mut properties = page.properties(palette, false, &registry, &icons);
         let mut properties_tree = widget::Tree::new(&properties);
