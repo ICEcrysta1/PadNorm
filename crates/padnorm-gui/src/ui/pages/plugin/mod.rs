@@ -6,7 +6,6 @@ mod state;
 mod view;
 
 pub(in crate::ui) use images::ButtonIcons;
-pub(in crate::ui) use images::PngHandle;
 pub(in crate::ui) use state::Message;
 pub(in crate::ui) use state::OnlineLogos;
 pub(in crate::ui) use state::Page;

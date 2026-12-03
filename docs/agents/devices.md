@@ -11,13 +11,13 @@ crates/
 │   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
 │   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、HidHide 驱动操作、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
-│   ├── virtual_usb.rs               VIIPER 运行库路径、Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
+│   ├── virtual_usb.rs               Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     调用对应平台的原生构建脚本并部署运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
-    ├── src/                         C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
+    ├── src/                         EXE 同级运行库定位、C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
     ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     Windows DLL 与 Linux x86_64 共享库构建脚本及构建说明
 
@@ -45,10 +45,10 @@ crates/padnorm-core/src/mapping/gamepad/
 │   ├── mod.rs                        手柄映射模块声明与导出
 │   ├── mapping.rs                    配置热替换及输入基线恢复、逐帧映射与抽象输出、独立于槽位模式的半区插件绑定
 │   └── contributions.rs              插件输入帧、按键归属、按有效绑定选择单触点及异步贡献
+├── quantization.rs                   SDL 与 Xbox 的有符号轴归一化、各输出协议的摇杆量化约束
 ├── target.rs                         抽象按键与映射来源身份、控件表内部位置索引、原生输出目标校验
 └── outputs/
     ├── mod.rs                        原生输出模块声明与导出
-    ├── quantization.rs               共享的摇杆轴量化
     ├── viiper.rs                     原生端点按型号创建、编码提交、反馈分派，重连清理诊断交给端点创建时传入的出口
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出

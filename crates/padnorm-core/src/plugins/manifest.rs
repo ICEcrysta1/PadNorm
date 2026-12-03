@@ -9,11 +9,8 @@ use files::checked_target;
 use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
-use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 
@@ -49,33 +46,6 @@ fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBu
     checked_target(directory, Path::new(file))
 }
 
-fn is_physical_config_control(control: &Control) -> bool {
-    matches!(control, Control::Button(button) if !matches!(button, Button::Plugin(_)))
-        || matches!(control, Control::Axis(axis) if axis.kind() == padnorm_plugin_api::AxisKind::Trigger)
-}
-
-pub(crate) fn apply_config_value(control: &mut ConfigControl, value: &ConfigValue) -> bool {
-    match (control, value) {
-        (ConfigControl::Toggle { value: current }, ConfigValue::Toggle(value)) => *current = *value,
-        (
-            ConfigControl::Slider {
-                min,
-                max,
-                value: current,
-                ..
-            },
-            ConfigValue::Slider(value),
-        ) if (*min..=*max).contains(value) => *current = *value,
-        (ConfigControl::Button { value: current }, ConfigValue::Button(value))
-            if value.as_ref().is_none_or(is_physical_config_control) =>
-        {
-            current.clone_from(value);
-        }
-        _ => return false,
-    }
-    true
-}
-
 pub(super) fn validate_configuration(
     configuration: &padnorm_plugin_api::Configuration,
     default_language: &str,
@@ -106,7 +76,7 @@ pub(super) fn validate_configuration(
             }
             ConfigControl::Button {
                 value: Some(control),
-            } if !is_physical_config_control(control) => {
+            } if !control.is_physical_button_or_trigger() => {
                 return Err(invalid(message::err_plugin_physical_control(&field.id)));
             }
             _ => {}

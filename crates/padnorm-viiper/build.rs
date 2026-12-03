@@ -1,11 +1,12 @@
 // VIIPER 原生共享库的 Cargo 构建入口。
 
 use std::env;
-use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
+
+use files::copy_if_changed;
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
@@ -84,49 +85,13 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("构建 VIIPER 运行库失败"));
     }
 
-    stage(&source, &destination)?;
+    copy_if_changed(&source, profile, Path::new(library))?;
+    println!("cargo:rustc-env=PADNORM_VIIPER_LIBRARY_NAME={library}");
     if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
         println!(
             "cargo:rustc-env=PADNORM_BUILT_VIIPER_LIBRARY={}",
             destination.display()
         );
     }
-    Ok(())
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "构建产物路径同时检查符号链接和 Windows 重解析点"
-)]
-fn stage(source: &Path, destination: &Path) -> io::Result<()> {
-    for path in destination.ancestors() {
-        match fs::symlink_metadata(path) {
-            Ok(metadata) => {
-                let is_link = metadata.file_type().is_symlink();
-                #[cfg(windows)]
-                let is_link = {
-                    use std::os::windows::fs::MetadataExt;
-                    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-                    is_link || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                };
-                if is_link {
-                    return Err(io::Error::other(format!(
-                        "构建产物路径包含链接：{}",
-                        path.display()
-                    )));
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-    }
-    let content = fs::read(source)?;
-    match fs::read(destination) {
-        Ok(previous) if content == previous => return Ok(()),
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    fs::copy(source, destination)?;
     Ok(())
 }

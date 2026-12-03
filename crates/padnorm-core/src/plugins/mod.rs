@@ -23,7 +23,6 @@ pub use manager::save_configuration;
 pub use manager::set_enabled;
 #[cfg(padnorm_desktop)]
 pub use manager::uninstall;
-pub(crate) use manifest::apply_config_value;
 pub(crate) use manifest::validate_id;
 pub(crate) use protocol::PluginInput;
 pub use registry::ButtonTarget;

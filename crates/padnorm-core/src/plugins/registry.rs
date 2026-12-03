@@ -25,7 +25,6 @@ use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 
-use super::manifest::apply_config_value;
 use super::manifest::invalid;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
@@ -232,6 +231,17 @@ macro_rules! control_target {
 control_target!(ButtonTarget, buttons, button_targets, 0);
 control_target!(StickTarget, sticks, sticks, 1);
 control_target!(TriggerTarget, triggers, triggers, 2);
+
+impl ButtonTarget {
+    /// 返回由当前注册快照选中的插件声明所指定的图标路径。
+    pub fn icon_path(&self, registry: &Registry) -> Option<PathBuf> {
+        let (plugin, control) = self.location(registry)?;
+        let icon = registry.manifests[plugin].buttons[control]
+            .icon
+            .as_deref()?;
+        Some(registry.directories[plugin].join(icon))
+    }
+}
 
 impl Registry {
     /// 仅扫描 offline 和 online 下的直属插件目录，不兼容旧的平铺目录。
@@ -493,7 +503,7 @@ impl Registry {
         if let Some(preference) = self.preferences.get(guid) {
             for field in &mut configuration.fields {
                 if let Some(value) = preference.config.get(&field.id) {
-                    apply_config_value(&mut field.control, value);
+                    field.control.apply_value(value);
                 }
             }
         }

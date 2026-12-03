@@ -11,22 +11,23 @@ name = "padnorm"
 path = "src/main.rs"
 
 [dependencies]
-files = { workspace = true }
-iced-controls = { workspace = true }
 padnorm-core = { workspace = true }
 padnorm-i18n = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+files = { workspace = true }
+iced-controls = { workspace = true }
 padnorm-plugin-api = { workspace = true }
-resvg = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
 tokio = { workspace = true }
-ureq = { workspace = true }
 
-[dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 iced-controls = { workspace = true, features = ["test-support"] }
 padnorm-platform = { workspace = true, features = ["test-support"] }
+resvg = { workspace = true }
 
 [lints]
 workspace = true

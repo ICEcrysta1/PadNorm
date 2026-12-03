@@ -15,6 +15,23 @@ fn error_text(error: io::Error) -> String {
 }
 
 #[test]
+fn updates_compare_numeric_versions_without_offering_downgrades() {
+    let newer = |candidate: &str, installed| {
+        Release {
+            guid: String::new(),
+            version: candidate.into(),
+            download_url: String::new(),
+        }
+        .is_newer_than(installed)
+    };
+    assert!(newer("0.10.0", "0.9.0"));
+    assert!(!newer("0.9.0", "0.10.0"));
+    assert!(!newer("0.1", "0.1.0"));
+    assert!(!newer("0.1.0", "0.1.0"));
+    assert!(!newer("preview", "0.1.0"));
+}
+
+#[test]
 fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     use std::io::Read;
     use std::io::Write;

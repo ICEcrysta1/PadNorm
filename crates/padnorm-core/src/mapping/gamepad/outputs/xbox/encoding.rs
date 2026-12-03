@@ -2,11 +2,12 @@
 
 use padnorm_plugin_api::StickOutput;
 
-use super::super::quantize;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::device::models::DeviceKind;
+use crate::mapping::gamepad::quantization::decode_i16;
+use crate::mapping::gamepad::quantization::quantize;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct OutputReport {
@@ -36,10 +37,6 @@ pub(crate) fn mask(button: GamepadButton) -> u16 {
         North => 0x8000,
         _ => 0,
     }
-}
-
-pub(crate) fn decode_i16(value: i16) -> f64 {
-    f64::from(value) / if value < 0 { 32768.0 } else { 32767.0 }
 }
 
 impl OutputReport {

@@ -2072,7 +2072,6 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "tokio",
- "ureq",
 ]
 
 [[package]]
@@ -2080,6 +2079,7 @@ name = "padnorm-i18n"
 version = "0.1.0"
 dependencies = [
  "padnorm-message",
+ "padnorm-plugin-api",
 ]
 
 [[package]]
@@ -2108,6 +2108,7 @@ dependencies = [
 name = "padnorm-viiper"
 version = "0.1.0"
 dependencies = [
+ "files",
  "libloading",
 ]
 
@@ -2119,6 +2120,7 @@ version = "0.1.0"
 name = "padnorm-windows-support"
 version = "0.1.0"
 dependencies = [
+ "files",
  "libloading",
  "padnorm-wait",
  "raw-window-handle",

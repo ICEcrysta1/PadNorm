@@ -1,13 +1,14 @@
 //! 切换主页面，协调共享 Catalog（配置基线权威）与映射草稿工作区。
 
 use std::collections::BTreeMap;
-use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
 use iced_controls::Element;
+use iced_controls::graphics::decode_png;
 use iced_controls::layout::space;
+use iced_controls::render::image;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
@@ -58,7 +59,7 @@ pub(in crate::ui) enum Message {
     Setting(setting::Message),
     RefreshRepositories,
     RepositoryUpdated(Sources, Update),
-    RepositoryLogo(Sources, String, repository::Release, plugin::PngHandle),
+    RepositoryLogo(Sources, String, repository::Release, image::Handle),
     RepositoriesRefreshed(Sources, Result<repository::Catalog, Text>),
 }
 
@@ -106,12 +107,13 @@ impl OnlineCatalog {
                     catalog.refresh(
                         &request.list(),
                         |update| publish(Message::RepositoryUpdated(request.clone(), update)),
-                        |agent, source, plugin| {
+                        |fetch_logo, source, plugin| {
                             let release = plugin.release();
                             let logo = if let Some(cached) = cached_logos.get(release) {
                                 Ok(Some(cached.clone()))
                             } else {
-                                load_online_logo(agent, plugin)
+                                fetch_logo()
+                                    .and_then(|bytes| bytes.as_deref().map(decode_png).transpose())
                             };
                             match logo {
                                 Ok(Some(logo)) => publish(Message::RepositoryLogo(
@@ -181,50 +183,6 @@ impl OnlineCatalog {
             }
         }
     }
-}
-
-fn load_online_logo(
-    agent: &ureq::Agent,
-    plugin: &repository::Plugin,
-) -> io::Result<Option<plugin::PngHandle>> {
-    let Some(path) = plugin
-        .manifest()
-        .and_then(|manifest| manifest.logo.as_deref())
-    else {
-        return Ok(None);
-    };
-    let invalid = || {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            message::err_plugin_preview_png(),
-        )
-    };
-    if !path.to_ascii_lowercase().ends_with(".png") {
-        return Err(invalid());
-    }
-    let url = plugin.release().resource_url(path)?;
-    let bytes = agent
-        .get(&url)
-        .header("User-Agent", "PadNorm")
-        .call()
-        .map_err(io::Error::other)?
-        .body_mut()
-        .read_to_vec()
-        .map_err(io::Error::other)?;
-    // 在 PNG 解码分配像素缓冲区前限制尺寸。
-    if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-        return Err(invalid());
-    }
-    let dimensions = bytes.get(16..24).ok_or_else(invalid)?;
-    if dimensions
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .any(|value| u32::from_be_bytes(*value) > 4096)
-    {
-        return Err(invalid());
-    }
-    plugin::PngHandle::decode(&bytes).map(Some)
 }
 
 impl MainPage {

@@ -140,7 +140,7 @@ pub fn save_configuration(
             }
             let value = ConfigValue::from(&edited.control);
             let mut verified = current;
-            if !super::apply_config_value(&mut verified.control, &value) || verified != edited {
+            if !verified.control.apply_value(&value) || verified != edited {
                 return Err(conflict());
             }
             if value == ConfigValue::from(&default.control) {

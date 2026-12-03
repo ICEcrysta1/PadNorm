@@ -14,15 +14,17 @@ files = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
-padnorm-viiper = { workspace = true }
-padnorm-wait = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
-mlua = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
 libloading = { workspace = true }
+mlua = { workspace = true }
+padnorm-viiper = { workspace = true }
+padnorm-wait = { workspace = true }
 sdl3-sys = { workspace = true }
 
 [dev-dependencies]

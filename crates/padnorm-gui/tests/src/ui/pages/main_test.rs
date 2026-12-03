@@ -1,3 +1,5 @@
+use std::io;
+
 use padnorm_core::plugins::repository::Index;
 
 use super::*;
@@ -123,7 +125,11 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         catalog.refresh(
             std::slice::from_ref(&source),
             |_| {},
-            |agent, _, plugin| *logo.lock().unwrap() = Some(load_online_logo(agent, plugin)),
+            |fetch_logo, _, _| {
+                let decoded =
+                    fetch_logo().and_then(|bytes| bytes.as_deref().map(decode_png).transpose());
+                *logo.lock().unwrap() = Some(decoded);
+            },
             &Output::new(|_| {}),
         );
         (catalog, logo.into_inner().unwrap())
@@ -141,7 +147,7 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         height,
         pixels,
         ..
-    } = logo.handle
+    } = logo
     else {
         panic!("在线图标必须传递已解码的 RGBA");
     };

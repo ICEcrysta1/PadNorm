@@ -164,10 +164,7 @@ fn source_row(
         message::plugin_official_repository().to_owned()
     } else {
         source
-            .url
-            .parse::<ureq::http::Uri>()
-            .ok()
-            .and_then(|uri| uri.host().map(str::to_owned))
+            .host()
             .unwrap_or_else(|| message::plugin_third_party_repository().into())
     };
     let description = column![

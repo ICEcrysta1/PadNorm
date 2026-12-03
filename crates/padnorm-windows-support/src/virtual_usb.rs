@@ -1,8 +1,7 @@
-//! Windows 虚拟 USB 运行库路径、XInput 槽位与 USB/IP 重连清理。
+//! Windows XInput 槽位与 USB/IP 重连清理。
 
 use std::fmt;
 use std::io;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
@@ -11,7 +10,8 @@ use std::time::Duration;
 use libloading::os::windows::Library;
 use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+use crate::process::background;
 
 // LOAD_LIBRARY_SEARCH_SYSTEM32，限制到系统目录加载 XInput。
 const SEARCH_SYSTEM32: u32 = 0x0000_0800;
@@ -81,10 +81,6 @@ pub fn attach_xbox<T>(attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     Ok(output)
 }
 
-pub fn viiper_library() -> io::Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name("libVIIPER_raw.dll"))
-}
-
 pub fn cancel_reconnect(port: u16, bus: u32) -> io::Result<()> {
     // 只取消此服务的 USB/IP 总线位置，保留其他设备的重连。
     let Some(directory) =
@@ -92,7 +88,8 @@ pub fn cancel_reconnect(port: u16, bus: u32) -> io::Result<()> {
     else {
         return Ok(());
     };
-    let mut child = Command::new(PathBuf::from(directory).join("USBip/usbip.exe"))
+    let executable = PathBuf::from(directory).join("USBip/usbip.exe");
+    let mut child = background(&mut Command::new(executable))
         .args([
             "--tcp-port",
             &port.to_string(),
@@ -103,7 +100,6 @@ pub fn cancel_reconnect(port: u16, bus: u32) -> io::Result<()> {
             &format!("{bus}-1"),
             "--stop",
         ])
-        .creation_flags(CREATE_NO_WINDOW)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;

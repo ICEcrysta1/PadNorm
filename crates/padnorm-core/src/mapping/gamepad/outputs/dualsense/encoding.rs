@@ -4,11 +4,11 @@ use padnorm_plugin_api::StickOutput;
 use padnorm_viiper::dualsense::Contact;
 use padnorm_viiper::dualsense::DeviceState;
 
-use super::super::quantize;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
 use crate::mapping::gamepad::inputs::Sample;
+use crate::mapping::gamepad::quantization::quantize;
 
 pub(crate) fn from_mapped(
     controls: &[GamepadButton],

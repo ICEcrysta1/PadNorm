@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io;
 
 use resvg::tiny_skia;
 use resvg::usvg;
@@ -102,6 +103,12 @@ fn cached_svg(
 )]
 pub fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
     image::Handle::from_rgba(width, height, pixels)
+}
+
+/// 解码 PNG，生成渲染器使用的直通 RGBA 句柄。
+pub fn decode_png(bytes: &[u8]) -> io::Result<image::Handle> {
+    let pixmap = tiny_skia::Pixmap::decode_png(bytes).map_err(io::Error::other)?;
+    Ok(raster_handle(pixmap, None))
 }
 
 #[derive(Clone)]

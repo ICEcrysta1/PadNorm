@@ -8,7 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use iced_controls::graphics::rgba_handle;
+use iced_controls::graphics::decode_png;
 use iced_controls::render::image;
 use padnorm_core::integrations::errors::to_text;
 use padnorm_core::plugins::ButtonTarget;
@@ -19,37 +19,14 @@ use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::DiagnosticLevel;
 
-#[derive(Clone, Debug)]
-pub(in crate::ui) struct PngHandle {
-    pub(in crate::ui) handle: image::Handle,
-}
-
-impl PngHandle {
-    pub(in crate::ui) fn decode(bytes: &[u8]) -> io::Result<Self> {
-        let image = resvg::tiny_skia::Pixmap::decode_png(bytes).map_err(io::Error::other)?;
-        // Iced 接收直 RGBA，避免把解码后的预乘颜色再次乘以透明度。
-        let rgba = image
-            .pixels()
-            .iter()
-            .flat_map(|pixel| {
-                let pixel = pixel.demultiply();
-                [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
-            })
-            .collect();
-        Ok(Self {
-            handle: rgba_handle(image.width(), image.height(), rgba),
-        })
-    }
-}
-
-pub(in crate::ui) type ButtonIcons = BTreeMap<ButtonTarget, PngHandle>;
+pub(in crate::ui) type ButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
 type Stamp = (SystemTime, u64);
-pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, PngHandle)>;
+pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, image::Handle)>;
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::ui) struct LocalIcons {
     pub(super) cache: IconCache,
-    pub(super) logos: BTreeMap<PathBuf, PngHandle>,
+    pub(super) logos: BTreeMap<PathBuf, image::Handle>,
     pub(super) buttons: ButtonIcons,
     pub(super) diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
 }
@@ -57,7 +34,6 @@ pub(in crate::ui) struct LocalIcons {
 impl LocalIcons {
     pub(super) fn load(registry: &Registry, previous: &IconCache) -> Self {
         let mut result = Self::default();
-        let mut registered = BTreeMap::new();
         for entry in registry.entries() {
             let Some(manifest) = &entry.manifest else {
                 continue;
@@ -110,17 +86,12 @@ impl LocalIcons {
             {
                 result.logos.insert(entry.directory.clone(), logo.clone());
             }
-            if entry.is_registered() {
-                registered.insert(manifest.guid.as_str(), &entry.directory);
-            }
         }
         result.buttons = registry
             .button_targets()
             .iter()
             .filter_map(|target| {
-                let (manifest, declaration) = target.declaration(registry)?;
-                let directory = registered.get(manifest.guid.as_str())?;
-                let path = directory.join(declaration.icon.as_ref()?);
+                let path = target.icon_path(registry)?;
                 let (_, icon) = result.cache.get(&path)?;
                 Some((target.clone(), icon.clone()))
             })
@@ -132,8 +103,8 @@ impl LocalIcons {
 fn load_icon(
     directory: &Path,
     relative: &Path,
-    previous: Option<&(Option<Stamp>, PngHandle)>,
-) -> io::Result<(Option<Stamp>, PngHandle)> {
+    previous: Option<&(Option<Stamp>, image::Handle)>,
+) -> io::Result<(Option<Stamp>, image::Handle)> {
     // 即使能复用纹理，也要重新检查目录和资源是否被替换成链接。
     let path = files::checked_target(Some(directory), relative)?;
     let metadata = fs::metadata(&path)?;
@@ -147,5 +118,5 @@ fn load_icon(
     {
         return Ok((stamp, icon.clone()));
     }
-    Ok((stamp, PngHandle::decode(&files::read_bytes(&path)?)?))
+    Ok((stamp, decode_png(&files::read_bytes(&path)?)?))
 }

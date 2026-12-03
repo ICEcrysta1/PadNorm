@@ -24,7 +24,7 @@ Vision_output/
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
-│   │   ├── src/io.rs                   文本与字节读取、缺失时排他创建默认文本、同目录替换、流式写入、配置读改写和修复写回
+│   │   ├── src/io.rs                   文本与字节读取、缺失时排他创建默认文本、同目录替换、流式写入、配置读改写和修复写回、校验目标后按内容复制产物
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
 │   │   ├── src/watch.rs                文件和目录监视、字节快照比较、同一快照的 UTF-8 解码、可中断等待及失败重试
 │   │   └── tests/src/                  文件操作和监视循环的单元测试
@@ -37,7 +37,7 @@ Vision_output/
 │   │   │   ├── interaction/          mod.rs、输入锁定与事件转发、稳定键排序与换位动画
 │   │   │   ├── graphics/
 │   │   │   │   ├── mod.rs            SVG、图像与光效的公开接口及用法
-│   │   │   │   ├── graphic.rs        SVG 与 PNG 等比显示、指定色值替换、像素缓存与抗锯齿
+│   │   │   │   ├── graphic.rs        SVG 与 PNG 等比显示、PNG 解码与 RGBA 句柄、指定色值替换、像素缓存与抗锯齿
 │   │   │   │   ├── svg.rs            可见范围、原色与线稿纹理、选区裁剪、命中及光效样式
 │   │   │   │   ├── glow.rs           内外发光卷积与衰减、剪影、流光轮廓与相位场
 │   │   │   │   ├── leader.rs         引线折角、避障、共享路径与接入
@@ -56,8 +56,8 @@ Vision_output/
 │   │       ├── catalog.rs             统一声明消息标识与具名参数，供消息构造和译文格式检查使用
 │   │       ├── language.rs            配置与进程通信共用的语言代码、显示名和译文模块登记
 │   │       └── text.rs                可序列化的结构化消息、原始细节和错误来源包装
-│   ├── padnorm-i18n/                   应用译文和显示格式，依赖 padnorm-message
-│   │   ├── Cargo.toml                 翻译包元信息与消息契约依赖
+│   ├── padnorm-i18n/                   应用译文和显示格式，复用消息契约及插件译文回退规则
+│   │   ├── Cargo.toml                 翻译包元信息及消息和插件契约依赖
 │   │   └── src/
 │   │       ├── lib.rs                 导出显示语言、文案、结构化消息渲染与显示格式
 │   │       ├── language.rs            当前显示语言
@@ -87,12 +87,12 @@ Vision_output/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   构建并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs、server.rs、dualsense.rs、xbox.rs 与 error.rs
+│   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── scripts/                    构建说明和 Windows/Linux 原生构建脚本
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
+│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
@@ -130,7 +130,7 @@ Vision_output/
 └── .tmp/                               本地临时文件，不入库
 
 crates/padnorm-core/
-├── Cargo.toml                          核心库包 padnorm-core 的元信息和依赖
+├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，原生运行时依赖按 Windows 目标启用
 ├── build.rs                            按目标启用核心桌面能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
@@ -140,12 +140,12 @@ crates/padnorm-core/
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照及依清单建立的控件索引
+│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引及已注册按钮图标定位
 │   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
+│   │   ├── manifest.rs                 插件清单读取、声明校验的字段诊断及相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
-│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、提供预览资源来源、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览 PNG 并检查尺寸、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
@@ -186,9 +186,9 @@ crates/padnorm-core/
 │   │   │   │   ├── mod.rs              抽象输入模块声明与导出
 │   │   │   │   ├── state.rs            按控件身份读取原始输入，保存统一手柄输入、半区触点、输出触点与传感器快照
 │   │   │   │   └── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
+│   │   │   ├── quantization.rs         SDL 与 Xbox 的有符号轴归一化、各输出协议的摇杆量化约束
 │   │   │   └── outputs/                手柄协议编码与虚拟输出
 │   │   │       ├── mod.rs              原生输出模块声明与导出
-│   │   │       ├── quantization.rs     两种协议共用的摇杆轴量化
 │   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
 │   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
 │   │   │       └── viiper.rs           原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
@@ -219,7 +219,7 @@ crates/padnorm-core/
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、校验与字段修复、系统语言和插件语言切换通知
 │       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的非活跃目标、能力校验、修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
-    ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
+    ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
     └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
         ├── app_test.rs                         验证设备退出前后等待已登记的后台保存
         ├── integrations/
@@ -251,7 +251,7 @@ crates/padnorm-core/
         │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
         │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
         │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
-        │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
+        │   ├── repository_test.rs                 清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存
         │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
         ├── files/
         │   ├── background_test.rs                应用后台保存任务排空与失败通知
@@ -264,7 +264,7 @@ crates/padnorm-core/
             └── profile_test.rs                    四层配置往返、能力与自身切层校验
 
 crates/padnorm-gui/
-├── Cargo.toml                          桌面前端依赖与 padnorm 二进制声明
+├── Cargo.toml                          padnorm 二进制声明，Iced 等桌面前端依赖按 Windows 目标启用
 ├── src/
 │   ├── main.rs                        声明图形子系统，调用前端启动入口
 │   ├── ui/                            Iced 窗口、左侧设备入口与公共控件
@@ -281,7 +281,7 @@ crates/padnorm-gui/
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
 │   │   │   ├── left.rs                 设备实例选择、连接与电量、应用窗口分发的设备状态、设备接管、工作空间导航及设置入口、调试预览
-│   │   │   ├── main.rs                 映射工作区、插件与设置页面切换，刷新在线仓库目录并加载和缓存预览 PNG，分发跨页事件与注册快照
+│   │   │   ├── main.rs                 映射工作区、插件与设置页面切换，刷新在线仓库目录，解码并缓存核心提供的预览 PNG，分发跨页事件与注册快照
 │   │   │   ├── catalog/                共享的映射配置列表面板，跨页复用状态
 │   │   │   │   ├── mod.rs              配置列表模块声明与导出
 │   │   │   │   ├── state.rs            配置操作、各型号配置基线、设备选区、后台写入门控、过期结果过滤和外部修改补同步
@@ -292,7 +292,7 @@ crates/padnorm-gui/
 │   │   │   ├── plugin/
 │   │   │   │   ├── mod.rs              插件页面与声明式配置模块声明及导出
 │   │   │   │   ├── configuration.rs    共用声明式配置表单，生成多语言开关、单独或并排滑块及指定型号的手柄按钮选择
-│   │   │   │   ├── images.rs           校验本地插件图片路径，读取和解码 PNG、复用图片句柄并记录图标警告
+│   │   │   │   ├── images.rs           校验本地插件图片路径，读取 PNG 并调用 iced-controls 解码、复用句柄并记录图标警告
 │   │   │   │   ├── state/
 │   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
 │   │   │   │   │   ├── message.rs      页面操作与后台结果消息
@@ -408,8 +408,7 @@ crates/padnorm-gui/
         │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
         │   │       └── properties_test.rs    切换选区后的曲线属性栏首帧
         │   ├── plugin/
-        │   │   ├── state/page_test.rs        配置基线变化丢弃草稿
-        │   │   └── view/online_test.rs       数字版本比较不下调
+        │   │   └── state/page_test.rs        配置基线变化丢弃草稿
         │   └── setting/
         │       └── state/page_test.rs        过期主题结果、映射删除及晚到索引
         └── theme_test.rs                      主题刷新控制器纹理与GPU光晕

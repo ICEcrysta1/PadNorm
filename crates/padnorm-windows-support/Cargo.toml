@@ -13,6 +13,9 @@ workspace = true
 [features]
 test-support = []
 
+[build-dependencies]
+files = { workspace = true }
+
 [target.'cfg(windows)'.dependencies]
 libloading = { workspace = true }
 padnorm-wait = { workspace = true }

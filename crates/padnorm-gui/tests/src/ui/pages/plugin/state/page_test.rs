@@ -35,10 +35,10 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     let mut page = Page::new(commands, Wake::new().unwrap(), Output::new(|_| {}));
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     apply_pending_icons(&mut page);
-    let first_logo = page.logos[&directory].handle.id();
+    let first_logo = page.logos[&directory].id();
     drop(page.set_registry(Arc::new((*page.registry).clone())));
     apply_pending_icons(&mut page);
-    assert_eq!(page.logos[&directory].handle.id(), first_logo);
+    assert_eq!(page.logos[&directory].id(), first_logo);
     let previous_snapshot = page.registry.clone();
     let previous_icons = LocalIcons::load(&previous_snapshot, &page.icon_cache);
     resvg::tiny_skia::Pixmap::new(3, 1)
@@ -47,12 +47,12 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         .unwrap();
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     apply_pending_icons(&mut page);
-    assert_ne!(page.logos[&directory].handle.id(), first_logo);
+    assert_ne!(page.logos[&directory].id(), first_logo);
     drop(page.update(
         Message::LocalIcons(previous_snapshot, Ok(Box::new(previous_icons))),
         &mut false,
     ));
-    assert_ne!(page.logos[&directory].handle.id(), first_logo);
+    assert_ne!(page.logos[&directory].id(), first_logo);
     assert_eq!(
         page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
             .map(|entry| &entry.directory),
@@ -166,7 +166,7 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
         height,
         pixels,
         ..
-    } = &icons.logos[&directory].handle
+    } = &icons.logos[&directory]
     else {
         panic!("图标应交付直 RGBA 像素");
     };
@@ -199,10 +199,7 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
     assert!(mixed.entries()[1].is_registered());
     let logos = LocalIcons::load(&mixed, &icons.cache).logos;
     assert_eq!(logos.len(), 1);
-    assert_eq!(
-        logos[&directory].handle.id(),
-        icons.logos[&directory].handle.id()
-    );
+    assert_eq!(logos[&directory].id(), icons.logos[&directory].id());
     std::fs::remove_dir_all(root).unwrap();
 }
 

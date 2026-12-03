@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::fmt;
 
 use padnorm_message::Text;
+use padnorm_plugin_api::LocalizedText;
 
 use crate::Language;
 
@@ -37,12 +38,8 @@ macro_rules! declare_renderer {
         pub fn render_in(language: Language, text: &Text) -> Cow<'_, str> {
             match text {
                 Text::Raw(value) => Cow::Borrowed(value),
-                Text::Localized { entries, default_language } => {
-                    let translation = |code: &str| {
-                        entries.get(code).map(String::as_str).filter(|value| !value.trim().is_empty())
-                    };
-                    Cow::Borrowed(translation(language.code()).or_else(|| translation(default_language)).unwrap_or_default())
-                }
+                Text::Localized { entries, default_language } =>
+                    Cow::Borrowed(LocalizedText::resolve(entries, language.code(), default_language)),
                 Text::Segments(parts) => Cow::Owned(parts.iter().map(|part| render_in(language, part)).collect()),
                 Text::KeyboardKey(code) => Cow::Borrowed(crate::display::keyboard_key_in(language, code)),
                 Text::Shift(layer) => Cow::Owned(crate::display::shift(*layer).to_string()),

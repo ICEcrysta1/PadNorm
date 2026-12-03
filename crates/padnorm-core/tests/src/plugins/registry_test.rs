@@ -8,7 +8,6 @@ use padnorm_message::Language;
 use padnorm_plugin_api::ConfigValue;
 
 use super::*;
-use crate::plugins::apply_config_value;
 use crate::plugins::manifest::validate_configuration;
 
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
@@ -141,6 +140,10 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     assert_eq!(manifest.name.get("ko", "fr"), "Nom par défaut");
     assert_eq!(manifest.name.get("de", "fr"), "Nom par défaut");
     assert!(manifest.name.translation("de").is_none());
+    let name = Text::localized(manifest.name.0.clone(), "fr");
+    assert_eq!(render_in(Language::ZhHans, &name), "中文名称");
+    assert_eq!(render_in(Language::De, &name), "Nom par défaut");
+    assert_eq!(render_in(Language::Ko, &name), "Nom par défaut");
     let mut blank = manifest.clone();
     blank.description = serde_saphyr::from_str("{fr: ' ', ko: ''}").unwrap();
     assert!(blank.description.is_empty());
@@ -262,10 +265,11 @@ fields:
     let mut configuration: padnorm_plugin_api::Configuration =
         serde_saphyr::from_str(yaml).unwrap();
     validate_configuration(&configuration, "en").unwrap();
-    assert!(apply_config_value(
-        &mut configuration.fields[0].control,
-        &ConfigValue::Slider(25.5)
-    ));
+    assert!(
+        configuration.fields[0]
+            .control
+            .apply_value(&ConfigValue::Slider(25.5))
+    );
     let saved = serde_saphyr::to_string(&configuration).unwrap();
     let round_trip: padnorm_plugin_api::Configuration = serde_saphyr::from_str(&saved).unwrap();
     assert_eq!(configuration, round_trip);

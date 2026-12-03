@@ -942,6 +942,9 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
         return {
             init = function(_, host)
                 assert(host.config.enabled == true and host.config.gain == nil)
+                assert(host.config.threshold == 25.5)
+                assert(type(host.config.selected) == 'table' and host.config.selected.button == 'south')
+                assert(type(host.config.unbound) == 'userdata')
             end,
             reset = verify,
             process = function(input)
@@ -964,7 +967,13 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
         serde_saphyr::from_str(
-            "fields: [{id: enabled, name: {en: Enabled}, type: toggle, value: true}]",
+            r#"
+fields:
+  - {id: enabled, name: {en: Enabled}, type: toggle, value: true}
+  - {id: threshold, name: {en: Threshold}, type: slider, min: 0, max: 100, step: 1, value: 25.5}
+  - {id: selected, name: {en: Selected}, type: button, value: {button: south}}
+  - {id: unbound, name: {en: Unbound}, type: button, value: null}
+"#,
         )
         .unwrap(),
     );
