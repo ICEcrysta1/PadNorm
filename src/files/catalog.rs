@@ -6,16 +6,16 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use ::files::WriteMode;
+use ::files::read_or_create_text;
+use ::files::read_text;
+use ::files::repair_file;
+use ::files::save_config;
+use ::files::save_file;
 use padnorm_message::message;
 
 use super::store::SETTINGS_WRITE;
-use crate::files::io::WriteMode;
-use crate::files::io::create_if_missing;
-use crate::files::io::error_at;
-use crate::files::io::read_text;
-use crate::files::io::repair_file;
-use crate::files::io::save_config;
-use crate::files::io::save_file;
+use crate::integrations::errors::error_at;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;
@@ -38,15 +38,10 @@ pub(crate) fn load_active(
     device: &'static DeviceDefinition,
 ) -> io::Result<LoadedProfile> {
     let path = settings.active_profile_path(directory, device.id)?;
-    let text = match read_text(&path) {
-        Err(error)
-            if error.kind() == io::ErrorKind::NotFound
-                && is_default_profile(&settings.devices[device.id].active) =>
-        {
-            create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
-            read_text(&path)?
-        }
-        result => result?,
+    let text = if is_default_profile(&settings.devices[device.id].active) {
+        read_or_create_text(&path, || Profile::for_device(device).to_yaml())?
+    } else {
+        read_text(&path)?
     };
     let (text, profile) = match parse_at(&path, &text, device) {
         Ok(profile) => (text, profile),

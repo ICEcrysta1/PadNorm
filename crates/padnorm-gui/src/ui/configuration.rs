@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use padnorm::integrations::errors::to_text;
+use padnorm::integrations::errors::error_at;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use serde::Deserialize;
@@ -32,13 +32,8 @@ impl GuiSettings {
 
     /// 首次启动创建本文件。界面配置只取自本文件。
     pub(in crate::ui) fn load_at(path: &Path) -> io::Result<Self> {
-        match files::read_if_present(path)? {
-            Some(text) => Self::parse_at(path, &text),
-            None => {
-                files::create_if_missing(path, &Self::default().serialize()?)?;
-                Self::read_at(path)
-            }
-        }
+        let text = files::read_or_create_text(path, || Self::default().serialize())?;
+        Self::parse_at(path, &text)
     }
 
     /// 保存前以现有磁盘配置为基线，并由通用文件层防止覆盖并发修改。
@@ -62,35 +57,14 @@ impl GuiSettings {
         Self::parse_at(path, &files::read_text(path)?)
     }
 
-    pub(super) fn parse_snapshot(path: &Path, snapshot: Option<&[u8]>) -> io::Result<Self> {
-        let text = snapshot
-            .map_or_else(
-                || Err(io::ErrorKind::NotFound.into()),
-                |bytes| {
-                    std::str::from_utf8(bytes)
-                        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-                },
-            )
-            .map_err(|source| files::FileError::Read {
-                path: path.to_owned(),
-                source,
-            })?;
-        Self::parse_at(path, text)
-    }
-
-    fn parse_at(path: &Path, text: &str) -> io::Result<Self> {
+    pub(super) fn parse_at(path: &Path, text: &str) -> io::Result<Self> {
         serde_saphyr::from_str::<Self>(text)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
             .and_then(|mut value| {
                 value.validate()?;
                 Ok(value)
             })
-            .map_err(|error| {
-                io::Error::new(
-                    error.kind(),
-                    message::message_context(&path.display(), &to_text(&error)).with_source(error),
-                )
-            })
+            .map_err(|error| error_at(path, error))
     }
 
     fn serialize(&self) -> io::Result<String> {

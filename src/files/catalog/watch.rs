@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
+use ::files::read_text;
 use ::files::watch::Refresh;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
@@ -18,8 +19,7 @@ use super::Snapshot;
 use super::load_active;
 use super::parse_at;
 use super::repair_profile;
-use crate::files::io::error_at;
-use crate::files::io::read_text;
+use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;

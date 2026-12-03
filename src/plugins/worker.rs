@@ -18,6 +18,7 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
+use crate::integrations::errors::to_text;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 
@@ -151,5 +152,5 @@ fn carried_text(error: &(dyn Error + 'static)) -> Option<Text> {
     error
         .downcast_ref::<Text>()
         .cloned()
-        .or_else(|| error.downcast_ref::<io::Error>().map(Text::from_io))
+        .or_else(|| error.downcast_ref::<io::Error>().map(to_text))
 }

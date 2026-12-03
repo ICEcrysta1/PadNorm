@@ -660,7 +660,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         serde_saphyr::to_string(&custom).unwrap()
     );
     let alternate = directory.join("dualsense_edge/custom.yaml");
-    crate::files::io::create_if_missing(&alternate, &yaml).unwrap();
+    ::files::save_file(&alternate, &yaml, ::files::WriteMode::CreateNew).unwrap();
     let catalog = settings.devices.get_mut(device().id).unwrap();
     catalog.profiles.push("custom.yaml".into());
     catalog.active = "custom.yaml".into();
@@ -676,7 +676,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         .devices
         .insert("xbox_one".into(), Default::default());
     let xbox = directory.join("xbox_one/default.yaml");
-    crate::files::io::create_if_missing(&xbox, "xbox: independent").unwrap();
+    ::files::save_file(&xbox, "xbox: independent", ::files::WriteMode::CreateNew).unwrap();
     settings
         .devices
         .insert("dualsense_5".into(), Default::default());

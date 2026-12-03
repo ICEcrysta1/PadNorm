@@ -8,6 +8,7 @@ use std::time::Instant;
 use padnorm_wait::WaitOutcome;
 
 use crate::checked_target;
+use crate::io::read_error;
 use crate::read_bytes;
 
 /// 原生通知只负责提示目录发生变化，具体变更由调用方重新读取确认。
@@ -123,6 +124,26 @@ pub fn file<B: DirectoryNotifications>(
         }
     });
     Ok(())
+}
+
+/// 以 UTF-8 解码同一份文件快照。缺失或编码错误时返回附带路径的读取错误。
+pub fn text<B: DirectoryNotifications>(
+    directory: &Path,
+    relative: &Path,
+    should_stop: impl Fn() -> bool,
+    mut notify: impl FnMut(io::Result<&str>) -> Refresh,
+) -> io::Result<()> {
+    let path = directory.join(relative);
+    file::<B>(directory, relative, should_stop, |snapshot| {
+        let text = snapshot.and_then(|snapshot| {
+            let bytes =
+                snapshot.ok_or_else(|| read_error(&path, io::ErrorKind::NotFound.into()))?;
+            std::str::from_utf8(bytes).map_err(|error| {
+                read_error(&path, io::Error::new(io::ErrorKind::InvalidData, error))
+            })
+        });
+        notify(text)
+    })
 }
 
 #[cfg(test)]

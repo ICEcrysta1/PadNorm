@@ -37,8 +37,8 @@ pub(super) fn preferences_path() -> io::Result<PathBuf> {
 }
 
 pub(super) fn read_preferences(path: &Path) -> io::Result<Preferences> {
-    use crate::files::io::read_if_present;
-    use crate::files::io::repair_file;
+    use files::read_if_present;
+    use files::repair_file;
 
     let Some(text) = read_if_present(path)? else {
         return Ok(Preferences::new());

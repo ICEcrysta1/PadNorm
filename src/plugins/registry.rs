@@ -12,6 +12,8 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use files::checked_target;
+use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::Button;
@@ -31,8 +33,7 @@ use super::manifest::validate_id;
 use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
-use crate::files::io::checked_target;
-use crate::files::io::read_text;
+use crate::integrations::errors::to_text;
 #[cfg(padnorm_desktop)]
 use crate::integrations::output::Event;
 #[cfg(padnorm_desktop)]
@@ -256,7 +257,7 @@ impl Registry {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        message::err_plugin_directory(&root, &error),
+                        message::err_plugin_directory(&root, &to_text(&error)).with_source(error),
                     ));
                 }
             };
@@ -384,7 +385,7 @@ impl Registry {
                     level: DiagnosticLevel::Error,
                     message: message::message_context(
                         &entry.directory.join("manifest.yaml"),
-                        &error,
+                        &to_text(&error),
                     ),
                 });
             }

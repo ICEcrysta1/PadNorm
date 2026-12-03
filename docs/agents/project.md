@@ -24,9 +24,9 @@ Vision_output/
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
-│   │   ├── src/io.rs                   文本与字节读取、排他创建、同目录替换、流式写入、配置读改写和修复写回
+│   │   ├── src/io.rs                   文本与字节读取、缺失时排他创建默认文本、同目录替换、流式写入、配置读改写和修复写回
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
-│   │   ├── src/watch.rs                文件和目录监视、字节快照比较、可中断等待及失败重试
+│   │   ├── src/watch.rs                文件和目录监视、字节快照比较、同一快照的 UTF-8 解码、可中断等待及失败重试
 │   │   └── tests/src/                  文件操作和监视循环的单元测试
 │   ├── iced-controls/                 独立的 Iced 控件、SVG 光效及引线路由包，调用方提供内容、样式、消息及可选动画状态
 │   │   ├── src/
@@ -99,7 +99,7 @@ Vision_output/
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
-│   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
+│   │   ├── errors.rs                   将 files 的文件和路径错误及其他 I/O 错误转换为结构化 Text，保留原始诊断
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
@@ -171,8 +171,7 @@ Vision_output/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
 │   ├── files/
-│   │   ├── mod.rs                     文件读写及持久化模块入口
-│   │   ├── io.rs                      files 包的读写与路径校验入口，保留结构化路径错误
+│   │   ├── mod.rs                     核心配置持久化模块入口，底层文件操作直接使用 files 包
 │   │   ├── background.rs              后台任务、保存登记、向传入的出口投递保存错误及退出等待
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载及原子保存、正式设置生效后同步插件语言
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
@@ -185,7 +184,9 @@ Vision_output/
 ├── tests/                                     正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
-│       ├── integrations/output_test.rs        为各测试创建独立出口，验证通知仅交给传入的接收方
+│       ├── integrations/
+│       │   ├── errors_test.rs                    结构化文件错误、路径上下文及清理失败诊断
+│       │   └── output_test.rs                    验证通知仅交给传入的接收方
 │       ├── mapping/
 │       │   ├── gamepad/
 │       │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流

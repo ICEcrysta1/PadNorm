@@ -7,13 +7,13 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use ::files::read_if_present;
+use ::files::read_text;
+use ::files::repair_file;
+use ::files::save_config;
 use padnorm_message::message;
 
-use super::io::error_at;
-use super::io::read_if_present;
-use super::io::read_text;
-use super::io::repair_file;
-use super::io::save_config;
+use crate::integrations::errors::error_at;
 use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;

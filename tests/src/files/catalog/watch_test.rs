@@ -7,9 +7,10 @@ use std::fs;
 use std::thread;
 use std::time::Duration;
 
+use ::files::WriteMode;
+use ::files::save_file;
+
 use super::*;
-use crate::files::io::WriteMode;
-use crate::files::io::save_file;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
 use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;

@@ -403,14 +403,14 @@ fn gui_config_messages(
     let shutdown = shutdown.clone();
     let result = Background::Detached.run(move || {
         let path = GuiSettings::path_in(&directory);
-        watch::file::<ChangeWatch>(
+        watch::text::<ChangeWatch>(
             &directory,
             Path::new(GUI_CONFIG_FILE),
             // Iced 提前退出时也会丢弃接收端，此时核心停止信号可能还没发出。
             || shutdown.should_stop() || changes.is_closed(),
             |snapshot| {
                 let config = snapshot
-                    .and_then(|snapshot| GuiSettings::parse_snapshot(&path, snapshot))
+                    .and_then(|text| GuiSettings::parse_at(&path, text))
                     .map_err(|error| to_text(&error));
                 if changes.blocking_send(Message::GuiConfig(config)).is_err() {
                     Refresh::Stop

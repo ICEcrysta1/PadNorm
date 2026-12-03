@@ -2,7 +2,6 @@
 
 use std::future::Future;
 use std::io;
-use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::PoisonError;
@@ -90,11 +89,9 @@ impl Background {
                 message
             };
             // 放在阻塞线程内，异步任务被丢弃也会等实际写入结束。
-            let pending = pending.map(Arc::new);
-            let worker = pending.clone();
             let worker_target = target.clone();
             tokio::task::spawn_blocking(move || {
-                let _pending = worker;
+                let _pending = pending;
                 work().map_err(|error| {
                     report(&worker_target, crate::integrations::errors::to_text(&error))
                 })

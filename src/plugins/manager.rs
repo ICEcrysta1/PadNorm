@@ -9,6 +9,8 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use files::checked_target;
+use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
@@ -27,8 +29,7 @@ use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
 use super::registry;
-use crate::files::io::checked_target;
-use crate::files::io::read_text;
+use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 
@@ -46,7 +47,7 @@ fn save(
     output: &Output,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use crate::files::io::save_config;
+    use files::save_config;
 
     let path = preferences_path()?;
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
@@ -171,7 +172,10 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
         })
     })();
     if let Err(error) = result {
-        output.error(Category::Plugin, message::err_plugin_save_usage(&error));
+        output.error(
+            Category::Plugin,
+            message::err_plugin_save_usage(&to_text(&error)),
+        );
     }
 }
 

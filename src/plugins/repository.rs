@@ -11,8 +11,11 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use files::WriteMode;
+use files::checked_target;
+use files::save_file;
+use files::save_stream;
 use padnorm_message::Text;
-use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
@@ -24,10 +27,7 @@ use super::manifest::invalid;
 use super::manifest::validate_identity;
 use super::manifest::validate_manifest;
 use super::manifest::validate_relative_file;
-use crate::files::io::WriteMode;
-use crate::files::io::checked_target;
-use crate::files::io::save_file;
-use crate::files::io::save_stream;
+use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 use crate::settings::apply_draft_diff;
@@ -42,7 +42,7 @@ fn unix_seconds() -> u64 {
         .as_secs()
 }
 
-fn report_source_error(output: &Output, url: &str, error: &impl ToText) {
+fn report_source_error(output: &Output, url: &str, error: &Text) {
     output.error(Category::Plugin, message::message_context(url, error));
 }
 
@@ -319,7 +319,7 @@ impl Catalog {
                                 index.error = None;
                             }
                             Err(error) => {
-                                let error = Text::from(error);
+                                let error = to_text(&error);
                                 report_source_error(output, &index.source.url, &error);
                                 index.error = Some(error);
                             }
@@ -381,7 +381,7 @@ impl Catalog {
                         let changed = match plugin.load_manifest(agent) {
                             Ok(changed) => changed,
                             Err(error) => {
-                                report_source_error(output, source, &error);
+                                report_source_error(output, source, &to_text(&error));
                                 plugin.preview = Preview::Failed;
                                 true
                             }
