@@ -11,8 +11,6 @@ padnorm-core = { workspace = true }
 padnorm-i18n = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
 files = { workspace = true }
 iced-controls = { workspace = true }
 padnorm-plugin-api = { workspace = true }
@@ -20,7 +18,7 @@ serde = { workspace = true }
 serde-saphyr = { workspace = true }
 tokio = { workspace = true }
 
-[target.'cfg(windows)'.dev-dependencies]
+[dev-dependencies]
 iced-controls = { workspace = true, features = ["test-support"] }
 padnorm-platform = { workspace = true, features = ["test-support"] }
 resvg = { workspace = true }

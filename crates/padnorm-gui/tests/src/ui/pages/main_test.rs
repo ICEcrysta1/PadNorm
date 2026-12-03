@@ -64,8 +64,17 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     let mut image = resvg::tiny_skia::Pixmap::new(2, 1).unwrap();
     image.fill(resvg::tiny_skia::Color::from_rgba8(240, 100, 10, 128));
     let png = image.encode_png().unwrap();
-    let mut oversized = png.clone();
-    oversized[16..20].copy_from_slice(&4097u32.to_be_bytes());
+    let invalid_images = [
+        b"return {}".to_vec(),
+        resvg::tiny_skia::Pixmap::new(4097, 1)
+            .unwrap()
+            .encode_png()
+            .unwrap(),
+        resvg::tiny_skia::Pixmap::new(1, 4097)
+            .unwrap()
+            .encode_png()
+            .unwrap(),
+    ];
     let invalid_paths = [
         "../outside.png",
         "https://other.example/icon.png",
@@ -79,15 +88,16 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
             responses.push(("/plugin/images/%E5%9B%BE%E6%A0%87.png", png));
         }
     };
-    preview(manifest.clone(), Some(png));
+    preview(manifest.clone(), Some(png.clone()));
     for path in invalid_paths {
         preview(
             manifest.replace("logo: images/图标.png", &format!("logo: {path}")),
             None,
         );
     }
-    preview(manifest.clone(), Some(b"return {}".to_vec()));
-    preview(manifest.clone(), Some(oversized));
+    for image in &invalid_images {
+        preview(manifest.clone(), Some(image.clone()));
+    }
     preview(manifest.replace("logo: images/图标.png\n", ""), None);
     preview(
         manifest.replace("version: '0.1.0'", "version: '0.2.0'"),
@@ -125,10 +135,14 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         catalog.refresh(
             std::slice::from_ref(&source),
             |_| {},
-            |fetch_logo, _, _| {
-                let decoded =
-                    fetch_logo().and_then(|bytes| bytes.as_deref().map(decode_png).transpose());
-                *logo.lock().unwrap() = Some(decoded);
+            |fetch_logo, _, plugin| {
+                let mut fetched = None;
+                let decoded = load_online_logo(plugin, || {
+                    let bytes = fetch_logo()?;
+                    fetched = bytes.clone();
+                    Ok(bytes)
+                });
+                *logo.lock().unwrap() = Some((decoded, fetched));
             },
             &Output::new(|_| {}),
         );
@@ -141,7 +155,9 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     assert_eq!(preview.sticks.len(), 1);
     assert_eq!(preview.triggers.len(), 1);
     assert_eq!(preview.themes.len(), 1);
-    let logo = logo.unwrap().unwrap().unwrap();
+    let (logo, fetched) = logo.unwrap();
+    assert_eq!(fetched, Some(png));
+    let logo = logo.unwrap().unwrap();
     let iced_controls::render::image::Handle::Rgba {
         width,
         height,
@@ -172,17 +188,24 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     assert!(online.update_sources(&Sources::default()));
     assert!(!online.accepts_logo(&sources, &source.url, &release));
 
-    for _ in 0..invalid_paths.len() + 2 {
+    let check_invalid_logo = |expected_bytes| {
         let (catalog, logo) = refresh();
         assert!(catalog.indexes[0].plugins[0].manifest().is_some());
-        assert_eq!(
-            logo.unwrap().unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
+        let (decoded, fetched) = logo.unwrap();
+        assert_eq!(fetched.as_deref(), expected_bytes);
+        assert_eq!(decoded.unwrap_err().kind(), io::ErrorKind::InvalidData);
+    };
+    for _ in invalid_paths {
+        check_invalid_logo(None);
+    }
+    for image in &invalid_images {
+        check_invalid_logo(Some(image.as_slice()));
     }
     let (catalog, logo) = refresh();
     assert!(catalog.indexes[0].plugins[0].manifest().is_some());
-    assert!(logo.unwrap().unwrap().is_none());
+    let (decoded, fetched) = logo.unwrap();
+    assert!(decoded.unwrap().is_none());
+    assert!(fetched.is_none());
     let (catalog, logo) = refresh();
     assert!(catalog.indexes[0].plugins[0].manifest().is_none());
     assert!(logo.is_none());

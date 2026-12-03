@@ -513,7 +513,7 @@ impl Release {
 }
 
 impl Plugin {
-    /// 从已校验清单获取预览图标，在分配像素缓冲区前校验 PNG 尺寸。
+    /// 从已校验清单获取预览图标的原始字节。
     fn fetch_logo(&self, agent: &ureq::Agent) -> io::Result<Option<Vec<u8>>> {
         let Some(path) = self
             .manifest()
@@ -521,27 +521,11 @@ impl Plugin {
         else {
             return Ok(None);
         };
-        let invalid_png = || invalid(message::err_plugin_preview_png());
-        if !path.to_ascii_lowercase().ends_with(".png") {
-            return Err(invalid_png());
-        }
         let url = self.release().resource_url(path)?;
         let bytes = get(agent, &url)?
             .body_mut()
             .read_to_vec()
             .map_err(io::Error::other)?;
-        if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-            return Err(invalid_png());
-        }
-        let dimensions = bytes.get(16..24).ok_or_else(invalid_png)?;
-        if dimensions
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|value| u32::from_be_bytes(*value) > 4096)
-        {
-            return Err(invalid_png());
-        }
         Ok(Some(bytes))
     }
 

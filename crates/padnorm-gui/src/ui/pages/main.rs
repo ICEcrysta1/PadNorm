@@ -1,6 +1,7 @@
 //! 切换主页面，协调共享 Catalog（配置基线权威）与映射草稿工作区。
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -112,8 +113,7 @@ impl OnlineCatalog {
                             let logo = if let Some(cached) = cached_logos.get(release) {
                                 Ok(Some(cached.clone()))
                             } else {
-                                fetch_logo()
-                                    .and_then(|bytes| bytes.as_deref().map(decode_png).transpose())
+                                load_online_logo(plugin, fetch_logo)
                             };
                             match logo {
                                 Ok(Some(logo)) => publish(Message::RepositoryLogo(
@@ -183,6 +183,42 @@ impl OnlineCatalog {
             }
         }
     }
+}
+
+fn load_online_logo(
+    plugin: &repository::Plugin,
+    fetch_logo: impl FnOnce() -> io::Result<Option<Vec<u8>>>,
+) -> io::Result<Option<image::Handle>> {
+    let invalid_png = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            message::err_plugin_preview_png(),
+        )
+    };
+    if plugin
+        .manifest()
+        .and_then(|manifest| manifest.logo.as_deref())
+        .is_some_and(|path| !path.to_ascii_lowercase().ends_with(".png"))
+    {
+        return Err(invalid_png());
+    }
+    let Some(bytes) = fetch_logo()? else {
+        return Ok(None);
+    };
+    // 解码器按 PNG 声明的尺寸分配像素缓冲区，先检查宽高。
+    let dimensions = bytes
+        .strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+        .and_then(|rest| rest.first_chunk::<8>())
+        .ok_or_else(invalid_png)?;
+    if dimensions
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|value| u32::from_be_bytes(*value) > 4096)
+    {
+        return Err(invalid_png());
+    }
+    decode_png(&bytes).map(Some)
 }
 
 impl MainPage {

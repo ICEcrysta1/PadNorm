@@ -42,7 +42,7 @@ Vision_output/
 │   │   │       ├── circle-check.svg   接入状态图标，直接取自Pen
 │   │   │       └── info.svg           详情提示图标，直接取自Pen
 │   │   └── pages/
-│   │       ├── main.rs                解码并缓存核心提供的在线预览 PNG，过滤过期结果
+│   │       ├── main.rs                校验在线预览图标的 PNG 格式与尺寸，解码并缓存可显示结果，过滤过期结果
 │   │       ├── plugin/
 │   │       │   ├── mod.rs             插件页面与配置表单的模块声明及导出
 │   │       │   ├── configuration.rs   共用声明式配置表单，按多语言字段声明生成开关、单独或并排滑块和指定型号的手柄按钮选择
@@ -96,7 +96,7 @@ Vision_output/
 │           │   ├── manifest.rs                 插件清单读取、声明校验的字段诊断及相对路径校验
 │           │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
-│           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览 PNG 并检查尺寸、比较点分数字版本、按清单下载资源，经 files 包写入安装前暂存目录
+│           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览图标的原始字节、比较点分数字版本、按清单下载资源，经 files 包写入安装前暂存目录
 │           │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │           │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
 │           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知

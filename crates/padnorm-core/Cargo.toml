@@ -20,8 +20,6 @@ serde-saphyr = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
 libloading = { workspace = true }
 padnorm-viiper = { workspace = true }
 padnorm-wait = { workspace = true }
