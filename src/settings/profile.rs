@@ -36,13 +36,13 @@ use crate::plugins::Registry;
 use crate::plugins::validate_id;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PluginSlot {
+pub enum PluginSlot {
     Button(PressSource),
     Axis(Axis),
 }
 
 impl PluginSlot {
-    pub(crate) fn key(self) -> String {
+    pub fn key(self) -> String {
         match self {
             Self::Button(source) => source.key(),
             Self::Axis(axis) => axis.name().into(),
@@ -51,15 +51,15 @@ impl PluginSlot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct PluginOverride {
-    pub(crate) target: ControlId,
+pub struct PluginOverride {
+    pub target: ControlId,
     pub(crate) values: BTreeMap<String, ConfigValue>,
 }
 
-pub(crate) type PluginOverrides = BTreeMap<String, PluginOverride>;
+pub type PluginOverrides = BTreeMap<String, PluginOverride>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Layer {
+pub struct Layer {
     #[serde(default)]
     pub(crate) buttons: BTreeMap<GamepadButton, ButtonBinding>,
     #[serde(default)]
@@ -71,15 +71,15 @@ pub(crate) struct Layer {
 }
 
 impl Layer {
-    pub(crate) fn plugin_config(&self) -> &PluginOverrides {
+    pub fn plugin_config(&self) -> &PluginOverrides {
         &self.plugin_config
     }
 
-    pub(crate) fn plugin_config_mut(&mut self) -> &mut PluginOverrides {
+    pub fn plugin_config_mut(&mut self) -> &mut PluginOverrides {
         &mut self.plugin_config
     }
 
-    pub(crate) fn plugin_target(&self, slot: PluginSlot) -> Option<&ControlId> {
+    pub fn plugin_target(&self, slot: PluginSlot) -> Option<&ControlId> {
         Some(match slot {
             PluginSlot::Axis(axis) => match self.axis(axis) {
                 AxisConfig::Stick(config) => config.plugin.as_ref()?.key(),
@@ -94,7 +94,7 @@ impl Layer {
         })
     }
 
-    pub(crate) fn plugin_fields<'a>(
+    pub fn plugin_fields<'a>(
         &'a self,
         slot: PluginSlot,
         target: &ControlId,
@@ -141,7 +141,7 @@ impl Layer {
         }
     }
 
-    pub(crate) fn set_plugin_value(
+    pub fn set_plugin_value(
         &mut self,
         slot: PluginSlot,
         target: ControlId,
@@ -264,7 +264,7 @@ impl Layer {
         })
     }
 
-    pub(crate) fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
+    pub fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
         match source.into() {
             PressSource::Button(button) => self.buttons.get(&button),
             PressSource::Touchpad(side, action) => {
@@ -273,10 +273,7 @@ impl Layer {
         }
     }
 
-    pub(crate) fn binding_mut(
-        &mut self,
-        source: impl Into<PressSource>,
-    ) -> Option<&mut ButtonBinding> {
+    pub fn binding_mut(&mut self, source: impl Into<PressSource>) -> Option<&mut ButtonBinding> {
         match source.into() {
             PressSource::Button(button) => self.buttons.get_mut(&button),
             PressSource::Touchpad(side, action) => {
@@ -285,7 +282,7 @@ impl Layer {
         }
     }
 
-    pub(crate) fn set_touchpad_binding(
+    pub fn set_touchpad_binding(
         &mut self,
         side: TouchpadSide,
         action: TouchpadAction,
@@ -296,23 +293,23 @@ impl Layer {
         }
     }
 
-    pub(crate) fn touchpad(&self) -> Option<&TouchpadConfig> {
+    pub fn touchpad(&self) -> Option<&TouchpadConfig> {
         self.touchpad.as_ref()
     }
 
-    pub(crate) fn touchpad_mut(&mut self) -> Option<&mut TouchpadConfig> {
+    pub fn touchpad_mut(&mut self) -> Option<&mut TouchpadConfig> {
         self.touchpad.as_mut()
     }
 
-    pub(crate) fn axes(&self) -> impl Iterator<Item = (Axis, &AxisConfig)> {
+    pub fn axes(&self) -> impl Iterator<Item = (Axis, &AxisConfig)> {
         self.axes.iter().map(|(&axis, config)| (axis, config))
     }
 
-    pub(crate) fn axis(&self, axis: Axis) -> &AxisConfig {
+    pub fn axis(&self, axis: Axis) -> &AxisConfig {
         &self.axes[&axis]
     }
 
-    pub(crate) fn edit_axis(&mut self, axis: Axis) -> &mut AxisConfig {
+    pub fn edit_axis(&mut self, axis: Axis) -> &mut AxisConfig {
         self.axes
             .entry(axis)
             .or_insert_with(|| AxisConfig::for_axis(axis))
@@ -326,13 +323,17 @@ pub struct Profile {
     pub(crate) device: Option<String>,
     /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) output: Option<DeviceKind>,
+    pub output: Option<DeviceKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) touchpad_split: Option<bool>,
-    pub(crate) layers: [Layer; 4],
+    pub touchpad_split: Option<bool>,
+    pub layers: [Layer; 4],
 }
 
 impl Profile {
+    pub fn device_id(&self) -> Option<&str> {
+        self.device.as_deref()
+    }
+
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         let mut profile = Self {
             device: None,
@@ -358,11 +359,11 @@ impl Profile {
         });
     }
 
-    pub(crate) fn output_kind(&self, device: &DeviceDefinition) -> DeviceKind {
+    pub fn output_kind(&self, device: &DeviceDefinition) -> DeviceKind {
         self.output.unwrap_or(device.kind)
     }
 
-    pub(crate) fn touchpad_split(&self) -> bool {
+    pub fn touchpad_split(&self) -> bool {
         self.touchpad_split.unwrap_or_default()
     }
 

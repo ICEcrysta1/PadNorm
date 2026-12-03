@@ -7,23 +7,23 @@ use crate::mapping::gamepad::ButtonBinding;
 use crate::mapping::gamepad::Target;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum TouchpadSide {
+pub enum TouchpadSide {
     Left,
     Right,
     Whole,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum TouchpadAction {
+pub enum TouchpadAction {
     Touch,
     Press,
 }
 
 impl TouchpadSide {
-    pub(crate) const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
+    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
     pub(in crate::mapping::gamepad) const HALVES: [Self; 2] = [Self::Left, Self::Right];
 
-    pub(crate) const fn is_active(self, split: bool) -> bool {
+    pub const fn is_active(self, split: bool) -> bool {
         matches!(self, Self::Left | Self::Right) == split
     }
 
@@ -50,7 +50,7 @@ impl TouchpadSide {
 }
 
 impl TouchpadAction {
-    pub(crate) const ALL: [Self; 2] = [Self::Touch, Self::Press];
+    pub const ALL: [Self; 2] = [Self::Touch, Self::Press];
 
     pub(in crate::mapping::gamepad) const fn index(self) -> usize {
         self as usize
@@ -65,7 +65,7 @@ impl TouchpadAction {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) struct TouchpadRegionConfig {
+pub struct TouchpadRegionConfig {
     pub(crate) touch: Option<ButtonBinding>,
     pub(crate) press: Option<ButtonBinding>,
 }
@@ -97,7 +97,7 @@ impl std::ops::IndexMut<TouchpadAction> for TouchpadRegionConfig {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) struct TouchpadConfig {
+pub struct TouchpadConfig {
     #[serde(default)]
     pub(crate) left: TouchpadRegionConfig,
     #[serde(default)]
@@ -107,7 +107,7 @@ pub(crate) struct TouchpadConfig {
 }
 
 impl TouchpadConfig {
-    pub(crate) fn region(&self, side: TouchpadSide) -> &TouchpadRegionConfig {
+    pub fn region(&self, side: TouchpadSide) -> &TouchpadRegionConfig {
         match side {
             TouchpadSide::Left => &self.left,
             TouchpadSide::Right => &self.right,
@@ -115,7 +115,7 @@ impl TouchpadConfig {
         }
     }
 
-    pub(crate) fn region_mut(&mut self, side: TouchpadSide) -> &mut TouchpadRegionConfig {
+    pub fn region_mut(&mut self, side: TouchpadSide) -> &mut TouchpadRegionConfig {
         match side {
             TouchpadSide::Left => &mut self.left,
             TouchpadSide::Right => &mut self.right,

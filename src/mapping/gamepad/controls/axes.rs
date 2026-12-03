@@ -47,13 +47,13 @@ impl<T> std::ops::IndexMut<Axis> for AxisTable<T> {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum AxisConfig {
+pub enum AxisConfig {
     Stick(StickConfig),
     Trigger(TriggerConfig),
 }
 
 impl AxisConfig {
-    pub(crate) fn for_axis(axis: Axis) -> Self {
+    pub fn for_axis(axis: Axis) -> Self {
         match axis.kind() {
             AxisKind::Stick => Self::Stick(StickConfig::default()),
             AxisKind::Trigger => Self::Trigger(TriggerConfig::default()),
@@ -69,7 +69,7 @@ impl AxisConfig {
     }
 
     #[cfg(test)]
-    pub(crate) fn stick_mut(&mut self) -> &mut StickConfig {
+    pub fn stick_mut(&mut self) -> &mut StickConfig {
         let Self::Stick(config) = self else {
             panic!("预期摇杆配置")
         };
@@ -85,7 +85,7 @@ impl AxisConfig {
     }
 
     #[cfg(test)]
-    pub(crate) fn trigger_mut(&mut self) -> &mut TriggerConfig {
+    pub fn trigger_mut(&mut self) -> &mut TriggerConfig {
         let Self::Trigger(config) = self else {
             panic!("预期扳机配置")
         };
@@ -101,10 +101,9 @@ impl AxisConfig {
     }
 }
 
-pub(crate) const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
-pub(crate) const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
+pub const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
+pub const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
 const DEFAULT_POINTS: [[f64; 2]; 1] = [[50.0, 50.0]];
-type CurveMarkers = Vec<(usize, [f64; 2])>;
 
 fn point_order() -> [usize; 5] {
     std::array::from_fn(|index| index)
@@ -112,7 +111,7 @@ fn point_order() -> [usize; 5] {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Curve {
+pub enum Curve {
     #[default]
     Linear,
     EaseIn,
@@ -133,7 +132,7 @@ impl ToText for Curve {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct CurveParameters {
+pub struct CurveParameters {
     pub strength: f64,
     points: Vec<[f64; 2]>,
     /// 控制点在一次编辑中保持固定身份，配置只保存排序后的坐标。
@@ -166,15 +165,15 @@ impl CurveParameters {
         self.strength == 1.0 && self.points == DEFAULT_POINTS
     }
 
-    pub(crate) fn points(&self) -> &[[f64; 2]] {
+    pub fn points(&self) -> &[[f64; 2]] {
         &self.points
     }
 
-    pub(crate) fn point_ids(&self) -> &[usize] {
+    pub fn point_ids(&self) -> &[usize] {
         &self.order[..self.points.len()]
     }
 
-    pub(crate) fn set_point(&mut self, id: usize, [x, y]: [Option<f64>; 2], step: f64) {
+    pub fn set_point(&mut self, id: usize, [x, y]: [Option<f64>; 2], step: f64) {
         let Some(index) = self.point_ids().iter().position(|&key| key == id) else {
             return;
         };
@@ -205,7 +204,7 @@ impl CurveParameters {
     }
 
     /// 最后一个点删除时恢复自定义曲线的默认点，由调用方退出自定义模式。
-    pub(crate) fn remove_point(&mut self, id: usize) -> bool {
+    pub fn remove_point(&mut self, id: usize) -> bool {
         let Some(index) = self.point_ids().iter().position(|&key| key == id) else {
             return false;
         };
@@ -224,7 +223,7 @@ impl CurveParameters {
         self.prepared.take();
     }
 
-    pub(crate) fn set_point_count(&mut self, count: usize) {
+    pub fn set_point_count(&mut self, count: usize) {
         let count = count.clamp(*CURVE_POINT_COUNT.start(), *CURVE_POINT_COUNT.end());
         while self.points.len() < count {
             let span = |i| self.edit_knot(i + 1)[0] - self.edit_knot(i)[0];
@@ -318,36 +317,6 @@ impl CurveParameters {
             interior,
             end,
         }
-    }
-
-    /// 按经过死区和增益的坐标采样，并把每个控制点精确放在曲线上。
-    pub(crate) fn preview(
-        &self,
-        [inner, outer]: [f64; 2],
-        gain: f64,
-        evaluate: impl Fn(f64) -> f64,
-    ) -> (Vec<[f64; 2]>, CurveMarkers) {
-        let position = |x: f64| inner + (outer - inner) * (x / 100.0);
-        let project = |[x, y]: [f64; 2]| [position(x), (y / 100.0 * gain).min(1.0)];
-        let sample = |x| [x, evaluate(x)];
-        let markers = self
-            .point_ids()
-            .iter()
-            .copied()
-            .zip(self.points.iter().copied().map(project))
-            .collect();
-        let prepared = self.prepared();
-        let mut samples = vec![sample(0.0), sample(inner)];
-        for segment in &prepared.segments[..=prepared.len] {
-            // 短区间也保留足够的采样，避免相邻控制点靠近时丢掉弯曲细节。
-            let steps = (segment.span * 2.55).ceil().max(32.0) as u32;
-            for step in 0..steps {
-                let t = f64::from(step) / f64::from(steps);
-                samples.push(sample(position(segment.left[0] + segment.span * t)));
-            }
-        }
-        samples.extend([sample(outer), sample(1.0)]);
-        (samples, markers)
     }
 
     fn validate(&self) -> io::Result<()> {
@@ -481,7 +450,7 @@ fn limited_tangent(delta: f64, adjacent: f64, span: f64, adjacent_span: f64) -> 
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct StickConfig {
+pub struct StickConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::StickTarget>,
     /// 摇杆离中心的径向距离百分比；死区内两个轴一起归零。
@@ -512,7 +481,7 @@ impl Default for StickConfig {
 }
 
 impl StickConfig {
-    pub(crate) const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
+    pub const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.inner_deadzone),
         range: |_| 0.0..=100.0,
         write: |config, value| {
@@ -520,7 +489,7 @@ impl StickConfig {
         },
     };
 
-    pub(crate) const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
+    pub const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.outer_deadzone),
         range: |_| 0.0..=100.0,
         write: |config, value| {
@@ -528,7 +497,7 @@ impl StickConfig {
         },
     };
 
-    pub(crate) const SENSITIVITY: NumberParameter<Self> = NumberParameter {
+    pub const SENSITIVITY: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.sensitivity),
         range: |_| 0.0..=f64::MAX,
         write: |config, value| {
@@ -541,7 +510,7 @@ impl StickConfig {
     }
 
     /// 预览图与插件查询 X 轴正向的摇杆强度，保留协议编码前的精度。
-    pub(crate) fn response_at(&self, strength: f64) -> f64 {
+    pub fn response_at(&self, strength: f64) -> f64 {
         BuiltinStick
             .process(
                 StickInput {
@@ -553,7 +522,7 @@ impl StickConfig {
             .position[0]
     }
 
-    pub(crate) fn response_curve(&self) -> Vec<[f64; 2]> {
+    pub fn response_curve(&self) -> Vec<[f64; 2]> {
         sample_response(|strength| self.response_at(strength))
     }
 
@@ -649,7 +618,7 @@ impl Processor for BuiltinStick {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum TriggerOutput {
+pub enum TriggerOutput {
     #[default]
     Analog,
     Digital,
@@ -666,7 +635,7 @@ impl ToText for TriggerOutput {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct TriggerConfig {
+pub struct TriggerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::TriggerTarget>,
     pub inner_deadzone: f64,
@@ -696,7 +665,7 @@ impl Default for TriggerConfig {
 }
 
 impl TriggerConfig {
-    pub(crate) const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
+    pub const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.inner_deadzone),
         range: |_| 0.0..=100.0,
         write: |config, value| {
@@ -704,7 +673,7 @@ impl TriggerConfig {
         },
     };
 
-    pub(crate) const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
+    pub const OUTER_DEADZONE: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.outer_deadzone),
         range: |_| 0.0..=100.0,
         write: |config, value| {
@@ -712,7 +681,7 @@ impl TriggerConfig {
         },
     };
 
-    pub(crate) const ACTUATION: NumberParameter<Self> = NumberParameter {
+    pub const ACTUATION: NumberParameter<Self> = NumberParameter {
         value: |config| config.actuation,
         range: |_| 0.0..=100.0,
         write: |config, value| config.actuation = Some(value),
@@ -729,7 +698,7 @@ impl TriggerConfig {
     }
 
     /// 模拟行程的连续响应，供实际处理、预览与插件查询共用。
-    pub(crate) fn response_at(&self, strength: f64) -> f64 {
+    pub fn response_at(&self, strength: f64) -> f64 {
         response(
             strength,
             self.inner_deadzone,
@@ -740,7 +709,7 @@ impl TriggerConfig {
     }
 
     /// 从释放到压下依次采样数字输出；原生按下位未知时不推测数字响应。
-    pub(crate) fn response_curve(&self, native_threshold: Option<u8>) -> Option<Vec<[f64; 2]>> {
+    pub fn response_curve(&self, native_threshold: Option<u8>) -> Option<Vec<[f64; 2]>> {
         if self.output_mode == TriggerOutput::Analog {
             return Some(sample_response(|strength| self.response_at(strength)));
         }

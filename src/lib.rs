@@ -1,19 +1,15 @@
 //! 应用生命周期、设备、映射与统一显示出口。
 
 #[cfg(padnorm_desktop)]
-#[path = "ui/assets/mod.rs"]
-mod assets;
-
-#[cfg(padnorm_desktop)]
 pub mod app;
-mod files;
+pub mod files;
 pub mod integrations;
 pub mod mapping;
 pub mod plugins;
 pub mod settings;
-
-#[cfg(padnorm_desktop)]
-pub mod ui;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
 
 #[derive(Debug)]
 enum Cleanup {

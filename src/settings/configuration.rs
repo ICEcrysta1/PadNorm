@@ -58,11 +58,6 @@ impl ControllerState {
     }
 }
 
-// 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
-pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
-pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
-pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
-
 /// 使用系统显示语言，找不到对应译文时使用英语。
 pub fn system_language() -> Language {
     let system = padnorm_platform::locale::ui_language();
@@ -79,7 +74,7 @@ static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
 
 /// 当前应用语言也用于插件的语言环境。
 #[cfg(padnorm_desktop)]
-pub(crate) fn language() -> Language {
+pub fn language() -> Language {
     *LANGUAGE_UPDATES.borrow()
 }
 
@@ -104,7 +99,7 @@ pub(crate) fn subscribe_language() -> watch::Receiver<Language> {
 pub struct Settings {
     /// 保留已开启映射设备的隐藏状态，并在启动及重连时恢复映射。
     #[serde(default = "enabled_by_default")]
-    pub(crate) restore_mapping: bool,
+    pub restore_mapping: bool,
     #[serde(default)]
     pub(crate) controller_state: ControllerState,
     /// 界面语言；缺失时按系统显示语言选择。
@@ -131,10 +126,10 @@ pub struct Settings {
 
 /// 设置页提交的标量改动。空选项表示沿用当前磁盘值。
 #[derive(Default)]
-pub(crate) struct PreferenceChanges {
-    pub(crate) language: Option<Language>,
-    pub(crate) theme: Option<Option<padnorm_plugin_api::ControlId>>,
-    pub(crate) restore_mapping: Option<bool>,
+pub struct PreferenceChanges {
+    pub language: Option<Language>,
+    pub theme: Option<Option<padnorm_plugin_api::ControlId>>,
+    pub restore_mapping: Option<bool>,
 }
 
 fn serialize_theme<S: serde::Serializer>(
@@ -163,7 +158,7 @@ fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-/// 分区宽度与客户区高度使用逻辑像素，加载时修正过小的分区宽度。
+/// 分区宽度与客户区高度使用逻辑像素。
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WindowLayout {
@@ -173,28 +168,11 @@ pub struct WindowLayout {
     pub height: f32,
 }
 
-impl WindowLayout {
-    pub(crate) fn clamp_widths(&mut self) -> bool {
-        let mut changed = false;
-        for (width, minimum) in [
-            (&mut self.left_width, MIN_LEFT_WIDTH),
-            (&mut self.main_width, MIN_MAIN_WIDTH),
-            (&mut self.right_width, MIN_RIGHT_WIDTH),
-        ] {
-            if width.is_finite() && *width < minimum {
-                *width = minimum;
-                changed = true;
-            }
-        }
-        changed
-    }
-}
-
 impl Default for WindowLayout {
     fn default() -> Self {
         Self {
             left_width: 280.0,
-            main_width: MIN_MAIN_WIDTH,
+            main_width: 680.0,
             right_width: 440.0,
             height: 720.0,
         }
@@ -218,14 +196,19 @@ impl Default for DeviceProfiles {
     }
 }
 
-pub(crate) fn is_default_profile(name: &str) -> bool {
+pub fn is_default_profile(name: &str) -> bool {
     name.eq_ignore_ascii_case("default.yaml")
 }
 
 impl Settings {
-    /// 修正分区宽度和设备目录，返回是否需要写回。
+    /// 当前保留映射的设备，用于在设置页展示和清理。
+    pub fn remembered_devices(&self) -> BTreeMap<String, String> {
+        self.controller_state.remembered_devices()
+    }
+
+    /// 补齐设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
-        let mut rewritten = self.window.clamp_widths();
+        let mut rewritten = false;
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())
@@ -283,7 +266,6 @@ impl Settings {
                     *width = fallback;
                 }
             }
-            settings.window.clamp_widths();
         }
         if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
             field!(state, settings.controller_state, mapped);

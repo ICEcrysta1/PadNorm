@@ -28,7 +28,7 @@ static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
 pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Settings {
-    /// 从 EXE 同级 config 加载，补齐设备索引并修正过小的分区宽度。
+    /// 从 EXE 同级 config 加载并补齐设备索引。
     pub fn load() -> io::Result<Self> {
         Self::load_at(&settings_path()?)
     }
@@ -48,7 +48,7 @@ impl Settings {
     }
 
     /// 日常读取只走已应用的内存设置，不读盘；外部编辑由监视事件经 reload_at 热加载进内存。
-    pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
+    pub fn current_at(path: &Path) -> io::Result<Self> {
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
         }
@@ -66,7 +66,7 @@ impl Settings {
     /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
     /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
-    pub(crate) fn reload_at(path: &Path) -> io::Result<Self> {
+    pub fn reload_at(path: &Path) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -165,10 +165,9 @@ impl Settings {
     }
 
     /// 合并内存中的设置并覆盖保存窗口布局。
-    pub(crate) fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
+    pub fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
         Self::update_at(path, |settings| {
             settings.window = window;
-            settings.window.clamp_widths();
             Ok(())
         })
         .map(|_| ())
@@ -176,7 +175,7 @@ impl Settings {
 
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
     /// 调用方在写盘前校验合并后的设置，例如校验最终语言和主题对应的配色。
-    pub(crate) fn save_preferences_at(
+    pub fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
@@ -212,7 +211,7 @@ impl Settings {
 
     /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
     #[cfg(padnorm_desktop)]
-    pub(crate) fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
+    pub fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
         let mut current = Self::current_at(path)?;
         if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
             return Ok(current);
@@ -269,7 +268,7 @@ fn settings_path() -> io::Result<PathBuf> {
 }
 
 /// 所有运行配置相对于实际 EXE 定位，不依赖当前工作目录。
-pub(crate) fn directory() -> io::Result<PathBuf> {
+pub fn directory() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let parent = executable
         .parent()

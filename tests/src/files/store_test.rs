@@ -12,9 +12,6 @@ use super::Settings;
 use super::WindowLayout;
 use crate::files::io::create_if_missing;
 use crate::settings::Language;
-use crate::settings::MIN_LEFT_WIDTH;
-use crate::settings::MIN_MAIN_WIDTH;
-use crate::settings::MIN_RIGHT_WIDTH;
 
 #[test]
 fn remembered_mapping_survives_preferences_and_window_saves() {
@@ -209,58 +206,25 @@ fn window_layout_uses_memory_and_overwrites_external_edits() {
             .window,
         window
     );
-    for (field, minimum) in [
-        ("left_width", MIN_LEFT_WIDTH),
-        ("main_width", MIN_MAIN_WIDTH),
-        ("right_width", MIN_RIGHT_WIDTH),
-    ] {
-        for too_small in [-1.0, 0.0, minimum - 1.0] {
-            let mut edited = saved.clone();
-            let (width, expected) = match field {
-                "left_width" => (
-                    &mut edited.window.left_width,
-                    WindowLayout {
-                        left_width: minimum,
-                        ..window
-                    },
-                ),
-                "main_width" => (
-                    &mut edited.window.main_width,
-                    WindowLayout {
-                        main_width: minimum,
-                        ..window
-                    },
-                ),
-                _ => (
-                    &mut edited.window.right_width,
-                    WindowLayout {
-                        right_width: minimum,
-                        ..window
-                    },
-                ),
-            };
-            *width = too_small;
-            fs::write(&path, serde_saphyr::to_string(&edited).unwrap()).unwrap();
-            let corrected = Settings::load_at(&path).unwrap();
-            assert_eq!(corrected.window, expected);
-            assert!(corrected.debug);
-            assert_eq!(
-                corrected.devices["dualsense_5"],
-                saved.devices["dualsense_5"]
-            );
-            let rewritten = fs::read_to_string(&path).unwrap();
-            assert_eq!(Settings::parse(&rewritten).unwrap().window, expected);
-            assert_eq!(Settings::load_at(&path).unwrap().window, expected);
-            assert_eq!(fs::read_to_string(&path).unwrap(), rewritten);
-            Settings::save_window_at(&path, edited.window).unwrap();
-            assert_eq!(
-                Settings::parse(&fs::read_to_string(&path).unwrap())
-                    .unwrap()
-                    .window,
-                expected
-            );
-        }
-    }
+    let narrow = WindowLayout {
+        left_width: -1.0,
+        main_width: 0.0,
+        right_width: 20.0,
+        ..window
+    };
+    let edited = serde_saphyr::to_string(&Settings {
+        window: narrow,
+        ..saved.clone()
+    })
+    .unwrap();
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(Settings::load_at(&path).unwrap().window, narrow);
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    Settings::save_window_at(&path, narrow).unwrap();
+    let preserved = Settings::read_existing_at(&path).unwrap();
+    assert_eq!(preserved.window, narrow);
+    assert_eq!(preserved.devices, saved.devices);
+    assert_eq!(preserved.debug, saved.debug);
     fs::write(&path, &content).unwrap();
     for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         assert!(

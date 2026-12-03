@@ -208,7 +208,7 @@ impl Worker {
 }
 
 /// 主题回调复用插件工作进程和超时回收，不占用窗口线程或依赖手柄连接。
-pub(crate) fn load_theme(
+pub fn load_theme(
     registry: &Registry,
     selection: &padnorm_plugin_api::ControlId,
     language: crate::settings::Language,
@@ -240,6 +240,20 @@ pub(crate) fn load_theme(
     result
 }
 
+fn worker_command(directory: &std::path::Path, endpoint: &std::ffi::OsStr) -> io::Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?);
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(entry) = crate::test_support::plugin_worker_entry() {
+        command
+            .args(["--exact", entry, "--nocapture"])
+            .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
+            .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
+        return Ok(command);
+    }
+    command.arg("--plugin-worker").arg(directory).arg(endpoint);
+    Ok(command)
+}
+
 async fn supervise(
     directory: std::path::PathBuf,
     start: Request,
@@ -250,14 +264,7 @@ async fn supervise(
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
     let listener = WorkerListener::bind()?;
-    let mut command = Command::new(std::env::current_exe()?);
-    #[cfg(not(test))]
-    command
-        .arg("--plugin-worker")
-        .arg(&directory)
-        .arg(listener.endpoint());
-    #[cfg(test)]
-    tests::configure_worker(&mut command, &directory, listener.endpoint());
+    let mut command = worker_command(&directory, listener.endpoint())?;
     let (mut child, _guard) = spawn_worker(&mut command)?;
     let result = async {
         let connection = tokio::select! {

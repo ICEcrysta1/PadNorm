@@ -53,7 +53,7 @@ impl Drop for PendingSave {
 }
 
 /// 后台工作的关闭语义由实际影响决定，界面共用结果投递。
-pub(crate) enum Background {
+pub enum Background {
     Save(Category, Output),
     Refresh(std::time::Duration),
     Detached,
@@ -64,7 +64,7 @@ impl Background {
         clippy::disallowed_methods,
         reason = "后台阻塞工作与保存登记共用执行入口"
     )]
-    pub(crate) fn run<T: Send + 'static>(
+    pub fn run<T: Send + 'static>(
         self,
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T, Text>> {
@@ -105,7 +105,7 @@ impl Background {
     }
 }
 
-pub(crate) fn stop_refreshes() {
+pub fn stop_refreshes() {
     SAVES.lock().unwrap_or_else(PoisonError::into_inner).closing = true;
 }
 

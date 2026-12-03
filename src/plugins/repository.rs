@@ -42,12 +42,6 @@ fn unix_seconds() -> u64 {
         .as_secs()
 }
 
-/// 距上次抓取的秒数，系统时间回拨时按零处理。
-#[cfg(padnorm_desktop)]
-pub(crate) fn age_since(timestamp: u64) -> u64 {
-    unix_seconds().saturating_sub(timestamp)
-}
-
 fn report_source_error(output: &Output, url: &str, error: &impl ToText) {
     output.error(Category::Plugin, message::message_context(url, error));
 }
@@ -127,7 +121,7 @@ impl Sources {
 
     /// 按 url 三方合并第三方仓库：草稿改过的仓库（启停/新增/删除）优先，草稿未触碰的
     /// 仓库采纳外部值，外部其它改动得以保留。顺序先随外部、再补草稿独有的新增。
-    pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
+    pub fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
         fn find<'a>(sources: &'a Sources, url: &str) -> Option<&'a Source> {
             sources.third_party.iter().find(|source| source.url == url)
         }
@@ -156,7 +150,7 @@ impl Sources {
 
 /// 远端清单的发布身份。只有匹配该身份的预览可复用或用于下载。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
-pub(crate) struct Release {
+pub struct Release {
     pub guid: String,
     pub version: String,
     pub download_url: String,
@@ -164,7 +158,7 @@ pub(crate) struct Release {
 
 /// online_repo.yaml 的展示摘要及发布身份。
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-pub(crate) struct Listing {
+pub struct Listing {
     pub id: String,
     pub name: padnorm_plugin_api::LocalizedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -184,19 +178,18 @@ pub(crate) struct Listing {
 
 /// 校验后的声明与原文一起缓存，安装直接使用同一份数据。
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct VerifiedManifest {
+pub struct VerifiedManifest {
     manifest: Manifest,
     text: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Preview {
+pub enum Preview {
     #[default]
     Pending,
     Failed,
     Ready {
         package: Arc<VerifiedManifest>,
-        logo: Option<Arc<super::PngIcon>>,
     },
 }
 
@@ -216,26 +209,22 @@ impl From<Listing> for Plugin {
 }
 
 impl Plugin {
-    pub(crate) fn release(&self) -> &Release {
+    pub fn listing(&self) -> &Listing {
+        &self.listing
+    }
+
+    pub fn release(&self) -> &Release {
         &self.listing.release
     }
 
-    pub(crate) fn manifest(&self) -> Option<&Manifest> {
+    pub fn manifest(&self) -> Option<&Manifest> {
         match &self.preview {
-            Preview::Ready { package, .. } => Some(&package.manifest),
+            Preview::Ready { package } => Some(&package.manifest),
             _ => None,
         }
     }
 
-    #[cfg(any(padnorm_desktop, test))]
-    pub(crate) fn logo(&self) -> Option<&Arc<super::PngIcon>> {
-        match &self.preview {
-            Preview::Ready { logo, .. } => logo.as_ref(),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn is_preview_pending(&self) -> bool {
+    pub fn is_preview_pending(&self) -> bool {
         matches!(self.preview, Preview::Pending)
     }
 }
@@ -255,7 +244,7 @@ pub struct Catalog {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum Update {
+pub enum Update {
     Index(Index),
     Preview {
         source: String,
@@ -267,15 +256,16 @@ pub(crate) enum Update {
 #[derive(Clone, Copy)]
 enum PreviewStage {
     Manifest,
-    Logo,
+    Verified,
 }
 
 impl Catalog {
-    /// 清单先发布，随后并发补齐声明和图标；同步请求由后台任务调用。
-    pub(crate) fn refresh(
+    /// 先发布清单，再发布校验后的声明；后续处理排在尚未开始的声明请求之后。
+    pub fn refresh(
         &mut self,
         sources: &[Source],
         publish: impl Fn(Update) + Sync,
+        on_verified: impl Fn(&ureq::Agent, &str, &Plugin) + Sync,
         output: &Output,
     ) {
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -348,13 +338,14 @@ impl Catalog {
                 })
                 .collect()
         });
-        self.refresh_plugins(&agent, &publish, output);
+        self.refresh_plugins(&agent, &publish, &on_verified, output);
     }
 
     fn refresh_plugins(
         &mut self,
         agent: &ureq::Agent,
         publish: &(impl Fn(Update) + Sync),
+        on_verified: &(impl Fn(&ureq::Agent, &str, &Plugin) + Sync),
         output: &Output,
     ) {
         let plugins: VecDeque<_> = self
@@ -383,20 +374,16 @@ impl Catalog {
                         let Some((stage, source, plugin)) = next else {
                             break;
                         };
-                        let result = match stage {
-                            PreviewStage::Manifest => plugin.load_manifest(agent),
-                            PreviewStage::Logo => plugin.load_logo(agent),
-                        };
-                        let changed = match result {
+                        if matches!(stage, PreviewStage::Verified) {
+                            on_verified(agent, source, plugin);
+                            continue;
+                        }
+                        let changed = match plugin.load_manifest(agent) {
                             Ok(changed) => changed,
                             Err(error) => {
                                 report_source_error(output, source, &error);
-                                if matches!(stage, PreviewStage::Manifest) {
-                                    plugin.preview = Preview::Failed;
-                                    true
-                                } else {
-                                    false
-                                }
+                                plugin.preview = Preview::Failed;
+                                true
                             }
                         };
                         if changed {
@@ -406,12 +393,11 @@ impl Catalog {
                                 preview: plugin.preview.clone(),
                             });
                         }
-                        if matches!(stage, PreviewStage::Manifest) && plugin.manifest().is_some() {
-                            // 图标排在尚未开始的能力请求之后，不等待慢能力请求全部结束。
+                        if plugin.manifest().is_some() {
                             pending
                                 .lock()
                                 .unwrap_or_else(PoisonError::into_inner)
-                                .push_back((PreviewStage::Logo, source, plugin));
+                                .push_back((PreviewStage::Verified, source, plugin));
                         }
                     }
                 });
@@ -419,7 +405,7 @@ impl Catalog {
         });
     }
 
-    pub(crate) fn update(&mut self, update: Update) {
+    pub fn update(&mut self, update: Update) {
         match update {
             Update::Index(index) => {
                 if let Some(current) = self
@@ -482,6 +468,11 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
 }
 
 impl Release {
+    /// 基于清单地址解析相对文件，并按 URL 路径编码文件名。
+    pub fn resource_url(&self, path: &str) -> io::Result<String> {
+        file_url(&self.download_url, path)
+    }
+
     fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<VerifiedManifest> {
         http_url(&self.download_url)?;
         let content = agent
@@ -512,52 +503,8 @@ impl Plugin {
         }
         self.preview = Preview::Ready {
             package: Arc::new(self.release().fetch_manifest(agent)?),
-            logo: None,
         };
         Ok(true)
-    }
-
-    fn load_logo(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
-        let Preview::Ready { package, logo } = &mut self.preview else {
-            return Ok(false);
-        };
-        if logo.is_some() {
-            return Ok(false);
-        }
-        if let Some(path) = &package.manifest.logo {
-            // 只获取声明中的 PNG，能力、配置和主题预览均不调用插件逻辑。
-            if !path.to_ascii_lowercase().ends_with(".png") {
-                return Err(invalid(message::err_plugin_preview_png()));
-            }
-            let url = file_url(&self.listing.release.download_url, path)?;
-            let bytes = agent
-                .get(&url)
-                .header("User-Agent", "PadNorm")
-                .call()
-                .map_err(io::Error::other)?
-                .body_mut()
-                .read_to_vec()
-                .map_err(io::Error::other)?;
-            // 在 PNG 解码分配像素缓冲区前限制尺寸。
-            if bytes.get(..16) != Some(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-                return Err(invalid(message::err_plugin_preview_png()));
-            }
-            let dimensions = bytes
-                .get(16..24)
-                .ok_or_else(|| invalid(message::err_plugin_preview_png()))?;
-            if dimensions
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .any(|value| u32::from_be_bytes(*value) > 4096)
-            {
-                return Err(invalid(message::err_plugin_preview_png()));
-            }
-            let image = resvg::tiny_skia::Pixmap::decode_png(&bytes).map_err(io::Error::other)?;
-            *logo = Some(Arc::new(super::PngIcon::from_pixmap(image)));
-            return Ok(true);
-        }
-        Ok(false)
     }
 }
 
@@ -569,7 +516,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
         .into();
     // 预览已下载并校验过清单时直接复用；未预览或预览失败才重新获取。
     let package = match &plugin.preview {
-        Preview::Ready { package, .. } => package.clone(),
+        Preview::Ready { package } => package.clone(),
         _ => Arc::new(plugin.release().fetch_manifest(&agent)?),
     };
     let manifest = &package.manifest;
@@ -583,7 +530,7 @@ pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
             continue;
         }
         let target = checked_target(Some(destination), Path::new(file))?;
-        let url = file_url(&plugin.release().download_url, file)?;
+        let url = plugin.release().resource_url(file)?;
         let mut response = agent
             .get(&url)
             .header("User-Agent", "PadNorm")

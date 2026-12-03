@@ -1,8 +1,8 @@
 //! 文件读写与配置持久化入口。
 
-pub(crate) mod background;
-pub(crate) mod catalog;
+pub mod background;
+pub mod catalog;
 pub(crate) mod io;
 mod store;
 
-pub(crate) use store::directory;
+pub use store::directory;

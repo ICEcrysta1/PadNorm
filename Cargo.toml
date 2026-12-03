@@ -2,6 +2,7 @@
 members = [
     "crates/files",
     "crates/iced-controls",
+    "crates/padnorm-gui",
     "crates/padnorm-i18n",
     "crates/padnorm-message",
     "crates/padnorm-platform",
@@ -10,6 +11,7 @@ members = [
     "crates/padnorm-wait",
     "crates/padnorm-windows-support",
 ]
+default-members = [".", "crates/padnorm-gui"]
 exclude = ["plugins"]
 resolver = "3"
 
@@ -125,16 +127,16 @@ unwrap_used = "warn"
 [lints]
 workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 files = { workspace = true }
-iced-controls = { workspace = true }
-padnorm-i18n = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-viiper = { workspace = true }
 padnorm-wait = { workspace = true }
-resvg = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
 mlua = { workspace = true }
@@ -145,6 +147,6 @@ libloading = { workspace = true }
 sdl3-sys = { workspace = true }
 
 [dev-dependencies]
-iced-controls = { workspace = true, features = ["test-support"] }
+padnorm-i18n = { workspace = true }
 padnorm-platform = { workspace = true, features = ["test-support"] }
 padnorm-viiper = { workspace = true, features = ["test-support"] }

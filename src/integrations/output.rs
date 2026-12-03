@@ -85,8 +85,6 @@ pub enum Event {
         language: Option<Language>,
         text: Text,
     },
-    #[cfg(padnorm_desktop)]
-    AppFailure(Text),
 }
 
 /// 前端提供一个接收显示事件的回调，将出口显式传给产生事件的任务。
@@ -122,7 +120,7 @@ impl Output {
         (self.0)(event);
     }
 
-    pub(crate) fn error(&self, category: Category, message: impl Into<Text>) {
+    pub fn error(&self, category: Category, message: impl Into<Text>) {
         self.emit(Event::Notification(Notification {
             category,
             level: Level::Error,
@@ -131,7 +129,7 @@ impl Output {
     }
 
     #[cfg(padnorm_desktop)]
-    pub(crate) fn warning(&self, category: Category, message: impl Into<Text>) {
+    pub fn warning(&self, category: Category, message: impl Into<Text>) {
         self.emit(Event::Notification(Notification {
             category,
             level: Level::Warning,

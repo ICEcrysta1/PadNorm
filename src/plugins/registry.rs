@@ -1,4 +1,4 @@
-//! 插件条目、控件索引、图标与不可变注册快照。
+//! 插件条目、控件索引与不可变注册快照。
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -25,7 +25,6 @@ use padnorm_plugin_api::Manifest;
 
 use super::manifest::apply_config_value;
 use super::manifest::invalid;
-use super::manifest::name_text;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_id;
@@ -60,7 +59,6 @@ pub struct Registry {
     pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
     locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
     pub(crate) preferences: BTreeMap<String, Preference>,
-    icons: BTreeMap<PathBuf, Arc<PngIcon>>,
 }
 
 /// 安装来源只决定目录和管理页面，插件及映射身份仍使用 GUID。
@@ -90,11 +88,16 @@ pub struct PluginEntry {
     pub(crate) updated_at: Option<std::time::SystemTime>,
     /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
     pub(crate) manifest_text: Option<String>,
-    /// 图标与配置文件的加载时元数据；任一变化都触发重新解码。
-    pub(crate) assets: Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>,
+    /// 配置文件的加载时元数据，与清单原文一起决定能否复用配置。
+    configuration_stamp: Option<(std::time::SystemTime, u64)>,
 }
 
 impl PluginEntry {
+    /// 已安装清单的修改时间，随注册快照读取。
+    pub fn updated_at(&self) -> Option<std::time::SystemTime> {
+        self.updated_at
+    }
+
     /// 仅表示能力声明注册成功，不代表脚本正在运行或全局启用。
     pub fn is_registered(&self) -> bool {
         self.manifest.is_some()
@@ -102,32 +105,6 @@ impl PluginEntry {
                 .diagnostics
                 .iter()
                 .any(|item| item.level == DiagnosticLevel::Error)
-    }
-}
-
-/// 解码后的 PNG 由宿主持有，界面直接使用 RGBA 像素，不在逐帧绘制时读文件。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PngIcon {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
-
-impl PngIcon {
-    pub(super) fn from_pixmap(image: resvg::tiny_skia::Pixmap) -> Self {
-        let rgba = image
-            .pixels()
-            .iter()
-            .flat_map(|pixel| {
-                let pixel = pixel.demultiply();
-                [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
-            })
-            .collect();
-        Self {
-            width: image.width(),
-            height: image.height(),
-            rgba,
-        }
     }
 }
 
@@ -206,10 +183,10 @@ pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
 macro_rules! control_target {
     ($name:ident, $field:ident, $list:ident, $kind:expr) => {
         #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
-        pub(crate) struct $name(Arc<ControlId>);
+        pub struct $name(Arc<ControlId>);
 
         impl $name {
-            pub(crate) fn key(&self) -> &ControlId {
+            pub fn key(&self) -> &ControlId {
                 &self.0
             }
             pub(crate) fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
@@ -219,7 +196,7 @@ macro_rules! control_target {
                 self.location(registry).map(|(plugin, _)| plugin)
             }
             #[cfg(padnorm_desktop)]
-            pub(crate) fn declaration<'a>(
+            pub fn declaration<'a>(
                 &self,
                 registry: &'a Registry,
             ) -> Option<(&'a Manifest, &'a ControlDeclaration)> {
@@ -245,7 +222,7 @@ macro_rules! control_target {
             }
         }
         impl Registry {
-            pub(crate) fn $list(&self) -> &[$name] {
+            pub fn $list(&self) -> &[$name] {
                 &self.$field
             }
         }
@@ -344,39 +321,27 @@ impl Registry {
                 diagnostics: Vec::new(),
                 updated_at,
                 manifest_text: None,
-                assets: Vec::new(),
+                configuration_stamp: None,
             };
             let result = (|| {
                 let manifest = manifest?;
                 entry.manifest = Some(manifest.clone());
-                let assets = asset_metadata(&manifest, &entry.directory);
-                // 清单原文与图标/配置文件均未变化时，复用已解码结果，
-                // 单插件变更不再重扫全库。
+                let configuration_stamp = configuration_stamp(&manifest, &entry.directory);
+                // 清单和配置文件未变化时复用既有配置。
                 let reusable = previous.and_then(|previous| {
                     previous
                         .entries
                         .iter()
-                        .find(|item| {
+                        .any(|item| {
                             item.directory == entry.directory
                                 && item.is_registered()
                                 && item.manifest_text.is_some()
                                 && item.manifest_text == content
-                                && item.assets == assets
+                                && (manifest.config.is_none() || configuration_stamp.is_some())
+                                && item.configuration_stamp == configuration_stamp
                         })
-                        .map(|entry| (entry, previous))
+                        .then_some(previous)
                 });
-                if let Some((previous_entry, previous)) = reusable {
-                    entry.diagnostics = previous_entry.diagnostics.clone();
-                    for (path, icon) in previous
-                        .icons
-                        .iter()
-                        .filter(|(path, _)| path.starts_with(&entry.directory))
-                    {
-                        registry.icons.insert(path.clone(), icon.clone());
-                    }
-                } else {
-                    entry.diagnostics = registry.load_icons(&manifest, &entry.directory);
-                }
                 if conflicts.contains(&manifest.guid) {
                     let incumbent = previous.and_then(|registry| {
                         registry
@@ -396,7 +361,7 @@ impl Registry {
                     }
                 }
                 let configuration = match reusable {
-                    Some((_, previous)) => previous
+                    Some(previous) => previous
                         .configurations
                         .get(&manifest.guid)
                         .cloned()
@@ -404,7 +369,7 @@ impl Registry {
                     None => read_configuration(&entry.directory, &manifest)?,
                 };
                 entry.manifest_text = content.clone();
-                entry.assets = assets;
+                entry.configuration_stamp = configuration_stamp;
                 let guid = manifest.guid.clone();
                 registry.register_manifest(manifest, entry.directory.clone())?;
                 registry.configurations.insert(guid, configuration);
@@ -493,12 +458,12 @@ impl Registry {
             })
     }
 
-    pub(crate) fn enabled(&self, guid: &str) -> bool {
+    pub fn enabled(&self, guid: &str) -> bool {
         self.preferences.get(guid).is_none_or(|item| item.enabled)
     }
 
     #[cfg(padnorm_desktop)]
-    pub(crate) fn last_used(&self, guid: &str) -> u64 {
+    pub fn last_used(&self, guid: &str) -> u64 {
         self.preferences.get(guid).map_or(0, |item| item.last_used)
     }
 
@@ -510,12 +475,16 @@ impl Registry {
         })
     }
 
+    pub fn has_theme(&self, selection: &ControlId) -> bool {
+        self.theme_plugin(selection).is_some()
+    }
+
     /// 按目录顺序返回两种安装来源的条目，包括声明失败的插件。
     pub fn entries(&self) -> &[PluginEntry] {
         &self.entries
     }
 
-    pub(crate) fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
+    pub fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
         let mut configuration = self.configurations.get(guid).cloned().unwrap_or_default();
         configuration
             .fields
@@ -543,59 +512,6 @@ impl Registry {
 
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
-    }
-
-    fn load_icons(&mut self, manifest: &Manifest, directory: &Path) -> Vec<Diagnostic> {
-        let mut diagnostics = Vec::new();
-        let paths: BTreeSet<_> = manifest
-            .logo
-            .iter()
-            .chain(
-                manifest
-                    .buttons
-                    .iter()
-                    .chain(&manifest.sticks)
-                    .chain(&manifest.triggers)
-                    .filter_map(|control| control.icon.as_ref()),
-            )
-            .collect();
-        for file in paths {
-            let path = Path::new(file);
-            match checked_target(Some(directory), path)
-                .and_then(|path| resvg::tiny_skia::Pixmap::load_png(path).map_err(io::Error::other))
-            {
-                Ok(image) => {
-                    self.icons
-                        .insert(directory.join(path), Arc::new(PngIcon::from_pixmap(image)));
-                }
-                Err(error) => diagnostics.push(Diagnostic {
-                    plugin: Some(manifest.guid.clone()),
-                    level: DiagnosticLevel::Warning,
-                    message: message::err_plugin_icon(
-                        &name_text(manifest),
-                        &directory.join(path),
-                        &error,
-                    ),
-                }),
-            }
-        }
-        diagnostics
-    }
-
-    pub fn logo(&self, entry: &PluginEntry) -> Option<&PngIcon> {
-        self.logo_asset(entry).map(Arc::as_ref)
-    }
-
-    pub(crate) fn logo_asset(&self, entry: &PluginEntry) -> Option<&Arc<PngIcon>> {
-        let path = entry.manifest.as_ref()?.logo.as_ref()?;
-        self.icons.get(&entry.directory.join(path))
-    }
-
-    #[cfg(padnorm_desktop)]
-    pub(crate) fn button_icon(&self, target: &ButtonTarget) -> Option<&Arc<PngIcon>> {
-        let (plugin, control) = target.location(self)?;
-        let path = self.manifests[plugin].buttons[control].icon.as_ref()?;
-        self.icons.get(&self.directories[plugin].join(path))
     }
 
     /// 自动枚举各插件表，保留每张表内的声明顺序和显示名称。
@@ -641,37 +557,15 @@ fn device(
         .ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
-/// 图标与配置文件的加载时元数据；与清单原文一起构成目录复用判据。
-fn asset_metadata(
+fn configuration_stamp(
     manifest: &Manifest,
     directory: &Path,
-) -> Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)> {
-    let mut paths: BTreeSet<_> = manifest
-        .logo
-        .iter()
-        .chain(
-            manifest
-                .buttons
-                .iter()
-                .chain(&manifest.sticks)
-                .chain(&manifest.triggers)
-                .filter_map(|control| control.icon.as_ref()),
-        )
-        .collect();
-    if let Some(config) = &manifest.config {
-        paths.insert(config);
-    }
-    paths
-        .into_iter()
-        .map(|path| {
-            let path = Path::new(path);
-            let meta = checked_target(Some(directory), path)
-                .and_then(fs::metadata)
-                .ok()
-                .and_then(|m| m.modified().ok().map(|modified| (modified, m.len())));
-            (path.to_owned(), meta)
-        })
-        .collect()
+) -> Option<(std::time::SystemTime, u64)> {
+    let path = Path::new(manifest.config.as_deref()?);
+    let metadata = checked_target(Some(directory), path)
+        .and_then(fs::metadata)
+        .ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
 }
 
 #[cfg(test)]

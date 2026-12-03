@@ -14,12 +14,7 @@ pub(crate) fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result
         let kind = error.kind();
         match error.downcast::<PathError>() {
             Ok(error) => {
-                let detail = match &error {
-                    PathError::Relative(path) => message::err_path_relative(&path.display()),
-                    PathError::Parent(path) => message::err_path_parent(&path.display()),
-                    PathError::Outside(path) => message::err_path_outside(&path.display()),
-                    PathError::Link(path) => message::err_path_link(&path.display()),
-                };
+                let detail = crate::integrations::errors::path_error(&error);
                 io::Error::new(kind, detail.with_source(error))
             }
             Err(error) => error,

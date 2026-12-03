@@ -2,8 +2,6 @@
 
 use std::io;
 
-#[cfg(padnorm_desktop)]
-use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::Control;
 use serde::Deserialize;
@@ -23,7 +21,7 @@ use crate::mapping::ValidationError;
 /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum GamepadButton {
+pub enum GamepadButton {
     South,
     East,
     West,
@@ -122,50 +120,7 @@ impl GamepadButton {
         }
     }
 
-    #[cfg(padnorm_desktop)]
-    pub(crate) fn label(self, model: DeviceKind) -> padnorm_message::Text {
-        let xbox = model == DeviceKind::Xbox360 && model.output_buttons().contains(&self);
-        match (xbox, self) {
-            (_, Self::DpadUp) => message::mapping_dpad_up(),
-            (_, Self::DpadRight) => message::mapping_dpad_right(),
-            (_, Self::DpadDown) => message::mapping_dpad_down(),
-            (_, Self::DpadLeft) => message::mapping_dpad_left(),
-            (true, Self::South) => message::xbox_a(),
-            (true, Self::East) => message::xbox_b(),
-            (true, Self::West) => message::xbox_x(),
-            (true, Self::North) => message::xbox_y(),
-            (true, Self::LeftShoulder) => message::xbox_lb(),
-            (true, Self::RightShoulder) => message::xbox_rb(),
-            (true, Self::LeftTrigger) => message::xbox_lt(),
-            (true, Self::RightTrigger) => message::xbox_rt(),
-            (true, Self::LeftStick) => message::xbox_ls(),
-            (true, Self::RightStick) => message::xbox_rs(),
-            (true, Self::Select) => message::xbox_back(),
-            (true, Self::Start) => message::xbox_start(),
-            (true, Self::Home) => message::xbox_guide(),
-            (false, Self::South) => message::dualsense_cross(),
-            (false, Self::East) => message::dualsense_circle(),
-            (false, Self::West) => message::dualsense_square(),
-            (false, Self::North) => message::dualsense_triangle(),
-            (false, Self::LeftShoulder) => message::dualsense_l1(),
-            (false, Self::RightShoulder) => message::dualsense_r1(),
-            (false, Self::LeftTrigger) => message::dualsense_l2(),
-            (false, Self::RightTrigger) => message::dualsense_r2(),
-            (false, Self::LeftStick) => message::dualsense_l3(),
-            (false, Self::RightStick) => message::dualsense_r3(),
-            (false, Self::Select) => message::dualsense_create(),
-            (false, Self::Start) => message::dualsense_options(),
-            (false, Self::Home) => message::dualsense_ps(),
-            (_, Self::Microphone) => message::dualsense_mute(),
-            (_, Self::TouchpadClick) => message::dualsense_touchpad_press(),
-            (_, Self::LeftFunction) => message::dualsense_fn_left(),
-            (_, Self::RightFunction) => message::dualsense_fn_right(),
-            (_, Self::LeftPaddle) => message::dualsense_rear_left(),
-            (_, Self::RightPaddle) => message::dualsense_rear_right(),
-        }
-    }
-
-    pub(crate) fn control(self) -> Control {
+    pub fn control(self) -> Control {
         Control::Button(match self {
             Self::South => Button::South,
             Self::East => Button::East,
@@ -201,7 +156,7 @@ impl GamepadButton {
         }
     }
 
-    pub(crate) const fn trigger_axis(self) -> Option<Axis> {
+    pub const fn trigger_axis(self) -> Option<Axis> {
         match self {
             Self::LeftTrigger => Some(Axis::LeftTrigger),
             Self::RightTrigger => Some(Axis::RightTrigger),
@@ -212,7 +167,7 @@ impl GamepadButton {
 
 /// 可触发按键行为的来源。触摸板动作和实体按键通过这一个身份查找绑定。
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum PressSource {
+pub enum PressSource {
     Button(GamepadButton),
     Touchpad(TouchpadSide, TouchpadAction),
 }
@@ -250,14 +205,14 @@ impl PressSource {
         }
     }
 
-    pub(crate) fn key(self) -> String {
+    pub fn key(self) -> String {
         match self {
             Self::Button(button) => format!("button_{}", button.name()),
             Self::Touchpad(side, action) => format!("touchpad_{}_{}", side.name(), action.name()),
         }
     }
 
-    pub(crate) fn output_button(self) -> GamepadButton {
+    pub fn output_button(self) -> GamepadButton {
         match self {
             Self::Button(button) => button,
             Self::Touchpad(..) => GamepadButton::TouchpadClick,
@@ -318,7 +273,7 @@ impl From<GamepadButton> for Target {
 /// 所有映射目标统一使用所属协议或设备类别作为唯一字段。
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
-pub(crate) enum Target {
+pub enum Target {
     Gamepad {
         gamepad: GamepadButton,
     },
@@ -389,7 +344,7 @@ impl<'de> Deserialize<'de> for Target {
 }
 
 impl Target {
-    pub(crate) fn is_supported_by(&self, output: DeviceKind) -> bool {
+    pub fn is_supported_by(&self, output: DeviceKind) -> bool {
         match self {
             Self::Gamepad { gamepad } => output.output_buttons().contains(gamepad),
             _ => true,

@@ -54,7 +54,7 @@ impl Shutdown {
         self.request();
     }
 
-    pub(crate) async fn finish(mut self) {
+    pub async fn finish(mut self) {
         let shutdown = self.clone();
         let _ = Background::Detached
             .run(move || {

@@ -7,7 +7,6 @@ use padnorm_i18n::render_in;
 use padnorm_message::Language;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::Control;
-use padnorm_plugin_api::DiagnosticLevel;
 
 use super::*;
 use crate::integrations::output::Event;
@@ -100,10 +99,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(!installed_directory.join("settings/private.yaml").exists());
         assert_eq!(installed.entries().len(), 1);
         assert!(installed.entries()[0].is_registered());
-        assert_eq!(
-            installed.entries()[0].diagnostics[0].level,
-            DiagnosticLevel::Warning
-        );
+        assert!(installed.entries()[0].diagnostics.is_empty());
         assert!(!installed.enabled(GUID));
         let expected = installed.configuration(GUID);
         assert_eq!(expected.fields.len(), 3);

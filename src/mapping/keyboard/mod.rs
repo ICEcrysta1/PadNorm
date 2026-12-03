@@ -4,5 +4,5 @@
 pub(crate) mod outputs;
 mod state;
 
-pub(crate) use state::Key;
+pub use state::Key;
 pub(crate) use state::State;

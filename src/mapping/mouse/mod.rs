@@ -4,5 +4,5 @@
 pub(crate) mod outputs;
 mod state;
 
-pub(crate) use state::Action;
+pub use state::Action;
 pub(crate) use state::State;

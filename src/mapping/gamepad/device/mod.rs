@@ -4,7 +4,7 @@
 mod error;
 #[cfg(padnorm_desktop)]
 mod hiding;
-pub(crate) mod models;
+pub mod models;
 #[cfg(padnorm_desktop)]
 mod runtime;
 #[cfg(padnorm_desktop)]

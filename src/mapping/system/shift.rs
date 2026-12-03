@@ -12,7 +12,7 @@ use crate::mapping::gamepad::Target;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Button {
+pub enum Button {
     Shift0,
     Shift1,
     Shift2,
@@ -20,10 +20,9 @@ pub(crate) enum Button {
 }
 
 impl Button {
-    pub(crate) const ALL: &'static [Self] =
-        &[Self::Shift0, Self::Shift1, Self::Shift2, Self::Shift3];
+    pub const ALL: &'static [Self] = &[Self::Shift0, Self::Shift1, Self::Shift2, Self::Shift3];
 
-    pub(crate) const fn layer(self) -> usize {
+    pub const fn layer(self) -> usize {
         match self {
             Self::Shift0 => 0,
             Self::Shift1 => 1,

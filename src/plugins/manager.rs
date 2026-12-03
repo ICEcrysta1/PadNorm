@@ -67,7 +67,7 @@ fn save(
     Ok(())
 }
 
-pub(crate) fn set_enabled(
+pub fn set_enabled(
     guid: &str,
     enabled: bool,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
@@ -101,7 +101,7 @@ pub(crate) fn set_enabled(
 }
 
 /// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
-pub(crate) fn save_configuration(
+pub fn save_configuration(
     directory: &Path,
     expected: &Configuration,
     configuration: Configuration,
@@ -180,13 +180,13 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
 }
 
 /// 安装能力声明文件清单中的 Lua、模块及图片。
-pub(crate) fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
+pub fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
     let _operation = begin_operation()?;
     install_directory(manifest_path, wake, PluginSource::Offline, None, output)
 }
 
 /// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
-pub(crate) fn install_online(
+pub fn install_online(
     plugin: &super::repository::Plugin,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
@@ -397,7 +397,7 @@ fn install_directory(
     result
 }
 
-pub(crate) fn uninstall(
+pub fn uninstall(
     path: &Path,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,

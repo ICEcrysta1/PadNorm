@@ -9,27 +9,33 @@ mod mapper;
 pub(crate) mod outputs;
 mod target;
 
-pub(crate) use controls::NumberParameter;
-pub(crate) use controls::axes::AxisConfig;
-pub(crate) use controls::axes::Curve;
-pub(crate) use controls::axes::StickConfig;
-pub(crate) use controls::axes::TriggerConfig;
-pub(crate) use controls::axes::TriggerOutput;
-pub(crate) use controls::buttons::ButtonBinding;
-pub(crate) use controls::touchpad::TouchpadAction;
-pub(crate) use controls::touchpad::TouchpadSide;
+pub use controls::NumberParameter;
+pub use controls::axes::AxisConfig;
+pub use controls::axes::CURVE_POINT_COUNT;
+pub use controls::axes::CURVE_STRENGTH;
+pub use controls::axes::Curve;
+pub use controls::axes::CurveParameters;
+pub use controls::axes::StickConfig;
+pub use controls::axes::TriggerConfig;
+pub use controls::axes::TriggerOutput;
+pub use controls::buttons::ButtonBinding;
+pub use controls::touchpad::TouchpadAction;
+pub use controls::touchpad::TouchpadConfig;
+pub use controls::touchpad::TouchpadRegionConfig;
+pub use controls::touchpad::TouchpadSide;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::Battery;
+pub use device::Battery;
 #[cfg(padnorm_desktop)]
 pub use device::Command;
 #[cfg(padnorm_desktop)]
 pub use device::DeviceError;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::DeviceStatus;
+pub use device::DeviceStatus;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::DeviceUpdate;
+pub use device::DeviceUpdate;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::Phase;
+pub use device::Phase;
+pub use device::models;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
@@ -39,10 +45,10 @@ pub(crate) use inputs::Input;
 pub(crate) use inputs::RawInput;
 pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Mapper;
-pub(crate) use padnorm_plugin_api::Axis;
+pub use padnorm_plugin_api::Axis;
 pub(crate) use padnorm_plugin_api::AxisInput;
 pub(crate) use padnorm_plugin_api::AxisKind;
-pub(crate) use target::GamepadButton;
-pub(crate) use target::PressSource;
+pub use target::GamepadButton;
+pub use target::PressSource;
 pub(super) use target::PressTable;
-pub(crate) use target::Target;
+pub use target::Target;

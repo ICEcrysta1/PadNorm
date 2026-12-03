@@ -13,17 +13,26 @@ pub(crate) mod runtime;
 #[cfg(padnorm_desktop)]
 mod worker;
 
+#[cfg(padnorm_desktop)]
+pub use manager::install;
+#[cfg(padnorm_desktop)]
+pub use manager::install_online;
+#[cfg(padnorm_desktop)]
+pub use manager::save_configuration;
+#[cfg(padnorm_desktop)]
+pub use manager::set_enabled;
+#[cfg(padnorm_desktop)]
+pub use manager::uninstall;
 pub(crate) use manifest::apply_config_value;
 pub(crate) use manifest::validate_id;
 pub(crate) use protocol::PluginInput;
-pub(crate) use registry::ButtonTarget;
+pub use registry::ButtonTarget;
 pub use registry::Diagnostic;
 pub use registry::PluginEntry;
 pub use registry::PluginSource;
-pub use registry::PngIcon;
 pub use registry::Registry;
-pub(crate) use registry::StickTarget;
-pub(crate) use registry::TriggerTarget;
+pub use registry::StickTarget;
+pub use registry::TriggerTarget;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::directory;
 #[cfg(padnorm_desktop)]
@@ -33,5 +42,11 @@ pub(crate) use registry::publish_current;
 pub use registry::registry;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::registry_version;
+#[cfg(padnorm_desktop)]
+pub use runtime::PluginPhase;
+#[cfg(padnorm_desktop)]
+pub use runtime::load_theme;
+#[cfg(all(padnorm_desktop, any(test, feature = "test-support")))]
+pub(crate) use worker::run as run_test_worker;
 #[cfg(padnorm_desktop)]
 pub(crate) use worker::run_if_requested;

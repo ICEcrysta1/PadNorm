@@ -18,6 +18,7 @@ use padnorm_plugin_api::Manifest;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
 
+#[cfg(padnorm_desktop)]
 pub(super) fn name_text(manifest: &Manifest) -> Text {
     Text::localized(
         manifest.name.0.clone(),

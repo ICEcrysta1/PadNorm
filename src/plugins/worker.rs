@@ -36,7 +36,7 @@ pub(crate) fn run_if_requested(output: &Output) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(super) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
+pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

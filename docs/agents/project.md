@@ -14,12 +14,13 @@ Vision_output/
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
-├── Cargo.toml                          主程序及显示版本、workspace 和各组件依赖
+├── Cargo.toml                          核心包元信息、workspace 依赖和默认构建成员
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按目标启用桌面组件并提供 Windows 图形子系统和 UTF-8 链接资源
+├── build.rs                            按目标启用核心桌面能力
 ├── crates/
+│   ├── padnorm-gui/                    桌面前端、正式启动入口、素材与测试，详见下方目录树
 │   ├── files/                          仅依赖标准库的通用文件包
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作和结构化错误
@@ -74,10 +75,10 @@ Vision_output/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
 │   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可，写入 Cargo 产物目录
+│   │   ├── build.rs                   编译并传递 UTF-8 进程清单，准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
-│   │   ├── src/                        窗口、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
+│   │   ├── src/                        原生窗口与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-wait/                   主程序与 Windows 支持包共用的同步等待原语
 │   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
@@ -93,142 +94,24 @@ Vision_output/
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
 ├── config/
 │   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
-├── src/                                正式程序、界面、设备、映射与设置
-│   ├── main.rs                         启动桌面前端，其他平台由入口渲染平台不可用诊断
-│   ├── lib.rs                          导出 mapping、plugins 和 settings，声明统一显示出口与 Windows UI，合并操作与回滚错误
+├── src/                                核心库、设备、映射与设置
+│   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
 │   │   ├── errors.rs                   从 I/O 错误提取结构化 Text，保留原始诊断供显示出口渲染
-│   │   ├── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
-│   │   └── presentation.rs             通知文案键及按指定语言选择插件声明中的多语言字段
+│   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
+│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照及依清单建立的控件索引
 │   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验、按指定语言解析插件声明译文
+│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
-│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项加载并复用已校验预览、按manifest相对files列表下载且不绑定服务器
+│   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、提供预览资源来源、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── app.rs                          分派隐藏任务，启动配置监视和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
-│   ├── ui/                             Windows Iced窗口、左侧设备入口与公共控件
-│   │   ├── mod.rs                      界面模块声明与应用窗口入口
-│   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── display.rs                  创建并传递桌面显示出口、初始化界面语言，状态交给窗口、通知交给弹窗队列，诊断经翻译后写入终端
-│   │   ├── messages/
-│   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
-│   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
-│   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 三栏布局与属性栏、订阅 Screen 并分发设备和配置事件、向 SVG 动画提供可见性与缩放状态、退出时关闭刷新并保存窗口布局
-│   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
-│   │   ├── pages/
-│   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
-│   │   │   ├── left.rs                 设备实例选择、连接与电量、应用窗口分发的设备状态、设备接管、工作空间导航及设置入口、调试预览
-│   │   │   ├── main.rs                 映射工作区、插件与设置页面切换，统一维护在线仓库目录和刷新并分发跨页事件与注册快照
-│   │   │   ├── catalog/                共享的映射配置列表面板，跨页复用状态
-│   │   │   │   ├── mod.rs              配置列表模块声明与导出
-│   │   │   │   ├── state.rs            配置操作、各型号配置基线、设备选区、后台写入门控、过期结果过滤和外部修改补同步
-│   │   │   │   └── view/               配置列表视图
-│   │   │   │       ├── mod.rs          配置列表视图模块的声明与导出
-│   │   │   │       ├── list.rs         左侧配置列表、拖动排序与固定默认项、配置名称和图标显示
-│   │   │   │       └── menu.rs         新增导入、重命名复制导出及重置删除菜单，维护当前输入行
-│   │   │   ├── plugin/
-│   │   │   │   ├── mod.rs              插件页面与声明式配置模块声明及导出
-│   │   │   │   ├── configuration.rs    共用声明式配置表单，生成多语言开关、单独或并排滑块及指定型号的手柄按钮选择
-│   │   │   │   ├── state/
-│   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
-│   │   │   │   │   ├── message.rs      页面操作与后台结果消息
-│   │   │   │   │   └── page.rs         插件快照、配置草稿、选区、快照图标、任务门控、安装启停卸载与在线更新
-│   │   │   │   └── view/
-│   │   │   │       ├── mod.rs          插件视图模块声明
-│   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
-│   │   │   │       ├── local.rs        本地安装项、分组与排序
-│   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
-│   │   │   │       ├── properties.rs   本地插件详情、状态、能力与配置
-│   │   │   │       └── components.rs   共用搜索、排序、分组标题、图标和能力控件
-│   │   │   ├── setting/
-│   │   │   │   ├── mod.rs              设置页模块声明与导出
-│   │   │   │   ├── state/
-│   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
-│   │   │   │   │   ├── message.rs      设置操作、重载、主题校验及后台结果消息
-│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、后台主题校验与回退、保存与重载、外部变更合并
-│   │   │   │   └── view/
-│   │   │   │       ├── mod.rs          设置视图模块声明与导出
-│   │   │   │       ├── layout.rs       页面布局与保存、撤销重载及恢复默认操作
-│   │   │   │       ├── repositories.rs 在线仓库及来源刷新状态
-│   │   │   │       ├── mappings.rs     持久映射总开关与已记忆设备列表
-│   │   │   │       └── appearance.rs   语言、主题及下拉选项
-│   │   │   └── mapping/
-│   │   │       ├── mod.rs              映射页面、工作区和控件选区的模块声明及导出
-│   │   │       ├── state/
-│   │   │       │   ├── mod.rs          状态与消息模块声明及导出
-│   │   │       │   ├── message.rs      草稿、绑定、曲线编辑及后台结果消息
-│   │   │       │   ├── page.rs         映射草稿与差异、配置基线同步、外部修改冲突及保存
-│   │   │       │   ├── selection.rs    控件选区、轴身份及插件绑定槽位
-│   │   │       │   └── workspace.rs    按型号保留草稿、分发消息并应用目录基线
-│   │   │       └── view/
-│   │   │           ├── mod.rs          映射视图模块声明与导出
-│   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射工作区和属性栏入口
-│   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
-│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
-│   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
-│   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
-│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
-│   │   ├── assets/                     界面图标、输入图标及手柄轮廓和布局
-│   │   │   ├── mod.rs                  声明素材分类模块，由库入口供设备与界面共用
-│   │   │   ├── navigation/             页面入口、菜单与选择图标
-│   │   │   │   ├── mod.rs                嵌入导航图标
-│   │   │   │   └── Vector/              导航 SVG 素材
-│   │   │   │       ├── arrow-down-wide-narrow.svg 从Pen导出的插件排序图标
-│   │   │   │       ├── ellipsis.svg         更多操作菜单的横向三点图标
-│   │   │   │       ├── file.svg             未激活映射配置的文件图标
-│   │   │   │       ├── gamepad.svg          侧栏设备和映射页入口
-│   │   │   │       ├── layers.svg           从Pen导出的全局配置图标
-│   │   │   │       ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
-│   │   │   │       ├── settings.svg         侧栏设置入口的齿轮图标
-│   │   │   │       ├── sliders-horizontal.svg 映射属性栏的参数图标
-│   │   │   │       └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
-│   │   │   ├── action/                 操作图标
-│   │   │   │   ├── mod.rs                嵌入操作图标
-│   │   │   │   └── Vector/              操作 SVG 素材
-│   │   │   │       ├── check.svg        从Pen导出的保存确认图标
-│   │   │   │       ├── copy.svg         配置复制的白色叠页图标
-│   │   │   │       ├── download.svg     在线插件下载及配置导入共用图标，与Pen使用同一Lucide轮廓
-│   │   │   │       ├── export.svg       配置导出的向上箭头图标
-│   │   │   │       ├── pencil.svg       配置重命名的白色编辑图标
-│   │   │   │       ├── plus.svg         从Pen导出的安装与新建映射配置共用图标
-│   │   │   │       ├── refresh-cw.svg   从Pen导出的仓库检查更新图标
-│   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
-│   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
-│   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
-│   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
-│   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
-│   │   │   ├── keys/                    映射页和插件配置共用的按键图标
-│   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按型号选取手柄按键图标并为按键 SVG 换色
-│   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   └── status/                 状态与提示图标
-│   │   │       ├── mod.rs                嵌入状态图标
-│   │   │       └── Vector/              状态 SVG 素材
-│   │   │           ├── battery.svg          设备卡片的电池外壳
-│   │   │           ├── circle-check.svg     从Pen导出的插件接入状态图标
-│   │   │           ├── circle-dot.svg       当前映射配置的激活标记图标
-│   │   │           ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
-│   │   │           ├── info.svg             从Pen导出的详情提示图标
-│   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
-│   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
-│   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
-│   │   │   ├── mod.rs                  标题栏模块声明与导出
-│   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
-│   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
-│   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材、手柄光效样式和插件颜色覆盖校验，继承控件包尺寸和圆角
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
 │   │   ├── validation.rs               映射配置校验的结构化错误
@@ -324,39 +207,12 @@ Vision_output/
 │       │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
 │       │   └── mouse/outputs/native_test.rs        鼠标按钮与有符号滚轮步长
 │       ├── plugins/
-│       │   ├── registry_test.rs                   清单、控件注册、图标、映射保留与资产路径
+│       │   ├── registry_test.rs                   清单、控件注册、映射保留与资产路径
 │       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
 │       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
 │       │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
 │       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
 │       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
-│       ├── ui/
-│       │   ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
-│       │   ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
-│       │   ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
-│       │   ├── pages/
-│       │   │   ├── left_test.rs                   设备选择、调试预览与电量渲染
-│       │   │   ├── main_test.rs                   在线仓库过期增量及完成结果的归属回归
-│       │   │   ├── catalog/
-│       │   │   │   ├── state_test.rs              基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、结构化通知断言
-│       │   │   │   └── view/
-│       │   │   │       └── menu_test.rs           菜单目标、关闭时机、图标菜单惰性和滚动隔离
-│       │   │   ├── mapping/
-│       │   │   │   ├── state/
-│       │   │   │   │   ├── page_test.rs          草稿与外部基线冲突、连续外部变更及逐层差异
-│       │   │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步
-│       │   │   │   └── view/
-│       │   │   │       ├── diagram_test.rs       布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
-│       │   │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
-│       │   │   │       └── properties_test.rs    切换选区后的曲线属性栏首帧
-│       │   │   ├── plugin/
-│       │   │   │   ├── state/page_test.rs        配置基线变化丢弃草稿
-│       │   │   │   └── view/online_test.rs       数字版本比较不下调
-│       │   │   └── setting/
-│       │   │       └── state/page_test.rs        过期主题结果、映射删除及晚到索引
-│       │   ├── titlebar/
-│       │   │   └── native_test.rs                 首帧前的原生客户区与透明顶栏底色
-│       │   └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 │       ├── files/
 │       │   ├── background_test.rs                应用后台保存任务排空与失败通知
 │       │   ├── store_test.rs                     映射记忆、布局及偏好落盘与热加载
@@ -401,6 +257,155 @@ Vision_output/
 │           ├── offline/                本地安装插件，专属本地管理列表
 │           └── online/                 在线下载插件，专属在线管理列表
 └── .tmp/                               本地临时文件，不入库
+
+crates/padnorm-gui/
+├── Cargo.toml                          桌面前端依赖与 padnorm 二进制声明
+├── src/
+│   ├── main.rs                        声明图形子系统，调用前端启动入口
+│   ├── ui/                            Iced 窗口、左侧设备入口与公共控件
+│   │   ├── mod.rs                      界面模块声明与应用窗口入口
+│   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
+│   │   ├── display.rs                 创建桌面显示出口、初始化界面语言、选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列
+│   │   ├── messages/
+│   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
+│   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
+│   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、恢复与保存时约束分区最小宽度、订阅 Screen 并分发设备和配置事件、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并保存窗口布局
+│   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
+│   │   ├── pages/
+│   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
+│   │   │   ├── left.rs                 设备实例选择、连接与电量、应用窗口分发的设备状态、设备接管、工作空间导航及设置入口、调试预览
+│   │   │   ├── main.rs                 映射工作区、插件与设置页面切换，刷新在线仓库目录并加载和缓存预览 PNG，分发跨页事件与注册快照
+│   │   │   ├── catalog/                共享的映射配置列表面板，跨页复用状态
+│   │   │   │   ├── mod.rs              配置列表模块声明与导出
+│   │   │   │   ├── state.rs            配置操作、各型号配置基线、设备选区、后台写入门控、过期结果过滤和外部修改补同步
+│   │   │   │   └── view/               配置列表视图
+│   │   │   │       ├── mod.rs          配置列表视图模块的声明与导出
+│   │   │   │       ├── list.rs         左侧配置列表、拖动排序与固定默认项、配置名称和图标显示
+│   │   │   │       └── menu.rs         新增导入、重命名复制导出及重置删除菜单，维护当前输入行
+│   │   │   ├── plugin/
+│   │   │   │   ├── mod.rs              插件页面与声明式配置模块声明及导出
+│   │   │   │   ├── configuration.rs    共用声明式配置表单，生成多语言开关、单独或并排滑块及指定型号的手柄按钮选择
+│   │   │   │   ├── images.rs           校验本地插件图片路径，读取和解码 PNG、复用图片句柄并记录图标警告
+│   │   │   │   ├── state/
+│   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
+│   │   │   │   │   ├── message.rs      页面操作与后台结果消息
+│   │   │   │   │   └── page.rs         插件快照、配置草稿、选区、快照图标、任务门控、安装启停卸载与在线更新
+│   │   │   │   └── view/
+│   │   │   │       ├── mod.rs          插件视图模块声明
+│   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
+│   │   │   │       ├── local.rs        本地安装项、分组与排序
+│   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
+│   │   │   │       ├── properties.rs   本地插件详情、状态、能力与配置
+│   │   │   │       └── components.rs   共用搜索、排序、分组标题、图标和能力控件
+│   │   │   ├── setting/
+│   │   │   │   ├── mod.rs              设置页模块声明与导出
+│   │   │   │   ├── state/
+│   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
+│   │   │   │   │   ├── message.rs      设置操作、重载、主题校验及后台结果消息
+│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、后台主题校验与回退、保存与重载、外部变更合并
+│   │   │   │   └── view/
+│   │   │   │       ├── mod.rs          设置视图模块声明与导出
+│   │   │   │       ├── layout.rs       页面布局与保存、撤销重载及恢复默认操作
+│   │   │   │       ├── repositories.rs 在线仓库及来源刷新状态
+│   │   │   │       ├── mappings.rs     持久映射总开关与已记忆设备列表
+│   │   │   │       └── appearance.rs   语言、主题及下拉选项
+│   │   │   └── mapping/
+│   │   │       ├── mod.rs              映射页面、工作区和控件选区的模块声明及导出
+│   │   │       ├── state/
+│   │   │       │   ├── mod.rs          状态与消息模块声明及导出
+│   │   │       │   ├── message.rs      草稿、绑定、曲线编辑及后台结果消息
+│   │   │       │   ├── page.rs         映射草稿与差异、配置基线同步、外部修改冲突及保存
+│   │   │       │   ├── selection.rs    控件选区、轴身份及插件绑定槽位
+│   │   │       │   └── workspace.rs    按型号保留草稿、分发消息并应用目录基线
+│   │   │       └── view/
+│   │   │           ├── mod.rs          映射视图模块声明与导出
+│   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射工作区和属性栏入口
+│   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
+│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
+│   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
+│   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
+│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
+│   │   ├── assets/                     界面图标、输入图标及手柄轮廓和布局
+│   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
+│   │   │   ├── navigation/             页面入口、菜单与选择图标
+│   │   │   │   ├── mod.rs                嵌入导航图标
+│   │   │   │   └── Vector/              导航 SVG 素材
+│   │   │   │       ├── arrow-down-wide-narrow.svg 从Pen导出的插件排序图标
+│   │   │   │       ├── ellipsis.svg         更多操作菜单的横向三点图标
+│   │   │   │       ├── file.svg             未激活映射配置的文件图标
+│   │   │   │       ├── gamepad.svg          侧栏设备和映射页入口
+│   │   │   │       ├── layers.svg           从Pen导出的全局配置图标
+│   │   │   │       ├── plugin.svg           插件页入口和插件映射目标，支持按主题改色
+│   │   │   │       ├── settings.svg         侧栏设置入口的齿轮图标
+│   │   │   │       ├── sliders-horizontal.svg 映射属性栏的参数图标
+│   │   │   │       └── triangle-down.svg    设置页选择器的紧贴视口下拉箭头
+│   │   │   ├── action/                 操作图标
+│   │   │   │   ├── mod.rs                嵌入操作图标
+│   │   │   │   └── Vector/              操作 SVG 素材
+│   │   │   │       ├── check.svg        从Pen导出的保存确认图标
+│   │   │   │       ├── copy.svg         配置复制的白色叠页图标
+│   │   │   │       ├── download.svg     在线插件下载及配置导入共用图标，与Pen使用同一Lucide轮廓
+│   │   │   │       ├── export.svg       配置导出的向上箭头图标
+│   │   │   │       ├── pencil.svg       配置重命名的白色编辑图标
+│   │   │   │       ├── plus.svg         从Pen导出的安装与新建映射配置共用图标
+│   │   │   │       ├── refresh-cw.svg   从Pen导出的仓库检查更新图标
+│   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
+│   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
+│   │   │   │       └── x.svg            取消映射配置的创建或重命名
+│   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
+│   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
+│   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
+│   │   │   ├── keys/                    映射页和插件配置共用的按键图标
+│   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
+│   │   │   │   ├── icons.rs             按型号选取手柄按键名称和图标，并为按键 SVG 换色
+│   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   └── status/                 状态与提示图标
+│   │   │       ├── mod.rs                嵌入状态图标
+│   │   │       └── Vector/              状态 SVG 素材
+│   │   │           ├── battery.svg          设备卡片的电池外壳
+│   │   │           ├── circle-check.svg     从Pen导出的插件接入状态图标
+│   │   │           ├── circle-dot.svg       当前映射配置的激活标记图标
+│   │   │           ├── circle-x.svg         从Pen导出的插件单条错误诊断图标
+│   │   │           ├── info.svg             从Pen导出的详情提示图标
+│   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
+│   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
+│   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
+│   │   │   ├── mod.rs                  标题栏模块声明与导出
+│   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
+│   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
+│   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材、手柄光效样式和插件颜色覆盖校验，继承控件包尺寸和圆角
+│   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
+└── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
+    └── ui/
+        ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
+        ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
+        ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
+        ├── pages/
+        │   ├── left_test.rs                   设备选择、调试预览与电量渲染
+        │   ├── main_test.rs                   在线仓库过期增量及完成结果的归属回归、按已校验清单加载预览 PNG
+        │   ├── catalog/
+        │   │   ├── state_test.rs              基线加载与错误隔离、跨页后台同步、配置操作busy守卫与写回语义、改名保护与取消、过期Synced代际守门、busy期间外部修改暂存重读补同步、结构化通知断言
+        │   │   └── view/
+        │   │       └── menu_test.rs           菜单目标、关闭时机、图标菜单惰性和滚动隔离
+        │   ├── mapping/
+        │   │   ├── state/
+        │   │   │   ├── page_test.rs          草稿与外部基线冲突、连续外部变更及逐层差异
+        │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步
+        │   │   └── view/
+        │   │       ├── diagram_test.rs       布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
+        │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
+        │   │       └── properties_test.rs    切换选区后的曲线属性栏首帧
+        │   ├── plugin/
+        │   │   ├── state/page_test.rs        配置基线变化丢弃草稿
+        │   │   └── view/online_test.rs       数字版本比较不下调
+        │   └── setting/
+        │       └── state/page_test.rs        过期主题结果、映射删除及晚到索引
+        └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
 ```
 
 只允许修改目录树
