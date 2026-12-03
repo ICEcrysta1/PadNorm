@@ -4,6 +4,7 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
@@ -20,6 +21,7 @@ use super::menu;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
+use crate::ui::pages::left::SIDEBAR_NAV_PADDING;
 use crate::ui::theme::Palette;
 
 impl Catalog {
@@ -80,6 +82,7 @@ impl Catalog {
                 button::Tone::Text,
             )
             .width(Fill)
+            .padding(Padding::ZERO.left(SIDEBAR_NAV_PADDING))
             .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
             let item = row![
                 entry,

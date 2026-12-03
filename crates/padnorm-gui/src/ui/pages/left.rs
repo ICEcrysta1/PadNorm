@@ -46,6 +46,7 @@ use crate::ui::theme;
 use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
 
+pub(super) const SIDEBAR_NAV_PADDING: f32 = 10.0;
 const SIDEBAR_ICON_SIZE: u32 = 17;
 static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
@@ -267,7 +268,7 @@ impl Sidebar {
                 )
                 .width(Fill)
                 .height(40)
-                .padding(10)
+                .padding(SIDEBAR_NAV_PADDING)
                 .on_press(Message::Navigate(page))
                 .into()
             }),
