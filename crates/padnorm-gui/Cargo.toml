@@ -6,10 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "padnorm"
-path = "src/main.rs"
-
 [dependencies]
 padnorm-core = { workspace = true }
 padnorm-i18n = { workspace = true }

@@ -78,7 +78,7 @@ cargo build --release --locked
 .\target\release\padnorm.exe
 ```
 
-Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。开发时可直接使用 `cargo run --locked`。
+Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。Windows 上由 Cargo 直接启动所选环境的基础解释器。开发时可直接使用 `cargo run --locked`。
 
 虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
 

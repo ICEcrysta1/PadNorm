@@ -31,26 +31,7 @@ fn main() -> io::Result<()> {
     let cache = profile.with_file_name("sdl3");
     let script = Path::new("scripts/prepare_sdl.py");
     println!("cargo:rerun-if-changed={}", script.display());
-    let (venv, system_python) = if cfg!(windows) {
-        ("../../.venv/Scripts/python.exe", "python.exe")
-    } else {
-        ("../../.venv/bin/python3", "python3")
-    };
-    let run = |python| {
-        Command::new(python)
-            .args(["-I", "-S", "-X", "utf8"])
-            .arg(script)
-            .arg(&cache)
-            .status()
-    };
-    let status = run(system_python).or_else(|error| {
-        if error.kind() == io::ErrorKind::NotFound && Path::new(venv).is_file() {
-            println!("cargo:rerun-if-changed={venv}");
-            run(venv)
-        } else {
-            Err(error)
-        }
-    })?;
+    let status = padnorm_build::run_python(|python| python.arg(script).arg(&cache).status())?;
     if !status.success() {
         return Err(io::Error::other("准备 SDL3 运行库失败"));
     }

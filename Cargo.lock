@@ -2037,6 +2037,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "padnorm-app"
+version = "0.1.0"
+dependencies = [
+ "padnorm-gui",
+]
+
+[[package]]
+name = "padnorm-build"
+version = "0.1.0"
+
+[[package]]
 name = "padnorm-core"
 version = "0.1.0"
 dependencies = [
@@ -2110,6 +2121,7 @@ version = "0.1.0"
 dependencies = [
  "files",
  "libloading",
+ "padnorm-build",
 ]
 
 [[package]]
@@ -2122,6 +2134,7 @@ version = "0.1.0"
 dependencies = [
  "files",
  "libloading",
+ "padnorm-build",
  "padnorm-wait",
  "raw-window-handle",
  "serde",

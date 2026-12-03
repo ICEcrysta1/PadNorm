@@ -2,6 +2,8 @@
 members = [
     "crates/files",
     "crates/iced-controls",
+    "crates/padnorm-app",
+    "crates/padnorm-build",
     "crates/padnorm-core",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
@@ -26,6 +28,7 @@ publish = false
 # 内部
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
+padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
 padnorm-core = { path = "crates/padnorm-core" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }

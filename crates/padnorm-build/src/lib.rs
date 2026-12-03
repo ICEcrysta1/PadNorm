@@ -1,0 +1,51 @@
+//! 工作区共用的 Cargo 构建辅助接口。
+
+use std::io;
+use std::path::Path;
+use std::process::Command;
+use std::process::Stdio;
+
+const STANDARD_LIBRARY: [&str; 4] = ["-I", "-S", "-X", "utf8"];
+
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+pub fn run_python<T>(invoke: impl Fn(&mut Command) -> io::Result<T>) -> io::Result<T> {
+    let (system, venv) = if cfg!(windows) {
+        ("python.exe", "../../.venv/Scripts/python.exe")
+    } else {
+        ("python3", "../../.venv/bin/python3")
+    };
+    let run = |python| invoke(command(python)?.args(STANDARD_LIBRARY));
+    run(system).or_else(|error| {
+        if error.kind() == io::ErrorKind::NotFound && Path::new(venv).is_file() {
+            println!("cargo:rerun-if-changed={venv}");
+            run(venv)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+fn command(python: &str) -> io::Result<Command> {
+    if !cfg!(windows) {
+        return Ok(Command::new(python));
+    }
+
+    // 构建脚本只用标准库。直接从 Cargo 启动基础解释器，避免继承虚拟环境启动器的文件访问限制。
+    let detected = Command::new(python)
+        .args(STANDARD_LIBRARY)
+        .args(["-c", "import sys; print(sys._base_executable)"])
+        .stderr(Stdio::inherit())
+        .output()?;
+    if !detected.status.success() {
+        return Err(io::Error::other(format!(
+            "无法解析 Python 基础解释器（{}）",
+            detected.status
+        )));
+    }
+    let path = std::str::from_utf8(&detected.stdout).map_err(io::Error::other)?;
+    let executable = Path::new(path.trim_end_matches(['\r', '\n']));
+    if !executable.is_absolute() || !executable.is_file() {
+        return Err(io::Error::other("Python 未返回有效的基础解释器路径"));
+    }
+    Ok(Command::new(executable))
+}

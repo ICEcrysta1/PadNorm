@@ -4,7 +4,6 @@ use std::env;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Command;
 use std::process::Stdio;
 
 use files::copy_if_changed;
@@ -34,25 +33,12 @@ fn main() -> io::Result<()> {
         .find(|path| path.ends_with("build"))
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))?;
-    let (venv, system_python) = if cfg!(windows) {
-        ("../../.venv/Scripts/python.exe", "python.exe")
-    } else {
-        ("../../.venv/bin/python3", "python3")
-    };
-    let run = |python| {
-        Command::new(python)
-            .args(["-I", "-S", "-X", "utf8", script])
+    let built = padnorm_build::run_python(|python| {
+        python
+            .arg(script)
             .arg(profile)
             .stderr(Stdio::inherit())
             .output()
-    };
-    let built = run(system_python).or_else(|error| {
-        if error.kind() == io::ErrorKind::NotFound && Path::new(venv).is_file() {
-            println!("cargo:rerun-if-changed={venv}");
-            run(venv)
-        } else {
-            Err(error)
-        }
     })?;
     if !built.status.success() {
         return Err(io::Error::other("构建 VIIPER 运行库失败"));

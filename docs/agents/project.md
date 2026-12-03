@@ -19,8 +19,12 @@ Vision_output/
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── crates/
+│   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
+│   ├── padnorm-build/                  VIIPER 和 Windows 支持包共用的 Cargo 构建依赖
+│   │   ├── Cargo.toml                  共享构建包元信息
+│   │   └── src/lib.rs                  定位 Python，Windows 上直接启动所选环境的基础解释器
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
-│   ├── padnorm-gui/                    桌面前端、正式启动入口、素材与测试，详见下方目录树
+│   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，详见下方目录树
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
@@ -76,7 +80,7 @@ Vision_output/
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
 │   │   └── src/                        导出各项服务，为 files 适配目录通知，提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   编译并传递 UTF-8 进程清单，准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可
+│   │   ├── build.rs                   编译并传递 UTF-8 进程清单，通过 padnorm-build 启动 SDL3 准备脚本，部署 SDL3、LLVM-MinGW 运行库及 SDL3 许可
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── scripts/
 │   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可
@@ -86,7 +90,7 @@ Vision_output/
 │   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
 │   │   └── tests/src/lib_test.rs        探测间隔、截止时间、中断与错误返回
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
-│   │   ├── build.rs                   构建并部署 Windows/Linux VIIPER 原生运行库
+│   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
 │   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
@@ -264,10 +268,13 @@ crates/padnorm-core/
             ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
             └── profile_test.rs                    四层配置往返、能力与自身切层校验
 
+crates/padnorm-app/
+├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
+└── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
+
 crates/padnorm-gui/
-├── Cargo.toml                          padnorm 二进制声明，Iced 等桌面前端依赖按 Windows 目标启用
+├── Cargo.toml                          桌面前端库声明，Iced 等桌面前端依赖按 Windows 目标启用
 ├── src/
-│   ├── main.rs                        声明图形子系统，调用前端启动入口
 │   ├── ui/                            Iced 窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
 │   │   ├── configuration.rs            GUI 独立解析和原子写入 EXE 同级 config/gui.yaml，管理主题选择、窗口尺寸和调试预览
