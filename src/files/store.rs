@@ -18,7 +18,6 @@ use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
-use crate::settings::system_language;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -94,15 +93,6 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
-    fn default_content() -> io::Result<String> {
-        let language = serde_saphyr::to_string(&system_language()).map_err(io::Error::other)?;
-        Ok(format!(
-            "language: {language}\n{}",
-            include_str!("../../config/settings.yaml")
-        ))
-    }
-
     /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
     fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
         if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
@@ -111,7 +101,7 @@ impl Settings {
         let settings = match (cached, original) {
             (Some(settings), _) => settings,
             (None, Some(content)) => Self::repair(content)?,
-            (None, None) => Self::parse(&Self::default_content()?)?,
+            (None, None) => Self::defaults(),
         };
         Ok((settings, true))
     }
@@ -119,16 +109,11 @@ impl Settings {
     fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
         let original = read_if_present(path)?;
         let original = original.as_deref();
-        let initializing = original.is_none() && cached.is_none();
         let (mut settings, repaired) =
             Self::decode(original, cached).map_err(|error| error_at(path, error))?;
         if settings.normalize() || repaired {
             settings.validate()?;
-            let updated = if initializing {
-                Self::default_content()?
-            } else {
-                serde_saphyr::to_string(&settings).map_err(io::Error::other)?
-            };
+            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
             let actual = repair_file(path, original, &updated)?;
             if actual != updated {
                 settings = Self::parse(&actual)?;

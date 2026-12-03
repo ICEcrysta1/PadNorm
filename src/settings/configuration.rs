@@ -141,6 +141,18 @@ pub fn is_default_profile(name: &str) -> bool {
 }
 
 impl Settings {
+    pub(crate) fn defaults() -> Self {
+        let mut settings = Self {
+            restore_mapping: enabled_by_default(),
+            controller_state: ControllerState::default(),
+            language: system_language(),
+            repositories: crate::plugins::repository::Sources::default(),
+            devices: BTreeMap::new(),
+        };
+        settings.normalize();
+        settings
+    }
+
     /// 当前保留映射的设备，用于在设置页展示和清理。
     pub fn remembered_devices(&self) -> BTreeMap<String, String> {
         self.controller_state.remembered_devices()
@@ -176,7 +188,7 @@ impl Settings {
         use serde_json::Value;
         let value: BTreeMap<String, Value> = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let mut settings = Self::parse(include_str!("../../config/settings.yaml"))?;
+        let mut settings = Self::defaults();
         macro_rules! field {
             ($source:expr, $target:expr, $name:ident) => {
                 if let Some(value) = $source.get(stringify!($name))

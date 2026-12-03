@@ -11,8 +11,6 @@
 ```text
 Vision_output/
 ├── Cargo.toml                         主程序与共享接口包的workspace及依赖、ureq在线清单请求
-├── config/
-│   └── settings.yaml                  全局设置模板，包含第三方在线仓库地址和启停配置
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数

@@ -11,6 +11,7 @@ use super::Language;
 use super::Settings;
 use super::system_language;
 use crate::files::directory;
+use crate::mapping::gamepad::models::DEVICES;
 
 #[test]
 fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
@@ -29,15 +30,12 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     let defaults = Settings::load_at(&path).unwrap();
     assert_eq!(defaults.language, system_language());
     assert!(defaults.restore_mapping);
-    assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
+    assert_eq!(defaults.devices.len(), DEVICES.len());
+    for device in DEVICES {
+        assert_eq!(defaults.devices[device.id], DeviceProfiles::default());
+    }
     let original = fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        original
-            .lines()
-            .filter(|line| line.starts_with("language:"))
-            .count(),
-        1
-    );
+    assert_eq!(Settings::parse(&original).unwrap(), defaults);
     for gui_field in ["theme: default", "debug: true", "window: {}"] {
         assert!(Settings::parse(&format!("{original}\n{gui_field}\n")).is_err());
     }
@@ -105,6 +103,7 @@ devices:
     active: missing.yaml
     unknown: discard
   dualsense_5: broken
+  DUALSENSE_5: {profiles: [alias.yaml], active: alias.yaml}
 "#;
     fs::write(&path, repairable).unwrap();
     let repaired = Settings::load_at(&path).unwrap();
@@ -118,6 +117,7 @@ devices:
     assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);
     assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
     assert_eq!(repaired.devices["dualsense_5"], DeviceProfiles::default());
+    assert!(!repaired.devices.contains_key("DUALSENSE_5"));
     assert_eq!(repaired.repositories.list().len(), 2);
     assert!(!repaired.repositories.list()[1].enabled);
     let content = fs::read_to_string(&path).unwrap();
@@ -158,7 +158,7 @@ fn device_catalogs_select_profiles_in_separate_directories() {
 
 #[test]
 fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
-    let initial = Settings::parse(include_str!("../../../config/settings.yaml")).unwrap();
+    let initial = Settings::defaults();
     for names in [
         vec![],
         vec!["default.yaml", "DEFAULT.yaml"],
