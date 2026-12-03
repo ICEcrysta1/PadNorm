@@ -946,8 +946,8 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
 }
 
 #[test]
-#[ignore = "需要 GPU 的摇杆选区切换与顶部流光回归"]
-fn stick_selection_keeps_flow_and_top_glow() {
+#[ignore = "需要 GPU 的选区和触摸板分区切换连续帧回归"]
+fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     use iced_controls::interaction::Event;
     use iced_controls::interaction::Shell;
     use iced_controls::interaction::clipboard;
@@ -983,18 +983,24 @@ fn stick_selection_keeps_flow_and_top_glow() {
     let viewport = Rectangle::with_size(Size::new(physical.width as f32, physical.height as f32));
     let stride = physical.width as usize * 4;
     let mut previous: Option<(f32, Vec<u8>)> = None;
-    for selected in [
-        Selection::RightStick,
-        Selection::Button(GamepadButton::RightStick),
-        Selection::RightStick,
+    for (selected, split, ready) in [
+        (Selection::RightStick, false, true),
+        (Selection::Button(GamepadButton::RightStick), false, true),
+        (Selection::RightStick, false, true),
+        (Selection::RightStick, true, false),
+        (Selection::RightStick, true, true),
+        (Selection::RightStick, false, false),
+        (Selection::RightStick, false, true),
     ] {
-        let request = Request::for_view(size, selected, palette, false);
-        let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
-        diagram.frame = Some(frame);
+        if ready {
+            let request = Request::for_view(size, selected, palette, split);
+            let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
+            diagram.frame = Some(frame);
+        }
         let mut view = diagram.view(
             palette,
             selected,
-            false,
+            split,
             &draft,
             &changed,
             device.input_capabilities(),
@@ -1021,7 +1027,7 @@ fn stick_selection_keeps_flow_and_top_glow() {
                 &viewport,
             );
         }
-        let elapsed = SvgImage::flow_elapsed(&tree).unwrap();
+        let elapsed = SvgImage::flow_elapsed(&tree).expect("后台准备新帧时仍显示手柄图");
         assert!(elapsed > 1.0, "{selected:?} 的流光进度被重置：{elapsed}");
         renderer.reset(viewport);
         view.as_widget().draw(

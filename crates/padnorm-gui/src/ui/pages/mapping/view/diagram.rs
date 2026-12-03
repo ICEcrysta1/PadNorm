@@ -588,11 +588,8 @@ impl Diagram {
         };
         sensor(
             responsive(move |size| {
-                let Some(frame) = self
-                    .frame
-                    .as_ref()
-                    .filter(|frame| frame.request.touchpad_split == touchpad_split)
-                else {
+                // 新分区的布局准备好前继续显示上一帧，保持底图和流光连续。
+                let Some(frame) = self.frame.as_ref() else {
                     return space().width(Fill).height(Fill).into();
                 };
                 if size.width <= 0.0 || size.height <= 0.0 {
@@ -623,12 +620,14 @@ impl Diagram {
                     .into(),
                     draw_links(links.overlay),
                 ];
+                let selectable = |target: &Target| {
+                    target.selection.is_supported(capabilities)
+                        && target.selection.is_active(touchpad_split)
+                };
                 // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
                 let mut hits: Vec<_> = targets
                     .iter()
-                    .filter(|target| {
-                        target.interactive && target.selection.is_supported(capabilities)
-                    })
+                    .filter(|target| target.interactive && selectable(target))
                     .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
                     .collect();
                 hits.sort_by(|(_, a), (_, b)| {
@@ -662,10 +661,7 @@ impl Diagram {
                         icon,
                         selected == target.selection,
                         changed.contains(&target.selection),
-                        target
-                            .selection
-                            .is_supported(capabilities)
-                            .then_some(Message::Select(target.selection)),
+                        selectable(target).then_some(Message::Select(target.selection)),
                     );
                     content.push(
                         pin(control)
