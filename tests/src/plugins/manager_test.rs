@@ -235,10 +235,6 @@ fn local_install_preferences_refresh_and_uninstall() {
         set_enabled(GUID, true, &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().enabled(GUID));
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
-        let theme = padnorm_plugin_api::ControlId {
-            plugin: GUID.into(),
-            id: "colors".into(),
-        };
         crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
             state
                 .mapped
@@ -256,87 +252,32 @@ fn local_install_preferences_refresh_and_uninstall() {
         } else {
             Language::Fr
         };
-        let mut selected = crate::settings::Settings::save_preferences_at(
+        let selected = crate::settings::Settings::save_preferences_at(
             &settings_path,
             &settings.repositories,
             &settings.repositories,
             crate::settings::PreferenceChanges {
                 language: Some(language),
-                theme: Some(Some(theme.clone())),
                 restore_mapping: Some(false),
             },
             &Default::default(),
             |_| Ok(()),
         )
         .unwrap();
-        assert_eq!(selected.theme, Some(theme.clone()));
         assert!(plugin_language.has_changed().unwrap());
         assert_eq!(*plugin_language.borrow_and_update(), language);
-        // 仓库等其它偏好保存时，保留磁盘上已经选中的主题。
-        assert_eq!(
-            crate::settings::Settings::save_preferences_at(
-                &settings_path,
-                &settings.repositories,
-                &settings.repositories,
-                crate::settings::PreferenceChanges::default(),
-                &Default::default(),
-                |_| Ok(()),
-            )
-            .unwrap()
-            .theme,
-            Some(theme.clone()),
-        );
-        assert!(!plugin_language.has_changed().unwrap());
         assert_eq!(registry().unwrap().themes().count(), 1);
         set_enabled(GUID, false, &commands, &wake, &output).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().themes().count(), 0);
         assert!(target.plugin(&registry().unwrap()).is_some());
-        selected.theme = None;
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
         );
-        assert!(
-            fs::read_to_string(&settings_path)
-                .unwrap()
-                .contains("theme: default")
-        );
-        // 晚到的保存不能重新写入已停用的主题；其它偏好照常保存。
-        let saved = crate::settings::Settings::save_preferences_at(
-            &settings_path,
-            &selected.repositories,
-            &selected.repositories,
-            crate::settings::PreferenceChanges {
-                language: Some(selected.language),
-                theme: Some(Some(theme.clone())),
-                restore_mapping: Some(selected.restore_mapping),
-            },
-            &Default::default(),
-            |_| Ok(()),
-        )
-        .unwrap();
-        assert_eq!(saved, selected);
+        assert!(!plugin_language.has_changed().unwrap());
         set_enabled(GUID, true, &commands, &wake, &output).unwrap();
-        assert_eq!(
-            crate::settings::Settings::load_at(&settings_path)
-                .unwrap()
-                .theme,
-            None
-        );
-        selected = crate::settings::Settings::save_preferences_at(
-            &settings_path,
-            &selected.repositories,
-            &selected.repositories,
-            crate::settings::PreferenceChanges {
-                language: Some(selected.language),
-                theme: Some(Some(theme)),
-                restore_mapping: Some(selected.restore_mapping),
-            },
-            &Default::default(),
-            |_| Ok(()),
-        )
-        .unwrap();
+        assert_eq!(registry().unwrap().themes().count(), 1);
         record_usage(vec![GUID.into()], wake.clone(), &output);
         let reloaded = with_preferences(Registry::load(&directory().unwrap()).unwrap()).unwrap();
         assert!(reloaded.enabled(GUID));
@@ -466,15 +407,9 @@ fn local_install_preferences_refresh_and_uninstall() {
             selected
         );
         uninstall(&installed.entries()[0].directory, &commands, &wake, &output).unwrap();
-        selected.theme = None;
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
-        );
-        assert!(
-            fs::read_to_string(&settings_path)
-                .unwrap()
-                .contains("theme: default")
         );
         assert_eq!(registry().unwrap().entries().len(), 1);
         assert!(!registry().unwrap().enabled(SECOND_GUID));

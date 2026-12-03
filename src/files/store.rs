@@ -18,7 +18,6 @@ use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
-use crate::settings::WindowLayout;
 use crate::settings::system_language;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
@@ -63,7 +62,7 @@ impl Settings {
     }
 
     /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
-    /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
+    /// 保持内存与磁盘单一权威。区分读到损坏内容
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
     /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
     pub fn reload_at(path: &Path) -> io::Result<Self> {
@@ -164,17 +163,8 @@ impl Settings {
         Self::cache_at(path, settings)
     }
 
-    /// 合并内存中的设置并覆盖保存窗口布局。
-    pub fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
-        Self::update_at(path, |settings| {
-            settings.window = window;
-            Ok(())
-        })
-        .map(|_| ())
-    }
-
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
-    /// 调用方在写盘前校验合并后的设置，例如校验最终语言和主题对应的配色。
+    /// 调用方可在写盘前检查合并后的设置。
     pub fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
@@ -192,12 +182,6 @@ impl Settings {
             if let Some(language) = changes.language {
                 settings.language = language;
             }
-            if let Some(theme) = changes.theme {
-                settings.theme = theme;
-            }
-            if settings.theme.is_some() {
-                settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
-            }
             if let Some(restore_mapping) = changes.restore_mapping {
                 settings.restore_mapping = restore_mapping;
             }
@@ -207,31 +191,6 @@ impl Settings {
             }
             prepare(settings)
         })
-    }
-
-    /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
-    #[cfg(padnorm_desktop)]
-    pub fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
-        let mut current = Self::current_at(path)?;
-        if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
-            return Ok(current);
-        }
-        Self::update_at(path, |settings| {
-            settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
-            Ok(())
-        })
-    }
-
-    fn clear_unavailable_theme(&mut self, registry: &crate::plugins::Registry) -> bool {
-        if self
-            .theme
-            .as_ref()
-            .is_some_and(|selection| registry.theme_plugin(selection).is_none())
-        {
-            self.theme = None;
-            return true;
-        }
-        false
     }
 
     /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。

@@ -63,7 +63,6 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     } else {
         padnorm::settings::Language::De
     };
-    external.debug = !external.debug;
     let display = crate::ui::Display::new();
     display
         .output

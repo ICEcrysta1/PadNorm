@@ -6,8 +6,17 @@ use std::time::Duration;
 use padnorm::settings::Language;
 use padnorm::settings::Settings;
 use padnorm_message::Text;
+use padnorm_plugin_api::ControlId;
 
 use crate::ui::theme;
+
+pub(in crate::ui) type Appearance = (Option<ControlId>, Box<theme::Palette>);
+
+#[derive(Clone, Debug)]
+pub(in crate::ui) struct AppliedPreferences {
+    pub(super) core: Option<Settings>,
+    pub(super) appearance: Result<Appearance, Text>,
+}
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) enum Message {
@@ -16,18 +25,15 @@ pub(in crate::ui) enum Message {
     Remove(String),
     Toggle(String, bool),
     Language(Language),
-    Theme(Option<padnorm_plugin_api::ControlId>),
-    ThemeLoaded(
-        u64,
-        Result<(Option<padnorm_plugin_api::ControlId>, Box<theme::Palette>), Text>,
-    ),
+    Theme(Option<ControlId>),
+    ThemeLoaded(u64, Result<Appearance, Text>),
     RestoreMapping(bool),
     RemoveMapping(String),
     Save,
     Reload,
     Defaults,
-    Saved(Result<Box<(Settings, theme::Palette)>, Text>),
-    Reloaded(Result<Box<(Settings, theme::Palette)>, Text>),
+    Saved(Result<Box<AppliedPreferences>, Text>),
+    Reloaded(Result<Box<AppliedPreferences>, Text>),
     ExternalChanged,
     ExternalSynced(Duration, Result<Box<Settings>, Text>),
     MappingsLoaded(

@@ -7,12 +7,18 @@ use super::*;
 
 fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> Settings {
     let mut settings =
-        padnorm::test_support::parse_settings("debug: false\ndevices:\n  dualsense_edge: {}\n")
-            .unwrap();
+        padnorm::test_support::parse_settings("devices:\n  dualsense_edge: {}\n").unwrap();
     settings.repositories = sources;
     settings.language = language;
     settings.restore_mapping = restore_mapping;
     settings
+}
+
+fn applied(core: Settings, selection: Option<ControlId>) -> Box<AppliedPreferences> {
+    Box::new(AppliedPreferences {
+        core: Some(core),
+        appearance: Ok((selection, Box::default())),
+    })
 }
 
 fn external_synced(settings: Settings) -> Message {
@@ -37,8 +43,8 @@ fn in_isolated_process(test: &str) -> bool {
 }
 
 #[test]
-fn completed_preferences_reject_theme_loads_started_while_working() {
-    if !in_isolated_process("completed_preferences_reject_theme_loads_started_while_working") {
+fn newer_preferences_reject_stale_theme_loads() {
+    if !in_isolated_process("newer_preferences_reject_stale_theme_loads") {
         return;
     }
     let root = std::env::temp_dir().join(format!("padnorm-theme-save-race-{}", std::process::id()));
@@ -59,7 +65,7 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
     padnorm::test_support::publish_plugins(registry, &output).unwrap();
     for reload in [false, true] {
         let mut page = Page::new(
-            root.join("settings.yaml"),
+            root.clone(),
             Sources::default(),
             Language::ZhHans,
             true,
@@ -76,9 +82,10 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
         // 插件操作在保存期间完成，启动仍持有主题 A 的加载请求。
         drop(page.load_theme());
         let request = page.theme_request;
-        let mut applied = preferences(page.saved.clone(), page.saved_language, true);
-        applied.theme = Some(selections[1].clone());
-        let result = Ok(Box::new((applied, Default::default())));
+        let result = Ok(applied(
+            preferences(page.saved.clone(), page.saved_language, true),
+            Some(selections[1].clone()),
+        ));
         drop(page.update(if reload {
             Message::Reloaded(result)
         } else {
@@ -98,13 +105,58 @@ fn completed_preferences_reject_theme_loads_started_while_working() {
             assert!(!page.preferences.running());
         }
     }
+
+    let mut page = Page::new(
+        root.clone(),
+        Sources::default(),
+        Language::ZhHans,
+        true,
+        None,
+        output.clone(),
+    );
+    page.set_registry(padnorm::plugins::registry().unwrap());
+    let mut gui = GuiSettings {
+        theme: Some(selections[0].clone()),
+        ..GuiSettings::default()
+    };
+    drop(page.gui_settings_changed(&gui));
+    let request = page.theme_request;
+    // 文件恢复为默认主题时，之前的插件主题还在求值。
+    gui.theme = None;
+    drop(page.gui_settings_changed(&gui));
+    assert_ne!(page.theme_request, request);
+    drop(page.update(Message::ThemeLoaded(
+        request,
+        Ok((Some(selections[0].clone()), Box::default())),
+    )));
+    assert_eq!(page.saved_theme, None);
+
+    let gui_path = GuiSettings::path_in(&root);
+    GuiSettings::update_at(&gui_path, |settings| {
+        settings.theme = Some(selections[0].clone());
+        Ok(())
+    })
+    .unwrap();
+    let mut registry = (*padnorm::plugins::registry().unwrap()).clone();
+    padnorm::test_support::set_plugin_enabled(&mut registry, &selections[0].plugin, false);
+    padnorm::test_support::publish_plugins(registry, &output).unwrap();
+    let core_path = root.join("settings.yaml");
+    std::fs::write(&core_path, "language: zh-hans\n").unwrap();
+    let (selection, _) =
+        load_appearance(&gui_path, Some(selections[0].clone()), Language::ZhHans).unwrap();
+    assert_eq!(selection, None);
+    assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
+    assert_eq!(
+        std::fs::read_to_string(core_path).unwrap(),
+        "language: zh-hans\n"
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn mapping_removals_survive_late_reads_and_failed_saves() {
     let mut page = Page::new(
-        PathBuf::from("unused/settings.yaml"),
+        PathBuf::from("unused"),
         Sources::default(),
         Language::ZhHans,
         true,
@@ -129,23 +181,17 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     drop(page.update(Message::Saved(Err("写入失败".into()))));
     assert!(!page.draft_mappings.contains_key("offline"));
     assert!(page.saved_mappings.contains_key("offline"));
-    let mut applied = preferences(page.saved.clone(), page.saved_language, true);
+    let mut settings = preferences(page.saved.clone(), page.saved_language, true);
     for (id, name) in &page.draft_mappings {
-        padnorm::test_support::remember_device(&mut applied, id, name);
+        padnorm::test_support::remember_device(&mut settings, id, name);
     }
-    drop(page.update(Message::Saved(Ok(Box::new((
-        applied.clone(),
-        Default::default(),
-    ))))));
+    drop(page.update(Message::Saved(Ok(applied(settings.clone(), None)))));
     let expected = page.saved_mappings.clone();
     drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
     assert_eq!(page.saved_mappings, expected);
     assert_eq!(page.draft_mappings, expected);
     drop(page.update(Message::RemoveMapping("other".into())));
-    drop(page.update(Message::Reloaded(Ok(Box::new((
-        applied,
-        Default::default(),
-    ))))));
+    drop(page.update(Message::Reloaded(Ok(applied(settings, None)))));
     assert_eq!(page.draft_mappings, expected);
 }
 
@@ -160,7 +206,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
-        PathBuf::from("unused/settings.yaml"),
+        PathBuf::from("unused"),
         old.clone(),
         Language::ZhHans,
         true,
@@ -168,10 +214,10 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         output,
     );
     drop(page.enter());
-    drop(page.update(Message::Saved(Ok(Box::new((
+    drop(page.update(Message::Saved(Ok(applied(
         preferences(Sources::default(), page.saved_language, true),
-        Default::default(),
-    ))))));
+        None,
+    )))));
     drop(page.update(Message::Address(
         "https://draft.example/online_repo.yaml".into(),
     )));
@@ -217,24 +263,98 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     // 过期主题结果被忽略，不产生新报错。
     assert!(events.try_recv().is_err());
     for message in [
-        Message::Saved(Ok(Box::new((
+        Message::Saved(Ok(applied(
             preferences(page.saved.clone(), saved_language, true),
-            Default::default(),
-        )))),
-        Message::Reloaded(Ok(Box::new((
+            None,
+        ))),
+        Message::Reloaded(Ok(applied(
             preferences(page.saved.clone(), saved_language, true),
-            Default::default(),
-        )))),
+            None,
+        ))),
     ] {
         assert_eq!(page.update(message).units(), 0);
     }
     let mut sources = page.saved.clone();
     sources.add("https://new.example/online_repo.yaml").unwrap();
-    drop(page.update(Message::Saved(Ok(Box::new((
+    drop(page.update(Message::Saved(Ok(applied(
         preferences(sources.clone(), saved_language, true),
-        Default::default(),
-    ))))));
+        None,
+    )))));
     assert_eq!(page.saved, sources);
+}
+
+#[test]
+fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
+    if !in_isolated_process("failed_gui_write_preserves_only_uncommitted_theme_draft") {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("padnorm-split-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let core_path = root.join("settings.yaml");
+    let gui_path = GuiSettings::path_in(&root);
+    std::fs::write(&core_path, "language: en\n").unwrap();
+    let malformed_gui = "theme: [invalid\n";
+    std::fs::write(&gui_path, malformed_gui).unwrap();
+    let (output, events) = padnorm::test_support::capture_output();
+    let mut page = Page::new(
+        root.clone(),
+        Sources::default(),
+        Language::En,
+        true,
+        None,
+        output,
+    );
+    let selection = ControlId {
+        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+        id: "violet".into(),
+    };
+
+    // GUI 文件坏掉时，核心设置仍能单独提交。
+    page.draft_language = Language::Fr;
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert_eq!(saved.core.as_ref().unwrap().language, Language::Fr);
+    assert!(saved.appearance.is_err());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(page.saved_language, Language::Fr);
+    assert_eq!(page.draft_language, page.saved_language);
+    assert_eq!(padnorm_i18n::language(), Language::Fr);
+    assert_eq!(std::fs::read_to_string(&gui_path).unwrap(), malformed_gui);
+
+    // 同时保存两份配置时，GUI 提交失败不能抹掉已保存的核心设置或主题草稿。
+    page.saved_theme = Some(selection.clone());
+    page.draft_theme = None;
+    page.draft_language = Language::De;
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert_eq!(saved.core.as_ref().unwrap().language, Language::De);
+    assert!(saved.appearance.is_err());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(page.saved_language, Language::De);
+    assert_eq!(page.draft_language, page.saved_language);
+    assert_eq!(page.saved_theme, Some(selection));
+    assert_eq!(page.draft_theme, None);
+    assert!(page.draft_changed());
+    assert!(events.try_recv().is_ok());
+    assert!(!page.preferences.running());
+
+    // 修复 GUI 配置后的仅主题保存，不再写入已经提交的核心文件。
+    std::fs::write(&gui_path, "theme: default\n").unwrap();
+    let core_text = std::fs::read_to_string(&core_path).unwrap();
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert!(saved.core.is_none());
+    assert!(saved.appearance.is_ok());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(std::fs::read_to_string(&core_path).unwrap(), core_text);
+    assert!(!page.draft_changed());
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。
@@ -244,7 +364,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
         return;
     }
     let mut page = Page::new(
-        PathBuf::from("unused/settings.yaml"),
+        PathBuf::from("unused"),
         Sources::default(),
         Language::En,
         true,
@@ -280,7 +400,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
 #[test]
 fn external_repository_change_merges_with_dirty_draft() {
     let mut page = Page::new(
-        PathBuf::from("unused/settings.yaml"),
+        PathBuf::from("unused"),
         Sources::default(),
         Language::ZhHans,
         true,
@@ -321,7 +441,7 @@ fn external_change_is_resynced_after_save_or_reload() {
         return;
     }
     let mut page = Page::new(
-        PathBuf::from("unused/settings.yaml"),
+        PathBuf::from("unused"),
         Sources::default(),
         Language::En,
         true,
@@ -334,10 +454,10 @@ fn external_change_is_resynced_after_save_or_reload() {
         assert!(page.update(action.clone()).units() > 0);
         assert_eq!(page.update(Message::ExternalChanged).units(), 0);
         assert!(page.pending_external);
-        let stale = Ok(Box::new((
+        let stale = Ok(applied(
             preferences(Sources::default(), Language::En, true),
-            Default::default(),
-        )));
+            None,
+        ));
         let completed = match action {
             Message::Save => Message::Saved(stale),
             Message::Reload => Message::Reloaded(stale),

@@ -1,6 +1,7 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
 use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::Arc;
@@ -9,6 +10,8 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use files::watch;
+use files::watch::Refresh;
 use iced_controls::Element;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
@@ -22,6 +25,9 @@ use iced_controls::layout::responsive;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::SinkExt;
+use iced_controls::runtime::futures::Stream;
+use iced_controls::runtime::futures::StreamExt;
+use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
@@ -29,11 +35,16 @@ use padnorm::app::Session;
 use padnorm::app::Shutdown;
 use padnorm::files::background::Background;
 use padnorm::files::background::stop_refreshes;
+use padnorm::integrations::errors::to_text;
+use padnorm::integrations::output::Category;
 use padnorm::integrations::output::Event;
 use padnorm::integrations::output::Output;
-use padnorm::settings::Settings;
-use padnorm::settings::WindowLayout;
+use padnorm_message::Text;
+use padnorm_platform::directory_watch::ChangeWatch;
 
+use super::configuration::GUI_CONFIG_FILE;
+use super::configuration::GuiSettings;
+use super::configuration::WindowLayout;
 use super::display::Screen;
 use super::pages::catalog;
 use super::pages::left;
@@ -227,15 +238,21 @@ struct Window {
     panels: Panels,
     panels_size: Size,
     height: f32,
-    settings_path: PathBuf,
+    directory: PathBuf,
+    gui_config: Result<GuiSettings, Text>,
     errors: mpsc::Sender<io::Error>,
 }
 
 async fn finish_shutdown(shutdown: Shutdown, path: PathBuf, window: WindowLayout, output: Output) {
     shutdown.finish().await;
-    let _ = Background::Save(padnorm::integrations::output::Category::App, output)
+    let _ = Background::Save(Category::App, output)
         .run(move || {
-            Settings::save_window_at(&path, clamp_widths(window)).map_err(|error| {
+            GuiSettings::update_at(&path, |settings| {
+                settings.window = clamp_widths(window);
+                Ok(())
+            })
+            .map(|_| ())
+            .map_err(|error| {
                 io::Error::other(padnorm_message::message::err_ui_save_layout(
                     &padnorm::integrations::errors::to_text(&error),
                 ))
@@ -251,6 +268,7 @@ enum Message {
     LeftSidebar(left::Message),
     MainPage(main::Message),
     Display(Vec<Event>),
+    GuiConfig(Result<GuiSettings, Text>),
     PanelsResized(pane_grid::ResizeEvent, Size),
     PanelsSizeChanged(Size),
     WindowSizeChanged(Size),
@@ -265,23 +283,28 @@ pub(super) fn run(
         revision,
         shutdown,
     }: Session<'_>,
+    directory: PathBuf,
+    loaded_gui: Result<GuiSettings, Text>,
     output: &Output,
 ) -> io::Result<()> {
     let (errors, receiver) = mpsc::channel();
-    let left_sidebar = left::Sidebar::new(commands.clone(), settings.debug, shutdown.wake.clone());
-    let directory = padnorm::files::directory()?;
-    let settings_path = directory.join("settings.yaml");
+    if let Err(error) = &loaded_gui {
+        output.error(Category::Settings, error.clone());
+    }
+    let gui = loaded_gui.as_ref().cloned().unwrap_or_default();
+    let left_sidebar = left::Sidebar::new(commands.clone(), gui.debug, shutdown.wake.clone());
     let main_page = main::MainPage::new(
-        directory,
+        directory.clone(),
         commands,
         shutdown.wake.clone(),
         settings,
+        &gui,
         revision,
         output,
     );
-    let panels = Panels::new(settings.window);
-    let size = Panels::window_size(settings.window);
-    let wait_for_theme = settings.theme.is_some();
+    let panels = Panels::new(gui.window);
+    let size = Panels::window_size(gui.window);
+    let wait_for_theme = gui.theme.is_some();
     let output = output.clone();
     iced_controls::runtime::application(
         move || {
@@ -305,7 +328,8 @@ pub(super) fn run(
                     panels: panels.clone(),
                     panels_size: Size::new(size.width - 2.0 * BODY_PADDING, size.height),
                     height: size.height,
-                    settings_path: settings_path.clone(),
+                    directory: directory.clone(),
+                    gui_config: loaded_gui.clone(),
                     errors: errors.clone(),
                 },
                 Task::batch([load, load_theme]),
@@ -370,6 +394,44 @@ fn background_subscription() -> Subscription<Message> {
     })
 }
 
+fn gui_config_messages(
+    (directory, shutdown): &(PathBuf, Shutdown),
+) -> impl Stream<Item = Message> + use<> {
+    let (reports, updates) = tokio::sync::mpsc::channel(1);
+    let changes = reports.clone();
+    let directory = directory.clone();
+    let shutdown = shutdown.clone();
+    let result = Background::Detached.run(move || {
+        let path = GuiSettings::path_in(&directory);
+        watch::file::<ChangeWatch>(
+            &directory,
+            Path::new(GUI_CONFIG_FILE),
+            // Iced 提前退出时也会丢弃接收端，此时核心停止信号可能还没发出。
+            || shutdown.should_stop() || changes.is_closed(),
+            |snapshot| {
+                let config = snapshot
+                    .and_then(|snapshot| GuiSettings::parse_snapshot(&path, snapshot))
+                    .map_err(|error| to_text(&error));
+                if changes.blocking_send(Message::GuiConfig(config)).is_err() {
+                    Refresh::Stop
+                } else {
+                    Refresh::Ready
+                }
+            },
+        )
+    });
+    let watch = stream::once(async move {
+        if let Err(error) = result.await {
+            let _ = reports.send(Message::GuiConfig(Err(error))).await;
+        }
+    })
+    .filter_map(|()| std::future::ready(None));
+    let updates = stream::unfold(updates, |mut updates| async move {
+        updates.recv().await.map(|message| (message, updates))
+    });
+    stream::select(updates, watch)
+}
+
 impl Window {
     fn update(&mut self, message: Message) -> Task<Message> {
         let palette = self.main_page.palette();
@@ -390,7 +452,7 @@ impl Window {
                 )]
                 let shutdown = Task::future(finish_shutdown(
                     self.shutdown.clone(),
-                    self.settings_path.clone(),
+                    GuiSettings::path_in(&self.directory),
                     window,
                     self.output.clone(),
                 ));
@@ -404,6 +466,7 @@ impl Window {
             Message::MainPage(_)
             | Message::LeftSidebar(_)
             | Message::Display(_)
+            | Message::GuiConfig(_)
             | Message::Titlebar(_)
                 if self.closing =>
             {
@@ -423,6 +486,17 @@ impl Window {
                 Task::batch([task, theme_task])
             }
             Message::Display(events) => self.apply_display_events(events),
+            Message::GuiConfig(result) if result != self.gui_config => {
+                self.gui_config = result.clone();
+                match result {
+                    Ok(settings) => self.gui_settings_changed(&settings),
+                    Err(error) => {
+                        self.output.error(Category::Settings, error);
+                        Task::none()
+                    }
+                }
+            }
+            Message::GuiConfig(_) => Task::none(),
             Message::PanelsResized(event, size) => {
                 self.panels.resize(event, size);
                 Task::none()
@@ -464,10 +538,13 @@ impl Window {
         }
     }
 
-    fn settings_changed(&mut self, settings: &Settings) -> Task<Message> {
+    fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
         let before = self.left_sidebar.selected_model();
         self.left_sidebar.set_debug(settings.debug);
-        let task = self.main_page.settings_changed().map(Message::MainPage);
+        let task = self
+            .main_page
+            .gui_settings_changed(settings)
+            .map(Message::MainPage);
         let current = self.left_sidebar.selected_model();
         if before == current {
             task
@@ -495,7 +572,9 @@ impl Window {
                 Event::PluginRegistry(registry) => {
                     tasks.push(self.main_page.set_registry(registry).map(Message::MainPage))
                 }
-                Event::Settings(settings) => tasks.push(self.settings_changed(&settings)),
+                Event::Settings(_) => {
+                    tasks.push(self.main_page.settings_changed().map(Message::MainPage));
+                }
                 Event::Profile {
                     id,
                     revision,
@@ -550,6 +629,10 @@ impl Window {
                     (!events.is_empty()).then_some(Message::Display(events))
                 }),
             background_subscription(),
+            Subscription::run_with(
+                (self.directory.clone(), self.shutdown.clone()),
+                gui_config_messages,
+            ),
         ])
     }
 

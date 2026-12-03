@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,8 +17,12 @@ use padnorm::plugins::repository::Sources;
 use padnorm::settings::Language;
 use padnorm::settings::PreferenceChanges;
 use padnorm::settings::Settings;
+use padnorm_plugin_api::ControlId;
 
 use super::Message;
+use super::message::Appearance;
+use super::message::AppliedPreferences;
+use crate::ui::configuration::GuiSettings;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
@@ -28,16 +34,25 @@ pub(in crate::ui::pages::setting) enum Work {
     Reload,
 }
 
+struct DraftPreferences {
+    base: Sources,
+    sources: Sources,
+    changes: PreferenceChanges,
+    removed_mappings: BTreeSet<String>,
+    theme: Option<Option<ControlId>>,
+}
+
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
     output: Output,
     path: PathBuf,
+    gui_path: PathBuf,
     saved: Sources,
     pub(in crate::ui::pages::setting) draft: Sources,
     saved_language: Language,
     pub(in crate::ui::pages::setting) draft_language: Language,
-    saved_theme: Option<padnorm_plugin_api::ControlId>,
-    pub(in crate::ui::pages::setting) draft_theme: Option<padnorm_plugin_api::ControlId>,
+    saved_theme: Option<ControlId>,
+    pub(in crate::ui::pages::setting) draft_theme: Option<ControlId>,
     registry: Option<Arc<Registry>>,
     theme_request: u64,
     pub(in crate::ui) theme_loading: bool,
@@ -50,6 +65,7 @@ pub(in crate::ui) struct Page {
     preferences: Operation<Work>,
     external_sync: Operation,
     pending_external: bool,
+    pending_appearance: bool,
 }
 
 impl Page {
@@ -70,16 +86,17 @@ impl Page {
     }
 
     pub(in crate::ui) fn new(
-        path: PathBuf,
+        directory: PathBuf,
         sources: Sources,
         language: Language,
         restore_mapping: bool,
-        selected_theme: Option<padnorm_plugin_api::ControlId>,
+        selected_theme: Option<ControlId>,
         output: Output,
     ) -> Self {
         Self {
             output,
-            path,
+            path: directory.join("settings.yaml"),
+            gui_path: GuiSettings::path_in(&directory),
             saved: sources.clone(),
             draft: sources,
             saved_language: language,
@@ -98,14 +115,17 @@ impl Page {
             preferences: Operation::default(),
             external_sync: Operation::default(),
             pending_external: false,
+            pending_appearance: false,
         }
     }
 
-    pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) {
+    pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) -> bool {
         self.registry = Some(registry);
+        !self.theme_available(self.saved_theme.as_ref())
+            || !self.theme_available(self.draft_theme.as_ref())
     }
 
-    fn theme_available(&self, selection: Option<&padnorm_plugin_api::ControlId>) -> bool {
+    fn theme_available(&self, selection: Option<&ControlId>) -> bool {
         selection.is_none_or(|selection| {
             self.registry
                 .as_ref()
@@ -113,14 +133,32 @@ impl Page {
         })
     }
 
+    pub(in crate::ui) fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
+        if self.preferences.running() {
+            self.pending_appearance = true;
+            return Task::none();
+        }
+        if settings.theme == self.saved_theme && !self.theme_loading {
+            return Task::none();
+        }
+        let selection = settings.theme.clone();
+        self.load_theme_from(move |_| Ok(selection))
+    }
+
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
+        self.load_theme_from(|path| GuiSettings::read_at(path).map(|gui| gui.theme))
+    }
+
+    fn load_theme_from(
+        &mut self,
+        read_selection: impl FnOnce(&Path) -> io::Result<Option<ControlId>> + Send + 'static,
+    ) -> Task<Message> {
         self.theme_request += 1;
         self.theme_loading = true;
         let request = self.theme_request;
         // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
         if let Some(registry) = &self.registry {
-            let missing =
-                |selection: &padnorm_plugin_api::ControlId| !registry.has_theme(selection);
+            let missing = |selection: &ControlId| !registry.has_theme(selection);
             if self.saved_theme.as_ref().is_some_and(missing) {
                 self.saved_theme = None;
                 self.palette.apply(theme::Palette::default());
@@ -129,14 +167,11 @@ impl Page {
                 self.draft_theme = None;
             }
         }
-        let path = self.path.clone();
+        let gui_path = self.gui_path.clone();
+        let language = self.saved_language;
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
-            move |_| {
-                let settings = Settings::reconcile_theme_at(&path)?;
-                let palette = theme::load(settings.theme.as_ref(), settings.language)?;
-                Ok((settings.theme, Box::new(palette)))
-            },
+            move |_| load_appearance(&gui_path, read_selection(&gui_path)?, language),
             move |result| Message::ThemeLoaded(request, result),
         )
     }
@@ -188,6 +223,26 @@ impl Page {
         self.path.clone()
     }
 
+    fn draft_preferences(&self) -> DraftPreferences {
+        DraftPreferences {
+            base: self.saved.clone(),
+            sources: self.draft.clone(),
+            changes: PreferenceChanges {
+                language: (self.draft_language != self.saved_language)
+                    .then_some(self.draft_language),
+                restore_mapping: (self.draft_restore_mapping != self.saved_restore_mapping)
+                    .then_some(self.draft_restore_mapping),
+            },
+            removed_mappings: self
+                .saved_mappings
+                .keys()
+                .filter(|id| !self.draft_mappings.contains_key(*id))
+                .cloned()
+                .collect(),
+            theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+        }
+    }
+
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ThemeLoaded(request, result) => {
@@ -237,37 +292,51 @@ impl Page {
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.preferences.finish();
                 let sync = self.sync_external(Duration::ZERO);
+                let pending_appearance = std::mem::take(&mut self.pending_appearance);
                 let Ok(saved) = result else {
-                    return sync;
+                    return if pending_appearance {
+                        Task::batch([self.load_theme(), sync])
+                    } else {
+                        sync
+                    };
                 };
-                let (settings, palette) = *saved;
+                let AppliedPreferences { core, appearance } = *saved;
                 self.theme_request += 1;
                 self.theme_loading = false;
-                self.saved_mappings = settings.remembered_devices();
-                let sources = settings.repositories;
-                let language = settings.language;
-                let restore_mapping = settings.restore_mapping;
-                self.saved = sources.clone();
-                self.draft = sources;
-                self.saved_language = language;
-                self.draft_language = language;
-                self.saved_theme = settings.theme.clone();
-                self.draft_theme = settings.theme;
-                self.saved_restore_mapping = restore_mapping;
-                self.draft_restore_mapping = restore_mapping;
-                self.draft_mappings = self.saved_mappings.clone();
-                padnorm_i18n::set_language(language);
-                let available = self.theme_available(self.saved_theme.as_ref());
-                if available {
-                    self.palette.apply(palette);
+                if let Some(settings) = core {
+                    self.saved_mappings = settings.remembered_devices();
+                    self.saved = settings.repositories.clone();
+                    self.draft = settings.repositories;
+                    self.saved_language = settings.language;
+                    self.draft_language = settings.language;
+                    self.saved_restore_mapping = settings.restore_mapping;
+                    self.draft_restore_mapping = settings.restore_mapping;
+                    self.draft_mappings = self.saved_mappings.clone();
+                    padnorm_i18n::set_language(settings.language);
                 }
-                self.address.clear();
-                let load_theme = if available {
-                    Task::none()
-                } else {
-                    self.load_theme()
+                let appearance_missing = match appearance {
+                    Ok((selection, palette)) => {
+                        self.saved_theme = selection.clone();
+                        self.draft_theme = selection;
+                        self.address.clear();
+                        if self.theme_available(self.saved_theme.as_ref()) {
+                            self.palette.apply(*palette);
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                    Err(error) => {
+                        // 核心已保存的改动继续生效，保留未写入 GUI 文件的主题草稿。
+                        self.output.error(Category::Settings, error);
+                        false
+                    }
                 };
-                return Task::batch([load_theme, sync]);
+                return if pending_appearance || appearance_missing {
+                    Task::batch([self.load_theme(), sync])
+                } else {
+                    sync
+                };
             }
             Message::ExternalChanged => {
                 // 通知可能晚于保存完成才送达，读取当前已应用设置，避免重放通知中的旧快照。
@@ -288,17 +357,12 @@ impl Page {
                     }
                 };
                 let settings = *settings;
-                let theme_changed =
-                    settings.language != self.saved_language || settings.theme != self.saved_theme;
+                let language_changed = settings.language != self.saved_language;
                 // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
                 if self.draft_language == self.saved_language {
                     self.draft_language = settings.language;
                 }
                 self.saved_language = settings.language;
-                if self.draft_theme == self.saved_theme {
-                    self.draft_theme = settings.theme.clone();
-                }
-                self.saved_theme = settings.theme;
                 if self.draft_restore_mapping == self.saved_restore_mapping {
                     self.draft_restore_mapping = settings.restore_mapping;
                 }
@@ -309,7 +373,7 @@ impl Page {
                     Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
                 self.saved = settings.repositories;
                 padnorm_i18n::set_language(self.saved_language);
-                let load_theme = if theme_changed {
+                let load_theme = if language_changed {
                     self.load_theme()
                 } else {
                     Task::none()
@@ -370,54 +434,34 @@ impl Page {
             }
             Message::Save => {
                 let path = self.prepare_preferences();
-                let sources = self.draft.clone();
-                let base_sources = self.saved.clone();
-                let changes = PreferenceChanges {
-                    language: (self.draft_language != self.saved_language)
-                        .then_some(self.draft_language),
-                    theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
-                    restore_mapping: (self.draft_restore_mapping != self.saved_restore_mapping)
-                        .then_some(self.draft_restore_mapping),
-                };
-                let removed_mappings: BTreeSet<_> = self
-                    .saved_mappings
-                    .keys()
-                    .filter(|id| !self.draft_mappings.contains_key(*id))
-                    .cloned()
-                    .collect();
+                let gui_path = self.gui_path.clone();
+                let language = self.saved_language;
+                let draft = self.draft_preferences();
                 return self.preferences.run(Work::Save, || {
                     background_task(
                         Background::Save(Category::Settings, self.output.clone()),
-                        move |_| {
-                            let mut palette = theme::Palette::default();
-                            Settings::save_preferences_at(
-                                &path,
-                                &base_sources,
-                                &sources,
-                                changes,
-                                &removed_mappings,
-                                |settings| {
-                                    palette =
-                                        theme::load(settings.theme.as_ref(), settings.language)?;
-                                    Ok(())
-                                },
-                            )
-                            .map(|settings| Box::new((settings, palette)))
-                        },
+                        move |_| draft.save(&path, &gui_path, language).map(Box::new),
                         Message::Saved,
                     )
                 });
             }
             Message::Reload => {
                 let path = self.prepare_preferences();
+                let gui_path = self.gui_path.clone();
                 return self.preferences.run(Work::Reload, || {
                     background_task(
                         Background::Save(Category::Settings, self.output.clone()),
                         move |_| {
-                            Settings::reload_at(&path)?;
-                            let settings = Settings::reconcile_theme_at(&path)?;
-                            let palette = theme::load(settings.theme.as_ref(), settings.language)?;
-                            Ok(Box::new((settings, palette)))
+                            let core = Settings::reload_at(&path)?;
+                            let appearance = GuiSettings::load_at(&gui_path)
+                                .and_then(|gui| {
+                                    load_appearance(&gui_path, gui.theme, core.language)
+                                })
+                                .map_err(|error| padnorm::integrations::errors::to_text(&error));
+                            Ok(Box::new(AppliedPreferences {
+                                core: Some(core),
+                                appearance,
+                            }))
                         },
                         Message::Reloaded,
                     )
@@ -426,6 +470,89 @@ impl Page {
         }
         Task::none()
     }
+}
+
+impl DraftPreferences {
+    fn save(
+        self,
+        path: &Path,
+        gui_path: &Path,
+        language: Language,
+    ) -> io::Result<AppliedPreferences> {
+        let selection = self.theme.map(available_theme).transpose()?;
+        let mut palette = theme::Palette::default();
+        let mut prepare_theme = |language| {
+            if let Some(selection) = &selection {
+                palette = theme::load(selection.as_ref(), language)?;
+            }
+            Ok(())
+        };
+        let core_changed = self.base != self.sources
+            || self.changes.language.is_some()
+            || self.changes.restore_mapping.is_some()
+            || !self.removed_mappings.is_empty();
+        let core = if core_changed {
+            Some(Settings::save_preferences_at(
+                path,
+                &self.base,
+                &self.sources,
+                self.changes,
+                &self.removed_mappings,
+                |settings| prepare_theme(settings.language),
+            )?)
+        } else {
+            prepare_theme(language)?;
+            None
+        };
+        let language = core.as_ref().map_or(language, |settings| settings.language);
+        let appearance = if let Some(selection) = selection {
+            // 核心写入已结束，GUI 文件基于其最新磁盘内容独立提交。
+            GuiSettings::update_at(gui_path, |gui| {
+                gui.theme = available_theme(selection.clone())?;
+                if gui.theme != selection {
+                    palette = theme::load(gui.theme.as_ref(), language)?;
+                }
+                Ok(())
+            })
+            .map(|gui| (gui.theme, Box::new(palette)))
+        } else {
+            GuiSettings::read_at(gui_path).and_then(|gui| {
+                let palette = theme::load(gui.theme.as_ref(), language)?;
+                Ok((gui.theme, Box::new(palette)))
+            })
+        }
+        .map_err(|error| padnorm::integrations::errors::to_text(&error));
+        Ok(AppliedPreferences { core, appearance })
+    }
+}
+
+fn available_theme(selection: Option<ControlId>) -> io::Result<Option<ControlId>> {
+    let Some(selection) = selection else {
+        return Ok(None);
+    };
+    Ok(padnorm::plugins::registry()?
+        .has_theme(&selection)
+        .then_some(selection))
+}
+
+fn load_appearance(
+    path: &Path,
+    current: Option<ControlId>,
+    language: Language,
+) -> io::Result<Appearance> {
+    let selection = available_theme(current.clone())?;
+    let selection = if selection == current {
+        selection
+    } else {
+        // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
+        GuiSettings::update_at(path, |gui| {
+            gui.theme = available_theme(gui.theme.take())?;
+            Ok(())
+        })?
+        .theme
+    };
+    let palette = theme::load(selection.as_ref(), language)?;
+    Ok((selection, Box::new(palette)))
 }
 
 #[cfg(test)]

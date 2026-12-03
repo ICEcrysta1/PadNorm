@@ -395,7 +395,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
             .as_nanos()
     ));
     let path = root.join("settings.yaml");
-    let mut settings = crate::settings::Settings::load_at(&path).unwrap();
+    let settings = crate::settings::Settings::load_at(&path).unwrap();
     let mut sources = settings.repositories.clone();
     assert_eq!(sources.list().len(), 1);
     assert!(sources.list()[0].is_official());
@@ -423,9 +423,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
         crate::settings::Language::Ja
     };
     let external_restore_mapping = !settings.restore_mapping;
-    settings.debug = true;
     crate::settings::Settings::update_at(&path, |current| {
-        current.debug = true;
         current.language = external_language;
         current.restore_mapping = external_restore_mapping;
         Ok(())
@@ -442,7 +440,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
             |candidate| {
                 assert_eq!(candidate.language, external_language);
                 assert_eq!(candidate.restore_mapping, external_restore_mapping);
-                Err(std::io::Error::other("配色校验失败"))
+                Err(std::io::Error::other("偏好校验失败"))
             },
         )
         .is_err()
@@ -458,7 +456,6 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     )
     .unwrap();
     let saved = crate::settings::Settings::load_at(&path).unwrap();
-    assert!(saved.debug);
     assert_eq!(saved.language, external_language);
     assert_eq!(saved.restore_mapping, external_restore_mapping);
     assert_eq!(saved.devices, settings.devices);
@@ -468,18 +465,11 @@ fn third_party_sources_save_without_overwriting_other_settings() {
         saved.repositories.list()[1].url,
         "https://raw.githubusercontent.com/example/plugins/HEAD/online_repo.yaml"
     );
-    crate::settings::Settings::save_window_at(&path, saved.window).unwrap();
-    assert_eq!(
-        crate::settings::Settings::load_at(&path)
-            .unwrap()
-            .repositories,
-        sources
-    );
     sources
         .remove("https://mirror.example/online_repo.yaml")
         .unwrap();
     assert_eq!(sources.list().len(), 2);
-    std::fs::write(&path, "debug: [").unwrap();
+    std::fs::write(&path, "devices: [").unwrap();
     let repaired = crate::settings::Settings::save_preferences_at(
         &path,
         &saved.repositories,
@@ -490,7 +480,6 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     )
     .unwrap();
     assert_eq!(repaired.repositories, sources);
-    assert!(repaired.debug);
     assert_eq!(repaired.language, external_language);
     assert_eq!(repaired.restore_mapping, external_restore_mapping);
     assert_eq!(

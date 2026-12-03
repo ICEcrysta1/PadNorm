@@ -308,19 +308,19 @@ themes: [{id: sample, name: {en: Sample}}]
         assert!(pixmap.data().as_chunks::<4>().0.contains(&color));
     }
     let mut page = crate::ui::pages::setting::Page::new(
-        root.join("settings.yaml"),
+        root.clone(),
         Default::default(),
         padnorm::settings::Language::En,
         true,
         Some(selection.clone()),
         output.clone(),
     );
-    page.set_registry(padnorm::plugins::registry().unwrap());
+    assert!(!page.set_registry(padnorm::plugins::registry().unwrap()));
     drop(page.load_theme());
     let mut disabled = (*padnorm::plugins::registry().unwrap()).clone();
     padnorm::test_support::set_plugin_enabled(&mut disabled, &selection.plugin, false);
     padnorm::test_support::publish_plugins(disabled, &output).unwrap();
-    page.set_registry(padnorm::plugins::registry().unwrap());
+    assert!(page.set_registry(padnorm::plugins::registry().unwrap()));
     page.palette.apply(selected_palette);
     drop(page.load_theme());
     assert_eq!(page.palette.text_bright, DEFAULT.text_bright);

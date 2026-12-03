@@ -84,7 +84,7 @@ pub fn set_enabled(
         Ok(())
     })?;
     let (complete, applied) = mpsc::channel();
-    let notification = commands
+    commands
         .send(crate::mapping::gamepad::Command::PluginsChanged { complete })
         .map_err(|_| io::Error::other(message::err_device_thread_stopped()))
         .and_then(|_| {
@@ -93,11 +93,7 @@ pub fn set_enabled(
             applied
                 .recv()
                 .map_err(|_| io::Error::other(message::err_plugin_toggle_interrupted()))
-        });
-    let settings = crate::settings::Settings::reconcile_theme_at(
-        &crate::files::directory()?.join("settings.yaml"),
-    );
-    notification.and(settings.map(|_| ()))
+        })
 }
 
 /// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
@@ -438,10 +434,7 @@ pub fn uninstall(
         let next = with_preferences(current.reload(&directory()?)?)?;
         super::publish(next, output)?;
         wake.signal();
-        crate::settings::Settings::reconcile_theme_at(
-            &crate::files::directory()?.join("settings.yaml"),
-        )
-        .map(|_| ())
+        Ok(())
     })();
     crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }

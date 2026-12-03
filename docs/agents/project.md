@@ -21,12 +21,13 @@ Vision_output/
 ├── build.rs                            按目标启用核心桌面能力
 ├── crates/
 │   ├── padnorm-gui/                    桌面前端、正式启动入口、素材与测试，详见下方目录树
-│   ├── files/                          仅依赖标准库的通用文件包
+│   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
-│   │   ├── src/lib.rs                  导出文件操作和结构化错误
+│   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
 │   │   ├── src/io.rs                   文本与字节读取、排他创建、同目录替换、流式写入、配置读改写和修复写回
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
-│   │   └── tests/src/io_test.rs        排他新建、并发比较替换及流式中断回滚
+│   │   ├── src/watch.rs                文件和目录监视、字节快照比较、可中断等待及失败重试
+│   │   └── tests/src/                  文件操作和监视循环的单元测试
 │   ├── iced-controls/                 独立的 Iced 控件、SVG 光效及引线路由包，调用方提供内容、样式、消息及可选动画状态
 │   │   ├── src/
 │   │   │   ├── lib.rs                声明职责模块并重导出公开接口
@@ -72,15 +73,15 @@ Vision_output/
 │   │           ├── ko.rs               韩文界面及宿主诊断
 │   │           ├── fr.rs               法文界面及宿主诊断
 │   │           └── de.rs               德文界面及宿主诊断
-│   ├── padnorm-platform/               按 Cargo 编译目标选择实现，提供平台无关的设备、窗口、输入及子进程操作
-│   │   └── src/                        lib.rs 显式导出服务，notification.rs 选择消息实现，portable.rs 提供标准库回退及 LuaJIT 原生路径字节
+│   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
+│   │   └── src/                        导出各项服务，为 files 适配目录通知，提供标准库回退及 LuaJIT 原生路径字节
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   编译并传递 UTF-8 进程清单，准备 SDL3、LLVM-MinGW 运行库及 SDL3 许可
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── prepare_sdl.ps1            下载、校验并提取 SDL3 Windows DLL 与许可
 │   │   ├── src/                        原生窗口与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
-│   ├── padnorm-wait/                   主程序与 Windows 支持包共用的同步等待原语
+│   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
 │   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
 │   │   └── tests/src/lib_test.rs        探测间隔、截止时间、中断与错误返回
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
@@ -93,7 +94,7 @@ Vision_output/
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
 ├── config/
-│   └── settings.yaml                   编译时嵌入的设置模板，首次生成时写入系统显示语言，含默认开启的映射状态记忆、调试预览、在线仓库、窗口布局与设备目录，运行配置位于EXE同级config/
+│   └── settings.yaml                   编译时嵌入的核心设置模板，首次生成时写入插件与界面共用的语言，含映射状态记忆、在线仓库与设备目录，运行配置位于 EXE 同级 config/
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
@@ -106,12 +107,12 @@ Vision_output/
 │   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、提供预览资源来源、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
-│   ├── app.rs                          分派隐藏任务，启动配置监视和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
+│   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
 │   │   ├── validation.rs               映射配置校验的结构化错误
@@ -176,10 +177,10 @@ Vision_output/
 │   │   ├── store.rs                   EXE 同级配置路径、有效设置缓存、启动读取、热加载及原子保存、正式设置生效后同步插件语言
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
 │   │   └── catalog/
-│   │       └── watch.rs               监视目录，向设备线程应用配置，经统一显示出口发送设置及带基线代际的配置快照
+│   │       └── watch.rs               从 files 接收目录通知，更新核心设置与映射，向设备和前端发布快照
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
-│       ├── configuration.rs           全局设置、设备记忆和配置目录、主题与窗口布局的 YAML 模型及默认值、校验与字段修复、系统语言和语言切换通知
+│       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、校验与字段修复、系统语言和插件语言切换通知
 │       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的非活跃目标、能力校验、修复与三方合并
 ├── tests/                                     正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
@@ -215,7 +216,7 @@ Vision_output/
 │       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
 │       ├── files/
 │       │   ├── background_test.rs                应用后台保存任务排空与失败通知
-│       │   ├── store_test.rs                     映射记忆、布局及偏好落盘与热加载
+│       │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载
 │       │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
 │       │   └── catalog/
 │       │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
@@ -264,13 +265,14 @@ crates/padnorm-gui/
 │   ├── main.rs                        声明图形子系统，调用前端启动入口
 │   ├── ui/                            Iced 窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
+│   │   ├── configuration.rs            GUI 独立解析和原子写入 EXE 同级 config/gui.yaml，管理主题选择、窗口尺寸和调试预览
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── display.rs                 创建桌面显示出口、初始化界面语言、选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列
+│   │   ├── display.rs                 创建桌面显示出口、初始化界面语言，选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列
 │   │   ├── messages/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 三栏布局与属性栏、恢复与保存时约束分区最小宽度、订阅 Screen 并分发设备和配置事件、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并保存窗口布局
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
@@ -303,7 +305,7 @@ crates/padnorm-gui/
 │   │   │   │   ├── state/
 │   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
 │   │   │   │   │   ├── message.rs      设置操作、重载、主题校验及后台结果消息
-│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、后台主题校验与回退、保存与重载、外部变更合并
+│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、GUI 主题校验与回退，分别保存和重载核心及 GUI 配置并合并外部变更
 │   │   │   │   └── view/
 │   │   │   │       ├── mod.rs          设置视图模块声明与导出
 │   │   │   │       ├── layout.rs       页面布局与保存、撤销重载及恢复默认操作

@@ -12,5 +12,8 @@ workspace = true
 [features]
 test-support = ["padnorm-windows-support/test-support"]
 
+[dependencies]
+files = { workspace = true }
+
 [target.'cfg(windows)'.dependencies]
 padnorm-windows-support = { path = "../padnorm-windows-support" }

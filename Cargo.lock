@@ -605,6 +605,9 @@ dependencies = [
 [[package]]
 name = "files"
 version = "0.1.0"
+dependencies = [
+ "padnorm-wait",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -2090,6 +2093,7 @@ dependencies = [
 name = "padnorm-platform"
 version = "0.1.0"
 dependencies = [
+ "files",
  "padnorm-windows-support",
 ]
 

@@ -436,7 +436,7 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
         1
     );
 
-    settings.debug = true;
+    settings.restore_mapping = false;
     settings
         .devices
         .get_mut(device().id)
@@ -480,7 +480,7 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
 
     let active = current.activate(&directory, "自定义.yaml").unwrap();
     assert_eq!(active.path, custom);
-    assert!(active.settings.debug);
+    assert!(!active.settings.restore_mapping);
     assert_eq!(active.profile, Profile::for_device(device()));
     assert_eq!(Snapshot::read(&directory, device()).unwrap().path, custom);
     // 切换之后旧编辑基线不能再保存旧活动文件（结构性冲突仍拒绝）。

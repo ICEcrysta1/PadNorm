@@ -23,6 +23,7 @@ use padnorm_message::message;
 use padnorm_plugin_api::LocalizedText;
 use tokio::sync::mpsc;
 
+use super::configuration::GuiSettings;
 use super::messages;
 use super::messages::Messages;
 
@@ -36,8 +37,11 @@ pub fn launch() -> ExitCode {
             match display.with_notifications(|screen| {
                 let settings = padnorm::settings::Settings::load()?;
                 padnorm_i18n::set_language(settings.language);
+                let directory = padnorm::files::directory()?;
                 app::run(output, &settings, |session| {
-                    super::window::run(screen, session, output)
+                    let gui = GuiSettings::load_at(&GuiSettings::path_in(&directory))
+                        .map_err(|error| to_text(&error));
+                    super::window::run(screen, session, directory, gui, output)
                 })
             }) {
                 Ok(()) => ExitCode::SUCCESS,

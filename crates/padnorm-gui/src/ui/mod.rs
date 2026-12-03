@@ -2,6 +2,7 @@
 
 padnorm_platform::desktop! {
     {
+        mod configuration;
         mod dialog;
         mod display;
         mod messages;

@@ -7,7 +7,6 @@ pub(crate) use configuration::ControllerState;
 pub use configuration::DeviceProfiles;
 pub use configuration::PreferenceChanges;
 pub use configuration::Settings;
-pub use configuration::WindowLayout;
 pub(crate) use configuration::apply_draft_diff;
 pub use configuration::is_default_profile;
 #[cfg(padnorm_desktop)]

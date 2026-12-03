@@ -381,6 +381,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
         &settings,
+        &GuiSettings::default(),
         Arc::default(),
         &output,
     );
@@ -446,7 +447,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     ] {
         padnorm_i18n::set_language(language);
         let mut settings = pages::setting::Page::new(
-            directory.join("settings.yaml"),
+            directory.clone(),
             Default::default(),
             language,
             true,
@@ -677,7 +678,7 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
 
-fn test_window(debug: bool) -> (Window, Output) {
+fn test_window(debug: bool) -> Window {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -686,11 +687,17 @@ fn test_window(debug: bool) -> (Window, Output) {
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings =
         padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
+    let gui_path = GuiSettings::path_in(&directory);
+    let gui = GuiSettings::update_at(&gui_path, |settings| {
+        settings.debug = debug;
+        Ok(())
+    })
+    .unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
     let display = crate::ui::Display::new();
     let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
-    let window = Window {
+    Window {
         output: display.output.clone(),
         shutdown: padnorm::test_support::shutdown(wake.clone(), tokio::sync::watch::channel(()).1),
         closing: false,
@@ -701,17 +708,18 @@ fn test_window(debug: bool) -> (Window, Output) {
             commands,
             wake,
             &settings,
+            &gui,
             Arc::default(),
             &display.output,
         ),
         screen: display.screen(),
-        panels: Panels::new(settings.window),
+        panels: Panels::new(gui.window),
         panels_size: Size::new(800.0, 600.0),
         height: 600.0,
-        settings_path: directory.join("settings.yaml"),
+        directory,
+        gui_config: Ok(gui),
         errors,
-    };
-    (window, display.output)
+    }
 }
 
 #[test]
@@ -753,28 +761,72 @@ fn first_window_uses_the_resolved_palette() {
     );
 }
 
-/// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
+/// 界面调试配置的变更同步侧栏与主页面选区，避免左右指向不同设备。
 #[test]
-fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
-    let (mut window, output) = test_window(true);
+fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
+    let mut window = test_window(true);
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.left_sidebar.selected_model();
     assert!(preview.is_some());
     drop(window.main_page.select(preview, None));
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
 
-    // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
-    let mut external = Settings::current_at(&window.settings_path).unwrap();
-    external.debug = false;
-    output.emit(Event::Settings(Arc::new(external)));
-    let events = window.screen.drain();
-    drop(window.update(Message::Display(events)));
-    assert!(window.left_sidebar.selected_model().is_none());
+    let path = GuiSettings::path_in(&window.directory);
+    let source = (window.directory.clone(), window.shutdown.clone());
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let mut changes = std::pin::pin!(gui_config_messages(&source));
+                let initial = changes.next().await.unwrap();
+                assert!(matches!(&initial, Message::GuiConfig(Ok(config)) if config.debug));
+                assert_eq!(window.update(initial).units(), 0);
+
+                files::save_stream(&path, &[0xff][..]).unwrap();
+                let invalid = changes.next().await.unwrap();
+                assert!(matches!(&invalid, Message::GuiConfig(Err(_))));
+                drop(window.update(invalid));
+                assert_eq!(window.left_sidebar.selected_model(), preview);
+
+                // 外部关闭 debug 后，侧栏和主页面必须同步清除预览选区。
+                files::save_file(&path, "debug: false\n", files::WriteMode::Overwrite).unwrap();
+                let updated = changes.next().await.unwrap();
+                assert!(matches!(&updated, Message::GuiConfig(Ok(config)) if !config.debug));
+                drop(window.update(updated));
+                assert!(window.left_sidebar.selected_model().is_none());
+                assert_eq!(
+                    window.main_page.selected(),
+                    window.left_sidebar.selected_model().map(|model| model.id)
+                );
+            })
+            .await
+            .unwrap();
+        });
+    assert!(!window.shutdown.should_stop());
+    std::fs::remove_dir_all(&window.directory).unwrap();
+}
+
+#[test]
+fn gui_config_initializes_independently_and_keeps_invalid_edits() {
+    let window = test_window(false);
+    let gui_path = GuiSettings::path_in(&window.directory);
+    let core_path = window.directory.join("settings.yaml");
+    let old_core = "debug: true\ntheme: broken\nwindow:\n  height: 1440\n";
+    std::fs::write(&core_path, old_core).unwrap();
+    std::fs::remove_file(&gui_path).unwrap();
     assert_eq!(
-        window.main_page.selected(),
-        window.left_sidebar.selected_model().map(|model| model.id)
+        GuiSettings::load_at(&gui_path).unwrap(),
+        GuiSettings::default()
     );
-    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+    assert_eq!(files::read_text(&core_path).unwrap(), old_core);
+
+    let invalid = "window:\n  height: -1\n";
+    std::fs::write(&gui_path, invalid).unwrap();
+    assert!(GuiSettings::load_at(&gui_path).is_err());
+    assert_eq!(files::read_text(&gui_path).unwrap(), invalid);
+    std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
 #[test]
@@ -820,11 +872,24 @@ fn exit_waits_for_saves_queued_before_and_during_device_shutdown() {
 
 #[test]
 fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
-    let (window, _) = test_window(false);
+    let window = test_window(false);
+    let gui_path = GuiSettings::path_in(&window.directory);
     let (output, events) = padnorm::test_support::capture_output();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
+    let core_path = window.directory.join("settings.yaml");
+    let old_core = files::read_text(&core_path).unwrap();
+    let theme = padnorm_plugin_api::ControlId {
+        plugin: "550e8400-e29b-41d4-a716-446655440000".into(),
+        id: "theme".into(),
+    };
+    GuiSettings::update_at(&gui_path, |settings| {
+        settings.debug = true;
+        settings.theme = Some(theme.clone());
+        Ok(())
+    })
+    .unwrap();
     let narrow = WindowLayout {
         left_width: -1.0,
         main_width: 0.0,
@@ -834,17 +899,19 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     let finish = || {
         runtime.block_on(finish_shutdown(
             window.shutdown.clone(),
-            window.settings_path.clone(),
+            gui_path.clone(),
             narrow,
             output.clone(),
         ))
     };
     finish();
     assert!(events.try_recv().is_err());
+    let saved = GuiSettings::read_at(&gui_path).unwrap();
+    assert!(saved.debug);
+    assert_eq!(saved.theme, Some(theme));
+    assert_eq!(files::read_text(&core_path).unwrap(), old_core);
     assert_eq!(
-        padnorm::test_support::read_existing_settings_at(&window.settings_path)
-            .unwrap()
-            .window,
+        saved.window,
         WindowLayout {
             left_width: MIN_LEFT_WIDTH,
             main_width: MIN_MAIN_WIDTH,
@@ -852,11 +919,10 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
             height: narrow.height,
         }
     );
-    // 以同名目录阻断 settings.yaml 的读取和写入。
-    std::fs::remove_file(&window.settings_path).unwrap();
-    std::fs::create_dir(&window.settings_path).unwrap();
-    let error =
-        Settings::save_window_at(&window.settings_path, WindowLayout::default()).unwrap_err();
+    // 以同名目录阻断 gui.yaml 的读取和写入。
+    std::fs::remove_file(&gui_path).unwrap();
+    std::fs::create_dir(&gui_path).unwrap();
+    let error = GuiSettings::update_at(&gui_path, |_| Ok(())).unwrap_err();
     finish();
     let Event::Notification(notice) = events.try_recv().unwrap() else {
         panic!("需要收到窗口布局写入失败通知");
@@ -873,5 +939,5 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     );
     assert!(events.try_recv().is_err());
 
-    std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
+    std::fs::remove_dir_all(&window.directory).unwrap();
 }

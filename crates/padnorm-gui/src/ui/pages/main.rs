@@ -27,6 +27,7 @@ use super::mapping::other_config_view;
 use super::mapping::workspace;
 use super::plugin;
 use super::setting;
+use crate::ui::configuration::GuiSettings;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::theme::Palette;
@@ -232,6 +233,7 @@ impl MainPage {
         commands: std::sync::mpsc::Sender<padnorm::mapping::gamepad::Command>,
         wake: padnorm_platform::wait::Wake,
         settings: &Settings,
+        gui: &GuiSettings,
         revision: Arc<AtomicU64>,
         output: &Output,
     ) -> Self {
@@ -240,11 +242,11 @@ impl MainPage {
             catalog: Catalog::new(directory.clone(), revision, output.clone()),
             online: OnlineCatalog::new(settings.repositories.clone(), output.clone()),
             setting: setting::Page::new(
-                directory.join("settings.yaml"),
+                directory,
                 settings.repositories.clone(),
                 settings.language,
                 settings.restore_mapping,
-                settings.theme.clone(),
+                gui.theme.clone(),
                 output.clone(),
             ),
             mapping: workspace::Workspace::new(output.clone()),
@@ -373,12 +375,23 @@ impl MainPage {
         self.update(Message::Setting(setting::Message::ExternalChanged))
     }
 
+    pub(in crate::ui) fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
+        self.setting
+            .gui_settings_changed(settings)
+            .map(Message::Setting)
+    }
+
     pub(in crate::ui) fn set_registry(
         &mut self,
         registry: Arc<padnorm::plugins::Registry>,
     ) -> Task<Message> {
-        self.setting.set_registry(registry.clone());
-        self.plugin.set_registry(registry).map(Message::Plugin)
+        let refresh_theme = self.setting.set_registry(registry.clone());
+        let plugins = self.plugin.set_registry(registry).map(Message::Plugin);
+        if refresh_theme {
+            Task::batch([plugins, self.load_theme()])
+        } else {
+            plugins
+        }
     }
 
     pub(in crate::ui) fn view(&self) -> Element<'_, Message> {

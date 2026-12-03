@@ -20,14 +20,13 @@ macro_rules! desktop {
     };
 }
 
+pub mod directory_watch;
 pub mod notification;
 #[cfg(not(windows))]
 mod portable;
 
 #[cfg(windows)]
 pub use padnorm_windows_support::dialogs;
-#[cfg(windows)]
-pub use padnorm_windows_support::directory_watch;
 #[cfg(windows)]
 pub use padnorm_windows_support::discovery;
 #[cfg(windows)]
@@ -46,8 +45,6 @@ pub use padnorm_windows_support::virtual_usb;
 pub use padnorm_windows_support::wait;
 #[cfg(windows)]
 pub use padnorm_windows_support::window;
-#[cfg(not(windows))]
-pub use portable::directory_watch;
 #[cfg(not(windows))]
 pub use portable::filesystem;
 #[cfg(not(windows))]

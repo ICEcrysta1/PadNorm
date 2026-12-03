@@ -14,7 +14,7 @@ Vision_output/
 ├── config/
 │   └── settings.yaml                  全局设置模板，包含第三方在线仓库地址和启停配置
 ├── crates/
-│   ├── files/                        独立的文件读写、条件替换和目录边界检查
+│   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
 │   ├── padnorm-i18n/                  前端的插件界面文案与结构化诊断渲染
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
@@ -22,6 +22,7 @@ Vision_output/
 │   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
 │   │   └── wait.rs                  设备及插件共用的原生唤醒事件
 │   ├── padnorm-gui/src/ui/
+│   │   ├── configuration.rs            从 EXE 同级 config/gui.yaml 读取和保存所选插件主题等界面设置
 │   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
 │   │   ├── display.rs                 从统一出口接收插件状态、诊断及通知，按当前语言选择插件声明译文与通知文案
 │   │   ├── assets/
@@ -78,16 +79,16 @@ Vision_output/
 │   │   └── output.rs                  对前端 crate 公开插件状态和结构化诊断，由调用方传入事件出口
 │   ├── settings/
 │   │   ├── mod.rs                     设置与映射配置模型的声明和导出
-│   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验、系统语言和语言切换通知
+│   │   ├── configuration.rs           核心设置的 YAML 模型和校验、系统语言和插件语言切换通知
 │   │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
 │   │   ├── io.rs                      调用 files 包读写和校验路径，保留结构化错误
 │   │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
-│   │   ├── store.rs                   全局设置及主题引用的合并保存与清理
+│   │   ├── store.rs                   核心设置的合并保存与缓存刷新
 │   │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
 │   │   └── catalog/
-│   │       └── watch.rs               监视目录并经统一显示出口发布已应用配置快照
+│   │       └── watch.rs               从 files 接收目录通知，经统一显示出口发布已应用的核心配置快照
 │   ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
@@ -95,7 +96,7 @@ Vision_output/
 │   │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
+│   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、获取并校验清单及其资源来源、按GUID、版本及声明地址复用已校验清单、按清单下载资源，经 files/io.rs 写入安装前暂存目录
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
