@@ -10,13 +10,13 @@ use std::sync::PoisonError;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use padnorm::app;
-use padnorm::integrations::errors::to_text;
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Event;
-use padnorm::integrations::output::Notification;
-use padnorm::integrations::output::Output;
-use padnorm::plugins::PluginEntry;
+use padnorm_core::app;
+use padnorm_core::integrations::errors::to_text;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Event;
+use padnorm_core::integrations::output::Notification;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::plugins::PluginEntry;
 use padnorm_message::Language;
 use padnorm_message::Text;
 use padnorm_message::message;
@@ -28,16 +28,16 @@ use super::messages;
 use super::messages::Messages;
 
 pub fn launch() -> ExitCode {
-    padnorm_i18n::set_language(padnorm::settings::system_language());
+    padnorm_i18n::set_language(padnorm_core::settings::system_language());
     let display = Display::new();
     let output = &display.output;
     match app::run_internal(output) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => {
             match display.with_notifications(|screen| {
-                let settings = padnorm::settings::Settings::load()?;
+                let settings = padnorm_core::settings::Settings::load()?;
                 padnorm_i18n::set_language(settings.language);
-                let directory = padnorm::files::directory()?;
+                let directory = padnorm_core::files::directory()?;
                 app::run(output, &settings, |session| {
                     let gui = GuiSettings::load_at(&GuiSettings::path_in(&directory))
                         .map_err(|error| to_text(&error));

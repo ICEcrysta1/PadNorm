@@ -90,11 +90,11 @@ pub enum Event {
 /// 前端提供一个接收显示事件的回调，将出口显式传给产生事件的任务。
 ///
 /// ```
-/// use padnorm::integrations::output::Category;
-/// use padnorm::integrations::output::Event;
-/// use padnorm::integrations::output::Level;
-/// use padnorm::integrations::output::Notification;
-/// use padnorm::integrations::output::Output;
+/// use padnorm_core::integrations::output::Category;
+/// use padnorm_core::integrations::output::Event;
+/// use padnorm_core::integrations::output::Level;
+/// use padnorm_core::integrations::output::Notification;
+/// use padnorm_core::integrations::output::Output;
 ///
 /// let (sender, receiver) = std::sync::mpsc::channel();
 /// let output = Output::new(move |event| sender.send(event).unwrap());

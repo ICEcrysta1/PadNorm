@@ -10,10 +10,10 @@ use std::time::SystemTime;
 
 use iced_controls::graphics::rgba_handle;
 use iced_controls::render::image;
-use padnorm::integrations::errors::to_text;
-use padnorm::plugins::ButtonTarget;
-use padnorm::plugins::Diagnostic;
-use padnorm::plugins::Registry;
+use padnorm_core::integrations::errors::to_text;
+use padnorm_core::plugins::ButtonTarget;
+use padnorm_core::plugins::Diagnostic;
+use padnorm_core::plugins::Registry;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;

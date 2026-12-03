@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::StreamExt;
-use padnorm::files::background::Background;
+use padnorm_core::files::background::Background;
 use padnorm_message::Text;
 
 #[expect(

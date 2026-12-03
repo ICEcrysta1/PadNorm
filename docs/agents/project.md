@@ -19,7 +19,7 @@ Vision_output/
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── crates/
-│   ├── padnorm-core/                   核心库包 padnorm，详见下方目录树
+│   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
 │   ├── padnorm-gui/                    桌面前端、正式启动入口、素材与测试，详见下方目录树
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
@@ -130,7 +130,7 @@ Vision_output/
 └── .tmp/                               本地临时文件，不入库
 
 crates/padnorm-core/
-├── Cargo.toml                          核心库包 padnorm 的元信息和依赖
+├── Cargo.toml                          核心库包 padnorm-core 的元信息和依赖
 ├── build.rs                            按目标启用核心桌面能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误

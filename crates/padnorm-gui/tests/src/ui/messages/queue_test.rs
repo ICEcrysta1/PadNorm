@@ -1,7 +1,7 @@
 //! Windows 弹窗队列的顺序、去重与退出排空。
 
-use padnorm::integrations::output::Category;
-use padnorm::integrations::output::Level;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Level;
 
 use super::Finish;
 use super::Messages;

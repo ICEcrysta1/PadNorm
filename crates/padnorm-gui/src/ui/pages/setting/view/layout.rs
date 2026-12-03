@@ -14,7 +14,7 @@ use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
-use padnorm::plugins::repository::Catalog;
+use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
 
 use super::super::Message;
@@ -34,7 +34,7 @@ impl Page {
         palette: Palette,
         catalog: &'a Catalog,
         refreshing: bool,
-        registry: &padnorm::plugins::Registry,
+        registry: &padnorm_core::plugins::Registry,
     ) -> Element<'a, Message> {
         let title = row![
             control_text::label(palette, message::settings_title())

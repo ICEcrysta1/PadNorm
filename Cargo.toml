@@ -26,7 +26,7 @@ publish = false
 # 内部
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
-padnorm = { path = "crates/padnorm-core" }
+padnorm-core = { path = "crates/padnorm-core" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform" }

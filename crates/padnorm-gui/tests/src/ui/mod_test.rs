@@ -7,11 +7,11 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use padnorm::files::catalog::Snapshot;
-use padnorm::integrations::output::Event;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::settings::profile::Layer;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::integrations::output::Event;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::settings::profile::Layer;
 
 pub(super) fn default_snapshot(directory: &Path, device: &'static DeviceDefinition) -> Snapshot {
     let path = directory.join(device.id).join("default.yaml");

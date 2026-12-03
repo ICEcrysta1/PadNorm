@@ -29,14 +29,14 @@ use iced_controls::text::rich_text;
 use iced_controls::text::span;
 use iced_controls::text::text;
 use iced_controls::toggle;
-use padnorm::integrations::output::Connection;
-use padnorm::mapping::gamepad::Battery;
-use padnorm::mapping::gamepad::Command;
-use padnorm::mapping::gamepad::DeviceStatus;
-use padnorm::mapping::gamepad::DeviceUpdate;
-use padnorm::mapping::gamepad::Phase;
-use padnorm::mapping::gamepad::models::DEVICES;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::integrations::output::Connection;
+use padnorm_core::mapping::gamepad::Battery;
+use padnorm_core::mapping::gamepad::Command;
+use padnorm_core::mapping::gamepad::DeviceStatus;
+use padnorm_core::mapping::gamepad::DeviceUpdate;
+use padnorm_core::mapping::gamepad::Phase;
+use padnorm_core::mapping::gamepad::models::DEVICES;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_i18n::message;
 
 use super::main::Page;
@@ -203,7 +203,7 @@ impl Sidebar {
 
     pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
         match self.selected.as_ref() {
-            Some(Selection::Preview(id)) => padnorm::mapping::gamepad::models::find(id),
+            Some(Selection::Preview(id)) => padnorm_core::mapping::gamepad::models::find(id),
             _ => self.selected_device().and_then(|device| device.info.model),
         }
     }

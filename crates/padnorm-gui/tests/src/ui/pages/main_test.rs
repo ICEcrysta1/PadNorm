@@ -1,4 +1,4 @@
-use padnorm::plugins::repository::Index;
+use padnorm_core::plugins::repository::Index;
 
 use super::*;
 

@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use padnorm::settings::Language;
-use padnorm::settings::Settings;
+use padnorm_core::settings::Language;
+use padnorm_core::settings::Settings;
 use padnorm_message::Text;
 use padnorm_plugin_api::ControlId;
 

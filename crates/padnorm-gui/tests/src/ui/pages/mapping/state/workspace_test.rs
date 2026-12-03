@@ -20,8 +20,8 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         .as_nanos();
     let directory =
         std::env::temp_dir().join(format!("padnorm-workspace-{}-{unique}", std::process::id()));
-    let first = padnorm::mapping::gamepad::models::DEVICES[0];
-    let second = padnorm::mapping::gamepad::models::DEVICES[1];
+    let first = padnorm_core::mapping::gamepad::models::DEVICES[0];
+    let second = padnorm_core::mapping::gamepad::models::DEVICES[1];
     let mut catalog = Catalog::new_test(directory.clone());
     // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
     let first_snapshot = default_snapshot(&directory, first);
@@ -60,7 +60,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         Message::ButtonMapping(
             first.id,
             mapping::Message::Binding(
-                padnorm::mapping::GamepadButton::South.into(),
+                padnorm_core::mapping::GamepadButton::South.into(),
                 mapping::BindingEdit::Turbo(true),
             ),
         ),
@@ -124,7 +124,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         "padnorm-workspace-directory-{}-{unique}",
         std::process::id()
     ));
-    let device = padnorm::mapping::gamepad::models::DEVICES[0];
+    let device = padnorm_core::mapping::gamepad::models::DEVICES[0];
     let original = default_snapshot(&directory, device);
     let mut catalog = Catalog::new_test(directory.clone());
     let mut workspace = Workspace::new(Output::new(|_| {}));
@@ -147,7 +147,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
 
     let mut edited = original.profile;
     edited.layers[0]
-        .binding_mut(padnorm::mapping::GamepadButton::South)
+        .binding_mut(padnorm_core::mapping::GamepadButton::South)
         .unwrap()
         .turbo = true;
     assert_eq!(

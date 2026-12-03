@@ -9,7 +9,7 @@ use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text::caption;
 use iced_controls::text::label;
-use padnorm::settings::is_default_profile;
+use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 
 use super::super::Catalog;

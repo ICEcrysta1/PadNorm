@@ -1,7 +1,7 @@
 //! 将前端收到的通知及致命错误渲染为 Windows 弹窗。
 
-use padnorm::integrations::output::Level;
-use padnorm::integrations::output::Notification;
+use padnorm_core::integrations::output::Level;
+use padnorm_core::integrations::output::Notification;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::notification;

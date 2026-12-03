@@ -11,7 +11,7 @@ use iced_controls::layout::row;
 use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
-use padnorm::plugins::repository;
+use padnorm_core::plugins::repository;
 use padnorm_i18n::message;
 
 use super::super::Message;

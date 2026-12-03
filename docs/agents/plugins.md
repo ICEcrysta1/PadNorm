@@ -4,7 +4,7 @@
 
 ## 目录与职责
 
-`plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm`、引用 `src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
+`plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm-core`、引用 `crates/padnorm-core/src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
 
 根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
@@ -70,7 +70,7 @@ Vision_output/
 │   │   ├── Cargo.toml                 接口包元信息与Serde依赖
 │   │   └── src/
 │   │       └── lib.rs                 抽象控件、摇杆与扳机共用的轴身份及按轴组织的原始输入帧、主题能力声明及含成功色、警告和危险的基色与文字色、映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、必填固定GUID及可选版本作者许可证简介、统一语言映射的插件名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、逻辑输入和输出贡献共用的控件表、含可选单触点的输入帧与内置Processor的配置校验、处理及复位契约
-│   └── padnorm-core/                  核心库 padnorm 的宿主插件实现
+│   └── padnorm-core/                  核心库包的宿主插件实现
 │       └── src/
 │           ├── lib.rs                         导出宿主plugins模块
 │           ├── integrations/

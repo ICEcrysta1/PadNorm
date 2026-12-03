@@ -14,7 +14,7 @@ use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
-use padnorm::plugins::PluginEntry;
+use padnorm_core::plugins::PluginEntry;
 use padnorm_i18n::display::detail;
 use padnorm_i18n::message;
 

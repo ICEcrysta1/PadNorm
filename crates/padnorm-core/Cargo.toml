@@ -1,5 +1,5 @@
 [package]
-name = "padnorm"
+name = "padnorm-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

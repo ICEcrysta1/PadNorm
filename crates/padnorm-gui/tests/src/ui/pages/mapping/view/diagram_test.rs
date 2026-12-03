@@ -1,4 +1,4 @@
-use padnorm::mapping::gamepad::models::DEVICES;
+use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
 use crate::ui::test_helpers::default_layer;

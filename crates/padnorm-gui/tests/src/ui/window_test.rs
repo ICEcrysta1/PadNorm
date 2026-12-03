@@ -300,7 +300,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .min_by(f32::total_cmp)
                     .expect("添加按钮应有30px高的容纳框");
                 assert!(width >= 100.0, "添加按钮小于100px：{width}");
-                if padnorm_i18n::language() == padnorm::settings::Language::En {
+                if padnorm_i18n::language() == padnorm_core::settings::Language::En {
                     assert_eq!(width, 100.0);
                 }
             }
@@ -344,7 +344,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             physical.width as usize * physical.height as usize * 4
         );
         if plugin_headers.len() == 2
-            && padnorm_i18n::language() == padnorm::settings::Language::ZhHans
+            && padnorm_i18n::language() == padnorm_core::settings::Language::ZhHans
         {
             let path = std::env::temp_dir()
                 .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
@@ -370,8 +370,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings =
-        padnorm::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
-    let device = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+        padnorm_core::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
     let snapshot = default_snapshot(&directory, device);
     let output = Output::new(|_| {});
     let mapping = pages::mapping::Page::new(&snapshot, output.clone());
@@ -401,11 +401,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let mut dirty = mapping.clone();
     drop(dirty.update(
         pages::mapping::Message::Binding(
-            padnorm::mapping::GamepadButton::South.into(),
+            padnorm_core::mapping::GamepadButton::South.into(),
             pages::mapping::BindingEdit::Turbo(true),
         ),
         &snapshot,
-        &padnorm::plugins::Registry::default(),
+        &padnorm_core::plugins::Registry::default(),
     ));
     let plugins_directory = directory.join("plugins");
     // 同时覆盖已注册和未能注册的插件条目。
@@ -420,7 +420,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("manifest.yaml"), manifest).unwrap();
     }
-    let registry = Arc::new(padnorm::plugins::Registry::load(&plugins_directory).unwrap());
+    let registry = Arc::new(padnorm_core::plugins::Registry::load(&plugins_directory).unwrap());
     let (commands, _) = mpsc::channel();
     let mut plugins = pages::plugin::Page::new(
         commands,
@@ -428,16 +428,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         output.clone(),
     );
     drop(plugins.set_registry(registry));
-    let catalog = padnorm::plugins::repository::Catalog::default();
+    let catalog = padnorm_core::plugins::repository::Catalog::default();
     let original_language = padnorm_i18n::language();
     for language in [
-        padnorm::settings::Language::ZhHans,
-        padnorm::settings::Language::ZhHant,
-        padnorm::settings::Language::En,
-        padnorm::settings::Language::Ja,
-        padnorm::settings::Language::Ko,
-        padnorm::settings::Language::Fr,
-        padnorm::settings::Language::De,
+        padnorm_core::settings::Language::ZhHans,
+        padnorm_core::settings::Language::ZhHant,
+        padnorm_core::settings::Language::En,
+        padnorm_core::settings::Language::Ja,
+        padnorm_core::settings::Language::Ko,
+        padnorm_core::settings::Language::Fr,
+        padnorm_core::settings::Language::De,
     ] {
         padnorm_i18n::set_language(language);
         let mut settings = pages::setting::Page::new(
@@ -496,8 +496,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let mut properties = mapping.clone();
         for selection in [
             Selection::LeftStick,
-            Selection::Button(padnorm::mapping::GamepadButton::LeftTrigger),
-            Selection::Touchpad(padnorm::mapping::TouchpadSide::Whole),
+            Selection::Button(padnorm_core::mapping::GamepadButton::LeftTrigger),
+            Selection::Touchpad(padnorm_core::mapping::TouchpadSide::Whole),
         ] {
             drop(properties.update(
                 pages::mapping::Message::Select(selection),
@@ -679,7 +679,7 @@ fn test_window(debug: bool) -> Window {
     let directory =
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings =
-        padnorm::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
+        padnorm_core::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
     let gui_path = GuiSettings::path_in(&directory);
     let gui = GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = debug;
@@ -874,11 +874,11 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     };
     assert_eq!(
         notice.category,
-        padnorm::integrations::output::Category::App
+        padnorm_core::integrations::output::Category::App
     );
     assert_eq!(
         notice.message,
-        padnorm_message::message::err_ui_save_layout(&padnorm::integrations::errors::to_text(
+        padnorm_message::message::err_ui_save_layout(&padnorm_core::integrations::errors::to_text(
             &error
         )),
     );

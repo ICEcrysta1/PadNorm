@@ -1,20 +1,20 @@
 //! 映射页面的编辑事件与后台任务结果。
 
-use padnorm::files::catalog::Snapshot;
-use padnorm::mapping::ButtonBinding;
-use padnorm::mapping::Curve;
-use padnorm::mapping::NumberParameter;
-use padnorm::mapping::StickConfig;
-use padnorm::mapping::Target;
-use padnorm::mapping::TouchpadAction;
-use padnorm::mapping::TouchpadSide;
-use padnorm::mapping::TriggerConfig;
-use padnorm::mapping::TriggerOutput;
-use padnorm::mapping::gamepad::CURVE_STRENGTH;
-use padnorm::mapping::gamepad::CurveParameters;
-use padnorm::mapping::gamepad::PressSource;
-use padnorm::mapping::gamepad::models::DeviceKind;
-use padnorm::settings::profile::PluginSlot;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::mapping::ButtonBinding;
+use padnorm_core::mapping::Curve;
+use padnorm_core::mapping::NumberParameter;
+use padnorm_core::mapping::StickConfig;
+use padnorm_core::mapping::Target;
+use padnorm_core::mapping::TouchpadAction;
+use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::TriggerConfig;
+use padnorm_core::mapping::TriggerOutput;
+use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
+use padnorm_core::mapping::gamepad::CurveParameters;
+use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::settings::profile::PluginSlot;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::ControlId;
@@ -37,8 +37,8 @@ pub(in crate::ui) enum Message {
     TriggerNumber(NumberParameter<TriggerConfig>, f32),
     InvertY(bool),
     Circular(bool),
-    StickPlugin(Option<padnorm::plugins::StickTarget>),
-    TriggerPlugin(Option<padnorm::plugins::TriggerTarget>),
+    StickPlugin(Option<padnorm_core::plugins::StickTarget>),
+    TriggerPlugin(Option<padnorm_core::plugins::TriggerTarget>),
     PluginConfig(usize, PluginSlot, ControlId, String, ConfigValue),
     TriggerOutput(TriggerOutput),
     DefaultActuation(bool),

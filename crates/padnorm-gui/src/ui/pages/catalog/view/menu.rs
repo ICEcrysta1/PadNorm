@@ -12,7 +12,7 @@ use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
-use padnorm::settings::is_default_profile;
+use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 
 use super::super::Message;

@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use iced_controls::runtime::Task;
-use padnorm::files::catalog::Snapshot;
-use padnorm::integrations::output::Output;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::mapping::gamepad::models::InputCapabilities;
-use padnorm::plugins::Registry;
+use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::plugins::Registry;
 
 use super::super as mapping;
 use crate::ui::pages::catalog;

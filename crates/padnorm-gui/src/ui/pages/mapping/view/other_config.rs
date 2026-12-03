@@ -11,8 +11,8 @@ use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm::mapping::gamepad::models::DEVICES;
-use padnorm::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::DEVICES;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_i18n::message;
 
 use super::super::Message;

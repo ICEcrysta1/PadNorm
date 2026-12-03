@@ -3,7 +3,7 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use padnorm::settings::Settings;
+use padnorm_core::settings::Settings;
 
 use super::*;
 use crate::ui::test_helpers::capture_output;
@@ -12,9 +12,9 @@ use crate::ui::test_helpers::default_snapshot;
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
-    use padnorm::integrations::output::Event;
-    use padnorm::integrations::output::Level;
-    use padnorm::mapping::gamepad::models::DeviceKind;
+    use padnorm_core::integrations::output::Event;
+    use padnorm_core::integrations::output::Level;
+    use padnorm_core::mapping::gamepad::models::DeviceKind;
 
     let (output, events) = capture_output();
     let unique = std::time::SystemTime::now()
@@ -23,7 +23,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         .as_nanos();
     let directory =
         std::env::temp_dir().join(format!("padnorm-conflict-{}-{unique}", std::process::id()));
-    let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, output);
     assert!(!page.dirty());
@@ -32,7 +32,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let mut external = baseline.profile.clone();
     external.output = Some(DeviceKind::DualSense5);
     external.layers[0]
-        .binding_mut(padnorm::mapping::GamepadButton::South)
+        .binding_mut(padnorm_core::mapping::GamepadButton::South)
         .unwrap()
         .turbo = true;
     std::fs::write(&baseline.path, external.to_yaml().unwrap()).unwrap();
@@ -51,13 +51,15 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     ));
     assert!(page.dirty());
     drop(page.update(
-        Message::Select(Selection::Button(padnorm::mapping::GamepadButton::East)),
+        Message::Select(Selection::Button(
+            padnorm_core::mapping::GamepadButton::East,
+        )),
         &changed,
         &Registry::default(),
     ));
     drop(page.update(
         Message::Binding(
-            padnorm::mapping::GamepadButton::East.into(),
+            padnorm_core::mapping::GamepadButton::East.into(),
             BindingEdit::Turbo(true),
         ),
         &changed,
@@ -67,7 +69,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let draft = page.draft.clone();
     let mut further = external.clone();
     further.layers[0]
-        .binding_mut(padnorm::mapping::GamepadButton::West)
+        .binding_mut(padnorm_core::mapping::GamepadButton::West)
         .unwrap()
         .turbo = true;
     std::fs::write(&baseline.path, further.to_yaml().unwrap()).unwrap();
@@ -93,19 +95,19 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let layer = &merged.profile.layers[0];
     assert!(
         layer
-            .binding(padnorm::mapping::GamepadButton::South)
+            .binding(padnorm_core::mapping::GamepadButton::South)
             .unwrap()
             .turbo
     );
     assert!(
         layer
-            .binding(padnorm::mapping::GamepadButton::East)
+            .binding(padnorm_core::mapping::GamepadButton::East)
             .unwrap()
             .turbo
     );
     assert!(
         layer
-            .binding(padnorm::mapping::GamepadButton::West)
+            .binding(padnorm_core::mapping::GamepadButton::West)
             .unwrap()
             .turbo
     );
@@ -153,8 +155,8 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 
 #[test]
 fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
-    use padnorm::mapping::GamepadButton;
-    use padnorm::mapping::gamepad::models::DeviceKind;
+    use padnorm_core::mapping::GamepadButton;
+    use padnorm_core::mapping::gamepad::models::DeviceKind;
 
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -164,7 +166,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         "padnorm-output-edit-{}-{unique}",
         std::process::id()
     ));
-    let device = padnorm::mapping::gamepad::models::find("xbox_360").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("xbox_360").unwrap();
     let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, Output::new(|_| {}));
     let registry = Registry::default();
@@ -214,12 +216,12 @@ fn consecutive_external_changes_preserve_dirty_draft() {
         "padnorm-consecutive-{}-{unique}",
         std::process::id()
     ));
-    let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, Output::new(|_| {}));
 
     // 用户草稿 B：South turbo（原始基线 saved 仍为 A）。
-    let south = padnorm::mapping::GamepadButton::South;
+    let south = padnorm_core::mapping::GamepadButton::South;
     drop(page.update(
         Message::Binding(south.into(), BindingEdit::Turbo(true)),
         &baseline,
@@ -245,7 +247,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     // 外部第二次改成 C：old=B new=C，草稿相对 saved A 仍脏，不得被跟随成 C。
     let mut profile_c = draft_b.clone();
     profile_c.layers[0]
-        .binding_mut(padnorm::mapping::GamepadButton::West)
+        .binding_mut(padnorm_core::mapping::GamepadButton::West)
         .unwrap()
         .turbo = true;
     std::fs::write(&baseline.path, profile_c.to_yaml().unwrap()).unwrap();
@@ -256,7 +258,10 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     assert!(page.dirty());
     assert_eq!(
         page.differences[0].selections,
-        [Selection::Button(padnorm::mapping::GamepadButton::West)].into()
+        [Selection::Button(
+            padnorm_core::mapping::GamepadButton::West
+        )]
+        .into()
     );
     std::fs::remove_dir_all(directory).unwrap();
 }

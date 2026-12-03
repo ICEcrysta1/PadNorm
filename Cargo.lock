@@ -2037,7 +2037,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "padnorm"
+name = "padnorm-core"
 version = "0.1.0"
 dependencies = [
  "files",
@@ -2063,7 +2063,7 @@ version = "0.1.0"
 dependencies = [
  "files",
  "iced-controls",
- "padnorm",
+ "padnorm-core",
  "padnorm-i18n",
  "padnorm-message",
  "padnorm-platform",
