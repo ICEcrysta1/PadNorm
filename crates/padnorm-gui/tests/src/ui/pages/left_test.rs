@@ -1,0 +1,195 @@
+use super::*;
+
+#[test]
+fn battery_color_interpolates_hue_for_fill_and_text() {
+    let palette = Palette::default();
+    for colors in [
+        [palette.danger, palette.warning, palette.success],
+        [
+            palette.danger_text,
+            palette.warning_text,
+            palette.success_text,
+        ],
+    ] {
+        assert_eq!(battery_color(0, colors), colors[0]);
+        assert_eq!(battery_color(50, colors), colors[1]);
+        assert_eq!(battery_color(100, colors), colors[2]);
+
+        let orange = battery_color(25, colors);
+        assert!(orange.r > orange.g && orange.g > orange.b);
+        let yellow_green = battery_color(65, colors);
+        assert!(yellow_green.g > yellow_green.r && yellow_green.r > yellow_green.b);
+    }
+}
+
+#[test]
+fn battery_fill_reaches_the_svg_outline() {
+    use resvg::tiny_skia;
+    use resvg::usvg;
+
+    let size = SIDEBAR_ICON_SIZE * 2;
+    let scale = size as f32 / 24.0;
+    let pixel = |coordinate: f32| (coordinate * scale) as u32;
+    let mut palette = Palette::default();
+    palette.danger = palette.axis;
+    palette.warning = palette.curve;
+    palette.success = palette.blue;
+    let fill_colors = [palette.danger, palette.warning, palette.success];
+    assert_eq!(battery_color(0, fill_colors), palette.danger);
+    for (percent, expected, right_alpha) in [(50, palette.warning, 0), (100, palette.success, 255)]
+    {
+        let color = battery_color(percent, fill_colors);
+        let source = charged_battery_svg(palette, percent, color);
+        let tree = usvg::Tree::from_str(&source, &usvg::Options::default()).unwrap();
+        let mut icon = tiny_skia::Pixmap::new(size, size).unwrap();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut icon.as_mut(),
+        );
+        assert!(
+            (pixel(7.0)..=pixel(17.5)).all(|y| icon.pixel(pixel(6.0), y).unwrap().alpha() == 255)
+        );
+        let fill = icon.pixel(pixel(6.0), pixel(12.0)).unwrap();
+        assert_eq!(
+            [fill.red(), fill.green(), fill.blue(), fill.alpha()],
+            expected.into_rgba8()
+        );
+        assert_eq!(
+            icon.pixel(pixel(15.0), pixel(12.0)).unwrap().alpha(),
+            right_alpha
+        );
+    }
+}
+
+fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
+    DeviceStatus {
+        info: padnorm::integrations::output::DeviceInfo {
+            id: id.into(),
+            arrival: 0,
+            can_takeover: model.is_some(),
+            name: name.into(),
+            model,
+            connection: Connection::Wired,
+            capabilities: Default::default(),
+        },
+        phase: Phase::Released,
+        metrics: None,
+        battery: None,
+    }
+}
+
+#[test]
+fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
+    let (commands, received) = mpsc::channel();
+    let mut sidebar = Sidebar::new(
+        commands,
+        false,
+        padnorm_platform::wait::Wake::new().unwrap(),
+    );
+    let edge = padnorm::mapping::gamepad::models::find("dualsense_edge");
+    sidebar.update_devices(
+        [
+            DeviceUpdate::Inventory(vec![
+                device("1", "Edge", edge),
+                device("2", "Edge", edge),
+                device("3", "Generic", None),
+            ]),
+            DeviceUpdate::Session {
+                id: "1".into(),
+                phase: Phase::Active,
+                metrics: None,
+            },
+        ]
+        .into_iter(),
+    );
+    assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
+    assert!(
+        !sidebar.update_devices(
+            [DeviceUpdate::Battery {
+                id: "2".into(),
+                battery: Some(Battery::Percent(65)),
+            }]
+            .into_iter(),
+        )
+    );
+    assert_eq!(sidebar.selected_device().unwrap().battery, None);
+    sidebar.update(Message::Select(Selection::Device("2".into())));
+    assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
+    assert_eq!(
+        sidebar.selected_device().unwrap().battery,
+        Some(Battery::Percent(65))
+    );
+    assert_eq!(sidebar.selected_model(), edge);
+    sidebar.update(Message::SetEnabled("2".into(), true));
+    assert!(
+        matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
+    );
+    sidebar
+        .update_devices([DeviceUpdate::Inventory(vec![device("3", "Generic", None)])].into_iter());
+    assert_eq!(sidebar.selected_device().unwrap().info.name, "Generic");
+    assert!(sidebar.selected_model().is_none());
+    sidebar.update(Message::SetEnabled("3".into(), true));
+    assert!(received.try_recv().is_err());
+}
+
+#[test]
+fn debug_previews_follow_connections() {
+    let (commands, _) = mpsc::channel();
+    let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
+    assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
+
+    let ds5 = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+    sidebar.update(Message::Select(Selection::Preview(ds5.id)));
+    sidebar.update_devices(
+        [DeviceUpdate::Inventory(vec![device(
+            "1",
+            "DualSense",
+            Some(ds5),
+        )])]
+        .into_iter(),
+    );
+    assert_eq!(sidebar.selected, Some(Selection::Device("1".into())));
+    assert!(!sidebar.previews().any(|model| model.id == ds5.id));
+    sidebar.update_devices([DeviceUpdate::Inventory(Vec::new())].into_iter());
+    assert_eq!(sidebar.selected, Some(Selection::Preview(ds5.id)));
+}
+
+/// 全局 debug 热加载：同步预览开关，关闭时清除失效预览选区并回退已连接设备。
+#[test]
+fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
+    let (commands, _) = mpsc::channel();
+    let mut sidebar = Sidebar::new(
+        commands,
+        false,
+        padnorm_platform::wait::Wake::new().unwrap(),
+    );
+    assert!(sidebar.selected_model().is_none());
+    assert_eq!(sidebar.previews().count(), 0);
+
+    // 外部开启 debug：预览可用并可选中。
+    sidebar.set_debug(true);
+    assert!(sidebar.previews().any(|model| model.id == DEVICES[0].id));
+    sidebar.update(Message::Select(Selection::Preview(DEVICES[0].id)));
+    assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
+
+    // 外部关闭 debug：预览选区失效，无已连接设备时清空。
+    sidebar.set_debug(false);
+    assert_eq!(sidebar.previews().count(), 0);
+    assert!(sidebar.selected.is_none());
+
+    // 有已连接设备时关闭 debug：预览选区回退到首个设备。
+    sidebar.set_debug(true);
+    sidebar.update(Message::Select(Selection::Preview(DEVICES[0].id)));
+    let ds5 = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
+    sidebar.update_devices(
+        [DeviceUpdate::Inventory(vec![device(
+            "1",
+            "DualSense",
+            Some(ds5),
+        )])]
+        .into_iter(),
+    );
+    sidebar.set_debug(false);
+    assert_eq!(sidebar.selected, Some(Selection::Device("1".into())));
+}

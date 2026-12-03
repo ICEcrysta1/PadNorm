@@ -1,4 +1,4 @@
-//! SDL3 和 LLVM-MinGW 运行库的 Cargo 构建入口。
+//! Windows 进程清单及 SDL3 和 LLVM-MinGW 运行库的 Cargo 构建入口。
 
 use std::env;
 use std::fs;
@@ -46,6 +46,10 @@ fn main() -> io::Result<()> {
         .find(|path| path.is_file())
         .ok_or_else(|| io::Error::other("请将 LLVM-MinGW 的 bin 加入 PATH"))?;
     println!("cargo:rerun-if-changed={}", compiler.display());
+    build_manifest(&compiler, &out)?;
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-lib=static:+whole-archive=padnorm_windows_manifest");
+
     let mut unwind = compiler.with_file_name("../x86_64-w64-mingw32/bin/libunwind.dll");
     if !unwind.try_exists()? {
         let output = Command::new(&compiler)
@@ -74,6 +78,45 @@ fn main() -> io::Result<()> {
             "cargo:rustc-env=PADNORM_BUILT_SDL_LIBRARY={}",
             profile.join("SDL3.dll").display()
         );
+    }
+    Ok(())
+}
+
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "在 Cargo 的 OUT_DIR 生成 Windows 链接资源"
+)]
+fn build_manifest(compiler: &Path, out: &Path) -> io::Result<()> {
+    let manifest_dir = env::current_dir()?;
+    let windres = compiler.with_file_name("x86_64-w64-mingw32-windres.exe");
+    let archiver = compiler.with_file_name("llvm-ar.exe");
+    println!("cargo:rerun-if-changed=padnorm.manifest");
+    println!("cargo:rerun-if-changed={}", windres.display());
+    println!("cargo:rerun-if-changed={}", archiver.display());
+    fs::write(out.join("windows-utf8.rc"), b"1 24 \"padnorm.manifest\"\n")?;
+    let status = Command::new(windres)
+        .current_dir(out)
+        .arg("-I")
+        .arg(manifest_dir)
+        .args([
+            "-i",
+            "windows-utf8.rc",
+            "-o",
+            "windows-utf8.o",
+            "-O",
+            "coff",
+        ])
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
+    }
+    let status = Command::new(archiver)
+        .current_dir(out)
+        .args(["crs", "libpadnorm_windows_manifest.a", "windows-utf8.o"])
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other("打包 Windows UTF-8 进程清单失败"));
     }
     Ok(())
 }

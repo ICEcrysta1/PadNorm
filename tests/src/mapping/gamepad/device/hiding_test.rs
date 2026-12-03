@@ -36,7 +36,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
             .unwrap()
             .is_empty()
     );
-    std::fs::write(&path, "debug: [").unwrap();
+    std::fs::write(&path, "devices: [").unwrap();
     // 正常退出用主进程内存移交所有权，同时覆盖已经损坏的磁盘文件。
     let retained = restore_persistence(&path, Persistence::Save, &save).unwrap();
     assert_eq!(retained, instances);
@@ -50,7 +50,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     let content = std::fs::read_to_string(&path).unwrap();
     // 读到需要归一化的有效设置时，正常释放只使用内存结果，不能写回修正。
     let mut unnormalized = Settings::parse(&content).unwrap();
-    unnormalized.window.left_width = 1.0;
+    unnormalized.devices.remove("dualsense_5");
     let unnormalized = serde_saphyr::to_string(&unnormalized).unwrap();
     std::fs::write(&path, &unnormalized).unwrap();
     assert_eq!(
@@ -66,7 +66,6 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         &settings.repositories,
         crate::settings::PreferenceChanges {
             language: Some(crate::settings::Language::Ja),
-            theme: Some(None),
             restore_mapping: Some(true),
         },
         &Default::default(),
@@ -84,7 +83,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         crate::settings::Language::Ja
     );
     // 监护进程没有主进程内存，解析失败由隔离层处理。
-    std::fs::write(&path, "debug: [").unwrap();
+    std::fs::write(&path, "devices: [").unwrap();
     assert!(restore_persistence(&path, Persistence::Recover, &save).is_err());
     assert!(root.starts_with(std::env::temp_dir()));
     std::fs::remove_dir_all(root).unwrap();

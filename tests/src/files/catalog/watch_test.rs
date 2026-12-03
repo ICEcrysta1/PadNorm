@@ -5,10 +5,12 @@
 
 use std::fs;
 use std::thread;
+use std::time::Duration;
+
+use ::files::WriteMode;
+use ::files::save_file;
 
 use super::*;
-use crate::files::io::WriteMode;
-use crate::files::io::save_file;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
 use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
@@ -492,70 +494,6 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     );
     handle.join().unwrap();
     fs::remove_dir_all(directory).unwrap();
-}
-
-/// refresh 要求退出时循环立即结束，不得延迟首轮刷新或退出。
-#[test]
-fn watch_directory_returns_when_refresh_declines() {
-    use std::sync::mpsc;
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let directory = std::env::temp_dir().join(format!(
-        "padnorm-watch-decline-{}-{unique}",
-        std::process::id()
-    ));
-    Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    let (done_tx, done_rx) = mpsc::channel();
-    let watched = directory.clone();
-    let handle = thread::spawn(move || {
-        watch_directory(&watched, || false, || WatchRefresh::Stop);
-        let _ = done_tx.send(());
-    });
-    assert!(
-        done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
-        "refresh 拒绝后循环未立即返回"
-    );
-    handle.join().unwrap();
-    fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
-fn watch_directory_retries_without_another_notification() {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-    use std::sync::atomic::Ordering;
-    use std::sync::mpsc;
-
-    let directory =
-        std::env::temp_dir().join(format!("padnorm-watch-retry-{}", std::process::id()));
-    fs::create_dir_all(&directory).unwrap();
-    let stopped = Arc::new(AtomicBool::new(false));
-    let watching = stopped.clone();
-    let (sent, result) = mpsc::channel();
-    let watched = directory.clone();
-    let handle = thread::spawn(move || {
-        let mut failed = false;
-        watch_directory(
-            &watched,
-            || watching.load(Ordering::Relaxed),
-            || {
-                if failed {
-                    sent.send(()).unwrap();
-                    WatchRefresh::Stop
-                } else {
-                    failed = true;
-                    WatchRefresh::Retry
-                }
-            },
-        );
-    });
-    let retried = result.recv_timeout(Duration::from_secs(4));
-    stopped.store(true, Ordering::Relaxed);
-    handle.join().unwrap();
-    fs::remove_dir_all(directory).unwrap();
-    retried.expect("读取失败后未主动补读");
 }
 
 /// 监视器必须把映射文件读取错误投递到传入的出口。

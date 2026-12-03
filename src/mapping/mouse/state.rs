@@ -8,7 +8,7 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Action {
+pub enum Action {
     Left,
     Right,
     Middle,
@@ -21,7 +21,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-    pub(crate) const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = &[
         Self::Left,
         Self::Right,
         Self::Middle,

@@ -1,0 +1,32 @@
+[package]
+name = "padnorm-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "padnorm"
+path = "src/main.rs"
+
+[dependencies]
+files = { workspace = true }
+iced-controls = { workspace = true }
+padnorm = { path = "../.." }
+padnorm-i18n = { workspace = true }
+padnorm-message = { workspace = true }
+padnorm-platform = { workspace = true }
+padnorm-plugin-api = { workspace = true }
+resvg = { workspace = true }
+serde = { workspace = true }
+serde-saphyr = { workspace = true }
+tokio = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+iced-controls = { workspace = true, features = ["test-support"] }
+padnorm-platform = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

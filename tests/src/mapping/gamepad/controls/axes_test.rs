@@ -208,33 +208,6 @@ fn custom_curve_passes_movable_points_with_continuous_tangents() {
             .all(|x| { (15.0..=90.0).contains(&parameters.interpolate(f64::from(x) / 10.0)) })
     );
     assert_eq!(response(0.2, 20.0, 80.0, Curve::Custom, &parameters), 0.0);
-    let (samples, markers) = parameters.preview([0.25, 0.75], 1.0, |x| {
-        response(x, 25.0, 75.0, Curve::Custom, &parameters)
-    });
-    assert_eq!(
-        markers,
-        [
-            (left, [0.35, 0.15]),
-            (middle, [0.5, 0.9]),
-            (right, [0.65, 0.2])
-        ]
-    );
-    assert!(markers.iter().all(|(_, [x, y])| {
-        samples
-            .iter()
-            .any(|[sx, sy]| x == sx && (y - sy).abs() < 1e-12)
-    }));
-    parameters.set_point(left, [Some(49.5), None], 0.01);
-    let (samples, _) = parameters.preview([0.0, 1.0], 1.0, |x| {
-        response(x, 0.0, 100.0, Curve::Custom, &parameters)
-    });
-    assert!(
-        samples
-            .iter()
-            .filter(|point| (0.495..0.5).contains(&point[0]))
-            .count()
-            >= 32
-    );
 
     let yaml = "curve: custom\ncurve_parameters:\n  points: [[10, 10], [20, 20], [30, 30], [40, 40], [50, 75], [60, 60]]";
     let config: StickConfig = serde_saphyr::from_str(yaml).unwrap();

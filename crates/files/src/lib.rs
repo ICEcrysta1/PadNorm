@@ -1,13 +1,14 @@
-//! 通用文件读写、条件替换和目录内路径校验。
+//! 通用文件读写、条件替换、目录内路径校验与变更监视。
 
 mod io;
 mod paths;
+pub mod watch;
 
 pub use io::FileError;
 pub use io::WriteMode;
-pub use io::create_if_missing;
 pub use io::read_bytes;
 pub use io::read_if_present;
+pub use io::read_or_create_text;
 pub use io::read_text;
 pub use io::repair_file;
 pub use io::save_config;

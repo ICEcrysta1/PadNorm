@@ -2,7 +2,6 @@
 
 use std::future::Future;
 use std::io;
-use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::PoisonError;
@@ -53,7 +52,7 @@ impl Drop for PendingSave {
 }
 
 /// 后台工作的关闭语义由实际影响决定，界面共用结果投递。
-pub(crate) enum Background {
+pub enum Background {
     Save(Category, Output),
     Refresh(std::time::Duration),
     Detached,
@@ -64,7 +63,7 @@ impl Background {
         clippy::disallowed_methods,
         reason = "后台阻塞工作与保存登记共用执行入口"
     )]
-    pub(crate) fn run<T: Send + 'static>(
+    pub fn run<T: Send + 'static>(
         self,
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T, Text>> {
@@ -90,11 +89,9 @@ impl Background {
                 message
             };
             // 放在阻塞线程内，异步任务被丢弃也会等实际写入结束。
-            let pending = pending.map(Arc::new);
-            let worker = pending.clone();
             let worker_target = target.clone();
             tokio::task::spawn_blocking(move || {
-                let _pending = worker;
+                let _pending = pending;
                 work().map_err(|error| {
                     report(&worker_target, crate::integrations::errors::to_text(&error))
                 })
@@ -105,7 +102,7 @@ impl Background {
     }
 }
 
-pub(crate) fn stop_refreshes() {
+pub fn stop_refreshes() {
     SAVES.lock().unwrap_or_else(PoisonError::into_inner).closing = true;
 }
 

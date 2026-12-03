@@ -7,19 +7,17 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use ::files::read_if_present;
+use ::files::read_text;
+use ::files::repair_file;
+use ::files::save_config;
 use padnorm_message::message;
 
-use super::io::error_at;
-use super::io::read_if_present;
-use super::io::read_text;
-use super::io::repair_file;
-use super::io::save_config;
+use crate::integrations::errors::error_at;
 use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
-use crate::settings::WindowLayout;
-use crate::settings::system_language;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -28,7 +26,7 @@ static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
 pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Settings {
-    /// 从 EXE 同级 config 加载，补齐设备索引并修正过小的分区宽度。
+    /// 从 EXE 同级 config 加载并补齐设备索引。
     pub fn load() -> io::Result<Self> {
         Self::load_at(&settings_path()?)
     }
@@ -48,7 +46,7 @@ impl Settings {
     }
 
     /// 日常读取只走已应用的内存设置，不读盘；外部编辑由监视事件经 reload_at 热加载进内存。
-    pub(crate) fn current_at(path: &Path) -> io::Result<Self> {
+    pub fn current_at(path: &Path) -> io::Result<Self> {
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
         }
@@ -63,10 +61,10 @@ impl Settings {
     }
 
     /// 文件变更通知触发的热加载：完整解析校验并经 normalize 补齐后以磁盘为准替换内存，
-    /// 保持内存与磁盘单一权威（窗口实时尺寸仍由 UI 管理、退出时落盘）。区分读到损坏内容
+    /// 保持内存与磁盘单一权威。区分读到损坏内容
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
     /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
-    pub(crate) fn reload_at(path: &Path) -> io::Result<Self> {
+    pub fn reload_at(path: &Path) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -95,15 +93,6 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
-    fn default_content() -> io::Result<String> {
-        let language = serde_saphyr::to_string(&system_language()).map_err(io::Error::other)?;
-        Ok(format!(
-            "language: {language}\n{}",
-            include_str!("../../config/settings.yaml")
-        ))
-    }
-
     /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
     fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
         if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
@@ -112,7 +101,7 @@ impl Settings {
         let settings = match (cached, original) {
             (Some(settings), _) => settings,
             (None, Some(content)) => Self::repair(content)?,
-            (None, None) => Self::parse(&Self::default_content()?)?,
+            (None, None) => Self::defaults(),
         };
         Ok((settings, true))
     }
@@ -120,16 +109,11 @@ impl Settings {
     fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
         let original = read_if_present(path)?;
         let original = original.as_deref();
-        let initializing = original.is_none() && cached.is_none();
         let (mut settings, repaired) =
             Self::decode(original, cached).map_err(|error| error_at(path, error))?;
         if settings.normalize() || repaired {
             settings.validate()?;
-            let updated = if initializing {
-                Self::default_content()?
-            } else {
-                serde_saphyr::to_string(&settings).map_err(io::Error::other)?
-            };
+            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
             let actual = repair_file(path, original, &updated)?;
             if actual != updated {
                 settings = Self::parse(&actual)?;
@@ -164,19 +148,9 @@ impl Settings {
         Self::cache_at(path, settings)
     }
 
-    /// 合并内存中的设置并覆盖保存窗口布局。
-    pub(crate) fn save_window_at(path: &Path, window: WindowLayout) -> io::Result<()> {
-        Self::update_at(path, |settings| {
-            settings.window = window;
-            settings.window.clamp_widths();
-            Ok(())
-        })
-        .map(|_| ())
-    }
-
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
-    /// 调用方在写盘前校验合并后的设置，例如校验最终语言和主题对应的配色。
-    pub(crate) fn save_preferences_at(
+    /// 调用方可在写盘前检查合并后的设置。
+    pub fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
@@ -193,12 +167,6 @@ impl Settings {
             if let Some(language) = changes.language {
                 settings.language = language;
             }
-            if let Some(theme) = changes.theme {
-                settings.theme = theme;
-            }
-            if settings.theme.is_some() {
-                settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
-            }
             if let Some(restore_mapping) = changes.restore_mapping {
                 settings.restore_mapping = restore_mapping;
             }
@@ -208,31 +176,6 @@ impl Settings {
             }
             prepare(settings)
         })
-    }
-
-    /// 只清除已停用或卸载的主题引用，锁内复核以保留并发保存的其它设置。
-    #[cfg(padnorm_desktop)]
-    pub(crate) fn reconcile_theme_at(path: &Path) -> io::Result<Self> {
-        let mut current = Self::current_at(path)?;
-        if !current.clear_unavailable_theme(crate::plugins::registry()?.as_ref()) {
-            return Ok(current);
-        }
-        Self::update_at(path, |settings| {
-            settings.clear_unavailable_theme(crate::plugins::registry()?.as_ref());
-            Ok(())
-        })
-    }
-
-    fn clear_unavailable_theme(&mut self, registry: &crate::plugins::Registry) -> bool {
-        if self
-            .theme
-            .as_ref()
-            .is_some_and(|selection| registry.theme_plugin(selection).is_none())
-        {
-            self.theme = None;
-            return true;
-        }
-        false
     }
 
     /// 在同一把写锁内读取并修改设备状态，所有权刷新不能覆盖界面刚删除的映射意图。
@@ -269,7 +212,7 @@ fn settings_path() -> io::Result<PathBuf> {
 }
 
 /// 所有运行配置相对于实际 EXE 定位，不依赖当前工作目录。
-pub(crate) fn directory() -> io::Result<PathBuf> {
+pub fn directory() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let parent = executable
         .parent()

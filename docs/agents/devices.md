@@ -64,7 +64,7 @@ src/mapping/
 ├── mouse/outputs/native.rs           同步鼠标映射状态并提交平台输出
 └── injection.rs                      键鼠共用的边沿同步和结构化输出错误
 
-src/ui/
+crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
 └── pages/mapping/view/diagram.rs     从型号 ID 选择手柄轮廓与布局

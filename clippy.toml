@@ -13,7 +13,7 @@ disallowed-macros = [
 
 # 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
 # 损坏写回用 repair_file，新建或显式导出用 save_file，流式资源用 save_stream。
-# 通用实现位于 files crate，应用本地化入口在 crate::files::io，文件选择在 crate::files::dialog。
+# 通用实现位于 files crate，应用错误转换在 padnorm::integrations::errors，文件选择在 GUI 的 ui::dialog。
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
@@ -28,23 +28,23 @@ disallowed-methods = [
     { path = "sdl3_sys::gamepad::SDL_GetGamepadButton", reason = "按键采样归 SDL 设备入口，读取抽象状态请使用 RawInput。", allow-invalid = true },
     { path = "sdl3_sys::gamepad::SDL_GetGamepadAxis", reason = "轴采样归 SDL 设备入口，按 Axis 从 RawInput 读取摇杆或扳机。", allow-invalid = true },
     { path = "sdl3_sys::gamepad::SDL_GetGamepadBindings", reason = "请通过 SDL 设备入口发布抽象能力，业务层使用 InputCapabilities。", allow-invalid = true },
-    { path = "std::fs::read_to_string", reason = "配置和清单原文请用 crate::files::io::{read_text, read_if_present}，业务调用方优先使用对应的 Settings 或 Snapshot 读取入口。" },
-    { path = "std::fs::write", reason = "通过 crate::files::io 写入：配置变更用 save_config，损坏写回用 repair_file，独立新建或导出用 save_file。" },
-    { path = "std::fs::File::create", reason = "请使用 crate::files::io::save_file 写入文本，或用 save_stream 写入流式资源。" },
-    { path = "std::fs::File::create_new", reason = "排他新建请用 crate::files::io::save_file 和 WriteMode::CreateNew。" },
+    { path = "std::fs::read_to_string", reason = "配置和清单原文请用 files::{read_text, read_if_present}，业务调用方优先使用对应的 Settings 或 Snapshot 读取入口。" },
+    { path = "std::fs::write", reason = "通过 files 写入：配置变更用 save_config，损坏写回用 repair_file，独立新建或导出用 save_file。" },
+    { path = "std::fs::File::create", reason = "请使用 files::save_file 写入文本，或用 files::save_stream 写入流式资源。" },
+    { path = "std::fs::File::create_new", reason = "排他新建请用 files::save_file 和 WriteMode::CreateNew。" },
     { path = "std::fs::OpenOptions::write", reason = "配置写句柄由 save_file 统一打开和同步。" },
     { path = "std::fs::OpenOptions::append", reason = "配置改动请用 save_config 读改写并校验原文。" },
-    { path = "std::fs::OpenOptions::create", reason = "配置新建请用 save_file 或 create_if_missing。" },
+    { path = "std::fs::OpenOptions::create", reason = "配置新建请用 save_file 或 read_or_create_text。" },
     { path = "std::fs::OpenOptions::create_new", reason = "配置排他新建请用 save_file 和 WriteMode::CreateNew。" },
     { path = "std::fs::OpenOptions::truncate", reason = "配置变更请走统一保存及原子替换，避免直接截断文件。" },
     { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 files::checked_target，同时检查 Windows 联接和其他重解析点。" },
     { path = "std::thread::sleep", reason = "可中断延时请用 padnorm_wait::pause，可中断事件等待请用 padnorm_wait::wait_until。重试或就绪探测使用 padnorm_wait::retry 或 padnorm_wait::wait_for。特殊时序在调用处用 #[expect] 说明原因。" },
-    { path = "tokio::task::spawn_blocking", reason = "阻塞执行统一由 files::background::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
-    { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用 files::directory 和 plugins::directory。" },
+    { path = "tokio::task::spawn_blocking", reason = "应用阻塞任务由 padnorm::files::background::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
+    { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用核心的 files::directory 和 plugins::directory。" },
     { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },
     { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "通知交给统一显示出口，Windows 弹窗由 GUI 经 padnorm_platform::notification::show 显示。", allow-invalid = true },
-    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetOpenFileNameW", reason = "文件打开对话框请通过 crate::files::dialog 选择配置或插件清单。", allow-invalid = true },
-    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetSaveFileNameW", reason = "文件保存对话框请通过 crate::files::dialog 选择导出路径。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetOpenFileNameW", reason = "文件打开对话框请通过 GUI 的 ui::dialog 选择配置或插件清单。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetSaveFileNameW", reason = "文件保存对话框请通过 GUI 的 ui::dialog 选择导出路径。", allow-invalid = true },
     { path = "windows_sys::Win32::UI::Input::KeyboardAndMouse::SendInput", reason = "键鼠事件通过 mapping::injection 统一提交和处理失败。", allow-invalid = true },
     # iced-controls 重导出的接口使用包的公开路径，Clippy 按函数定义匹配原生调用。
     { path = "iced_controls::runtime::Task::perform", reason = "界面后台工作统一使用 ui::task::background_task，有忙闲约束时通过 Operation::run。", allow-invalid = true },

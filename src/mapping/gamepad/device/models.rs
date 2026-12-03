@@ -37,13 +37,13 @@ impl InputCapabilities {
         capabilities
     }
 
-    pub(crate) fn buttons(self) -> impl Iterator<Item = GamepadButton> {
+    pub fn buttons(self) -> impl Iterator<Item = GamepadButton> {
         GamepadButton::ALL
             .into_iter()
             .filter(move |&button| self.supports(button.into()))
     }
 
-    pub(crate) fn supports(self, source: PressSource) -> bool {
+    pub fn supports(self, source: PressSource) -> bool {
         match source {
             PressSource::Button(button) => button
                 .trigger_axis()
@@ -52,12 +52,12 @@ impl InputCapabilities {
         }
     }
 
-    pub(crate) fn has_axis(self, axis: Axis) -> bool {
+    pub fn has_axis(self, axis: Axis) -> bool {
         self.axes[axis]
     }
 }
 
-pub(crate) const XBOX_TRIGGER_THRESHOLD: u8 = 30;
+pub const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceKind {
@@ -70,7 +70,7 @@ pub enum DeviceKind {
 }
 
 impl DeviceKind {
-    pub(crate) const fn output_buttons(self) -> &'static [GamepadButton] {
+    pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
             Self::DualSense5 => GamepadButton::LeftFunction.before(),
             Self::DualSenseEdge => &GamepadButton::ALL,
@@ -98,7 +98,7 @@ impl DeviceDefinition {
     }
 
     /// 未连接的配置编辑与已识别的原生报告使用同一个能力结构。
-    pub(crate) fn input_capabilities(&self) -> InputCapabilities {
+    pub fn input_capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
             self.input_buttons.iter().copied(),
             Axis::ALL.into_iter().filter(|axis| {
@@ -110,13 +110,13 @@ impl DeviceDefinition {
     }
 
     /// 触摸板点击由独立区域配置，不作为普通按键源。
-    pub(crate) fn mapping_buttons(&self) -> impl Iterator<Item = GamepadButton> + '_ {
+    pub fn mapping_buttons(&self) -> impl Iterator<Item = GamepadButton> + '_ {
         self.input_capabilities()
             .buttons()
             .filter(|&button| button != GamepadButton::TouchpadClick)
     }
 
-    pub(crate) fn has_touchpad(&self) -> bool {
+    pub fn has_touchpad(&self) -> bool {
         self.input_capabilities().touchpad
     }
 
@@ -142,14 +142,14 @@ impl DeviceDefinition {
         )
     }
 
-    pub(crate) fn is_xbox(&self) -> bool {
+    pub fn is_xbox(&self) -> bool {
         self.kind == DeviceKind::Xbox360
     }
 }
 
-pub(crate) const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE_5, &XBOX_360];
+pub const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE_5, &XBOX_360];
 
-pub(crate) fn find(id: &str) -> Option<&'static DeviceDefinition> {
+pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 

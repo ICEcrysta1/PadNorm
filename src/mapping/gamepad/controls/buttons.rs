@@ -15,10 +15,10 @@ use crate::mapping::gamepad::NumberParameter;
 use crate::mapping::gamepad::Target;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ButtonBinding {
-    pub(crate) target: Target,
+pub struct ButtonBinding {
+    pub target: Target,
     #[serde(default)]
-    pub(crate) turbo: bool,
+    pub turbo: bool,
     /// 一个按下加松开的完整周期；默认 100ms，即每秒 10 次，按下占一半。
     #[serde(default = "default_turbo_interval_ms")]
     pub(crate) turbo_interval_ms: u32,
@@ -26,10 +26,10 @@ pub(crate) struct ButtonBinding {
     #[serde(default)]
     pub(crate) turbo_jitter_ms: u32,
     #[serde(default)]
-    pub(crate) toggle: bool,
+    pub toggle: bool,
     /// Shift 激活期间，将触发它的输入继续交给目标层映射。
     #[serde(default)]
-    pub(crate) pass_through_shift: bool,
+    pub pass_through_shift: bool,
 }
 
 const fn default_turbo_interval_ms() -> u32 {
@@ -37,7 +37,7 @@ const fn default_turbo_interval_ms() -> u32 {
 }
 
 impl ButtonBinding {
-    pub(crate) const TURBO_INTERVAL: NumberParameter<Self> = NumberParameter {
+    pub const TURBO_INTERVAL: NumberParameter<Self> = NumberParameter {
         value: |binding| Some(f64::from(binding.turbo_interval_ms)),
         range: |_| 2.0..=f64::from(u32::MAX),
         write: |binding, value| {
@@ -48,13 +48,13 @@ impl ButtonBinding {
         },
     };
 
-    pub(crate) const TURBO_JITTER: NumberParameter<Self> = NumberParameter {
+    pub const TURBO_JITTER: NumberParameter<Self> = NumberParameter {
         value: |binding| Some(f64::from(binding.turbo_jitter_ms)),
         range: |binding| 0.0..=f64::from(Self::max_turbo_jitter(binding.turbo_interval_ms)),
         write: |binding, value| binding.turbo_jitter_ms = value.round() as u32,
     };
 
-    pub(crate) fn identity(target: impl Into<Target>) -> Self {
+    pub fn identity(target: impl Into<Target>) -> Self {
         Self {
             target: target.into(),
             turbo: false,

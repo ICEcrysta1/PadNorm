@@ -58,11 +58,6 @@ impl ControllerState {
     }
 }
 
-// 三个分区的最小宽度统一在此定义，配置修正与界面布局共用。
-pub(crate) const MIN_LEFT_WIDTH: f32 = 280.0;
-pub(crate) const MIN_MAIN_WIDTH: f32 = 680.0;
-pub(crate) const MIN_RIGHT_WIDTH: f32 = 400.0;
-
 /// 使用系统显示语言，找不到对应译文时使用英语。
 pub fn system_language() -> Language {
     let system = padnorm_platform::locale::ui_language();
@@ -79,7 +74,7 @@ static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
 
 /// 当前应用语言也用于插件的语言环境。
 #[cfg(padnorm_desktop)]
-pub(crate) fn language() -> Language {
+pub fn language() -> Language {
     *LANGUAGE_UPDATES.borrow()
 }
 
@@ -104,24 +99,12 @@ pub(crate) fn subscribe_language() -> watch::Receiver<Language> {
 pub struct Settings {
     /// 保留已开启映射设备的隐藏状态，并在启动及重连时恢复映射。
     #[serde(default = "enabled_by_default")]
-    pub(crate) restore_mapping: bool,
+    pub restore_mapping: bool,
     #[serde(default)]
     pub(crate) controller_state: ControllerState,
-    /// 界面语言；缺失时按系统显示语言选择。
+    /// 应用及插件使用的语言，缺失时按系统显示语言选择。
     #[serde(default = "system_language")]
     pub language: Language,
-    /// default 使用内置默认配色，插件主题保存 GUID 与主题 ID。
-    #[serde(
-        default,
-        serialize_with = "serialize_theme",
-        deserialize_with = "deserialize_theme"
-    )]
-    pub theme: Option<padnorm_plugin_api::ControlId>,
-    /// 启动时启用未连接设备的映射预览。
-    pub debug: bool,
-    /// 退出前的三分区宽度与窗口客户区高度，启动时恢复。
-    #[serde(default)]
-    pub window: WindowLayout,
     /// 官方源固定提供；这里只保存用户添加的第三方仓库。
     #[serde(default)]
     pub repositories: crate::plugins::repository::Sources,
@@ -131,74 +114,9 @@ pub struct Settings {
 
 /// 设置页提交的标量改动。空选项表示沿用当前磁盘值。
 #[derive(Default)]
-pub(crate) struct PreferenceChanges {
-    pub(crate) language: Option<Language>,
-    pub(crate) theme: Option<Option<padnorm_plugin_api::ControlId>>,
-    pub(crate) restore_mapping: Option<bool>,
-}
-
-fn serialize_theme<S: serde::Serializer>(
-    theme: &Option<padnorm_plugin_api::ControlId>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match theme {
-        None => serializer.serialize_str("default"),
-        Some(theme) => theme.serialize(serializer),
-    }
-}
-
-fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<padnorm_plugin_api::ControlId>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Selection {
-        BuiltIn(String),
-        Plugin(padnorm_plugin_api::ControlId),
-    }
-    match Selection::deserialize(deserializer)? {
-        Selection::BuiltIn(name) if name == "default" => Ok(None),
-        Selection::BuiltIn(name) => Err(serde::de::Error::unknown_variant(&name, &["default"])),
-        Selection::Plugin(theme) => Ok(Some(theme)),
-    }
-}
-
-/// 分区宽度与客户区高度使用逻辑像素，加载时修正过小的分区宽度。
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WindowLayout {
-    pub left_width: f32,
-    pub main_width: f32,
-    pub right_width: f32,
-    pub height: f32,
-}
-
-impl WindowLayout {
-    pub(crate) fn clamp_widths(&mut self) -> bool {
-        let mut changed = false;
-        for (width, minimum) in [
-            (&mut self.left_width, MIN_LEFT_WIDTH),
-            (&mut self.main_width, MIN_MAIN_WIDTH),
-            (&mut self.right_width, MIN_RIGHT_WIDTH),
-        ] {
-            if width.is_finite() && *width < minimum {
-                *width = minimum;
-                changed = true;
-            }
-        }
-        changed
-    }
-}
-
-impl Default for WindowLayout {
-    fn default() -> Self {
-        Self {
-            left_width: 280.0,
-            main_width: MIN_MAIN_WIDTH,
-            right_width: 440.0,
-            height: 720.0,
-        }
-    }
+pub struct PreferenceChanges {
+    pub language: Option<Language>,
+    pub restore_mapping: Option<bool>,
 }
 
 /// 文件名相对于对应设备目录，顺序用于侧栏展示，激活项必须属于配置列表。
@@ -218,14 +136,31 @@ impl Default for DeviceProfiles {
     }
 }
 
-pub(crate) fn is_default_profile(name: &str) -> bool {
+pub fn is_default_profile(name: &str) -> bool {
     name.eq_ignore_ascii_case("default.yaml")
 }
 
 impl Settings {
-    /// 修正分区宽度和设备目录，返回是否需要写回。
+    pub(crate) fn defaults() -> Self {
+        let mut settings = Self {
+            restore_mapping: enabled_by_default(),
+            controller_state: ControllerState::default(),
+            language: system_language(),
+            repositories: crate::plugins::repository::Sources::default(),
+            devices: BTreeMap::new(),
+        };
+        settings.normalize();
+        settings
+    }
+
+    /// 当前保留映射的设备，用于在设置页展示和清理。
+    pub fn remembered_devices(&self) -> BTreeMap<String, String> {
+        self.controller_state.remembered_devices()
+    }
+
+    /// 补齐设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
-        let mut rewritten = self.window.clamp_widths();
+        let mut rewritten = false;
         for device in crate::mapping::gamepad::device::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())
@@ -253,7 +188,7 @@ impl Settings {
         use serde_json::Value;
         let value: BTreeMap<String, Value> = serde_saphyr::from_str(content)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let mut settings = Self::parse(include_str!("../../config/settings.yaml"))?;
+        let mut settings = Self::defaults();
         macro_rules! field {
             ($source:expr, $target:expr, $name:ident) => {
                 if let Some(value) = $source.get(stringify!($name))
@@ -264,27 +199,7 @@ impl Settings {
             };
         }
         field!(value, settings, language);
-        field!(value, settings, theme);
-        field!(value, settings, debug);
         field!(value, settings, restore_mapping);
-        if let Some(window) = value.get("window").and_then(Value::as_object) {
-            field!(window, settings.window, left_width);
-            field!(window, settings.window, main_width);
-            field!(window, settings.window, right_width);
-            field!(window, settings.window, height);
-            let defaults = WindowLayout::default();
-            for (width, fallback) in [
-                (&mut settings.window.left_width, defaults.left_width),
-                (&mut settings.window.main_width, defaults.main_width),
-                (&mut settings.window.right_width, defaults.right_width),
-                (&mut settings.window.height, defaults.height),
-            ] {
-                if !width.is_finite() || *width <= 0.0 {
-                    *width = fallback;
-                }
-            }
-            settings.window.clamp_widths();
-        }
         if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
             field!(state, settings.controller_state, mapped);
             field!(state, settings.controller_state, device_names);
@@ -355,24 +270,6 @@ impl Settings {
     /// 直接校验内存结构；保存与目录索引提交不再经过序列化往返。
     pub(crate) fn validate(&mut self) -> io::Result<()> {
         self.repositories.validate()?;
-        for (name, value) in [
-            ("left_width", self.window.left_width),
-            ("main_width", self.window.main_width),
-            ("right_width", self.window.right_width),
-        ] {
-            if !value.is_finite() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    message::err_settings_finite_width(&name),
-                ));
-            }
-        }
-        if !self.window.height.is_finite() || self.window.height <= 0.0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                message::err_settings_positive_height(),
-            ));
-        }
         if self.devices.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

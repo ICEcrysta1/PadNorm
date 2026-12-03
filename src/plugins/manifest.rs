@@ -5,6 +5,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use files::checked_target;
+use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::Button;
@@ -15,9 +17,7 @@ use padnorm_plugin_api::Control;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 
-use crate::files::io::checked_target;
-use crate::files::io::read_text;
-
+#[cfg(padnorm_desktop)]
 pub(super) fn name_text(manifest: &Manifest) -> Text {
     Text::localized(
         manifest.name.0.clone(),

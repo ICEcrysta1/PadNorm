@@ -9,9 +9,9 @@ use std::path::Path;
 use super::DeviceProfiles;
 use super::Language;
 use super::Settings;
-use super::WindowLayout;
 use super::system_language;
 use crate::files::directory;
+use crate::mapping::gamepad::models::DEVICES;
 
 #[test]
 fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
@@ -29,28 +29,24 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     let path = directory.join("config/settings.yaml");
     let defaults = Settings::load_at(&path).unwrap();
     assert_eq!(defaults.language, system_language());
-    assert!(!defaults.debug);
-    assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
+    assert!(defaults.restore_mapping);
+    assert_eq!(defaults.devices.len(), DEVICES.len());
+    for device in DEVICES {
+        assert_eq!(defaults.devices[device.id], DeviceProfiles::default());
+    }
     let original = fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        original
-            .lines()
-            .filter(|line| line.starts_with("language:"))
-            .count(),
-        1
-    );
-    assert!(original.lines().any(|line| line == "theme: default"));
-    assert!(Settings::parse(&original.replace("theme: default", "theme: Default")).is_err());
+    assert_eq!(Settings::parse(&original).unwrap(), defaults);
+    for gui_field in ["theme: default", "debug: true", "window: {}"] {
+        assert!(Settings::parse(&format!("{original}\n{gui_field}\n")).is_err());
+    }
     assert_eq!(
         Settings::load_at(&path).unwrap().language,
         defaults.language
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
-    fs::write(&path, original.replace("debug: false", "debug: true")).unwrap();
-    assert!(Settings::load_at(&path).unwrap().debug);
     let mut older = defaults;
     older.language = Language::ZhHant;
-    older.debug = true;
+    older.restore_mapping = false;
     older.devices.remove("dualsense_5");
     older
         .devices
@@ -62,11 +58,11 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     fs::write(&path, serde_saphyr::to_string(&older).unwrap()).unwrap();
     let expanded = Settings::load_at(&path).unwrap();
     assert_eq!(expanded.language, Language::ZhHant);
-    assert!(expanded.debug);
+    assert!(!expanded.restore_mapping);
     assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
     assert_eq!(expanded.devices["dualsense_5"].active, "default.yaml");
 
-    let missing_devices = "debug: true\n";
+    let missing_devices = "restore_mapping: false\n";
     for invalid in [
         missing_devices.into(),
         format!("{missing_devices}devices: {{}}\n"),
@@ -81,9 +77,9 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
         assert!(!content.contains("highlight_radius"));
         assert!(!content.contains("weight_diameter_scale"));
     }
-    fs::write(&path, "debug: [").unwrap();
+    fs::write(&path, "devices: [").unwrap();
     assert!(Settings::load_at(&path).is_err());
-    assert_eq!(fs::read_to_string(&path).unwrap(), "debug: [");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "devices: [");
     let repairable = r#"language: ja
 debug: true
 restore_mapping: false
@@ -107,17 +103,12 @@ devices:
     active: missing.yaml
     unknown: discard
   dualsense_5: broken
+  DUALSENSE_5: {profiles: [alias.yaml], active: alias.yaml}
 "#;
     fs::write(&path, repairable).unwrap();
     let repaired = Settings::load_at(&path).unwrap();
     assert_eq!(repaired.language, Language::Ja);
-    assert!(repaired.debug);
     assert!(!repaired.restore_mapping);
-    assert_eq!(repaired.window.left_width, 333.5);
-    assert_eq!(
-        repaired.window.right_width,
-        WindowLayout::default().right_width
-    );
     assert_eq!(repaired.controller_state.hidden_devices, [r"HID\offline"]);
     assert_eq!(
         repaired.controller_state.device_names["offline"],
@@ -126,17 +117,20 @@ devices:
     assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);
     assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
     assert_eq!(repaired.devices["dualsense_5"], DeviceProfiles::default());
+    assert!(!repaired.devices.contains_key("DUALSENSE_5"));
     assert_eq!(repaired.repositories.list().len(), 2);
     assert!(!repaired.repositories.list()[1].enabled);
-    assert!(!fs::read_to_string(&path).unwrap().contains("unknown"));
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(!content.contains("unknown"));
+    assert!(!content.contains("debug:"));
+    assert!(!content.contains("window:"));
     fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
 fn device_catalogs_select_profiles_in_separate_directories() {
     let settings = Settings::parse(
-        r#"debug: false
-devices:
+        r#"devices:
   dualsense_edge:
     profiles: [default.yaml, 自定义.yaml]
     active: 自定义.yaml
@@ -164,7 +158,7 @@ devices:
 
 #[test]
 fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
-    let initial = Settings::parse(include_str!("../../../config/settings.yaml")).unwrap();
+    let initial = Settings::defaults();
     for names in [
         vec![],
         vec!["default.yaml", "DEFAULT.yaml"],

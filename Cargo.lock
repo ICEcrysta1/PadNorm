@@ -605,6 +605,9 @@ dependencies = [
 [[package]]
 name = "files"
 version = "0.1.0"
+dependencies = [
+ "padnorm-wait",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -2038,7 +2041,6 @@ name = "padnorm"
 version = "0.1.0"
 dependencies = [
  "files",
- "iced-controls",
  "libloading",
  "mlua",
  "padnorm-i18n",
@@ -2047,11 +2049,28 @@ dependencies = [
  "padnorm-plugin-api",
  "padnorm-viiper",
  "padnorm-wait",
- "resvg",
  "sdl3-sys",
  "serde",
  "serde-saphyr",
  "serde_json",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
+name = "padnorm-gui"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "iced-controls",
+ "padnorm",
+ "padnorm-i18n",
+ "padnorm-message",
+ "padnorm-platform",
+ "padnorm-plugin-api",
+ "resvg",
+ "serde",
+ "serde-saphyr",
  "tokio",
  "ureq",
 ]
@@ -2074,6 +2093,7 @@ dependencies = [
 name = "padnorm-platform"
 version = "0.1.0"
 dependencies = [
+ "files",
  "padnorm-windows-support",
 ]
 

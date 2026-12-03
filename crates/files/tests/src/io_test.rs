@@ -47,6 +47,39 @@ fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
 }
 
 #[test]
+fn read_or_create_uses_existing_text_and_preserves_read_errors() {
+    let root = std::env::temp_dir().join(format!(
+        "padnorm-file-create-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let path = root.join("settings.yaml");
+    let text = read_or_create_text(&path, || {
+        // 默认文本尚未准备好时，另一个写者先创建了文件。
+        save_file(&path, "concurrent", WriteMode::CreateNew)?;
+        Ok("default".into())
+    })
+    .unwrap();
+    assert_eq!(text, "concurrent");
+    assert_eq!(
+        read_or_create_text(&path, || unreachable!()).unwrap(),
+        "concurrent"
+    );
+    fs::write(&path, [0xff]).unwrap();
+    assert_eq!(
+        read_or_create_text(&path, || unreachable!())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(fs::read(&path).unwrap(), [0xff]);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn stream_replaces_target_only_after_the_reader_finishes() {
     use std::io::Read;
 

@@ -9,6 +9,8 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use files::checked_target;
+use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
@@ -27,8 +29,7 @@ use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
 use super::registry;
-use crate::files::io::checked_target;
-use crate::files::io::read_text;
+use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 
@@ -46,7 +47,7 @@ fn save(
     output: &Output,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use crate::files::io::save_config;
+    use files::save_config;
 
     let path = preferences_path()?;
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
@@ -67,7 +68,7 @@ fn save(
     Ok(())
 }
 
-pub(crate) fn set_enabled(
+pub fn set_enabled(
     guid: &str,
     enabled: bool,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
@@ -84,7 +85,7 @@ pub(crate) fn set_enabled(
         Ok(())
     })?;
     let (complete, applied) = mpsc::channel();
-    let notification = commands
+    commands
         .send(crate::mapping::gamepad::Command::PluginsChanged { complete })
         .map_err(|_| io::Error::other(message::err_device_thread_stopped()))
         .and_then(|_| {
@@ -93,15 +94,11 @@ pub(crate) fn set_enabled(
             applied
                 .recv()
                 .map_err(|_| io::Error::other(message::err_plugin_toggle_interrupted()))
-        });
-    let settings = crate::settings::Settings::reconcile_theme_at(
-        &crate::files::directory()?.join("settings.yaml"),
-    );
-    notification.and(settings.map(|_| ()))
+        })
 }
 
 /// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
-pub(crate) fn save_configuration(
+pub fn save_configuration(
     directory: &Path,
     expected: &Configuration,
     configuration: Configuration,
@@ -175,18 +172,21 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
         })
     })();
     if let Err(error) = result {
-        output.error(Category::Plugin, message::err_plugin_save_usage(&error));
+        output.error(
+            Category::Plugin,
+            message::err_plugin_save_usage(&to_text(&error)),
+        );
     }
 }
 
 /// 安装能力声明文件清单中的 Lua、模块及图片。
-pub(crate) fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
+pub fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
     let _operation = begin_operation()?;
     install_directory(manifest_path, wake, PluginSource::Offline, None, output)
 }
 
 /// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
-pub(crate) fn install_online(
+pub fn install_online(
     plugin: &super::repository::Plugin,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
@@ -397,7 +397,7 @@ fn install_directory(
     result
 }
 
-pub(crate) fn uninstall(
+pub fn uninstall(
     path: &Path,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
@@ -438,10 +438,7 @@ pub(crate) fn uninstall(
         let next = with_preferences(current.reload(&directory()?)?)?;
         super::publish(next, output)?;
         wake.signal();
-        crate::settings::Settings::reconcile_theme_at(
-            &crate::files::directory()?.join("settings.yaml"),
-        )
-        .map(|_| ())
+        Ok(())
     })();
     crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }

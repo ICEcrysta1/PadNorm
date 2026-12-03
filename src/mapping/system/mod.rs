@@ -2,5 +2,5 @@
 
 mod shift;
 
-pub(crate) use shift::Button;
+pub use shift::Button;
 pub(super) use shift::State;

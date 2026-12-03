@@ -18,6 +18,7 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
+use crate::integrations::errors::to_text;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 
@@ -36,7 +37,7 @@ pub(crate) fn run_if_requested(output: &Output) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(super) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
+pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -151,5 +152,5 @@ fn carried_text(error: &(dyn Error + 'static)) -> Option<Text> {
     error
         .downcast_ref::<Text>()
         .cloned()
-        .or_else(|| error.downcast_ref::<io::Error>().map(Text::from_io))
+        .or_else(|| error.downcast_ref::<io::Error>().map(to_text))
 }

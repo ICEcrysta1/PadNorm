@@ -1,0 +1,478 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "测试直接构造外部写入或独立核对磁盘内容"
+)]
+
+use super::*;
+use crate::ui::test_helpers::capture_output;
+
+fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> Settings {
+    let mut settings: Settings = serde_saphyr::from_str("devices: {dualsense_edge: {}}").unwrap();
+    settings.repositories = sources;
+    settings.language = language;
+    settings.restore_mapping = restore_mapping;
+    settings
+}
+
+fn applied(core: Settings, selection: Option<ControlId>) -> Box<AppliedPreferences> {
+    Box::new(AppliedPreferences {
+        core: Some(core),
+        appearance: Ok((selection, Box::default())),
+    })
+}
+
+fn external_synced(settings: Settings) -> Message {
+    Message::ExternalSynced(Duration::ZERO, Ok(Box::new(settings)))
+}
+
+/// 界面语言是全局状态，在独立进程中修改。
+fn in_isolated_process(test: &str) -> bool {
+    const ISOLATED: &str = "PADNORM_TEST_SETTING_PAGE_ISOLATED";
+    if std::env::var_os(ISOLATED).is_some() {
+        return true;
+    }
+    let name = format!("ui::pages::setting::state::page::tests::{test}");
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    let status = padnorm_platform::process::background(&mut command)
+        .args(["--exact", &name, "--nocapture"])
+        .env(ISOLATED, "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    false
+}
+
+#[test]
+fn newer_preferences_reject_stale_theme_loads() {
+    if !in_isolated_process("newer_preferences_reject_stale_theme_loads") {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("padnorm-theme-save-race-{}", std::process::id()));
+    let directory = root.join("offline/colors");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("manifest.yaml"), "id: colors\nguid: 4d6a812c-2fc9-48e5-9084-7288db269218\nname: {en: Colors}\nfiles: [main.lua]\nthemes: [{id: a, name: {en: A}}, {id: b, name: {en: B}}]\n").unwrap();
+    std::fs::write(directory.join("main.lua"), "return {}").unwrap();
+    let registry = Arc::new(Registry::load(&root).unwrap());
+    let selections: Vec<_> = registry
+        .themes()
+        .map(|(manifest, theme)| padnorm_plugin_api::ControlId {
+            plugin: manifest.guid.clone(),
+            id: theme.id.clone(),
+        })
+        .collect();
+    assert_eq!(selections.len(), 2);
+    let output = Output::new(|_| {});
+    for reload in [false, true] {
+        let mut page = Page::new(
+            root.clone(),
+            Sources::default(),
+            Language::ZhHans,
+            true,
+            Some(selections[0].clone()),
+            output.clone(),
+        );
+        page.set_registry(registry.clone());
+        drop(page.update(Message::Theme(Some(selections[1].clone()))));
+        drop(page.update(if reload {
+            Message::Reload
+        } else {
+            Message::Save
+        }));
+        // 插件操作在保存期间完成，启动仍持有主题 A 的加载请求。
+        drop(page.load_theme());
+        let request = page.theme_request;
+        let result = Ok(applied(
+            preferences(page.saved.clone(), page.saved_language, true),
+            Some(selections[1].clone()),
+        ));
+        drop(page.update(if reload {
+            Message::Reloaded(result)
+        } else {
+            Message::Saved(result)
+        }));
+        // 成功结果与错误结果都不能覆盖刚应用的主题 B 或其状态。
+        for result in [
+            Ok((Some(selections[0].clone()), Default::default())),
+            Err("旧请求错误".into()),
+        ] {
+            assert_eq!(
+                page.update(Message::ThemeLoaded(request, result)).units(),
+                0
+            );
+            assert_eq!(page.saved_theme, Some(selections[1].clone()));
+            assert_eq!(page.draft_theme, page.saved_theme);
+            assert!(!page.preferences.running());
+        }
+    }
+
+    let mut page = Page::new(
+        root.clone(),
+        Sources::default(),
+        Language::ZhHans,
+        true,
+        None,
+        output,
+    );
+    page.set_registry(registry);
+    let mut gui = GuiSettings {
+        theme: Some(selections[0].clone()),
+        ..GuiSettings::default()
+    };
+    drop(page.gui_settings_changed(&gui));
+    let request = page.theme_request;
+    // 文件恢复为默认主题时，之前的插件主题还在求值。
+    gui.theme = None;
+    drop(page.gui_settings_changed(&gui));
+    assert_ne!(page.theme_request, request);
+    drop(page.update(Message::ThemeLoaded(
+        request,
+        Ok((Some(selections[0].clone()), Box::default())),
+    )));
+    assert_eq!(page.saved_theme, None);
+
+    let gui_path = GuiSettings::path_in(&root);
+    GuiSettings::update_at(&gui_path, |settings| {
+        settings.theme = Some(selections[0].clone());
+        Ok(())
+    })
+    .unwrap();
+    let core_path = root.join("settings.yaml");
+    std::fs::write(&core_path, "language: zh-hans\n").unwrap();
+    let unavailable = Registry::default();
+    let selection = reconcile_theme(&gui_path, Some(selections[0].clone()), |selection| {
+        Ok(selection.filter(|theme| unavailable.has_theme(theme)))
+    })
+    .unwrap();
+    assert_eq!(selection, None);
+    assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
+    assert_eq!(
+        std::fs::read_to_string(core_path).unwrap(),
+        "language: zh-hans\n"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn mapping_removals_survive_late_reads_and_failed_saves() {
+    let mut page = Page::new(
+        PathBuf::from("unused"),
+        Sources::default(),
+        Language::ZhHans,
+        true,
+        None,
+        Output::new(|_| {}),
+    );
+    let original = BTreeMap::from([
+        ("offline".into(), "DualSense Edge".into()),
+        ("other".into(), "Xbox 360".into()),
+    ]);
+    drop(page.update(Message::MappingsLoaded(
+        BTreeMap::new(),
+        Ok(original.clone()),
+    )));
+    drop(page.update(Message::RemoveMapping("offline".into())));
+    let mut latest = original.clone();
+    latest.insert("new".into(), "DualSense".into());
+    drop(page.update(Message::MappingsLoaded(original, Ok(latest.clone()))));
+    assert!(!page.draft_mappings.contains_key("offline"));
+    assert!(page.draft_mappings.contains_key("new"));
+    drop(page.update(Message::Save));
+    drop(page.update(Message::Saved(Err("写入失败".into()))));
+    assert!(!page.draft_mappings.contains_key("offline"));
+    assert!(page.saved_mappings.contains_key("offline"));
+    let mut settings: Settings = serde_saphyr::from_str(
+        "devices: {dualsense_edge: {}}\ncontroller_state:\n  mapped: {other: [], new: []}\n  device_names: {other: Xbox 360, new: DualSense}\n",
+    )
+    .unwrap();
+    settings.repositories = page.saved.clone();
+    settings.language = page.saved_language;
+    let expected = page.draft_mappings.clone();
+    drop(page.update(Message::Saved(Ok(applied(settings.clone(), None)))));
+    assert_eq!(page.saved_mappings, expected);
+    drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
+    assert_eq!(page.saved_mappings, expected);
+    assert_eq!(page.draft_mappings, expected);
+    drop(page.update(Message::RemoveMapping("other".into())));
+    drop(page.update(Message::Reloaded(Ok(applied(settings, None)))));
+    assert_eq!(page.draft_mappings, expected);
+}
+
+#[test]
+fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
+    if !in_isolated_process(
+        "settings_operations_preserve_drafts_on_failure_and_apply_saved_sources",
+    ) {
+        return;
+    }
+    let (output, events) = capture_output();
+    let mut old = Sources::default();
+    old.add("https://removed.example/online_repo.yaml").unwrap();
+    let mut page = Page::new(
+        PathBuf::from("unused"),
+        old.clone(),
+        Language::ZhHans,
+        true,
+        None,
+        output,
+    );
+    drop(page.enter());
+    drop(page.update(Message::Saved(Ok(applied(
+        preferences(Sources::default(), page.saved_language, true),
+        None,
+    )))));
+    drop(page.update(Message::Address(
+        "https://draft.example/online_repo.yaml".into(),
+    )));
+    drop(page.update(Message::Add));
+    let draft = page.draft.clone();
+    assert_eq!(page.draft, draft);
+    assert_ne!(page.draft, page.saved);
+    let saved_language = page.saved_language;
+    let language = if saved_language == Language::Fr {
+        Language::De
+    } else {
+        Language::Fr
+    };
+    drop(page.update(Message::Language(language)));
+    let selected_theme = padnorm_plugin_api::ControlId {
+        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+        id: "violet".into(),
+    };
+    drop(page.update(Message::Theme(Some(selected_theme))));
+    assert_eq!(page.draft_theme, None);
+    assert_eq!(page.saved_theme, None);
+    assert_eq!(page.draft_language, language);
+    assert_eq!(page.saved_language, saved_language);
+    assert_eq!(padnorm_i18n::language(), saved_language);
+    drop(page.update(Message::Save));
+    drop(page.update(Message::Saved(Err("写入失败".into()))));
+    assert_eq!(page.draft, draft);
+    assert_eq!(page.saved, Sources::default());
+    drop(page.update(Message::Reload));
+    drop(page.update(Message::Reloaded(Err("读取失败".into()))));
+    assert_eq!(page.draft, draft);
+    assert_eq!(page.saved, Sources::default());
+    assert_eq!(page.draft_language, language);
+    assert_eq!(page.saved_language, saved_language);
+    assert_eq!(padnorm_i18n::language(), saved_language);
+    assert!(!page.preferences.running());
+    assert_eq!(page.draft_theme, None);
+    assert_eq!(page.saved_theme, None);
+    drop(page.update(Message::ThemeLoaded(
+        page.theme_request - 1,
+        Err("旧主题结果".into()),
+    )));
+    // 过期主题结果被忽略，不产生新报错。
+    assert!(events.try_recv().is_err());
+    for message in [
+        Message::Saved(Ok(applied(
+            preferences(page.saved.clone(), saved_language, true),
+            None,
+        ))),
+        Message::Reloaded(Ok(applied(
+            preferences(page.saved.clone(), saved_language, true),
+            None,
+        ))),
+    ] {
+        assert_eq!(page.update(message).units(), 0);
+    }
+    let mut sources = page.saved.clone();
+    sources.add("https://new.example/online_repo.yaml").unwrap();
+    drop(page.update(Message::Saved(Ok(applied(
+        preferences(sources.clone(), saved_language, true),
+        None,
+    )))));
+    assert_eq!(page.saved, sources);
+}
+
+#[test]
+fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
+    if !in_isolated_process("failed_gui_write_preserves_only_uncommitted_theme_draft") {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("padnorm-split-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let core_path = root.join("settings.yaml");
+    let gui_path = GuiSettings::path_in(&root);
+    std::fs::write(&core_path, "language: en\n").unwrap();
+    let malformed_gui = "theme: [invalid\n";
+    std::fs::write(&gui_path, malformed_gui).unwrap();
+    let (output, events) = capture_output();
+    let mut page = Page::new(
+        root.clone(),
+        Sources::default(),
+        Language::En,
+        true,
+        None,
+        output,
+    );
+    let selection = ControlId {
+        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+        id: "violet".into(),
+    };
+
+    // GUI 文件坏掉时，核心设置仍能单独提交。
+    page.draft_language = Language::Fr;
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert_eq!(saved.core.as_ref().unwrap().language, Language::Fr);
+    assert!(saved.appearance.is_err());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(page.saved_language, Language::Fr);
+    assert_eq!(page.draft_language, page.saved_language);
+    assert_eq!(padnorm_i18n::language(), Language::Fr);
+    assert_eq!(std::fs::read_to_string(&gui_path).unwrap(), malformed_gui);
+
+    // 同时保存两份配置时，GUI 提交失败不能抹掉已保存的核心设置或主题草稿。
+    page.saved_theme = Some(selection.clone());
+    page.draft_theme = None;
+    page.draft_language = Language::De;
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert_eq!(saved.core.as_ref().unwrap().language, Language::De);
+    assert!(saved.appearance.is_err());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(page.saved_language, Language::De);
+    assert_eq!(page.draft_language, page.saved_language);
+    assert_eq!(page.saved_theme, Some(selection));
+    assert_eq!(page.draft_theme, None);
+    assert!(page.draft_changed());
+    assert!(events.try_recv().is_ok());
+    assert!(!page.preferences.running());
+
+    // 修复 GUI 配置后的仅主题保存，不再写入已经提交的核心文件。
+    std::fs::write(&gui_path, "theme: default\n").unwrap();
+    let core_text = std::fs::read_to_string(&core_path).unwrap();
+    let saved = page
+        .draft_preferences()
+        .save(&core_path, &gui_path, page.saved_language)
+        .unwrap();
+    assert!(saved.core.is_none());
+    assert!(saved.appearance.is_ok());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(std::fs::read_to_string(&core_path).unwrap(), core_text);
+    assert!(!page.draft_changed());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// 全局设置外部变更：全局应用新语言，未脏草稿跟随、脏草稿保留（不覆盖未保存修改）。
+#[test]
+fn external_settings_change_applies_language_and_preserves_dirty_draft() {
+    if !in_isolated_process("external_settings_change_applies_language_and_preserves_dirty_draft") {
+        return;
+    }
+    let mut page = Page::new(
+        PathBuf::from("unused"),
+        Sources::default(),
+        Language::En,
+        true,
+        None,
+        Output::new(|_| {}),
+    );
+
+    // 脏草稿：用户改了语言未保存；外部变更全局应用新语言但保留草稿。
+    page.draft_language = Language::ZhHans;
+    drop(page.update(external_synced(preferences(
+        Sources::default(),
+        Language::Ja,
+        true,
+    ))));
+    assert_eq!(page.saved_language, Language::Ja);
+    assert_eq!(page.draft_language, Language::ZhHans);
+    assert_eq!(padnorm_i18n::language(), Language::Ja);
+
+    // 未脏草稿：跟随外部新语言。
+    page.draft_language = page.saved_language;
+    drop(page.update(external_synced(preferences(
+        Sources::default(),
+        Language::Ko,
+        true,
+    ))));
+    assert_eq!(page.saved_language, Language::Ko);
+    assert_eq!(page.draft_language, Language::Ko);
+    assert_eq!(padnorm_i18n::language(), Language::Ko);
+}
+
+/// 仓库外部变更按 url 三方合并：草稿改过的仓库优先，外部对其它仓库的修改保留，
+/// 避免整份保留脏草稿导致保存时撤销外部修改。
+#[test]
+fn external_repository_change_merges_with_dirty_draft() {
+    let mut page = Page::new(
+        PathBuf::from("unused"),
+        Sources::default(),
+        Language::ZhHans,
+        true,
+        None,
+        Output::new(|_| {}),
+    );
+    let mut base = Sources::default();
+    base.add("https://a.example/online_repo.yaml").unwrap();
+    base.add("https://b.example/online_repo.yaml").unwrap();
+    page.saved = base.clone();
+    page.draft = base.clone();
+    // 用户草稿：停用仓库 A（未保存）。
+    page.draft
+        .set_enabled("https://a.example/online_repo.yaml", false)
+        .unwrap();
+    // 外部修改：停用仓库 B。
+    let mut external = base.clone();
+    external
+        .set_enabled("https://b.example/online_repo.yaml", false)
+        .unwrap();
+    drop(page.update(external_synced(preferences(
+        external.clone(),
+        page.saved_language,
+        true,
+    ))));
+    // 合并结果：A 保留草稿停用，B 采纳外部停用，两者都不丢。
+    let draft = page.draft.list();
+    let a = draft.iter().find(|s| s.url.contains("a.example")).unwrap();
+    let b = draft.iter().find(|s| s.url.contains("b.example")).unwrap();
+    assert!(!a.enabled);
+    assert!(!b.enabled);
+    assert_eq!(page.saved, external);
+}
+
+#[test]
+fn external_change_is_resynced_after_save_or_reload() {
+    if !in_isolated_process("external_change_is_resynced_after_save_or_reload") {
+        return;
+    }
+    let mut page = Page::new(
+        PathBuf::from("unused"),
+        Sources::default(),
+        Language::En,
+        true,
+        None,
+        Output::new(|_| {}),
+    );
+    for action in [Message::Save, Message::Reload] {
+        page.saved_language = Language::En;
+        page.draft_language = Language::En;
+        assert!(page.update(action.clone()).units() > 0);
+        assert_eq!(page.update(Message::ExternalChanged).units(), 0);
+        assert!(page.pending_external);
+        let stale = Ok(applied(
+            preferences(Sources::default(), Language::En, true),
+            None,
+        ));
+        let completed = match action {
+            Message::Save => Message::Saved(stale),
+            Message::Reload => Message::Reloaded(stale),
+            _ => unreachable!(),
+        };
+        assert!(page.update(completed).units() > 0);
+        assert!(page.external_sync.running());
+        drop(page.update(external_synced(preferences(
+            Sources::default(),
+            Language::Ja,
+            true,
+        ))));
+        assert_eq!(page.saved_language, Language::Ja);
+        assert_eq!(page.draft_language, Language::Ja);
+    }
+}

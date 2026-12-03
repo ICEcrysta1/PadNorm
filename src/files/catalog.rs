@@ -6,16 +6,16 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use ::files::WriteMode;
+use ::files::read_or_create_text;
+use ::files::read_text;
+use ::files::repair_file;
+use ::files::save_config;
+use ::files::save_file;
 use padnorm_message::message;
 
 use super::store::SETTINGS_WRITE;
-use crate::files::io::WriteMode;
-use crate::files::io::create_if_missing;
-use crate::files::io::error_at;
-use crate::files::io::read_text;
-use crate::files::io::repair_file;
-use crate::files::io::save_config;
-use crate::files::io::save_file;
+use crate::integrations::errors::error_at;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;
@@ -38,15 +38,10 @@ pub(crate) fn load_active(
     device: &'static DeviceDefinition,
 ) -> io::Result<LoadedProfile> {
     let path = settings.active_profile_path(directory, device.id)?;
-    let text = match read_text(&path) {
-        Err(error)
-            if error.kind() == io::ErrorKind::NotFound
-                && is_default_profile(&settings.devices[device.id].active) =>
-        {
-            create_if_missing(&path, &Profile::for_device(device).to_yaml()?)?;
-            read_text(&path)?
-        }
-        result => result?,
+    let text = if is_default_profile(&settings.devices[device.id].active) {
+        read_or_create_text(&path, || Profile::for_device(device).to_yaml())?
+    } else {
+        read_text(&path)?
     };
     let (text, profile) = match parse_at(&path, &text, device) {
         Ok(profile) => (text, profile),
@@ -100,7 +95,7 @@ pub struct Snapshot {
 
 impl Snapshot {
     /// 编辑入口使用已应用设置，只读取现有映射文件，不将损坏的映射重建为默认值。
-    pub(crate) fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
+    pub fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
         let settings = Settings::current_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, device.id)?;
         let (profile_text, profile) = read_at(&path, device)?;
@@ -116,7 +111,7 @@ impl Snapshot {
     /// 保存草稿到其基线文件：磁盘内容合法且被外部改过时三方字段合并（草稿改过的字段优先，
     /// 保留草稿未触碰的外部改动）；磁盘损坏/无法解析或缺失时用草稿整体覆盖。
     /// IfUnchanged 守住保存瞬间的并发写入，不覆盖正在进行的合法保存。
-    pub(crate) fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
+    pub fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         edited.validate_for_device(self.device)?;
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
         let _write = SETTINGS_WRITE
@@ -171,7 +166,7 @@ impl Snapshot {
         })
     }
 
-    pub(crate) fn activate(&self, directory: &Path, name: &str) -> io::Result<Self> {
+    pub fn activate(&self, directory: &Path, name: &str) -> io::Result<Self> {
         self.check_current(directory)?.set_active(
             directory,
             name,
@@ -179,12 +174,7 @@ impl Snapshot {
         )
     }
 
-    pub(crate) fn move_profile(
-        &self,
-        directory: &Path,
-        source: &str,
-        target: &str,
-    ) -> io::Result<Self> {
+    pub fn move_profile(&self, directory: &Path, source: &str, target: &str) -> io::Result<Self> {
         if source == target || is_default_profile(source) || is_default_profile(target) {
             return Ok(self.clone());
         }
@@ -217,7 +207,7 @@ impl Snapshot {
         })
     }
 
-    pub(crate) fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
+    pub fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let profile = Profile::for_device(self.device);
         self.check_current(directory)?.create_profile(
             directory,
@@ -227,7 +217,7 @@ impl Snapshot {
         )
     }
 
-    pub(crate) fn copy(
+    pub fn copy(
         &self,
         directory: &Path,
         source: &str,
@@ -242,7 +232,7 @@ impl Snapshot {
     }
 
     /// 导入并激活所选文件的独立副本，不修改源文件。
-    pub(crate) fn import(&self, directory: &Path, source: &Path) -> io::Result<Self> {
+    pub fn import(&self, directory: &Path, source: &Path) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let name = source
             .file_stem()
@@ -266,19 +256,14 @@ impl Snapshot {
     }
 
     /// 导出指定的已保存配置；调用方负责确认覆盖已有文件。
-    pub(crate) fn export(
-        &self,
-        directory: &Path,
-        name: &str,
-        destination: &Path,
-    ) -> io::Result<()> {
+    pub fn export(&self, directory: &Path, name: &str, destination: &Path) -> io::Result<()> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
         let content = current.profile_text(&path)?;
         save_file(destination, &content, WriteMode::Overwrite)
     }
 
-    pub(crate) fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
+    pub fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let source_path = current.profile_path(directory, source)?;
         if is_default_profile(source) {
@@ -353,7 +338,7 @@ impl Snapshot {
         Ok(updated)
     }
 
-    pub(crate) fn reset(&self, directory: &Path, name: &str) -> io::Result<Self> {
+    pub fn reset(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, name)?;
         let content = current.profile_text(&path)?;
@@ -365,7 +350,7 @@ impl Snapshot {
         Self::read(directory, self.device)
     }
 
-    pub(crate) fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
+    pub fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
         let mut current = self.check_current(directory)?;
         let catalog = current.catalog_mut()?;
         let previous_catalog = catalog.clone();

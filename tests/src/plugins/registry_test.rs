@@ -38,49 +38,47 @@ fn manifest() -> Manifest {
 }
 
 #[test]
-fn reload_reuses_unchanged_entries_and_refreshes_changed_assets() {
+fn reload_reuses_manifest_and_refreshes_changed_configuration() {
     let root = std::env::temp_dir().join(format!("padnorm-reload-{}", std::process::id()));
     let directory = root.join("offline/example");
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nlogo: icon.png\nconfig: config.yaml\nbuttons: [{id: action, name: {en: 按键}}]\n",
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\nbuttons: [{id: action, name: {en: 按键}}]\n",
     )
     .unwrap();
-    std::fs::write(
-        directory.join("config.yaml"),
-        "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]",
-    )
-    .unwrap();
-    let first = resvg::tiny_skia::Pixmap::new(2, 1)
-        .unwrap()
-        .encode_png()
-        .unwrap();
-    std::fs::write(directory.join("icon.png"), &first).unwrap();
+    let original = "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]";
+    std::fs::write(directory.join("config.yaml"), original).unwrap();
     let registry = Registry::load(&root).unwrap();
-    let icon = registry.logo(&registry.entries()[0]).unwrap() as *const PngIcon;
-    // 清单原文与图标/配置元数据均未变化：复用已解码结果，不重新解码 PNG。
     let refreshed = registry.reload(&root).unwrap();
-    let reused = refreshed.logo(&refreshed.entries()[0]).unwrap() as *const PngIcon;
-    assert!(std::ptr::eq(icon, reused));
+    assert!(Arc::ptr_eq(
+        &registry.manifests()[0],
+        &refreshed.manifests()[0]
+    ));
     assert_eq!(
         registry.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
         refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
     );
-    // 图标文件变化即使清单原文不变也必须重新解码。
-    let second = resvg::tiny_skia::Pixmap::new(3, 1)
-        .unwrap()
-        .encode_png()
-        .unwrap();
-    std::fs::write(directory.join("icon.png"), &second).unwrap();
+    std::fs::write(
+        directory.join("config.yaml"),
+        original.replace("value: 5", "value: 10"),
+    )
+    .unwrap();
     let changed = refreshed.reload(&root).unwrap();
-    assert_eq!(changed.logo(&changed.entries()[0]).unwrap().width, 3);
+    assert!(Arc::ptr_eq(
+        &refreshed.manifests()[0],
+        &changed.manifests()[0]
+    ));
+    assert_ne!(
+        refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
+        changed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(windows)]
 #[test]
-fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
+fn reload_rejects_configuration_junction_even_when_it_points_inside_the_plugin() {
     use padnorm_platform::filesystem::test_support;
 
     let root = std::env::temp_dir().join(format!("padnorm-asset-junction-{}", std::process::id()));
@@ -90,25 +88,19 @@ fn reload_rejects_asset_junction_even_when_it_points_inside_the_plugin() {
     fs::create_dir_all(&assets).unwrap();
     fs::write(
         directory.join("manifest.yaml"),
-        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nlogo: assets/icon.png\nconfig: assets/config.yaml\n",
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nconfig: assets/config.yaml\n",
     )
     .unwrap();
     fs::write(assets.join("config.yaml"), "fields: []").unwrap();
-    resvg::tiny_skia::Pixmap::new(1, 1)
-        .unwrap()
-        .save_png(assets.join("icon.png"))
-        .unwrap();
     let registry = Registry::load(&root).unwrap();
     assert!(registry.entries()[0].is_registered());
-    assert!(registry.logo(&registry.entries()[0]).is_some());
 
     fs::rename(&assets, &real_assets).unwrap();
     test_support::create_directory_link(&real_assets, &assets).unwrap();
     let reloaded = registry.reload(&root).unwrap();
     let entry = &reloaded.entries()[0];
     assert!(!entry.is_registered());
-    assert!(reloaded.logo(entry).is_none());
-    assert_eq!(entry.diagnostics.len(), 2);
+    assert_eq!(entry.diagnostics.len(), 1);
     assert!(
         entry
             .diagnostics
@@ -313,8 +305,6 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     let missing = Registry::load(&root).unwrap();
     assert!(missing.manifests().is_empty());
     assert_eq!(missing.entries().len(), 1);
-    #[cfg(padnorm_desktop)]
-    assert_eq!(missing.entries()[0].name(Language::ZhHans), "b");
     assert_eq!(missing.entries()[0].directory, root.join("offline/b"));
     assert!(missing.entries()[0].manifest.is_none());
     assert_eq!(missing.entries()[0].updated_at, None);
@@ -339,8 +329,10 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(loaded.manifests()[1].name.get("en", "en"), "初始名称");
     assert_eq!(loaded.entries().len(), 2);
     assert!(loaded.entries().iter().all(PluginEntry::is_registered));
-    #[cfg(padnorm_desktop)]
-    assert_eq!(loaded.entries()[1].name(Language::ZhHans), "初始名称");
+    assert!(Arc::ptr_eq(
+        loaded.entries()[1].manifest.as_ref().unwrap(),
+        &loaded.manifests()[1],
+    ));
     assert_eq!(
         loaded.entries()[1].updated_at,
         Some(fs::metadata(&path).unwrap().modified().unwrap())
@@ -382,8 +374,8 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(invalid.entries().len(), 2);
     assert!(invalid.entries()[0].is_registered());
     assert!(!invalid.entries()[1].is_registered());
-    #[cfg(padnorm_desktop)]
-    assert_eq!(invalid.entries()[1].name(Language::ZhHans), "b");
+    assert_eq!(invalid.entries()[1].directory, root.join("offline/b"));
+    assert!(invalid.entries()[1].manifest.is_none());
     assert!(
         diagnostic_text(&invalid.diagnostics()[0].message).contains(&path.display().to_string())
     );
@@ -396,9 +388,9 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(duplicate.manifests().len(), 1);
     assert_eq!(duplicate.entries().len(), 2);
     assert!(!duplicate.entries()[1].is_registered());
-    #[cfg(padnorm_desktop)]
-    assert_eq!(duplicate.entries()[1].name(Language::ZhHans), "重复插件");
-    assert_eq!(duplicate.entries()[1].manifest.as_ref().unwrap().id, "b");
+    let duplicate_manifest = duplicate.entries()[1].manifest.as_ref().unwrap();
+    assert_eq!(duplicate_manifest.id, "b");
+    assert_eq!(duplicate_manifest.name.get("en", "en"), "重复插件");
     assert_eq!(
         duplicate.entries()[1].diagnostics[0].plugin.as_deref(),
         Some("00000000-0000-4000-8000-000000000001")
@@ -428,79 +420,6 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
             .unwrap()
             .starts_with(std::env::temp_dir().canonicalize().unwrap())
     );
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn png_logo_and_control_icons_load_and_bad_images_only_warn() {
-    let root = std::env::temp_dir().join(format!("padnorm-png-{}", std::process::id()));
-    let directory = root.join("offline/plugin");
-    fs::create_dir_all(&directory).unwrap();
-    let mut image = resvg::tiny_skia::Pixmap::new(80, 40).unwrap();
-    image.fill(resvg::tiny_skia::Color::from_rgba8(240, 80, 20, 128));
-    image.save_png(directory.join("button.png")).unwrap();
-    fs::write(directory.join("broken.png"), "不是 PNG").unwrap();
-    fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\nbuttons:\n  - {id: good, name: {en: 图标按钮}, icon: button.png}\n  - {id: bad, name: {en: 坏图标}, icon: broken.png}\n  - {id: absent, name: {en: 缺失图标}, icon: missing.png}\n").unwrap();
-    let registry = Registry::load(&root).unwrap();
-    assert_eq!(registry.manifests().len(), 1);
-    assert_eq!(registry.button_targets().len(), 3);
-    assert!(registry.entries()[0].is_registered());
-    assert_eq!(registry.entries()[0].diagnostics, registry.diagnostics());
-    let logo = registry.logo(&registry.entries()[0]).unwrap();
-    assert_eq!((logo.width, logo.height), (80, 40));
-    assert_eq!(logo.rgba[3], 128);
-    // PNG 解码后的预乘像素必须还原，避免半透明图标在 UI 中二次变暗。
-    assert!(logo.rgba[0] >= 238);
-    assert!(
-        registry
-            .button_icon(&registry.button_targets()[0])
-            .is_some()
-    );
-    assert!(
-        registry
-            .button_icon(&registry.button_targets()[1])
-            .is_none()
-    );
-    assert!(
-        registry
-            .button_icon(&registry.button_targets()[2])
-            .is_none()
-    );
-    assert_eq!(registry.diagnostics().len(), 2);
-    assert!(
-        registry
-            .diagnostics()
-            .iter()
-            .all(|diagnostic| diagnostic.level == DiagnosticLevel::Warning
-                && diagnostic.plugin.as_deref() == Some("019b6bae-8fc4-49c9-aef2-2e392d022e7e"))
-    );
-    // 即使声明未通过注册，列表仍能访问已读出的信息和 logo。
-    fs::write(directory.join("manifest.yaml"), "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 未通过声明}\nlogo: button.png\nbuttons: [{id: duplicate, name: {en: A}}, {id: duplicate, name: {en: B}}]\n").unwrap();
-    let rejected = Registry::load(&root).unwrap();
-    assert!(rejected.manifests().is_empty());
-    assert_eq!(rejected.entries().len(), 1);
-    assert!(!rejected.entries()[0].is_registered());
-    #[cfg(padnorm_desktop)]
-    assert_eq!(rejected.entries()[0].name(Language::ZhHans), "未通过声明");
-    assert!(rejected.logo(&rejected.entries()[0]).is_some());
-    assert_eq!(
-        rejected.entries()[0].diagnostics[0].level,
-        DiagnosticLevel::Error
-    );
-    // 列表含失败目录时，logo 仍按所属目录读取，不依赖有效注册项的序号。
-    fs::create_dir(root.join("offline/a-broken")).unwrap();
-    fs::write(
-            directory.join("manifest.yaml"),
-            "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\n",
-        )
-        .unwrap();
-    let mixed = Registry::load(&root).unwrap();
-    assert_eq!(mixed.entries().len(), 2);
-    assert_eq!(mixed.manifests().len(), 1);
-    assert!(!mixed.entries()[0].is_registered());
-    assert!(mixed.logo(&mixed.entries()[0]).is_none());
-    assert!(mixed.entries()[1].is_registered());
-    assert_eq!(mixed.logo(&mixed.entries()[1]).unwrap().width, 80);
     fs::remove_dir_all(root).unwrap();
 }
 

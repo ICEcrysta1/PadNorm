@@ -436,7 +436,7 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
         1
     );
 
-    settings.debug = true;
+    settings.restore_mapping = false;
     settings
         .devices
         .get_mut(device().id)
@@ -480,7 +480,7 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
 
     let active = current.activate(&directory, "自定义.yaml").unwrap();
     assert_eq!(active.path, custom);
-    assert!(active.settings.debug);
+    assert!(!active.settings.restore_mapping);
     assert_eq!(active.profile, Profile::for_device(device()));
     assert_eq!(Snapshot::read(&directory, device()).unwrap().path, custom);
     // 切换之后旧编辑基线不能再保存旧活动文件（结构性冲突仍拒绝）。
@@ -660,7 +660,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         serde_saphyr::to_string(&custom).unwrap()
     );
     let alternate = directory.join("dualsense_edge/custom.yaml");
-    crate::files::io::create_if_missing(&alternate, &yaml).unwrap();
+    ::files::save_file(&alternate, &yaml, ::files::WriteMode::CreateNew).unwrap();
     let catalog = settings.devices.get_mut(device().id).unwrap();
     catalog.profiles.push("custom.yaml".into());
     catalog.active = "custom.yaml".into();
@@ -676,7 +676,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         .devices
         .insert("xbox_one".into(), Default::default());
     let xbox = directory.join("xbox_one/default.yaml");
-    crate::files::io::create_if_missing(&xbox, "xbox: independent").unwrap();
+    ::files::save_file(&xbox, "xbox: independent", ::files::WriteMode::CreateNew).unwrap();
     settings
         .devices
         .insert("dualsense_5".into(), Default::default());

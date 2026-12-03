@@ -134,16 +134,14 @@ fn hwnd(window: &dyn HasWindowHandle) -> Result<HWND, Error> {
     }
 }
 
-/// 窗口最小化或前台有全屏应用时视为后台，流光据此停表；仅失焦但并排可见不算后台。
-pub fn background() -> bool {
+/// 查询原生窗口是否最小化，尚未安装窗口句柄时返回 None。
+pub fn minimized() -> Option<bool> {
     let hwnd = WINDOW_HWND.load(Ordering::Relaxed);
-    if hwnd == 0 {
-        return false;
-    }
-    let hwnd = hwnd as HWND;
-    if unsafe { IsIconic(hwnd) } != 0 {
-        return true;
-    }
+    (hwnd != 0).then(|| unsafe { IsIconic(hwnd as HWND) } != 0)
+}
+
+/// 查询系统是否报告忙碌、全屏应用或演示状态。
+pub fn foreground_busy() -> bool {
     let mut state: QUERY_USER_NOTIFICATION_STATE = 0;
     let result = unsafe { SHQueryUserNotificationState(&mut state) };
     result == 0

@@ -27,22 +27,6 @@ fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
     render_in(Language::ZhHans, text)
 }
 
-// 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
-pub(super) fn configure_worker(
-    command: &mut Command,
-    directory: &std::path::Path,
-    endpoint: &std::ffi::OsStr,
-) {
-    command
-        .args([
-            "--exact",
-            "plugins::runtime::tests::worker_entry",
-            "--nocapture",
-        ])
-        .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
-        .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
-}
-
 #[test]
 fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let (mut registry, directory) = fixture(
@@ -916,24 +900,21 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
 
 #[test]
 fn worker_entry() {
-    if let (Some(directory), Some(endpoint)) = (
+    let (Some(directory), Some(endpoint)) = (
         std::env::var_os("PADNORM_TEST_PLUGIN_DIRECTORY"),
         std::env::var_os("PADNORM_TEST_PLUGIN_ENDPOINT"),
-    ) {
-        super::super::worker::run(
-            std::path::Path::new(&directory),
-            &endpoint,
-            &Output::new(|event| {
-                if let Event::Diagnostic { language, text } = event {
-                    padnorm_platform::notification::diagnostic(render_in(
-                        language.unwrap_or(Language::ZhHans),
-                        &text,
-                    ));
-                }
-            }),
-        )
-        .unwrap();
-    }
+    ) else {
+        return;
+    };
+    let output = Output::new(|event| {
+        if let Event::Diagnostic { language, text } = event {
+            padnorm_platform::notification::diagnostic(render_in(
+                language.unwrap_or(Language::ZhHans),
+                &text,
+            ));
+        }
+    });
+    crate::plugins::worker::run(std::path::Path::new(&directory), &endpoint, &output).unwrap();
 }
 
 #[test]

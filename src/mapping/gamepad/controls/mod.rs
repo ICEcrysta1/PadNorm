@@ -5,4 +5,4 @@ pub(super) mod buttons;
 mod parameter;
 pub(crate) mod touchpad;
 
-pub(crate) use parameter::NumberParameter;
+pub use parameter::NumberParameter;

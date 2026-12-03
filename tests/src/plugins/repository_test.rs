@@ -14,14 +14,6 @@ fn error_text(error: io::Error) -> String {
     render_in(Language::ZhHans, &Text::from(error)).into_owned()
 }
 
-impl Plugin {
-    fn load_preview(&mut self, agent: &ureq::Agent) -> io::Result<()> {
-        self.load_manifest(agent)?;
-        self.load_logo(agent)?;
-        Ok(())
-    }
-}
-
 #[test]
 fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     use std::io::Read;
@@ -41,24 +33,19 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
         if name == "fast" {
             yaml.push_str("  updated_at: 1795996800\n");
         }
-        manifests.insert(format!("/{name}/manifest.yaml"), format!("id: {name}\nguid: {guid}\nversion: '0.1.0'\nname: {{en: {name}}}\nlogo: icon.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\n").into_bytes());
+        manifests.insert(format!("/{name}/manifest.yaml"), format!("id: {name}\nguid: {guid}\nversion: '0.1.0'\nname: {{en: {name}}}\nbuttons: [{{id: action, name: {{en: Action}}}}]\n").into_bytes());
     }
-    let png = resvg::tiny_skia::Pixmap::new(2, 1)
-        .unwrap()
-        .encode_png()
-        .unwrap();
     let (release, slow) = mpsc::channel();
     let slow = Arc::new(Mutex::new(slow));
     let requests = Arc::new(Mutex::new(Vec::new()));
     let seen = requests.clone();
     let server = std::thread::spawn(move || {
-        // 首次五个请求，第二次刷新仅重新获取清单。
+        // 首次请求列表和两份声明，第二次刷新仅重新获取列表。
         std::thread::scope(|scope| {
-            for _ in 0..6 {
+            for _ in 0..4 {
                 let (mut stream, _) = listener.accept().unwrap();
                 let yaml = &yaml;
                 let manifests = &manifests;
-                let png = &png;
                 let slow = &slow;
                 let seen = &seen;
                 scope.spawn(move || {
@@ -78,11 +65,7 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
                     }
                     let bytes = match path {
                         "/online_repo.yaml" => yaml.as_bytes(),
-                        "/slow/icon.png" | "/fast/icon.png" => png.as_slice(),
-                        _ => manifests
-                            .get(path)
-                            .expect("预览只请求声明与图标")
-                            .as_slice(),
+                        _ => manifests.get(path).expect("核心只请求声明").as_slice(),
                     };
                     write!(
                         stream,
@@ -101,11 +84,17 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     };
     let sources = vec![source.clone()];
     let (published, updates) = mpsc::channel();
+    let (verified, ready) = mpsc::channel();
     let work = std::thread::spawn(move || {
         let mut catalog = Catalog::default();
         catalog.refresh(
             &sources,
             |update| published.send(update).unwrap(),
+            |_, source, plugin| {
+                verified
+                    .send((source.to_owned(), plugin.manifest().unwrap().id.clone()))
+                    .unwrap();
+            },
             &Output::discard(),
         );
         catalog
@@ -120,7 +109,7 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
         index
             .plugins
             .iter()
-            .all(|plugin| plugin.manifest().is_none() && plugin.logo().is_none())
+            .all(|plugin| plugin.manifest().is_none())
     );
     let mut visible = Catalog::default();
     visible.update(Update::Index(index));
@@ -128,13 +117,12 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     let Update::Preview {
         source: preview_source,
         release: preview_release,
-        preview: Preview::Ready { package, logo },
+        preview: Preview::Ready { package },
     } = &update
     else {
         panic!("列表后应逐项补齐能力");
     };
     assert_eq!(package.manifest.id, "fast");
-    assert!(logo.is_none());
     let mut outdated = preview_release.clone();
     outdated.version = "0.0.1".into();
     visible.update(Update::Preview {
@@ -146,37 +134,18 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     visible.update(update);
     assert!(visible.indexes[0].plugins[1].manifest().is_some());
     assert!(visible.indexes[0].plugins[0].manifest().is_none());
-    let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
-    let Update::Preview {
-        preview: Preview::Ready { package, logo },
-        ..
-    } = &update
-    else {
-        panic!("能力后应补齐图标");
-    };
-    assert_eq!(package.manifest.id, "fast");
-    assert!(logo.is_some());
-    visible.update(update);
+    assert_eq!(
+        ready.recv_timeout(Duration::from_secs(3)).unwrap(),
+        (source.url.clone(), "fast".into())
+    );
     release.send(()).unwrap();
-    let mut capabilities = BTreeSet::from(["fast".to_owned()]);
-    let mut icons = 1;
-    for update in updates {
-        let Update::Preview {
-            preview: Preview::Ready { package, logo },
-            ..
-        } = &update
-        else {
-            panic!("清单只发布一次");
-        };
-        if logo.is_some() {
-            assert!(capabilities.contains(&package.manifest.id));
-            icons += 1;
-        } else {
-            capabilities.insert(package.manifest.id.clone());
-        }
-        visible.update(update);
-    }
-    assert_eq!(icons, 2);
+    let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
+    visible.update(update);
+    assert_eq!(
+        ready.recv_timeout(Duration::from_secs(3)).unwrap(),
+        (source.url.clone(), "slow".into())
+    );
+    assert!(updates.into_iter().next().is_none());
     let mut catalog = work.join().unwrap();
     assert_eq!(visible.indexes[0].plugins, catalog.indexes[0].plugins);
     let cached = catalog.indexes[0].plugins.clone();
@@ -184,143 +153,20 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     catalog.refresh(
         &[source],
         |update| events.lock().unwrap().push(update),
+        |_, _, _| {},
         &Output::discard(),
     );
     assert_eq!(events.lock().unwrap().len(), 1);
     for (before, after) in cached.iter().zip(&catalog.indexes[0].plugins) {
-        let (
-            Preview::Ready {
-                package: before,
-                logo: before_logo,
-            },
-            Preview::Ready {
-                package: after,
-                logo: after_logo,
-            },
-        ) = (&before.preview, &after.preview)
+        let (Preview::Ready { package: before }, Preview::Ready { package: after }) =
+            (&before.preview, &after.preview)
         else {
             panic!("已校验预览必须复用")
         };
         assert!(Arc::ptr_eq(before, after));
-        assert!(Arc::ptr_eq(
-            before_logo.as_ref().unwrap(),
-            after_logo.as_ref().unwrap()
-        ));
     }
     server.join().unwrap();
-    assert_eq!(requests.lock().unwrap().len(), 6);
-}
-
-#[test]
-fn preview_only_reads_manifest_and_png_without_registering_or_loading_logic() {
-    use std::io::Read;
-    use std::io::Write;
-
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let guid = "75aceb2e-0a46-45f6-8746-9ce73550e27f";
-    let manifest = format!(
-        "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\nfiles: [main.lua, native.dll, config.yaml, 'images/图标.png']\nconfig: config.yaml\nlogo: images/图标.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: stick, name: {{en: Stick}}}}]\ntriggers: [{{id: trigger, name: {{en: Trigger}}}}]\nthemes: [{{id: theme, name: {{en: Theme}}}}]\n"
-    );
-    let mut image = resvg::tiny_skia::Pixmap::new(2, 1).unwrap();
-    image.fill(resvg::tiny_skia::Color::from_rgba8(240, 100, 10, 128));
-    let png = image.encode_png().unwrap();
-    let mut oversized = png.clone();
-    oversized[16..20].copy_from_slice(&4097u32.to_be_bytes());
-    let invalid_paths = [
-        "../outside.png",
-        "https://other.example/icon.png",
-        "main.lua",
-    ];
-    let mut responses = vec![
-        (
-            "/plugin/manifest.yaml".to_owned(),
-            manifest.as_bytes().to_vec(),
-        ),
-        ("/plugin/images/%E5%9B%BE%E6%A0%87.png".to_owned(), png),
-    ];
-    for path in invalid_paths {
-        responses.push((
-            "/plugin/manifest.yaml".into(),
-            manifest
-                .replace("logo: images/图标.png", &format!("logo: {path}"))
-                .into_bytes(),
-        ));
-    }
-    for bytes in [b"return os.execute('unexpected')".to_vec(), oversized] {
-        responses.push(("/plugin/manifest.yaml".into(), manifest.as_bytes().to_vec()));
-        responses.push(("/plugin/images/%E5%9B%BE%E6%A0%87.png".into(), bytes));
-    }
-    responses.push((
-        "/plugin/manifest.yaml".into(),
-        manifest.replace("logo: images/图标.png\n", "").into_bytes(),
-    ));
-    responses.push((
-        "/plugin/manifest.yaml".into(),
-        manifest
-            .replace("version: '0.1.0'", "version: '0.2.0'")
-            .into_bytes(),
-    ));
-    let server = std::thread::spawn(move || {
-        for (path, content) in responses {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .unwrap();
-            let mut request = [0; 4096];
-            let length = stream.read(&mut request).unwrap();
-            // 任何脚本、配置、原生库或越界图标请求都会在这里失败。
-            assert!(
-                String::from_utf8_lossy(&request[..length])
-                    .starts_with(&format!("GET {path} HTTP/1.1"))
-            );
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                content.len()
-            )
-            .unwrap();
-            stream.write_all(&content).unwrap();
-        }
-    });
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .proxy(None)
-        .timeout_global(Some(Duration::from_secs(2)))
-        .build()
-        .into();
-    let yaml = format!(
-        "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
-    );
-    let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-    plugin.load_preview(&agent).unwrap();
-    let preview = plugin.manifest().unwrap();
-    assert_eq!(preview.buttons.len(), 1);
-    assert_eq!(preview.sticks.len(), 1);
-    assert_eq!(preview.triggers.len(), 1);
-    assert_eq!(preview.themes.len(), 1);
-    let logo = plugin.logo().unwrap();
-    assert_eq!((logo.width, logo.height), (2, 1));
-    assert_eq!(logo.rgba[3], 128);
-    assert!(logo.rgba[0] >= 238);
-    // 预览数据不参与 YAML 字段解析或序列化。
-    let roundtrip: Listing =
-        serde_saphyr::from_str(&serde_saphyr::to_string(&plugin.listing).unwrap()).unwrap();
-    assert_eq!(roundtrip, plugin.listing);
-    assert!(Plugin::from(roundtrip).is_preview_pending());
-    for _ in 0..invalid_paths.len() + 2 {
-        let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-        assert!(plugin.load_preview(&agent).is_err());
-        assert!(plugin.manifest().is_some());
-        assert!(plugin.logo().is_none());
-    }
-    let mut without_logo = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-    without_logo.load_preview(&agent).unwrap();
-    assert!(without_logo.manifest().is_some());
-    assert!(without_logo.logo().is_none());
-    let mut mismatched = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-    assert!(mismatched.load_preview(&agent).is_err());
-    assert!(mismatched.manifest().is_none());
-    server.join().unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 4);
 }
 
 #[test]
@@ -480,7 +326,7 @@ fn download_reuses_the_previewed_manifest_without_refetching() {
         "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {{en: 示例}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
     );
     let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-    plugin.load_preview(&agent).unwrap();
+    plugin.load_manifest(&agent).unwrap();
     assert!(plugin.manifest().is_some());
     let root = std::env::temp_dir().join(format!("padnorm-warm-download-{}", std::process::id()));
     download(&plugin, &root).unwrap();
@@ -549,7 +395,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
             .as_nanos()
     ));
     let path = root.join("settings.yaml");
-    let mut settings = crate::settings::Settings::load_at(&path).unwrap();
+    let settings = crate::settings::Settings::load_at(&path).unwrap();
     let mut sources = settings.repositories.clone();
     assert_eq!(sources.list().len(), 1);
     assert!(sources.list()[0].is_official());
@@ -577,9 +423,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
         crate::settings::Language::Ja
     };
     let external_restore_mapping = !settings.restore_mapping;
-    settings.debug = true;
     crate::settings::Settings::update_at(&path, |current| {
-        current.debug = true;
         current.language = external_language;
         current.restore_mapping = external_restore_mapping;
         Ok(())
@@ -596,7 +440,7 @@ fn third_party_sources_save_without_overwriting_other_settings() {
             |candidate| {
                 assert_eq!(candidate.language, external_language);
                 assert_eq!(candidate.restore_mapping, external_restore_mapping);
-                Err(std::io::Error::other("配色校验失败"))
+                Err(std::io::Error::other("偏好校验失败"))
             },
         )
         .is_err()
@@ -612,7 +456,6 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     )
     .unwrap();
     let saved = crate::settings::Settings::load_at(&path).unwrap();
-    assert!(saved.debug);
     assert_eq!(saved.language, external_language);
     assert_eq!(saved.restore_mapping, external_restore_mapping);
     assert_eq!(saved.devices, settings.devices);
@@ -622,18 +465,11 @@ fn third_party_sources_save_without_overwriting_other_settings() {
         saved.repositories.list()[1].url,
         "https://raw.githubusercontent.com/example/plugins/HEAD/online_repo.yaml"
     );
-    crate::settings::Settings::save_window_at(&path, saved.window).unwrap();
-    assert_eq!(
-        crate::settings::Settings::load_at(&path)
-            .unwrap()
-            .repositories,
-        sources
-    );
     sources
         .remove("https://mirror.example/online_repo.yaml")
         .unwrap();
     assert_eq!(sources.list().len(), 2);
-    std::fs::write(&path, "debug: [").unwrap();
+    std::fs::write(&path, "devices: [").unwrap();
     let repaired = crate::settings::Settings::save_preferences_at(
         &path,
         &saved.repositories,
@@ -644,7 +480,6 @@ fn third_party_sources_save_without_overwriting_other_settings() {
     )
     .unwrap();
     assert_eq!(repaired.repositories, sources);
-    assert!(repaired.debug);
     assert_eq!(repaired.language, external_language);
     assert_eq!(repaired.restore_mapping, external_restore_mapping);
     assert_eq!(

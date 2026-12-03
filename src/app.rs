@@ -54,7 +54,7 @@ impl Shutdown {
         self.request();
     }
 
-    pub(crate) async fn finish(mut self) {
+    pub async fn finish(mut self) {
         let shutdown = self.clone();
         let _ = Background::Detached
             .run(move || {
@@ -164,3 +164,7 @@ pub fn run(
         frontend_result
     })
 }
+
+#[cfg(test)]
+#[path = "../tests/src/app_test.rs"]
+mod tests;

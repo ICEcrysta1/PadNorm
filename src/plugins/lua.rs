@@ -7,6 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use files::checked_target;
+use files::read_bytes;
 use mlua::Function;
 use mlua::Lua;
 use mlua::LuaSerdeExt;
@@ -21,8 +23,6 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::PluginInput;
-use crate::files::io::checked_target;
-use crate::files::io::read_bytes;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::AxisConfig;
 

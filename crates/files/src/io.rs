@@ -78,27 +78,23 @@ impl<'a> WriteMode<'a> {
     }
 }
 
+pub(super) fn read_error(path: &Path, source: io::Error) -> io::Error {
+    FileError::Read {
+        path: path.to_owned(),
+        source,
+    }
+    .into()
+}
+
 /// 读取文件原始字节，失败时附带路径。
 pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
-    fs::read(path).map_err(|source| {
-        FileError::Read {
-            path: path.to_owned(),
-            source,
-        }
-        .into()
-    })
+    fs::read(path).map_err(|source| read_error(path, source))
 }
 
 /// 读取 UTF-8 文本，失败时附带路径。
 #[expect(clippy::disallowed_methods, reason = "统一读取 UTF-8 文本并保留路径")]
 pub fn read_text(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path).map_err(|source| {
-        FileError::Read {
-            path: path.to_owned(),
-            source,
-        }
-        .into()
-    })
+    fs::read_to_string(path).map_err(|source| read_error(path, source))
 }
 
 pub fn read_if_present(path: &Path) -> io::Result<Option<String>> {
@@ -109,12 +105,20 @@ pub fn read_if_present(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-pub fn create_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    match save_file(path, content, WriteMode::CreateNew) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(error) => Err(error),
+/// 文件缺失时尝试排他创建，然后读取实际文件，包括由同时创建的调用方写入的内容。
+pub fn read_or_create_text(
+    path: &Path,
+    default: impl FnOnce() -> io::Result<String>,
+) -> io::Result<String> {
+    if let Some(text) = read_if_present(path)? {
+        return Ok(text);
     }
+    match save_file(path, &default()?, WriteMode::CreateNew) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    read_text(path)
 }
 
 /// 读取原文并执行调用方的解析、修改、校验和序列化规则，最后条件写回。

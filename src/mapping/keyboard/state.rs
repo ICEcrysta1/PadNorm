@@ -10,10 +10,10 @@ macro_rules! keys {
     ($($key:ident),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub(crate) enum Key { $($key),+ }
+        pub enum Key { $($key),+ }
 
         impl Key {
-            pub(crate) const ALL: &'static [Self] = &[$(Self::$key),+];
+            pub const ALL: &'static [Self] = &[$(Self::$key),+];
 
             pub(crate) const fn native_name(self) -> &'static str {
                 match self {

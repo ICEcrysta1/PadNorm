@@ -7,9 +7,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
-use std::time::Duration;
 use std::time::Instant;
 
+use ::files::read_text;
+use ::files::watch::Refresh;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
@@ -18,8 +19,7 @@ use super::Snapshot;
 use super::load_active;
 use super::parse_at;
 use super::repair_profile;
-use crate::files::io::error_at;
-use crate::files::io::read_text;
+use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
@@ -179,68 +179,6 @@ impl CatalogWatch {
     }
 }
 
-enum WatchRefresh {
-    Ready,
-    Retry,
-    Stop,
-}
-
-/// 正常时等待目录通知，刷新出错时退避重试，处理文件解锁未产生新通知的情况。
-fn watch_directory(
-    directory: &Path,
-    should_stop: impl Fn() -> bool,
-    mut refresh: impl FnMut() -> WatchRefresh,
-) {
-    let mut change = ChangeWatch::new(directory).ok();
-    let mut delay = Duration::from_secs(1);
-    while !should_stop() {
-        // 初始化失败后每轮重试建立监听，目录恢复即回到事件驱动，而非永久退化为轮询。
-        if change.is_none() {
-            change = ChangeWatch::new(directory).ok();
-        }
-        // 先武装通知再刷新：刷新读盘期间的磁盘变更也被捕获，纯事件驱动不漏事件。
-        let armed = change
-            .as_mut()
-            .and_then(|change| change.arm().then_some(change));
-        let result = refresh();
-        if matches!(result, WatchRefresh::Stop) {
-            return;
-        }
-        let retry = if matches!(result, WatchRefresh::Retry) {
-            let retry = delay;
-            delay = (delay * 2).min(Duration::from_secs(30));
-            Some(retry)
-        } else {
-            delay = Duration::from_secs(1);
-            None
-        };
-        if let Some(change) = armed {
-            let outcome = padnorm_wait::wait_until(
-                retry.map(|delay| Instant::now() + delay),
-                WATCH_WAIT_SLICE,
-                |chunk| change.wait(chunk),
-                &should_stop,
-            );
-            if !matches!(outcome, Ok(padnorm_wait::WaitOutcome::Ready(()))) {
-                if outcome.is_err() {
-                    sleep_until_stop(WATCH_WAIT_SLICE, &should_stop);
-                }
-                change.cancel();
-            }
-        } else {
-            // 武装失败或通知不可用：退避后重试，降低故障时读盘频率。
-            sleep_until_stop(retry.unwrap_or(Duration::from_secs(1)), &should_stop);
-        }
-    }
-}
-
-const WATCH_WAIT_SLICE: Duration = Duration::from_millis(250);
-
-/// 使用与事件等待一致的切片进行可中断退避。
-fn sleep_until_stop(timeout: Duration, should_stop: &impl Fn() -> bool) {
-    padnorm_wait::pause(Instant::now() + timeout, WATCH_WAIT_SLICE, should_stop);
-}
-
 impl CatalogWatch {
     /// 沿用已发布的启动快照，通过单个目录监视器增量刷新两个消费方。
     pub(crate) fn run(
@@ -257,7 +195,7 @@ impl CatalogWatch {
         } = self;
         let settings_path = directory.join("settings.yaml");
         let mut settings_error = None;
-        watch_directory(&directory, should_stop, || {
+        ::files::watch::directory::<ChangeWatch>(&directory, should_stop, || {
             let rev = revision.load(Ordering::Relaxed);
             let started = Instant::now();
             let settings = match Settings::reload_at(&settings_path) {
@@ -272,20 +210,18 @@ impl CatalogWatch {
                         &mut settings_error,
                         Some(error_at(&settings_path, error)),
                     );
-                    return WatchRefresh::Retry;
+                    return Refresh::Retry;
                 }
             };
             if (previous_settings.restore_mapping != settings.restore_mapping
                 || previous_settings.controller_state != settings.controller_state)
                 && updates.send(Update::Persistence).is_err()
             {
-                return WatchRefresh::Stop;
+                return Refresh::Stop;
             }
             let global_changed = previous_settings.language != settings.language
-                || previous_settings.theme != settings.theme
                 || previous_settings.repositories != settings.repositories
-                || previous_settings.restore_mapping != settings.restore_mapping
-                || previous_settings.debug != settings.debug;
+                || previous_settings.restore_mapping != settings.restore_mapping;
             let mut changed = Vec::new();
             let mut retry = false;
             for profile in &mut profiles {
@@ -305,7 +241,7 @@ impl CatalogWatch {
                                     })))
                                     .is_err()
                             {
-                                return WatchRefresh::Stop;
+                                return Refresh::Stop;
                             }
                             let snapshot = Arc::new(snapshot);
                             profile.current = Some(snapshot.clone());
@@ -336,9 +272,9 @@ impl CatalogWatch {
             }
             previous_settings = settings;
             if retry {
-                WatchRefresh::Retry
+                Refresh::Retry
             } else {
-                WatchRefresh::Ready
+                Refresh::Ready
             }
         });
     }
