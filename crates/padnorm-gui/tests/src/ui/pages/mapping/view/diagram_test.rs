@@ -1,6 +1,7 @@
 use padnorm::mapping::gamepad::models::DEVICES;
 
 use super::*;
+use crate::ui::test_helpers::default_layer;
 
 const SIZES: [Size; 6] = [
     Size::new(560.0, 360.0),
@@ -116,7 +117,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             .filter(|&(_, split)| !split || device.has_touchpad())
     }) {
         let mut diagram = Diagram::new(device);
-        let profile = padnorm::test_support::layer_for_device(device);
+        let profile = default_layer(device);
         {
             let size = SIZES[0];
             let mut view = diagram.view(
@@ -972,7 +973,7 @@ fn stick_selection_keeps_flow_and_top_glow() {
     }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let draft = padnorm::test_support::layer_for_device(device);
+    let draft = default_layer(device);
     let changed = Default::default();
     let icons = Default::default();
     let mut tree = Tree::empty();
@@ -1092,7 +1093,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         .unwrap();
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let layer = padnorm::test_support::layer_for_device(device);
+    let layer = default_layer(device);
     let changed = Default::default();
     let icons = Default::default();
     for (prepared_size, size) in SIZES

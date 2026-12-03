@@ -1,5 +1,6 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
+use std::future::Future;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -229,7 +230,6 @@ impl Panels {
 
 struct Window {
     output: Output,
-    shutdown: Shutdown,
     closing: bool,
     titlebar: titlebar::Titlebar,
     left_sidebar: left::Sidebar,
@@ -243,8 +243,7 @@ struct Window {
     errors: mpsc::Sender<io::Error>,
 }
 
-async fn finish_shutdown(shutdown: Shutdown, path: PathBuf, window: WindowLayout, output: Output) {
-    shutdown.finish().await;
+async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output) {
     let _ = Background::Save(Category::App, output)
         .run(move || {
             GuiSettings::update_at(&path, |settings| {
@@ -306,6 +305,7 @@ pub(super) fn run(
     let size = Panels::window_size(gui.window);
     let wait_for_theme = gui.theme.is_some();
     let output = output.clone();
+    let shutdown_on_exit = shutdown.clone();
     iced_controls::runtime::application(
         move || {
             let mut main_page = main_page.clone();
@@ -319,7 +319,6 @@ pub(super) fn run(
             (
                 Window {
                     output: output.clone(),
-                    shutdown: shutdown.clone(),
                     closing: false,
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
                     left_sidebar: left_sidebar.clone(),
@@ -335,7 +334,9 @@ pub(super) fn run(
                 Task::batch([load, load_theme]),
             )
         },
-        Window::update,
+        move |window: &mut Window, message| {
+            window.update(message, || shutdown_on_exit.clone().finish())
+        },
         Window::view,
     )
     .title(padnorm_i18n::display::APP_NAME)
@@ -361,7 +362,7 @@ pub(super) fn run(
             text_color: palette.text,
         }
     })
-    .subscription(Window::subscription)
+    .subscription(move |window| window.subscription(&shutdown))
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
     .antialiasing(true)
     .run()
@@ -394,20 +395,17 @@ fn background_subscription() -> Subscription<Message> {
     })
 }
 
-fn gui_config_messages(
-    (directory, shutdown): &(PathBuf, Shutdown),
-) -> impl Stream<Item = Message> + use<> {
+fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> {
     let (reports, updates) = tokio::sync::mpsc::channel(1);
     let changes = reports.clone();
-    let directory = directory.clone();
-    let shutdown = shutdown.clone();
+    let directory = directory.to_owned();
     let result = Background::Detached.run(move || {
         let path = GuiSettings::path_in(&directory);
         watch::text::<ChangeWatch>(
             &directory,
             Path::new(GUI_CONFIG_FILE),
-            // Iced 提前退出时也会丢弃接收端，此时核心停止信号可能还没发出。
-            || shutdown.should_stop() || changes.is_closed(),
+            // 订阅取消或 Iced 退出后，接收端随消息流一起释放。
+            || changes.is_closed(),
             |snapshot| {
                 let config = snapshot
                     .and_then(|text| GuiSettings::parse_at(&path, text))
@@ -433,8 +431,10 @@ fn gui_config_messages(
 }
 
 impl Window {
-    fn update(&mut self, message: Message) -> Task<Message> {
-        let palette = self.main_page.palette();
+    fn update<F>(&mut self, message: Message, wait_for_core: impl FnOnce() -> F) -> Task<Message>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
         match message {
             Message::Exit if !self.closing => {
                 self.closing = true;
@@ -446,16 +446,17 @@ impl Window {
                     right_width,
                     height: self.height,
                 };
+                let wait_for_core = wait_for_core();
+                let path = GuiSettings::path_in(&self.directory);
+                let output = self.output.clone();
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "窗口关闭等待设备线程及布局保存完成"
                 )]
-                let shutdown = Task::future(finish_shutdown(
-                    self.shutdown.clone(),
-                    GuiSettings::path_in(&self.directory),
-                    window,
-                    self.output.clone(),
-                ));
+                let shutdown = Task::future(async move {
+                    wait_for_core.await;
+                    save_window_layout(path, window, output).await;
+                });
                 // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
                 window::latest()
                     .and_then(|id| window::set_mode(id, window::Mode::Hidden))
@@ -472,19 +473,7 @@ impl Window {
             {
                 Task::none()
             }
-            Message::MainPage(message) => {
-                let task = self.main_page.update(message).map(Message::MainPage);
-                let next = self.main_page.palette();
-                let theme_task = self
-                    .titlebar
-                    .update_theme(
-                        next,
-                        self.main_page.theme_loading(),
-                        palette.background != next.background,
-                    )
-                    .map(Message::Titlebar);
-                Task::batch([task, theme_task])
-            }
+            Message::MainPage(message) => self.update_main_page(message),
             Message::Display(events) => self.apply_display_events(events),
             Message::GuiConfig(result) if result != self.gui_config => {
                 self.gui_config = result.clone();
@@ -528,14 +517,32 @@ impl Window {
                     .map(Message::MainPage);
                 Task::batch([navigation, selection])
             }
-            Message::Titlebar(message) => match self.titlebar.update(palette, message) {
-                Ok(task) => task.map(Message::Titlebar),
-                Err(error) => {
-                    let _ = self.errors.send(io::Error::other(error));
-                    self.update(Message::Exit)
+            Message::Titlebar(message) => {
+                let palette = self.main_page.palette();
+                match self.titlebar.update(palette, message) {
+                    Ok(task) => task.map(Message::Titlebar),
+                    Err(error) => {
+                        let _ = self.errors.send(io::Error::other(error));
+                        self.update(Message::Exit, wait_for_core)
+                    }
                 }
-            },
+            }
         }
+    }
+
+    fn update_main_page(&mut self, message: main::Message) -> Task<Message> {
+        let palette = self.main_page.palette();
+        let task = self.main_page.update(message).map(Message::MainPage);
+        let next = self.main_page.palette();
+        let theme_task = self
+            .titlebar
+            .update_theme(
+                next,
+                self.main_page.theme_loading(),
+                palette.background != next.background,
+            )
+            .map(Message::Titlebar);
+        Task::batch([task, theme_task])
     }
 
     fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
@@ -580,9 +587,9 @@ impl Window {
                     revision,
                     started,
                     snapshot,
-                } => tasks.push(self.update(Message::MainPage(main::Message::Catalog(
+                } => tasks.push(self.update_main_page(main::Message::Catalog(
                     catalog::Message::Synced(id, revision, started, snapshot),
-                )))),
+                ))),
                 Event::Notification(_) | Event::Diagnostic { .. } => {}
             }
         }
@@ -611,7 +618,7 @@ impl Window {
         Task::batch(tasks)
     }
 
-    fn subscription(&self) -> Subscription<Message> {
+    fn subscription(&self, shutdown: &Shutdown) -> Subscription<Message> {
         if self.closing {
             return Subscription::none();
         }
@@ -620,7 +627,7 @@ impl Window {
             window::close_requests().map(|_| Message::Exit),
             self.titlebar.subscription().map(Message::Titlebar),
             iced_controls::runtime::time::every(Duration::from_millis(100))
-                .with((self.screen.clone(), self.shutdown.clone()))
+                .with((self.screen.clone(), shutdown.clone()))
                 .filter_map(|((screen, shutdown), _)| {
                     if shutdown.should_stop() {
                         return Some(Message::Exit);
@@ -629,10 +636,9 @@ impl Window {
                     (!events.is_empty()).then_some(Message::Display(events))
                 }),
             background_subscription(),
-            Subscription::run_with(
-                (self.directory.clone(), self.shutdown.clone()),
-                gui_config_messages,
-            ),
+            Subscription::run_with(self.directory.clone(), |directory| {
+                gui_config_messages(directory)
+            }),
         ])
     }
 

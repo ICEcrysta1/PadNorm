@@ -3,7 +3,11 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm::settings::Settings;
+
 use super::*;
+use crate::ui::test_helpers::capture_output;
+use crate::ui::test_helpers::default_snapshot;
 
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
@@ -12,7 +16,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     use padnorm::integrations::output::Level;
     use padnorm::mapping::gamepad::models::DeviceKind;
 
-    let (output, events) = padnorm::test_support::capture_output();
+    let (output, events) = capture_output();
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -20,10 +24,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-conflict-{}-{unique}", std::process::id()));
     let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-    let baseline = Snapshot::read(&directory, device).unwrap();
+    let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, output);
     assert!(!page.dirty());
 
@@ -119,11 +120,14 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         .unwrap()
         .profiles
         .push("未登记.yaml".into());
-    padnorm::test_support::update_settings_at(&directory.join("settings.yaml"), |current| {
-        *current = settings.clone();
-        Ok(())
-    })
+    let settings_path = directory.join("settings.yaml");
+    files::save_file(
+        &settings_path,
+        &serde_saphyr::to_string(&settings).unwrap(),
+        files::WriteMode::Overwrite,
+    )
     .unwrap();
+    Settings::reload_at(&settings_path).unwrap();
     let index_only = Snapshot::read(&directory, device).unwrap();
     page.conflict = false;
     page.sync_baseline(&conflict, &index_only);
@@ -161,10 +165,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         std::process::id()
     ));
     let device = padnorm::mapping::gamepad::models::find("xbox_360").unwrap();
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-    let baseline = Snapshot::read(&directory, device).unwrap();
+    let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, Output::new(|_| {}));
     let registry = Registry::default();
     let south = GamepadButton::South;
@@ -214,10 +215,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
         std::process::id()
     ));
     let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-    let baseline = Snapshot::read(&directory, device).unwrap();
+    let baseline = default_snapshot(&directory, device);
     let mut page = Page::new(&baseline, Output::new(|_| {}));
 
     // 用户草稿 B：South turbo（原始基线 saved 仍为 A）。

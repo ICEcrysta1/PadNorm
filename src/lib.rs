@@ -7,9 +7,6 @@ pub mod integrations;
 pub mod mapping;
 pub mod plugins;
 pub mod settings;
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-pub mod test_support;
 
 #[derive(Debug)]
 enum Cleanup {

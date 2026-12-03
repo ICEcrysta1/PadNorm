@@ -900,15 +900,21 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
 
 #[test]
 fn worker_entry() {
-    crate::test_support::run_plugin_worker(&Output::new(|event| {
+    let (Some(directory), Some(endpoint)) = (
+        std::env::var_os("PADNORM_TEST_PLUGIN_DIRECTORY"),
+        std::env::var_os("PADNORM_TEST_PLUGIN_ENDPOINT"),
+    ) else {
+        return;
+    };
+    let output = Output::new(|event| {
         if let Event::Diagnostic { language, text } = event {
             padnorm_platform::notification::diagnostic(render_in(
                 language.unwrap_or(Language::ZhHans),
                 &text,
             ));
         }
-    }))
-    .unwrap();
+    });
+    crate::plugins::worker::run(std::path::Path::new(&directory), &endpoint, &output).unwrap();
 }
 
 #[test]

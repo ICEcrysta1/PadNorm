@@ -540,19 +540,26 @@ fn load_appearance(
     current: Option<ControlId>,
     language: Language,
 ) -> io::Result<Appearance> {
-    let selection = available_theme(current.clone())?;
-    let selection = if selection == current {
-        selection
-    } else {
-        // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
-        GuiSettings::update_at(path, |gui| {
-            gui.theme = available_theme(gui.theme.take())?;
-            Ok(())
-        })?
-        .theme
-    };
+    let selection = reconcile_theme(path, current, available_theme)?;
     let palette = theme::load(selection.as_ref(), language)?;
     Ok((selection, Box::new(palette)))
+}
+
+fn reconcile_theme(
+    path: &Path,
+    current: Option<ControlId>,
+    available: impl Fn(Option<ControlId>) -> io::Result<Option<ControlId>>,
+) -> io::Result<Option<ControlId>> {
+    let selection = available(current.clone())?;
+    if selection == current {
+        return Ok(selection);
+    }
+    // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
+    GuiSettings::update_at(path, |gui| {
+        gui.theme = available(gui.theme.take())?;
+        Ok(())
+    })
+    .map(|gui| gui.theme)
 }
 
 #[cfg(test)]

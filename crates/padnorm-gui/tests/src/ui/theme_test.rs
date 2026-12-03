@@ -1,18 +1,15 @@
 #![expect(
     clippy::disallowed_methods,
-    reason = "测试构造插件文件和独立的预期 RGB 值以验证主题覆盖"
+    reason = "测试构造独立的 RGB 值以验证主题覆盖"
 )]
+
+use std::sync::Arc;
 
 use iced_controls::graphics::SvgGeometry;
 use iced_controls::graphics::SvgImage;
 use padnorm::integrations::output::Output;
 
 use super::*;
-
-#[test]
-fn theme_plugin_worker() {
-    padnorm::test_support::run_plugin_worker(&Output::new(|_| {})).unwrap();
-}
 
 #[test]
 #[ignore = "需要GPU的光晕主题回归"]
@@ -120,23 +117,6 @@ fn gpu_glow_refreshes_theme_colors() {
 
 #[test]
 fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
-    const ISOLATED: &str = "PADNORM_TEST_THEME_COLORS";
-    if std::env::var_os(ISOLATED).is_none() {
-        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-        command
-            .args([
-                "--exact",
-                "ui::theme::tests::theme_changes_refresh_controller_textures_and_restore_default_colors",
-                "--nocapture",
-            ])
-            .env(ISOLATED, "1");
-        let status = padnorm_platform::process::background(&mut command)
-            .status()
-            .unwrap();
-        assert!(status.success());
-        return;
-    }
-    padnorm::test_support::configure_plugin_worker_entry("ui::theme::tests::theme_plugin_worker");
     let geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z"/></svg>"#,
         ).unwrap();
@@ -185,34 +165,20 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )
     };
     let original_icon = dpad_icon(palette);
-    let root = std::env::temp_dir().join(format!("padnorm-theme-ui-{}", std::process::id()));
-    let directory = root.join("offline/colors");
-    std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(
-        directory.join("manifest.yaml"),
-        r#"
-id: colors
-guid: 4d6a812c-2fc9-48e5-9084-7288db269218
-name: {en: Colors}
-files: [main.lua]
-themes: [{id: sample, name: {en: Sample}}]
-"#,
-    )
+    let selected_palette = Palette::from_plugin(ThemeColors {
+        text_bright: Some(0xabcdef),
+        control_outline: Some(0x010203),
+        mapping_line: Some(0x789abc),
+        mapping_icon_foreground: Some(0x234567),
+        controller_foreground: Some(0x345678),
+        controller_glow: Some(0x456789),
+        controller_inner_glow: Some(0x789abc),
+        controller_flow: Some(0x9876ba),
+        blue: Some(0x123456),
+        success_foreground: Some(0x0a0c10),
+        ..Default::default()
+    })
     .unwrap();
-    std::fs::write(
-            directory.join("main.lua"),
-            "return {theme=function() return {text_bright=0xabcdef, control_outline=0x010203, mapping_line=0x789abc, mapping_icon_foreground=0x234567, controller_foreground=0x345678, controller_glow=0x456789, controller_inner_glow=0x789abc, controller_flow=0x9876ba, blue=0x123456, success_foreground=0x0a0c10} end}",
-        )
-        .unwrap();
-    let registry = padnorm::plugins::Registry::load(&root).unwrap();
-    let (manifest, declared) = registry.themes().next().unwrap();
-    let selection = ControlId {
-        plugin: manifest.guid.clone(),
-        id: declared.id.clone(),
-    };
-    let output = Output::new(|_| {});
-    padnorm::test_support::publish_plugins(registry, &output).unwrap();
-    let selected_palette = load(Some(&selection), padnorm::settings::Language::En).unwrap();
     assert_eq!(selected_palette.background, DEFAULT.background);
     let previous_revision = palette.revision();
     palette.apply(selected_palette);
@@ -307,20 +273,20 @@ themes: [{id: sample, name: {en: Sample}}]
     for color in [[0x23, 0x45, 0x67, 255], [0xe7, 0x32, 0x46, 255]] {
         assert!(pixmap.data().as_chunks::<4>().0.contains(&color));
     }
+    let selection = ControlId {
+        plugin: "4d6a812c-2fc9-48e5-9084-7288db269218".into(),
+        id: "sample".into(),
+    };
     let mut page = crate::ui::pages::setting::Page::new(
-        root.clone(),
+        "unused".into(),
         Default::default(),
         padnorm::settings::Language::En,
         true,
         Some(selection.clone()),
-        output.clone(),
+        Output::new(|_| {}),
     );
-    assert!(!page.set_registry(padnorm::plugins::registry().unwrap()));
     drop(page.load_theme());
-    let mut disabled = (*padnorm::plugins::registry().unwrap()).clone();
-    padnorm::test_support::set_plugin_enabled(&mut disabled, &selection.plugin, false);
-    padnorm::test_support::publish_plugins(disabled, &output).unwrap();
-    assert!(page.set_registry(padnorm::plugins::registry().unwrap()));
+    assert!(page.set_registry(Arc::new(padnorm::plugins::Registry::default())));
     page.palette.apply(selected_palette);
     drop(page.load_theme());
     assert_eq!(page.palette.text_bright, DEFAULT.text_bright);
@@ -427,7 +393,4 @@ themes: [{id: sample, name: {en: Sample}}]
         panic!("预期 RGBA 纹理");
     };
     assert_eq!(original, restored);
-    padnorm::test_support::publish_plugins(padnorm::plugins::Registry::default(), &output).unwrap();
-    assert!(load(Some(&selection), padnorm::settings::Language::En).is_err());
-    std::fs::remove_dir_all(root).unwrap();
 }

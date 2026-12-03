@@ -348,6 +348,7 @@ mod selection {
     use iced_controls::style::Theme;
     use iced_controls::text as control_text;
 
+    use crate::ui::test_helpers::default_snapshot;
     use crate::ui::theme;
 
     #[test]
@@ -638,11 +639,8 @@ mod selection {
             "padnorm-properties-{}-{unique}",
             std::process::id()
         ));
-        let settings =
-            padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
         let device = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
-        padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-        let saved = padnorm::files::catalog::Snapshot::read(&directory, device).unwrap();
+        let saved = default_snapshot(&directory, device);
         let page = crate::ui::pages::mapping::Page::new(
             &saved,
             padnorm::integrations::output::Output::new(|_| {}),

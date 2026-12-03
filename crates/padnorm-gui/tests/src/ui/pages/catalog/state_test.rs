@@ -12,11 +12,12 @@ use padnorm::integrations::output::Output;
 use padnorm::mapping::GamepadButton;
 use padnorm::mapping::gamepad::models;
 use padnorm::mapping::gamepad::models::DeviceDefinition;
-use padnorm::test_support::load_active_profile;
+use padnorm::settings::Settings;
 
 use super::Action;
 use super::Catalog;
 use super::Message;
+use crate::ui::test_helpers::default_snapshot;
 
 fn setup() -> (PathBuf, &'static DeviceDefinition, Snapshot) {
     let unique = std::time::SystemTime::now()
@@ -28,10 +29,7 @@ fn setup() -> (PathBuf, &'static DeviceDefinition, Snapshot) {
         std::process::id()
     ));
     let device = models::find("dualsense_edge").unwrap();
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    load_active_profile(&directory, &settings, device).unwrap();
-    let snapshot = Snapshot::read(&directory, device).unwrap();
+    let snapshot = default_snapshot(&directory, device);
     (directory, device, snapshot)
 }
 
@@ -100,10 +98,7 @@ fn selection_uses_baselines_published_per_device() {
     loaded(&mut catalog, device, snapshot.clone());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
     // 各型号基线独立保留，切换选中不丢基线。
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    load_active_profile(&directory, &settings, other).unwrap();
-    let other_snapshot = Snapshot::read(&directory, other).unwrap();
+    let other_snapshot = default_snapshot(&directory, other);
     loaded(&mut catalog, other, other_snapshot.clone());
     assert_eq!(catalog.selected(), Some(other.id));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, snapshot.path);
@@ -344,7 +339,8 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     assert!(messages.is_empty());
     assert!(positions[1] < positions[0]);
     let settings_path = directory.join("settings.yaml");
-    let before = padnorm::test_support::read_existing_settings_at(&settings_path).unwrap();
+    let before: Settings =
+        serde_saphyr::from_str(&files::read_text(&settings_path).unwrap()).unwrap();
     assert_eq!(
         before.devices[device.id].profiles,
         ["default.yaml", "A.yaml", "B.yaml"]

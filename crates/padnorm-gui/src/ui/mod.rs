@@ -13,6 +13,10 @@ padnorm_platform::desktop! {
         mod window;
 
         #[cfg(test)]
+        #[path = "../../tests/src/ui/mod_test.rs"]
+        mod test_helpers;
+
+        #[cfg(test)]
         pub(crate) use display::Display;
         pub use display::launch;
     } else {

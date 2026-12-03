@@ -184,6 +184,7 @@ Vision_output/
 ├── tests/                                     正式模块单元测试，文件名加_test后缀
 │   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
 │   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
+│       ├── app_test.rs                         验证设备退出前后等待已登记的后台保存
 │       ├── integrations/
 │       │   ├── errors_test.rs                    结构化文件错误、路径上下文及清理失败诊断
 │       │   └── output_test.rs                    验证通知仅交给传入的接收方
@@ -385,8 +386,9 @@ crates/padnorm-gui/
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/
+        ├── mod_test.rs                        通过公开配置和快照入口准备默认映射，收集测试事件
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
-        ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序
+        ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序、配置热加载与布局写回
         ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
         ├── pages/
         │   ├── left_test.rs                   设备选择、调试预览与电量渲染

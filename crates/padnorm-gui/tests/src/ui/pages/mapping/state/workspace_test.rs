@@ -10,6 +10,7 @@
 use super::*;
 use crate::ui::pages::catalog;
 use crate::ui::pages::catalog::Catalog;
+use crate::ui::test_helpers::default_snapshot;
 
 #[test]
 fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
@@ -21,12 +22,9 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
         std::env::temp_dir().join(format!("padnorm-workspace-{}-{unique}", std::process::id()));
     let first = padnorm::mapping::gamepad::models::DEVICES[0];
     let second = padnorm::mapping::gamepad::models::DEVICES[1];
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
-    padnorm::test_support::load_active_profile(&directory, &settings, first).unwrap();
-    let first_snapshot = Snapshot::read(&directory, first).unwrap();
+    let first_snapshot = default_snapshot(&directory, first);
     drop(catalog.update(catalog::Message::Synced(
         first.id,
         catalog.revision(),
@@ -45,8 +43,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     assert!(workspace.pages.contains_key(first.id));
     assert!(!workspace.pages.contains_key(second.id));
     // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
-    padnorm::test_support::load_active_profile(&directory, &settings, second).unwrap();
-    let second_snapshot = Snapshot::read(&directory, second).unwrap();
+    let second_snapshot = default_snapshot(&directory, second);
     drop(catalog.update(catalog::Message::Synced(
         second.id,
         catalog.revision(),
@@ -128,10 +125,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         std::process::id()
     ));
     let device = padnorm::mapping::gamepad::models::DEVICES[0];
-    let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
-    padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-    let original = Snapshot::read(&directory, device).unwrap();
+    let original = default_snapshot(&directory, device);
     let mut catalog = Catalog::new_test(directory.clone());
     let mut workspace = Workspace::new(Output::new(|_| {}));
     drop(catalog.select(Some(device)));

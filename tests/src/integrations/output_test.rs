@@ -8,7 +8,11 @@ use super::Output;
 
 impl Output {
     pub(crate) fn capture() -> (Self, mpsc::Receiver<Event>) {
-        crate::test_support::capture_output()
+        let (sender, receiver) = mpsc::channel();
+        let output = Self::new(move |event| {
+            let _ = sender.send(event);
+        });
+        (output, receiver)
     }
 
     pub(crate) fn discard() -> Self {

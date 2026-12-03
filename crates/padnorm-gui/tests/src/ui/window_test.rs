@@ -8,6 +8,8 @@ use padnorm_i18n::message;
 
 use super::*;
 use crate::ui::pages;
+use crate::ui::test_helpers::capture_output;
+use crate::ui::test_helpers::default_snapshot;
 use crate::ui::theme;
 
 #[test]
@@ -368,10 +370,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let directory =
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
+        padnorm::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
     let device = padnorm::mapping::gamepad::models::find("dualsense_5").unwrap();
-    padnorm::test_support::load_active_profile(&directory, &settings, device).unwrap();
-    let snapshot = padnorm::files::catalog::Snapshot::read(&directory, device).unwrap();
+    let snapshot = default_snapshot(&directory, device);
     let output = Output::new(|_| {});
     let mapping = pages::mapping::Page::new(&snapshot, output.clone());
     let profiles = catalog::Catalog::new_test(directory.clone());
@@ -398,42 +399,35 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
-    let previous_registry = padnorm::plugins::registry().unwrap();
     drop(dirty.update(
         pages::mapping::Message::Binding(
             padnorm::mapping::GamepadButton::South.into(),
             pages::mapping::BindingEdit::Turbo(true),
         ),
         &snapshot,
-        &previous_registry,
+        &padnorm::plugins::Registry::default(),
     ));
     let plugins_directory = directory.join("plugins");
-    for (name, guid) in [
-        ("GitHub Theme", "21bb14f0-e1fd-4ad6-b150-142cc0591ed0"),
-        ("RC Filter", "00000000-0000-4000-8000-000000000001"),
+    // 同时覆盖已注册和未能注册的插件条目。
+    for (name, manifest) in [
+        (
+            "GitHub Theme",
+            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nversion: '0.1.0'\n",
+        ),
+        ("RC Filter", "name: {en: RC Filter}\n"),
     ] {
         let plugin = plugins_directory.join("online").join(name);
         std::fs::create_dir_all(&plugin).unwrap();
-        std::fs::write(
-            plugin.join("manifest.yaml"),
-            format!("id: example\nguid: {guid}\nname: {{en: {name}}}\nversion: '0.1.0'\n"),
-        )
-        .unwrap();
+        std::fs::write(plugin.join("manifest.yaml"), manifest).unwrap();
     }
-    let mut registry = padnorm::plugins::Registry::load(&plugins_directory).unwrap();
-    padnorm::test_support::set_plugin_enabled(
-        &mut registry,
-        "00000000-0000-4000-8000-000000000001",
-        false,
-    );
-    padnorm::test_support::publish_plugins(registry, &output).unwrap();
+    let registry = Arc::new(padnorm::plugins::Registry::load(&plugins_directory).unwrap());
     let (commands, _) = mpsc::channel();
     let mut plugins = pages::plugin::Page::new(
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
         output.clone(),
     );
-    drop(plugins.set_registry(padnorm::plugins::registry().unwrap()));
+    drop(plugins.set_registry(registry));
     let catalog = padnorm::plugins::repository::Catalog::default();
     let original_language = padnorm_i18n::language();
     for language in [
@@ -518,7 +512,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
     }
     padnorm_i18n::set_language(original_language);
-    padnorm::test_support::publish_plugins((*previous_registry).clone(), &output).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -686,7 +679,7 @@ fn test_window(debug: bool) -> Window {
     let directory =
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings =
-        padnorm::test_support::load_settings_at(&directory.join("settings.yaml")).unwrap();
+        padnorm::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
     let gui_path = GuiSettings::path_in(&directory);
     let gui = GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = debug;
@@ -699,7 +692,6 @@ fn test_window(debug: bool) -> Window {
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     Window {
         output: display.output.clone(),
-        shutdown: padnorm::test_support::shutdown(wake.clone(), tokio::sync::watch::channel(()).1),
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
         left_sidebar: left::Sidebar::new(commands.clone(), debug, wake.clone()),
@@ -772,29 +764,30 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
 
     let path = GuiSettings::path_in(&window.directory);
-    let source = (window.directory.clone(), window.shutdown.clone());
+    let directory = window.directory.clone();
     tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap()
         .block_on(async {
             tokio::time::timeout(Duration::from_secs(5), async {
-                let mut changes = std::pin::pin!(gui_config_messages(&source));
+                let mut changes = std::pin::pin!(gui_config_messages(&directory));
+                let ready = || std::future::ready(());
                 let initial = changes.next().await.unwrap();
                 assert!(matches!(&initial, Message::GuiConfig(Ok(config)) if config.debug));
-                assert_eq!(window.update(initial).units(), 0);
+                assert_eq!(window.update(initial, ready).units(), 0);
 
                 files::save_stream(&path, &[0xff][..]).unwrap();
                 let invalid = changes.next().await.unwrap();
                 assert!(matches!(&invalid, Message::GuiConfig(Err(_))));
-                drop(window.update(invalid));
+                drop(window.update(invalid, ready));
                 assert_eq!(window.left_sidebar.selected_model(), preview);
 
                 // 外部关闭 debug 后，侧栏和主页面必须同步清除预览选区。
                 files::save_file(&path, "debug: false\n", files::WriteMode::Overwrite).unwrap();
                 let updated = changes.next().await.unwrap();
                 assert!(matches!(&updated, Message::GuiConfig(Ok(config)) if !config.debug));
-                drop(window.update(updated));
+                drop(window.update(updated, ready));
                 assert!(window.left_sidebar.selected_model().is_none());
                 assert_eq!(
                     window.main_page.selected(),
@@ -804,7 +797,7 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
             .await
             .unwrap();
         });
-    assert!(!window.shutdown.should_stop());
+    assert!(!window.closing);
     std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
@@ -830,51 +823,10 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
 }
 
 #[test]
-fn exit_waits_for_saves_queued_before_and_during_device_shutdown() {
-    use padnorm::integrations::output::Category;
-
-    let (running, finished) = tokio::sync::watch::channel(());
-    let shutdown =
-        padnorm::test_support::shutdown(padnorm_platform::wait::Wake::new().unwrap(), finished);
-    let queue_save = || Background::Save(Category::App, Output::new(|_| {})).run(|| Ok(()));
-    let before_stop = queue_save();
-    let (recorded, recording) = tokio::sync::oneshot::channel();
-    let device_shutdown = shutdown.clone();
-    let device = std::thread::spawn(move || {
-        device_shutdown.wake.wait(Duration::from_secs(5));
-        assert!(device_shutdown.should_stop());
-        assert!(recorded.send(queue_save()).is_ok());
-        drop(running);
-    });
-    tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()
-        .unwrap()
-        .block_on(async {
-            let mut closing = std::pin::pin!(shutdown.clone().finish());
-            let blocked = Duration::from_millis(10);
-            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
-            assert!(!shutdown.should_stop());
-            drop(before_stop);
-
-            let last_save = tokio::time::timeout(Duration::from_secs(5), recording)
-                .await
-                .unwrap()
-                .unwrap();
-            device.join().unwrap();
-            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
-            drop(last_save);
-            tokio::time::timeout(Duration::from_secs(5), closing)
-                .await
-                .unwrap();
-        });
-}
-
-#[test]
 fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     let window = test_window(false);
     let gui_path = GuiSettings::path_in(&window.directory);
-    let (output, events) = padnorm::test_support::capture_output();
+    let (output, events) = capture_output();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -896,15 +848,8 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
         right_width: MIN_RIGHT_WIDTH - 1.0,
         height: 880.0,
     };
-    let finish = || {
-        runtime.block_on(finish_shutdown(
-            window.shutdown.clone(),
-            gui_path.clone(),
-            narrow,
-            output.clone(),
-        ))
-    };
-    finish();
+    let save = || runtime.block_on(save_window_layout(gui_path.clone(), narrow, output.clone()));
+    save();
     assert!(events.try_recv().is_err());
     let saved = GuiSettings::read_at(&gui_path).unwrap();
     assert!(saved.debug);
@@ -923,7 +868,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     std::fs::remove_file(&gui_path).unwrap();
     std::fs::create_dir(&gui_path).unwrap();
     let error = GuiSettings::update_at(&gui_path, |_| Ok(())).unwrap_err();
-    finish();
+    save();
     let Event::Notification(notice) = events.try_recv().unwrap() else {
         panic!("需要收到窗口布局写入失败通知");
     };

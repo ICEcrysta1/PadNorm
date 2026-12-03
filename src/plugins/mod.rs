@@ -46,7 +46,5 @@ pub(crate) use registry::registry_version;
 pub use runtime::PluginPhase;
 #[cfg(padnorm_desktop)]
 pub use runtime::load_theme;
-#[cfg(all(padnorm_desktop, any(test, feature = "test-support")))]
-pub(crate) use worker::run as run_test_worker;
 #[cfg(padnorm_desktop)]
 pub(crate) use worker::run_if_requested;

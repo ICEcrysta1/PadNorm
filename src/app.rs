@@ -164,3 +164,7 @@ pub fn run(
         frontend_result
     })
 }
+
+#[cfg(test)]
+#[path = "../tests/src/app_test.rs"]
+mod tests;

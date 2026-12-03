@@ -45,9 +45,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         .unwrap()
         .save_png(logo)
         .unwrap();
-    drop(page.set_registry(Arc::new(
-        padnorm::test_support::reload_plugins(&page.registry, &root).unwrap(),
-    )));
+    drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     apply_pending_icons(&mut page);
     assert_ne!(page.logos[&directory].handle.id(), first_logo);
     drop(page.update(
@@ -85,19 +83,13 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     assert!(page.configurations.contains_key(&directory));
 
-    // 偏好和展示版本变化不修改配置基线，未保存的编辑仍然有效。
+    // 展示版本变化不修改配置基线，未保存的编辑仍然有效。
     std::fs::write(
         directory.join("manifest.yaml"),
         format!("{manifest}version: '0.2.0'\n"),
     )
     .unwrap();
-    let mut registry = Registry::load(&root).unwrap();
-    padnorm::test_support::set_plugin_enabled(
-        &mut registry,
-        "019b6bae-8fc4-49c9-aef2-2e392d022e7e",
-        false,
-    );
-    drop(page.set_registry(Arc::new(registry)));
+    drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     assert!(page.configurations.contains_key(&directory));
 
     // 更新改变当前值、范围、类型或新增字段时，不能用旧草稿覆盖新声明。

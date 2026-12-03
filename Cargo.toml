@@ -127,9 +127,6 @@ unwrap_used = "warn"
 [lints]
 workspace = true
 
-[features]
-test-support = []
-
 [dependencies]
 files = { workspace = true }
 padnorm-message = { workspace = true }

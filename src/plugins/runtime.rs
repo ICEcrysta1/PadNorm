@@ -242,14 +242,16 @@ pub fn load_theme(
 
 fn worker_command(directory: &std::path::Path, endpoint: &std::ffi::OsStr) -> io::Result<Command> {
     let mut command = Command::new(std::env::current_exe()?);
-    #[cfg(any(test, feature = "test-support"))]
-    if let Some(entry) = crate::test_support::plugin_worker_entry() {
-        command
-            .args(["--exact", entry, "--nocapture"])
-            .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
-            .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
-        return Ok(command);
-    }
+    #[cfg(test)]
+    command
+        .args([
+            "--exact",
+            "plugins::runtime::tests::worker_entry",
+            "--nocapture",
+        ])
+        .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
+        .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
+    #[cfg(not(test))]
     command.arg("--plugin-worker").arg(directory).arg(endpoint);
     Ok(command)
 }

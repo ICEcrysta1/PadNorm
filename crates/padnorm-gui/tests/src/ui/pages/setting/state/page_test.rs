@@ -4,10 +4,10 @@
 )]
 
 use super::*;
+use crate::ui::test_helpers::capture_output;
 
 fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> Settings {
-    let mut settings =
-        padnorm::test_support::parse_settings("devices:\n  dualsense_edge: {}\n").unwrap();
+    let mut settings: Settings = serde_saphyr::from_str("devices: {dualsense_edge: {}}").unwrap();
     settings.repositories = sources;
     settings.language = language;
     settings.restore_mapping = restore_mapping;
@@ -25,7 +25,7 @@ fn external_synced(settings: Settings) -> Message {
     Message::ExternalSynced(Duration::ZERO, Ok(Box::new(settings)))
 }
 
-/// 语言和插件注册表是全局状态，在独立进程中修改。
+/// 界面语言是全局状态，在独立进程中修改。
 fn in_isolated_process(test: &str) -> bool {
     const ISOLATED: &str = "PADNORM_TEST_SETTING_PAGE_ISOLATED";
     if std::env::var_os(ISOLATED).is_some() {
@@ -52,7 +52,7 @@ fn newer_preferences_reject_stale_theme_loads() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(directory.join("manifest.yaml"), "id: colors\nguid: 4d6a812c-2fc9-48e5-9084-7288db269218\nname: {en: Colors}\nfiles: [main.lua]\nthemes: [{id: a, name: {en: A}}, {id: b, name: {en: B}}]\n").unwrap();
     std::fs::write(directory.join("main.lua"), "return {}").unwrap();
-    let registry = padnorm::plugins::Registry::load(&root).unwrap();
+    let registry = Arc::new(Registry::load(&root).unwrap());
     let selections: Vec<_> = registry
         .themes()
         .map(|(manifest, theme)| padnorm_plugin_api::ControlId {
@@ -62,7 +62,6 @@ fn newer_preferences_reject_stale_theme_loads() {
         .collect();
     assert_eq!(selections.len(), 2);
     let output = Output::new(|_| {});
-    padnorm::test_support::publish_plugins(registry, &output).unwrap();
     for reload in [false, true] {
         let mut page = Page::new(
             root.clone(),
@@ -72,7 +71,7 @@ fn newer_preferences_reject_stale_theme_loads() {
             Some(selections[0].clone()),
             output.clone(),
         );
-        page.set_registry(padnorm::plugins::registry().unwrap());
+        page.set_registry(registry.clone());
         drop(page.update(Message::Theme(Some(selections[1].clone()))));
         drop(page.update(if reload {
             Message::Reload
@@ -112,9 +111,9 @@ fn newer_preferences_reject_stale_theme_loads() {
         Language::ZhHans,
         true,
         None,
-        output.clone(),
+        output,
     );
-    page.set_registry(padnorm::plugins::registry().unwrap());
+    page.set_registry(registry);
     let mut gui = GuiSettings {
         theme: Some(selections[0].clone()),
         ..GuiSettings::default()
@@ -137,13 +136,13 @@ fn newer_preferences_reject_stale_theme_loads() {
         Ok(())
     })
     .unwrap();
-    let mut registry = (*padnorm::plugins::registry().unwrap()).clone();
-    padnorm::test_support::set_plugin_enabled(&mut registry, &selections[0].plugin, false);
-    padnorm::test_support::publish_plugins(registry, &output).unwrap();
     let core_path = root.join("settings.yaml");
     std::fs::write(&core_path, "language: zh-hans\n").unwrap();
-    let (selection, _) =
-        load_appearance(&gui_path, Some(selections[0].clone()), Language::ZhHans).unwrap();
+    let unavailable = Registry::default();
+    let selection = reconcile_theme(&gui_path, Some(selections[0].clone()), |selection| {
+        Ok(selection.filter(|theme| unavailable.has_theme(theme)))
+    })
+    .unwrap();
     assert_eq!(selection, None);
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
     assert_eq!(
@@ -181,12 +180,15 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     drop(page.update(Message::Saved(Err("写入失败".into()))));
     assert!(!page.draft_mappings.contains_key("offline"));
     assert!(page.saved_mappings.contains_key("offline"));
-    let mut settings = preferences(page.saved.clone(), page.saved_language, true);
-    for (id, name) in &page.draft_mappings {
-        padnorm::test_support::remember_device(&mut settings, id, name);
-    }
+    let mut settings: Settings = serde_saphyr::from_str(
+        "devices: {dualsense_edge: {}}\ncontroller_state:\n  mapped: {other: [], new: []}\n  device_names: {other: Xbox 360, new: DualSense}\n",
+    )
+    .unwrap();
+    settings.repositories = page.saved.clone();
+    settings.language = page.saved_language;
+    let expected = page.draft_mappings.clone();
     drop(page.update(Message::Saved(Ok(applied(settings.clone(), None)))));
-    let expected = page.saved_mappings.clone();
+    assert_eq!(page.saved_mappings, expected);
     drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
     assert_eq!(page.saved_mappings, expected);
     assert_eq!(page.draft_mappings, expected);
@@ -202,7 +204,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     ) {
         return;
     }
-    let (output, events) = padnorm::test_support::capture_output();
+    let (output, events) = capture_output();
     let mut old = Sources::default();
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
@@ -295,7 +297,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
     std::fs::write(&core_path, "language: en\n").unwrap();
     let malformed_gui = "theme: [invalid\n";
     std::fs::write(&gui_path, malformed_gui).unwrap();
-    let (output, events) = padnorm::test_support::capture_output();
+    let (output, events) = capture_output();
     let mut page = Page::new(
         root.clone(),
         Sources::default(),

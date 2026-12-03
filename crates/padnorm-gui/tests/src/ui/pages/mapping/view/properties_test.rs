@@ -16,6 +16,7 @@ use iced_controls::render::widget;
 use iced_controls::style::Theme;
 
 use super::*;
+use crate::ui::test_helpers::default_layer;
 
 #[test]
 fn custom_curve_preview_keeps_markers_on_curve_and_samples_short_segments() {
@@ -134,7 +135,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         ))
         .unwrap();
     let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
-    let mut layer = padnorm::test_support::layer_for_device(device);
+    let mut layer = default_layer(device);
     let AxisConfig::Stick(config) = layer.edit_axis(Axis::LeftStick) else {
         unreachable!()
     };
@@ -529,7 +530,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let device = padnorm::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let size = Size::new(400.0, 740.0);
     let bounds = Rectangle::with_size(size);
-    let mut profile = padnorm::test_support::layer_for_device(device);
+    let mut profile = default_layer(device);
     let mut tree = widget::Tree::empty();
     let palette = theme::Palette::default();
     for (selection, curve) in [
