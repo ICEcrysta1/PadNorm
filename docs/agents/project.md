@@ -14,12 +14,12 @@ Vision_output/
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
-├── Cargo.toml                          核心包元信息、workspace 依赖和默认构建成员
+├── Cargo.toml                          虚拟 workspace 成员、共享依赖与 Clippy 规则，根目录默认构建全部成员
 ├── Cargo.lock                          Rust 依赖版本锁定
 ├── clippy.toml                         文案、主题、公共控件、图像句柄、便携路径、文本读写、后台任务、通知、原生输入及抽象控件读写入口约束
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
-├── build.rs                            按目标启用核心桌面能力
 ├── crates/
+│   ├── padnorm-core/                   核心库包 padnorm，详见下方目录树
 │   ├── padnorm-gui/                    桌面前端、正式启动入口、素材与测试，详见下方目录树
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
@@ -93,6 +93,45 @@ Vision_output/
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与路径、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
+├── plugins/                            第三方插件子模块；不自动复制到构建产物
+│   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
+├── scripts/                            本地工具脚本
+│   └── package_release.py             供 CI 从已有 Cargo 产物组装 Windows/Linux 发行目录
+├── docs/
+│   └── agents/                         面向智能体的分类文档
+│       ├── index.md                    分类索引
+│       ├── project.md                  根目录、依赖与本地资源边界
+│       ├── devices.md                  DS与Xbox设备、报告推进与公共输出、独立素材及共用隔离生命周期
+│       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
+├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
+├── third_party/                        第三方分发依赖及其原始许可证
+│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，随发行包分发
+│   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
+│   │   ├── libVIIPER.dll               Windows x64 动态库
+│   │   ├── libVIIPER.h                 原始 C 接口头文件
+│   │   ├── libVIIPER.def               DLL 导出符号定义
+│   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
+│   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
+│   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
+│   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
+│   │   └── LICENSE.txt                 项目许可证
+│   └── usbip-win2/                     USBip 0.9.8.1 驱动安装包与许可证
+│       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
+│       └── LICENSE.txt                 项目许可证
+├── .venv/                              本地 Python 虚拟环境，不入库
+├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
+│   ├── <profile>/                      可执行文件和各组件写入的同级运行库
+│   ├── sdl3/                           SDL3 Windows DLL、许可和归档缓存
+│   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
+│   └── dist/                           按发布命令示例组装的发行目录
+│       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
+│           ├── offline/                本地安装插件，专属本地管理列表
+│           └── online/                 在线下载插件，专属在线管理列表
+└── .tmp/                               本地临时文件，不入库
+
+crates/padnorm-core/
+├── Cargo.toml                          核心库包 padnorm 的元信息和依赖
+├── build.rs                            按目标启用核心桌面能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
@@ -179,85 +218,50 @@ Vision_output/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、校验与字段修复、系统语言和插件语言切换通知
 │       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的非活跃目标、能力校验、修复与三方合并
-├── tests/                                     正式模块单元测试，文件名加_test后缀
-│   ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
-│   └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
-│       ├── app_test.rs                         验证设备退出前后等待已登记的后台保存
-│       ├── integrations/
-│       │   ├── errors_test.rs                    结构化文件错误、路径上下文及清理失败诊断
-│       │   └── output_test.rs                    验证通知仅交给传入的接收方
-│       ├── mapping/
-│       │   ├── gamepad/
-│       │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流
-│       │   │   ├── controls/
-│       │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
-│       │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
-│       │   │   ├── device/
-│       │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-│       │   │   │   ├── runtime/worker_test.rs       设备运行时与会话回归
-│       │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
-│       │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
-│       │   │   ├── discovery/native_test.rs       HID/XUSB 接口实例标识解析
-│       │   │   └── outputs/
-│       │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧和双协议中立报告
-│       │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
-│       │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
-│       │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
-│       │   ├── keyboard/
-│       │   │   ├── state_test.rs                  跨位集字的独立按键状态
-│       │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
-│       │   └── mouse/outputs/native_test.rs        鼠标按钮与有符号滚轮步长
-│       ├── plugins/
-│       │   ├── registry_test.rs                   清单、控件注册、映射保留与资产路径
-│       │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
-│       │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
-│       │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
-│       │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
-│       │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
-│       ├── files/
-│       │   ├── background_test.rs                应用后台保存任务排空与失败通知
-│       │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载
-│       │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
-│       │   └── catalog/
-│       │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
-│       └── settings/
-│           ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
-│           └── profile_test.rs                    四层配置往返、能力与自身切层校验
-├── plugins/                            第三方插件子模块；不自动复制到构建产物
-│   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
-├── scripts/                            本地工具脚本
-│   └── package_release.py             供 CI 从已有 Cargo 产物组装 Windows/Linux 发行目录
-├── docs/
-│   └── agents/                         面向智能体的分类文档
-│       ├── index.md                    分类索引
-│       ├── project.md                  根目录、依赖与本地资源边界
-│       ├── devices.md                  DS与Xbox设备、报告推进与公共输出、独立素材及共用隔离生命周期
-│       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
-├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
-├── third_party/                        第三方分发依赖及其原始许可证
-│   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，随发行包分发
-│   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
-│   │   ├── libVIIPER.dll               Windows x64 动态库
-│   │   ├── libVIIPER.h                 原始 C 接口头文件
-│   │   ├── libVIIPER.def               DLL 导出符号定义
-│   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
-│   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
-│   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
-│   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
-│   │   └── LICENSE.txt                 项目许可证
-│   └── usbip-win2/                     USBip 0.9.8.1 驱动安装包与许可证
-│       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
-│       └── LICENSE.txt                 项目许可证
-├── .venv/                              本地 Python 虚拟环境，不入库
-├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
-│   ├── <profile>/                      可执行文件和各组件写入的同级运行库
-│   ├── sdl3/                           SDL3 Windows DLL、许可和归档缓存
-│   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
-│   └── dist/                           按发布命令示例组装的发行目录
-│       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
-│           ├── offline/                本地安装插件，专属本地管理列表
-│           └── online/                 在线下载插件，专属在线管理列表
-└── .tmp/                               本地临时文件，不入库
+└── tests/                                     正式模块单元测试，文件名加_test后缀
+    ├── build_test.rs                          验证原生产物部署拒绝符号链接及目录联接
+    └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
+        ├── app_test.rs                         验证设备退出前后等待已登记的后台保存
+        ├── integrations/
+        │   ├── errors_test.rs                    结构化文件错误、路径上下文及清理失败诊断
+        │   └── output_test.rs                    验证通知仅交给传入的接收方
+        ├── mapping/
+        │   ├── gamepad/
+        │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流
+        │   │   ├── controls/
+        │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
+        │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
+        │   │   ├── device/
+        │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
+        │   │   │   ├── runtime/worker_test.rs       设备运行时与会话回归
+        │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
+        │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
+        │   │   ├── discovery/native_test.rs       HID/XUSB 接口实例标识解析
+        │   │   └── outputs/
+        │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧和双协议中立报告
+        │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
+        │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
+        │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
+        │   ├── keyboard/
+        │   │   ├── state_test.rs                  跨位集字的独立按键状态
+        │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
+        │   └── mouse/outputs/native_test.rs        鼠标按钮与有符号滚轮步长
+        ├── plugins/
+        │   ├── registry_test.rs                   清单、控件注册、映射保留与资产路径
+        │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
+        │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+        │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
+        │   ├── repository_test.rs                 清单刷新与预览及加载辅助、任意服务器下载及路径拒绝、第三方源保存
+        │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
+        ├── files/
+        │   ├── background_test.rs                应用后台保存任务排空与失败通知
+        │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载
+        │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
+        │   └── catalog/
+        │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
+        └── settings/
+            ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
+            └── profile_test.rs                    四层配置往返、能力与自身切层校验
 
 crates/padnorm-gui/
 ├── Cargo.toml                          桌面前端依赖与 padnorm 二进制声明
