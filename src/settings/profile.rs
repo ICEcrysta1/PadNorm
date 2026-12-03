@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
 
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
@@ -13,7 +15,6 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::apply_draft_diff;
-use crate::i18n::message;
 use crate::mapping::TargetRole;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisConfig;
@@ -32,6 +33,7 @@ use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::plugins::Registry;
+use crate::plugins::validate_id;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PluginSlot {
@@ -319,7 +321,7 @@ impl Layer {
 
 /// 四层使用相同的设备配置结构，序号固定为0、1、2、3。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Profile {
+pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
     /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
@@ -371,7 +373,7 @@ impl Profile {
         // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
         // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤不兼容字段，
         // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
-        let (root, output) = profile_source(content, device)?;
+        let (root, output, _) = profile_source(content, device)?;
         let mut profile = Self::for_device(device);
         profile.output = output;
         profile.touchpad_split = root.get("touchpad_split").and_then(Value::as_bool);
@@ -418,7 +420,10 @@ impl Profile {
 
     pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
-        let (root, _) = profile_source(content, device)?;
+        let (root, _, target_error) = profile_source(content, device)?;
+        if let Some(error) = target_error {
+            return Err(io::Error::other(error));
+        }
         let mut profile: Self = serde_json::from_value(root).map_err(io::Error::other)?;
         for layer in &mut profile.layers {
             layer.fill_device_defaults(device);
@@ -491,7 +496,7 @@ impl Profile {
         }
     }
 
-    pub(crate) fn to_yaml(&self) -> io::Result<String> {
+    pub fn to_yaml(&self) -> io::Result<String> {
         serde_saphyr::to_string(self).map_err(io::Error::other)
     }
 }
@@ -791,7 +796,7 @@ impl<'de> Deserialize<'de> for SourceKind {
         impl<'de> serde::de::Visitor<'de> for Visitor {
             type Value = SourceKind;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str(message::mapping_yaml_value())
+                f.write_str("a YAML value")
             }
             fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
                 Ok(SourceKind::Scalar(serde_json::Value::Null))
@@ -898,7 +903,7 @@ impl SourceValue {
 fn profile_source(
     content: &str,
     device: &DeviceDefinition,
-) -> io::Result<(serde_json::Value, Option<DeviceKind>)> {
+) -> io::Result<(serde_json::Value, Option<DeviceKind>, Option<Text>)> {
     let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
     let output = root
         .get_mut("output")
@@ -914,12 +919,20 @@ fn profile_source(
     {
         fields.remove("touchpad_split");
     }
+    // 严格读取先报告规范化后首个已知错误；修复仍逐项解析，跳过无效绑定。
+    let mut target_error = None;
     if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {
         for layer in layers {
-            filter_layer(layer, content, device, allow_inactive_targets);
+            filter_layer(
+                layer,
+                content,
+                device,
+                allow_inactive_targets,
+                &mut target_error,
+            );
         }
     }
-    Ok((root.into_value(), output))
+    Ok((root.into_value(), output, target_error))
 }
 
 /// 按实体能力过滤输入。同型号或指定了输出的配置保留已识别的抽象目标，由原生编码筛选。
@@ -928,6 +941,7 @@ fn filter_layer(
     content: &str,
     device: &DeviceDefinition,
     allow_inactive_targets: bool,
+    target_error: &mut Option<Text>,
 ) {
     let Some(fields) = layer.mapping_mut() else {
         return;
@@ -937,8 +951,14 @@ fn filter_layer(
         buttons.retain(|name, binding| {
             let supported = GamepadButton::from_name(name)
                 .is_some_and(|button| device.supports_source_button(button));
-            let keep =
-                supported && filter_binding(binding, content, device, allow_inactive_targets);
+            let keep = supported
+                && filter_binding(
+                    binding,
+                    content,
+                    device,
+                    allow_inactive_targets,
+                    target_error,
+                );
             if !keep {
                 discarded.push(format!("button_{name}"));
             }
@@ -957,7 +977,13 @@ fn filter_layer(
                 for action in ["touch", "press"] {
                     if let Some(binding) = region.get_mut(action)
                         && !binding.scalar().is_some_and(serde_json::Value::is_null)
-                        && !filter_binding(binding, content, device, allow_inactive_targets)
+                        && !filter_binding(
+                            binding,
+                            content,
+                            device,
+                            allow_inactive_targets,
+                            target_error,
+                        )
                     {
                         binding.value = SourceKind::Scalar(serde_json::Value::Null);
                         discarded.push(format!("touchpad_{side}_{action}"));
@@ -968,10 +994,13 @@ fn filter_layer(
     }
     if let Some(axes) = fields.get_mut("axes").and_then(SourceValue::mapping_mut) {
         axes.retain(|name, value| {
-            if let Some(plugin) = value.get_mut("plugin") {
-                filter_control_id(plugin, content);
+            if Axis::from_name(name).is_none() {
+                return false;
             }
-            Axis::from_name(name).is_some()
+            if let Some(plugin) = value.get_mut("plugin") {
+                filter_control_target(plugin, content, target_error);
+            }
+            true
         });
     }
     if let Some(config) = fields
@@ -1005,8 +1034,13 @@ fn filter_binding(
     content: &str,
     device: &DeviceDefinition,
     allow_inactive_targets: bool,
+    target_error: &mut Option<Text>,
 ) -> bool {
-    let Some(target) = value.get_mut("target").and_then(SourceValue::mapping_mut) else {
+    let Some(target) = value.get_mut("target") else {
+        return true;
+    };
+    let Some(target) = target.mapping_mut() else {
+        target_error.get_or_insert_with(message::err_mapping_target_syntax);
         return true;
     };
     restore_string(target.get_mut("keyboard"), content, true);
@@ -1015,11 +1049,19 @@ fn filter_binding(
         return false;
     }
     target.retain(|key, _| recognized.contains(&key.as_str()));
-    if target.len() > 1 {
-        return true;
+    match target.len() {
+        0 => {
+            target_error.get_or_insert_with(message::err_mapping_empty_target);
+            return true;
+        }
+        1 => {}
+        _ => {
+            target_error.get_or_insert_with(message::err_mapping_single_target);
+            return true;
+        }
     }
     if let Some(plugin) = target.get_mut("plugin") {
-        filter_control_id(plugin, content);
+        filter_control_target(plugin, content, target_error);
     }
     match target
         .get("gamepad")
@@ -1030,6 +1072,27 @@ fn filter_binding(
         Some(name) => GamepadButton::from_name(name)
             .is_some_and(|button| allow_inactive_targets || device.supports_output_button(button)),
         None => true,
+    }
+}
+
+/// 目标引用还会校验 ID；直接给 serde 会把此错误的消息字段展平。
+fn filter_control_target(value: &mut SourceValue, content: &str, target_error: &mut Option<Text>) {
+    filter_control_id(value, content);
+    if target_error.is_some() {
+        return;
+    }
+    let SourceKind::Mapping(id) = &value.value else {
+        return;
+    };
+    let fields = ["plugin", "id"].map(|key| {
+        id.get(key)
+            .and_then(SourceValue::scalar)
+            .and_then(serde_json::Value::as_str)
+    });
+    if let [Some(plugin), Some(control)] = fields
+        && let Err(error) = validate_id(plugin).and_then(|()| validate_id(control))
+    {
+        *target_error = Some(crate::integrations::errors::to_text(&error));
     }
 }
 

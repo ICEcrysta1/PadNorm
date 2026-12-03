@@ -1,7 +1,10 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
+use std::borrow::Cow;
+
 use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
+use padnorm_i18n::message;
 
 use super::super::Selection;
 use crate::assets::keys::button_icon;
@@ -11,8 +14,6 @@ use crate::assets::keys::recolor_icon;
 use crate::assets::keys::system;
 use crate::assets::keys::xbox;
 use crate::assets::navigation;
-use crate::i18n::button_label;
-use crate::i18n::message;
 use crate::mapping::Target;
 use crate::mapping::TouchpadSide;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -23,14 +24,19 @@ use crate::mapping::system::Button as SystemButton;
 use crate::ui::theme::Palette;
 
 impl Selection {
-    pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
-        match self {
-            Self::Button(button) => button_label(button, device.kind),
+    pub(super) fn label(self, device: &DeviceDefinition) -> Cow<'static, str> {
+        let label = match self {
+            Self::Button(button) => {
+                return padnorm_i18n::render(&button.label(device.kind))
+                    .into_owned()
+                    .into();
+            }
             Self::Touchpad(TouchpadSide::Whole) => message::ui_touchpad(),
             Self::Touchpad(_) => message::dualsense_touchpad_label(),
             Self::LeftStick => message::mapping_left_stick_label(),
             Self::RightStick => message::mapping_right_stick_label(),
-        }
+        };
+        label.into()
     }
 
     pub(super) fn icon(self, palette: Palette, output: DeviceKind) -> svg::Handle {

@@ -1,10 +1,13 @@
 //! 同一可执行文件的插件工作进程，私有通信通道独立于标准输入输出。
 
+use std::error::Error;
 use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 use std::time::Instant;
 
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_platform::process::connect_worker;
 use tokio::sync::mpsc;
 
@@ -15,9 +18,10 @@ use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
 use super::protocol::ipc::receive_message;
 use super::protocol::ipc::send_message;
-use crate::i18n::message;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
 
-pub(crate) fn run_if_requested() -> io::Result<bool> {
+pub(crate) fn run_if_requested(output: &Output) -> io::Result<bool> {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(OsStr::new("--plugin-worker")) {
         return Ok(false);
@@ -28,11 +32,11 @@ pub(crate) fn run_if_requested() -> io::Result<bool> {
     let endpoint = args
         .next()
         .ok_or_else(|| io::Error::other(message::err_plugin_worker_endpoint()))?;
-    run(Path::new(&directory), &endpoint)?;
+    run(Path::new(&directory), &endpoint, output)?;
     Ok(true)
 }
 
-pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
+pub(super) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -48,28 +52,29 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
                 if sender.send(message).await.is_err() || failed { break; }
             }
         });
-        let result: Result<(), Box<dyn std::error::Error>> = async {
+        let mut language = crate::settings::language();
+        let result: Result<(), Box<dyn Error>> = async {
             let (manifest, mut configuration) = match commands.recv().await {
-                Some(Ok(Request::Theme(manifest, configuration, language, id))) => {
-                    crate::i18n::set_language(language);
+                Some(Ok(Request::Theme(manifest, configuration, initial_language, id))) => {
+                    language = initial_language;
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(message::err_theme_unavailable(&id).into());
                     }
-                    let session = Session::load(directory)?;
+                    let session = Session::load(directory, output)?;
                     let colors = session.theme(&id, &configuration, language).await?;
                     send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(colors)))).await?;
                     return Ok(());
                 }
-                Some(Ok(Request::Start(manifest, configuration, language))) => {
-                    crate::i18n::set_language(language);
+                Some(Ok(Request::Start(manifest, configuration, initial_language))) => {
+                    language = initial_language;
                     (manifest, configuration)
                 }
                 _ => return Err(message::err_plugin_missing_start().into()),
             };
-            let mut session = Session::load(directory)?;
+            let mut session = Session::load(directory, output)?;
             loop {
                 // Init 与重配共用执行入口，Lua 时钟从本次回调完成时起算。
-                session.init(&manifest, &configuration, crate::i18n::language()).await?;
+                session.init(&manifest, &configuration, language).await?;
                 let started = Instant::now();
                 send_message(&mut writer, &Response::Event(WorkerEvent::Ready)).await?;
                 configuration = loop {
@@ -86,8 +91,8 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
                     };
                     match command {
                         Some(Ok(Request::Init(configuration))) => break configuration,
-                        Some(Ok(Request::Language(language))) => {
-                            crate::i18n::set_language(language);
+                        Some(Ok(Request::Language(next))) => {
+                            language = next;
                             session.language_changed(language).await?;
                         }
                         Some(Ok(Request::Input { context, reset, input })) => {
@@ -113,11 +118,38 @@ pub(super) fn run(directory: &Path, endpoint: &OsStr) -> io::Result<()> {
         }.await;
         reading.abort();
         if let Err(error) = result {
-            let error = error.to_string();
+            let error = worker_error(error.as_ref());
             let diagnostic = message::err_plugin_execution_failed(&error);
             let _ = send_message(&mut writer, &Response::Event(WorkerEvent::Error(error))).await;
-            padnorm_platform::notification::diagnostic(diagnostic);
+            output.emit(Event::Diagnostic {
+                language: Some(language),
+                text: diagnostic,
+            });
         }
         Ok(())
     })
+}
+
+fn worker_error(error: &(dyn Error + 'static)) -> Text {
+    if let Some(text) = carried_text(error) {
+        return text;
+    }
+    let detail = error.to_string();
+    // Lua 包装宿主错误时仍保留栈追踪，只将嵌入的宿主错误留到显示时翻译。
+    if let Some(source) = error
+        .downcast_ref::<mlua::Error>()
+        .and_then(|error| error.chain().last())
+        && let Some(text) = carried_text(source)
+        && let Some((before, after)) = detail.split_once(&source.to_string())
+    {
+        return Text::segments(vec![before.into(), text, after.into()]);
+    }
+    detail.into()
+}
+
+fn carried_text(error: &(dyn Error + 'static)) -> Option<Text> {
+    error
+        .downcast_ref::<Text>()
+        .cloned()
+        .or_else(|| error.downcast_ref::<io::Error>().map(Text::from_io))
 }

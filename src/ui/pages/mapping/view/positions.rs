@@ -7,10 +7,10 @@ use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
 use iced_controls::style::DEFAULT_MAPPING_BUTTON_SIZE;
+use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Selection;
-use crate::i18n::message;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const IMAGE_WIDTH: f32 = 476.0;

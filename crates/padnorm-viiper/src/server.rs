@@ -90,7 +90,7 @@ pub(super) struct UsbIpServer {
     pub(super) handle: usize,
     pub(super) bus: u32,
     port: u16,
-    cancel_reconnect: Option<fn(u16, u32)>,
+    cancel_reconnect: Option<Box<dyn Fn(u16, u32) + Send + Sync>>,
     create_bus: unsafe extern "C" fn(usize, *mut u32) -> u8,
     remove_bus: unsafe extern "C" fn(usize, u32) -> u8,
     close_server: unsafe extern "C" fn(usize) -> u8,
@@ -99,7 +99,7 @@ pub(super) struct UsbIpServer {
 impl UsbIpServer {
     pub(super) unsafe fn load(
         path: &Path,
-        cancel_reconnect: Option<fn(u16, u32)>,
+        cancel_reconnect: Option<Box<dyn Fn(u16, u32) + Send + Sync>>,
     ) -> io::Result<Self> {
         let path = path.canonicalize()?;
         let library = {
@@ -199,7 +199,7 @@ impl Drop for UsbIpServer {
             }
         }
         if self.bus != 0
-            && let Some(cancel_reconnect) = self.cancel_reconnect
+            && let Some(cancel_reconnect) = &self.cancel_reconnect
         {
             cancel_reconnect(self.port, self.bus);
         }

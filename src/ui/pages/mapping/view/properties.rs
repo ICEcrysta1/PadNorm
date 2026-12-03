@@ -22,6 +22,11 @@ use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;
+use padnorm_i18n::display::milliseconds;
+use padnorm_i18n::display::percent;
+use padnorm_i18n::display::sensitivity;
+use padnorm_i18n::message;
+use padnorm_message::ToText;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::Manifest;
@@ -35,12 +40,6 @@ use super::icons::target_icon;
 use crate::assets::action;
 use crate::assets::keys::button_icon;
 use crate::assets::navigation;
-use crate::i18n::button_label;
-use crate::i18n::localized_text;
-use crate::i18n::message;
-use crate::i18n::milliseconds;
-use crate::i18n::percent;
-use crate::i18n::sensitivity;
 use crate::mapping::ButtonBinding;
 use crate::mapping::Curve;
 use crate::mapping::GamepadButton;
@@ -69,17 +68,22 @@ use crate::plugins::StickTarget;
 use crate::plugins::TriggerTarget;
 use crate::settings::profile::Layer;
 use crate::settings::profile::PluginSlot;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
+
+fn localized_label(value: &impl ToText) -> String {
+    padnorm_i18n::render(&value.to_text()).into_owned()
+}
 
 fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclaration)>) -> String {
     let Some((manifest, control)) = declaration else {
         return message::err_plugin_unloaded(&key.plugin, &key.id);
     };
     let default_language = manifest.default_language.as_deref();
-    crate::i18n::display::control_title(
+    padnorm_i18n::display::control_title(
         localized_text(&manifest.name, default_language),
         localized_text(&control.name, default_language),
     )
@@ -553,7 +557,7 @@ fn binding_fields<'a>(
             output_buttons,
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
-            move |button| button_label(*button, output).to_owned(),
+            move |button| padnorm_i18n::render(&button.label(output)).into_owned(),
             move |button| {
                 graphics::Icon::from(button_icon(button, output, palette.mapping_icon_foreground))
             },
@@ -563,7 +567,7 @@ fn binding_fields<'a>(
             KeyboardKey::ALL,
             Some(keyboard),
             Some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
-            ToString::to_string,
+            localized_label,
             move |keyboard| target_icon(palette, &Target::Keyboard { keyboard }, output, icons),
         ),
         Target::Mouse { mouse } => select::with_icon(
@@ -571,7 +575,7 @@ fn binding_fields<'a>(
             MouseAction::ALL,
             Some(mouse),
             Some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
-            ToString::to_string,
+            localized_label,
             move |mouse| target_icon(palette, &Target::Mouse { mouse }, output, icons),
         ),
         Target::System { system } => select::with_icon(
@@ -579,7 +583,7 @@ fn binding_fields<'a>(
             system_targets(layer),
             Some(system),
             Some(|system| BindingEdit::Target(Target::System { system })),
-            ToString::to_string,
+            localized_label,
             move |system| target_icon(palette, &Target::System { system }, output, icons),
         ),
         Target::Plugin { plugin } => select::with_icon(
@@ -778,7 +782,7 @@ fn trigger_fields<'a>(
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
                 Some(Message::TriggerOutput),
-                ToString::to_string,
+                localized_label,
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
@@ -871,7 +875,7 @@ fn curve_selector(palette: Palette, curve: Curve) -> Column<'static, Message> {
             &CURVES,
             Some(curve),
             Some(|kind| Message::Curve(CurveEdit::Kind(kind))),
-            ToString::to_string,
+            localized_label,
             [10, 12],
             (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),
@@ -1057,7 +1061,7 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 mod tests;
 
 fn curve_labels() -> [std::borrow::Cow<'static, str>; 4] {
-    let (minimum, maximum, output_maximum) = crate::i18n::display::PERCENT_SCALE_LABELS;
+    let (minimum, maximum, output_maximum) = padnorm_i18n::display::PERCENT_SCALE_LABELS;
     [
         message::mapping_curve_output().into(),
         minimum.into(),

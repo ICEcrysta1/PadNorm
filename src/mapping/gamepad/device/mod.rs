@@ -13,22 +13,22 @@ mod sdl;
 mod session;
 
 #[cfg(padnorm_desktop)]
-pub(crate) use error::DeviceError;
+pub use error::DeviceError;
 #[cfg(padnorm_desktop)]
 pub(crate) use hiding::IsolationError;
 #[cfg(padnorm_desktop)]
 pub use hiding::run_internal_task_if_requested;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::Battery;
+pub use runtime::Battery;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::Command;
+pub use runtime::Command;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::DeviceStatus;
+pub use runtime::DeviceStatus;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::DeviceUpdate;
+pub use runtime::DeviceUpdate;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::Phase;
+pub use runtime::Metrics;
 #[cfg(padnorm_desktop)]
-pub(crate) use runtime::StatusUpdate;
+pub use runtime::Phase;
 #[cfg(padnorm_desktop)]
 pub(crate) use runtime::run;

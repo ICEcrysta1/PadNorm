@@ -9,21 +9,24 @@ use padnorm_viiper::dualsense::DualSense;
 use padnorm_viiper::dualsense::Model;
 
 use super::super::viiper;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models::DeviceKind;
 
 pub(crate) struct NativeDevice(DualSense);
 
 impl NativeDevice {
-    pub fn open(path: &Path, kind: DeviceKind) -> io::Result<Self> {
+    pub fn open(path: &Path, kind: DeviceKind, output: &Output) -> io::Result<Self> {
         let model = match kind {
             DeviceKind::DualSense5 => Model::Standard,
             DeviceKind::DualSenseEdge => Model::Edge,
             DeviceKind::Xbox360 => unreachable!("Xbox 使用独立的 VIIPER 状态接口"),
         };
         // 应用和测试传入随构建部署的 VIIPER 运行库。
-        let device = unsafe { DualSense::open(path, model, viiper::cancel_reconnect) }
+        let output = output.clone();
+        let cancel_reconnect = move |port, bus| viiper::cancel_reconnect(&output, port, bus);
+        let device = unsafe { DualSense::open(path, model, cancel_reconnect) }
             .map(Self)
-            .map_err(viiper::localize)?;
+            .map_err(viiper::device_error)?;
         device.submit(DeviceState::default())?;
         Ok(device)
     }
@@ -33,6 +36,6 @@ impl NativeDevice {
     }
 
     pub fn submit(&self, state: DeviceState) -> io::Result<()> {
-        self.0.submit(state).map_err(viiper::localize)
+        self.0.submit(state).map_err(viiper::device_error)
     }
 }

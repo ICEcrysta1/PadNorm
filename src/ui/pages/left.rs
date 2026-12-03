@@ -1,10 +1,7 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use std::collections::BTreeMap;
-use std::hash::Hash;
-use std::hash::Hasher;
-use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::LazyLock;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -22,7 +19,6 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
-use iced_controls::runtime::Subscription;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
@@ -33,18 +29,16 @@ use iced_controls::text::rich_text;
 use iced_controls::text::span;
 use iced_controls::text::text;
 use iced_controls::toggle;
-use tokio::sync::mpsc::UnboundedReceiver;
+use padnorm_i18n::message;
 
 use super::main::Page;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::i18n::message;
 use crate::mapping::gamepad::Battery;
 use crate::mapping::gamepad::Command;
 use crate::mapping::gamepad::DeviceStatus;
 use crate::mapping::gamepad::DeviceUpdate;
 use crate::mapping::gamepad::Phase;
-use crate::mapping::gamepad::StatusUpdate;
 use crate::mapping::gamepad::device::models::DEVICES;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::discovery::Connection;
@@ -53,12 +47,13 @@ use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
 
 const SIDEBAR_ICON_SIZE: u32 = 17;
+static APP_VERSION: LazyLock<String> =
+    LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
 #[derive(Clone)]
 pub(in crate::ui) struct Sidebar {
     commands: mpsc::Sender<Command>,
     wake: padnorm_platform::wait::Wake,
-    events: Events,
     devices: Vec<DeviceStatus>,
     remembered_devices: BTreeMap<String, String>,
     selected: Option<Selection>,
@@ -75,31 +70,18 @@ pub(in crate::ui) enum Selection {
 pub(in crate::ui) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
-    Status(Vec<StatusUpdate>),
     Navigate(Page),
-}
-
-// 订阅只在收到状态变更时发消息，空闲时不触发界面重绘。
-#[derive(Clone)]
-struct Events(Arc<Mutex<UnboundedReceiver<StatusUpdate>>>);
-
-impl Hash for Events {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        Arc::as_ptr(&self.0).hash(state);
-    }
 }
 
 impl Sidebar {
     pub(in crate::ui) fn new(
         commands: mpsc::Sender<Command>,
-        events: UnboundedReceiver<StatusUpdate>,
         debug: bool,
         wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
             commands,
             wake,
-            events: Events(Arc::new(Mutex::new(events))),
             devices: Vec::new(),
             remembered_devices: BTreeMap::new(),
             selected: DEVICES
@@ -136,11 +118,10 @@ impl Sidebar {
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
                     Ok(()) if enabled => Phase::Starting,
                     Ok(()) => Phase::Stopping,
-                    Err(_) => Phase::Failed(message::device_thread_stopped().into()),
+                    Err(_) => Phase::Failed(padnorm_message::message::device_thread_stopped()),
                 };
                 self.wake.signal();
             }
-            Message::Status(_) => {}
             Message::Select(selection) => {
                 let available = match &selection {
                     Selection::Device(id) => {
@@ -237,20 +218,6 @@ impl Sidebar {
         })
     }
 
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        iced_controls::runtime::time::every(Duration::from_millis(100))
-            .with(self.events.clone())
-            .filter_map(|(events, _)| {
-                #[expect(
-                    clippy::expect_used,
-                    reason = "状态接收器发生的 panic 无法作为正常断开处理"
-                )]
-                let mut receiver = events.0.lock().expect("设备状态接收器未发生异常");
-                let updates: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
-                (!updates.is_empty()).then_some(Message::Status(updates))
-            })
-    }
-
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
@@ -260,7 +227,7 @@ impl Sidebar {
     ) -> Element<'a, M> {
         let brand = row![
             gamepad(palette, 25),
-            text(crate::i18n::APP_BRAND)
+            text(padnorm_i18n::display::APP_BRAND)
                 .size(15)
                 .font(Font {
                     weight: font::Weight::Bold,
@@ -340,8 +307,7 @@ impl Sidebar {
                     .size(14)
                     .font(FONT)
                     .line_height(Pixels(20.0)),
-                control_text::caption(palette, crate::i18n::APP_VERSION)
-                    .color(palette.text_tertiary),
+                control_text::caption(palette, APP_VERSION.as_str()).color(palette.text_tertiary),
             ]
             .spacing(10)
             .align_y(alignment::Vertical::Center),
@@ -442,7 +408,7 @@ impl Sidebar {
             if let Some(frequency_hz) = metrics.frequency_hz {
                 spans.extend([
                     span(frequency_hz.to_string()).color(palette.success_text),
-                    span(crate::i18n::display::HERTZ),
+                    span(padnorm_i18n::display::HERTZ),
                 ]);
             }
             if let Some(duration) = metrics.mapping_time {
@@ -452,8 +418,8 @@ impl Sidebar {
                     palette.success_text
                 };
                 spans.extend([
-                    span(crate::i18n::display::mapping_time(duration)).color(color),
-                    span(crate::i18n::display::MICROSECONDS),
+                    span(padnorm_i18n::display::mapping_time(duration)).color(color),
+                    span(padnorm_i18n::display::MICROSECONDS),
                 ]);
             }
             info = info.push(space().width(Fill)).push(
@@ -548,11 +514,14 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
                     palette.success_text,
                 ],
             );
-            rich_text::<(), _, _, _>([span(percent.to_string()).color(text_color), span("%")])
-                .font(FONT)
-                .size(theme::CAPTION_SIZE)
-                .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                .color(palette.text)
+            rich_text::<(), _, _, _>([
+                span(percent.to_string()).color(text_color),
+                span(padnorm_i18n::display::PERCENT_SIGN),
+            ])
+            .font(FONT)
+            .size(theme::CAPTION_SIZE)
+            .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+            .color(palette.text)
         }),
     ]
     .spacing(4)

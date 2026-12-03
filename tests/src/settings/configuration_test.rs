@@ -10,6 +10,7 @@ use super::DeviceProfiles;
 use super::Language;
 use super::Settings;
 use super::WindowLayout;
+use super::system_language;
 use crate::files::directory;
 
 #[test]
@@ -27,7 +28,7 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
         std::env::temp_dir().join(format!("padnorm-settings-{}-{unique}", std::process::id()));
     let path = directory.join("config/settings.yaml");
     let defaults = Settings::load_at(&path).unwrap();
-    assert_eq!(defaults.language, Language::default());
+    assert_eq!(defaults.language, system_language());
     assert!(!defaults.debug);
     assert_eq!(defaults.devices["dualsense_edge"].active, "default.yaml");
     let original = fs::read_to_string(&path).unwrap();

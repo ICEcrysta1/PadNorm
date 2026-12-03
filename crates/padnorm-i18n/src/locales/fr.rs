@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Paramètres" };
-    (mapping_breadcrumb) => { "Espace de travail   /   {}   /   Affectation des boutons" };
+    (mapping_breadcrumb) => { "Espace de travail   /   {}   /   {}   /   Affectation des boutons" };
     (plugin_breadcrumb) => { "Espace de travail   /   Plugins" };
     (settings_breadcrumb) => { "Espace de travail   /   Paramètres" };
     (settings_global_configuration) => { "Paramètres généraux" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Seuls les profils déclarés dans settings.yaml peuvent être sélectionnés" };
     (err_mapping_external_change) => { "Le profil a été modifié en externe. Rechargez-le avant d'enregistrer ou de changer de profil" };
     (err_mapping_target_syntax) => { "{gamepad: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
+    (err_mapping_axis_kind) => { "Le type d’axe ne correspond pas à {axis}" };
     (mapping_yaml_value) => { "une valeur YAML" };
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
     (err_mapping_unknown_target) => { "Champ de cible d’affectation « {field} » inconnu. Format attendu : {expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Non chargé : {} / {}" };
     (err_plugin_directory) => { "Impossible de lire le dossier de plugins {} : {error}" };
+    (err_plugin_operation_lock) => { "Échec du verrouillage de la gestion des extensions : {error}" };
     (err_plugin_guid_occupied) => { "GUID déjà utilisé par un plugin existant, doublon refusé : {}" };
     (err_plugin_guid_sources) => { "GUID identique dans offline et online, les deux plugins sont refusés : {}" };
     (err_plugin_relative_file) => { "Le fichier du plugin doit avoir un chemin relatif interne : {file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "Libérez la manette actuellement affectée avant de prendre le contrôle de ce périphérique" };
     (err_device_no_profile) => { "Aucun profil d'affectation valide pour ce modèle" };
     (err_device_thread_stopped) => { "Le thread du périphérique s'est arrêté" };
+    (err_device_neutral_frame) => { "Impossible d’envoyer une trame neutre à la manette virtuelle précédente : {error}" };
     (err_isolation_busy) => { "Un autre processus isole ou restaure des périphériques" };
     (err_isolation_invalid_response) => { "Le service d'isolation des périphériques a renvoyé des données invalides" };
     (err_isolation_unconfirmed) => { "L'isolation du périphérique n'a pas pu être confirmée" };

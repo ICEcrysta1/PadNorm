@@ -3,23 +3,23 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::error::Error;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_message::message;
+
+use super::io::error_at;
 use super::io::read_if_present;
 use super::io::read_text;
 use super::io::repair_file;
 use super::io::save_config;
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
-use crate::settings::Language;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
 use crate::settings::WindowLayout;
+use crate::settings::system_language;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -29,8 +29,8 @@ pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new((
 
 impl Settings {
     /// 从 EXE 同级 config 加载，补齐设备索引并修正过小的分区宽度。
-    pub fn load() -> Result<Self, Box<dyn Error>> {
-        Ok(Self::load_at(&directory()?.join("settings.yaml"))?)
+    pub fn load() -> io::Result<Self> {
+        Self::load_at(&settings_path()?)
     }
 
     /// 提交前检查和监护进程直接读取当前磁盘值，保留缓存和文件原样。
@@ -87,12 +87,17 @@ impl Settings {
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?
             .insert(path.to_owned(), settings.clone());
+        // 与设置提交共用写锁，按实际生效顺序通知插件。
+        #[cfg(padnorm_desktop)]
+        if settings_path().is_ok_and(|runtime| runtime == path) {
+            crate::settings::set_language(settings.language);
+        }
         Ok(settings)
     }
 
     /// 内置默认配置文本（按系统显示语言选择语言），启动创建与无好版本修复共用。
     fn default_content() -> io::Result<String> {
-        let language = serde_saphyr::to_string(&Language::default()).map_err(io::Error::other)?;
+        let language = serde_saphyr::to_string(&system_language()).map_err(io::Error::other)?;
         Ok(format!(
             "language: {language}\n{}",
             include_str!("../../config/settings.yaml")
@@ -257,6 +262,10 @@ impl Settings {
             Ok(())
         })
     }
+}
+
+fn settings_path() -> io::Result<PathBuf> {
+    Ok(directory()?.join("settings.yaml"))
 }
 
 /// 所有运行配置相对于实际 EXE 定位，不依赖当前工作目录。

@@ -16,11 +16,11 @@ use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use crate::assets::action;
 use crate::assets::status;
-use crate::i18n::message;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Source;
 use crate::plugins::repository::Sources;
@@ -151,9 +151,8 @@ fn source_row(
         } else if official {
             message::plugin_count(&(index.plugins.len()))
         } else {
-            message::plugin_index_updated(
-                &(crate::i18n::display::elapsed(index.fetched_at.unwrap_or_default())),
-            )
+            let age = crate::plugins::repository::age_since(index.fetched_at.unwrap_or_default());
+            message::plugin_index_updated(&padnorm_i18n::display::elapsed(age))
         }
     } else if refreshing {
         message::ui_reading().to_owned()
@@ -172,7 +171,7 @@ fn source_row(
     };
     let description = column![
         control_text::label(palette, name).line_height(Pixels(19.0)),
-        control_text::caption(palette, crate::i18n::display::detail(&source.url, detail))
+        control_text::caption(palette, padnorm_i18n::display::detail(&source.url, detail))
             .line_height(Pixels(16.0)),
     ]
     .spacing(3)

@@ -10,12 +10,12 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
 use padnorm_platform::discovery::bluetooth_disconnected;
 use padnorm_platform::discovery::sdl_library;
 use padnorm_platform::wait::PollTimer;
 use padnorm_platform::wait::Wake;
-use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::hiding;
 use super::super::sdl::Sdl;
@@ -24,10 +24,11 @@ use super::active::Active;
 use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
-use super::status::StatusUpdate;
 use crate::files::catalog::watch::DeviceProfile;
 use crate::files::catalog::watch::Update;
-use crate::i18n::message;
+use crate::integrations::errors::to_text;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
@@ -39,7 +40,7 @@ pub(super) const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(12);
 
 #[derive(Clone, Debug)]
-pub(crate) enum Command {
+pub enum Command {
     SetEnabled {
         id: String,
         enabled: bool,
@@ -55,10 +56,10 @@ pub(crate) enum Command {
 
 pub(crate) fn run(
     commands: Receiver<Command>,
-    updates: UnboundedSender<StatusUpdate>,
+    output: Output,
     initial_profiles: Vec<DeviceProfile>,
     mapping_updates: Receiver<Update>,
-    should_stop: fn() -> bool,
+    should_stop: impl Fn() -> bool,
     wake: Wake,
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
@@ -72,11 +73,11 @@ pub(crate) fn run(
     // 先读代数再取快照：记录的代数不超前于实际持有的快照，期间的发布不会丢失。
     let registry_version = crate::plugins::registry_version();
     let plugin_registry = crate::plugins::registry()?;
-    let mut status = Status::new(updates);
+    let mut status = Status::new(output);
     let settings = match persistent {
         Ok(settings) => settings,
         Err(error) => {
-            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+            status.output.error(Category::Isolation, to_text(&error));
             let mut settings = crate::settings::Settings::current_at(&settings_path)?;
             // 隐藏未准备好时仍允许打开设置页修复，不能直接自动接管并暴露实体。
             settings.restore_mapping = false;
@@ -208,7 +209,9 @@ impl Runtime {
                     self.sync_persistence()
                 })();
                 if let Err(error) = refreshed {
-                    crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+                    self.status
+                        .output
+                        .error(Category::Isolation, to_text(&error));
                 }
             }
             Update::Profile(next) => {
@@ -261,10 +264,7 @@ impl Runtime {
             match resumed {
                 Ok(()) => {
                     if let Err(error) = switched {
-                        crate::messages::error(
-                            crate::messages::Category::Mapping,
-                            error.to_string(),
-                        );
+                        self.status.output.error(Category::Mapping, to_text(&error));
                     }
                     None
                 }
@@ -398,15 +398,15 @@ impl Runtime {
         let Some(model) = device.model.filter(|_| device.can_takeover) else {
             self.status.set_session(
                 &id,
-                Phase::Failed(message::err_device_takeover_unsupported().to_owned()),
+                Phase::Failed(message::err_device_takeover_unsupported()),
                 None,
             );
             return false;
         };
         let error = if self.active.is_some() {
-            Some(message::err_device_release_first().to_owned())
+            Some(message::err_device_release_first())
         } else if !self.profiles.contains_key(model.id) {
-            Some(message::err_device_no_profile().to_owned())
+            Some(message::err_device_no_profile())
         } else {
             None
         };
@@ -422,7 +422,7 @@ impl Runtime {
         let capabilities = device.capabilities;
         let profile = self.profiles[model.id].clone();
         let output = profile.output_kind(model);
-        let opened = Session::open(&device, model, output, &mut self.sdl);
+        let opened = Session::open(&device, model, output, &mut self.sdl, &self.status.output);
         let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(
                 id.clone(),
@@ -464,7 +464,7 @@ impl Runtime {
             }
             Err(error) => {
                 self.status
-                    .set_session(&id, Phase::Failed(error.to_string()), None);
+                    .set_session(&id, Phase::Failed(to_text(&error)), None);
             }
         }
         // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
@@ -479,7 +479,7 @@ impl Runtime {
             }
             Err(error) => {
                 self.status
-                    .set_session(&id, Phase::Failed(error.to_string()), None);
+                    .set_session(&id, Phase::Failed(to_text(&error)), None);
                 return false;
             }
         }
@@ -489,7 +489,9 @@ impl Runtime {
             self.status.set_session(&id, Phase::Released, None);
         }
         if let Err(error) = self.sync_persistence() {
-            crate::messages::error(crate::messages::Category::Isolation, error.to_string());
+            self.status
+                .output
+                .error(Category::Isolation, to_text(&error));
         }
         true
     }
@@ -516,7 +518,7 @@ impl Runtime {
         if let Err(error) = &result
             && self.active.is_some()
         {
-            failure.get_or_insert_with(|| io::Error::other(error.to_string()));
+            failure.get_or_insert_with(|| io::Error::other(to_text(error)));
         }
         let revision = self.sdl.revision();
         let inventory = result.and_then(|()| {
@@ -582,10 +584,11 @@ impl Runtime {
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
                         let worker_wake = self.wake.clone();
+                        let output = self.status.output.clone();
                         let pending = crate::files::background::PendingSave::start();
                         std::thread::spawn(move || {
                             let _pending = pending;
-                            crate::plugins::manager::record_usage(started, worker_wake)
+                            crate::plugins::manager::record_usage(started, worker_wake, &output)
                         });
                     }
                     self.status
@@ -629,7 +632,7 @@ impl Runtime {
         );
         let phase = match &result {
             Ok(()) => Phase::Released,
-            Err(error) => Phase::Failed(error.to_string()),
+            Err(error) => Phase::Failed(to_text(error)),
         };
         self.status.set_session(&id, phase, None);
         result

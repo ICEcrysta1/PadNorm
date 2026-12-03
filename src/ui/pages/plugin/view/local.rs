@@ -18,22 +18,22 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::display::version;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use super::components::group_heading;
 use super::components::matches_search;
 use super::components::search_input;
 use super::components::sort_menu;
 use crate::assets::navigation;
-use crate::i18n::display::detail;
-use crate::i18n::display::version;
-use crate::i18n::localized_text;
-use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::runtime::PluginPhase;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -116,9 +116,10 @@ impl Page {
         .spacing(12)
         .align_y(iced_controls::layout::Center);
         let query = self.local_search.trim().to_lowercase();
+        let language = padnorm_i18n::language();
         entries.retain(|entry| {
             matches_search(
-                &entry.name(),
+                &entry.name(language),
                 entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
                 &query,
             ) && match self.filter {
@@ -128,9 +129,14 @@ impl Page {
             }
         });
         match self.sort {
-            SortOrder::Name => entries.sort_by_cached_key(|entry| entry.name().to_lowercase()),
+            SortOrder::Name => {
+                entries.sort_by_cached_key(|entry| entry.name(language).to_lowercase())
+            }
             SortOrder::Time => entries.sort_by_cached_key(|entry| {
-                (Reverse(entry.updated_at), entry.name().to_lowercase())
+                (
+                    Reverse(entry.updated_at),
+                    entry.name(language).to_lowercase(),
+                )
             }),
             SortOrder::Recent => entries.sort_by(|a, b| {
                 let used = |entry: &PluginEntry| {
@@ -154,26 +160,7 @@ impl Page {
             if group.is_empty() {
                 continue;
             }
-            let mut rows = column![
-                container(control_text::caption(
-                    palette,
-                    detail(
-                        if enabled {
-                            message::plugin_filter_enabled()
-                        } else {
-                            message::plugin_filter_disabled()
-                        },
-                        group.len()
-                    )
-                ))
-                .padding(iced_controls::layout::Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 12.0,
-                    left: 12.0
-                })
-            ]
-            .width(Fill);
+            let mut rows = column![group_heading(palette, enabled, group.len())].width(Fill);
             for entry in group {
                 rows = rows
                     .push(self.entry(palette, entry))
@@ -207,7 +194,7 @@ impl Page {
             self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
         let manifest = entry.manifest.as_deref();
         let mut description = column![
-            control_text::label(palette, entry.name().into_owned())
+            control_text::label(palette, entry.name(padnorm_i18n::language()).into_owned())
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..theme::FONT

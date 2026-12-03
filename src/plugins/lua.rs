@@ -12,6 +12,7 @@ use mlua::Lua;
 use mlua::LuaSerdeExt;
 use mlua::LuaString;
 use mlua::Table;
+use padnorm_message::message;
 use padnorm_platform::filesystem::lua_path_bytes;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
@@ -22,7 +23,7 @@ use tokio::task::JoinHandle;
 use super::PluginInput;
 use crate::files::io::checked_target;
 use crate::files::io::read_bytes;
-use crate::i18n::message;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
@@ -44,7 +45,7 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn load(directory: &Path) -> mlua::Result<Self> {
+    pub(super) fn load(directory: &Path, output: &Output) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
         #[cfg(test)]
@@ -67,8 +68,27 @@ impl Session {
             search.extend_from_slice(&package.get::<LuaString>(field)?.as_bytes());
             package.set(field, lua.create_string(search)?)?;
         }
-        // print 使用诊断通道；协议不与插件的标准输出共用。
-        lua.load("print = function(...) local t = {}; for i = 1, select('#', ...) do t[i] = tostring(select(i, ...)) end; io.stderr:write(table.concat(t, '\\t'), '\\n') end").exec()?;
+        // 保留 Lua 的 tostring 与制表符分隔，文本经宿主显示出口投递。
+        let output = output.clone();
+        let diagnostic = lua.create_function(move |_, text: LuaString| {
+            output.diagnostic(padnorm_message::Text::Raw(text.to_string_lossy()));
+            Ok(())
+        })?;
+        let print = lua
+            .load(
+                r"
+                    local write = ...
+                    return function(...)
+                        local args = {}
+                        for i = 1, select('#', ...) do
+                            args[i] = tostring(select(i, ...))
+                        end
+                        write(table.concat(args, '\t'))
+                    end
+                    ",
+            )
+            .call::<Function>(diagnostic)?;
+        lua.globals().set("print", print)?;
         let tasks = Rc::new(RefCell::new(Vec::<JoinHandle<()>>::new()));
         let spawned = Rc::clone(&tasks);
         let (errors, failures) = mpsc::channel(64);

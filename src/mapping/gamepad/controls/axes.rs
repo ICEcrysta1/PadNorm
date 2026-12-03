@@ -3,6 +3,9 @@
 use std::io;
 use std::time::Duration;
 
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisKind;
 use padnorm_plugin_api::Processor;
@@ -93,10 +96,7 @@ impl AxisConfig {
         match self {
             Self::Stick(config) if axis.kind() == AxisKind::Stick => config.validate(),
             Self::Trigger(config) if axis.kind() == AxisKind::Trigger => config.validate(),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("{} 的轴类型不匹配", axis.name()),
-            )),
+            _ => Err(ValidationError::AxisKind(axis).into()),
         }
     }
 }
@@ -118,6 +118,17 @@ pub(crate) enum Curve {
     EaseIn,
     EaseOut,
     Custom,
+}
+
+impl ToText for Curve {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::Linear => message::mapping_curve_linear(),
+            Self::EaseIn => message::mapping_curve_ease_in(),
+            Self::EaseOut => message::mapping_curve_ease_out(),
+            Self::Custom => message::mapping_curve_custom(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -642,6 +653,15 @@ pub(crate) enum TriggerOutput {
     #[default]
     Analog,
     Digital,
+}
+
+impl ToText for TriggerOutput {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::Analog => message::mapping_analog_trigger(),
+            Self::Digital => message::mapping_digital_trigger(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

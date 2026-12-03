@@ -1,7 +1,11 @@
 //! 键盘和鼠标共用的状态同步及事件错误。
 
+use std::fmt;
 use std::io;
 
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_platform::input::SubmitError as NativeError;
 
 use super::keyboard::Key;
@@ -58,6 +62,47 @@ pub(crate) enum InputAction {
 pub(crate) enum OutputError {
     Failed(InputAction, io::Error),
     Rejected(InputAction),
+}
+
+impl ToText for InputAction {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::Keyboard(key, pressed) => {
+                let action = if *pressed {
+                    message::err_input_press()
+                } else {
+                    message::err_input_release()
+                };
+                message::err_input_keyboard(key, &action)
+            }
+            Self::Mouse(action, pressed) => {
+                let verb = if *pressed {
+                    message::err_input_output()
+                } else {
+                    message::err_input_release()
+                };
+                message::err_input_mouse(action, &verb)
+            }
+        }
+    }
+}
+
+impl ToText for OutputError {
+    fn to_text(&self) -> Text {
+        match self {
+            Self::Failed(context, error) => message::err_input_send_failed(
+                context,
+                &crate::integrations::errors::to_text(error),
+            ),
+            Self::Rejected(context) => message::err_input_rejected(context),
+        }
+    }
+}
+
+impl fmt::Display for OutputError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.to_text().fmt(formatter)
+    }
 }
 
 impl std::error::Error for OutputError {

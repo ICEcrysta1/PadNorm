@@ -14,8 +14,10 @@ pub(crate) mod runtime;
 mod worker;
 
 pub(crate) use manifest::apply_config_value;
+pub(crate) use manifest::validate_id;
 pub(crate) use protocol::PluginInput;
 pub(crate) use registry::ButtonTarget;
+pub use registry::Diagnostic;
 pub use registry::PluginEntry;
 pub use registry::PluginSource;
 pub use registry::PngIcon;
@@ -26,9 +28,9 @@ pub(crate) use registry::TriggerTarget;
 pub(crate) use registry::directory;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::publish;
-pub use registry::registry;
 #[cfg(padnorm_desktop)]
-pub(crate) use registry::registry_snapshot;
+pub(crate) use registry::publish_current;
+pub use registry::registry;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::registry_version;
 #[cfg(padnorm_desktop)]

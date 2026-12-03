@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use padnorm_message::Text;
+
 use crate::settings::Language;
 use crate::settings::Settings;
 use crate::ui::theme;
@@ -17,19 +19,19 @@ pub(in crate::ui) enum Message {
     Theme(Option<padnorm_plugin_api::ControlId>),
     ThemeLoaded(
         u64,
-        Result<(Option<padnorm_plugin_api::ControlId>, Box<theme::Palette>), String>,
+        Result<(Option<padnorm_plugin_api::ControlId>, Box<theme::Palette>), Text>,
     ),
     RestoreMapping(bool),
     RemoveMapping(String),
     Save,
     Reload,
     Defaults,
-    Saved(Result<Box<(Settings, theme::Palette)>, String>),
-    Reloaded(Result<Box<(Settings, theme::Palette)>, String>),
+    Saved(Result<Box<(Settings, theme::Palette)>, Text>),
+    Reloaded(Result<Box<(Settings, theme::Palette)>, Text>),
     ExternalChanged,
-    ExternalSynced(Duration, Result<Box<Settings>, String>),
+    ExternalSynced(Duration, Result<Box<Settings>, Text>),
     MappingsLoaded(
         BTreeMap<String, String>,
-        Result<BTreeMap<String, String>, String>,
+        Result<BTreeMap<String, String>, Text>,
     ),
 }

@@ -5,7 +5,6 @@ mod view;
 
 pub(in crate::ui) use state::Catalog;
 pub(in crate::ui) use state::Message;
-pub(in crate::ui) use state::Observed;
 pub(in crate::ui) use state::OperationKind;
 pub(in crate::ui) use state::profile_name;
 pub(in crate::ui) use view::check_icon;

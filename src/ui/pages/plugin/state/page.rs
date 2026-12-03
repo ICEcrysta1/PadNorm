@@ -4,24 +4,21 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::time::Duration;
 
 use iced_controls::graphics::rgba_handle;
 use iced_controls::render::image;
-use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
-use iced_controls::runtime::futures::SinkExt;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::Configuration;
-use padnorm_plugin_api::Diagnostic;
 
 use super::Filter;
 use super::Message;
 use super::SortOrder;
 use crate::files::background::Background;
-use crate::files::dialog;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::Command;
-use crate::messages::Category;
+use crate::plugins::Diagnostic;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::PngIcon;
@@ -29,6 +26,7 @@ use crate::plugins::Registry;
 use crate::plugins::manager;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
+use crate::ui::dialog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 
@@ -55,7 +53,9 @@ impl PngHandle {
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
+    output: Output,
     registry: Arc<Registry>,
+    pending_registry: Option<Arc<Registry>>,
     commands: mpsc::Sender<Command>,
     wake: Wake,
     pub(in crate::ui::pages::plugin) selected: Option<PathBuf>,
@@ -81,9 +81,11 @@ pub(in crate::ui) struct Page {
 }
 
 impl Page {
-    pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake) -> Self {
-        let mut page = Self {
+    pub(in crate::ui) fn new(commands: mpsc::Sender<Command>, wake: Wake, output: Output) -> Self {
+        Self {
+            output,
             registry: Arc::default(),
+            pending_registry: None,
             commands,
             wake,
             selected: None,
@@ -103,9 +105,7 @@ impl Page {
             online_selected: None,
             device: None,
             configurations: BTreeMap::new(),
-        };
-        page.refresh();
-        page
+        }
     }
 
     pub(in crate::ui) fn registry(&self) -> &Arc<Registry> {
@@ -118,13 +118,12 @@ impl Page {
             .map(|&index| &self.registry.entries()[index])
     }
 
-    fn refresh(&mut self) {
-        if let Some(registry) = crate::plugins::registry_snapshot() {
-            self.refresh_registry(registry);
+    pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) {
+        // 先结束当前操作，再切换可见快照，避免保存期间提前变更按钮状态。
+        if self.operation.running() {
+            self.pending_registry = Some(registry);
+            return;
         }
-    }
-
-    fn refresh_registry(&mut self, registry: Arc<Registry>) {
         if !Arc::ptr_eq(&self.registry, &registry) || self.logos.is_empty() {
             self.online_entry_indices.clear();
             for (index, entry) in registry.entries().iter().enumerate() {
@@ -242,38 +241,12 @@ impl Page {
         });
     }
 
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        // 注册表代数变化才发消息刷新，空转不再触发整窗 view 重建（与设备线程跳过
-        // 未变化代数的做法一致）；订阅建立时先发一次，为插件和映射视图提供当前快照。
-        Subscription::run(|| {
-            iced_controls::runtime::stream::channel(1, async move |mut output| {
-                let mut version = crate::plugins::registry_version();
-                let _ = output.send(Message::Tick).await;
-                loop {
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                    let current = crate::plugins::registry_version();
-                    if current != version {
-                        version = current;
-                        let _ = output.send(Message::Tick).await;
-                    }
-                }
-            })
-        })
-    }
-
     pub(in crate::ui) fn update(
         &mut self,
         message: Message,
         registry_operation_finished: &mut bool,
     ) -> Task<Message> {
         match message {
-            Message::Tick => {
-                // 写入结果由 Finished 一次发布，避免保存按钮先切换动作再解除锁定。
-                if !self.operation.running() {
-                    self.refresh();
-                }
-                return Task::none();
-            }
             Message::Select(path) => {
                 self.selected = Some(path);
                 self.online_selected = None;
@@ -322,7 +295,9 @@ impl Page {
             Message::Finished => {
                 *registry_operation_finished = true;
                 self.operation.finish();
-                self.refresh();
+                if let Some(registry) = self.pending_registry.take() {
+                    self.set_registry(registry);
+                }
                 return Task::none();
             }
             _ if self.operation.running() => return Task::none(),
@@ -348,21 +323,26 @@ impl Page {
         }
         let wake = self.wake.clone();
         let commands = self.commands.clone();
+        let output = self.output.clone();
         self.operation.run((), || {
             background_task(
-                Background::Save(Category::Plugin),
+                Background::Save(Category::Plugin, self.output.clone()),
                 move |_| match message {
                     Message::Toggle(id, enabled) => {
-                        manager::set_enabled(&id, enabled, &commands, &wake)
+                        manager::set_enabled(&id, enabled, &commands, &wake, &output)
                     }
                     Message::Install => match dialog::choose_manifest()? {
-                        Some(path) => manager::install(&path, &wake),
+                        Some(path) => manager::install(&path, &wake, &output),
                         None => Ok(()),
                     },
-                    Message::Uninstall(path) => manager::uninstall(&path, &commands, &wake),
-                    Message::Download(plugin) => manager::install_online(&plugin, &commands, &wake),
+                    Message::Uninstall(path) => {
+                        manager::uninstall(&path, &commands, &wake, &output)
+                    }
+                    Message::Download(plugin) => {
+                        manager::install_online(&plugin, &commands, &wake, &output)
+                    }
                     Message::SaveConfiguration(path, expected, configuration) => {
-                        manager::save_configuration(&path, &expected, configuration, &wake)
+                        manager::save_configuration(&path, &expected, configuration, &wake, &output)
                     }
                     _ => unreachable!("仅文件和启停操作进入后台"),
                 },

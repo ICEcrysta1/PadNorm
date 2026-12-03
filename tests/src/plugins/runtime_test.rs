@@ -6,6 +6,8 @@
 
 use std::process::Stdio;
 
+use padnorm_i18n::render_in;
+use padnorm_message::Language;
 use padnorm_platform::process::background;
 use padnorm_platform::process::test_support::ProcessExit;
 use padnorm_plugin_api::ButtonState;
@@ -18,7 +20,12 @@ use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 
 use super::*;
-use crate::i18n::message;
+use crate::integrations::output::Event;
+use crate::integrations::output::Output;
+
+fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
+    render_in(Language::ZhHans, text)
+}
 
 // 真实子进程运行同一执行入口；测试构建由 libtest 的单个测试转交内部入口。
 pub(super) fn configure_worker(
@@ -135,7 +142,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         assert!(status.success());
         return;
     }
-    crate::i18n::set_language(crate::settings::Language::Fr);
+    crate::settings::set_language(crate::settings::Language::Fr);
     let (mut registry, directory) = fixture(
         "language-updates",
         r#"
@@ -175,51 +182,61 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message.ends_with("initial:fr"))
+            .any(|item| render_in(Language::Fr, &item.message).ends_with("initial:fr"))
     });
     assert!(
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message == "Nom français : initial:fr")
+            .any(|item| render_in(Language::Fr, &item.message) == "Nom français : initial:fr")
     );
     let worker = runtime.workers[0].as_ref().unwrap().thread.thread().id();
-    crate::i18n::set_language(crate::settings::Language::De);
+    crate::settings::set_language(crate::settings::Language::De);
     wait(&mut runtime, |runtime| {
         ["changed:de", "task:de"].iter().all(|message| {
             runtime
                 .diagnostics
                 .iter()
-                .any(|item| item.message.ends_with(message))
+                .any(|item| render_in(Language::De, &item.message).ends_with(message))
         })
     });
     assert!(
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message == "默认名称: changed:de")
+            .any(|item| render_in(Language::De, &item.message) == "默认名称: changed:de")
     );
     assert_eq!(
-        crate::i18n::localized_text(&registry.manifests[0].name, Some("zh-hans")),
+        registry.manifests[0]
+            .name
+            .get(Language::De.code(), "zh-hans"),
         "默认名称"
     );
-    crate::i18n::set_language(crate::settings::Language::Ko);
+    crate::settings::set_language(crate::settings::Language::Ko);
     wait(&mut runtime, |runtime| {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message == "默认名称: changed:ko")
+            .any(|item| render_in(Language::Ko, &item.message) == "默认名称: changed:ko")
     });
     assert_eq!(
-        crate::i18n::localized_text(&registry.manifests[0].buttons[0].name, Some("zh-hans")),
+        registry.manifests[0].buttons[0]
+            .name
+            .get(Language::Ko.code(), "zh-hans"),
         "默认按钮"
     );
-    crate::i18n::set_language(crate::settings::Language::En);
+    assert!(
+        runtime
+            .diagnostics
+            .iter()
+            .any(|item| { render_in(Language::Ko, &item.message) == "默认名称: initial:fr" })
+    );
+    crate::settings::set_language(crate::settings::Language::En);
     wait(&mut runtime, |runtime| {
         runtime
             .diagnostics
             .iter()
-            .any(|item| item.message.ends_with("changed:en"))
+            .any(|item| render_in(Language::En, &item.message).ends_with("changed:en"))
     });
     assert_eq!(
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
@@ -244,8 +261,13 @@ fn language_changes_reach_idle_plugin_without_restarting() {
         .unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
     assert!(runtime.diagnostics.iter().any(|item| {
-        item.message
-            .ends_with(message::err_plugin_duplicate_start())
+        render_in(Language::En, &item.message).ends_with(
+            render_in(
+                Language::En,
+                &padnorm_message::message::err_plugin_duplicate_start(),
+            )
+            .as_ref(),
+        )
     }));
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
@@ -385,7 +407,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     assert!(runtime.diagnostics.iter().any(|item| {
         item.plugin.as_ref() == Some(&registry.manifests[0].guid)
             && item.level == DiagnosticLevel::Error
-            && item.message.contains("same-id failure")
+            && diagnostic_text(&item.message).contains("same-id failure")
     }));
     runtime.configure(&registry);
     assert!(runtime.workers[0].is_none());
@@ -530,12 +552,12 @@ fn reinit_one_plugin_does_not_reset_another() {
     let inits = runtime
         .diagnostics
         .iter()
-        .filter(|item| item.message.contains("init-call"))
+        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
         .count();
     let resets = runtime
         .diagnostics
         .iter()
-        .filter(|item| item.message.contains("reset-call"))
+        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
         .count();
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
@@ -554,7 +576,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("init-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
             .count()
             > inits
     });
@@ -562,7 +584,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("reset-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
             .count(),
         resets,
         "重新 Init 本身不得触发 Reset"
@@ -586,7 +608,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("reset-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
             .count(),
         resets + 1,
         "首次实际输入只应建立一次会话基线"
@@ -606,7 +628,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("reset-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
             .count(),
         resets + 2,
         "仅来源变化的插件应被 Reset"
@@ -653,12 +675,12 @@ fn curve_changes_update_without_reinit_or_reset() {
     let inits = runtime
         .diagnostics
         .iter()
-        .filter(|item| item.message.contains("init-call"))
+        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
         .count();
     let resets = runtime
         .diagnostics
         .iter()
-        .filter(|item| item.message.contains("reset-call"))
+        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
         .count();
     input.curves.insert(
         "aim".into(),
@@ -675,7 +697,7 @@ fn curve_changes_update_without_reinit_or_reset() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("init-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
             .count(),
         inits
     );
@@ -683,7 +705,7 @@ fn curve_changes_update_without_reinit_or_reset() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("reset-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
             .count(),
         resets
     );
@@ -716,7 +738,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
     let resets = runtime
         .diagnostics
         .iter()
-        .filter(|item| item.message.contains("reset-call"))
+        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
         .count();
     runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
     assert_eq!(runtime.workers[0].as_ref().unwrap().last_sent, last_sent);
@@ -737,7 +759,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
         runtime
             .diagnostics
             .iter()
-            .filter(|item| item.message.contains("reset-call"))
+            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
             .count(),
         resets
     );
@@ -745,7 +767,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
         runtime
             .diagnostics
             .iter()
-            .all(|item| item.message.contains("reset-call"))
+            .all(|item| diagnostic_text(&item.message).contains("reset-call"))
     );
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
@@ -898,7 +920,19 @@ fn worker_entry() {
         std::env::var_os("PADNORM_TEST_PLUGIN_DIRECTORY"),
         std::env::var_os("PADNORM_TEST_PLUGIN_ENDPOINT"),
     ) {
-        super::super::worker::run(std::path::Path::new(&directory), &endpoint).unwrap();
+        super::super::worker::run(
+            std::path::Path::new(&directory),
+            &endpoint,
+            &Output::new(|event| {
+                if let Event::Diagnostic { language, text } = event {
+                    padnorm_platform::notification::diagnostic(render_in(
+                        language.unwrap_or(Language::ZhHans),
+                        &text,
+                    ));
+                }
+            }),
+        )
+        .unwrap();
     }
 }
 
@@ -1152,7 +1186,7 @@ fn background_native_hang_and_script_errors_revoke_cached_outputs() {
         runtime
             .diagnostics
             .iter()
-            .any(|error| error.message.contains("执行超时"))
+            .any(|error| diagnostic_text(&error.message).contains("执行超时"))
     );
     drop(runtime);
     thread::sleep(Duration::from_millis(250));
@@ -1318,7 +1352,7 @@ fn warnings_keep_plugin_output_and_initialization_errors_reject_it() {
             .iter()
             .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error
                 && diagnostic.plugin.as_deref() == Some("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
-                && diagnostic.message.contains("init rejected"))
+                && diagnostic_text(&diagnostic.message).contains("init rejected"))
     );
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     drop(runtime);
@@ -1786,7 +1820,7 @@ fn jit_infinite_loop_and_overload_revoke_without_blocking_host() {
         runtime
             .diagnostics
             .iter()
-            .any(|error| error.message.contains("执行超时")),
+            .any(|error| diagnostic_text(&error.message).contains("执行超时")),
         "{:?}",
         runtime.diagnostics
     );
@@ -1808,7 +1842,7 @@ fn jit_infinite_loop_and_overload_revoke_without_blocking_host() {
         runtime
             .diagnostics
             .iter()
-            .any(|error| error.message.contains("过载"))
+            .any(|error| diagnostic_text(&error.message).contains("过载"))
     );
     drop(runtime);
     thread::sleep(Duration::from_millis(250));

@@ -6,15 +6,16 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_message::message;
+
 use super::store::SETTINGS_WRITE;
 use crate::files::io::WriteMode;
 use crate::files::io::create_if_missing;
+use crate::files::io::error_at;
 use crate::files::io::read_text;
 use crate::files::io::repair_file;
 use crate::files::io::save_config;
 use crate::files::io::save_file;
-use crate::i18n::display::error_at;
-use crate::i18n::message;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;
@@ -89,11 +90,11 @@ fn repair_profile(
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。
 #[derive(Clone, Debug)]
-pub(crate) struct Snapshot {
-    pub(crate) device: &'static DeviceDefinition,
-    pub(crate) settings: Settings,
-    pub(crate) path: PathBuf,
-    pub(crate) profile: Profile,
+pub struct Snapshot {
+    pub device: &'static DeviceDefinition,
+    pub settings: Settings,
+    pub path: PathBuf,
+    pub profile: Profile,
     profile_text: String,
 }
 
@@ -226,11 +227,16 @@ impl Snapshot {
         )
     }
 
-    pub(crate) fn copy(&self, directory: &Path, source: &str) -> io::Result<Self> {
+    pub(crate) fn copy(
+        &self,
+        directory: &Path,
+        source: &str,
+        copy_name: impl FnOnce(&str) -> String,
+    ) -> io::Result<Self> {
         let current = self.check_current(directory)?;
         let path = current.profile_path(directory, source)?;
         let content = current.profile_text(&path)?;
-        let base = message::profile_copy_name(&(&source[..source.len() - 5]));
+        let base = copy_name(&source[..source.len() - 5]);
         let name = current.available_profile_name(directory, &base);
         current.create_profile(directory, &name, &content, None)
     }

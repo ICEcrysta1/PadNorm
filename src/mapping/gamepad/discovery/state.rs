@@ -4,14 +4,14 @@ use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::device::models::InputCapabilities;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Connection {
+pub enum Connection {
     Wired,
     Wireless,
     Unknown,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct DeviceInfo {
+pub struct DeviceInfo {
     /// 已定位的实体使用系统接口路径标识，其余设备使用 SDL 连接 ID。
     pub id: String,
     pub arrival: u64,

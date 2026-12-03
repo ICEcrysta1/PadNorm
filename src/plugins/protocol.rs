@@ -83,7 +83,7 @@ pub(super) mod ipc {
             context: u64,
             output: padnorm_plugin_api::OutputFrame,
         },
-        Error(String),
+        Error(padnorm_message::Text),
     }
 
     pub(in crate::plugins) async fn send_message(

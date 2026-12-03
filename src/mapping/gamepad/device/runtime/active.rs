@@ -43,8 +43,8 @@ impl Active {
         Self {
             id,
             model,
-            keyboard: KeyboardOutput::default(),
-            mouse: MouseOutput::default(),
+            keyboard: KeyboardOutput::new(device.events.clone()),
+            mouse: MouseOutput::new(device.events.clone()),
             device,
             mapping: Mapper::new(profile, capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),

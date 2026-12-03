@@ -20,6 +20,7 @@ use iced_controls::text as control_text;
 use iced_controls::text::caption;
 use iced_controls::text::label;
 use iced_controls::text::text;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
@@ -28,7 +29,6 @@ use super::super::workspace::Workspace;
 use super::properties;
 use crate::assets::action;
 use crate::files::catalog::Snapshot;
-use crate::i18n::message;
 use crate::plugins::Registry;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
@@ -51,7 +51,7 @@ impl Page {
         let profile = profile_name(&baseline.settings.devices[id].active);
         let header = header(
             palette,
-            message::mapping_breadcrumb(&format_args!("{device}   /   {profile}")),
+            message::mapping_breadcrumb(&device, &profile),
             message::mapping_title(),
             Some(self),
             catalog,

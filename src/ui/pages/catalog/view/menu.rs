@@ -12,12 +12,12 @@ use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::state::Action;
 use crate::assets::action;
 use crate::assets::navigation;
-use crate::i18n::message;
 use crate::settings::is_default_profile;
 use crate::ui::theme::Palette;
 

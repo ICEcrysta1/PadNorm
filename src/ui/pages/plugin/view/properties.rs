@@ -10,6 +10,8 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text as control_text;
+use padnorm_i18n::display::plugin_id;
+use padnorm_i18n::message;
 use padnorm_plugin_api::DiagnosticLevel;
 
 use super::super::Message;
@@ -17,13 +19,11 @@ use super::super::Page;
 use super::super::configuration;
 use crate::assets::action;
 use crate::assets::status;
-use crate::i18n::display::plugin_id;
-use crate::i18n::localized_text;
-use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::repository;
 use crate::plugins::runtime::PluginPhase;
+use crate::ui::display::localized_text;
 use crate::ui::theme::Palette;
 
 impl Page {
@@ -102,7 +102,7 @@ impl Page {
         let summary = control_layout::selection_summary(
             palette,
             self.logo(palette, entry, 42),
-            entry.name().into_owned(),
+            entry.name(padnorm_i18n::language()).into_owned(),
             Some(plugin_id(
                 manifest.map_or(message::ui_unreadable(), |item| item.id.as_str()),
             )),
@@ -198,13 +198,14 @@ impl Page {
             }
         }
         for diagnostic in diagnostics {
+            let text = padnorm_i18n::render(&diagnostic.message);
             let message: Element<'_, Message> = match diagnostic.level {
-                DiagnosticLevel::Warning => control_text::caption(palette, &diagnostic.message)
+                DiagnosticLevel::Warning => control_text::caption(palette, text)
                     .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
                     operation_icon(status::CIRCLE_X, 13, palette.danger),
-                    control_text::caption(palette, &diagnostic.message)
+                    control_text::caption(palette, text)
                         .color(palette.danger_text)
                         .width(Fill),
                 ]

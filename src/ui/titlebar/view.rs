@@ -20,7 +20,7 @@ use crate::ui::theme::Palette;
 impl Titlebar {
     pub(in crate::ui) fn view(&self, palette: Palette) -> Element<'_, Message> {
         let content = container(
-            text(crate::i18n::APP_BRAND)
+            text(padnorm_i18n::display::APP_BRAND)
                 .size(theme::TEXT_SIZE)
                 .font(Font {
                     weight: font::Weight::Medium,

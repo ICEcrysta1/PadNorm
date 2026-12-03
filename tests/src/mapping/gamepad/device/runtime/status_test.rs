@@ -15,15 +15,15 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     let failed = DeviceStatus {
         info: device.clone(),
         battery: None,
-        phase: Phase::Failed("虚拟设备初始化失败".into()),
+        phase: Phase::Failed(padnorm_message::message::err_device_xbox_capacity()),
         metrics: None,
     };
     let detected = |arrival| DeviceInfo {
         arrival,
         ..device.clone()
     };
-    let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
-    let mut status = Status::new(updates);
+    let (output, received) = Output::capture();
+    let mut status = Status::new(output);
     status.devices.push(failed.clone());
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
@@ -34,7 +34,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     assert_eq!(status.devices[0].battery, Some(Battery::Estimated(40)));
     assert!(matches!(
         received.try_recv().unwrap(),
-        StatusUpdate::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
+        Event::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
     ));
     let metrics = Some(Metrics {
         frequency_hz: Some(120),
@@ -42,23 +42,23 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     });
     status.set_session(&device.id, Phase::Active, metrics);
     status.set_session(&device.id, Phase::Active, metrics);
-    assert_eq!(
+    assert!(matches!(
         received.try_recv().unwrap(),
-        StatusUpdate::Device(DeviceUpdate::Session {
-            id: device.id.clone(),
+        Event::Device(DeviceUpdate::Session {
+            id,
             phase: Phase::Active,
-            metrics,
-        })
-    );
+            metrics: current,
+        }) if id == device.id && current == metrics
+    ));
     status.set_battery(&device.id, None);
     status.set_battery(&device.id, None);
-    assert_eq!(
+    assert!(matches!(
         received.try_recv().unwrap(),
-        StatusUpdate::Device(DeviceUpdate::Battery {
-            id: device.id.clone(),
+        Event::Device(DeviceUpdate::Battery {
+            id,
             battery: None,
-        })
-    );
+        }) if id == device.id
+    ));
     assert_eq!(status.devices[0].phase, Phase::Active);
     assert_eq!(status.devices[0].metrics, metrics);
     assert!(received.try_recv().is_err());
@@ -75,9 +75,8 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
 
 #[test]
 fn discovery_error_updates_when_its_text_changes() {
-    let _guard = crate::messages::serial_guard();
-    let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
-    let mut status = Status::new(updates);
+    let (output, received) = Output::capture();
+    let mut status = Status::new(output);
     let mut attempts = BTreeMap::new();
     for (message, expected) in [
         ("盘点设备第一次失败", 1),
@@ -90,11 +89,18 @@ fn discovery_error_updates_when_its_text_changes() {
             &mut attempts,
             |_| None,
         );
-        assert_eq!(crate::messages::drain_matching("盘点设备").len(), expected);
+        let events: Vec<_> = received.try_iter().collect();
+        assert_eq!(events.len(), expected);
+        assert!(events.iter().all(|event| matches!(
+            event,
+            Event::Notification(notification)
+                if notification.category == Category::Device
+                    && notification.message == Text::from(message)
+        )));
     }
     assert_eq!(
-        status.discovery_error.as_deref(),
-        Some("盘点设备第二次失败")
+        status.discovery_error,
+        Some(Text::from("盘点设备第二次失败"))
     );
     status.refresh(Ok(&[]), None, &mut attempts, |_| None);
     assert!(status.discovery_error.is_none());

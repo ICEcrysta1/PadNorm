@@ -11,11 +11,11 @@ use iced_controls::layout::row;
 use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
 use crate::assets::action;
-use crate::i18n::message;
 use crate::plugins::repository;
 use crate::ui::theme;
 use crate::ui::theme::Palette;

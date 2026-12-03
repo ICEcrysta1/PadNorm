@@ -25,15 +25,15 @@ src/mapping/gamepad/
 ├── device/
 │   ├── mod.rs                        设备运行入口、模型与隔离模块
 │   ├── models.rs                     内置型号、抽象输入能力快照、离线配置能力及协议输出能力
-│   ├── error.rs                      设备运行、虚拟端点及原生协议错误
+│   ├── error.rs                      设备运行、虚拟端点及原生协议错误，保留消息标识、字段及原始错误
 │   ├── runtime/
 │   │   ├── mod.rs                    设备运行时模块声明与导出
 │   │   ├── worker.rs                 SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
 │   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
-│   │   └── status.rs                 实体清单、单设备接管阶段、统计与电量、已记忆设备和插件状态按变化发布，统一持有发送端
+│   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、统计电量、已记忆设备和插件状态的变更及结构化错误
 │   ├── session.rs                    SDL 实体和隔离租约、按平台准备挂接虚拟端点、切换与回退、实体反馈
 │   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、各半区首个触点及传感器快照、实体电量、震动和灯色
-│   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及本地化诊断
+│   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及显式传入的诊断出口
 ├── discovery/
 │   ├── mod.rs                        实体发现模块声明与导出
 │   └── state.rs                      实体发现结果、连接类型及能力快照
@@ -49,11 +49,11 @@ src/mapping/gamepad/
 └── outputs/
     ├── mod.rs                        原生输出模块声明与导出
     ├── quantization.rs               共享的摇杆轴量化
-    ├── viiper.rs                     原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
+    ├── viiper.rs                     原生端点按型号创建、编码提交、反馈分派，重连清理诊断交给端点创建时传入的出口
     ├── dualsense/
     │   ├── mod.rs                    DualSense 协议模块声明与导出
     │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
-    │   └── native.rs                 以 VIIPER 创建指定型号的虚拟端点，转换设备状态及本地化错误
+    │   └── native.rs                 以 VIIPER 创建指定型号的虚拟端点，转换设备状态及类型化错误
     └── xbox/
         ├── mod.rs                    Xbox 协议模块声明与导出
         ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
@@ -62,7 +62,7 @@ src/mapping/gamepad/
 src/mapping/
 ├── keyboard/outputs/native.rs       同步键盘映射状态并提交平台输出
 ├── mouse/outputs/native.rs           同步鼠标映射状态并提交平台输出
-└── injection.rs                      键鼠共用的边沿同步和错误格式化
+└── injection.rs                      键鼠共用的边沿同步和结构化输出错误
 
 src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML

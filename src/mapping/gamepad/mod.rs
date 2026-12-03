@@ -21,17 +21,15 @@ pub(crate) use controls::touchpad::TouchpadSide;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::Battery;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::Command;
+pub use device::Command;
 #[cfg(padnorm_desktop)]
-pub(crate) use device::DeviceError;
+pub use device::DeviceError;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::DeviceStatus;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::DeviceUpdate;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::Phase;
-#[cfg(padnorm_desktop)]
-pub(crate) use device::StatusUpdate;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]

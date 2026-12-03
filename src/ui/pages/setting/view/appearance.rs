@@ -10,10 +10,10 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
+use padnorm_i18n::message;
 use padnorm_plugin_api::ControlId;
 
 use super::super::Message;
-use crate::i18n::message;
 use crate::plugins::Registry;
 use crate::settings::Language;
 use crate::ui::theme;
@@ -41,16 +41,19 @@ pub(super) fn view<'a>(
         selection: None,
         name: message::settings_default_theme().to_owned(),
     }];
-    themes.extend(
-        registry.themes().map(|(manifest, item)| ThemeChoice {
+    themes.extend(registry.themes().map(|(manifest, item)| {
+        ThemeChoice {
             selection: Some(ControlId {
                 plugin: manifest.guid.clone(),
                 id: item.id.clone(),
             }),
-            name: crate::i18n::localized_text(&item.name, manifest.default_language.as_deref())
-                .to_owned(),
-        }),
-    );
+            name: crate::ui::display::localized_text(
+                &item.name,
+                manifest.default_language.as_deref(),
+            )
+            .to_owned(),
+        }
+    }));
     // 默认配色固定在首位，其余配色按当前显示名称排序，忽略大小写。
     themes[1..].sort_by_cached_key(|theme| theme.name.to_lowercase());
     let selected_theme = themes

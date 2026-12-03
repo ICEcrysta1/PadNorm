@@ -1,6 +1,5 @@
 //! 插件条目、控件索引、图标与不可变注册快照。
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -13,18 +12,20 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::Diagnostic;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 
 use super::manifest::apply_config_value;
 use super::manifest::invalid;
+use super::manifest::name_text;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_id;
@@ -33,8 +34,18 @@ use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::localized_text;
-use crate::i18n::message;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Event;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Output;
+
+/// 宿主的插件诊断，携带可在显示时翻译的正文。
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Diagnostic {
+    pub plugin: Option<String>,
+    pub level: DiagnosticLevel,
+    pub message: Text,
+}
 
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
@@ -84,22 +95,6 @@ pub struct PluginEntry {
 }
 
 impl PluginEntry {
-    /// 声明不可读时用目录名展示，不从损坏的 YAML 中猜测字段。
-    pub fn name(&self) -> Cow<'_, str> {
-        if let Some(name) = self
-            .manifest
-            .as_ref()
-            .map(|manifest| localized_text(&manifest.name, manifest.default_language.as_deref()))
-            .filter(|name| !name.trim().is_empty())
-        {
-            return Cow::Borrowed(name);
-        }
-        self.directory.file_name().map_or_else(
-            || self.directory.to_string_lossy(),
-            |name| name.to_string_lossy(),
-        )
-    }
-
     /// 仅表示能力声明注册成功，不代表脚本正在运行或全局启用。
     pub fn is_registered(&self) -> bool {
         self.manifest.is_some()
@@ -137,8 +132,8 @@ impl PngIcon {
 }
 
 static REGISTRY: OnceLock<RwLock<Arc<Registry>>> = OnceLock::new();
-// 首次扫描失败不缓存错误；初始化串行，后续调用可重试。
-static REGISTRY_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// 首次扫描失败可重试；初始快照与后续更新串行投递。
+static REGISTRY_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // 快照代数只在发布时递增；设备线程据此跳过逐帧的注册表读锁。
 static REGISTRY_VERSION: AtomicU64 = AtomicU64::new(0);
 
@@ -155,12 +150,6 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
         .join("plugins"))
 }
 
-/// 只读取已发布的不可变快照，界面可在启动扫描期间继续工作。
-#[cfg(padnorm_desktop)]
-pub(crate) fn registry_snapshot() -> Option<Arc<Registry>> {
-    REGISTRY.get()?.read().ok().map(|snapshot| snapshot.clone())
-}
-
 /// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
     registry_slot()?
@@ -173,24 +162,43 @@ fn registry_slot() -> io::Result<&'static RwLock<Arc<Registry>>> {
     if let Some(slot) = REGISTRY.get() {
         return Ok(slot);
     }
-    let _init = REGISTRY_INIT
+    let _write = REGISTRY_WRITE
         .lock()
         .map_err(|error| invalid(error.to_string()))?;
     if let Some(slot) = REGISTRY.get() {
         return Ok(slot);
     }
-    let registry = with_preferences(Registry::load(&directory()?)?)?;
-    let slot = REGISTRY.get_or_init(|| RwLock::new(Arc::new(registry)));
+    let registry = Arc::new(with_preferences(Registry::load(&directory()?)?)?);
+    let slot = REGISTRY.get_or_init(|| RwLock::new(registry));
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     Ok(slot)
 }
 
 #[cfg(padnorm_desktop)]
-pub(crate) fn publish(registry: Registry) -> io::Result<()> {
-    *registry_slot()?
-        .write()
-        .map_err(|error| invalid(error.to_string()))? = Arc::new(registry);
+pub(crate) fn publish_current(output: &Output) -> io::Result<()> {
+    let slot = registry_slot()?;
+    let _write = REGISTRY_WRITE
+        .lock()
+        .map_err(|error| invalid(error.to_string()))?;
+    let registry = slot
+        .read()
+        .map_err(|error| invalid(error.to_string()))?
+        .clone();
+    output.emit(Event::PluginRegistry(registry));
+    Ok(())
+}
+
+#[cfg(padnorm_desktop)]
+pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
+    let slot = registry_slot()?;
+    let _write = REGISTRY_WRITE
+        .lock()
+        .map_err(|error| invalid(error.to_string()))?;
+    let registry = Arc::new(registry);
+    *slot.write().map_err(|error| invalid(error.to_string()))? = registry.clone();
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
+    // 投递期间只串行写入，读者可读取已提交的快照。
+    output.emit(Event::PluginRegistry(registry));
     Ok(())
 }
 
@@ -271,7 +279,7 @@ impl Registry {
                 Err(error) => {
                     return Err(io::Error::new(
                         error.kind(),
-                        message::err_plugin_directory(&(root.display()), &error),
+                        message::err_plugin_directory(&root, &error),
                     ));
                 }
             };
@@ -409,9 +417,9 @@ impl Registry {
                         .as_ref()
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
-                    message: crate::i18n::display::context(
-                        entry.directory.join("manifest.yaml").display(),
-                        error,
+                    message: message::message_context(
+                        &entry.directory.join("manifest.yaml"),
+                        &error,
                     ),
                 });
             }
@@ -564,8 +572,8 @@ impl Registry {
                     plugin: Some(manifest.guid.clone()),
                     level: DiagnosticLevel::Warning,
                     message: message::err_plugin_icon(
-                        &(localized_text(&manifest.name, manifest.default_language.as_deref())),
-                        &(directory.join(path).display()),
+                        &name_text(manifest),
+                        &directory.join(path),
                         &error,
                     ),
                 }),
@@ -630,7 +638,7 @@ fn device(
     id: &str,
 ) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
     crate::mapping::gamepad::device::models::find(id)
-        .ok_or_else(|| invalid(message::err_unknown_device(&id)))
+        .ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
 /// 图标与配置文件的加载时元数据；与清单原文一起构成目录复用判据。

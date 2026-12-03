@@ -5,6 +5,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
@@ -15,7 +17,16 @@ use padnorm_plugin_api::Manifest;
 
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::message;
+
+pub(super) fn name_text(manifest: &Manifest) -> Text {
+    Text::localized(
+        manifest.name.0.clone(),
+        manifest
+            .default_language
+            .as_deref()
+            .unwrap_or(DEFAULT_LANGUAGE),
+    )
+}
 
 pub(super) fn read_configuration(
     directory: &Path,
@@ -186,7 +197,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
 pub(super) fn validate_relative_file(file: &str) -> io::Result<()> {
     checked_target(None, Path::new(file))
         .map(drop)
-        .map_err(|_| invalid(message::err_plugin_relative_file(&file)))
+        .map_err(|_| invalid(message::err_plugin_relative_file(file)))
 }
 
 pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
@@ -201,7 +212,7 @@ pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn validate_id(id: &str) -> io::Result<()> {
+pub(crate) fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
         return Err(invalid(message::err_plugin_invalid_id(&id)));
     }
@@ -215,6 +226,6 @@ fn validate_name(name: &padnorm_plugin_api::LocalizedText, language: &str) -> io
     Ok(())
 }
 
-pub(super) fn invalid(message: impl Into<String>) -> io::Error {
+pub(super) fn invalid(message: impl Into<Text>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }

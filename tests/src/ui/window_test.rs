@@ -4,8 +4,9 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_i18n::message;
+
 use super::*;
-use crate::i18n::message;
 use crate::ui::pages;
 use crate::ui::theme;
 
@@ -172,7 +173,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let language_value = text
                 .0
                 .iter()
-                .find(|(label, _)| label == &crate::i18n::language().to_string())
+                .find(|(label, _)| label == &padnorm_i18n::language().to_string())
                 .unwrap()
                 .1;
             let theme_value = text
@@ -297,7 +298,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .min_by(f32::total_cmp)
                     .expect("添加按钮应有30px高的容纳框");
                 assert!(width >= 100.0, "添加按钮小于100px：{width}");
-                if crate::i18n::language() == crate::settings::Language::En {
+                if padnorm_i18n::language() == crate::settings::Language::En {
                     assert_eq!(width, 100.0);
                 }
             }
@@ -305,12 +306,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert!(
                     bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
                     "{:?} {size:?} 控件文字换行：{label} {bounds:?}",
-                    crate::i18n::language()
+                    padnorm_i18n::language()
                 );
                 assert!(
                     bounds.x >= 0.0 && bounds.x + bounds.width <= size.width + 0.1,
                     "{:?} {size:?} 控件文字越界：{label} {bounds:?}",
-                    crate::i18n::language()
+                    padnorm_i18n::language()
                 );
                 checked += 1;
             }
@@ -340,7 +341,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
         );
-        if plugin_headers.len() == 2 && crate::i18n::language() == crate::settings::Language::ZhHans
+        if plugin_headers.len() == 2
+            && padnorm_i18n::language() == crate::settings::Language::ZhHans
         {
             let path = std::env::temp_dir()
                 .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
@@ -369,18 +371,17 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
     crate::files::catalog::load_active(&directory, &settings, device).unwrap();
     let snapshot = crate::files::catalog::Snapshot::read(&directory, device).unwrap();
-    let mapping = pages::mapping::Page::new(&snapshot);
+    let output = Output::discard();
+    let mapping = pages::mapping::Page::new(&snapshot, output.clone());
     let profiles = catalog::Catalog::new_test(directory.clone());
     let (commands, _) = mpsc::channel();
-    let (_, feed) = crate::files::catalog::watch::CatalogFeed::channel();
     let mut other_config = pages::main::MainPage::new(
         directory.clone(),
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
-        Default::default(),
-        true,
-        None,
-        feed,
+        &settings,
+        Arc::default(),
+        &output,
     );
     drop(other_config.select(Some(device), None));
     drop(
@@ -423,11 +424,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         .entry("00000000-0000-4000-8000-000000000001".into())
         .or_default()
         .enabled = false;
-    crate::plugins::publish(registry).unwrap();
+    crate::plugins::publish(registry, &output).unwrap();
     let (commands, _) = mpsc::channel();
-    let plugins = pages::plugin::Page::new(commands, padnorm_platform::wait::Wake::new().unwrap());
+    let mut plugins = pages::plugin::Page::new(
+        commands,
+        padnorm_platform::wait::Wake::new().unwrap(),
+        output.clone(),
+    );
+    plugins.set_registry(crate::plugins::registry().unwrap());
     let catalog = crate::plugins::repository::Catalog::default();
-    let original_language = crate::i18n::language();
+    let original_language = padnorm_i18n::language();
     for language in [
         crate::settings::Language::ZhHans,
         crate::settings::Language::ZhHant,
@@ -437,12 +443,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         crate::settings::Language::Fr,
         crate::settings::Language::De,
     ] {
-        crate::i18n::set_language(language);
+        padnorm_i18n::set_language(language);
         let mut settings = pages::setting::Page::new(
             directory.join("settings.yaml"),
             Default::default(),
             true,
             None,
+            output.clone(),
         );
         drop(settings.update(pages::setting::Message::MappingsLoaded(
             Default::default(),
@@ -507,8 +514,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             );
         }
     }
-    crate::i18n::set_language(original_language);
-    crate::plugins::publish((*previous_registry).clone()).unwrap();
+    padnorm_i18n::set_language(original_language);
+    crate::plugins::publish((*previous_registry).clone(), &output).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -668,7 +675,7 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
 }
 
-fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
+fn test_window(debug: bool) -> (Window, Output) {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -677,35 +684,35 @@ fn test_window(debug: bool) -> (Window, mpsc::Receiver<io::Error>) {
         std::env::temp_dir().join(format!("padnorm-window-{}-{unique}", std::process::id()));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
-    let (_status_tx, statuses) = tokio::sync::mpsc::unbounded_channel();
-    let (errors, errors_rx) = mpsc::channel();
+    let display = crate::ui::Display::new();
+    let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     let window = Window {
-        should_stop: || false,
+        output: display.output.clone(),
         shutdown: Shutdown {
-            request: || {},
+            stop: Arc::default(),
             wake: wake.clone(),
             finished: tokio::sync::watch::channel(()).1,
         },
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
-        left_sidebar: left::Sidebar::new(commands.clone(), statuses, debug, wake.clone()),
+        left_sidebar: left::Sidebar::new(commands.clone(), debug, wake.clone()),
         main_page: main::MainPage::new(
             directory.clone(),
             commands,
             wake,
-            settings.repositories.clone(),
-            settings.restore_mapping,
-            settings.theme.clone(),
-            crate::files::catalog::watch::CatalogFeed::channel().1,
+            &settings,
+            Arc::default(),
+            &display.output,
         ),
+        screen: display.screen(),
         panels: Panels::new(settings.window),
         panels_size: Size::new(800.0, 600.0),
         height: 600.0,
         settings_path: directory.join("settings.yaml"),
         errors,
     };
-    (window, errors_rx)
+    (window, display.output)
 }
 
 #[test]
@@ -750,7 +757,7 @@ fn first_window_uses_the_resolved_palette() {
 /// 全局 debug 变更经 Window 同步侧栏与主页面选区，避免左右指向不同设备。
 #[test]
 fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
-    let (mut window, _) = test_window(true);
+    let (mut window, output) = test_window(true);
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.left_sidebar.selected_model();
     assert!(preview.is_some());
@@ -760,7 +767,9 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
     // 外部关闭 debug：侧栏清除预览选区，主页面必须同步，否则左右指向不同设备。
     let mut external = Settings::current_at(&window.settings_path).unwrap();
     external.debug = false;
-    drop(window.update(Message::SettingsChanged(std::sync::Arc::new(external))));
+    output.emit(Event::Settings(Arc::new(external)));
+    let events = window.screen.drain();
+    drop(window.update(Message::Display(events)));
     assert!(window.left_sidebar.selected_model().is_none());
     assert_eq!(
         window.main_page.selected(),
@@ -770,33 +779,80 @@ fn settings_debug_change_syncs_sidebar_and_main_page_selection() {
 }
 
 #[test]
+fn exit_waits_for_saves_queued_before_and_during_device_shutdown() {
+    use crate::files::background::PendingSave;
+
+    let (running, finished) = tokio::sync::watch::channel(());
+    let shutdown = Shutdown {
+        stop: Arc::default(),
+        wake: padnorm_platform::wait::Wake::new().unwrap(),
+        finished,
+    };
+    let before_stop = PendingSave::start();
+    let (recorded, recording) = tokio::sync::oneshot::channel();
+    let device_shutdown = shutdown.clone();
+    let device = std::thread::spawn(move || {
+        device_shutdown.wake.wait(Duration::from_secs(5));
+        assert!(device_shutdown.should_stop());
+        assert!(recorded.send(PendingSave::start()).is_ok());
+        drop(running);
+    });
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let mut closing = std::pin::pin!(shutdown.clone().finish());
+            let blocked = Duration::from_millis(10);
+            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
+            assert!(!shutdown.should_stop());
+            drop(before_stop);
+
+            let last_save = tokio::time::timeout(Duration::from_secs(5), recording)
+                .await
+                .unwrap()
+                .unwrap();
+            device.join().unwrap();
+            assert!(tokio::time::timeout(blocked, &mut closing).await.is_err());
+            drop(last_save);
+            tokio::time::timeout(Duration::from_secs(5), closing)
+                .await
+                .unwrap();
+        });
+}
+
+#[test]
 fn exit_reports_layout_write_failure_through_notifications() {
-    let _guard = crate::messages::serial_guard();
     let (window, _) = test_window(false);
+    let (output, events) = Output::capture();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
     let finish = || {
-        runtime.block_on(
-            window
-                .shutdown
-                .clone()
-                .finish(window.settings_path.clone(), WindowLayout::default()),
-        )
+        runtime.block_on(finish_shutdown(
+            window.shutdown.clone(),
+            window.settings_path.clone(),
+            WindowLayout::default(),
+            output.clone(),
+        ))
     };
     finish();
-    assert!(crate::messages::drain().is_empty());
+    assert!(events.try_recv().is_err());
     // 以同名目录阻断 settings.yaml 的读取和写入。
     std::fs::remove_file(&window.settings_path).unwrap();
     std::fs::create_dir(&window.settings_path).unwrap();
-    let error = Settings::save_window_at(&window.settings_path, WindowLayout::default())
-        .unwrap_err()
-        .to_string();
+    let error =
+        Settings::save_window_at(&window.settings_path, WindowLayout::default()).unwrap_err();
     finish();
-    let batch = crate::messages::drain();
-    assert_eq!(batch.len(), 1);
-    assert_eq!(batch[0].category, crate::messages::Category::App);
-    assert_eq!(batch[0].message, message::err_ui_save_layout(&error));
+    let Event::Notification(notice) = events.try_recv().unwrap() else {
+        panic!("需要收到窗口布局写入失败通知");
+    };
+    assert_eq!(notice.category, crate::integrations::output::Category::App);
+    assert_eq!(
+        notice.message,
+        padnorm_message::message::err_ui_save_layout(&crate::integrations::errors::to_text(&error)),
+    );
+    assert!(events.try_recv().is_err());
 
     std::fs::remove_dir_all(window.settings_path.parent().unwrap()).unwrap();
 }

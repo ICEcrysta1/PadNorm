@@ -15,6 +15,8 @@ Vision_output/
 │   └── settings.yaml                  全局设置模板，包含第三方在线仓库地址和启停配置
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换和目录边界检查
+│   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
+│   ├── padnorm-i18n/                  宿主的插件界面文案与结构化诊断渲染
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
 │   ├── padnorm-windows-support/src/
 │   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
@@ -25,32 +27,37 @@ Vision_output/
 │           └── lib.rs                 抽象控件、摇杆与扳机共用的轴身份及按轴组织的原始输入帧、主题能力声明及含成功色、警告和危险的基色与文字色、映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、必填固定GUID及可选版本作者许可证简介、统一语言映射的插件名称与简介及默认语言回退、服务器无关的files相对文件列表及配置路径和开关滑块与手柄按钮声明、PNG图标声明、带插件GUID的分级诊断、逻辑输入和输出贡献共用的控件表、含可选单触点的输入帧与内置Processor的配置校验、处理及复位契约
 ├── src/
 │   ├── lib.rs                         导出宿主plugins模块
+│   ├── integrations/
+│   │   ├── mod.rs                     宿主适配模块的声明
+│   │   ├── output.rs                  对前端 crate 公开插件状态和结构化诊断，由调用方传入事件出口
+│   │   └── presentation.rs            提供通知文案键，按指定语言读取插件声明译文
 │   ├── settings/
 │   │   ├── mod.rs                     设置与映射配置模型的声明和导出
-│   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验
+│   │   ├── configuration.rs           全局设置与主题引用的 YAML 模型和校验、系统语言和语言切换通知
 │   │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
 │   ├── files/
 │   │   ├── mod.rs                     文件读写及持久化模块入口
-│   │   ├── io.rs                      调用 files 包读写和校验路径并本地化错误
-│   │   ├── background.rs              管理后台保存生命周期
-│   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
+│   │   ├── io.rs                      调用 files 包读写和校验路径，保留结构化错误
+│   │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
 │   │   ├── store.rs                   全局设置及主题引用的合并保存与清理
 │   │   ├── catalog.rs                 按型号管理配置快照、导入导出与保存冲突检查
 │   │   └── catalog/
-│   │       └── watch.rs               监视目录并发布已应用配置
-│   ├── app.rs                         系统语言错误回退、隐藏插件工作进程分派、应用配置语言后启动窗口及后台加载插件声明
+│   │       └── watch.rs               监视目录并经统一显示出口发布已应用配置快照
+│   ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
 │   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引和 PNG 图标
 │   │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
-│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验
-│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发
+│   │   ├── manifest.rs                 插件清单读取、声明式配置与相对路径校验、按指定语言解析插件声明译文
+│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新、停用或卸载后清理所选主题
 │   │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、分阶段加载独立的声明能力与PNG只读预览且不注册或执行插件、按GUID、版本及声明地址复用已校验预览、按清单下载资源，经 files/io.rs 写入安装前暂存目录
 │   │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
 │   │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
 │   │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── ui/
+│   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
+│   │   ├── display.rs                 从统一出口接收插件状态、诊断及通知并交给窗口、终端或弹窗队列
 │   │   ├── assets/
 │   │   │   ├── plus.svg               安装图标，直接取自Pen
 │   │   │   ├── check.svg              设置保存图标，直接取自Pen
@@ -80,7 +87,7 @@ Vision_output/
 │   │       │       ├── local.rs        本地安装项展示、分组与排序
 │   │       │       ├── online.rs       在线库、断网管理、版本校验、下载与预览详情
 │   │       │       ├── properties.rs   本地详情、能力配置和诊断信息
-│   │       │       └── components.rs   共用搜索、排序、PNG 图标和能力控件
+│   │       │       └── components.rs   共用搜索、排序、分组标题、PNG 图标和能力控件
 │   │       ├── setting/
 │   │       │   ├── mod.rs             设置页模块声明与导出
 │   │       │   ├── state/page.rs      仓库草稿与来源保存、主题校验和应用、失败回退与外部变更合并

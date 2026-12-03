@@ -2,20 +2,28 @@
 
 use std::io;
 
+use padnorm_message::message;
 use padnorm_platform::input;
 
 use super::super::Action as MouseAction;
 use super::super::State as MouseState;
-use crate::i18n::message;
+use crate::integrations::output::Output;
 use crate::mapping::injection::InputAction;
 use crate::mapping::injection::sync_buttons;
 
-#[derive(Default)]
 pub(crate) struct MouseOutput {
     held: MouseState,
+    output: Output,
 }
 
 impl MouseOutput {
+    pub(crate) fn new(output: Output) -> Self {
+        Self {
+            held: MouseState::default(),
+            output,
+        }
+    }
+
     pub(crate) fn sync(&mut self, desired: MouseState) -> io::Result<()> {
         sync_buttons(
             &mut self.held,
@@ -50,7 +58,9 @@ impl MouseOutput {
 impl Drop for MouseOutput {
     fn drop(&mut self) {
         if let Err(error) = self.release() {
-            padnorm_platform::notification::diagnostic(message::err_input_mouse_release(&error));
+            self.output.diagnostic(message::err_input_mouse_release(
+                &crate::integrations::errors::to_text(&error),
+            ));
         }
     }
 }

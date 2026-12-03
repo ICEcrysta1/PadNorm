@@ -20,11 +20,15 @@ use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_i18n::display::plugin_id;
+use padnorm_i18n::display::version;
+use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use super::components::group_heading;
 use super::components::matches_search;
 use super::components::plugin_logo;
 use super::components::search_input;
@@ -35,16 +39,12 @@ use super::properties::online_source_name;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::assets::status;
-use crate::i18n::display::detail;
-use crate::i18n::display::plugin_id;
-use crate::i18n::display::version;
-use crate::i18n::localized_text;
-use crate::i18n::message;
 use crate::plugins::PluginEntry;
 use crate::plugins::PluginSource;
 use crate::plugins::repository::Catalog;
 use crate::plugins::repository::Plugin;
 use crate::plugins::repository::Source;
+use crate::ui::display::localized_text;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -86,6 +86,7 @@ impl Page {
         catalog: &'a Catalog,
         refreshing: bool,
     ) -> Element<'a, Message> {
+        let language = padnorm_i18n::language();
         let mut plugins: Vec<_> = catalog
             .indexes
             .iter()
@@ -122,7 +123,7 @@ impl Page {
                     guid.is_none_or(|guid| listed.insert(guid)).then(|| Entry {
                         guid,
                         id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
-                        name: entry.name(),
+                        name: entry.name(language),
                         online: None,
                         installed: Some(entry),
                         enabled: self.enabled(entry),
@@ -148,7 +149,9 @@ impl Page {
             .filter(|index| index.source.enabled)
             .filter_map(|index| index.fetched_at)
             .max();
-        let elapsed = last_check.map(crate::i18n::display::elapsed);
+        let elapsed = last_check.map(|timestamp| {
+            padnorm_i18n::display::elapsed(crate::plugins::repository::age_since(timestamp))
+        });
         let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.search, size.width, Message::Search);
             let title = row![
@@ -264,26 +267,7 @@ impl Page {
             if group.is_empty() {
                 continue;
             }
-            let mut rows = column![
-                container(control_text::caption(
-                    palette,
-                    detail(
-                        if is_enabled {
-                            message::plugin_filter_enabled()
-                        } else {
-                            message::plugin_filter_disabled()
-                        },
-                        group.len()
-                    )
-                ))
-                .padding(iced_controls::layout::Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 12.0,
-                    left: 12.0
-                })
-            ]
-            .width(Fill);
+            let mut rows = column![group_heading(palette, is_enabled, group.len())].width(Fill);
             for item in group {
                 let row = if let Some((source, plugin)) = item.online {
                     self.online_entry(palette, source, plugin, item)

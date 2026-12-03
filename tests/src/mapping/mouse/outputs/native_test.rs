@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn repeated_mouse_release_clears_wheel_edges_without_system_input() {
-    let mut output = MouseOutput::default();
+    let mut output = MouseOutput::new(Output::discard());
     for action in [
         MouseAction::WheelUp,
         MouseAction::WheelDown,

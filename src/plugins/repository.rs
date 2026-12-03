@@ -11,6 +11,9 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use padnorm_message::Text;
+use padnorm_message::ToText;
+use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
@@ -25,11 +28,29 @@ use crate::files::io::WriteMode;
 use crate::files::io::checked_target;
 use crate::files::io::save_file;
 use crate::files::io::save_stream;
-use crate::i18n::message;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::settings::apply_draft_diff;
 
 pub const OFFICIAL_URL: &str =
     "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml";
+
+fn unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// 距上次抓取的秒数，系统时间回拨时按零处理。
+#[cfg(padnorm_desktop)]
+pub(crate) fn age_since(timestamp: u64) -> u64 {
+    unix_seconds().saturating_sub(timestamp)
+}
+
+fn report_source_error(output: &Output, url: &str, error: &impl ToText) {
+    output.error(Category::Plugin, message::message_context(url, error));
+}
 
 /// 官方源独立生成，草稿只能添加、移除和启停第三方源。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -225,7 +246,7 @@ pub struct Index {
     pub plugins: Vec<Plugin>,
     /// 最近一次成功获取清单的 Unix 秒数，失败时保留旧值和旧清单。
     pub fetched_at: Option<u64>,
-    pub error: Option<String>,
+    pub error: Option<Text>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -251,7 +272,12 @@ enum PreviewStage {
 
 impl Catalog {
     /// 清单先发布，随后并发补齐声明和图标；同步请求由后台任务调用。
-    pub(crate) fn refresh(&mut self, sources: &[Source], publish: impl Fn(Update) + Sync) {
+    pub(crate) fn refresh(
+        &mut self,
+        sources: &[Source],
+        publish: impl Fn(Update) + Sync,
+        output: &Output,
+    ) {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(20)))
             .build()
@@ -299,20 +325,12 @@ impl Catalog {
                                         plugin
                                     })
                                     .collect();
-                                index.fetched_at = Some(
-                                    SystemTime::now()
-                                        .duration_since(UNIX_EPOCH)
-                                        .unwrap_or_default()
-                                        .as_secs(),
-                                );
+                                index.fetched_at = Some(unix_seconds());
                                 index.error = None;
                             }
                             Err(error) => {
-                                let error = error.to_string();
-                                crate::messages::error(
-                                    crate::messages::Category::Plugin,
-                                    crate::i18n::display::context(&index.source.url, &error),
-                                );
+                                let error = Text::from(error);
+                                report_source_error(output, &index.source.url, &error);
                                 index.error = Some(error);
                             }
                         }
@@ -330,10 +348,15 @@ impl Catalog {
                 })
                 .collect()
         });
-        self.refresh_plugins(&agent, &publish);
+        self.refresh_plugins(&agent, &publish, output);
     }
 
-    fn refresh_plugins(&mut self, agent: &ureq::Agent, publish: &(impl Fn(Update) + Sync)) {
+    fn refresh_plugins(
+        &mut self,
+        agent: &ureq::Agent,
+        publish: &(impl Fn(Update) + Sync),
+        output: &Output,
+    ) {
         let plugins: VecDeque<_> = self
             .indexes
             .iter_mut()
@@ -367,10 +390,7 @@ impl Catalog {
                         let changed = match result {
                             Ok(changed) => changed,
                             Err(error) => {
-                                crate::messages::error(
-                                    crate::messages::Category::Plugin,
-                                    crate::i18n::display::context(source, &error),
-                                );
+                                report_source_error(output, source, &error);
                                 if matches!(stage, PreviewStage::Manifest) {
                                     plugin.preview = Preview::Failed;
                                     true
@@ -589,18 +609,18 @@ fn file_url(manifest_url: &str, file: &str) -> io::Result<String> {
     }
     let path = format!("{parent}/{encoded}")
         .parse()
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))?;
     let mut parts = uri.into_parts();
     parts.path_and_query = Some(path);
     Uri::from_parts(parts)
         .map(|uri| uri.to_string())
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))
 }
 
 fn http_url(address: &str) -> io::Result<Uri> {
     let uri: Uri = address
         .parse()
-        .map_err(|error| invalid(message::err_repository_invalid_url(&error)))?;
+        .map_err(|error| invalid(message::err_repository_invalid_url(&Text::raw(error))))?;
     if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.host().is_none() {
         return Err(invalid(message::err_repository_http()));
     }

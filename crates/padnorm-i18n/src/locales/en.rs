@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
     (settings_title) => { "Settings" };
-    (mapping_breadcrumb) => { "Workspace   /   {}   /   Button Mapping" };
+    (mapping_breadcrumb) => { "Workspace   /   {}   /   {}   /   Button Mapping" };
     (plugin_breadcrumb) => { "Workspace   /   Plugins" };
     (settings_breadcrumb) => { "Workspace   /   Settings" };
     (settings_global_configuration) => { "Global Settings" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "Only profiles registered in settings.yaml can be selected" };
     (err_mapping_external_change) => { "Profile changed externally. Reload before saving or switching" };
     (err_mapping_target_syntax) => { "{gamepad: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
+    (err_mapping_axis_kind) => { "Axis type does not match {axis}" };
     (mapping_yaml_value) => { "a YAML value" };
     (err_mapping_empty_target) => { "Mapping target must not be empty" };
     (err_mapping_unknown_target) => { "Unknown mapping target field “{field}”. Expected {expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Not loaded: {} / {}" };
     (err_plugin_directory) => { "Cannot read plugin directory {}: {error}" };
+    (err_plugin_operation_lock) => { "Failed to lock plugin management: {error}" };
     (err_plugin_guid_occupied) => { "GUID already belongs to an existing plugin, rejecting duplicate: {}" };
     (err_plugin_guid_sources) => { "Duplicate GUID in offline and online, both plugins rejected: {}" };
     (err_plugin_relative_file) => { "Plugin file must use a relative path inside its directory: {file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
     (err_device_thread_stopped) => { "Device thread has stopped" };
+    (err_device_neutral_frame) => { "Failed to send a neutral frame to the previous virtual controller: {error}" };
     (err_isolation_busy) => { "Another process is isolating or restoring devices" };
     (err_isolation_invalid_response) => { "The device isolation service returned invalid data" };
     (err_isolation_unconfirmed) => { "Device isolation could not be confirmed" };

@@ -9,29 +9,27 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
+use padnorm_i18n::message;
+use padnorm_message::Text;
 
 use crate::files::background::Background;
 use crate::files::catalog::Snapshot;
-use crate::files::catalog::watch::CatalogFeed;
-use crate::files::catalog::watch::Observations;
-use crate::files::dialog;
-use crate::i18n::message;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 use crate::mapping::gamepad::device::models;
-use crate::messages::Category;
-use crate::settings::Settings;
 use crate::settings::is_default_profile;
+use crate::ui::dialog;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
 use crate::ui::task::next_retry_delay;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {
+    output: Output,
     directory: PathBuf,
     selected: Option<&'static str>,
     snapshots: BTreeMap<&'static str, Arc<Snapshot>>,
-    observations: tokio::sync::watch::Receiver<Observations>,
     /// busy 期间到达的 Synced 不丢弃而是记入此集合：监视线程已推进指纹不会重发，
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
@@ -54,17 +52,6 @@ pub(in crate::ui) enum OperationKind {
 pub(super) struct ProfileNameEdit {
     pub(super) original: Option<String>,
     pub(super) name: String,
-}
-
-struct WatchKey {
-    observations: tokio::sync::watch::Receiver<Observations>,
-    revision: Arc<AtomicU64>,
-}
-
-impl std::hash::Hash for WatchKey {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        Arc::as_ptr(&self.revision).hash(state);
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -90,88 +77,29 @@ pub(in crate::ui) enum Message {
     ProfileName(String),
     CancelProfile,
     SubmitProfileName,
-    Written(Result<Box<Snapshot>, String>),
+    Written(Result<Box<Snapshot>, Text>),
     Exported,
-    Imported(Result<Option<Box<Snapshot>>, String>),
-}
-
-#[derive(Debug, Clone)]
-pub(in crate::ui) enum Observed {
-    Profile(Message),
-    Settings(Arc<Settings>),
+    Imported(Result<Option<Box<Snapshot>>, Text>),
 }
 
 impl Catalog {
-    pub(in crate::ui) fn new(directory: PathBuf, feed: CatalogFeed) -> Self {
+    pub(in crate::ui) fn new(directory: PathBuf, revision: Arc<AtomicU64>, output: Output) -> Self {
         Self {
+            output,
             directory,
             selected: None,
             snapshots: BTreeMap::new(),
-            observations: feed.updates,
             pending: BTreeSet::new(),
             synced_at: BTreeMap::new(),
             profile_edit: None,
             operation: Operation::default(),
-            revision: feed.revision,
+            revision,
         }
     }
 
     #[cfg(test)]
     pub(in crate::ui) fn new_test(directory: PathBuf) -> Self {
-        Self::new(directory, CatalogFeed::channel().1)
-    }
-
-    /// 设备与界面共用设置侧的目录监视结果，订阅建立时先接收最新基线。
-    pub(in crate::ui) fn subscription(&self) -> Subscription<Observed> {
-        let key = WatchKey {
-            observations: self.observations.clone(),
-            revision: self.revision.clone(),
-        };
-        Subscription::run_with(key, |key| {
-            let mut receiver = key.observations.clone();
-            iced_controls::runtime::stream::channel(1, async move |mut output| {
-                use iced_controls::runtime::futures::SinkExt;
-
-                let mut previous = Observations::default();
-                loop {
-                    let next = receiver.borrow_and_update().clone();
-                    if let Some(settings) = &next.settings
-                        && previous
-                            .settings
-                            .as_ref()
-                            .is_none_or(|old| !Arc::ptr_eq(old, settings))
-                        && output
-                            .send(Observed::Settings(settings.clone()))
-                            .await
-                            .is_err()
-                    {
-                        return;
-                    }
-                    for (&id, observed) in &next.profiles {
-                        if previous
-                            .profiles
-                            .get(id)
-                            .is_none_or(|old| !Arc::ptr_eq(&old.snapshot, &observed.snapshot))
-                            && output
-                                .send(Observed::Profile(Message::Synced(
-                                    id,
-                                    observed.revision,
-                                    observed.started,
-                                    observed.snapshot.clone(),
-                                )))
-                                .await
-                                .is_err()
-                        {
-                            return;
-                        }
-                    }
-                    previous = next;
-                    if receiver.changed().await.is_err() {
-                        return;
-                    }
-                }
-            })
-        })
+        Self::new(directory, Arc::default(), Output::discard())
     }
 
     #[cfg(test)]
@@ -320,7 +248,9 @@ impl Catalog {
                     None,
                     move |directory| {
                         match action {
-                            Action::Copy => saved.copy(&directory, &name),
+                            Action::Copy => {
+                                saved.copy(&directory, &name, message::profile_copy_name)
+                            }
                             Action::Reset => saved.reset(&directory, &name),
                             Action::Delete => saved.delete(&directory, &name),
                             Action::Rename | Action::Export => {
@@ -451,7 +381,7 @@ impl Catalog {
         kind: OperationKind,
         reconcile: Option<&'static str>,
         work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
-        done: impl FnOnce(Result<T, String>) -> M + Send + 'static,
+        done: impl FnOnce(Result<T, Text>) -> M + Send + 'static,
     ) -> Task<M> {
         self.operation.run(kind, || {
             self.revision.fetch_add(1, Ordering::Relaxed);
@@ -459,7 +389,7 @@ impl Catalog {
             self.pending.extend(reconcile);
             let directory = self.directory.clone();
             background_task(
-                Background::Save(Category::Mapping),
+                Background::Save(Category::Mapping, self.output.clone()),
                 move |_| work(directory),
                 done,
             )

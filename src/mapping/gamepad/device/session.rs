@@ -5,11 +5,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_message::message;
 use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::Preparation;
 
 use super::hiding;
 use super::sdl::Sdl;
+use crate::integrations::output::Output;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::device::models::DeviceDefinition;
@@ -20,6 +22,7 @@ use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::outputs::Endpoint;
 
 pub(super) struct Session {
+    pub(super) events: Output,
     endpoint: Option<Endpoint>,
     library: PathBuf,
     hiding: hiding::HidingLease,
@@ -34,6 +37,7 @@ impl Session {
         model: &'static DeviceDefinition,
         output: DeviceKind,
         sdl: &mut Sdl,
+        events: &Output,
     ) -> io::Result<(Self, Sample)> {
         let library = padnorm_platform::virtual_usb::viiper_library()?;
         let library = library
@@ -45,10 +49,10 @@ impl Session {
             output == DeviceKind::Xbox360,
             device.connection == Connection::Wireless,
         )
-        .map_err(hiding::localize_error)?;
+        .map_err(hiding::device_error)?;
         let reopen = preparation.reopens_input();
-        let open_output = || Endpoint::open(&library, output);
-        let prepare = || hiding::activate(preparation, open_output);
+        let open_output = || Endpoint::open(&library, output, events);
+        let prepare = || hiding::activate(preparation, events, open_output);
         let (mut lease, early_output) = if reopen {
             sdl.with_gamepads_closed(prepare)?
         } else {
@@ -66,6 +70,7 @@ impl Session {
         match opened {
             Ok((endpoint, sample)) => Ok((
                 Self {
+                    events: events.clone(),
                     endpoint: Some(endpoint),
                     library,
                     hiding: lease,
@@ -99,8 +104,8 @@ impl Session {
         self.color = None;
         self.next_rumble = None;
         if let Err(error) = self.retire_output() {
-            padnorm_platform::notification::diagnostic(format_args!(
-                "旧虚拟手柄中立帧发送失败：{error}"
+            self.events.diagnostic(message::err_device_neutral_frame(
+                &crate::integrations::errors::to_text(&error),
             ));
         }
 
@@ -109,8 +114,9 @@ impl Session {
             let preparation =
                 OutputPreparation::for_devices(model.is_xbox(), kind == DeviceKind::Xbox360);
             let attach = || {
-                self.hiding
-                    .attach_output(preparation, || Endpoint::open(&self.library, kind))
+                self.hiding.attach_output(preparation, || {
+                    Endpoint::open(&self.library, kind, &self.events)
+                })
             };
             if preparation.reopens_input() {
                 reopened = true;

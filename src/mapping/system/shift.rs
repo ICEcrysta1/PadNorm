@@ -1,5 +1,7 @@
 //! 软件系统按键与跨层按压捕获，不生成键盘、鼠标或手柄事件。
 
+use padnorm_message::Text;
+use padnorm_message::ToText;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -28,6 +30,12 @@ impl Button {
             Self::Shift2 => 2,
             Self::Shift3 => 3,
         }
+    }
+}
+
+impl ToText for Button {
+    fn to_text(&self) -> Text {
+        Text::shift(self.layer())
     }
 }
 

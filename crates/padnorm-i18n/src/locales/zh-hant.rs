@@ -36,7 +36,7 @@ macro_rules! message {
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
     (settings_title) => { "設定" };
-    (mapping_breadcrumb) => { "工作空間   /   {}   /   按鈕映射" };
+    (mapping_breadcrumb) => { "工作空間   /   {}   /   {}   /   按鈕映射" };
     (plugin_breadcrumb) => { "工作空間   /   外掛" };
     (settings_breadcrumb) => { "工作空間   /   設定" };
     (settings_global_configuration) => { "全域設定" };
@@ -367,6 +367,7 @@ macro_rules! message {
     (err_mapping_switch_registered) => { "只能切換到 settings.yaml 中已登記的設定檔" };
     (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
     (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
+    (err_mapping_axis_kind) => { "{axis} 的軸類型不符" };
     (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目標不能為空" };
     (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」，可用格式：{expected}" };
@@ -386,6 +387,7 @@ macro_rules! message {
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未載入：{} / {}" };
     (err_plugin_directory) => { "無法讀取外掛目錄 {}：{error}" };
+    (err_plugin_operation_lock) => { "外掛管理操作鎖異常：{error}" };
     (err_plugin_guid_occupied) => { "相同 GUID 已由原外掛佔用，拒絕載入新的重複外掛：{}" };
     (err_plugin_guid_sources) => { "offline 與 online 存在相同 GUID，兩邊均拒絕載入：{}" };
     (err_plugin_relative_file) => { "外掛檔案必須使用目錄內的相對路徑：{file}" };
@@ -466,6 +468,7 @@ macro_rules! message {
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
     (err_device_thread_stopped) => { "裝置執行緒已退出" };
+    (err_device_neutral_frame) => { "舊虛擬控制器的中立訊框傳送失敗：{error}" };
     (err_isolation_busy) => { "已有處理程序正在隔離或恢復裝置" };
     (err_isolation_invalid_response) => { "裝置隔離服務傳回的資料無效" };
     (err_isolation_unconfirmed) => { "裝置隔離未得到確認" };

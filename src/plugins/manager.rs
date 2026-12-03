@@ -9,6 +9,8 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use padnorm_message::Text;
+use padnorm_message::message;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
@@ -27,19 +29,21 @@ use super::preferences::with_preferences;
 use super::registry;
 use crate::files::io::checked_target;
 use crate::files::io::read_text;
-use crate::i18n::message;
+use crate::integrations::output::Category;
+use crate::integrations::output::Output;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
 fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
     OPERATIONS
         .lock()
-        .map_err(|error| io::Error::other(format!("插件管理操作锁异常：{error}")))
+        .map_err(|error| io::Error::other(message::err_plugin_operation_lock(&Text::raw(error))))
 }
 
 fn save(
     mut registry: Registry,
     wake: &Wake,
+    output: &Output,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
     use crate::files::io::save_config;
@@ -58,7 +62,7 @@ fn save(
         |_| Ok(()),
         |preferences| serde_saphyr::to_string(preferences).map_err(io::Error::other),
     )?;
-    super::publish(registry)?;
+    super::publish(registry, output)?;
     wake.signal();
     Ok(())
 }
@@ -68,13 +72,14 @@ pub(crate) fn set_enabled(
     enabled: bool,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
+    output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
     if !registry.manifests.iter().any(|item| item.guid == guid) {
         return Err(io::Error::other(message::err_plugin_invalid_manifest()));
     }
-    save(registry, wake, |registry| {
+    save(registry, wake, output, |registry| {
         registry.preferences.entry(guid.into()).or_default().enabled = enabled;
         Ok(())
     })?;
@@ -101,6 +106,7 @@ pub(crate) fn save_configuration(
     expected: &Configuration,
     configuration: Configuration,
     wake: &Wake,
+    output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
@@ -119,7 +125,7 @@ pub(crate) fn save_configuration(
     if registry.configurations.get(&guid) != Some(&defaults) {
         return Err(conflict());
     }
-    save(registry, wake, |registry| {
+    save(registry, wake, output, |registry| {
         let current = registry.configuration(&guid);
         if &current != expected || current.fields.len() != configuration.fields.len() {
             return Err(conflict());
@@ -151,7 +157,7 @@ pub(crate) fn save_configuration(
 }
 
 /// 首次成功进入运行状态才记录使用时间，不将打开详情算作使用。
-pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
+pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
     let result = (|| {
         let _operation = begin_operation()?;
         let registry = (*registry()?).clone();
@@ -159,7 +165,7 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_secs();
-        save(registry, &wake, |registry| {
+        save(registry, &wake, output, |registry| {
             for guid in guids {
                 if registry.manifests.iter().any(|item| item.guid == guid) {
                     registry.preferences.entry(guid).or_default().last_used = now;
@@ -169,17 +175,14 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake) {
         })
     })();
     if let Err(error) = result {
-        crate::messages::error(
-            crate::messages::Category::Plugin,
-            message::err_plugin_save_usage(&error),
-        );
+        output.error(Category::Plugin, message::err_plugin_save_usage(&error));
     }
 }
 
 /// 安装能力声明文件清单中的 Lua、模块及图片。
-pub(crate) fn install(manifest_path: &Path, wake: &Wake) -> io::Result<()> {
+pub(crate) fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
     let _operation = begin_operation()?;
-    install_directory(manifest_path, wake, PluginSource::Offline, None)
+    install_directory(manifest_path, wake, PluginSource::Offline, None, output)
 }
 
 /// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
@@ -187,6 +190,7 @@ pub(crate) fn install_online(
     plugin: &super::repository::Plugin,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
+    output: &Output,
 ) -> io::Result<()> {
     validate_guid(&plugin.release().guid)?;
     let temporary = std::env::temp_dir();
@@ -203,7 +207,7 @@ pub(crate) fn install_online(
     let source = scratch.join(&plugin.release().guid);
     let result = (|| {
         super::repository::download(plugin, &source)?;
-        install_downloaded(&plugin.release().guid, &source, commands, wake)
+        install_downloaded(&plugin.release().guid, &source, commands, wake, output)
     })();
     let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
         if directory.try_exists()? {
@@ -219,6 +223,7 @@ fn install_downloaded(
     source: &Path,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
+    output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let current = registry()?;
@@ -234,6 +239,7 @@ fn install_downloaded(
             wake,
             PluginSource::Online,
             None,
+            output,
         );
     };
     if existing.source != PluginSource::Online {
@@ -270,7 +276,7 @@ fn install_downloaded(
         .map_err(io::Error::other)?;
     let target = checked_target(Some(&root), relative);
     if let Err(error) = target.and_then(|target| fs::rename(target, &backup_path)) {
-        let restore = super::publish((*current).clone()).map(|_| wake.signal());
+        let restore = super::publish((*current).clone(), output).map(|_| wake.signal());
         return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
     let result = install_directory(
@@ -278,6 +284,7 @@ fn install_downloaded(
         wake,
         PluginSource::Online,
         Some(&existing.directory),
+        output,
     );
     if let Err(error) = result {
         // install_directory 已清理本次失败目录，回滚后才重新唤醒运行时。
@@ -286,7 +293,7 @@ fn install_downloaded(
                 checked_target(Some(&library), backup)?,
                 checked_target(Some(&root), relative)?,
             )?;
-            super::publish((*current).clone())?;
+            super::publish((*current).clone(), output)?;
             wake.signal();
             Ok(())
         })();
@@ -300,6 +307,7 @@ fn install_directory(
     wake: &Wake,
     origin: PluginSource,
     replacement: Option<&Path>,
+    output: &Output,
 ) -> io::Result<()> {
     if manifest_path
         .file_name()
@@ -352,7 +360,7 @@ fn install_directory(
             let relative = Path::new(file);
             let path = checked_target(Some(source), relative)?;
             if !fs::metadata(&path)?.is_file() {
-                return Err(io::Error::other(message::err_plugin_regular_file(&file)));
+                return Err(io::Error::other(message::err_plugin_regular_file(file)));
             }
             let target = checked_target(Some(&destination), relative)?;
             let parent = target
@@ -369,7 +377,7 @@ fn install_directory(
         {
             return Err(io::Error::other(message::err_plugin_install_registration()));
         }
-        save(next, wake, |registry| {
+        save(next, wake, output, |registry| {
             if replacement.is_none() {
                 let preference = registry
                     .preferences
@@ -393,6 +401,7 @@ pub(crate) fn uninstall(
     path: &Path,
     commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
     wake: &Wake,
+    output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let current = registry()?;
@@ -427,7 +436,7 @@ pub(crate) fn uninstall(
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
     let refresh = (|| {
         let next = with_preferences(current.reload(&directory()?)?)?;
-        super::publish(next)?;
+        super::publish(next, output)?;
         wake.signal();
         crate::settings::Settings::reconcile_theme_at(
             &crate::files::directory()?.join("settings.yaml"),
