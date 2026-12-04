@@ -225,20 +225,6 @@ impl Sidebar {
         profiles: Element<'a, M>,
         on_message: impl Fn(Message) -> M + 'a,
     ) -> Element<'a, M> {
-        let brand = row![
-            gamepad(palette, 25),
-            text(padnorm_i18n::display::APP_BRAND)
-                .size(15)
-                .font(Font {
-                    weight: font::Weight::Bold,
-                    ..FONT
-                })
-                .line_height(Pixels(22.0))
-                .color(palette.text_bright),
-        ]
-        .spacing(10)
-        .align_y(alignment::Vertical::Center);
-
         let navigation = column(
             [
                 (Page::Mapping, message::mapping_title()),
@@ -290,14 +276,13 @@ impl Sidebar {
             .into()
         };
         // 发现/映射/插件错误均经 messages 原生弹窗投递，侧栏不再内联错误块。
-        let content = column![brand].spacing(24);
-        let navigation: Element<'_, Message> = content
-            .extend([
-                devices,
-                control_text::caption(palette, message::ui_workspace()).into(),
-                navigation.into(),
-            ])
-            .into();
+        let navigation: Element<'_, Message> = column![
+            devices,
+            control_text::caption(palette, message::ui_workspace()),
+            navigation,
+        ]
+        .spacing(24)
+        .into();
         let (scrollbar_inset, content_inset) = control_layout::panel_scroll_insets(palette, 20.0);
         let settings = button::view(
             palette,
@@ -625,13 +610,11 @@ fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
         .replacen("<rect ", &fill, 1)
 }
 
-fn gamepad(palette: Palette, size: u32) -> graphics::Graphic {
-    graphics::operation_icon(navigation::GAMEPAD, size, palette.curve)
-}
-
 fn navigation_icon(palette: Palette, page: Page) -> graphics::Graphic {
     let data = match page {
-        Page::Mapping => return gamepad(palette, SIDEBAR_ICON_SIZE),
+        Page::Mapping => {
+            return graphics::operation_icon(navigation::GAMEPAD, SIDEBAR_ICON_SIZE, palette.curve);
+        }
         Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
