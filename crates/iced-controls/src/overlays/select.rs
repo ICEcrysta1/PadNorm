@@ -27,7 +27,7 @@ use iced::widget::text;
 use super::anchored::Anchor;
 use super::anchored::Anchored;
 use super::anchored::Content;
-use super::anchored::Scrollbar;
+use super::scrollbar::Scrollbar;
 use crate::button;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
