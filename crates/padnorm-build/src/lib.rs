@@ -1,6 +1,7 @@
 //! 工作区共用的 Cargo 构建辅助接口。
 
 use std::env;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -17,6 +18,51 @@ pub fn profile_dir(out: &Path) -> io::Result<&Path> {
         .find(|path| path.ends_with("build"))
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))
+}
+
+/// 定位构建 Windows 产物使用的 LLVM-MinGW 工具链。
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+pub fn llvm_mingw_compiler() -> io::Result<PathBuf> {
+    println!("cargo:rerun-if-env-changed=PATH");
+    let compiler = env::var_os("PATH")
+        .iter()
+        .flat_map(env::split_paths)
+        .map(|directory| directory.join("x86_64-w64-mingw32-clang.exe"))
+        .find(|path| path.is_file())
+        .ok_or_else(|| io::Error::other("请将 LLVM-MinGW 的 bin 加入 PATH"))?;
+    println!("cargo:rerun-if-changed={}", compiler.display());
+    Ok(compiler)
+}
+
+/// 在 Cargo 的输出目录生成并编译 Windows 资源。
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "在 Cargo 的 OUT_DIR 生成资源定义"
+)]
+pub fn compile_windows_resource(
+    compiler: &Path,
+    out: &Path,
+    name: &str,
+    resource: &str,
+) -> io::Result<PathBuf> {
+    let windres = compiler.with_file_name("x86_64-w64-mingw32-windres.exe");
+    println!("cargo:rerun-if-changed={}", windres.display());
+    let source = format!("{name}.rc");
+    let object = format!("{name}.o");
+    fs::write(out.join(&source), resource)?;
+    let status = Command::new(windres)
+        .current_dir(out)
+        .arg("-I")
+        .arg(env::current_dir()?)
+        .args(["-i", &source, "-o", &object, "-O", "coff"])
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "编译 Windows 资源 {name} 失败（{status}）"
+        )));
+    }
+    Ok(out.join(object))
 }
 
 /// 将仓库的第三方许可声明复制到程序同级。

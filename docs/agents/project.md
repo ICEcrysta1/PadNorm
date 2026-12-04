@@ -22,7 +22,7 @@ Vision_output/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
 │   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖及 Python 脚本辅助
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   ├── src/lib.rs                  定位 Python 并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
+│   │   ├── src/lib.rs                  定位 Python 和 LLVM-MinGW、编译 Windows 资源并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
 │   │   └── scripts/
 │   │       └── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
@@ -276,7 +276,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
-├── build.rs                            通过 padnorm-build 将第三方许可清单复制到主程序同级
+├── build.rs                            嵌入 Windows 程序显示名和版本，将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/

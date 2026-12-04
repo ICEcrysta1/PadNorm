@@ -1,7 +1,6 @@
 //! Windows 进程清单及 SDL3 和 LLVM-MinGW 运行库的 Cargo 构建入口。
 
 use std::env;
-use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -18,8 +17,6 @@ fn main() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
         return Err(io::Error::other("SDL3 运行库仅支持 Windows x64"));
     }
-    println!("cargo:rerun-if-env-changed=PATH");
-
     let out = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
@@ -32,13 +29,7 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("准备 SDL3 运行库失败"));
     }
 
-    let compiler = env::var_os("PATH")
-        .iter()
-        .flat_map(env::split_paths)
-        .map(|directory| directory.join("x86_64-w64-mingw32-clang.exe"))
-        .find(|path| path.is_file())
-        .ok_or_else(|| io::Error::other("请将 LLVM-MinGW 的 bin 加入 PATH"))?;
-    println!("cargo:rerun-if-changed={}", compiler.display());
+    let compiler = padnorm_build::llvm_mingw_compiler()?;
     build_manifest(&compiler, &out)?;
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static:+whole-archive=padnorm_windows_manifest");
@@ -76,37 +67,20 @@ fn main() -> io::Result<()> {
 }
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "在 Cargo 的 OUT_DIR 生成 Windows 链接资源"
-)]
 fn build_manifest(compiler: &Path, out: &Path) -> io::Result<()> {
-    let manifest_dir = env::current_dir()?;
-    let windres = compiler.with_file_name("x86_64-w64-mingw32-windres.exe");
     let archiver = compiler.with_file_name("llvm-ar.exe");
     println!("cargo:rerun-if-changed=padnorm.manifest");
-    println!("cargo:rerun-if-changed={}", windres.display());
     println!("cargo:rerun-if-changed={}", archiver.display());
-    fs::write(out.join("windows-utf8.rc"), b"1 24 \"padnorm.manifest\"\n")?;
-    let status = Command::new(windres)
-        .current_dir(out)
-        .arg("-I")
-        .arg(manifest_dir)
-        .args([
-            "-i",
-            "windows-utf8.rc",
-            "-o",
-            "windows-utf8.o",
-            "-O",
-            "coff",
-        ])
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other("编译 Windows UTF-8 进程清单失败"));
-    }
+    let object = padnorm_build::compile_windows_resource(
+        compiler,
+        out,
+        "windows-utf8",
+        "1 24 \"padnorm.manifest\"\n",
+    )?;
     let status = Command::new(archiver)
         .current_dir(out)
-        .args(["crs", "libpadnorm_windows_manifest.a", "windows-utf8.o"])
+        .args(["crs", "libpadnorm_windows_manifest.a"])
+        .arg(object)
         .status()?;
     if !status.success() {
         return Err(io::Error::other("打包 Windows UTF-8 进程清单失败"));
