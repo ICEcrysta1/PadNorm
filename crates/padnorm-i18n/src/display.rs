@@ -5,7 +5,6 @@ use std::fmt;
 use super::message;
 
 pub const APP_NAME: &str = "PadNorm";
-pub const APP_BRAND: &str = "PadNorm / CONTROL";
 pub const HERTZ: &str = " Hz";
 pub const MICROSECONDS: &str = " µs";
 pub const PERCENT_SCALE_LABELS: (&str, &str, &str) = ("0", "100", "100%");
