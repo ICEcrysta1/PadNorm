@@ -209,7 +209,7 @@ pub(super) fn profile_bar<'a>(
         .style(move |_| container::Style {
             background: Some(palette.control.into()),
             border: Border {
-                radius: 6.0.into(),
+                radius: palette.radii.card.into(),
                 ..Border::default()
             },
             ..Default::default()

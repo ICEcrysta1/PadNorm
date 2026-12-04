@@ -1,8 +1,13 @@
 use std::cell::Cell;
 
+use iced::Color;
+use iced::Rectangle;
 use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::clipboard;
+use iced::advanced::renderer;
+use iced::advanced::renderer::Headless;
 use iced::keyboard;
 
 use super::*;
@@ -57,12 +62,17 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
 #[test]
 #[ignore = "需要 GPU 的下拉选择事件回归"]
 fn command_wheel_and_menu_click_send_values_to_the_caller() {
-    let renderer = headless_renderer();
+    let mut renderer = headless_renderer();
     let size = Size::new(320.0, 240.0);
     let origin = Point::new(20.0, 20.0);
     let builds = Cell::new(0);
     let control = dropdown(
-        Style::default(),
+        Style {
+            background: Color::WHITE,
+            control_outline: Color::WHITE,
+            select_trigger_radius: 12.0.into(),
+            ..Style::default()
+        },
         &[10_u8, 20, 30],
         Some(20),
         Some(std::convert::identity),
@@ -72,6 +82,10 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             button::raw(space().height(20))
                 .width(Fill)
                 .padding(Padding::ZERO)
+                .style(|_, _| button::Style {
+                    background: Some(Color::WHITE.into()),
+                    ..button::Style::default()
+                })
         },
     );
     let mut view = View::new(control, &renderer, size, origin);
@@ -119,6 +133,21 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         let menu = overlay.as_overlay_mut();
         let node = menu.layout(&renderer, size);
         assert_eq!(builds.get(), 3);
+        renderer.reset(Rectangle::with_size(size));
+        menu.draw(
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+        );
+        let pixels = Headless::screenshot(&mut renderer, Size::new(320, 240), 1.0, Color::BLACK);
+        let corner = node.bounds();
+        let pixel = |x: usize, y: usize| {
+            pixels.as_chunks::<4>().0[(corner.y as usize + y) * 320 + corner.x as usize + x][0]
+        };
+        assert_eq!(pixel(2, 2), 0);
+        assert_eq!(pixel(8, 6), 255);
         let row = Layout::new(&node)
             .children()
             .next()

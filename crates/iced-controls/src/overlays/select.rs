@@ -15,6 +15,7 @@ use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::mouse;
 use iced::advanced::widget;
+use iced::border::Radius;
 use iced::widget::Button;
 use iced::widget::Column;
 use iced::widget::container;
@@ -227,7 +228,16 @@ fn option_row<'a, Message: 'a>(
         })
 }
 
-fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'a, Message> {
+fn menu<'a, Message: 'a>(
+    palette: Style,
+    radius: Radius,
+    rows: Column<'a, Message>,
+) -> Element<'a, Message> {
+    // 选项底色只能矩形裁切，给弧角和描边留出足够的内边距。
+    let corner = <[f32; 4]>::from(radius).into_iter().fold(0.0, f32::max);
+    let inset = corner
+        - (corner - palette.dimensions.outline_width).max(0.0) * std::f32::consts::FRAC_1_SQRT_2;
+    let padding = palette.dimensions.select_panel_padding;
     container(
         crate::layout::scroll_column(
             palette,
@@ -237,13 +247,18 @@ fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'
         .width(Fill),
     )
     .width(Fill)
-    .padding(palette.dimensions.select_panel_padding)
+    .padding(Padding {
+        top: padding.top.max(inset),
+        right: padding.right.max(inset),
+        bottom: padding.bottom.max(inset),
+        left: padding.left.max(inset),
+    })
     .style(move |_| container::Style {
         background: Some(palette.background.into()),
         border: Border {
             color: palette.control_outline,
             width: palette.dimensions.outline_width,
-            radius: palette.select_panel_radius,
+            radius,
         },
         ..container::Style::default()
     })
@@ -270,7 +285,7 @@ where
     let menu_selection = selected.clone();
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
-    let build_menu = move || {
+    let build_menu = move |anchor: Anchor| {
         let Some(menu_select) = menu_select else {
             return space().into();
         };
@@ -281,7 +296,11 @@ where
                 .on_press_with(move || select(options[index].clone()))
                 .into()
         });
-        menu(palette, Column::with_children(rows).width(Fill))
+        menu(
+            palette,
+            anchor.trigger_radius(palette.select_trigger_radius),
+            Column::with_children(rows).width(Fill),
+        )
     };
     let header = header.on_press_maybe(enabled.then_some(()));
     Element::new(

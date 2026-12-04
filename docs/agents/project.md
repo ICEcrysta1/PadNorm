@@ -39,7 +39,7 @@ Vision_output/
 │   │   │   ├── lib.rs                声明职责模块并重导出公开接口
 │   │   │   ├── buttons/              mod.rs、按钮、分段按钮与开关
 │   │   │   ├── fields/               mod.rs、单行输入、数值草稿、滑块与曲线预览
-│   │   │   ├── overlays/             mod.rs、内部锚定弹层、三点菜单与下拉选择
+│   │   │   ├── overlays/             mod.rs、内部锚定弹层、三点菜单与下拉选择，弹层外框使用触发控件圆角
 │   │   │   ├── interaction/          mod.rs、输入锁定与事件转发、稳定键排序与换位动画
 │   │   │   ├── graphics/
 │   │   │   │   ├── mod.rs            SVG、图像与光效的公开接口及用法
@@ -99,7 +99,7 @@ Vision_output/
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
+│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、带插件GUID的诊断、含可选单触点的输入帧、输出帧与内置Processor的配置校验、处理及复位契约
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 │   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
@@ -155,7 +155,7 @@ crates/padnorm-core/
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、返回值转换与异步任务取消
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调及主题值反序列化、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
@@ -397,7 +397,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
 │   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
-│   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材、手柄光效样式和插件颜色覆盖校验，继承控件包尺寸和圆角
+│   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材和手柄光效样式，应用插件配色并将圆角分类映射到公共控件和页面卡片
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/

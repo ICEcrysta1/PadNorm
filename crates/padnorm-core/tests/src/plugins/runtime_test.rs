@@ -34,10 +34,18 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         r#"
             return { theme = function(id, host)
                 assert(id == 'violet')
-                assert(host.language == 'ja')
                 assert(host.config.dark == true)
+                if host.language == 'en' then
+                    return { blue = 0x919bcc }
+                end
+                if host.language == 'fr' then
+                    return { radii = { select_option = 3 } }
+                end
+                assert(host.language == 'ja')
                 return { background = 0x14151b, blue = 0x919bcc,
-                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa }
+                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
+                         radii = { control = 0, panel = 11.5,
+                                   segment_option = 4.5, select_option = 2 } }
             end }
         "#,
     );
@@ -78,6 +86,21 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert_eq!(colors.success_foreground, None);
     assert_eq!(colors.mapping_icon_foreground, None);
     assert_eq!(colors.controller_foreground, None);
+    assert_eq!(
+        colors.radii,
+        padnorm_plugin_api::ThemeRadii {
+            control: Some(0.0),
+            panel: Some(11.5),
+            segment_option: Some(4.5),
+            select_option: Some(2.0),
+            ..Default::default()
+        }
+    );
+    let legacy = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
+    assert_eq!(legacy.radii, padnorm_plugin_api::ThemeRadii::default());
+    let dropdown = load_theme(&registry, &selection, crate::settings::Language::Fr).unwrap();
+    assert_eq!(dropdown.radii.segment_option, None);
+    assert_eq!(dropdown.radii.select_option, Some(3.0));
     registry.preferences.insert(
         selection.plugin.clone(),
         crate::plugins::preferences::Preference {
@@ -104,6 +127,15 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     )
     .unwrap();
     assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+    // 非有限值必须在写入 JSON 前拒绝，否则会被当作未提供的圆角。
+    for invalid in ["-1", "0 / 0", "math.huge", "1e100"] {
+        std::fs::write(
+            directory.join("main.lua"),
+            format!("return {{theme=function() return {{radii={{control={invalid}}}}} end}}"),
+        )
+        .unwrap();
+        assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+    }
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }

@@ -99,7 +99,7 @@ pub fn selection_summary<'a, Message: 'a>(
     .into()
 }
 
-/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色。
+/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
 fn scrollable_style(
     palette: impl Into<Style>,
     iced_theme: &iced::Theme,
@@ -110,7 +110,9 @@ fn scrollable_style(
     style.vertical_rail.background = None;
     style.horizontal_rail.background = None;
     style.vertical_rail.scroller.background = palette.drag_handle.into();
+    style.vertical_rail.scroller.border.radius = palette.scrollbar_radius;
     style.horizontal_rail.scroller.background = palette.drag_handle.into();
+    style.horizontal_rail.scroller.border.radius = palette.scrollbar_radius;
     style
 }
 

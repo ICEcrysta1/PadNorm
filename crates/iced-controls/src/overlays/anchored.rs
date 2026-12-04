@@ -1,7 +1,5 @@
 //! 锚定弹层的公共状态、事件委托与鼠标隔离；调用方提供内容、定位和自身快捷操作。
 
-use std::cell::LazyCell;
-
 use iced::Element;
 use iced::Event;
 use iced::Length;
@@ -19,6 +17,7 @@ use iced::advanced::mouse;
 use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::widget;
+use iced::border::Radius;
 use iced::keyboard;
 use iced::touch;
 use iced::widget::Button;
@@ -31,6 +30,19 @@ pub(super) struct Anchor {
     pub(super) content: Rectangle,
 }
 
+impl Anchor {
+    /// 与 Iced 绘制触发器时的半径上限一致。
+    pub(super) fn trigger_radius(self, radius: Radius) -> Radius {
+        let limit = self.bounds.width.min(self.bounds.height) / 2.0;
+        Radius {
+            top_left: radius.top_left.min(limit),
+            top_right: radius.top_right.min(limit),
+            bottom_right: radius.bottom_right.min(limit),
+            bottom_left: radius.bottom_left.min(limit),
+        }
+    }
+}
+
 type ContentLayout<'a, Message> = dyn Fn(
         &mut dyn Widget<Message, Theme, Renderer>,
         &mut widget::Tree,
@@ -41,8 +53,7 @@ type ContentLayout<'a, Message> = dyn Fn(
     + 'a;
 type Shortcut<'a, Message> = dyn Fn(&Event, keyboard::Modifiers, Rectangle, mouse::Cursor, &mut Shell<'_, Message>) -> bool
     + 'a;
-type Content<'a, Message> =
-    LazyCell<Element<'a, Message>, Box<dyn FnOnce() -> Element<'a, Message> + 'a>>;
+type ContentBuilder<'a, Message> = dyn FnOnce(Anchor) -> Element<'a, Message> + 'a;
 
 #[derive(Default)]
 struct State {
@@ -52,7 +63,8 @@ struct State {
 
 pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
-    content: Content<'a, Message>,
+    content: Option<Element<'a, Message>>,
+    build_content: Option<Box<ContentBuilder<'a, Message>>>,
     position: Box<ContentLayout<'a, Message>>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
     enabled: bool,
@@ -60,7 +72,7 @@ pub(super) struct Anchored<'a, Message> {
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
         trigger: Button<'a, ()>,
-        content: impl FnOnce() -> Element<'a, Message> + 'a,
+        content: impl FnOnce(Anchor) -> Element<'a, Message> + 'a,
         position: impl Fn(
             &mut dyn Widget<Message, Theme, Renderer>,
             &mut widget::Tree,
@@ -72,7 +84,8 @@ impl<'a, Message> Anchored<'a, Message> {
     ) -> Self {
         Self {
             trigger: trigger.into(),
-            content: LazyCell::new(Box::new(content)),
+            content: None,
+            build_content: Some(Box::new(content)),
             position: Box::new(position),
             on_shortcut: None,
             enabled: true,
@@ -112,7 +125,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     fn children(&self) -> Vec<widget::Tree> {
         vec![
             widget::Tree::new(&self.trigger),
-            LazyCell::get(&self.content).map_or_else(widget::Tree::empty, widget::Tree::new),
+            self.content
+                .as_ref()
+                .map_or_else(widget::Tree::empty, widget::Tree::new),
         ]
     }
 
@@ -121,7 +136,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             tree.state.downcast_mut::<State>().open = false;
         }
         tree.children[0].diff(&self.trigger);
-        if let Some(content) = LazyCell::get(&self.content) {
+        if let Some(content) = &self.content {
             tree.children[1].diff(content);
         }
     }
@@ -245,30 +260,32 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         translation: Vector,
     ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
         let open = &mut tree.state.downcast_mut::<State>().open;
-        (*open).then(|| {
-            let pending = LazyCell::get(&self.content).is_none();
-            let content = LazyCell::force_mut(&mut self.content);
-            let tree = &mut tree.children[1];
-            if pending {
-                tree.diff(&*content);
-            }
-            #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
-            let trigger = layout
-                .children()
-                .next()
-                .expect("弹层触发器布局必须包含内容节点");
-            overlay::Element::new(Box::new(Panel {
-                content,
-                tree,
-                open,
-                anchor: Anchor {
-                    bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-                    content: trigger.bounds() + translation,
-                },
-                position: self.position.as_ref(),
-                parent_viewport: *viewport,
-            }))
-        })
+        if !*open {
+            return None;
+        }
+        #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
+        let trigger = layout
+            .children()
+            .next()
+            .expect("弹层触发器布局必须包含内容节点");
+        let anchor = Anchor {
+            bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
+            content: trigger.bounds() + translation,
+        };
+        let tree = &mut tree.children[1];
+        if let Some(build_content) = self.build_content.take() {
+            let content = build_content(anchor);
+            tree.diff(&content);
+            self.content = Some(content);
+        }
+        Some(overlay::Element::new(Box::new(Panel {
+            content: self.content.as_mut()?,
+            tree,
+            open,
+            anchor,
+            position: self.position.as_ref(),
+            parent_viewport: *viewport,
+        })))
     }
 }
 

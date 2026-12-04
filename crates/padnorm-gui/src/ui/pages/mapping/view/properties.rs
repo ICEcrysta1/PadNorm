@@ -662,7 +662,7 @@ fn stick_fields<'a>(
             border: Border {
                 color: palette.control_outline,
                 width: 1.0,
-                radius: 6.0.into(),
+                radius: palette.radii.card.into(),
             },
             ..container::Style::default()
         });
