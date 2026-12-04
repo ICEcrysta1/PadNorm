@@ -228,8 +228,8 @@ impl Sidebar {
         let navigation = column(
             [
                 (Page::Mapping, message::mapping_title()),
-                (Page::OtherConfig, message::other_configuration_title()),
                 (Page::Plugin, message::plugin_title()),
+                (Page::OtherConfig, message::other_configuration_title()),
             ]
             .into_iter()
             .map(|(page, title)| {
