@@ -100,7 +100,7 @@ pub fn selection_summary<'a, Message: 'a>(
 }
 
 /// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
-fn scrollable_style(
+pub(super) fn scrollable_style(
     palette: impl Into<Style>,
     iced_theme: &iced::Theme,
     status: scrollable::Status,

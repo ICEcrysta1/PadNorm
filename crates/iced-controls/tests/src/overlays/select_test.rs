@@ -3,7 +3,6 @@ use std::cell::Cell;
 use iced::Color;
 use iced::Rectangle;
 use iced::advanced::Layout;
-use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::clipboard;
 use iced::advanced::renderer;
@@ -70,7 +69,9 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         Style {
             background: Color::WHITE,
             control_outline: Color::WHITE,
+            drag_handle: Color::BLACK,
             select_trigger_radius: 12.0.into(),
+            scrollbar_radius: 0.0.into(),
             ..Style::default()
         },
         &[10_u8, 20, 30],
@@ -131,47 +132,94 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
     {
         let mut overlay = view.overlay(&renderer).expect("点击触发器应打开下拉");
         let menu = overlay.as_overlay_mut();
-        let node = menu.layout(&renderer, size);
+        // 给菜单留 55px，三条 20px 的选项会触发滚动条。
+        let node = menu.layout(&renderer, Size::new(size.width, 105.0));
         assert_eq!(builds.get(), 3);
-        renderer.reset(Rectangle::with_size(size));
-        menu.draw(
-            &mut renderer,
-            &Theme::Dark,
-            &renderer::Style::default(),
-            Layout::new(&node),
-            mouse::Cursor::Unavailable,
-        );
-        let pixels = Headless::screenshot(&mut renderer, Size::new(320, 240), 1.0, Color::BLACK);
+        let snapshot = |menu: &dyn overlay::Overlay<u8, Theme, Renderer>,
+                        renderer: &mut Renderer| {
+            renderer.reset(Rectangle::with_size(size));
+            menu.draw(
+                renderer,
+                &Theme::Dark,
+                &renderer::Style::default(),
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+            );
+            Headless::screenshot(renderer, Size::new(320, 240), 1.0, Color::BLACK)
+        };
         let corner = node.bounds();
-        let pixel = |x: usize, y: usize| {
+        let pixel = |pixels: &[u8], x: usize, y: usize| {
             pixels.as_chunks::<4>().0[(corner.y as usize + y) * 320 + corner.x as usize + x][0]
         };
-        assert_eq!(pixel(2, 2), 0);
-        assert_eq!(pixel(8, 6), 255);
-        let row = Layout::new(&node)
+        let pixels = snapshot(menu, &mut renderer);
+        assert_eq!(pixel(&pixels, 2, 2), 0);
+        assert_eq!(pixel(&pixels, 8, 6), 255);
+        let right = corner.width as usize;
+        let inner_edge = right - 1;
+        let thumb_end = inner_edge - 4;
+        let thumb_start = thumb_end - 4;
+        assert_eq!(pixel(&pixels, thumb_start + 2, 4), 255);
+        assert_eq!(pixel(&pixels, thumb_start + 2, 5), 0);
+        assert_eq!(pixel(&pixels, thumb_start - 1, 14), 255);
+        assert_eq!(pixel(&pixels, thumb_start, 14), 0);
+        assert_eq!(pixel(&pixels, thumb_end - 1, 14), 0);
+        assert_eq!(pixel(&pixels, thumb_end, 14), 255);
+        let scroll = Layout::new(&node)
             .children()
             .next()
-            .unwrap()
+            .expect("下拉必须布局滚动区");
+        let viewport = scroll.bounds();
+        let row = scroll
             .children()
             .next()
             .unwrap()
             .children()
             .next()
             .expect("下拉必须布局首项")
-            .bounds()
-            .center();
+            .bounds();
+        // 首项仍紧贴原来的圆角内边距。额外留白只用于滑块。
+        let option_inset = 12.0 - 11.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert!((row.y - corner.y - option_inset).abs() < 0.01);
+        // 滑块距离选项边缘以及外框描边内缘都应是 4px。
+        assert!((row.x + row.width - corner.x - (thumb_start - 4) as f32).abs() < 0.01);
         let mut messages = Vec::new();
-        for event in &click {
+        let thumb_x = corner.x + thumb_start as f32 + 2.0;
+        let start = Point::new(thumb_x, corner.y + 10.0);
+        let end = Point::new(thumb_x, corner.y + corner.height - 5.0);
+        for (event, cursor) in [
+            (click[0].clone(), start),
+            (
+                Event::Mouse(mouse::Event::CursorMoved { position: end }),
+                end,
+            ),
+            (click[1].clone(), end),
+        ] {
             menu.update(
-                event,
+                &event,
                 Layout::new(&node),
-                mouse::Cursor::Available(row),
+                mouse::Cursor::Available(cursor),
                 &renderer,
                 &mut clipboard::Null,
                 &mut Shell::new(&mut messages),
             );
         }
-        assert_eq!(messages, [10]);
+        let pixels = snapshot(menu, &mut renderer);
+        let bottom = corner.height as usize - 5;
+        assert_eq!(pixel(&pixels, thumb_start + 2, bottom - 1), 0);
+        assert_eq!(pixel(&pixels, thumb_start + 2, bottom), 255);
+
+        let last_option = Point::new(row.center().x, viewport.y + viewport.height - 8.0);
+        for event in &click {
+            menu.update(
+                event,
+                Layout::new(&node),
+                mouse::Cursor::Available(last_option),
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+            );
+        }
+        assert_eq!(messages, [30]);
     }
     assert!(view.overlay(&renderer).is_none());
 }

@@ -43,6 +43,7 @@ pub struct Dimensions {
     pub icon_select_arrow_size: f32,
     pub icon_select_padding: Padding,
     pub select_panel_padding: Padding,
+    /// 滑块与选项边缘、右侧描边内缘和上下滚动端的最小间距。
     pub select_scrollbar_spacing: f32,
 
     // 滑块与数值输入。
