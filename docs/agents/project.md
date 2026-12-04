@@ -395,10 +395,10 @@ crates/padnorm-gui/
 │   │   │           ├── info.svg             从Pen导出的详情提示图标
 │   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
 │   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
-│   │   ├── titlebar/                   自定义左侧顶栏与Windows原生标题按钮
+│   │   ├── titlebar/                   自定义顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
-│   │   │   └── view.rs                顶栏视图、拖动与双击入口、系统按钮占位
+│   │   │   └── view.rs                居中显示窗口标题、拖动与双击入口、系统按钮占位
 │   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材和手柄光效样式，应用插件配色并将圆角分类映射到公共控件和页面卡片
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载

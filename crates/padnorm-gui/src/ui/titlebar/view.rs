@@ -1,4 +1,4 @@
-//! 自定义左侧标题栏，并为原生按钮保留透明区域。
+//! 居中显示窗口标题，并为原生按钮保留透明区域。
 
 use iced_controls::Element;
 use iced_controls::interaction::mouse_area;
@@ -18,9 +18,9 @@ use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 impl Titlebar {
-    pub(in crate::ui) fn view(&self, palette: Palette) -> Element<'_, Message> {
+    pub(in crate::ui) fn view(&self, palette: Palette, title: String) -> Element<'_, Message> {
         let content = container(
-            text(padnorm_i18n::display::APP_NAME)
+            text(title)
                 .size(theme::TEXT_SIZE)
                 .font(Font {
                     weight: font::Weight::Medium,
@@ -28,12 +28,10 @@ impl Titlebar {
                 })
                 .color(palette.text),
         )
-        .width(Fill)
+        .center_x(Fill)
         .height(self.height)
-        .padding(Padding {
-            left: 12.0,
-            ..Padding::ZERO
-        })
+        // 左侧补齐右侧按钮的宽度，让标题相对整个窗口居中。
+        .padding(Padding::ZERO.left(self.buttons_width))
         .align_y(alignment::Vertical::Center)
         .style(move |_| container::background(palette.background));
 

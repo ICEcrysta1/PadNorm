@@ -705,7 +705,9 @@ impl Window {
             })
             .style(move |_| container::background(palette.background));
         sensor(column![
-            self.titlebar.view(palette).map(Message::Titlebar),
+            self.titlebar
+                .view(palette, self.title())
+                .map(Message::Titlebar),
             body
         ])
         .on_resize(Message::WindowSizeChanged)
