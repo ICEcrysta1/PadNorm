@@ -191,7 +191,7 @@ fn source_row(
         .style(move |_| container::Style {
             background: Some(palette.accent_background.into()),
             border: Border {
-                radius: palette.radii.card.into(),
+                radius: palette.radii.control.into(),
                 ..Border::default()
             },
             ..container::Style::default()
