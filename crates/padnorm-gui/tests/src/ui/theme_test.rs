@@ -18,7 +18,7 @@ fn theme_radii_apply_to_each_component_group() {
     let mut palette = Palette::default();
     let defaults = Style::from(palette);
     assert_eq!(defaults.segment_radius, Radius::from(4.0));
-    assert_eq!(defaults.select_option_radius, Radius::from(0.0));
+    assert_eq!(defaults.select_option_radius, Radius::from(4.0));
     assert_eq!(defaults.toggle_thumb_radius, Radius::from(6.0));
 
     palette.apply(
