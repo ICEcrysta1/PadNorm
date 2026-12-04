@@ -1,6 +1,7 @@
 //! 工作区共用的 Cargo 构建辅助接口。
 
 use std::env;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -17,6 +18,69 @@ pub fn profile_dir(out: &Path) -> io::Result<&Path> {
         .find(|path| path.ends_with("build"))
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))
+}
+
+/// 查找 Cargo 配置为当前目标选用的构建工具。
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+pub fn target_tool(tool: &str) -> io::Result<PathBuf> {
+    let target = env::var("TARGET").map_err(|_| io::Error::other("Cargo 未提供 TARGET"))?;
+    let target_key = target.replace('-', "_");
+    let keys = [
+        format!("{tool}_{target}"),
+        format!("{tool}_{target_key}"),
+        tool.into(),
+    ];
+    for key in &keys {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    println!("cargo:rerun-if-env-changed=PATH");
+    let (key, program) = keys
+        .iter()
+        .find_map(|key| env::var_os(key).map(|program| (key, program)))
+        .ok_or_else(|| io::Error::other(format!("未配置 {target} 的构建工具 {tool}")))?;
+    let program = Path::new(&program);
+    let find_executable = |mut path: PathBuf| {
+        if cfg!(windows) && !path.is_file() {
+            path.as_mut_os_string().push(env::consts::EXE_SUFFIX);
+        }
+        path.is_file().then_some(path)
+    };
+    let executable = if program.is_absolute() || program.components().count() > 1 {
+        find_executable(program.to_path_buf())
+    } else {
+        env::var_os("PATH")
+            .iter()
+            .flat_map(env::split_paths)
+            .find_map(|directory| find_executable(directory.join(program)))
+    }
+    .ok_or_else(|| io::Error::other(format!("找不到 {key} 指定的工具 {}", program.display())))?;
+    std::path::absolute(executable)
+}
+
+/// 在 Cargo 的输出目录生成并编译 Windows 资源。
+#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "在 Cargo 的 OUT_DIR 生成资源定义"
+)]
+pub fn compile_windows_resource(out: &Path, name: &str, resource: &str) -> io::Result<PathBuf> {
+    let windres = target_tool("WINDRES")?;
+    println!("cargo:rerun-if-changed={}", windres.display());
+    let source = format!("{name}.rc");
+    let object = format!("{name}.o");
+    fs::write(out.join(&source), resource)?;
+    let status = Command::new(windres)
+        .current_dir(out)
+        .arg("-I")
+        .arg(env::current_dir()?)
+        .args(["-i", &source, "-o", &object, "-O", "coff"])
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "编译 Windows 资源 {name} 失败（{status}）"
+        )));
+    }
+    Ok(out.join(object))
 }
 
 /// 将仓库的第三方许可声明复制到程序同级。

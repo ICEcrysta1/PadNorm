@@ -40,6 +40,7 @@ use padnorm_core::integrations::errors::to_text;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Event;
 use padnorm_core::integrations::output::Output;
+use padnorm_i18n::display::APP_NAME;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
@@ -339,7 +340,7 @@ pub(super) fn run(
         },
         Window::view,
     )
-    .title(padnorm_i18n::display::APP_NAME)
+    .title(Window::title)
     .window(window::Settings {
         size,
         min_size: Some(MIN_WINDOW_SIZE),
@@ -431,6 +432,13 @@ fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> 
 }
 
 impl Window {
+    fn title(&self) -> String {
+        self.left_sidebar.selected_model().map_or_else(
+            || APP_NAME.to_owned(),
+            |model| format!("{} - {APP_NAME}", model.name),
+        )
+    }
+
     fn update<F>(&mut self, message: Message, wait_for_core: impl FnOnce() -> F) -> Task<Message>
     where
         F: Future<Output = ()> + Send + 'static,

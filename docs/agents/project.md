@@ -10,7 +10,7 @@
 Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
-├── .cargo/config.toml                  Cargo成品与编译缓存目录、LLVM-MinGW编译工具
+├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
@@ -22,7 +22,7 @@ Vision_output/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
 │   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖及 Python 脚本辅助
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   ├── src/lib.rs                  定位 Python 并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
+│   │   ├── src/lib.rs                  定位 Python 和 LLVM-MinGW、编译 Windows 资源并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
 │   │   └── scripts/
 │   │       └── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
@@ -276,7 +276,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
-├── build.rs                            通过 padnorm-build 将第三方许可清单复制到主程序同级
+├── build.rs                            嵌入 Windows 程序显示名和版本，将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/
@@ -291,7 +291,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 三栏布局与属性栏、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、按当前手柄型号更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明

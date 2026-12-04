@@ -11,11 +11,9 @@ use files::copy_if_changed;
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
+    let target_os = env::var("CARGO_CFG_TARGET_OS");
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64")
-        || !matches!(
-            env::var("CARGO_CFG_TARGET_OS").as_deref(),
-            Ok("windows" | "linux")
-        )
+        || !matches!(target_os.as_deref(), Ok("windows" | "linux"))
     {
         return Ok(());
     }
@@ -29,7 +27,13 @@ fn main() -> io::Result<()> {
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
     let profile = padnorm_build::profile_dir(&out)?;
+    let windows_compiler = (target_os.as_deref() == Ok("windows"))
+        .then(|| padnorm_build::target_tool("CC"))
+        .transpose()?;
     let built = padnorm_build::run_python(|python| {
+        if let Some(compiler) = &windows_compiler {
+            python.env("CC", compiler);
+        }
         python
             .arg(script)
             .arg(profile)
