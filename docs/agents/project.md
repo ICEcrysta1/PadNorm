@@ -10,7 +10,7 @@
 Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
-├── .cargo/config.toml                  Cargo成品与编译缓存目录、LLVM-MinGW编译工具
+├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
 ├── rust-toolchain.toml                 固定GNULLVM Rust工具链
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则

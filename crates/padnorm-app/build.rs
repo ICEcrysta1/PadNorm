@@ -13,7 +13,6 @@ fn main() -> io::Result<()> {
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn embed_windows_version_info() -> io::Result<()> {
-    let compiler = padnorm_build::llvm_mingw_compiler()?;
     let out = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
@@ -50,8 +49,7 @@ BEGIN
 END
 "#
     );
-    let object =
-        padnorm_build::compile_windows_resource(&compiler, &out, "windows-version", &resource)?;
+    let object = padnorm_build::compile_windows_resource(&out, "windows-version", &resource)?;
     println!("cargo:rustc-link-arg-bin=padnorm={}", object.display());
     Ok(())
 }

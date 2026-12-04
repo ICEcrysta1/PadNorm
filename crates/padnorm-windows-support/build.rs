@@ -29,20 +29,18 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("准备 SDL3 运行库失败"));
     }
 
-    let compiler = padnorm_build::llvm_mingw_compiler()?;
-    build_manifest(&compiler, &out)?;
+    build_manifest(&out)?;
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static:+whole-archive=padnorm_windows_manifest");
 
-    let mut unwind = compiler.with_file_name("../x86_64-w64-mingw32/bin/libunwind.dll");
-    if !unwind.try_exists()? {
-        let output = Command::new(&compiler)
-            .arg("--print-file-name=../bin/libunwind.dll")
-            .output()?;
-        if !output.status.success() {
-            return Err(io::Error::other("查找 LLVM 运行库失败"));
-        }
-        unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    let compiler = padnorm_build::target_tool("CC")?;
+    println!("cargo:rerun-if-changed={}", compiler.display());
+    let output = Command::new(compiler)
+        .arg("--print-file-name=../bin/libunwind.dll")
+        .output()?;
+    let unwind = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    if !output.status.success() || !unwind.is_absolute() || !unwind.is_file() {
+        return Err(io::Error::other("查找 LLVM 运行库失败"));
     }
 
     for (source, relative) in [
@@ -67,12 +65,11 @@ fn main() -> io::Result<()> {
 }
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-fn build_manifest(compiler: &Path, out: &Path) -> io::Result<()> {
-    let archiver = compiler.with_file_name("llvm-ar.exe");
+fn build_manifest(out: &Path) -> io::Result<()> {
+    let archiver = padnorm_build::target_tool("AR")?;
     println!("cargo:rerun-if-changed=padnorm.manifest");
     println!("cargo:rerun-if-changed={}", archiver.display());
     let object = padnorm_build::compile_windows_resource(
-        compiler,
         out,
         "windows-utf8",
         "1 24 \"padnorm.manifest\"\n",

@@ -20,18 +20,41 @@ pub fn profile_dir(out: &Path) -> io::Result<&Path> {
         .ok_or_else(|| io::Error::other("Cargo 输出路径缺少构建配置目录"))
 }
 
-/// 定位构建 Windows 产物使用的 LLVM-MinGW 工具链。
+/// 查找 Cargo 配置为当前目标选用的构建工具。
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-pub fn llvm_mingw_compiler() -> io::Result<PathBuf> {
+pub fn target_tool(tool: &str) -> io::Result<PathBuf> {
+    let target = env::var("TARGET").map_err(|_| io::Error::other("Cargo 未提供 TARGET"))?;
+    let target_key = target.replace('-', "_");
+    let keys = [
+        format!("{tool}_{target}"),
+        format!("{tool}_{target_key}"),
+        tool.into(),
+    ];
+    for key in &keys {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
     println!("cargo:rerun-if-env-changed=PATH");
-    let compiler = env::var_os("PATH")
+    let (key, program) = keys
         .iter()
-        .flat_map(env::split_paths)
-        .map(|directory| directory.join("x86_64-w64-mingw32-clang.exe"))
-        .find(|path| path.is_file())
-        .ok_or_else(|| io::Error::other("请将 LLVM-MinGW 的 bin 加入 PATH"))?;
-    println!("cargo:rerun-if-changed={}", compiler.display());
-    Ok(compiler)
+        .find_map(|key| env::var_os(key).map(|program| (key, program)))
+        .ok_or_else(|| io::Error::other(format!("未配置 {target} 的构建工具 {tool}")))?;
+    let program = Path::new(&program);
+    let find_executable = |mut path: PathBuf| {
+        if cfg!(windows) && !path.is_file() {
+            path.as_mut_os_string().push(env::consts::EXE_SUFFIX);
+        }
+        path.is_file().then_some(path)
+    };
+    let executable = if program.is_absolute() || program.components().count() > 1 {
+        find_executable(program.to_path_buf())
+    } else {
+        env::var_os("PATH")
+            .iter()
+            .flat_map(env::split_paths)
+            .find_map(|directory| find_executable(directory.join(program)))
+    }
+    .ok_or_else(|| io::Error::other(format!("找不到 {key} 指定的工具 {}", program.display())))?;
+    std::path::absolute(executable)
 }
 
 /// 在 Cargo 的输出目录生成并编译 Windows 资源。
@@ -40,13 +63,8 @@ pub fn llvm_mingw_compiler() -> io::Result<PathBuf> {
     clippy::disallowed_methods,
     reason = "在 Cargo 的 OUT_DIR 生成资源定义"
 )]
-pub fn compile_windows_resource(
-    compiler: &Path,
-    out: &Path,
-    name: &str,
-    resource: &str,
-) -> io::Result<PathBuf> {
-    let windres = compiler.with_file_name("x86_64-w64-mingw32-windres.exe");
+pub fn compile_windows_resource(out: &Path, name: &str, resource: &str) -> io::Result<PathBuf> {
+    let windres = target_tool("WINDRES")?;
     println!("cargo:rerun-if-changed={}", windres.display());
     let source = format!("{name}.rc");
     let object = format!("{name}.o");

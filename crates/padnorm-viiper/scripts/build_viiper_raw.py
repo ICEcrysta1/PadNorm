@@ -125,8 +125,8 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
     ):
         check_path(path)
 
-    cc = "x86_64-w64-mingw32-clang.exe" if windows else os.environ.get("CC") or "cc"
-    executable = shutil.which(shlex.split(cc)[0])
+    cc = os.environ.get("CC") or "cc"
+    executable = shutil.which(cc if windows else shlex.split(cc)[0])
     if executable is None:
         raise ValueError(f"无法找到 VIIPER 的 C 编译器：{cc}")
     compiler = Path(executable).absolute()

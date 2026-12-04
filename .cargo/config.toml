@@ -1,3 +1,4 @@
 [env]
 CC_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-clang"
+WINDRES_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-windres"
 AR_x86_64_pc_windows_gnullvm = "llvm-ar"
