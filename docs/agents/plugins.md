@@ -110,8 +110,12 @@ Vision_output/
 │                   │   └── contributions.rs       会话共享的插件注册快照、按采样共享原始输入、按绑定共享预解析曲线与局部参数、曲线前的轴输入、按键归属、按有效绑定选择单触点及异步贡献
 │                   ├── device/models.rs           实体输入能力与插件抽象控件身份
 │                   └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
+├── docs/plugins/                      LuaJIT SDK 的可分发内容
+│   ├── README.md                      开发、调试与发布说明
+│   ├── .luarc.json                    LuaLS 的 LuaJIT 运行时配置
+│   ├── types/padnorm.lua              Lua 插件契约的编辑器类型声明
+│   └── example/                      包含清单、配置和入口的摇杆缩放模板
 └── plugins/                           第三方子模块，不承载宿主注册逻辑
-    ├── README.md                      插件约定与接口文档入口
     └── <插件目录>/                     外置插件子模块；目录名不参与身份
         ├── manifest.yaml              必填插件GUID、插件及控件ID和名称、可选展示版本作者许可证及简介、PNG logo及控件图标路径
         ├── README.md                  插件声明项、输入输出、参数与使用说明

@@ -1,0 +1,11 @@
+fields:
+  - {id: enabled, type: toggle, value: true, name: {en: Enable, zh-hans: 启用}}
+  - id: strength
+    type: slider
+    scope: binding
+    min: 0
+    max: 100
+    step: 1
+    unit: "%"
+    value: 50
+    name: {en: Strength, zh-hans: 强度}

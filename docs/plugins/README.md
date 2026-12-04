@@ -14,6 +14,16 @@ sticks: [{id: stick, name: {en: Stick, zh-hans: 摇杆}}]
 
 [声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [主题圆角](#主题圆角) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
 
+## LuaJIT SDK
+
+在启用了 [Lua Language Server](https://luals.github.io/) 的编辑器里打开 SDK 根目录。编辑器会读取 `.luarc.json`，为 LuaJIT 语法、`host`、输入输出表及插件回调提供类型提示和检查。
+
+1. 用 [example/main.lua](./example/main.lua) 开始开发。示例用局部配置的强度缩放绑定摇杆的行程。
+2. 在 PadNorm 的插件管理页导入 [example/manifest.yaml](./example/manifest.yaml)，启用插件，在映射页的摇杆属性里选中「缩放摇杆」。移动摇杆即可检查效果。
+3. 调试时可直接编辑 `PadNorm.exe` 同级 `plugins/offline/` 中已安装的 `main.lua`，再停用并启用插件。用模板发布自己的插件时，修改 `id`、`name`，并生成新的 `guid`。
+
+PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编辑器，插件发布文件由 `manifest.yaml` 的 `files` 声明。已有 Lua 工程可复制 [类型声明](./types/padnorm.lua)，并把 `runtime.version` 设为 `LuaJIT`。
+
 ## 声明字段
 
 | 字段 | 类型 | 必填 / 默认 | 用途 |

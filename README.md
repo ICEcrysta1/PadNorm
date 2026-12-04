@@ -55,7 +55,7 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 插件使用 `manifest.yaml` 声明能力和文件清单，通过 LuaJIT 脚本处理输入；也可声明配置项，由宿主生成配置界面。
 
-- [插件开发文档](./docs/plugins/README.md)：声明格式、配置项、Lua 接口与在线发布方式。
+- [LuaJIT 插件 SDK](./docs/plugins/README.md)：可安装的模板、编辑器类型提示、接口文档与发布说明。
 - [官方直通示例](https://github.com/ICEcrysta1/padnorm_plugins/tree/main/plugins/ICE_crystal/passthrough_example)：按钮、摇杆和扳机插件的最小示例。
 
 本地安装时，在插件页面点击“从文件安装”，选择插件的 `manifest.yaml`。请仅安装来源可信的插件。
