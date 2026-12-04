@@ -8,7 +8,7 @@ use iced_controls::style::Font;
 use iced_controls::style::Style;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::ThemeColors;
+use padnorm_plugin_api::ThemeAppearance;
 use padnorm_plugin_api::ThemeRadii;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
@@ -61,10 +61,10 @@ macro_rules! palette {
 
         impl Palette {
             #[expect(clippy::disallowed_methods, reason = "将插件校验后的 RGB 转为主题色")]
-            fn from_plugin(colors: ThemeColors) -> io::Result<Self> {
+            fn from_plugin(appearance: ThemeAppearance) -> io::Result<Self> {
                 let mut palette = DEFAULT;
-                palette.radii = Radii::from_plugin(colors.radii);
-                $(if let Some(rgb) = colors.$name {
+                palette.radii = Radii::from_plugin(appearance.radii);
+                $(if let Some(rgb) = appearance.$name {
                     if rgb > 0xffffff {
                         return Err(io::Error::other(message::err_theme_color(&(stringify!($name)))));
                     }

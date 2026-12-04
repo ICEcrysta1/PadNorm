@@ -76,18 +76,18 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert_eq!(registry.themes().count(), 1);
     let runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert!(runtime.workers.iter().all(Option::is_none));
-    let colors = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
-    assert_eq!(colors.background, Some(0x14151b));
-    assert_eq!(colors.blue, Some(0x919bcc));
-    assert_eq!(colors.warning, None);
-    assert_eq!(colors.warning_text, Some(0xf2cf8a));
-    assert_eq!(colors.danger, None);
-    assert_eq!(colors.danger_text, Some(0xf2a4aa));
-    assert_eq!(colors.success_foreground, None);
-    assert_eq!(colors.mapping_icon_foreground, None);
-    assert_eq!(colors.controller_foreground, None);
+    let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
+    assert_eq!(appearance.background, Some(0x14151b));
+    assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.warning, None);
+    assert_eq!(appearance.warning_text, Some(0xf2cf8a));
+    assert_eq!(appearance.danger, None);
+    assert_eq!(appearance.danger_text, Some(0xf2a4aa));
+    assert_eq!(appearance.success_foreground, None);
+    assert_eq!(appearance.mapping_icon_foreground, None);
+    assert_eq!(appearance.controller_foreground, None);
     assert_eq!(
-        colors.radii,
+        appearance.radii,
         padnorm_plugin_api::ThemeRadii {
             control: Some(0.0),
             panel: Some(11.5),

@@ -76,7 +76,7 @@ pub(super) mod ipc {
 
     #[derive(serde::Serialize, serde::Deserialize)]
     pub(in crate::plugins) enum WorkerEvent {
-        Theme(Box<padnorm_plugin_api::ThemeColors>),
+        Theme(Box<padnorm_plugin_api::ThemeAppearance>),
         Ready,
         UpdateRequested,
         Output {

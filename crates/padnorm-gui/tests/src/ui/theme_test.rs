@@ -22,7 +22,7 @@ fn theme_radii_apply_to_each_component_group() {
     assert_eq!(defaults.toggle_thumb_radius, Radius::from(6.0));
 
     palette.apply(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             radii: ThemeRadii {
                 control: Some(0.0),
                 card: Some(12.0),
@@ -32,7 +32,7 @@ fn theme_radii_apply_to_each_component_group() {
                 track: Some(1.0),
                 ..ThemeRadii::default()
             },
-            ..ThemeColors::default()
+            ..ThemeAppearance::default()
         })
         .unwrap(),
     );
@@ -221,7 +221,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )
     };
     let original_icon = dpad_icon(palette);
-    let selected_palette = Palette::from_plugin(ThemeColors {
+    let selected_palette = Palette::from_plugin(ThemeAppearance {
         text_bright: Some(0xabcdef),
         control_outline: Some(0x010203),
         mapping_line: Some(0x789abc),
@@ -374,13 +374,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )));
         assert_eq!(page.palette.blue, DEFAULT.blue);
     }
-    let border_only = Palette::from_plugin(ThemeColors {
+    let border_only = Palette::from_plugin(ThemeAppearance {
         control_outline: Some(0x010203),
         ..Default::default()
     })
     .unwrap();
     assert_eq!(border_only.mapping_line, DEFAULT.mapping_line);
-    let line_only = Palette::from_plugin(ThemeColors {
+    let line_only = Palette::from_plugin(ThemeAppearance {
         mapping_line: Some(0x789abc),
         ..Default::default()
     })
@@ -389,13 +389,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(line_only.control_outline, DEFAULT.control_outline);
     assert_eq!(line_only.blue, DEFAULT.blue);
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             mapping_line: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
-    let outer_only = Palette::from_plugin(ThemeColors {
+    let outer_only = Palette::from_plugin(ThemeAppearance {
         controller_glow: Some(0x123456),
         ..Default::default()
     })
@@ -408,7 +408,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         outer_only.controller_inner_glow,
         DEFAULT.controller_inner_glow
     );
-    let inner_only = Palette::from_plugin(ThemeColors {
+    let inner_only = Palette::from_plugin(ThemeAppearance {
         controller_inner_glow: Some(0xabcdef),
         ..Default::default()
     })
@@ -419,14 +419,14 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     );
     assert_eq!(inner_only.controller_glow, DEFAULT.controller_glow);
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             controller_inner_glow: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             danger: Some(0x1000000),
             ..Default::default()
         })

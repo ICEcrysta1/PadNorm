@@ -227,7 +227,7 @@ pub struct ThemeDeclaration {
 /// 主题只覆盖提供的外观字段，省略项继承宿主默认值。RGB 使用 0xRRGGBB 整数。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ThemeColors {
+pub struct ThemeAppearance {
     pub background: Option<u32>,
     pub panel: Option<u32>,
     pub outline: Option<u32>,
