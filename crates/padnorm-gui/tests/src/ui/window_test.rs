@@ -762,6 +762,7 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
     assert!(preview.is_some());
     drop(window.main_page.select(preview, None));
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
+    assert_eq!(window.title(), "DualSense Edge - PadNorm");
 
     let path = GuiSettings::path_in(&window.directory);
     let directory = window.directory.clone();
@@ -783,12 +784,21 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
                 drop(window.update(invalid, ready));
                 assert_eq!(window.left_sidebar.selected_model(), preview);
 
+                drop(window.update(
+                    Message::LeftSidebar(left::Message::Select(left::Selection::Preview(
+                        "xbox_360",
+                    ))),
+                    ready,
+                ));
+                assert_eq!(window.title(), "Xbox 360 - PadNorm");
+
                 // 外部关闭 debug 后，侧栏和主页面必须同步清除预览选区。
                 files::save_file(&path, "debug: false\n", files::WriteMode::Overwrite).unwrap();
                 let updated = changes.next().await.unwrap();
                 assert!(matches!(&updated, Message::GuiConfig(Ok(config)) if !config.debug));
                 drop(window.update(updated, ready));
                 assert!(window.left_sidebar.selected_model().is_none());
+                assert_eq!(window.title(), "PadNorm");
                 assert_eq!(
                     window.main_page.selected(),
                     window.left_sidebar.selected_model().map(|model| model.id)
