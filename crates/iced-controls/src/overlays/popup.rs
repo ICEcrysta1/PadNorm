@@ -13,6 +13,7 @@ use iced::advanced::widget;
 
 use super::anchored::Anchor;
 use super::anchored::Anchored;
+use super::anchored::Content;
 use crate::button;
 use crate::style::Style;
 
@@ -33,8 +34,8 @@ pub fn panel<'a, Message: 'a>(
     let content = content.into();
     Element::new(Anchored::new(
         trigger,
-        move |anchor| {
-            crate::layout::panel(
+        move |anchor| Content {
+            element: crate::layout::panel(
                 Style {
                     panel_radius: anchor.trigger_radius(palette.button_radius),
                     ..palette
@@ -45,7 +46,8 @@ pub fn panel<'a, Message: 'a>(
             .width(Length::Shrink)
             .height(Length::Shrink)
             .padding(padding)
-            .into()
+            .into(),
+            scrollbar: None,
         },
         move |content, tree, renderer, anchor, bounds| {
             position(content, tree, renderer, anchor, bounds, padding, gap)

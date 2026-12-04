@@ -7,26 +7,16 @@ use iced::Color;
 use iced::Element;
 use iced::Event;
 use iced::Fill;
-use iced::Length;
 use iced::Padding;
 use iced::Point;
-use iced::Rectangle;
 use iced::Renderer;
 use iced::Size;
 use iced::Theme;
-use iced::Vector;
-use iced::advanced::Clipboard;
-use iced::advanced::Layout;
-use iced::advanced::Renderer as _;
-use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::mouse;
-use iced::advanced::overlay;
-use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::border::Radius;
-use iced::touch;
 use iced::widget::Button;
 use iced::widget::Column;
 use iced::widget::container;
@@ -36,6 +26,8 @@ use iced::widget::text;
 
 use super::anchored::Anchor;
 use super::anchored::Anchored;
+use super::anchored::Content;
+use super::anchored::Scrollbar;
 use crate::button;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
@@ -243,7 +235,7 @@ fn menu<'a, Message: 'a>(
     palette: Style,
     radius: Radius,
     rows: Column<'a, Message>,
-) -> Element<'a, Message> {
+) -> Content<'a, Message> {
     // 选项底色只能矩形裁切，给弧角和描边留出足够的内边距。
     let outline = palette.dimensions.outline_width;
     let corner = <[f32; 4]>::from(radius).into_iter().fold(0.0, f32::max);
@@ -270,266 +262,34 @@ fn menu<'a, Message: 'a>(
         style.vertical_rail.scroller.background = Color::TRANSPARENT.into();
         style
     });
-    container(Element::new(MenuScroll {
-        scroll,
-        top: edge_inset - top,
-        bottom: edge_inset - bottom,
-        margin,
-        width: palette.dimensions.scrollbar_width,
-        color: palette.drag_handle,
-        radius: palette.scrollbar_radius,
-    }))
-    .width(Fill)
-    .padding(Padding {
-        top,
-        right,
-        bottom,
-        left: padding.left.max(inset),
-    })
-    .style(move |_| container::Style {
-        background: Some(palette.background.into()),
-        border: Border {
-            color: palette.control_outline,
-            width: outline,
-            radius,
-        },
-        ..container::Style::default()
-    })
-    .into()
-}
-
-/// 滑块使用单独的轨道边界，列表布局和滚动状态仍由 Iced 管理。
-struct MenuScroll<'a, Message> {
-    scroll: scrollable::Scrollable<'a, Message>,
-    top: f32,
-    bottom: f32,
-    margin: f32,
-    width: f32,
-    color: Color,
-    radius: Radius,
-}
-
-#[derive(Default)]
-struct MenuScrollState {
-    offset: f32,
-    dragging: bool,
-}
-
-impl widget::Operation for MenuScrollState {
-    fn traverse(&mut self, _: &mut dyn FnMut(&mut dyn widget::Operation)) {}
-
-    fn scrollable(
-        &mut self,
-        _: Option<&widget::Id>,
-        _: Rectangle,
-        _: Rectangle,
-        translation: Vector,
-        _: &mut dyn widget::operation::Scrollable,
-    ) {
-        self.offset = translation.y;
-    }
-}
-
-impl<Message> MenuScroll<'_, Message> {
-    fn track(&self, layout: Layout<'_>) -> Option<(Rectangle, f32)> {
-        let bounds = layout.bounds();
-        let content_height = layout.children().next()?.bounds().height;
-        let height = bounds.height - self.top - self.bottom;
-        (content_height > bounds.height && height > 0.0).then_some((
-            Rectangle {
-                x: bounds.x + bounds.width - self.margin - self.width,
-                y: bounds.y + self.top,
-                width: self.width,
-                height,
+    let element = container(scroll)
+        .width(Fill)
+        .padding(Padding {
+            top,
+            right,
+            bottom,
+            left: padding.left.max(inset),
+        })
+        .style(move |_| container::Style {
+            background: Some(palette.background.into()),
+            border: Border {
+                color: palette.control_outline,
+                width: outline,
+                radius,
             },
-            content_height,
-        ))
-    }
-}
-
-impl<Message> Widget<Message, Theme, Renderer> for MenuScroll<'_, Message> {
-    fn tag(&self) -> widget::tree::Tag {
-        widget::tree::Tag::of::<MenuScrollState>()
-    }
-
-    fn state(&self) -> widget::tree::State {
-        widget::tree::State::new(MenuScrollState::default())
-    }
-
-    fn children(&self) -> Vec<widget::Tree> {
-        vec![widget::Tree::new(
-            &self.scroll as &dyn Widget<Message, Theme, Renderer>,
-        )]
-    }
-
-    fn diff(&self, tree: &mut widget::Tree) {
-        tree.children[0].diff(&self.scroll as &dyn Widget<Message, Theme, Renderer>);
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.scroll.size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut widget::Tree,
-        renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        let scroll = &mut tree.children[0];
-        let node = self.scroll.layout(scroll, renderer, limits);
-        let state = tree.state.downcast_mut::<MenuScrollState>();
-        self.scroll
-            .operate(scroll, Layout::new(&node), renderer, state);
-        node
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut widget::Tree,
-        layout: Layout<'_>,
-        renderer: &Renderer,
-        operation: &mut dyn widget::Operation,
-    ) {
-        let scroll = &mut tree.children[0];
-        self.scroll.operate(scroll, layout, renderer, operation);
-        let state = tree.state.downcast_mut::<MenuScrollState>();
-        self.scroll.operate(scroll, layout, renderer, state);
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        mut cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        let state = tree.state.downcast_mut::<MenuScrollState>();
-        if matches!(
-            event,
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
-        ) {
-            state.dragging = false;
-        }
-        if let Some((track, _)) = self.track(layout) {
-            let bounds = layout.bounds();
-            let pressed = matches!(
-                event,
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                    | Event::Touch(touch::Event::FingerPressed { .. })
-            );
-            if pressed {
-                state.dragging = cursor.position().is_some_and(|position| {
-                    bounds.contains(position) && position.x >= track.x - self.margin
-                });
-            }
-            if state.dragging
-                && (pressed
-                    || matches!(
-                        event,
-                        Event::Mouse(mouse::Event::CursorMoved { .. })
-                            | Event::Touch(touch::Event::FingerMoved { .. })
-                    ))
-                && let Some(position) = cursor.land().position()
-            {
-                // Iced 仍以完整视口为拖动范围，将指针位置映射到它的轨道。
-                let relative_y = ((position.y - track.y) / track.height).clamp(0.0, 1.0);
-                let y = bounds.y + relative_y * bounds.height;
-                // 落在底部留白的按下仍须命中 Iced 的滚动条，下边界本身不计入命中区。
-                let y = if pressed {
-                    y.min((bounds.y + bounds.height).next_down())
-                } else {
-                    y
-                };
-                cursor = cursor + Vector::new(0.0, y - position.y);
-            }
-        }
-        let scroll = &mut tree.children[0];
-        self.scroll.update(
-            scroll, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
-        self.scroll.operate(scroll, layout, renderer, state);
-    }
-
-    fn draw(
-        &self,
-        tree: &widget::Tree,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.scroll.draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
-        if let Some((track, content_height)) = self.track(layout)
-            && let Some(clip) = track.intersection(viewport)
-        {
-            let state = tree.state.downcast_ref::<MenuScrollState>();
-            let height = layout.bounds().height;
-            let relative = (state.offset / (content_height - height)).clamp(0.0, 1.0);
-            let thumb_height =
-                (height * height / content_height).max(2.0).min(height) * track.height / height;
-            renderer.with_layer(clip, |renderer| {
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds: Rectangle {
-                            y: track.y + relative * (track.height - thumb_height),
-                            height: thumb_height,
-                            ..track
-                        },
-                        border: Border {
-                            radius: self.radius,
-                            ..Border::default()
-                        },
-                        ..renderer::Quad::default()
-                    },
-                    self.color,
-                );
-            });
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &widget::Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.scroll
-            .mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut widget::Tree,
-        layout: Layout<'b>,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        self.scroll.overlay(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            viewport,
-            translation,
-        )
+            ..container::Style::default()
+        })
+        .into();
+    Content {
+        element,
+        scrollbar: Some(Scrollbar {
+            top: edge_inset - top,
+            bottom: edge_inset - bottom,
+            margin,
+            width: palette.dimensions.scrollbar_width,
+            color: palette.drag_handle,
+            radius: palette.scrollbar_radius,
+        }),
     }
 }
 
@@ -555,7 +315,10 @@ where
     let menu_select = on_select.clone();
     let build_menu = move |anchor: Anchor| {
         let Some(menu_select) = menu_select else {
-            return space().into();
+            return Content {
+                element: space().into(),
+                scrollbar: None,
+            };
         };
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
