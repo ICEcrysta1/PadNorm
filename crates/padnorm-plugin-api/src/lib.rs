@@ -216,7 +216,7 @@ pub struct ControlDeclaration {
     pub icon: Option<String>,
 }
 
-/// 插件注册的主题名称与稳定标识，颜色由 Lua 的 theme 回调提供。
+/// 插件注册的主题名称与稳定标识，外观由 Lua 的 theme 回调提供。
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeDeclaration {
@@ -224,10 +224,10 @@ pub struct ThemeDeclaration {
     pub name: LocalizedText,
 }
 
-/// 主题只覆盖提供的颜色；RGB 使用 0xRRGGBB 整数，省略项继承宿主默认配色。
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+/// 主题只覆盖提供的外观字段，省略项继承宿主默认值。RGB 使用 0xRRGGBB 整数。
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ThemeColors {
+pub struct ThemeAppearance {
     pub background: Option<u32>,
     pub panel: Option<u32>,
     pub outline: Option<u32>,
@@ -269,6 +269,49 @@ pub struct ThemeColors {
     pub danger: Option<u32>,
     /// 错误提示与危险操作的文字。
     pub danger_text: Option<u32>,
+    pub radii: ThemeRadii,
+}
+
+/// 控件圆角以逻辑像素为单位。各项可省略，值必须为有限非负数。
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeRadii {
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub control: Option<f32>,
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub card: Option<f32>,
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub panel: Option<f32>,
+    /// 分段按钮组内的选项。
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub segment_option: Option<f32>,
+    /// 下拉列表中的选项。
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub select_option: Option<f32>,
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub toggle: Option<f32>,
+    #[serde(deserialize_with = "deserialize_theme_radius")]
+    pub track: Option<f32>,
+}
+
+fn deserialize_theme_radius<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let radius: Option<f64> = serde::Deserialize::deserialize(deserializer)?;
+    radius
+        .map(|radius| {
+            let pixels = radius as f32;
+            if radius >= 0.0 && pixels.is_finite() {
+                Ok(pixels)
+            } else {
+                Err(serde::de::Error::invalid_value(
+                    serde::de::Unexpected::Float(radius),
+                    &"a finite non-negative radius representable as f32",
+                ))
+            }
+        })
+        .transpose()
 }
 
 /// 一个插件可以按声明顺序注册多个摇杆、按钮、扳机和主题。

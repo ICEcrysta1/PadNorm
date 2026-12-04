@@ -2,6 +2,7 @@
 
 use iced::Element;
 use iced::Length;
+use iced::Padding;
 use iced::Point;
 use iced::Renderer;
 use iced::Size;
@@ -9,27 +10,34 @@ use iced::Theme;
 use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::widget;
-use iced::widget::Button;
 
 use super::anchored::Anchor;
 use super::anchored::Anchored;
+use super::anchored::Content;
+use crate::button;
 use crate::style::Style;
 
+/// 使用同一个按钮样式创建触发器和弹层外框。
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
-    trigger: Button<'a, ()>,
+    trigger: impl Into<Element<'a, ()>>,
+    trigger_padding: impl Into<Padding>,
+    enabled: bool,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
+    let trigger = button::view(palette, trigger, button::Tone::Text)
+        .padding(trigger_padding)
+        .on_press_maybe(enabled.then_some(()));
     let padding = palette.dimensions.popup_padding;
     let gap = palette.dimensions.popup_gap;
     let content = content.into();
     Element::new(Anchored::new(
         trigger,
-        move || {
-            crate::layout::panel(
+        move |anchor| Content {
+            element: crate::layout::panel(
                 Style {
-                    panel_radius: palette.popup_radius,
+                    panel_radius: anchor.trigger_radius(palette.button_radius),
                     ..palette
                 },
                 content,
@@ -38,7 +46,8 @@ pub fn panel<'a, Message: 'a>(
             .width(Length::Shrink)
             .height(Length::Shrink)
             .padding(padding)
-            .into()
+            .into(),
+            scrollbar: None,
         },
         move |content, tree, renderer, anchor, bounds| {
             position(content, tree, renderer, anchor, bounds, padding, gap)

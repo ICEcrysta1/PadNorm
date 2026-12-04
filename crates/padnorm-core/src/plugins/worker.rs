@@ -62,8 +62,8 @@ pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Re
                         return Err(message::err_theme_unavailable(&id).into());
                     }
                     let session = Session::load(directory, output)?;
-                    let colors = session.theme(&id, &configuration, language).await?;
-                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(colors)))).await?;
+                    let appearance = session.theme(&id, &configuration, language).await?;
+                    send_message(&mut writer, &Response::Event(WorkerEvent::Theme(Box::new(appearance)))).await?;
                     return Ok(());
                 }
                 Some(Ok(Request::Start(manifest, configuration, initial_language))) => {

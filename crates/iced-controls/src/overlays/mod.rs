@@ -2,4 +2,5 @@
 
 mod anchored;
 pub mod popup;
+mod scrollbar;
 pub mod select;

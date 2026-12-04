@@ -12,6 +12,62 @@ use padnorm_core::integrations::output::Output;
 use super::*;
 
 #[test]
+fn theme_radii_apply_to_each_component_group() {
+    use iced_controls::style::Radius;
+
+    let mut palette = Palette::default();
+    let defaults = Style::from(palette);
+    assert_eq!(defaults.segment_radius, Radius::from(4.0));
+    assert_eq!(defaults.select_option_radius, Radius::from(4.0));
+    assert_eq!(defaults.toggle_thumb_radius, Radius::from(6.0));
+
+    palette.apply(
+        Palette::from_plugin(ThemeAppearance {
+            radii: ThemeRadii {
+                control: Some(0.0),
+                card: Some(12.0),
+                segment_option: Some(3.5),
+                select_option: Some(1.5),
+                toggle: Some(2.0),
+                track: Some(1.0),
+                ..ThemeRadii::default()
+            },
+            ..ThemeAppearance::default()
+        })
+        .unwrap(),
+    );
+    assert_eq!(palette.revision(), 1);
+
+    let style = Style::from(palette);
+    assert_eq!(
+        [
+            style.button_radius,
+            style.input_radius,
+            style.number_radius,
+            style.segment_group_radius,
+            style.select_trigger_radius,
+        ],
+        [Radius::from(0.0); 5],
+    );
+    assert_eq!(palette.radii.card, 12.0);
+    assert_eq!(style.summary_radius, Radius::from(12.0));
+    assert_eq!(style.curve_radius, Radius::from(12.0));
+    assert_eq!(style.panel_radius, Radius::from(10.0));
+    assert_eq!(style.segment_radius, Radius::from(3.5));
+    assert_eq!(style.select_option_radius, Radius::from(1.5));
+    assert_eq!(style.toggle_track_radius, Radius::from(2.0));
+    assert_eq!(style.toggle_thumb_radius, Radius::from(0.0));
+    assert_eq!(
+        [
+            style.slider_radius,
+            style.read_only_slider_radius,
+            style.scrollbar_radius,
+        ],
+        [Radius::from(1.0); 3],
+    );
+}
+
+#[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
     use iced_controls::Element;
@@ -165,7 +221,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )
     };
     let original_icon = dpad_icon(palette);
-    let selected_palette = Palette::from_plugin(ThemeColors {
+    let selected_palette = Palette::from_plugin(ThemeAppearance {
         text_bright: Some(0xabcdef),
         control_outline: Some(0x010203),
         mapping_line: Some(0x789abc),
@@ -318,13 +374,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )));
         assert_eq!(page.palette.blue, DEFAULT.blue);
     }
-    let border_only = Palette::from_plugin(ThemeColors {
+    let border_only = Palette::from_plugin(ThemeAppearance {
         control_outline: Some(0x010203),
         ..Default::default()
     })
     .unwrap();
     assert_eq!(border_only.mapping_line, DEFAULT.mapping_line);
-    let line_only = Palette::from_plugin(ThemeColors {
+    let line_only = Palette::from_plugin(ThemeAppearance {
         mapping_line: Some(0x789abc),
         ..Default::default()
     })
@@ -333,13 +389,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(line_only.control_outline, DEFAULT.control_outline);
     assert_eq!(line_only.blue, DEFAULT.blue);
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             mapping_line: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
-    let outer_only = Palette::from_plugin(ThemeColors {
+    let outer_only = Palette::from_plugin(ThemeAppearance {
         controller_glow: Some(0x123456),
         ..Default::default()
     })
@@ -352,7 +408,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         outer_only.controller_inner_glow,
         DEFAULT.controller_inner_glow
     );
-    let inner_only = Palette::from_plugin(ThemeColors {
+    let inner_only = Palette::from_plugin(ThemeAppearance {
         controller_inner_glow: Some(0xabcdef),
         ..Default::default()
     })
@@ -363,14 +419,14 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     );
     assert_eq!(inner_only.controller_glow, DEFAULT.controller_glow);
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             controller_inner_glow: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
     assert!(
-        Palette::from_plugin(ThemeColors {
+        Palette::from_plugin(ThemeAppearance {
             danger: Some(0x1000000),
             ..Default::default()
         })

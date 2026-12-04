@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use iced::Border;
+use iced::Color;
 use iced::Element;
 use iced::Event;
 use iced::Fill;
@@ -15,6 +16,7 @@ use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::mouse;
 use iced::advanced::widget;
+use iced::border::Radius;
 use iced::widget::Button;
 use iced::widget::Column;
 use iced::widget::container;
@@ -24,6 +26,8 @@ use iced::widget::text;
 
 use super::anchored::Anchor;
 use super::anchored::Anchored;
+use super::anchored::Content;
+use super::scrollbar::Scrollbar;
 use crate::button;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
@@ -227,27 +231,66 @@ fn option_row<'a, Message: 'a>(
         })
 }
 
-fn menu<'a, Message: 'a>(palette: Style, rows: Column<'a, Message>) -> Element<'a, Message> {
-    container(
-        crate::layout::scroll_column(
-            palette,
-            rows,
-            scrollable::Scrollbar::default().spacing(palette.dimensions.select_scrollbar_spacing),
-        )
-        .width(Fill),
+fn menu<'a, Message: 'a>(
+    palette: Style,
+    radius: Radius,
+    rows: Column<'a, Message>,
+) -> Content<'a, Message> {
+    // 选项底色只能矩形裁切，给弧角和描边留出足够的内边距。
+    let outline = palette.dimensions.outline_width;
+    let corner = <[f32; 4]>::from(radius).into_iter().fold(0.0, f32::max);
+    let inset = corner - (corner - outline).max(0.0) * std::f32::consts::FRAC_1_SQRT_2;
+    let padding = palette.dimensions.select_panel_padding;
+    let right = padding.right.max(inset).max(outline);
+    let top = padding.top.max(inset);
+    let bottom = padding.bottom.max(inset);
+    let edge_inset = (outline + palette.dimensions.select_scrollbar_spacing)
+        .max(right)
+        .max(top)
+        .max(bottom);
+    let margin = edge_inset - right;
+    let scroll = crate::layout::scroll_column(
+        palette,
+        rows,
+        scrollable::Scrollbar::default()
+            .spacing(right - outline)
+            .margin(margin),
     )
     .width(Fill)
-    .padding(palette.dimensions.select_panel_padding)
-    .style(move |_| container::Style {
-        background: Some(palette.background.into()),
-        border: Border {
-            color: palette.control_outline,
-            width: palette.dimensions.outline_width,
-            radius: palette.select_panel_radius,
-        },
-        ..container::Style::default()
-    })
-    .into()
+    .style(move |theme, status| {
+        let mut style = crate::layout::scrollable_style(palette, theme, status);
+        style.vertical_rail.scroller.background = Color::TRANSPARENT.into();
+        style
+    });
+    let element = container(scroll)
+        .width(Fill)
+        .padding(Padding {
+            top,
+            right,
+            bottom,
+            left: padding.left.max(inset),
+        })
+        .style(move |_| container::Style {
+            background: Some(palette.background.into()),
+            border: Border {
+                color: palette.control_outline,
+                width: outline,
+                radius,
+            },
+            ..container::Style::default()
+        })
+        .into();
+    Content {
+        element,
+        scrollbar: Some(Scrollbar {
+            top: edge_inset - top,
+            bottom: edge_inset - bottom,
+            margin,
+            width: palette.dimensions.scrollbar_width,
+            color: palette.drag_handle,
+            radius: palette.scrollbar_radius,
+        }),
+    }
 }
 
 /// 按需构建选项及面板，保留菜单状态，用触发器锚定面板。
@@ -270,9 +313,12 @@ where
     let menu_selection = selected.clone();
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
-    let build_menu = move || {
+    let build_menu = move |anchor: Anchor| {
         let Some(menu_select) = menu_select else {
-            return space().into();
+            return Content {
+                element: space().into(),
+                scrollbar: None,
+            };
         };
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
@@ -281,7 +327,11 @@ where
                 .on_press_with(move || select(options[index].clone()))
                 .into()
         });
-        menu(palette, Column::with_children(rows).width(Fill))
+        menu(
+            palette,
+            anchor.trigger_radius(palette.select_trigger_radius),
+            Column::with_children(rows).width(Fill),
+        )
     };
     let header = header.on_press_maybe(enabled.then_some(()));
     Element::new(

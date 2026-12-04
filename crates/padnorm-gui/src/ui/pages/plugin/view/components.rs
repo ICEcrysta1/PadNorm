@@ -100,18 +100,6 @@ pub(super) fn sort_menu(
     current: SortOrder,
     on_select: fn(SortOrder) -> Message,
 ) -> Element<'static, Message> {
-    let trigger = button::view(
-        palette,
-        row![
-            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
-            control_text::caption(palette, padnorm_i18n::display::sort_label(current.label())),
-        ]
-        .spacing(6)
-        .align_y(iced_controls::layout::Center),
-        button::Tone::Text,
-    )
-    .padding(6)
-    .on_press(());
     let item = |order: SortOrder| {
         button::view(
             palette,
@@ -128,7 +116,14 @@ pub(super) fn sort_menu(
     };
     popup::panel(
         palette,
-        trigger,
+        row![
+            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
+            control_text::caption(palette, padnorm_i18n::display::sort_label(current.label())),
+        ]
+        .spacing(6)
+        .align_y(iced_controls::layout::Center),
+        6,
+        true,
         column![
             item(SortOrder::Name),
             item(SortOrder::Time),

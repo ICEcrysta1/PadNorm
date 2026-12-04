@@ -239,7 +239,7 @@ impl Session {
         id: &str,
         configuration: &padnorm_plugin_api::Configuration,
         language: crate::settings::Language,
-    ) -> mlua::Result<padnorm_plugin_api::ThemeColors> {
+    ) -> mlua::Result<padnorm_plugin_api::ThemeAppearance> {
         self.configure(configuration, language)?;
         let value = self
             .entry

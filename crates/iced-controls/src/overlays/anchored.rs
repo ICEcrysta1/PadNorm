@@ -1,7 +1,5 @@
 //! 锚定弹层的公共状态、事件委托与鼠标隔离；调用方提供内容、定位和自身快捷操作。
 
-use std::cell::LazyCell;
-
 use iced::Element;
 use iced::Event;
 use iced::Length;
@@ -19,16 +17,32 @@ use iced::advanced::mouse;
 use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::widget;
+use iced::border::Radius;
 use iced::keyboard;
 use iced::touch;
 use iced::widget::Button;
 
+use super::scrollbar::ScrollState;
+use super::scrollbar::Scrollbar;
 use crate::interaction::forward_requests;
 
 #[derive(Clone, Copy)]
 pub(super) struct Anchor {
     pub(super) bounds: Rectangle,
     pub(super) content: Rectangle,
+}
+
+impl Anchor {
+    /// 与 Iced 绘制触发器时的半径上限一致。
+    pub(super) fn trigger_radius(self, radius: Radius) -> Radius {
+        let limit = self.bounds.width.min(self.bounds.height) / 2.0;
+        Radius {
+            top_left: radius.top_left.min(limit),
+            top_right: radius.top_right.min(limit),
+            bottom_right: radius.bottom_right.min(limit),
+            bottom_left: radius.bottom_left.min(limit),
+        }
+    }
 }
 
 type ContentLayout<'a, Message> = dyn Fn(
@@ -41,18 +55,31 @@ type ContentLayout<'a, Message> = dyn Fn(
     + 'a;
 type Shortcut<'a, Message> = dyn Fn(&Event, keyboard::Modifiers, Rectangle, mouse::Cursor, &mut Shell<'_, Message>) -> bool
     + 'a;
-type Content<'a, Message> =
-    LazyCell<Element<'a, Message>, Box<dyn FnOnce() -> Element<'a, Message> + 'a>>;
+type ContentBuilder<'a, Message> = dyn FnOnce(Anchor) -> Content<'a, Message> + 'a;
+
+pub(super) struct Content<'a, Message> {
+    pub(super) element: Element<'a, Message>,
+    pub(super) scrollbar: Option<Scrollbar>,
+}
 
 #[derive(Default)]
 struct State {
     open: bool,
     modifiers: keyboard::Modifiers,
+    scroll: ScrollState,
+}
+
+impl State {
+    fn close(&mut self) {
+        self.open = false;
+        self.scroll = ScrollState::default();
+    }
 }
 
 pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
-    content: Content<'a, Message>,
+    content: Option<Content<'a, Message>>,
+    build_content: Option<Box<ContentBuilder<'a, Message>>>,
     position: Box<ContentLayout<'a, Message>>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
     enabled: bool,
@@ -60,7 +87,7 @@ pub(super) struct Anchored<'a, Message> {
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
         trigger: Button<'a, ()>,
-        content: impl FnOnce() -> Element<'a, Message> + 'a,
+        content: impl FnOnce(Anchor) -> Content<'a, Message> + 'a,
         position: impl Fn(
             &mut dyn Widget<Message, Theme, Renderer>,
             &mut widget::Tree,
@@ -72,7 +99,8 @@ impl<'a, Message> Anchored<'a, Message> {
     ) -> Self {
         Self {
             trigger: trigger.into(),
-            content: LazyCell::new(Box::new(content)),
+            content: None,
+            build_content: Some(Box::new(content)),
             position: Box::new(position),
             on_shortcut: None,
             enabled: true,
@@ -112,17 +140,21 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     fn children(&self) -> Vec<widget::Tree> {
         vec![
             widget::Tree::new(&self.trigger),
-            LazyCell::get(&self.content).map_or_else(widget::Tree::empty, widget::Tree::new),
+            self.content
+                .as_ref()
+                .map_or_else(widget::Tree::empty, |content| {
+                    widget::Tree::new(&content.element)
+                }),
         ]
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
         if !self.enabled {
-            tree.state.downcast_mut::<State>().open = false;
+            tree.state.downcast_mut::<State>().close();
         }
         tree.children[0].diff(&self.trigger);
-        if let Some(content) = LazyCell::get(&self.content) {
-            tree.children[1].diff(content);
+        if let Some(content) = &self.content {
+            tree.children[1].diff(&content.element);
         }
     }
 
@@ -244,52 +276,69 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
-        let open = &mut tree.state.downcast_mut::<State>().open;
-        (*open).then(|| {
-            let pending = LazyCell::get(&self.content).is_none();
-            let content = LazyCell::force_mut(&mut self.content);
-            let tree = &mut tree.children[1];
-            if pending {
-                tree.diff(&*content);
-            }
-            #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
-            let trigger = layout
-                .children()
-                .next()
-                .expect("弹层触发器布局必须包含内容节点");
-            overlay::Element::new(Box::new(Panel {
-                content,
-                tree,
-                open,
-                anchor: Anchor {
-                    bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-                    content: trigger.bounds() + translation,
-                },
-                position: self.position.as_ref(),
-                parent_viewport: *viewport,
-            }))
-        })
+        let state = tree.state.downcast_mut::<State>();
+        if !state.open {
+            return None;
+        }
+        #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
+        let trigger = layout
+            .children()
+            .next()
+            .expect("弹层触发器布局必须包含内容节点");
+        let anchor = Anchor {
+            bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
+            content: trigger.bounds() + translation,
+        };
+        let tree = &mut tree.children[1];
+        if let Some(build_content) = self.build_content.take() {
+            let content = build_content(anchor);
+            tree.diff(&content.element);
+            self.content = Some(content);
+        }
+        let content = self.content.as_mut()?;
+        Some(overlay::Element::new(Box::new(Panel {
+            content: &mut content.element,
+            tree,
+            state,
+            scrollbar: content.scrollbar,
+            anchor,
+            position: self.position.as_ref(),
+            parent_viewport: *viewport,
+        })))
     }
 }
 
 struct Panel<'a, 'b, Message> {
     content: &'a mut Element<'b, Message>,
     tree: &'a mut widget::Tree,
-    open: &'a mut bool,
+    state: &'a mut State,
+    scrollbar: Option<Scrollbar>,
     anchor: Anchor,
     position: &'a ContentLayout<'b, Message>,
     parent_viewport: Rectangle,
 }
 
+impl<Message> Panel<'_, '_, Message> {
+    fn update_scrollbar(&mut self, layout: Layout<'_>, renderer: &Renderer) {
+        if self.scrollbar.is_some() {
+            self.state
+                .scroll
+                .refresh(self.content.as_widget_mut(), self.tree, layout, renderer);
+        }
+    }
+}
+
 impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Message> {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        (self.position)(
+        let node = (self.position)(
             self.content.as_widget_mut(),
             self.tree,
             renderer,
             self.anchor,
             bounds,
-        )
+        );
+        self.update_scrollbar(Layout::new(&node), renderer);
+        node
     }
 
     fn draw(
@@ -309,6 +358,9 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             cursor,
             &layout.bounds(),
         );
+        if let Some(scrollbar) = self.scrollbar {
+            scrollbar.draw(&self.state.scroll, renderer, layout.bounds());
+        }
     }
 
     fn operate(
@@ -320,6 +372,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         self.content
             .as_widget_mut()
             .operate(self.tree, layout, renderer, operation);
+        self.update_scrollbar(layout, renderer);
     }
 
     fn update(
@@ -349,7 +402,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
                 })
             )
         {
-            *self.open = false;
+            self.state.close();
             shell.capture_event();
             shell.request_redraw();
             shell.invalidate_layout();
@@ -357,19 +410,24 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         }
         let mut messages = Vec::new();
         let mut local = Shell::new(&mut messages);
+        let content_cursor = self.scrollbar.map_or(cursor, |scrollbar| {
+            scrollbar.cursor(&mut self.state.scroll, event, cursor)
+        });
         self.content.as_widget_mut().update(
             self.tree,
             event,
             layout,
-            cursor,
+            content_cursor,
             renderer,
             clipboard,
             &mut local,
             &layout.bounds(),
         );
         forward_requests(&local, shell);
-        if !local.is_empty() {
-            *self.open = false;
+        if local.is_empty() {
+            self.update_scrollbar(layout, renderer);
+        } else {
+            self.state.close();
             shell.request_redraw();
             shell.invalidate_layout();
         }

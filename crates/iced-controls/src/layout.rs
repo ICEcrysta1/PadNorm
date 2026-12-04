@@ -99,8 +99,8 @@ pub fn selection_summary<'a, Message: 'a>(
     .into()
 }
 
-/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色。
-fn scrollable_style(
+/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
+pub(super) fn scrollable_style(
     palette: impl Into<Style>,
     iced_theme: &iced::Theme,
     status: scrollable::Status,
@@ -110,8 +110,20 @@ fn scrollable_style(
     style.vertical_rail.background = None;
     style.horizontal_rail.background = None;
     style.vertical_rail.scroller.background = palette.drag_handle.into();
+    style.vertical_rail.scroller.border.radius = palette.scrollbar_radius;
     style.horizontal_rail.scroller.background = palette.drag_handle.into();
+    style.horizontal_rail.scroller.border.radius = palette.scrollbar_radius;
     style
+}
+
+/// 返回面板外层给滚动区的留白，以及扣除该留白后的内容间距。
+pub fn panel_scroll_insets(palette: impl Into<Style>, padding: f32) -> (f32, f32) {
+    let inset = palette.into().dimensions.panel_scroll_inset;
+    (inset, (padding - inset).max(0.0))
+}
+
+fn panel_scroll_gutter(palette: Style) -> f32 {
+    palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
 }
 
 pub fn panel_scroll<'a, Message: 'a>(
@@ -122,9 +134,9 @@ pub fn panel_scroll<'a, Message: 'a>(
     let palette = palette.into();
     scroll_column(
         palette,
-        container(content).width(Fill).padding(padding.right(
-            palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset,
-        )),
+        container(content)
+            .width(Fill)
+            .padding(padding.right(panel_scroll_gutter(palette))),
         scrollable::Scrollbar::default().margin(palette.dimensions.panel_scroll_inset),
     )
     .height(Fill)
@@ -151,6 +163,7 @@ pub fn list_panel<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.list_padding;
+    let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
     panel(
         palette,
         column![
@@ -158,17 +171,11 @@ pub fn list_panel<'a, Message: 'a>(
             panel_scroll(
                 palette,
                 content,
-                Padding::ZERO
-                    .bottom((padding - palette.dimensions.panel_scroll_inset).max(0.0))
-                    .left(padding)
+                Padding::ZERO.bottom(content_inset).left(padding)
             ),
         ]
         .spacing(palette.dimensions.list_spacing)
-        .padding(
-            Padding::ZERO
-                .top(padding)
-                .bottom(palette.dimensions.panel_scroll_inset),
-        ),
+        .padding(Padding::ZERO.top(padding).bottom(scroll_inset)),
         palette.background,
     )
     .into()
@@ -182,25 +189,26 @@ pub fn property_panel<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
+    let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
     let editor = panel_scroll(
         palette,
         content,
-        Padding::ZERO
-            .top((padding - palette.dimensions.panel_scroll_inset).max(0.0))
-            .left(padding),
+        Padding::ZERO.top(content_inset).left(padding),
     )
     .width(Fill);
     column![
         editor,
         container(footer)
-            .padding(Padding::ZERO.left(padding).right(
-                palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
-            ))
+            .padding(
+                Padding::ZERO
+                    .left(padding)
+                    .right(panel_scroll_gutter(palette))
+            )
             .width(Fill)
     ]
     .spacing(palette.dimensions.property_spacing)
     .padding(Padding {
-        top: palette.dimensions.panel_scroll_inset,
+        top: scroll_inset,
         right: 0.0,
         bottom: padding,
         left: 0.0,

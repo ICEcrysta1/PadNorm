@@ -21,7 +21,6 @@ use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
-use iced_controls::style::DEFAULT_PANEL_SCROLL_INSET;
 use iced_controls::style::Font;
 use iced_controls::style::font;
 use iced_controls::text as control_text;
@@ -299,7 +298,7 @@ impl Sidebar {
                 navigation.into(),
             ])
             .into();
-        let scrollbar_inset = DEFAULT_PANEL_SCROLL_INSET;
+        let (scrollbar_inset, content_inset) = control_layout::panel_scroll_insets(palette, 20.0);
         let settings = button::view(
             palette,
             row![
@@ -322,8 +321,8 @@ impl Sidebar {
             palette,
             column![navigation.map(on_message), profiles].spacing(24),
             Padding::ZERO
-                .top(20.0 - scrollbar_inset)
-                .bottom(20.0 - scrollbar_inset)
+                .top(content_inset)
+                .bottom(content_inset)
                 .left(20.0),
         )
         .width(Fill);
@@ -331,7 +330,7 @@ impl Sidebar {
         let footer = container(settings).padding(Padding {
             top: 0.0,
             right: 20.0,
-            bottom: 20.0 - scrollbar_inset,
+            bottom: content_inset,
             left: 20.0,
         });
         control_layout::panel(palette, column![content, footer], palette.panel)
@@ -487,7 +486,7 @@ impl Sidebar {
                             palette.control_outline
                         },
                         width: 1.0,
-                        radius: 6.0.into(),
+                        radius: palette.radii.card.into(),
                     },
                     ..container::Style::default()
                 }),

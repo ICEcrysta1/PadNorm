@@ -1,4 +1,4 @@
-//! PadNorm 排版和配色；统一维护插件颜色覆盖与缓存版本。
+//! PadNorm 排版、配色和圆角；统一维护插件主题覆盖与缓存版本。
 
 use std::io;
 
@@ -8,7 +8,8 @@ use iced_controls::style::Font;
 use iced_controls::style::Style;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::ThemeColors;
+use padnorm_plugin_api::ThemeAppearance;
+use padnorm_plugin_api::ThemeRadii;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
 #[expect(clippy::disallowed_methods, reason = "界面字体的唯一默认字体定义")]
@@ -18,18 +19,39 @@ pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
 
+macro_rules! radii {
+    ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub(in crate::ui) struct Radii {
+            $($(#[$doc])* pub(in crate::ui) $name: f32,)*
+        }
+
+        impl Radii {
+            const DEFAULT: Self = Self { $($name: $value,)* };
+
+            fn from_plugin(radii: ThemeRadii) -> Self {
+                Self {
+                    $($name: radii.$name.unwrap_or(Self::DEFAULT.$name),)*
+                }
+            }
+        }
+    };
+}
+
 // 默认值、Lua 字段和运行时读取使用同一份字段表，避免新增配色时漏接调用入口。
 macro_rules! palette {
     ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq)]
         pub(in crate::ui) struct Palette {
             revision: u64,
+            pub(in crate::ui) radii: Radii,
             $($(#[$doc])* pub(in crate::ui) $name: Color,)*
         }
 
         #[expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "由主题字段表生成默认调色板，Iced 颜色宏展开为 RGBA 构造")]
         const DEFAULT: Palette = Palette {
             revision: 0,
+            radii: Radii::DEFAULT,
             $($name: iced_controls::style::color!($value),)*
         };
 
@@ -39,9 +61,10 @@ macro_rules! palette {
 
         impl Palette {
             #[expect(clippy::disallowed_methods, reason = "将插件校验后的 RGB 转为主题色")]
-            fn from_plugin(colors: ThemeColors) -> io::Result<Self> {
+            fn from_plugin(appearance: ThemeAppearance) -> io::Result<Self> {
                 let mut palette = DEFAULT;
-                $(if let Some(rgb) = colors.$name {
+                palette.radii = Radii::from_plugin(appearance.radii);
+                $(if let Some(rgb) = appearance.$name {
                     if rgb > 0xffffff {
                         return Err(io::Error::other(message::err_theme_color(&(stringify!($name)))));
                     }
@@ -51,6 +74,24 @@ macro_rules! palette {
             }
         }
     };
+}
+
+radii! {
+    // 圆角以界面逻辑像素计，0 表示直角。字段与插件返回的 radii 表一一对应。
+    /// 按钮、输入框、下拉触发器和分段控件外框。按钮展开的菜单继承该按钮实际使用的圆角。
+    control = 6.0;
+    /// 设备卡片、选中项摘要、搜索栏和工具栏底板及曲线预览外框。
+    card = 6.0;
+    /// 左右侧栏、主工作区等固定面板的外框。
+    panel = 10.0;
+    /// 分段控件内单个选项的圆角。
+    segment_option = 4.0;
+    /// 下拉菜单内单条选项的圆角。菜单外框跟随触发器。
+    select_option = 4.0;
+    /// 开关轨道，滑块圆角扣除轨道内边距后最小为 0。
+    toggle = 9.0;
+    /// 参数滑条、只读进度条和滚动条滑块。
+    track = 2.0;
 }
 
 palette! {
@@ -177,6 +218,8 @@ mod tests;
 
 impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
+        let defaults = Self::default();
+        let radii = palette.radii;
         Self {
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,
@@ -208,7 +251,24 @@ impl From<Palette> for Style {
             caption_size: CAPTION_SIZE,
             caption_line_height: CAPTION_LINE_HEIGHT,
             dropdown_arrow: Some(crate::assets::navigation::TRIANGLE_DOWN),
-            ..Self::default()
+            button_radius: radii.control.into(),
+            input_radius: radii.control.into(),
+            number_radius: radii.control.into(),
+            segment_group_radius: radii.control.into(),
+            select_trigger_radius: radii.control.into(),
+            summary_radius: radii.card.into(),
+            curve_radius: radii.card.into(),
+            panel_radius: radii.panel.into(),
+            segment_radius: radii.segment_option.into(),
+            select_option_radius: radii.select_option.into(),
+            toggle_track_radius: radii.toggle.into(),
+            toggle_thumb_radius: (radii.toggle - defaults.dimensions.toggle_padding.top)
+                .max(0.0)
+                .into(),
+            slider_radius: radii.track.into(),
+            read_only_slider_radius: radii.track.into(),
+            scrollbar_radius: radii.track.into(),
+            ..defaults
         }
     }
 }

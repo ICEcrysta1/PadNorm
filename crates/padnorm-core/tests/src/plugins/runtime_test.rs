@@ -34,10 +34,18 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         r#"
             return { theme = function(id, host)
                 assert(id == 'violet')
-                assert(host.language == 'ja')
                 assert(host.config.dark == true)
+                if host.language == 'en' then
+                    return { blue = 0x919bcc }
+                end
+                if host.language == 'fr' then
+                    return { radii = { select_option = 3 } }
+                end
+                assert(host.language == 'ja')
                 return { background = 0x14151b, blue = 0x919bcc,
-                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa }
+                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
+                         radii = { control = 0, panel = 11.5,
+                                   segment_option = 4.5, select_option = 2 } }
             end }
         "#,
     );
@@ -68,16 +76,31 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert_eq!(registry.themes().count(), 1);
     let runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert!(runtime.workers.iter().all(Option::is_none));
-    let colors = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
-    assert_eq!(colors.background, Some(0x14151b));
-    assert_eq!(colors.blue, Some(0x919bcc));
-    assert_eq!(colors.warning, None);
-    assert_eq!(colors.warning_text, Some(0xf2cf8a));
-    assert_eq!(colors.danger, None);
-    assert_eq!(colors.danger_text, Some(0xf2a4aa));
-    assert_eq!(colors.success_foreground, None);
-    assert_eq!(colors.mapping_icon_foreground, None);
-    assert_eq!(colors.controller_foreground, None);
+    let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
+    assert_eq!(appearance.background, Some(0x14151b));
+    assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.warning, None);
+    assert_eq!(appearance.warning_text, Some(0xf2cf8a));
+    assert_eq!(appearance.danger, None);
+    assert_eq!(appearance.danger_text, Some(0xf2a4aa));
+    assert_eq!(appearance.success_foreground, None);
+    assert_eq!(appearance.mapping_icon_foreground, None);
+    assert_eq!(appearance.controller_foreground, None);
+    assert_eq!(
+        appearance.radii,
+        padnorm_plugin_api::ThemeRadii {
+            control: Some(0.0),
+            panel: Some(11.5),
+            segment_option: Some(4.5),
+            select_option: Some(2.0),
+            ..Default::default()
+        }
+    );
+    let legacy = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
+    assert_eq!(legacy.radii, padnorm_plugin_api::ThemeRadii::default());
+    let dropdown = load_theme(&registry, &selection, crate::settings::Language::Fr).unwrap();
+    assert_eq!(dropdown.radii.segment_option, None);
+    assert_eq!(dropdown.radii.select_option, Some(3.0));
     registry.preferences.insert(
         selection.plugin.clone(),
         crate::plugins::preferences::Preference {
@@ -104,6 +127,15 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     )
     .unwrap();
     assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+    // 非有限值必须在写入 JSON 前拒绝，否则会被当作未提供的圆角。
+    for invalid in ["-1", "0 / 0", "math.huge", "1e100"] {
+        std::fs::write(
+            directory.join("main.lua"),
+            format!("return {{theme=function() return {{radii={{control={invalid}}}}} end}}"),
+        )
+        .unwrap();
+        assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+    }
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }

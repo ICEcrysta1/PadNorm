@@ -212,7 +212,7 @@ pub fn load_theme(
     registry: &Registry,
     selection: &padnorm_plugin_api::ControlId,
     language: crate::settings::Language,
-) -> io::Result<padnorm_plugin_api::ThemeColors> {
+) -> io::Result<padnorm_plugin_api::ThemeAppearance> {
     let index = registry
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(message::err_theme_unavailable(&selection.id)))?;
@@ -226,7 +226,7 @@ pub fn load_theme(
         Some((&selection.id, language)),
     );
     let result = match worker.responses.recv_timeout(INITIALIZATION_TIMEOUT) {
-        Ok(WorkerEvent::Theme(colors)) => Ok(*colors),
+        Ok(WorkerEvent::Theme(appearance)) => Ok(*appearance),
         Ok(WorkerEvent::Error(error)) => Err(io::Error::other(error)),
         Err(mpsc::RecvTimeoutError::Timeout) => Err(io::Error::other(
             message::err_plugin_initialization_timeout(),

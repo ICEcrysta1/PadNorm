@@ -1,13 +1,16 @@
+use iced::Color;
 use iced::Event;
 use iced::Padding;
 use iced::Rectangle;
 use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::clipboard;
+use iced::advanced::renderer;
+use iced::advanced::renderer::Headless;
 use iced::mouse;
 
 use super::*;
-use crate::button;
 use crate::layout::space;
 use crate::style::Dimensions;
 use crate::tests::View;
@@ -15,9 +18,11 @@ use crate::tests::headless_renderer;
 
 #[test]
 #[ignore = "需要 GPU 的弹层定位和关闭回归"]
-fn popup_uses_configured_padding_and_gap_above_and_below_its_trigger() {
-    let renderer = headless_renderer();
+fn popup_uses_trigger_radius_and_configured_padding_and_gap() {
+    let mut renderer = headless_renderer();
     let style = Style {
+        panel: Color::WHITE,
+        outline: Color::WHITE,
         dimensions: Dimensions {
             popup_padding: 16.0,
             popup_gap: 11.0,
@@ -26,11 +31,20 @@ fn popup_uses_configured_padding_and_gap_above_and_below_its_trigger() {
         ..Style::default()
     };
     let viewport = Size::new(320.0, 240.0);
-    for (trigger_y, popup_y) in [(20.0, 55.0), (200.0, 121.0)] {
-        let trigger = button::raw(space().width(60).height(24))
-            .padding(Padding::ZERO)
-            .on_press(());
-        let control: Element<'_, ()> = panel(style, trigger, space().width(70).height(36));
+    for (trigger_y, popup_y, button_radius, corner_red) in
+        [(20.0, 55.0, 0.0, 255), (200.0, 121.0, 32.0, 0)]
+    {
+        let style = Style {
+            button_radius: button_radius.into(),
+            ..style
+        };
+        let control: Element<'_, ()> = panel(
+            style,
+            space().width(60).height(24),
+            Padding::ZERO,
+            true,
+            space().width(70).height(36),
+        );
         let mut view = View::new(control, &renderer, viewport, Point::new(80.0, trigger_y));
         assert!(view.overlay(&renderer).is_none());
         let cursor = view.node.bounds().center();
@@ -51,6 +65,25 @@ fn popup_uses_configured_padding_and_gap_above_and_below_its_trigger() {
             assert_eq!(
                 node.bounds(),
                 Rectangle::new(Point::new(48.0, popup_y), Size::new(102.0, 68.0))
+            );
+            renderer.reset(Rectangle::with_size(viewport));
+            menu.draw(
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style::default(),
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+            );
+            let pixels =
+                Headless::screenshot(&mut renderer, Size::new(320, 240), 1.0, Color::BLACK);
+            assert_eq!(
+                pixels.as_chunks::<4>().0[(popup_y as usize + 1) * 320 + 49][0],
+                corner_red
+            );
+            // 触发器高 24px，实际半径最多为 12px，这个像素在弧角内。
+            assert_eq!(
+                pixels.as_chunks::<4>().0[(popup_y as usize + 4) * 320 + 55][0],
+                255
             );
             let mut messages = Vec::new();
             let mut shell = Shell::new(&mut messages);
