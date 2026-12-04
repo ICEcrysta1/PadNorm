@@ -427,7 +427,7 @@ impl Mapper {
             else {
                 continue;
             };
-            let state = layer.states[source];
+            let mut state = layer.states[source];
             let button = source.output_button();
             let (target, contribution) = if let Target::Plugin { plugin } = &binding.target {
                 output.record_plugin_button(
@@ -436,6 +436,10 @@ impl Mapper {
                     state,
                     layer.behavior[source].held(binding),
                 );
+                if matches!(source, PressSource::Touchpad(_, TouchpadAction::Touch)) {
+                    // 轻触提供插件输入，只有插件显式贡献才会产生按键输出。
+                    state = ButtonState::default();
+                }
                 (
                     button.into(),
                     output.plugin_button(plugin, source, contributions),

@@ -1080,7 +1080,14 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
                     value: if click { 255 } else { 0 },
                 },
             );
-            mapper.apply(input, &[]);
+            let output = mapper.apply(input, &[]);
+            assert_eq!(
+                output.button(GamepadButton::TouchpadClick),
+                ButtonState {
+                    pressed: click,
+                    value: if click { 255 } else { 0 },
+                }
+            );
             let frames = mapper.plugin_inputs();
             assert_eq!(
                 [

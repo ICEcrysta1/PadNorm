@@ -976,6 +976,54 @@ fn targets_roundtrip_with_one_explicit_device_field() {
 }
 
 #[test]
+fn plugin_bound_touchpad_contact_does_not_set_the_click_bit() {
+    use std::sync::Arc;
+
+    use padnorm_plugin_api::ButtonState;
+    use padnorm_plugin_api::OutputFrame;
+
+    let device = edge_model();
+    let mut registry = crate::plugins::Registry::default();
+    registry
+        .register(serde_saphyr::from_str(
+            "id: touch\nguid: 00000000-0000-4000-8000-00000000000c\nname: {en: Touch}\nbuttons: [{id: contact, name: {en: Contact}}]",
+        ).unwrap())
+        .unwrap();
+    let mut profile = Profile::for_device(device);
+    profile.layers[0].touchpad_mut().unwrap().whole.touch =
+        Some(ButtonBinding::identity(Target::Plugin {
+            plugin: registry.button_targets()[0].clone(),
+        }));
+    let mut mapper = Mapper::new(profile, device.input_capabilities(), Arc::new(registry));
+    let mut input = report();
+    set_contacts(&mut input, [Some(100), None]);
+    let output = apply_layered(&mut mapper, &input);
+    assert!(!output.pressed(GamepadButton::TouchpadClick));
+    assert_ne!(output.as_bytes()[33] & 0x80, 0);
+    assert!(mapper.plugin_inputs()[0].frame.touchpad.is_some());
+
+    let mut contribution = OutputFrame::default();
+    contribution.buttons.insert(
+        "contact".into(),
+        ButtonState {
+            pressed: true,
+            value: 255,
+        },
+    );
+    let output = mapper.remix(&[contribution]);
+    assert!(encode(&input, device.input_buttons, &output).pressed(GamepadButton::TouchpadClick));
+    assert!(
+        !mapper
+            .remix(&[])
+            .button(GamepadButton::TouchpadClick)
+            .pressed
+    );
+
+    input.set_button(GamepadButton::TouchpadClick, true);
+    assert!(apply_layered(&mut mapper, &input).pressed(GamepadButton::TouchpadClick));
+}
+
+#[test]
 fn viiper_state_keeps_touch_positions_and_calibrated_motion() {
     use std::mem::offset_of;
     use std::mem::size_of;
