@@ -5,6 +5,7 @@ use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Container;
+use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
@@ -30,6 +31,7 @@ use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use super::properties;
 use crate::assets::action;
+use crate::assets::logo;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
 use crate::ui::pages::catalog::profile_icon;
@@ -238,9 +240,17 @@ impl Workspace {
         } else {
             message::device_connect_hint()
         };
+        let hint = control_text::label(palette, text).color(palette.text);
+        let mut content = column![].align_x(Center).spacing(16);
+        if self.selected.is_none() {
+            content = content.push(graphics::Graphic::square(
+                logo::recessed::handle(palette.background),
+                256,
+            ));
+        }
         control_layout::panel(
             palette,
-            container(control_text::label(palette, text).color(palette.text)).center(Fill),
+            container(content.push(hint)).center(Fill),
             palette.background,
         )
         .into()
