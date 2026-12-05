@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "Souris" };
     (ui_system) => { "Système" };
     (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Affectation · {kind}" };
+    (mapping_properties) => { "Affectation" };
     (mapping_press_mapping) => { "Affectation de l'appui" };
     (mapping_region_dirty) => { "Affectation de zone à appliquer" };
     (mapping_property_dirty) => { "Réglages modifiés à appliquer" };

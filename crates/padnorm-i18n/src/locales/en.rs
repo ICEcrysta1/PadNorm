@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "Mouse" };
     (ui_system) => { "System" };
     (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Mapping · {kind}" };
+    (mapping_properties) => { "Mapping" };
     (mapping_press_mapping) => { "Press Mapping" };
     (mapping_region_dirty) => { "Region mapping has pending changes" };
     (mapping_property_dirty) => { "Settings have pending changes" };

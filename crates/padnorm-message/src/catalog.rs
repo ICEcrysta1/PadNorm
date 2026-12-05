@@ -82,6 +82,7 @@ macro_rules! catalog {
                 ui_mouse,
                 ui_system,
                 ui_plugin,
+                mapping_properties,
                 mapping_press_mapping,
                 mapping_region_dirty,
                 mapping_property_dirty,
@@ -434,7 +435,6 @@ macro_rules! catalog {
                 profile_export_dialog_error(error: Display) => (error = error);
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
-                mapping_properties(kind: Display) => (kind = kind);
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
                 err_plugin_slider_pair(field: Display) => (field);
                 plugin_enabled_count(count: Display) => (count = count);

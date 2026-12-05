@@ -50,6 +50,7 @@ use padnorm_core::plugins::StickTarget;
 use padnorm_core::plugins::TriggerTarget;
 use padnorm_core::settings::profile::Layer;
 use padnorm_core::settings::profile::PluginSlot;
+use padnorm_i18n::display::breadcrumb;
 use padnorm_i18n::display::milliseconds;
 use padnorm_i18n::display::percent;
 use padnorm_i18n::display::sensitivity;
@@ -204,7 +205,7 @@ pub(super) fn view<'a>(
     );
 
     let heading = row![
-        body(palette, message::mapping_properties(&kind)).color(palette.text_bright),
+        caption(palette, breadcrumb(&[message::mapping_properties(), kind])),
         space().width(Fill),
         graphics::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, palette.text),
     ]
@@ -662,7 +663,7 @@ fn stick_fields<'a>(
             border: Border {
                 color: palette.control_outline,
                 width: 1.0,
-                radius: palette.radii.card.into(),
+                radius: palette.radii.control.into(),
             },
             ..container::Style::default()
         });

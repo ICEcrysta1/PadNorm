@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "Maus" };
     (ui_system) => { "System" };
     (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Belegung · {kind}" };
+    (mapping_properties) => { "Belegung" };
     (mapping_press_mapping) => { "Belegung beim Drücken" };
     (mapping_region_dirty) => { "Bereichsbelegung: Änderungen ausstehend" };
     (mapping_property_dirty) => { "Einstellungen: Änderungen ausstehend" };

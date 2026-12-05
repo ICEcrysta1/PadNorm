@@ -78,9 +78,9 @@ macro_rules! palette {
 
 radii! {
     // 圆角以界面逻辑像素计，0 表示直角。字段与插件返回的 radii 表一一对应。
-    /// 按钮、输入框、下拉触发器和分段控件外框。按钮展开的菜单继承该按钮实际使用的圆角。
+    /// 按钮、输入框、下拉触发器、分段控件和曲线预览外框。按钮展开的菜单继承该按钮实际使用的圆角。
     control = 6.0;
-    /// 设备卡片、选中项摘要、搜索栏和工具栏底板及曲线预览外框。
+    /// 设备卡片、选中项摘要、搜索栏和工具栏底板。
     card = 6.0;
     /// 左右侧栏、主工作区等固定面板的外框。
     panel = 10.0;
@@ -257,7 +257,7 @@ impl From<Palette> for Style {
             segment_group_radius: radii.control.into(),
             select_trigger_radius: radii.control.into(),
             summary_radius: radii.card.into(),
-            curve_radius: radii.card.into(),
+            curve_radius: radii.control.into(),
             panel_radius: radii.panel.into(),
             segment_radius: radii.segment_option.into(),
             select_option_radius: radii.select_option.into(),

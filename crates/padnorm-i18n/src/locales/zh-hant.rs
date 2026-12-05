@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "滑鼠" };
     (ui_system) => { "系統" };
     (ui_plugin) => { "外掛" };
-    (mapping_properties) => { "映射屬性 · {kind}" };
+    (mapping_properties) => { "映射屬性" };
     (mapping_press_mapping) => { "按下映射" };
     (mapping_region_dirty) => { "此分區的映射待套用" };
     (mapping_property_dirty) => { "此項設定有修改待套用" };

@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "마우스" };
     (ui_system) => { "시스템" };
     (ui_plugin) => { "플러그인" };
-    (mapping_properties) => { "매핑 속성 · {kind}" };
+    (mapping_properties) => { "매핑 속성" };
     (mapping_press_mapping) => { "누름 매핑" };
     (mapping_region_dirty) => { "이 영역의 매핑에 적용할 변경 사항이 있습니다" };
     (mapping_property_dirty) => { "설정에 적용할 변경 사항이 있습니다" };

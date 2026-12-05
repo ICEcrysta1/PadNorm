@@ -46,12 +46,12 @@ fn theme_radii_apply_to_each_component_group() {
             style.number_radius,
             style.segment_group_radius,
             style.select_trigger_radius,
+            style.curve_radius,
         ],
-        [Radius::from(0.0); 5],
+        [Radius::from(0.0); 6],
     );
     assert_eq!(palette.radii.card, 12.0);
     assert_eq!(style.summary_radius, Radius::from(12.0));
-    assert_eq!(style.curve_radius, Radius::from(12.0));
     assert_eq!(style.panel_radius, Radius::from(10.0));
     assert_eq!(style.segment_radius, Radius::from(3.5));
     assert_eq!(style.select_option_radius, Radius::from(1.5));

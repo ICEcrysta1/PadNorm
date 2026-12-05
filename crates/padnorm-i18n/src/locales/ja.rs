@@ -95,7 +95,7 @@ macro_rules! message {
     (ui_mouse) => { "マウス" };
     (ui_system) => { "システム" };
     (ui_plugin) => { "プラグイン" };
-    (mapping_properties) => { "マッピング · {kind}" };
+    (mapping_properties) => { "マッピング" };
     (mapping_press_mapping) => { "押下時のマッピング" };
     (mapping_region_dirty) => { "この領域に未適用の変更があります" };
     (mapping_property_dirty) => { "設定に未適用の変更があります" };
