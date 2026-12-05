@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
-    (device_not_found) => { "コントローラーが見つかりません" };
+    (device_gamepad) => { "コントローラー" };
+    (device_disconnected) => { "未接続" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "名称未設定のコントローラー" };

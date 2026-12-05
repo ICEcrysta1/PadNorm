@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
-    (device_not_found) => { "未检测到手柄" };
+    (device_gamepad) => { "手柄" };
+    (device_disconnected) => { "未连接" };
     (device_sdl_wired) => { "有线" };
     (device_sdl_wireless) => { "无线" };
     (device_sdl_unknown_model) => { "未命名手柄" };

@@ -261,12 +261,18 @@ impl Sidebar {
         .spacing(6);
 
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
-            control_text::caption(palette, message::device_not_found()).into()
+            self.device_card(
+                palette,
+                message::device_gamepad(),
+                Some(control_text::caption(palette, message::device_disconnected()).into()),
+                None,
+                None,
+            )
         } else {
             column(
                 self.devices
                     .iter()
-                    .map(|device| self.device_card(palette, device))
+                    .map(|device| self.connected_device_card(palette, device))
                     .chain(
                         self.previews()
                             .map(|model| self.preview_card(palette, model)),
@@ -323,7 +329,11 @@ impl Sidebar {
             .into()
     }
 
-    fn device_card<'a>(&self, palette: Palette, device: &'a DeviceStatus) -> Element<'a, Message> {
+    fn connected_device_card<'a>(
+        &self,
+        palette: Palette,
+        device: &'a DeviceStatus,
+    ) -> Element<'a, Message> {
         let connection = match device.info.connection {
             Connection::Wired => Some(message::device_sdl_wired()),
             Connection::Wireless => Some(message::device_sdl_wireless()),
@@ -343,24 +353,12 @@ impl Sidebar {
             || (matches!(device.phase, Phase::Failed(_))
                 && self.remembered_devices.contains_key(&device.info.id));
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
-        let heading = row![
-            text(name)
-                .size(14)
-                .line_height(Pixels(20.0))
-                .font(Font {
-                    weight: font::Weight::Medium,
-                    ..FONT
-                })
-                .color(palette.text_bright)
-                .width(Fill),
-            toggle::view(
-                palette,
-                enabled,
-                (!busy && (device.info.can_takeover || enabled))
-                    .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
-            ),
-        ]
-        .align_y(alignment::Vertical::Center);
+        let switch = toggle::view(
+            palette,
+            enabled,
+            (!busy && (device.info.can_takeover || enabled))
+                .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
+        );
         let detail = match &device.phase {
             Phase::Starting => Some(message::device_starting()),
             Phase::Stopping => Some(message::device_stopping()),
@@ -415,15 +413,16 @@ impl Sidebar {
                     .color(palette.text),
             );
         }
-        let mut content = column![heading].spacing(6);
-        if connection.is_some() || device.battery.is_some() || detail.is_some() || metrics.is_some()
-        {
-            content = content.push(info);
-        }
-        self.selectable_card(
+        let has_info = connection.is_some()
+            || device.battery.is_some()
+            || detail.is_some()
+            || metrics.is_some();
+        self.device_card(
             palette,
-            content.into(),
-            Selection::Device(device.info.id.clone()),
+            name,
+            has_info.then(|| info.into()),
+            Some(switch),
+            Some(Selection::Device(device.info.id.clone())),
         )
     }
 
@@ -432,52 +431,60 @@ impl Sidebar {
         palette: Palette,
         model: &'static DeviceDefinition,
     ) -> Element<'_, Message> {
-        self.selectable_card(
+        self.device_card(
             palette,
-            column![
-                text(model.name)
-                    .size(14)
-                    .line_height(Pixels(20.0))
-                    .font(Font {
-                        weight: font::Weight::Medium,
-                        ..FONT
-                    })
-                    .color(palette.text_bright),
-                control_text::caption(palette, message::device_debug_preview()),
-            ]
-            .spacing(6)
-            .into(),
-            Selection::Preview(model.id),
+            model.name,
+            Some(control_text::caption(palette, message::device_debug_preview()).into()),
+            None,
+            Some(Selection::Preview(model.id)),
         )
     }
 
-    fn selectable_card<'a>(
+    fn device_card<'a>(
         &self,
         palette: Palette,
-        content: Element<'a, Message>,
-        selection: Selection,
+        name: &'a str,
+        info: Option<Element<'a, Message>>,
+        switch: Option<Element<'a, Message>>,
+        selection: Option<Selection>,
     ) -> Element<'a, Message> {
-        let selected = self.selected.as_ref() == Some(&selection);
-        mouse_area(
-            container(content)
-                .width(Fill)
-                .padding(10)
-                .style(move |_| container::Style {
-                    background: Some(palette.background.into()),
-                    border: Border {
-                        color: if selected {
-                            palette.blue
-                        } else {
-                            palette.control_outline
-                        },
-                        width: 1.0,
-                        radius: palette.radii.card.into(),
+        let highlighted = selection
+            .as_ref()
+            .is_none_or(|selection| self.selected.as_ref() == Some(selection));
+        let heading = row![
+            text(name)
+                .size(14)
+                .line_height(Pixels(20.0))
+                .font(Font {
+                    weight: font::Weight::Medium,
+                    ..FONT
+                })
+                .color(palette.text_bright)
+                .width(Fill),
+            switch,
+        ]
+        .align_y(alignment::Vertical::Center);
+        let card = container(column![heading, info].spacing(6))
+            .width(Fill)
+            .padding(10)
+            .style(move |_| container::Style {
+                background: Some(palette.background.into()),
+                border: Border {
+                    color: if highlighted {
+                        palette.blue
+                    } else {
+                        palette.control_outline
                     },
-                    ..container::Style::default()
-                }),
-        )
-        .on_press(Message::Select(selection))
-        .into()
+                    width: 1.0,
+                    radius: palette.radii.card.into(),
+                },
+                ..container::Style::default()
+            });
+        if let Some(selection) = selection {
+            mouse_area(card).on_press(Message::Select(selection)).into()
+        } else {
+            card.into()
+        }
     }
 }
 

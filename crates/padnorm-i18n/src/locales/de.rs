@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden" };
-    (device_not_found) => { "Kein Controller erkannt" };
+    (device_gamepad) => { "Controller" };
+    (device_disconnected) => { "Nicht verbunden" };
     (device_sdl_wired) => { "Kabel" };
     (device_sdl_wireless) => { "Drahtlos" };
     (device_sdl_unknown_model) => { "Unbenannter Controller" };

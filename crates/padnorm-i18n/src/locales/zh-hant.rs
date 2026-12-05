@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
-    (device_not_found) => { "未偵測到控制器" };
+    (device_gamepad) => { "控制器" };
+    (device_disconnected) => { "未連接" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
     (device_sdl_unknown_model) => { "未命名控制器" };

@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
-    (device_not_found) => { "컨트롤러를 찾을 수 없습니다" };
+    (device_gamepad) => { "컨트롤러" };
+    (device_disconnected) => { "연결 안 됨" };
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };
     (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };

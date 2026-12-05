@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
-    (device_not_found) => { "No controller detected" };
+    (device_gamepad) => { "Controller" };
+    (device_disconnected) => { "Disconnected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };
     (device_sdl_unknown_model) => { "Unnamed gamepad" };

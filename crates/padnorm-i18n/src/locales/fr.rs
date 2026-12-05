@@ -43,7 +43,8 @@ macro_rules! message {
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette" };
-    (device_not_found) => { "Aucune manette détectée" };
+    (device_gamepad) => { "Manette" };
+    (device_disconnected) => { "Non connectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };
     (device_sdl_unknown_model) => { "Manette sans nom" };
