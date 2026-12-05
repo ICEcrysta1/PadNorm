@@ -29,12 +29,12 @@ publish = false
 files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
-padnorm-core = { path = "crates/padnorm-core" }
+padnorm-core = { path = "crates/padnorm-core", version = "0.1.0" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
-padnorm-platform = { path = "crates/padnorm-platform" }
+padnorm-platform = { path = "crates/padnorm-platform", version = "0.1.0" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
-padnorm-viiper = { path = "crates/padnorm-viiper" }
+padnorm-viiper = { path = "crates/padnorm-viiper", version = "0.1.0" }
 padnorm-wait = { path = "crates/padnorm-wait", version = "0.1.0" }
 
 # 外部

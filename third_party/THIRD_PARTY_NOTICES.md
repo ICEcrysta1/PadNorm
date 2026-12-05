@@ -165,7 +165,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [percent-encoding](https://github.com/servo/rust-url/) | 2.3.2 | MIT OR Apache-2.0 | [声明 030](#notice-030) |
 | [pico-args](https://github.com/RazrFalcon/pico-args) | 0.5.0 | MIT | [声明 105](#notice-105) |
-| [pin-project-lite](https://github.com/taiki-e/pin-project-lite) | 0.2.17 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
+| [pin-project-lite](https://github.com/taiki-e/pin-project-lite) | 0.2.19 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
 | [pkg-config](https://github.com/rust-lang/pkg-config-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [png](https://github.com/image-rs/image-png) | 0.17.16 | MIT OR Apache-2.0 | [声明 106](#notice-106) |
 | [presser](https://github.com/EmbarkStudios/presser) | 0.3.1 | MIT OR Apache-2.0 | [声明 107](#notice-107) |
@@ -298,7 +298,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 <a id="notice-001"></a>
 
 <details>
-<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.17 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.229 / LICENSE-MIT；serde_core-1.0.229 / LICENSE-MIT；serde_derive-1.0.229 / LICENSE-MIT；serde_json-1.0.154 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
+<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.229 / LICENSE-MIT；serde_core-1.0.229 / LICENSE-MIT；serde_derive-1.0.229 / LICENSE-MIT；serde_json-1.0.154 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/adler2/adler2-2.0.1.crate#adler2-2.0.1/LICENSE-MIT)
 

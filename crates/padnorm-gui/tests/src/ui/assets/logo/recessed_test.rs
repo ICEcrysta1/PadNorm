@@ -24,6 +24,7 @@ fn recessed_logo_light_edges_and_contrast() {
 
     const LOGO_SIZE: u32 = 256;
     const BACKGROUND: u8 = 253;
+    #[expect(clippy::disallowed_methods, reason = "复现浅色背景上的固定像素灰度")]
     let background = Color::from_rgb8(BACKGROUND, BACKGROUND, BACKGROUND);
     let executor = Executor::new().unwrap();
     let mut renderer = executor
