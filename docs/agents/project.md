@@ -88,7 +88,7 @@ Vision_output/
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── scripts/
 │   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可，复用 path_safety.py 检查路径
-│   │   ├── src/                        原生窗口与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
+│   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
 │   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
@@ -113,6 +113,8 @@ Vision_output/
 │       ├── devices.md                  DS与Xbox设备、报告推进与公共输出、独立素材及共用隔离生命周期
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
+├── branding/                           与前端无关的应用品牌素材
+│   └── padnorm-logo.svg                Windows 应用图标、标题栏及映射空状态共用的标志轮廓
 ├── third_party/                        第三方分发依赖及其原始许可证
 │   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
 │   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
@@ -276,7 +278,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
-├── build.rs                            嵌入 Windows 程序显示名和版本，将第三方许可清单复制到主程序同级
+├── build.rs                            以根目录 branding 中的 SVG 生成并嵌入多尺寸 Windows 图标和版本资源，将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/
@@ -341,14 +343,17 @@ crates/padnorm-gui/
 │   │   │       │   └── workspace.rs    按型号保留草稿、分发消息并应用目录基线
 │   │   │       └── view/
 │   │   │           ├── mod.rs          映射视图模块声明与导出
-│   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射工作区和属性栏入口
+│   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射空状态与属性栏入口
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
-│   │   ├── assets/                     界面图标、输入图标及手柄轮廓和布局
+│   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
+│   │   │   ├── logo/                   品牌标志素材
+│   │   │   │   ├── mod.rs                引用共享品牌素材并声明渲染模块
+│   │   │   │   └── recessed.rs           按工作区背景色生成凹印标志
 │   │   │   ├── navigation/             页面入口、菜单与选择图标
 │   │   │   │   ├── mod.rs                嵌入导航图标
 │   │   │   │   └── Vector/              导航 SVG 素材
@@ -398,12 +403,13 @@ crates/padnorm-gui/
 │   │   ├── titlebar/                   自定义顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
-│   │   │   └── view.rs                居中显示窗口标题、拖动与双击入口、系统按钮占位
+│   │   │   └── view.rs                左侧显示标志、居中显示窗口标题、拖动与双击入口、系统按钮占位
 │   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材和手柄光效样式，应用插件配色并将圆角分类映射到公共控件和页面卡片
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/
         ├── mod_test.rs                        通过公开配置和快照入口准备默认映射，收集测试事件
+        ├── assets/logo/recessed_test.rs       浅色凹印标志的缩放暗边与对比度
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
         ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序、配置热加载与布局写回
         ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序

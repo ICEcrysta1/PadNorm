@@ -706,7 +706,7 @@ impl Window {
             .style(move |_| container::background(palette.background));
         sensor(column![
             self.titlebar
-                .view(palette, self.title())
+                .view(palette, self.title(), BODY_PADDING)
                 .map(Message::Titlebar),
             body
         ])
