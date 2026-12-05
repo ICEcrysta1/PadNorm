@@ -54,12 +54,12 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         (
             GamepadButton::South,
             DeviceKind::DualSenseEdge,
-            playstation::PLAYSTATION_BUTTON_COLOR_CROSS,
+            playstation::PLAYSTATION_BUTTON_CROSS,
         ),
         (
             GamepadButton::South,
             DeviceKind::Xbox360,
-            xbox::XBOX_BUTTON_COLOR_A,
+            xbox::XBOX_BUTTON_A,
         ),
         (
             GamepadButton::TouchpadClick,

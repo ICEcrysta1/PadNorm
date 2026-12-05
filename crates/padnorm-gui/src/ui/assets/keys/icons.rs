@@ -69,10 +69,10 @@ pub(crate) fn button_icon(
     // 配置中暂时无法由 Xbox 360 输出的绑定仍显示其原有目标图标。
     let source = if is_xbox_button(button, output) {
         match button {
-            GamepadButton::South => xbox::XBOX_BUTTON_COLOR_A,
-            GamepadButton::East => xbox::XBOX_BUTTON_COLOR_B,
-            GamepadButton::West => xbox::XBOX_BUTTON_COLOR_X,
-            GamepadButton::North => xbox::XBOX_BUTTON_COLOR_Y,
+            GamepadButton::South => xbox::XBOX_BUTTON_A,
+            GamepadButton::East => xbox::XBOX_BUTTON_B,
+            GamepadButton::West => xbox::XBOX_BUTTON_X,
+            GamepadButton::North => xbox::XBOX_BUTTON_Y,
             GamepadButton::DpadUp => xbox::XBOX_DPAD_UP,
             GamepadButton::DpadRight => xbox::XBOX_DPAD_RIGHT,
             GamepadButton::DpadDown => xbox::XBOX_DPAD_DOWN,
@@ -90,10 +90,10 @@ pub(crate) fn button_icon(
         }
     } else {
         match button {
-            GamepadButton::South => playstation::PLAYSTATION_BUTTON_COLOR_CROSS,
-            GamepadButton::East => playstation::PLAYSTATION_BUTTON_COLOR_CIRCLE,
-            GamepadButton::West => playstation::PLAYSTATION_BUTTON_COLOR_SQUARE,
-            GamepadButton::North => playstation::PLAYSTATION_BUTTON_COLOR_TRIANGLE,
+            GamepadButton::South => playstation::PLAYSTATION_BUTTON_CROSS,
+            GamepadButton::East => playstation::PLAYSTATION_BUTTON_CIRCLE,
+            GamepadButton::West => playstation::PLAYSTATION_BUTTON_SQUARE,
+            GamepadButton::North => playstation::PLAYSTATION_BUTTON_TRIANGLE,
             GamepadButton::DpadUp => playstation::PLAYSTATION_DPAD_UP,
             GamepadButton::DpadRight => playstation::PLAYSTATION_DPAD_RIGHT,
             GamepadButton::DpadDown => playstation::PLAYSTATION_DPAD_DOWN,

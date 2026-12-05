@@ -3,10 +3,10 @@
     reason = "资源分类入口集中声明嵌入资源"
 )]
 
-pub(crate) const XBOX_BUTTON_COLOR_A: &str = include_str!("Vector/xbox_button_color_a.svg");
-pub(crate) const XBOX_BUTTON_COLOR_B: &str = include_str!("Vector/xbox_button_color_b.svg");
-pub(crate) const XBOX_BUTTON_COLOR_X: &str = include_str!("Vector/xbox_button_color_x.svg");
-pub(crate) const XBOX_BUTTON_COLOR_Y: &str = include_str!("Vector/xbox_button_color_y.svg");
+pub(crate) const XBOX_BUTTON_A: &str = include_str!("Vector/xbox_button_a.svg");
+pub(crate) const XBOX_BUTTON_B: &str = include_str!("Vector/xbox_button_b.svg");
+pub(crate) const XBOX_BUTTON_X: &str = include_str!("Vector/xbox_button_x.svg");
+pub(crate) const XBOX_BUTTON_Y: &str = include_str!("Vector/xbox_button_y.svg");
 pub(crate) const XBOX_BUTTON_MENU: &str = include_str!("Vector/xbox_button_menu.svg");
 pub(crate) const XBOX_BUTTON_VIEW: &str = include_str!("Vector/xbox_button_view.svg");
 pub(crate) const XBOX_DPAD_DOWN: &str = include_str!("Vector/xbox_dpad_down.svg");

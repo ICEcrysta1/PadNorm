@@ -21,14 +21,11 @@ pub(crate) const PLAYSTATION5_TOUCHPAD_PRESS_RIGHT: &str =
     include_str!("Vector/playstation5_touchpad_press_right.svg");
 pub(crate) const PLAYSTATION_BUTTON_ANALOG: &str =
     include_str!("Vector/playstation_button_analog.svg");
-pub(crate) const PLAYSTATION_BUTTON_COLOR_CIRCLE: &str =
-    include_str!("Vector/playstation_button_color_circle.svg");
-pub(crate) const PLAYSTATION_BUTTON_COLOR_CROSS: &str =
-    include_str!("Vector/playstation_button_color_cross.svg");
-pub(crate) const PLAYSTATION_BUTTON_COLOR_SQUARE: &str =
-    include_str!("Vector/playstation_button_color_square.svg");
-pub(crate) const PLAYSTATION_BUTTON_COLOR_TRIANGLE: &str =
-    include_str!("Vector/playstation_button_color_triangle.svg");
+pub(crate) const PLAYSTATION_BUTTON_CIRCLE: &str = include_str!("Vector/playstation_button_circle.svg");
+pub(crate) const PLAYSTATION_BUTTON_CROSS: &str = include_str!("Vector/playstation_button_cross.svg");
+pub(crate) const PLAYSTATION_BUTTON_SQUARE: &str = include_str!("Vector/playstation_button_square.svg");
+pub(crate) const PLAYSTATION_BUTTON_TRIANGLE: &str =
+    include_str!("Vector/playstation_button_triangle.svg");
 pub(crate) const PLAYSTATION_DPAD_DOWN: &str = include_str!("Vector/playstation_dpad_down.svg");
 pub(crate) const PLAYSTATION_DPAD_LEFT: &str = include_str!("Vector/playstation_dpad_left.svg");
 pub(crate) const PLAYSTATION_DPAD_RIGHT: &str = include_str!("Vector/playstation_dpad_right.svg");
