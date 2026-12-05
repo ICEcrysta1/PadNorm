@@ -25,6 +25,7 @@ use super::super::Message;
 use crate::assets::action;
 use crate::assets::status;
 use crate::ui::display::elapsed_since;
+use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 pub(super) fn view<'a>(
@@ -52,8 +53,8 @@ pub(super) fn view<'a>(
     }
     let input = input::view(palette, "https://example.com/online_repo.yaml", address)
         .width(340)
-        .size(12)
-        .line_height(Pixels(17.0))
+        .size(theme::CAPTION_SIZE)
+        .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
         .padding([6.5, 12.0])
         .on_input(Message::Address)
         .on_submit(Message::Add)

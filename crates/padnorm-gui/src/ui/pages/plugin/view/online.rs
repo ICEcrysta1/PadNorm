@@ -156,7 +156,7 @@ impl Page {
             .max();
         let elapsed = last_check.map(elapsed_since);
         let status = iced_controls::layout::responsive(move |size| {
-            let search = search_input(palette, &self.search, size.width, Message::Search);
+            let search = search_input(palette, &self.search, Message::Search);
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, palette.curve),
                 control_text::label(palette, message::plugin_online_library())
@@ -185,14 +185,14 @@ impl Page {
                     row![title, space().width(Fill), state]
                         .spacing(10)
                         .align_y(iced_controls::layout::Center),
-                    row![search, space().width(Fill), checked]
+                    row![search, checked]
                         .spacing(10)
                         .align_y(iced_controls::layout::Center)
                 ]
                 .spacing(10)
                 .into()
             } else {
-                row![title, search, space().width(Fill), checked, state]
+                row![title, search, checked, state]
                     .spacing(10)
                     .align_y(iced_controls::layout::Center)
                     .into()

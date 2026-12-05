@@ -52,12 +52,7 @@ impl Page {
         let library_empty = entries.is_empty();
         let count = entries.iter().filter(|entry| self.enabled(entry)).count();
         let status = iced_controls::layout::responsive(move |size| {
-            let search = search_input(
-                palette,
-                &self.local_search,
-                size.width,
-                Message::LocalSearch,
-            );
+            let search = search_input(palette, &self.local_search, Message::LocalSearch);
             let title = row![
                 operation_icon(navigation::PLUGIN.as_bytes(), 14, palette.curve),
                 control_text::label(palette, message::plugin_local_library())
@@ -84,7 +79,7 @@ impl Page {
                 .spacing(10)
                 .into()
             } else {
-                row![title, search, space().width(Fill), state]
+                row![title, search, state]
                     .spacing(10)
                     .align_y(iced_controls::layout::Center)
                     .into()

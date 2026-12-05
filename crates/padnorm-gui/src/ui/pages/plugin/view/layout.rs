@@ -34,8 +34,8 @@ impl Page {
                     weight: font::Weight::Semibold,
                     ..theme::FONT
                 })
-                .size(24)
-                .line_height(Pixels(35.0))
+                .size(theme::TITLE_SIZE)
+                .line_height(Pixels(theme::TITLE_LINE_HEIGHT))
                 .color(palette.text_bright)
                 .width(Fill),
             iced_controls::interaction::lock_input(

@@ -241,7 +241,10 @@ impl Sidebar {
                         } else {
                             palette.text
                         }),
-                        text(title).size(14).font(FONT).line_height(Pixels(20.0)),
+                        text(title)
+                            .size(theme::TEXT_SIZE)
+                            .font(FONT)
+                            .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                     ]
                     .spacing(10)
                     .align_y(alignment::Vertical::Center),
@@ -295,9 +298,9 @@ impl Sidebar {
             row![
                 navigation_icon(palette, Page::Setting).color(palette.text),
                 text(message::settings_title())
-                    .size(14)
+                    .size(theme::TEXT_SIZE)
                     .font(FONT)
-                    .line_height(Pixels(20.0)),
+                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                 control_text::caption(palette, APP_VERSION.as_str()).color(palette.text_tertiary),
             ]
             .spacing(10)
@@ -453,8 +456,8 @@ impl Sidebar {
             .is_none_or(|selection| self.selected.as_ref() == Some(selection));
         let heading = row![
             text(name)
-                .size(14)
-                .line_height(Pixels(20.0))
+                .size(theme::TEXT_SIZE)
+                .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
                 .font(Font {
                     weight: font::Weight::Medium,
                     ..FONT

@@ -14,10 +14,12 @@ use padnorm_plugin_api::ThemeRadii;
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
 #[expect(clippy::disallowed_methods, reason = "界面字体的唯一默认字体定义")]
 pub(super) const FONT: Font = Font::with_name("Noto Sans SC");
+pub(super) const CAPTION_SIZE: f32 = 13.0;
 pub(super) const TEXT_SIZE: f32 = 14.0;
+pub(super) const TITLE_SIZE: f32 = 24.0;
 pub(super) const TEXT_LINE_HEIGHT: f32 = 20.0;
-pub(super) const CAPTION_SIZE: f32 = 12.0;
 pub(super) const CAPTION_LINE_HEIGHT: f32 = 17.0;
+pub(super) const TITLE_LINE_HEIGHT: f32 = 35.0;
 
 macro_rules! radii {
     ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {

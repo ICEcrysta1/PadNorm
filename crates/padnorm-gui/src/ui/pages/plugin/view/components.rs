@@ -5,6 +5,7 @@ use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::graphics::operation_icon;
 use iced_controls::input;
+use iced_controls::layout::Container;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Pixels;
@@ -24,6 +25,7 @@ use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
+use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
@@ -137,13 +139,12 @@ pub(super) fn sort_menu(
 pub(super) fn search_input(
     palette: Palette,
     value: &str,
-    width: f32,
     on_input: fn(String) -> Message,
-) -> iced_controls::input::TextInput<'_, Message> {
-    input::view(palette, message::plugin_search(), value)
-        .width((width - 24.0).min(384.0))
-        .size(12)
-        .line_height(Pixels(17.0))
+) -> Container<'_, Message> {
+    let input = input::view(palette, message::plugin_search(), value)
+        .width(384)
+        .size(theme::CAPTION_SIZE)
+        .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
         .padding([6.5, 12.0])
         .on_input(on_input)
         .style(move |theme, status| {
@@ -151,7 +152,8 @@ pub(super) fn search_input(
             style.background = palette.panel.into();
             style.placeholder = palette.text_tertiary;
             style
-        })
+        });
+    container(input).width(Fill)
 }
 
 pub(super) fn matches_search(name: &str, id: Option<&str>, query: &str) -> bool {
