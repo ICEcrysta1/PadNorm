@@ -6,7 +6,7 @@
 
 `plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm-core`、引用 `crates/padnorm-core/src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
 
-根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
+根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde，并定义插件主题回调采用的 `ThemeAppearance` 与 `ThemeRadii`。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
 ```text
 Vision_output/
@@ -15,6 +15,7 @@ Vision_output/
 │   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
 │   ├── padnorm-i18n/                  前端的插件界面文案与结构化诊断渲染
+│   ├── padnorm-theme/src/lib.rs        共享默认配色、圆角和排版，合并插件接口包提供的可选 RGB 与圆角覆盖
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
 │   ├── padnorm-windows-support/src/
 │   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
@@ -23,7 +24,7 @@ Vision_output/
 │   │   ├── configuration.rs            从 EXE 同级 config/gui.yaml 读取和保存所选插件主题等界面设置
 │   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
 │   │   ├── display.rs                 从统一出口接收插件状态、诊断及通知，按当前语言选择插件声明译文与通知文案
-│   │   ├── theme.rs                   应用插件配色与圆角，将圆角分类映射到公共控件和页面卡片
+│   │   ├── theme.rs                   加载插件主题，将共享配色与圆角映射到 Iced 控件和 SVG 样式，管理主题缓存版本及错误文案
 │   │   ├── assets/
 │   │   │   ├── action/Vector/
 │   │   │   │   ├── plus.svg           安装图标，直接取自Pen

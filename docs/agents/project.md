@@ -26,7 +26,10 @@ Vision_output/
 │   │   └── scripts/
 │   │       └── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
-│   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，详见下方目录树
+│   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，使用 padnorm-core 和 padnorm-theme，详见下方目录树
+│   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
+│   │   ├── Cargo.toml                  主题包元信息，仅依赖 padnorm-plugin-api
+│   │   └── src/lib.rs                  RGB 通道配色、语义圆角、默认字体系列及字号与行高，将插件主题覆盖与默认值合并为框架无关数据
 │   ├── files/                          通用文件包，原生通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
@@ -53,7 +56,7 @@ Vision_output/
 │   │   │   ├── layout.rs             几何与尺寸类型、布局原语、字段、面板与滚动区，统一计算面板的滚动条留白
 │   │   │   ├── render.rs             重导出自绘控件、图像、SVG 句柄与网格接口，着色器和 WGPU 供包内使用
 │   │   │   ├── runtime.rs            应用启动、窗口、任务与订阅接口
-│   │   │   ├── style.rs              主题、字体、默认控件尺寸与间距、圆角及实例覆盖
+│   │   │   ├── style.rs              Iced 控件样式与默认值，含字体、控件尺寸与间距、圆角及实例覆盖
 │   │   │   └── text.rs               文字、富文本与共用标签
 │   │   └── tests/src/                 镜像源码职责目录，验证控件样式与交互、SVG 几何、独立光效及引线路由
 │   │       └── graphics/leader_test.rs  折角路径、共享行及出发方向
@@ -404,7 +407,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
 │   │   │   └── view.rs                左侧显示标志、居中显示窗口标题、拖动与双击入口、系统按钮占位
-│   │   └── theme.rs                    PadNorm 排版、配色、下拉箭头素材和手柄光效样式，应用插件配色并将圆角分类映射到公共控件和页面卡片
+│   │   └── theme.rs                    将共享主题转换为 Iced 控件及手柄 SVG 样式，管理下拉箭头素材、主题缓存版本及错误文案
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/
