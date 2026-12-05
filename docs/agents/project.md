@@ -409,6 +409,7 @@ crates/padnorm-gui/
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/
         ├── mod_test.rs                        通过公开配置和快照入口准备默认映射，收集测试事件
+        ├── assets/logo/recessed_test.rs       浅色凹印标志的缩放暗边与对比度
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
         ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序、配置热加载与布局写回
         ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序

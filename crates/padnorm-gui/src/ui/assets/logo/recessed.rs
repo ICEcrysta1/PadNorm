@@ -51,3 +51,7 @@ pub(crate) fn handle(background: Color) -> svg::Handle {
     });
     recolored_svg(&SOURCE, &["#FFFFFF"], background)
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/src/ui/assets/logo/recessed_test.rs"]
+mod tests;
