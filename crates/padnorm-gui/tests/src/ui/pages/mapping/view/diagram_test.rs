@@ -650,7 +650,10 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
         .flat_map(|device| [(device, false), (device, true)])
     {
         let builtin = Builtin::load(device, split).unwrap();
-        for size in SIZES.into_iter().chain([Size::new(864.0, 535.2)]) {
+        for size in SIZES
+            .into_iter()
+            .chain([Size::new(864.0, 535.2), Size::new(922.0, 570.0)])
+        {
             let layout = builtin.routed_layout(size);
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if matches!(
@@ -659,7 +662,9 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
                 ) {
                     if !split {
                         let diagonal = assert_button_arrival(target, route);
-                        if device.kind == DeviceKind::DualSenseEdge {
+                        if device.kind == DeviceKind::DualSenseEdge
+                            || (size.width >= CANVAS.width && size.height >= CANVAS.height)
+                        {
                             let room_for_straight =
                                 size.width > CANVAS.width && size.height > CANVAS.height;
                             assert_eq!(diagonal, !room_for_straight, "{size:?} {route:?}");

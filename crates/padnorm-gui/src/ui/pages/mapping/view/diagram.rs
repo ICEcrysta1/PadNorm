@@ -235,6 +235,13 @@ impl Target {
             Side::Bottom => Point::new(button.center_x(), button.y),
         }
     }
+
+    fn link_edge_length(&self) -> f32 {
+        match self.side {
+            Side::Top | Side::Bottom => self.button.width,
+            Side::Left | Side::Right => self.button.height,
+        }
+    }
 }
 
 /// 引线、纹理和光晕共用一次后台准备。快速变化只保留最后一个尚未开始的请求。
@@ -477,12 +484,39 @@ impl Layout {
             } else {
                 Vec::new()
             };
-            let edge_length = match target.side {
-                Side::Top | Side::Bottom => width,
-                Side::Left | Side::Right => height,
-            };
-            leader::attach(&mut route, target.link_end(), target.side, edge_length);
+            leader::attach(
+                &mut route,
+                target.link_end(),
+                target.side,
+                target.link_edge_length(),
+            );
             routes.push(route);
+        }
+        // 已绕行的引线按投影后的按钮与其他引线检查能否缩短。
+        if self.routes.iter().any(|route| route.len() > 4) {
+            let faces = face_bounds(&targets);
+            for (index, target) in targets.iter().enumerate() {
+                if self.routes[index].len() <= 4 || routes[index].len() <= 4 {
+                    continue;
+                }
+                let obstacles = route_obstacles(target, &targets, faces);
+                let occupied: Vec<_> = targets
+                    .iter()
+                    .zip(&routes)
+                    .filter(|(other, _)| other.anchor.distance(target.anchor) >= 0.1)
+                    .map(|(_, route)| route.clone())
+                    .collect();
+                if let Some(shorter) = leader::shorten_approach(
+                    &routes[index],
+                    target.link_end(),
+                    target.side,
+                    target.link_edge_length(),
+                    &obstacles,
+                    &occupied,
+                ) {
+                    routes[index] = shorter;
+                }
+            }
         }
         Self {
             size,
@@ -688,46 +722,58 @@ impl Diagram {
 
 const HIGHLIGHTED_LEADER_HALF_WIDTH: f32 = 1.0;
 
+fn face_bounds(targets: &[Target]) -> Option<Rectangle> {
+    targets
+        .iter()
+        .filter(|target| target.selection.is_face_button())
+        .map(|target| target.source.bounds())
+        .reduce(|bounds, other| bounds.union(&other))
+}
+
+fn route_obstacles(
+    target: &Target,
+    targets: &[Target],
+    face_bounds: Option<Rectangle>,
+) -> Vec<Obstacle> {
+    let face_button = target.selection.is_face_button();
+    let mut obstacles: Vec<_> = targets
+        .iter()
+        .flat_map(|other| {
+            let same_source = other.anchor.distance(target.anchor) < 0.1;
+            let mut source = other.source;
+            // 相邻主键需要避开高亮引线的整个线宽，不能只按中心线相切。
+            if face_button
+                && other.selection.is_face_button()
+                && let Obstacle::Circle { radius, .. } = &mut source
+            {
+                *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
+            }
+            [
+                (!same_source && (face_button || !other.selection.is_face_button()))
+                    .then_some(source),
+                (other.selection != target.selection).then_some(Obstacle::Rectangle(other.button)),
+            ]
+            .into_iter()
+            .flatten()
+        })
+        .collect();
+    // 给四主键外框保留少量间隙，避免缩放时贴边的线路因坐标舍入进入区域。
+    if !face_button && let Some(bounds) = face_bounds {
+        obstacles.push(Obstacle::Rectangle(bounds.expand(0.25)));
+    }
+    obstacles
+}
+
 fn route_layout(builtin: &Builtin) -> Layout {
     // 设计画布决定出线方向，紧凑布局只改变最终投影。
     let size = CANVAS;
     let (image, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
-    let face_bounds = targets
-        .iter()
-        .filter(|target| target.selection.is_face_button())
-        .map(|target| target.source.bounds())
-        .reduce(|bounds, other| bounds.union(&other));
+    let faces = face_bounds(&targets);
     let mut routes: Vec<Vec<Point>> = Vec::with_capacity(targets.len());
     for target in &targets {
-        let face_button = target.selection.is_face_button();
         let end = target.link_end();
-        let mut obstacles: Vec<_> = targets
-            .iter()
-            .flat_map(|other| {
-                let same_source = other.anchor.distance(target.anchor) < 0.1;
-                let mut source = other.source;
-                // 相邻主键需要避开高亮引线的整个线宽，不能只按中心线相切。
-                if face_button
-                    && other.selection.is_face_button()
-                    && let Obstacle::Circle { radius, .. } = &mut source
-                {
-                    *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
-                }
-                [
-                    (!same_source && (face_button || !other.selection.is_face_button()))
-                        .then_some(source),
-                    (other.selection != target.selection)
-                        .then_some(Obstacle::Rectangle(other.button)),
-                ]
-                .into_iter()
-                .flatten()
-            })
-            .collect();
-        // 给四主键外框保留少量间隙，避免缩放时贴边的线路因坐标舍入进入区域。
-        if !face_button && let Some(bounds) = face_bounds {
-            obstacles.push(Obstacle::Rectangle(bounds.expand(0.25)));
-        }
+        let mut obstacles = route_obstacles(target, &targets, faces);
         obstacles.extend(
             [
                 Rectangle::new(

@@ -257,6 +257,47 @@ pub fn attach(points: &mut Vec<Point>, end: Point, side: Side, edge_length: f32)
     points.push(side.world(entry));
 }
 
+/// 延长避障后的第一段 45° 斜线，有余量时垂直接到边缘中央。
+pub fn shorten_approach(
+    route: &[Point],
+    end: Point,
+    side: Side,
+    edge_length: f32,
+    obstacles: &[Obstacle],
+    occupied: &[Vec<Point>],
+) -> Option<Vec<Point>> {
+    let [start, bend, next, ..] = *route else {
+        return None;
+    };
+    let incoming = side.local(bend) - side.local(start);
+    let slope = side.local(next) - side.local(bend);
+    let end = side.local(end);
+    let departure = side.local(bend);
+    let remaining = end - departure;
+    let diagonal = remaining.x.min(remaining.y.abs());
+    if incoming.x <= EPSILON
+        || incoming.y.abs() > 0.001
+        || slope.x <= EPSILON
+        || (slope.x - slope.y.abs()).abs() > 0.001
+        || slope.y.signum() != remaining.y.signum()
+        || diagonal <= EPSILON
+        || remaining.y.abs() - diagonal > edge_length / 4.0
+    {
+        return None;
+    }
+    let corner = departure + Vector::new(diagonal, slope.y.signum() * diagonal);
+    let mut points = vec![start, bend, side.world(corner)];
+    if end.x > corner.x {
+        points.push(side.world(end));
+    }
+    Scene {
+        obstacles,
+        occupied,
+    }
+    .clear(&points)
+    .then_some(points)
+}
+
 struct Scene<'a> {
     obstacles: &'a [Obstacle],
     occupied: &'a [Vec<Point>],
