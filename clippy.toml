@@ -59,7 +59,7 @@ disallowed-methods = [
     { path = "iced_controls::style::Color::from_rgba", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
     { path = "iced_controls::style::Color::from_rgba8", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
     { path = "iced_controls::style::Color::from_linear_rgba", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Font::with_name", reason = "应用字体名称由 padnorm-theme 定义，经 ui::theme 转为 Iced 字体。", allow-invalid = true },
+    { path = "iced_controls::style::Font::with_name", reason = "界面字体统一经 ui::theme 转为 Iced 字体，控件从 Style 读取。", allow-invalid = true },
     # 直接依赖 Iced 和使用内部原生构造由 iced-controls 管理。此处约束包公开的构造入口。
     { path = "iced_controls::button::Button::new", reason = "通过 iced-controls 创建按钮，业务按钮使用 iced_controls::button::view。", allow-invalid = true },
     { path = "iced_controls::input::TextInput::new", reason = "通过 iced-controls 创建文本框，业务文本框使用 iced_controls::input::view。", allow-invalid = true },

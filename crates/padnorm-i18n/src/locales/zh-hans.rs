@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "主题配色" };
     (settings_default_theme) => { "默认配色" };
     (settings_color_theme_hint) => { "选择应用界面的配色方案" };
+    (settings_interface_font) => { "界面字体" };
+    (settings_default_font) => { "默认字体" };
+    (settings_interface_font_hint) => { "从已安装的系统字体中选择" };
     (settings_status_reloading) => { "正在重新加载…" };
     (settings_status_dirty) => { "有待应用更改" };
     (settings_status_loading_sources) => { "正在读取仓库…" };

@@ -35,7 +35,6 @@ use super::components::sort_menu;
 use crate::assets::navigation;
 use crate::ui::display::localized_text;
 use crate::ui::display::plugin_name;
-use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 impl Page {
@@ -196,7 +195,7 @@ impl Page {
             )
             .font(Font {
                 weight: font::Weight::Medium,
-                ..theme::FONT
+                ..palette.font()
             })
             .color(if self.enabled(entry) {
                 palette.text_primary

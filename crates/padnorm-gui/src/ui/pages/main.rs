@@ -240,7 +240,7 @@ impl MainPage {
                 settings.repositories.clone(),
                 settings.language,
                 settings.restore_mapping,
-                gui.theme.clone(),
+                gui,
                 output.clone(),
             ),
             mapping: workspace::Workspace::new(output.clone()),

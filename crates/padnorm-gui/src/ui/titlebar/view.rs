@@ -35,7 +35,7 @@ impl Titlebar {
                 .size(theme::TEXT_SIZE)
                 .font(Font {
                     weight: font::Weight::Medium,
-                    ..theme::FONT
+                    ..palette.font()
                 })
                 .color(palette.text),
         )

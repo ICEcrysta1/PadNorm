@@ -43,33 +43,51 @@ macro_rules! radii {
 // 从同一份字段表生成默认值、覆盖规则和颜色转换。
 macro_rules! palette {
     ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
-        /// 完整主题，默认颜色类型为 RGB 三通道。
+        /// 完整主题，默认颜色类型为 RGB 三通道，字体使用字体族名。
         #[derive(Clone, Copy, Debug, PartialEq)]
-        pub struct Theme<C = [u8; 3]> {
+        pub struct Theme<'font, C = [u8; 3]> {
             pub radii: Radii,
+            pub font_family: &'font str,
             $($(#[$doc])* pub $name: C,)*
         }
 
-        impl Default for Theme {
+        impl Default for Theme<'_> {
             fn default() -> Self {
                 Self {
                     radii: Radii::default(),
+                    font_family: FONT_FAMILY,
                     $($name: rgb($value),)*
                 }
             }
         }
 
-        impl<C> Theme<C> {
+        impl<'font, C> Theme<'font, C> {
+            /// 应用前端选定的字体族。未指定时使用默认字体族。
+            ///
+            /// ```
+            /// use padnorm_theme::Theme;
+            ///
+            /// let family = String::from("Segoe UI");
+            /// let mut theme = Theme::default();
+            /// theme.set_font_family(Some(&family));
+            /// let mapped = theme.map_colors(|[r, g, b]| u32::from_be_bytes([0, r, g, b]));
+            /// assert_eq!(mapped.font_family, family);
+            /// ```
+            pub fn set_font_family(&mut self, family: Option<&'font str>) {
+                self.font_family = family.unwrap_or(FONT_FAMILY);
+            }
+
             /// 将主题颜色转换为前端使用的颜色类型。
-            pub fn map_colors<T>(self, mut convert: impl FnMut(C) -> T) -> Theme<T> {
+            pub fn map_colors<T>(self, mut convert: impl FnMut(C) -> T) -> Theme<'font, T> {
                 Theme {
                     radii: self.radii,
+                    font_family: self.font_family,
                     $($name: convert(self.$name),)*
                 }
             }
         }
 
-        impl TryFrom<ThemeAppearance> for Theme {
+        impl TryFrom<ThemeAppearance> for Theme<'_> {
             type Error = &'static str;
 
             /// 将覆盖值应用于默认主题。颜色超出 RGB 范围时返回对应字段名。

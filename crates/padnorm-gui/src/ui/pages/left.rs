@@ -42,7 +42,6 @@ use super::main::Page;
 use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::theme;
-use crate::ui::theme::FONT;
 use crate::ui::theme::Palette;
 
 pub(super) const SIDEBAR_NAV_PADDING: f32 = 10.0;
@@ -243,7 +242,7 @@ impl Sidebar {
                         }),
                         text(title)
                             .size(theme::TEXT_SIZE)
-                            .font(FONT)
+                            .font(palette.font())
                             .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                     ]
                     .spacing(10)
@@ -299,7 +298,7 @@ impl Sidebar {
                 navigation_icon(palette, Page::Setting).color(palette.text),
                 text(message::settings_title())
                     .size(theme::TEXT_SIZE)
-                    .font(FONT)
+                    .font(palette.font())
                     .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                 control_text::caption(palette, APP_VERSION.as_str()).color(palette.text_tertiary),
             ]
@@ -410,7 +409,7 @@ impl Sidebar {
             }
             info = info.push(space().width(Fill)).push(
                 rich_text::<(), _, _, _>(spans)
-                    .font(FONT)
+                    .font(palette.font())
                     .size(theme::CAPTION_SIZE)
                     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
                     .color(palette.text),
@@ -460,7 +459,7 @@ impl Sidebar {
                 .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
                 .font(Font {
                     weight: font::Weight::Medium,
-                    ..FONT
+                    ..palette.font()
                 })
                 .color(palette.text_bright)
                 .width(Fill),
@@ -513,7 +512,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
                 span(percent.to_string()).color(text_color),
                 span(padnorm_i18n::display::PERCENT_SIGN),
             ])
-            .font(FONT)
+            .font(palette.font())
             .size(theme::CAPTION_SIZE)
             .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
             .color(palette.text)

@@ -347,7 +347,10 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         Default::default(),
         padnorm_core::settings::Language::En,
         true,
-        Some(selection.clone()),
+        &crate::ui::configuration::GuiSettings {
+            theme: Some(selection.clone()),
+            ..Default::default()
+        },
         Output::new(|_| {}),
     );
     drop(page.load_theme());
@@ -379,7 +382,10 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     for request in [1, 2] {
         drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
             request,
-            Ok((Some(selection.clone()), Box::new(selected_palette))),
+            Ok(crate::ui::pages::setting::Appearance {
+                font: None,
+                theme: Ok((Some(selection.clone()), Box::new(selected_palette))),
+            }),
         )));
         assert_eq!(page.palette.blue, defaults.blue);
     }

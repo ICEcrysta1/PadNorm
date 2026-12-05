@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "Farbschema" };
     (settings_default_theme) => { "Standardfarbschema" };
     (settings_color_theme_hint) => { "Farbschema der Oberfläche auswählen" };
+    (settings_interface_font) => { "Oberflächenschrift" };
+    (settings_default_font) => { "Standardschrift" };
+    (settings_interface_font_hint) => { "Eine installierte Systemschrift auswählen" };
     (settings_status_reloading) => { "Wird neu geladen…" };
     (settings_status_dirty) => { "Änderungen ausstehend" };
     (settings_status_loading_sources) => { "Repositorys werden geladen…" };

@@ -9,10 +9,12 @@ use iced_controls::graphics::SvgStyle;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
+use iced_controls::style::system_font_families;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeAppearance;
 use padnorm_theme::Theme;
+#[cfg(test)]
 use padnorm_theme::FONT_FAMILY;
 
 pub(in crate::ui) use padnorm_theme::CAPTION_LINE_HEIGHT;
@@ -22,13 +24,20 @@ pub(in crate::ui) use padnorm_theme::TEXT_SIZE;
 pub(in crate::ui) use padnorm_theme::TITLE_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::TITLE_SIZE;
 
+#[cfg(test)]
 #[expect(clippy::disallowed_methods, reason = "将共享主题的字体名称转换为 Iced 字体")]
 pub(super) const FONT: Font = Font::with_name(FONT_FAMILY);
+
+pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
+    let families = system_font_families();
+    let index = families.binary_search_by(|family| family.as_str().cmp(name)).ok()?;
+    Some(families[index].as_str())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::ui) struct Palette {
     revision: u64,
-    theme: Theme<Color>,
+    theme: Theme<'static, Color>,
 }
 
 impl Default for Palette {
@@ -38,7 +47,7 @@ impl Default for Palette {
 }
 
 impl Deref for Palette {
-    type Target = Theme<Color>;
+    type Target = Theme<'static, Color>;
 
     fn deref(&self) -> &Self::Target {
         &self.theme
@@ -54,7 +63,7 @@ impl DerefMut for Palette {
 
 impl Palette {
     #[expect(clippy::disallowed_methods, reason = "将共享主题的 RGB 转换为 Iced 颜色")]
-    fn from_theme(theme: Theme) -> Self {
+    fn from_theme(theme: Theme<'static>) -> Self {
         Self {
             revision: 0,
             theme: theme.map_colors(|[r, g, b]| Color::from_rgb8(r, g, b)),
@@ -71,7 +80,17 @@ impl Palette {
         self.revision
     }
 
-    pub(in crate::ui) fn apply(&mut self, palette: Self) {
+    #[expect(clippy::disallowed_methods, reason = "将共享主题的字体族转换为 Iced 字体")]
+    pub(in crate::ui) fn font(&self) -> Font {
+        Font::with_name(self.theme.font_family)
+    }
+
+    pub(in crate::ui) fn set_font(&mut self, family: Option<&str>) {
+        self.theme.set_font_family(family.and_then(installed_font_family));
+    }
+
+    pub(in crate::ui) fn apply(&mut self, mut palette: Self) {
+        palette.theme.font_family = self.theme.font_family;
         if self.theme != palette.theme {
             self.revision += 1;
             self.theme = palette.theme;
@@ -138,7 +157,7 @@ impl From<Palette> for Style {
             text_primary: palette.text_primary,
             warning: palette.warning,
             warning_text: palette.warning_text,
-            font: FONT,
+            font: palette.font(),
             text_size: TEXT_SIZE,
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,

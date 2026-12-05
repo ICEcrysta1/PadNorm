@@ -1,11 +1,17 @@
 //! 控件默认外观与实例覆盖使用同一份配置。
 
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
+use std::sync::PoisonError;
+
 pub use iced::Border;
 pub use iced::Color;
 pub use iced::Font;
 use iced::Padding;
 use iced::Size;
 pub use iced::Theme;
+use iced::advanced::graphics::text::cosmic_text::fontdb::Source;
+use iced::advanced::graphics::text::font_system;
 pub use iced::border::Radius;
 pub use iced::color;
 pub use iced::font;
@@ -15,6 +21,25 @@ pub const DEFAULT_MAPPING_BUTTON_SIZE: f32 = 40.0;
 pub const DEFAULT_PANEL_SCROLL_INSET: f32 = 8.0;
 pub const DEFAULT_POPUP_PADDING: f32 = 10.0;
 pub const DEFAULT_PROPERTY_PADDING: f32 = 20.0;
+
+/// 返回渲染器可用的系统字体族。保留字体库中的名称，供 Iced 查询。
+pub fn system_font_families() -> &'static [String] {
+    static FAMILIES: OnceLock<Vec<String>> = OnceLock::new();
+    FAMILIES.get_or_init(|| {
+        let mut renderer_fonts = font_system()
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        let families = renderer_fonts
+            .raw()
+            .db()
+            .faces()
+            .filter(|face| !matches!(&face.source, Source::Binary(_)))
+            .filter_map(|face| face.families.first().map(|(name, _)| name))
+            .filter(|name| !name.trim().is_empty())
+            .collect::<BTreeSet<_>>();
+        families.into_iter().cloned().collect()
+    })
+}
 
 /// 控件预设的尺寸和间距。调用方可为单个实例修改其中任意一项。
 #[derive(Clone, Copy)]

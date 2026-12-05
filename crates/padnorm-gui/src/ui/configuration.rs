@@ -1,4 +1,4 @@
-//! 桌面前端独立的主题、窗口与预览配置。
+//! 桌面前端独立的主题、字体、窗口与预览配置。
 
 use std::io;
 use std::path::Path;
@@ -22,6 +22,8 @@ pub(in crate::ui) struct GuiSettings {
         deserialize_with = "deserialize_theme"
     )]
     pub(in crate::ui) theme: Option<ControlId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::ui) font: Option<String>,
     pub(in crate::ui) window: WindowLayout,
 }
 
