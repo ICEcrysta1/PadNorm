@@ -1,4 +1,4 @@
-//! 在窗口线程安装 DWM 原生标题按钮和边缘命中处理。
+//! 在窗口线程安装应用图标、DWM 原生标题按钮和边缘命中处理。
 
 use std::io;
 use std::mem::size_of;
@@ -10,6 +10,7 @@ use std::sync::atomic::Ordering;
 use raw_window_handle::HasWindowHandle;
 use raw_window_handle::RawWindowHandle;
 use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Foundation::HINSTANCE;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Foundation::LPARAM;
 use windows_sys::Win32::Foundation::LRESULT;
@@ -48,6 +49,7 @@ use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::Shell::SetWindowSubclass;
 use windows_sys::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HINSTANCE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetMenu;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetPropW;
@@ -59,10 +61,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::HTMINBUTTON;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOP;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPLEFT;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPRIGHT;
+use windows_sys::Win32::UI::WindowsAndMessaging::ICON_BIG;
+use windows_sys::Win32::UI::WindowsAndMessaging::ICON_SMALL;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
 use windows_sys::Win32::UI::WindowsAndMessaging::KillTimer;
+use windows_sys::Win32::UI::WindowsAndMessaging::LoadIconW;
 use windows_sys::Win32::UI::WindowsAndMessaging::MINMAXINFO;
 use windows_sys::Win32::UI::WindowsAndMessaging::NCCALCSIZE_PARAMS;
 use windows_sys::Win32::UI::WindowsAndMessaging::RemovePropW;
@@ -95,6 +100,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSELEAVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCPAINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCXBUTTONDBLCLK;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_SETICON;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_SIZING;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
@@ -151,7 +157,7 @@ pub fn foreground_busy() -> bool {
         )
 }
 
-/// 在窗口所属线程安装原生边框处理。
+/// 在窗口所属线程安装原生边框处理并设置应用图标。
 pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Error> {
     let hwnd = hwnd(window)?;
     WINDOW_HWND.store(hwnd as isize, Ordering::Relaxed);
@@ -184,6 +190,7 @@ pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Erro
     }
     // 仅移除原生标题区，不改变应用最初请求的客户区高度。
     set_client_height(hwnd, client.bottom)?;
+    install_icon(hwnd);
     // 显示前先铺好原生底色，覆盖交换链首次提交前的空窗期。
     unsafe {
         RedrawWindow(
@@ -194,6 +201,18 @@ pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Erro
         );
     }
     Ok(())
+}
+
+fn install_icon(hwnd: HWND) {
+    let instance = unsafe { GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) } as HINSTANCE;
+    // 图标由可执行程序嵌入，LoadIconW 返回由系统管理的共享句柄。
+    let icon = unsafe { LoadIconW(instance, windows_sys::w!("PADNORM_ICON")) };
+    if !icon.is_null() {
+        unsafe {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, icon as LPARAM);
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, icon as LPARAM);
+        }
+    }
 }
 
 fn apply_theme([red, green, blue]: [f32; 3], hwnd: HWND) -> io::Result<()> {
