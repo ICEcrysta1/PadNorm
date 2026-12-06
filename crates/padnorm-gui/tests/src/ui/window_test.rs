@@ -753,6 +753,41 @@ fn first_window_uses_the_resolved_palette() {
     );
 }
 
+#[test]
+fn startup_reveals_only_after_the_prepared_layout_is_redrawn() {
+    let id = window::Id::unique();
+    let palette = theme::Palette::default();
+    let mut titlebar = titlebar::Titlebar::new(false);
+    assert_eq!(
+        titlebar
+            .update(palette, titlebar::Message::Redrawn)
+            .unwrap()
+            .units(),
+        0,
+    );
+    assert_eq!(
+        titlebar
+            .update(palette, titlebar::Message::Prepared(id, Some((32.0, 145.0))))
+            .unwrap()
+            .units(),
+        0,
+    );
+    assert!(
+        titlebar
+            .update(palette, titlebar::Message::Redrawn)
+            .unwrap()
+            .units()
+            > 0
+    );
+    assert_eq!(
+        titlebar
+            .update(palette, titlebar::Message::Redrawn)
+            .unwrap()
+            .units(),
+        0,
+    );
+}
+
 /// 界面调试配置的变更同步侧栏与主页面选区，避免左右指向不同设备。
 #[test]
 fn gui_debug_change_syncs_sidebar_and_main_page_selection() {

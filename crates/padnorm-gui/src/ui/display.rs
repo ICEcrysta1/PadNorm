@@ -35,35 +35,15 @@ pub fn launch() -> ExitCode {
     let output = &display.output;
     match app::run_internal(output) {
         Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => {
-            match display.with_notifications(|screen| {
-                let settings = padnorm_core::settings::Settings::load()?;
-                padnorm_i18n::set_language(settings.language);
-                let directory = padnorm_core::files::directory()?;
-                app::run(output, &settings, |session| {
-                    let gui = GuiSettings::load_at(&GuiSettings::path_in(&directory))
-                        .map_err(|error| to_text(&error));
-                    super::window::run(screen, session, directory, gui, output)
-                })
-            }) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(mut error) => {
-                    if let Some(fallback) = error.get_ref().and_then(|source| {
-                        source.downcast_ref::<super::window::SoftwareRendererRequired>()
-                    }) {
-                        padnorm_platform::notification::diagnostic(fallback);
-                        error = match launch_software_renderer() {
-                            Ok(status) => return status,
-                            Err(error) => error,
-                        };
-                    }
-                    let text = to_text(&error);
-                    messages::show_failure(&text);
-                    trace(None, &text);
-                    ExitCode::FAILURE
-                }
+        Ok(false) => match launch_desktop(&display) {
+            Ok(status) => status,
+            Err(error) => {
+                let text = to_text(&error);
+                messages::show_failure(&text);
+                trace(None, &text);
+                ExitCode::FAILURE
             }
-        }
+        },
         Err(error) => {
             output.emit(Event::Diagnostic {
                 language: None,
@@ -74,8 +54,40 @@ pub fn launch() -> ExitCode {
     }
 }
 
+fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
+    #[cfg(target_os = "linux")]
+    if automatic_renderer() && iced_controls::render::prefer_software_renderer() {
+        return launch_software_renderer();
+    }
+
+    let output = &display.output;
+    let result = display.with_notifications(|screen| {
+        let settings = padnorm_core::settings::Settings::load()?;
+        padnorm_i18n::set_language(settings.language);
+        let directory = padnorm_core::files::directory()?;
+        app::run(output, &settings, |session| {
+            let gui =
+                GuiSettings::load_at(&GuiSettings::path_in(&directory)).map_err(|error| to_text(&error));
+            super::window::run(screen, session, directory, gui, output)
+        })
+    });
+    if let Err(error) = &result
+        && let Some(fallback) = error.get_ref().and_then(|source| {
+            source.downcast_ref::<super::window::SoftwareRendererRequired>()
+        })
+    {
+        padnorm_platform::notification::diagnostic(fallback);
+        return launch_software_renderer();
+    }
+    result.map(|()| ExitCode::SUCCESS)
+}
+
+pub(super) fn automatic_renderer() -> bool {
+    std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+}
+
 fn launch_software_renderer() -> io::Result<ExitCode> {
-    // 设备会话和通知线程已退出。winit 的事件循环在新进程中重新创建。
+    // 在新的进程映像中选择 tiny-skia，winit 只需创建该进程自己的事件循环。
     let mut command = Command::new(std::env::current_exe()?);
     command
         .args(std::env::args_os().skip(1))

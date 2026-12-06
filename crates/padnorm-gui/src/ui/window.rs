@@ -355,7 +355,8 @@ pub(super) fn run(
         min_size: Some(MIN_WINDOW_SIZE),
         position: window::Position::Centered,
         decorations: padnorm_platform::window::DECORATIONS,
-        transparent: padnorm_platform::window::TRANSPARENT,
+        // Windows 原生标题栏由 DWM 扩展，客户区沿用窗口库的不透明设置。
+        transparent: false,
         visible: false,
         exit_on_close_request: false,
         ..window::Settings::default()
@@ -364,7 +365,7 @@ pub(super) fn run(
     .style(|window, _| {
         let palette = window.main_page.palette();
         iced_controls::style::theme::Style {
-            background_color: if padnorm_platform::window::TRANSPARENT {
+            background_color: if padnorm_platform::window::CLIENT_TITLEBAR {
                 Color::TRANSPARENT
             } else {
                 palette.background
@@ -380,7 +381,7 @@ pub(super) fn run(
         Ok(result) => result.map_err(io::Error::other)?,
         Err(payload)
             if !laid_out.get()
-                && std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+                && super::display::automatic_renderer()
                 && gpu_initialization_failed(payload.as_ref()) =>
         {
             return Err(io::Error::other(SoftwareRendererRequired));

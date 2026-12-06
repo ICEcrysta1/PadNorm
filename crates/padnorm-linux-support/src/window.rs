@@ -8,7 +8,6 @@ use raw_window_handle::RawWindowHandle;
 pub const TITLEBAR_HEIGHT: f32 = 0.0;
 pub const CLIENT_TITLEBAR: bool = false;
 pub const DECORATIONS: bool = true;
-pub const TRANSPARENT: bool = false;
 
 #[derive(Debug)]
 pub enum Error {
@@ -32,14 +31,20 @@ pub fn foreground_busy() -> bool {
     false
 }
 
-pub fn install(window: &dyn HasWindowHandle, _: [f32; 3]) -> Result<(), Error> {
+pub fn install(window: &dyn HasWindowHandle, _: [f32; 3]) -> Result<bool, Error> {
     let handle = window
         .window_handle()
         .map_err(|error| Error::System(io::Error::other(error)))?;
     match handle.as_raw() {
-        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) | RawWindowHandle::Wayland(_) => Ok(()),
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) | RawWindowHandle::Wayland(_) => {
+            Ok(false)
+        }
         _ => Err(Error::UnsupportedHandle),
     }
+}
+
+pub fn reveal(_: &dyn HasWindowHandle) -> Result<(), Error> {
+    Ok(())
 }
 
 pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(f32, f32)>, Error> {
