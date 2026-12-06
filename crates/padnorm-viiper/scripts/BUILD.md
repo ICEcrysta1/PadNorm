@@ -4,7 +4,7 @@ PadNorm 使用 VIIPER 的 DualSense、DualSense Edge 和 Xbox 360 设备接口�
 
 本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER 源码提交 ef817d51ca1175c86c6c485c0bf52822c5d6ae49](https://github.com/Alia5/VIIPER/tree/ef817d51ca1175c86c6c485c0bf52822c5d6ae49)，沿用 GPL-3.0。补丁提供实际监听端口查询、USB/IP 总线访问同步和高速轮询间隔修正，并修正 DualSense 反馈回调同步、双触点 ID 和虚拟 USB 产品名称串用。官方发行文件位于 `third_party/viiper/`。
 
-从仓库根目录运行 `cargo build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
+从仓库根目录运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
 
 Cargo 通过 `padnorm-build` 使用 Python 3.11 或更新版本执行 `build_viiper_raw.py`，优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。在 Windows 上，`padnorm-build` 直接启动所选环境的基础解释器。Windows 构建仍需要 LLVM-MinGW（UCRT）和 Git。脚本下载 Go 1.27.4，并用 SHA256 校验下载包。Go 依赖按上游 `go.mod`、`go.sum` 以 `-mod=readonly` 构建。工具链按 Go 版本缓存于 `.tmp/viiper_raw/toolchains/`。默认生成目录为 `target/viiper_raw/`。脚本根据 `build.sha256` 校验工具链、DLL 和头文件后复用产物。
 

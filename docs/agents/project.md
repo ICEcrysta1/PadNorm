@@ -11,7 +11,7 @@ Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
 ├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
-├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 通过 rustup override 选择 GNULLVM 工具链
+├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 构建命令通过 cargo +工具链选择 GNULLVM
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          虚拟 workspace 成员、共享依赖与 Clippy 规则，根目录默认构建全部成员
@@ -93,7 +93,7 @@ Vision_output/
 │   │   ├── src/                       原生窗口装饰、文件选择、目录监视、通知、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
 │   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   检查 Windows 后端支持的架构并部署 UTF-8 进程清单、SDL3 及许可和 LLVM-MinGW 运行库
+│   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单、SDL3 及许可和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测

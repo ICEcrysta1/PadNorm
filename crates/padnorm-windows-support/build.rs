@@ -20,6 +20,12 @@ fn main() -> io::Result<()> {
             "PadNorm Windows 后端仅支持 x86_64，当前目标架构为 {arch}"
         )));
     }
+    let target = env::var("TARGET").map_err(io::Error::other)?;
+    if target != "x86_64-pc-windows-gnullvm" {
+        return Err(io::Error::other(format!(
+            "PadNorm Windows 后端需要 x86_64-pc-windows-gnullvm，当前 Cargo 目标为 {target}。请使用 README.md 中显式选择 GNULLVM 的 Cargo 命令"
+        )));
+    }
 
     let out = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
