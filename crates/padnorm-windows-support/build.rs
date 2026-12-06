@@ -14,9 +14,13 @@ fn main() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
-    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
-        return Err(io::Error::other("SDL3 运行库仅支持 Windows x64"));
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").map_err(io::Error::other)?;
+    if arch != "x86_64" {
+        return Err(io::Error::other(format!(
+            "PadNorm Windows 后端仅支持 x86_64，当前目标架构为 {arch}"
+        )));
     }
+
     let out = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );

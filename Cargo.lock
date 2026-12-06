@@ -2100,6 +2100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "padnorm-linux-support"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "padnorm-build",
+ "raw-window-handle",
+ "tokio",
+]
+
+[[package]]
 name = "padnorm-message"
 version = "0.1.0"
 dependencies = [
@@ -2111,6 +2121,7 @@ name = "padnorm-platform"
 version = "0.1.0"
 dependencies = [
  "files",
+ "padnorm-linux-support",
  "padnorm-windows-support",
 ]
 

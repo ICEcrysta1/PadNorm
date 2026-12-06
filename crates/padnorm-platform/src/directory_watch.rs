@@ -5,10 +5,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use files::watch::DirectoryNotifications;
-#[cfg(windows)]
-use padnorm_windows_support::directory_watch::ChangeWatch as Backend;
 
-#[cfg(not(windows))]
+#[cfg(padnorm_desktop)]
+use crate::backend::directory_watch::ChangeWatch as Backend;
+#[cfg(not(padnorm_desktop))]
 use crate::portable::directory_watch::ChangeWatch as Backend;
 
 pub struct ChangeWatch(Backend);

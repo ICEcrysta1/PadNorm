@@ -6,13 +6,21 @@
 
 ```text
 crates/
-├── padnorm-platform/src/lib.rs      按编译目标提供设备发现、实体隔离、虚拟输出、输出挂接准备和输入提交接口
+├── padnorm-platform/src/
+│   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
+│   └── virtual_usb.rs               统一调用平台挂接准备及就绪检查，保留结构化输出错误
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
 │   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、HidHide 驱动操作、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
+├── padnorm-linux-support/src/
+│   ├── discovery.rs                 SDL 路径、sysfs 实体身份及虚拟设备过滤
+│   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入并在结束时释放
+│   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
+│   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
+│   └── wait.rs                      eventfd 唤醒及可中断等待
 ├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库

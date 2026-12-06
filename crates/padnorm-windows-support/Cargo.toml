@@ -17,7 +17,7 @@ test-support = []
 files = { workspace = true }
 padnorm-build = { workspace = true }
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(target_os = "windows")'.dependencies]
 libloading = { workspace = true }
 padnorm-wait = { workspace = true }
 raw-window-handle = { version = "0.6.2", features = ["std"] }

@@ -1,6 +1,6 @@
 //! PadNorm 的 Windows 原生服务。
 
-#![cfg(windows)]
+#![cfg(target_os = "windows")]
 
 pub mod dialogs;
 pub mod directory_watch;

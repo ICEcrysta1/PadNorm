@@ -86,9 +86,14 @@ Vision_output/
 │   │           ├── fr.rs               法文界面及宿主诊断
 │   │           └── de.rs               德文界面及宿主诊断
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
+│   │   ├── build.rs                   按目标系统将桌面能力传递给核心构建入口
 │   │   └── src/                        导出各项服务，为 files 适配目录通知，提供标准库回退及 LuaJIT 原生路径字节
+│   ├── padnorm-linux-support/          Linux x86_64 原生实现
+│   │   ├── build.rs                   检查 Linux 后端支持的架构并部署 SDL3 及许可
+│   │   ├── src/                       原生窗口装饰、文件选择、目录监视、通知、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
+│   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   编译并传递 UTF-8 进程清单，通过 padnorm-build 部署 SDL3 及其许可，另部署 LLVM-MinGW 运行库
+│   │   ├── build.rs                   检查 Windows 后端支持的架构并部署 UTF-8 进程清单、SDL3 及许可和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
@@ -280,7 +285,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
-├── build.rs                            嵌入 Windows 图标和版本资源或部署 Linux SDL3 运行库与许可，将第三方许可清单复制到主程序同级
+├── build.rs                            嵌入 Windows 图标和版本资源，将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/

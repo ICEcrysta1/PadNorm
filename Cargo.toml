@@ -7,6 +7,7 @@ members = [
     "crates/padnorm-core",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
+    "crates/padnorm-linux-support",
     "crates/padnorm-message",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",

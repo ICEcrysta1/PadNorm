@@ -106,6 +106,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
 pub const TITLEBAR_HEIGHT: f32 = 32.0;
+pub const CLIENT_TITLEBAR: bool = true;
 pub const DECORATIONS: bool = true;
 pub const TRANSPARENT: bool = true;
 

@@ -20,6 +20,6 @@ Cargo 通过 `padnorm-build` 使用 Python 3.11 或更新版本执行 `build_vii
 cargo build -p padnorm-viiper --release --locked
 ```
 
-组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。Linux 桌面入口和系统 USB/IP 挂接仍需平台后端支持。
+组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。虚拟手柄通过系统的 `usbip` 客户端挂接到内核 `vhci_hcd`。
 
 两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense 与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。

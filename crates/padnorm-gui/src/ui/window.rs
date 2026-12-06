@@ -704,14 +704,18 @@ impl Window {
                 ..Padding::new(BODY_PADDING)
             })
             .style(move |_| container::background(palette.background));
-        sensor(column![
-            self.titlebar
-                .view(palette, self.title(), BODY_PADDING)
-                .map(Message::Titlebar),
-            body
-        ])
-        .on_resize(Message::WindowSizeChanged)
-        .into()
+        let content: Element<'_, Message> = if padnorm_platform::window::CLIENT_TITLEBAR {
+            column![
+                self.titlebar
+                    .view(palette, self.title(), BODY_PADDING)
+                    .map(Message::Titlebar),
+                body,
+            ]
+            .into()
+        } else {
+            body.into()
+        };
+        sensor(content).on_resize(Message::WindowSizeChanged).into()
     }
 }
 

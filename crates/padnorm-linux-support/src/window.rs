@@ -1,0 +1,49 @@
+//! Linux 窗口由桌面环境绘制原生装饰，缩放和尺寸事件由窗口库交付。
+
+use std::io;
+
+use raw_window_handle::HasWindowHandle;
+use raw_window_handle::RawWindowHandle;
+
+pub const TITLEBAR_HEIGHT: f32 = 0.0;
+pub const CLIENT_TITLEBAR: bool = false;
+pub const DECORATIONS: bool = true;
+pub const TRANSPARENT: bool = false;
+
+#[derive(Debug)]
+pub enum Error {
+    UnsupportedHandle,
+    Frame(io::Error),
+    System(io::Error),
+}
+
+pub fn resize_state() -> (u64, bool) {
+    // Linux 的窗口循环单独发布尺寸事件，不需要 Windows 原生拖窗计时器。
+    (0, false)
+}
+
+pub fn minimized() -> Option<bool> {
+    // 最小化状态由前端的窗口接口在所属线程查询。
+    None
+}
+
+pub fn foreground_busy() -> bool {
+    // Linux 桌面环境没有统一的全局忙碌状态。
+    false
+}
+
+pub fn install(window: &dyn HasWindowHandle, _: [f32; 3]) -> Result<(), Error> {
+    let handle = window
+        .window_handle()
+        .map_err(|error| Error::System(io::Error::other(error)))?;
+    match handle.as_raw() {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) | RawWindowHandle::Wayland(_) => Ok(()),
+        _ => Err(Error::UnsupportedHandle),
+    }
+}
+
+pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(f32, f32)>, Error> {
+    install(window, color)?;
+    // 原生按钮都在客户区外，无需为它们保留客户区空间。
+    Ok(None)
+}
