@@ -161,6 +161,7 @@
 ---@field controller_flow? integer
 ---@field accent_background? integer
 ---@field accent_emphasis? integer
+---@field active_thumb? integer 开关开启且可操作时的滑块颜色。
 ---@field navigation_background? integer
 ---@field blue? integer
 ---@field blue_text? integer

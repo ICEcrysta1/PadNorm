@@ -135,6 +135,7 @@ impl From<Palette> for Style {
         Self {
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,
+            active_thumb: palette.active_thumb,
             axis: palette.axis,
             background: palette.background,
             blue: palette.blue,
@@ -155,6 +156,7 @@ impl From<Palette> for Style {
             text: palette.text,
             text_bright: palette.text_bright,
             text_primary: palette.text_primary,
+            text_tertiary: palette.text_tertiary,
             warning: palette.warning,
             warning_text: palette.warning_text,
             font: palette.font(),

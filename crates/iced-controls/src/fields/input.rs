@@ -40,7 +40,7 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
             radius: palette.input_radius,
         },
         icon: palette.text,
-        placeholder: palette.text,
+        placeholder: palette.text_tertiary,
         value: if matches!(status, Status::Disabled) {
             palette.text
         } else {

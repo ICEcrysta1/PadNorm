@@ -175,6 +175,8 @@ palette! {
     accent_background = 0x292e48;
     /// 开关启用状态的背景。
     accent_emphasis = 0x626eab;
+    /// 开关打开且可操作时的滑块颜色。
+    active_thumb = 0xffffff;
     /// 当前导航项及插件列表选中项的背景。
     navigation_background = 0x252a3e;
     /// 通用强调色，用于选中高亮、焦点描边、选中的映射连接线及滑条已填充部分。

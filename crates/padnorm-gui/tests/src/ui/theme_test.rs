@@ -69,6 +69,42 @@ fn theme_radii_apply_to_each_component_group() {
 }
 
 #[test]
+fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
+    use iced_controls::input;
+    use iced_controls::style::Theme as IcedTheme;
+
+    let defaults = Palette::default();
+    let mut palette = defaults;
+    let input_style = |palette| input::style(palette, &IcedTheme::Dark, input::Status::Active);
+    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+
+    palette.apply(
+        Palette::from_plugin(ThemeAppearance {
+            active_thumb: Some(0x123456),
+            text_tertiary: Some(0xabcd12),
+            ..ThemeAppearance::default()
+        })
+        .unwrap(),
+    );
+    let themed_input = input_style(palette);
+    assert_eq!(
+        themed_input.placeholder.into_rgba8(),
+        [0xab, 0xcd, 0x12, 255]
+    );
+    assert_eq!(themed_input.icon, defaults.text);
+    assert_eq!(themed_input.value, defaults.text_primary);
+    assert_eq!(
+        Style::from(palette).active_thumb.into_rgba8(),
+        [0x12, 0x34, 0x56, 255],
+    );
+
+    palette.apply(defaults);
+    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+}
+
+#[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
     use iced_controls::Element;

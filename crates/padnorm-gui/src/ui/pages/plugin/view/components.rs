@@ -150,7 +150,6 @@ pub(super) fn search_input(
         .style(move |theme, status| {
             let mut style = input::style(palette, theme, status);
             style.background = palette.panel.into();
-            style.placeholder = palette.text_tertiary;
             style
         });
     container(input).width(Fill)
