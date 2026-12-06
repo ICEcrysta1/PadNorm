@@ -21,13 +21,7 @@ fn main() -> io::Result<()> {
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
     let profile = padnorm_build::profile_dir(&out)?;
-    let cache = profile.with_file_name("sdl3");
-    let script = Path::new("scripts/prepare_sdl.py");
-    println!("cargo:rerun-if-changed={}", script.display());
-    let status = padnorm_build::run_python(|python| python.arg(script).arg(&cache).status())?;
-    if !status.success() {
-        return Err(io::Error::other("准备 SDL3 运行库失败"));
-    }
+    padnorm_build::stage_sdl(profile, "windows")?;
 
     build_manifest(&out)?;
     println!("cargo:rustc-link-search=native={}", out.display());
@@ -43,18 +37,12 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("查找 LLVM 运行库失败"));
     }
 
-    for (source, relative) in [
-        (cache.join("SDL3.dll"), "SDL3.dll"),
-        (cache.join("LICENSE.txt"), "licenses/SDL3/LICENSE.txt"),
-        (unwind, "libunwind.dll"),
-    ] {
-        println!("cargo:rerun-if-changed={}", source.display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            profile.join(relative).display()
-        );
-        copy_if_changed(&source, profile, Path::new(relative))?;
-    }
+    println!("cargo:rerun-if-changed={}", unwind.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        profile.join("libunwind.dll").display()
+    );
+    copy_if_changed(&unwind, profile, Path::new("libunwind.dll"))?;
     if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
         println!(
             "cargo:rustc-env=PADNORM_BUILT_SDL_LIBRARY={}",

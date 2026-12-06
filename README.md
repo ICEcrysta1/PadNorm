@@ -66,7 +66,7 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 - Windows x64，Rust **1.100.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
 - LLVM-MinGW（UCRT）和 GNU Make。
-- Git、Python 3.12 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
+- Git、Python 3.11 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
 
 在终端中执行：
 
@@ -74,6 +74,8 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 git clone https://github.com/ICEcrysta1/PadNorm.git
 cd PadNorm
 
+rustup toolchain install 1.100.1-x86_64-pc-windows-gnullvm --profile minimal --component rustfmt --component clippy --component rust-mingw
+rustup override set 1.100.1-x86_64-pc-windows-gnullvm
 cargo build --release --locked
 .\target\release\padnorm.exe
 ```
@@ -81,6 +83,17 @@ cargo build --release --locked
 Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。Windows 上由 Cargo 直接启动所选环境的基础解释器。开发时可直接使用 `cargo run --locked`。
 
 虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
+
+### Linux x86_64 开发产物
+
+在 Linux x86_64 上安装 Git、Python 3.11 或更新版本、GNU tar、C 编译器及开发头文件、CMake 3.16 或更新版本、GNU Make 和 libudev 开发头文件。首次构建需要联网。Cargo 使用仓库固定的本机 Rust 版本，将 SDL3 和 VIIPER 共享库放到程序同级。
+
+```sh
+cargo build --release --locked
+python3 scripts/package_release.py target/release target/dist/padnorm-linux
+```
+
+当前 Linux 产物用于验证构建和打包；桌面启动和系统 USB/IP 挂接仍需 Linux 平台后端。跨发行版分发时，请在目标系统中最旧的构建环境上构建和验证 glibc 兼容性。
 
 ## 许可
 

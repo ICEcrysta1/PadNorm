@@ -15,8 +15,15 @@ const LOGO: &str = concat!(
 );
 
 fn main() -> io::Result<()> {
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        embed_windows_resources()?;
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("windows") => embed_windows_resources()?,
+        Ok("linux") if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") => {
+            let out = PathBuf::from(
+                env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
+            );
+            padnorm_build::stage_sdl(padnorm_build::profile_dir(&out)?, "linux")?;
+        }
+        _ => {}
     }
     padnorm_build::stage_third_party_notices()
 }

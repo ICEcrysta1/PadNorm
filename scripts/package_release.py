@@ -26,7 +26,6 @@ def assemble(artifacts: Path, output: Path) -> None:
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError(f"发行目录须为空或尚未创建：{output}")
 
-    cargo_files = ["padnorm", "libVIIPER_raw.so"]
     files = {
         "LICENSE": ROOT / "LICENSE",
         "THIRD_PARTY_NOTICES.md": artifacts / "THIRD_PARTY_NOTICES.md",
@@ -36,13 +35,25 @@ def assemble(artifacts: Path, output: Path) -> None:
     }
     if sys.platform == "win32":
         cargo_files = [
-            "padnorm.exe", "libVIIPER_raw.dll", "SDL3.dll", "libunwind.dll",
+            "padnorm.exe",
+            "libVIIPER_raw.dll",
+            "SDL3.dll",
+            "libunwind.dll",
             "licenses/SDL3/LICENSE.txt",
         ]
         files.update({
             "licenses/HidHide/LICENSE.txt": ROOT / "third_party/hidhide/LICENSE.txt",
             "licenses/USBip/LICENSE.txt": ROOT / "third_party/usbip-win2/LICENSE.txt",
         })
+    else:
+        cargo_files = [
+            "padnorm",
+            "libVIIPER_raw.so",
+            "libSDL3.so.0",
+            "licenses/SDL3/LICENSE.txt",
+            "licenses/SDL3/HIDAPI-LICENSE.txt",
+            "licenses/SDL3/YUV2RGB-LICENSE.txt",
+        ]
     files.update((name, artifacts / name) for name in cargo_files)
     files = {name: check_path(path) for name, path in files.items()}
     for source in files.values():
