@@ -245,6 +245,13 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         );
         forward_requests(&local, shell);
         if !local.is_empty() {
+            // 每次展开从新的内容状态开始，关闭的菜单不保留键盘焦点或滚动位置。
+            tree.children[1] = self
+                .content
+                .as_ref()
+                .map_or_else(widget::Tree::empty, |content| {
+                    widget::Tree::new(&content.element)
+                });
             state.open = true;
             shell.request_redraw();
             shell.invalidate_layout();

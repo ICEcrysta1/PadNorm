@@ -41,6 +41,8 @@ padnorm-viiper = { path = "crates/padnorm-viiper", version = "0.1.0" }
 padnorm-wait = { path = "crates/padnorm-wait", version = "0.1.0" }
 
 # 外部
+# 下拉选项统一按原名称或 Unicode 转写定位，不维护逐语言规则。
+deunicode = "1.6.2"
 # 在线仓库的后台 HTTP(S) 请求，不启用 Cookie、压缩及 JSON 专用功能。
 ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 # 复用 Iced 已使用的 SVG 渲染器，自动计算手柄素材的有效范围。
