@@ -16,28 +16,33 @@ pub use iced::advanced::widget;
 pub(crate) use iced::wgpu;
 pub(crate) use iced::widget::shader;
 
-/// Linux 的自动模式在只有软件适配器或缺少着色器能力时直接使用 tiny-skia。
-#[cfg(target_os = "linux")]
-pub fn prefer_software_renderer() -> bool {
+/// 自动模式在无可用适配器、缺少着色器能力或 Linux 选中软件适配器时使用 tiny-skia。
+pub async fn prefer_software_renderer() -> bool {
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all())
         & wgpu::Instance::enabled_backend_features();
     if backends.is_empty() {
-        return false;
+        return true;
     }
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
         backends,
         flags: wgpu::InstanceFlags::empty(),
         ..Default::default()
     });
-    let adapters = instance.enumerate_adapters(backends);
-    !adapters.is_empty()
-        && adapters.iter().all(|adapter| {
-            adapter.get_info().device_type == wgpu::DeviceType::Cpu
-                || !adapter
-                    .get_downlevel_capabilities()
-                    .flags
-                    .contains(wgpu::DownlevelFlags::SHADER_F16_IN_F32)
+    // 与 Iced 的合成器使用相同电源偏好，检查实际选择，不能由其他适配器的能力代替。
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::from_env()
+                .unwrap_or(wgpu::PowerPreference::HighPerformance),
+            ..Default::default()
         })
+        .await;
+    adapter.map_or(true, |adapter| {
+        (cfg!(target_os = "linux") && adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+            || !adapter
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::SHADER_F16_IN_F32)
+    })
 }
 
 /// 将顶点两两交错排列的连续描边转成同形状的填充轮廓。

@@ -55,13 +55,16 @@ pub fn launch() -> ExitCode {
 }
 
 fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
-    #[cfg(target_os = "linux")]
-    if automatic_renderer() && iced_controls::render::prefer_software_renderer() {
+    if std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+        && tokio::runtime::Builder::new_current_thread()
+            .build()?
+            .block_on(iced_controls::render::prefer_software_renderer())
+    {
         return launch_software_renderer();
     }
 
     let output = &display.output;
-    let result = display.with_notifications(|screen| {
+    display.with_notifications(|screen| {
         let settings = padnorm_core::settings::Settings::load()?;
         padnorm_i18n::set_language(settings.language);
         let directory = padnorm_core::files::directory()?;
@@ -70,20 +73,8 @@ fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
                 GuiSettings::load_at(&GuiSettings::path_in(&directory)).map_err(|error| to_text(&error));
             super::window::run(screen, session, directory, gui, output)
         })
-    });
-    if let Err(error) = &result
-        && let Some(fallback) = error.get_ref().and_then(|source| {
-            source.downcast_ref::<super::window::SoftwareRendererRequired>()
-        })
-    {
-        padnorm_platform::notification::diagnostic(fallback);
-        return launch_software_renderer();
-    }
-    result.map(|()| ExitCode::SUCCESS)
-}
-
-pub(super) fn automatic_renderer() -> bool {
-    std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+    })?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn launch_software_renderer() -> io::Result<ExitCode> {
