@@ -1,5 +1,6 @@
 //! 下拉选择的触发器、选项外观、弹层定位与快捷操作。
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use iced::Border;
@@ -7,16 +8,24 @@ use iced::Color;
 use iced::Element;
 use iced::Event;
 use iced::Fill;
+use iced::Length;
 use iced::Padding;
 use iced::Point;
+use iced::Rectangle;
 use iced::Renderer;
 use iced::Size;
 use iced::Theme;
+use iced::Vector;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
 use iced::advanced::mouse;
+use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::border::Radius;
+use iced::keyboard;
 use iced::widget::Button;
 use iced::widget::Column;
 use iced::widget::container;
@@ -100,17 +109,17 @@ where
     .padding(padding)
     .clip(true)
     .style(move |_, status| header_style(palette, status));
-    let row = move |option: &T, is_selected| {
-        option_row(
-            palette,
-            crate::text::label(palette, label(option))
+    let row = move |option: &T| {
+        let label = label(option);
+        let row = option_row(
+            crate::text::label(palette, label.clone())
                 .size(text_size)
                 .line_height(text::LineHeight::Absolute(line_height.into()))
                 .color_maybe(None::<iced::Color>)
                 .width(Fill),
-            is_selected,
             padding,
-        )
+        );
+        (label, row)
     };
     dropdown(palette, options, selected, on_select, header, row)
 }
@@ -160,12 +169,12 @@ where
     .height(palette.dimensions.control_height)
     .padding(dimensions.icon_select_padding)
     .style(move |_, status| header_style(palette, status));
-    let row = move |option: &T, is_selected| {
-        option_row(
-            palette,
+    let row = move |option: &T| {
+        let label = label(option);
+        let row = option_row(
             row![
                 icon(option.clone()).view(icon_size, 1.0),
-                text(label(option))
+                text(label.clone())
                     .font(palette.font)
                     .size(palette.text_size)
                     .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
@@ -173,10 +182,10 @@ where
             ]
             .spacing(dimensions.select_spacing)
             .align_y(iced::Center),
-            is_selected,
             dimensions.icon_select_padding,
         )
-        .height(palette.dimensions.control_height)
+        .height(palette.dimensions.control_height);
+        (label, row)
     };
     dropdown(palette, options, selected, on_select, header, row)
 }
@@ -199,36 +208,35 @@ fn header_style(palette: Style, status: button::Status) -> button::Style {
 }
 
 fn option_row<'a, Message: 'a>(
-    palette: Style,
     content: impl Into<Element<'a, Message>>,
-    is_selected: bool,
     padding: Padding,
 ) -> button::Button<'a, Message> {
-    button::raw(content)
-        .width(Fill)
-        .padding(padding)
-        .style(move |_, status| button::Style {
-            background: Some(
-                if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    palette.control_hover
-                } else if is_selected {
-                    palette.accent_background
-                } else {
-                    palette.background
-                }
-                .into(),
-            ),
-            text_color: if is_selected {
-                palette.blue_text
+    button::raw(content).width(Fill).padding(padding)
+}
+
+fn option_style(palette: Style, status: button::Status, is_selected: bool) -> button::Style {
+    button::Style {
+        background: Some(
+            if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                palette.control_hover
+            } else if is_selected {
+                palette.accent_background
             } else {
-                palette.text_primary
-            },
-            border: Border {
-                radius: palette.select_option_radius,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+                palette.background
+            }
+            .into(),
+        ),
+        text_color: if is_selected {
+            palette.blue_text
+        } else {
+            palette.text_primary
+        },
+        border: Border {
+            radius: palette.select_option_radius,
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
 }
 
 fn menu<'a, Message: 'a>(
@@ -301,7 +309,7 @@ fn dropdown<'a, T, Message>(
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     header: Button<'a, ()>,
-    row: impl Fn(&T, bool) -> Button<'a, Message> + 'a,
+    row: impl Fn(&T) -> (String, Button<'a, Message>) + 'a,
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'a,
@@ -320,18 +328,40 @@ where
                 scrollbar: None,
             };
         };
+        let focus = Rc::new(Cell::new(None));
+        let mut labels = Vec::with_capacity(menu_options.len());
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
             let select = Rc::clone(&menu_select);
-            row(option, menu_selection.as_ref() == Some(option))
-                .on_press_with(move || select(options[index].clone()))
+            let (label, row) = row(option);
+            labels.push(label);
+            let focused = Rc::clone(&focus);
+            let selected = menu_selection.as_ref() == Some(option);
+            row.on_press_with(move || select(options[index].clone()))
+                .style(move |_, status| {
+                    option_style(
+                        palette,
+                        status,
+                        focused.get().map_or(selected, |item| item == index),
+                    )
+                })
                 .into()
         });
-        menu(
+        let mut content = menu(
             palette,
             anchor.trigger_radius(palette.select_trigger_radius),
             Column::with_children(rows).width(Fill),
-        )
+        );
+        content.element = Element::new(Menu {
+            content: content.element,
+            labels,
+            selected: menu_options
+                .iter()
+                .position(|option| Some(option) == menu_selection.as_ref()),
+            focus,
+            on_select: Box::new(move |index| menu_select(menu_options[index].clone())),
+        });
+        content
     };
     let header = header.on_press_maybe(enabled.then_some(()));
     Element::new(
@@ -366,6 +396,213 @@ where
                 false
             }),
     )
+}
+
+/// 原文和统一转写共用匹配规则，单字符键名优先于同首字母的长名称。
+fn next_match(labels: &[String], current: Option<usize>, input: &str) -> Option<usize> {
+    if input.is_empty() {
+        return None;
+    }
+    let input = input.to_lowercase();
+    let start = current.map_or(0, |index| index + 1);
+    let candidates = (0..labels.len()).map(|offset| (start + offset) % labels.len());
+    let mut first = None;
+    for index in candidates {
+        let label = labels[index].trim().to_lowercase();
+        let folded = deunicode::deunicode_with_tofu(&label, "").to_lowercase();
+        if label == input || folded == input {
+            return Some(index);
+        }
+        if first.is_none() && (label.starts_with(&input) || folded.starts_with(&input)) {
+            first = Some(index);
+        }
+    }
+    first
+}
+
+struct Menu<'a, Message> {
+    content: Element<'a, Message>,
+    labels: Vec<String>,
+    selected: Option<usize>,
+    // 焦点保存在控件树中，此共享值让行样式在重绘时读取当前焦点。
+    focus: Rc<Cell<Option<usize>>>,
+    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
+    fn tag(&self) -> widget::tree::Tag {
+        widget::tree::Tag::of::<Option<usize>>()
+    }
+
+    fn state(&self) -> widget::tree::State {
+        self.focus.set(None);
+        widget::tree::State::new(None::<usize>)
+    }
+
+    fn children(&self) -> Vec<widget::Tree> {
+        vec![widget::Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut widget::Tree) {
+        let focused = tree.state.downcast_mut::<Option<usize>>();
+        *focused = focused.filter(|index| *index < self.labels.len());
+        self.focus.set(*focused);
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut widget::Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.content
+            .as_widget_mut()
+            .layout(&mut tree.children[0], renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &widget::Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget().draw(
+            &tree.children[0],
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            viewport,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut widget::Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(&mut tree.children[0], layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut widget::Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event
+            && !modifiers.logo()
+            && !modifiers.control()
+            && !modifiers.alt()
+        {
+            let focused = tree.state.downcast_mut::<Option<usize>>();
+            match key.as_ref() {
+                keyboard::Key::Character(input) => {
+                    if let Some(index) = next_match(&self.labels, focused.or(self.selected), input)
+                    {
+                        *focused = Some(index);
+                        self.focus.set(*focused);
+                        // 面板布局由本模块创建：外框 -> 滚动区 -> 选项列。
+                        if let Some(bounds) = layout
+                            .children()
+                            .next()
+                            .and_then(|scroll| scroll.children().next())
+                            .and_then(|rows| rows.children().nth(index))
+                            .map(|row| row.bounds())
+                        {
+                            self.content.as_widget_mut().operate(
+                                &mut tree.children[0],
+                                layout,
+                                renderer,
+                                &mut Reveal(bounds),
+                            );
+                        }
+                        shell.request_redraw();
+                    }
+                    shell.capture_event();
+                    return;
+                }
+                keyboard::Key::Named(keyboard::key::Named::Enter) => {
+                    if let Some(index) = focused.or(self.selected) {
+                        shell.publish((self.on_select)(index));
+                    }
+                    shell.capture_event();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.content.as_widget_mut().update(
+            &mut tree.children[0],
+            event,
+            layout,
+            cursor,
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &widget::Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content.as_widget().mouse_interaction(
+            &tree.children[0],
+            layout,
+            cursor,
+            viewport,
+            renderer,
+        )
+    }
+}
+
+struct Reveal(Rectangle);
+
+impl widget::Operation for Reveal {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        _: Option<&widget::Id>,
+        bounds: Rectangle,
+        _: Rectangle,
+        translation: Vector,
+        state: &mut dyn widget::operation::Scrollable,
+    ) {
+        let top = self.0.y - bounds.y;
+        let bottom = top + self.0.height - bounds.height;
+        state.scroll_to(scrollable::AbsoluteOffset {
+            x: None,
+            y: Some(translation.y.max(bottom).min(top).max(0.0)),
+        });
+    }
 }
 
 /// 下拉面板与触发器等宽，优先向空间较充足的一侧展开。

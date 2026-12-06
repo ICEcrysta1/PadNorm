@@ -44,7 +44,8 @@ Vision_output/
 │   │   │   ├── buttons/              mod.rs、按钮、分段按钮与开关
 │   │   │   ├── fields/               mod.rs、单行输入、数值草稿、滑块与曲线预览
 │   │   │   ├── overlays/             mod.rs、三点菜单与下拉选择，弹层外框使用触发控件圆角
-│   │   │   │   ├── anchored.rs      锚定弹层生命周期、定位和事件隔离，委托内容和滚动条绘制
+│   │   │   │   ├── anchored.rs      锚定弹层生命周期、定位和事件隔离，展开时重置内容状态，委托内容和滚动条绘制
+│   │   │   │   ├── select.rs        文本及图标下拉，按原文或统一 Unicode 转写首字母循环定位、滚动及回车确认
 │   │   │   │   └── scrollbar.rs     滑块轨道、Iced 滚动状态同步、绘制和拖拽坐标转换
 │   │   │   ├── interaction/          mod.rs、输入锁定与事件转发、稳定键排序与换位动画
 │   │   │   ├── graphics/

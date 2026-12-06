@@ -18,6 +18,41 @@ use crate::tests::View;
 use crate::tests::headless_renderer;
 
 #[test]
+fn name_navigation_matches_all_ui_scripts_and_prefers_exact_keys() {
+    let labels = ["Dark", "Dunkel", "Défaut", "ダーク", "다크", "动态", "動態"].map(str::to_owned);
+    let mut current = None;
+    for index in (0..labels.len()).chain(std::iter::once(0)) {
+        current = next_match(&labels, current, "D");
+        assert_eq!(current, Some(index), "{}", labels[index]);
+    }
+    assert_eq!(next_match(&labels, None, "动"), Some(5));
+    assert_eq!(next_match(&labels, None, "ダ"), Some(3));
+    assert_eq!(next_match(&labels, None, "다"), Some(4));
+    assert_eq!(next_match(&labels, None, "z"), None);
+    assert_eq!(next_match(&labels, None, ""), None);
+    assert_eq!(next_match(&[], None, "d"), None);
+    let keys = ["Delete", "D", "Down", ";"].map(str::to_owned);
+    assert_eq!(next_match(&keys, None, "d"), Some(1));
+    assert_eq!(next_match(&keys, Some(1), "d"), Some(1));
+    assert_eq!(next_match(&keys, None, ";"), Some(3));
+    assert_eq!(next_match(&keys, None, "\u{e000}"), None);
+}
+
+fn key_pressed(key: keyboard::Key) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        modified_key: key.clone(),
+        key,
+        physical_key: keyboard::key::Physical::Unidentified(
+            keyboard::key::NativeCode::Unidentified,
+        ),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat: false,
+    })
+}
+
+#[test]
 #[ignore = "需要 GPU 的下拉图标尺寸回归"]
 fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
     let labels = Cell::new(0);
@@ -74,21 +109,25 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             drag_handle: Color::BLACK,
             select_trigger_radius: 12.0.into(),
             scrollbar_radius: 0.0.into(),
+            accent_background: Color::WHITE,
             ..Style::default()
         },
         &[10_u8, 20, 30],
         Some(20),
         Some(std::convert::identity),
         button::raw(space().width(100).height(30)).padding(Padding::ZERO),
-        |_, _| {
+        |option| {
             builds.set(builds.get() + 1);
-            button::raw(space().height(20))
-                .width(Fill)
-                .padding(Padding::ZERO)
-                .style(|_, _| button::Style {
-                    background: Some(Color::WHITE.into()),
-                    ..button::Style::default()
-                })
+            (
+                option.to_string(),
+                button::raw(space().height(20))
+                    .width(Fill)
+                    .padding(Padding::ZERO)
+                    .style(|_, _| button::Style {
+                        background: Some(Color::WHITE.into()),
+                        ..button::Style::default()
+                    }),
+            )
         },
     );
     let mut view = View::new(control, &renderer, size, origin);
@@ -166,6 +205,26 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         assert_eq!(pixel(&pixels, thumb_start, 14), 0);
         assert_eq!(pixel(&pixels, thumb_end - 1, 14), 0);
         assert_eq!(pixel(&pixels, thumb_end, 14), 255);
+        // 输入只定位，不提交；离屏选项必须滚入可见区，随后还能跳回首项。
+        for (input, at_bottom) in [("3", true), ("1", false)] {
+            let mut messages = Vec::new();
+            let mut shell = Shell::new(&mut messages);
+            menu.update(
+                &key_pressed(keyboard::Key::Character(input.into())),
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &renderer,
+                &mut clipboard::Null,
+                &mut shell,
+            );
+            assert!(shell.is_event_captured());
+            assert!(messages.is_empty());
+            let pixels = snapshot(menu, &mut renderer);
+            assert_eq!(
+                pixel(&pixels, thumb_start + 2, 5),
+                if at_bottom { 255 } else { 0 }
+            );
+        }
         let scroll = Layout::new(&node)
             .children()
             .next()
@@ -222,6 +281,37 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             );
         }
         assert_eq!(messages, [30]);
+    }
+    assert!(view.overlay(&renderer).is_none());
+    for (input, expected) in [(None, 20), (Some("3"), 30)] {
+        for event in &click {
+            view.update(&renderer, event.clone(), trigger);
+        }
+        let mut overlay = view.overlay(&renderer).expect("关闭后应能重新展开");
+        let menu = overlay.as_overlay_mut();
+        let node = menu.layout(&renderer, size);
+        let mut messages = Vec::new();
+        if let Some(input) = input {
+            menu.update(
+                &key_pressed(keyboard::Key::Character(input.into())),
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+            );
+            assert!(messages.is_empty());
+        }
+        // 上次临时定位到首项；重新展开后仍应确认原选中值，而不是旧焦点。
+        menu.update(
+            &key_pressed(keyboard::Key::Named(keyboard::key::Named::Enter)),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+        );
+        assert_eq!(messages, [expected]);
     }
     assert!(view.overlay(&renderer).is_none());
 }
