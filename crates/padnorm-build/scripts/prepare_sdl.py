@@ -50,15 +50,22 @@ def stage(source: BinaryIO, target: Path, checksum: str | None = None) -> None:
         candidate.unlink(missing_ok=True)
 
 
-def stage_windows(archive: Path, output: Path) -> None:
+def verified_archive(path: Path, url: str, checksum: str) -> Path:
+    path = check_path(path)
+    if not path.is_file() or sha256(path) != checksum:
+        with urlopen(url, timeout=60) as source:
+            stage(source, path, checksum)
+    return path
+
+
+def stage_members(archive: Path, output: Path, members: tuple[tuple[str, str], ...]) -> None:
     with ZipFile(archive) as zip_file:
-        for name in ("SDL3.dll", "LICENSE.txt"):
+        for member, name in members:
             try:
-                content = zip_file.read(name)
+                content = zip_file.read(member)
             except KeyError as error:
-                raise ValueError(f"SDL {VERSION} 归档缺少 {name}") from error
-            target = output / name
-            check_path(target)
+                raise ValueError(f"SDL {VERSION} 归档缺少 {member}") from error
+            target = check_path(output / name)
             if not target.is_file() or target.read_bytes() != content:
                 stage(BytesIO(content), target)
 
@@ -91,44 +98,45 @@ def stage_linux(archive: Path, output: Path) -> None:
     library = (build / "libSDL3.so.0").resolve(strict=True)
     if library.parent != build:
         raise ValueError(f"SDL3 共享库不在构建目录中：{library}")
-    for origin, name in (
-        (library, "libSDL3.so.0"),
-        (source / "LICENSE.txt", "LICENSE.txt"),
-        (source / "src/hidapi/LICENSE-bsd.txt", "HIDAPI-LICENSE.txt"),
-        (source / "src/video/yuv2rgb/LICENSE", "YUV2RGB-LICENSE.txt"),
-    ):
-        origin = check_path(origin)
-        target = check_path(output / name)
-        if not target.is_file() or sha256(target) != sha256(origin):
-            with origin.open("rb") as contents:
-                stage(contents, target)
+    library = check_path(library)
+    target = check_path(output / "libSDL3.so.0")
+    if not target.is_file() or sha256(target) != sha256(library):
+        with library.open("rb") as contents:
+            stage(contents, target)
 
 
 def prepare(output: Path, target: str) -> None:
+    output = check_path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    source = verified_archive(
+        output / f"SDL-release-{VERSION}.zip",
+        f"https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-{VERSION}",
+        "a0339081f0bea3e31fce2a46c2d1750bc00c5298dd8f4681ab19e3f39a2a3449",
+    )
     if target == "windows":
         name = f"SDL3-{VERSION}-win32-x64.zip"
-        url = f"https://github.com/libsdl-org/SDL/releases/download/release-{VERSION}/{name}"
-        checksum = "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417"
+        binary = verified_archive(
+            output / name,
+            f"https://github.com/libsdl-org/SDL/releases/download/release-{VERSION}/{name}",
+            "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417",
+        )
+        stage_members(binary, output, (("SDL3.dll", "SDL3.dll"),))
     else:
-        name = f"SDL-release-{VERSION}.zip"
-        url = f"https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-{VERSION}"
-        checksum = "a0339081f0bea3e31fce2a46c2d1750bc00c5298dd8f4681ab19e3f39a2a3449"
-    archive = check_path(output / name)
-    output = archive.parent
-    output.mkdir(parents=True, exist_ok=True)
-    if not archive.is_file() or sha256(archive) != checksum:
-        with urlopen(url, timeout=60) as source:
-            stage(source, archive, checksum)
-    if target == "windows":
-        stage_windows(archive, output)
-        return
+        import fcntl
 
-    import fcntl
-
-    # debug 和 release 共用源码、CMake 目录与 SDL3 运行库。
-    with check_path(output / "build.lock").open("ab") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        stage_linux(archive, output)
+        # debug 和 release 共用源码、CMake 目录与 SDL3 运行库。
+        with check_path(output / "build.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            stage_linux(source, output)
+    stage_members(
+        source,
+        output,
+        (
+            (f"{source.stem}/LICENSE.txt", "LICENSE.txt"),
+            (f"{source.stem}/src/hidapi/LICENSE-bsd.txt", "HIDAPI-LICENSE.txt"),
+            (f"{source.stem}/src/video/yuv2rgb/LICENSE", "YUV2RGB-LICENSE.txt"),
+        ),
+    )
 
 
 def main() -> None:

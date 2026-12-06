@@ -32,6 +32,9 @@ def assemble(artifacts: Path, output: Path) -> None:
         "licenses/VIIPER/LICENSE.txt": ROOT / "third_party/viiper/LICENSE.txt",
         "licenses/VIIPER/COPYING.txt": ROOT / "third_party/viiper/COPYING.txt",
         "licenses/VIIPER/raw.patch": ROOT / "crates/padnorm-viiper/patch/raw.patch",
+        "licenses/SDL3/LICENSE.txt": artifacts / "licenses/SDL3/LICENSE.txt",
+        "licenses/SDL3/HIDAPI-LICENSE.txt": artifacts / "licenses/SDL3/HIDAPI-LICENSE.txt",
+        "licenses/SDL3/YUV2RGB-LICENSE.txt": artifacts / "licenses/SDL3/YUV2RGB-LICENSE.txt",
     }
     if sys.platform == "win32":
         cargo_files = [
@@ -39,7 +42,6 @@ def assemble(artifacts: Path, output: Path) -> None:
             "libVIIPER_raw.dll",
             "SDL3.dll",
             "libunwind.dll",
-            "licenses/SDL3/LICENSE.txt",
         ]
         files.update({
             "licenses/HidHide/LICENSE.txt": ROOT / "third_party/hidhide/LICENSE.txt",
@@ -50,9 +52,6 @@ def assemble(artifacts: Path, output: Path) -> None:
             "padnorm",
             "libVIIPER_raw.so",
             "libSDL3.so.0",
-            "licenses/SDL3/LICENSE.txt",
-            "licenses/SDL3/HIDAPI-LICENSE.txt",
-            "licenses/SDL3/YUV2RGB-LICENSE.txt",
         ]
     files.update((name, artifacts / name) for name in cargo_files)
     files = {name: check_path(path) for name, path in files.items()}

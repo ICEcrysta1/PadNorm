@@ -86,23 +86,9 @@ pub fn compile_windows_resource(out: &Path, name: &str, resource: &str) -> io::R
 /// 准备目标平台的 SDL3，并将运行库和许可复制到 Cargo 产物目录。
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 pub fn stage_sdl(profile: &Path, target: &str) -> io::Result<()> {
-    let (cache, files): (&str, &[(&str, &str)]) = match target {
-        "windows" => (
-            "sdl3",
-            &[
-                ("SDL3.dll", "SDL3.dll"),
-                ("LICENSE.txt", "licenses/SDL3/LICENSE.txt"),
-            ],
-        ),
-        "linux" => (
-            "sdl3_linux",
-            &[
-                ("libSDL3.so.0", "libSDL3.so.0"),
-                ("LICENSE.txt", "licenses/SDL3/LICENSE.txt"),
-                ("HIDAPI-LICENSE.txt", "licenses/SDL3/HIDAPI-LICENSE.txt"),
-                ("YUV2RGB-LICENSE.txt", "licenses/SDL3/YUV2RGB-LICENSE.txt"),
-            ],
-        ),
+    let (cache, library) = match target {
+        "windows" => ("sdl3", "SDL3.dll"),
+        "linux" => ("sdl3_linux", "libSDL3.so.0"),
         _ => return Err(io::Error::other(format!("不支持 SDL3 构建目标：{target}"))),
     };
     let cache = profile.with_file_name(cache);
@@ -117,7 +103,12 @@ pub fn stage_sdl(profile: &Path, target: &str) -> io::Result<()> {
     if !status.success() {
         return Err(io::Error::other("准备 SDL3 运行库失败"));
     }
-    for (source, relative) in files {
+    for (source, relative) in [
+        (library, library),
+        ("LICENSE.txt", "licenses/SDL3/LICENSE.txt"),
+        ("HIDAPI-LICENSE.txt", "licenses/SDL3/HIDAPI-LICENSE.txt"),
+        ("YUV2RGB-LICENSE.txt", "licenses/SDL3/YUV2RGB-LICENSE.txt"),
+    ] {
         let source = cache.join(source);
         println!("cargo:rerun-if-changed={}", source.display());
         println!(
