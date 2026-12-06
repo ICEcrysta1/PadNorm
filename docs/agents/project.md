@@ -11,7 +11,7 @@ Vision_output/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
 ├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
-├── rust-toolchain.toml                 固定GNULLVM Rust工具链
+├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 构建命令通过 cargo +工具链选择 GNULLVM
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
 ├── Cargo.toml                          虚拟 workspace 成员、共享依赖与 Clippy 规则，根目录默认构建全部成员
@@ -22,9 +22,10 @@ Vision_output/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
 │   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖及 Python 脚本辅助
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   ├── src/lib.rs                  定位 Python 和 LLVM-MinGW、编译 Windows 资源并协助部署第三方许可清单，Windows 上直接启动所选环境的基础解释器
+│   │   ├── src/lib.rs                  定位 Python 和 LLVM-MinGW、编译 Windows 资源、部署 Windows/Linux SDL3 运行库与第三方许可，Windows 上直接启动所选环境的基础解释器
 │   │   └── scripts/
-│   │       └── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
+│   │       ├── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
+│   │       └── prepare_sdl.py         校验 Windows SDL3 DLL 归档或构建 Linux x86_64 SDL3 共享库，准备对应许可
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
 │   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，使用 padnorm-core 和 padnorm-theme，详见下方目录树
 │   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
@@ -52,9 +53,9 @@ Vision_output/
 │   │   │   │   ├── svg.rs            可见范围、原色与线稿纹理、选区裁剪、命中及光效样式
 │   │   │   │   ├── glow.rs           内外发光卷积与衰减、剪影、流光轮廓与相位场
 │   │   │   │   ├── leader.rs         引线折角、避障、共享路径与接入
-│   │   │   │   └── flow.rs           GPU 外发光与流光、纹理缓存及由宿主状态驱动的动画计时
+│   │   │   │   └── flow.rs           GPU 外发光与流光、动画计时，tiny-skia 下绘制静态 SVG 和选区高亮
 │   │   │   ├── layout.rs             几何与尺寸类型、布局原语、字段、面板与滚动区，统一计算面板的滚动条留白
-│   │   │   ├── render.rs             重导出自绘控件、图像、SVG 句柄与网格接口，着色器和 WGPU 供包内使用
+│   │   │   ├── render.rs             重导出自绘控件、图像、SVG 句柄与网格接口，着色器和 WGPU 供包内使用，按合成器的电源偏好探测所选 wgpu 适配器及着色器能力
 │   │   │   ├── runtime.rs            应用启动、窗口、任务与订阅接口
 │   │   │   ├── style.rs              Iced 控件样式、渲染器可用的系统字体族、控件尺寸、间距和圆角
 │   │   │   └── text.rs               文字、富文本与共用标签
@@ -85,12 +86,15 @@ Vision_output/
 │   │           ├── fr.rs               法文界面及宿主诊断
 │   │           └── de.rs               德文界面及宿主诊断
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
+│   │   ├── build.rs                   按目标系统将桌面能力传递给核心构建入口
 │   │   └── src/                        导出各项服务，为 files 适配目录通知，提供标准库回退及 LuaJIT 原生路径字节
+│   ├── padnorm-linux-support/          Linux x86_64 原生实现
+│   │   ├── build.rs                   检查 Linux 后端支持的架构并部署 SDL3 及许可
+│   │   ├── src/                       原生窗口装饰、文件选择、目录监视、通知、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
+│   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   编译并传递 UTF-8 进程清单，通过 padnorm-build 启动 SDL3 准备脚本，部署 SDL3、LLVM-MinGW 运行库及 SDL3 许可
+│   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单、SDL3 及许可和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
-│   │   ├── scripts/
-│   │   │   └── prepare_sdl.py         下载、校验并提取 SDL3 Windows DLL 与许可，复用 path_safety.py 检查路径
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
@@ -136,8 +140,8 @@ Vision_output/
 ├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
 │   ├── <profile>/                      可执行文件和各组件写入的同级运行库
 │   │   ├── THIRD_PARTY_NOTICES.md      padnorm-app 部署的第三方许可清单，供发行脚本取用
-│   │   └── licenses/SDL3/LICENSE.txt   Windows 支持包部署的 SDL3 许可
-│   ├── sdl3/                           SDL3 Windows DLL、许可和归档缓存
+│   │   └── licenses/SDL3/              对应平台的 SDL3 及其编译组件许可
+│   ├── sdl3/、sdl3_linux/             SDL3 Windows DLL 或 Linux 共享库、许可、归档与构建缓存
 │   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
 │   └── dist/                           按发布命令示例组装的发行目录
 │       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
@@ -281,7 +285,7 @@ crates/padnorm-core/
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
-├── build.rs                            以根目录 branding 中的 SVG 生成并嵌入多尺寸 Windows 图标和版本资源，将第三方许可清单复制到主程序同级
+├── build.rs                            嵌入 Windows 图标和版本资源，将第三方许可清单复制到主程序同级
 └── src/main.rs                         声明 Windows 图形子系统，调用选定前端的 launch
 
 crates/padnorm-gui/
@@ -291,7 +295,7 @@ crates/padnorm-gui/
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
 │   │   ├── configuration.rs            GUI 独立解析和原子写入 EXE 同级 config/gui.yaml，管理主题、可选系统字体族、窗口尺寸和调试预览
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
-│   │   ├── display.rs                 创建桌面显示出口、初始化界面语言，选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列
+│   │   ├── display.rs                 创建桌面显示出口、初始化界面语言，选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列，在桌面会话启动前根据适配器能力选择软件渲染
 │   │   ├── messages/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
@@ -405,7 +409,7 @@ crates/padnorm-gui/
 │   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
 │   │   ├── titlebar/                   自定义顶栏与Windows原生标题按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
-│   │   │   ├── state.rs               窗口事件、主题就绪后显示与激活、原生按钮测量
+│   │   │   ├── state.rs               窗口事件、等待主题与 Windows 首轮重绘后显示并激活、原生按钮测量
 │   │   │   └── view.rs                左侧显示标志、居中显示窗口标题、拖动与双击入口、系统按钮占位
 │   │   └── theme.rs                    校验 GUI 选择的系统字体族并写入共享主题，将字体、配色和圆角转换为 Iced 控件及 SVG 样式，管理主题缓存版本及错误文案
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口

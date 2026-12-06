@@ -6,9 +6,10 @@
   <a href="https://iced.rs/"><img src="https://img.shields.io/badge/Iced-0.14-3645ff?labelColor=555" alt="Iced 0.14" /></a>
   <a href="https://luajit.org/"><img src="https://img.shields.io/badge/Plugins-LuaJIT-2c2d72?labelColor=555&logo=lua" alt="LuaJIT 插件" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows-0078d4?labelColor=555" alt="Windows 平台" />
+  <img src="https://img.shields.io/badge/Platform-Linux-f0c000?labelColor=555" alt="Linux 平台" />
 </p>
 
-PadNorm 是一个面向 Windows x64 的手柄映射工具，使用 Rust 与 Iced 构建。通过可视化界面配置手柄按键、摇杆和扳机，将输入映射到手柄、键盘、鼠标或插件，并按手柄型号保存多套配置。
+PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，使用 Rust 与 Iced 构建。通过可视化界面配置手柄按键、摇杆和扳机，将输入映射到手柄、键盘、鼠标或插件，并按手柄型号保存多套配置。
 
 ## 功能
 
@@ -26,8 +27,10 @@ PadNorm 是一个面向 Windows x64 的手柄映射工具，使用 Rust 与 Iced
 
 | 项目 | 要求 |
 |---|---|
-| 系统 | Windows 11 x64 |
-| 驱动 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
+| Windows 11 x64 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
+| Linux x86_64 | X11 或 XWayland 桌面、`libxkbcommon-x11` 运行库、系统 `usbip` 客户端及内核 `vhci_hcd` 模块 |
+
+Linux 上，虚拟手柄挂接需要当前用户有权操作 `vhci_hcd`，键鼠输出需要访问 `/dev/uinput`。实体手柄接管需要访问该设备的 evdev 节点，HIDAPI 手柄还需要访问对应的 hidraw 节点。evdev 隔离会阻止其他 evdev 客户端同时接收实体输入，直接读取 hidraw 的程序仍可访问原始报告。文件选择使用 `zenity`，桌面通知使用 `notify-send`。
 
 ### 支持的设备
 
@@ -42,8 +45,8 @@ PadNorm 是一个面向 Windows x64 的手柄映射工具，使用 Rust 与 Iced
 ## 快速开始
 
 1. 下载 [Release](https://github.com/ICEcrysta1/PadNorm/releases/latest) 发布包，或[自行编译二进制](#自行编译二进制)
-2. 安装 [HidHide](./third_party/hidhide/HidHide_1.5.230_x64.exe) 和 [USBip](./third_party/usbip-win2/USBip-0.9.8.1-x64.exe) 驱动，按安装程序提示完成设置及必要的重启。
-3. 连接支持的手柄，运行 `padnorm.exe`。
+2. Windows 安装 [HidHide](./third_party/hidhide/HidHide_1.5.230_x64.exe) 和 [USBip](./third_party/usbip-win2/USBip-0.9.8.1-x64.exe) 驱动。Linux 按环境要求准备原生 USB/IP 和设备权限。
+3. 连接支持的手柄，运行 Windows 包中的 `padnorm.exe` 或 Linux 包中的 `padnorm`。
 4. 在左侧选择设备并启用接管，在手柄示意图中选择要调整的控件。
 5. 编辑映射后点击“保存并应用”。可为同一型号新建多套配置，按需切换。
 
@@ -62,23 +65,45 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 ## 自行编译二进制
 
+### Windows x86_64
+
 编译环境：
 
-- Windows x64，Rust **1.100.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
+- Windows x64
+- Rust **1.100.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
 - LLVM-MinGW（UCRT）和 GNU Make。
-- Git、Python 3.12 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
+- Git、Python 3.11 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
 
-在终端中执行：
+首次准备 Windows 工具链时运行 `rustup toolchain install 1.100.1-x86_64-pc-windows-gnullvm --profile minimal --component rustfmt --component clippy --component rust-mingw`。构建命令直接选择此工具链。
 
-```text
+```pwsh
+git clone https://github.com/ICEcrysta1/PadNorm.git
+cd PadNorm
+
+cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked
+.\target\release\padnorm.exe
+```
+
+### Linux x86_64
+
+编译环境：
+
+- Linux x86_64
+- Rust **1.100.1**，使用 `x86_64-unknown-linux-gnu` 工具链。
+- C 编译器及开发头文件、CMake 3.16 或更新版本，以及 GNU Make。
+- GNU tar，以及libudev 开发头文件，
+- Git、Python 3.11 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
+
+```sh
 git clone https://github.com/ICEcrysta1/PadNorm.git
 cd PadNorm
 
 cargo build --release --locked
-.\target\release\padnorm.exe
+chmod +x ./target/release/padnorm
+./target/release/padnorm
 ```
 
-Cargo 会调用各 crate 的构建入口，在 EXE 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 DLL。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。Windows 上由 Cargo 直接启动所选环境的基础解释器。开发时可直接使用 `cargo run --locked`。
+Cargo 会调用各 crate 的构建入口，在 二进制 同级准备 VIIPER、SDL3 和 LLVM-MinGW 所需的 动态链接库。原生构建脚本使用 Python 标准库，Cargo 优先从 `PATH` 查找 Python，其次使用项目的 `.venv`。Windows 上由 Cargo 直接启动所选环境的基础解释器。开发时可用 `cargo +1.100.1-x86_64-pc-windows-gnullvm run --locked`。
 
 虚拟手柄运行库的构建细节见 [VIIPER 构建说明](./crates/padnorm-viiper/scripts/BUILD.md)。
 
@@ -98,4 +123,4 @@ Copyright (C) 2026 ICE_crystal.
 
 有关 [PadNorm](https://github.com/ICEcrysta1/PadNorm) 的 bug 与功能建议，请访问 [GitHub Issues](https://github.com/ICEcrysta1/PadNorm/issues)。
 
-报告问题时，请附上 PadNorm 版本、Windows 版本、手柄型号、复现步骤，以及界面中的错误信息；涉及映射或插件时，可同时提供相关配置和插件版本。
+报告问题时，请附上 PadNorm 版本、操作系统版本、手柄型号、复现步骤和界面中的错误信息。涉及映射或插件时，可同时提供相关配置和插件版本。

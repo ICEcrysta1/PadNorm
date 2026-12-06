@@ -9,7 +9,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [HidHide](https://github.com/nefarius/HidHide) | 1.5.230；许可声明采用官方 master 原文 | [MIT](https://github.com/nefarius/HidHide/blob/master/LICENSE) |
 | [USBip](https://github.com/vadimgrn/usbip-win2) | 0.9.8.1 | [BSD-2-Clause](https://github.com/vadimgrn/usbip-win2/blob/55e1fa7f0c2157017b02dc1f3236e98169a535e4/LICENSE.txt) |
 | [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.9.0；原生扩展基于 ef817d51ca1175c86c6c485c0bf52822c5d6ae49 | [GPL v3](https://github.com/Alia5/VIIPER/blob/ef817d51ca1175c86c6c485c0bf52822c5d6ae49/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
-| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 | [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt)，构建随附 licenses/SDL3/LICENSE.txt |
+| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 和 Linux x86_64 | 两平台均随附 SDL3 的 [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt) 许可，以及 [HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/hidapi/LICENSE-bsd.txt) 与 [yuv2rgb](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/yuv2rgb/LICENSE) 的声明，位于 `licenses/SDL3/` |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
 仓库保留上述组件的独立许可原文。Windows 构建会将项目 LICENSE、本文和运行库配套声明一起复制到主程序输出目录，并登记在 padnorm.runtime-files 中。

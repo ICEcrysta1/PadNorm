@@ -1,5 +1,6 @@
 //! SVG 流光的动画计时、GPU 纹理与绘制管线。
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -7,22 +8,41 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use resvg::tiny_skia;
+
 use super::glow::FlowMap;
 use super::glow::GlowMask;
 use super::glow::OUTER_BLUR_RADII;
 use super::glow::OUTER_GLOW_OPACITY;
 use super::glow::glow_falloff;
 use super::graphic::TEXTURE_SCALE;
+use super::graphic::raster_handle;
 use super::svg::IMAGE_PADDING;
+use crate::Element;
+use crate::interaction::Clipboard;
 use crate::interaction::Event;
+use crate::interaction::Shell;
 use crate::interaction::mouse;
+use crate::layout::Length;
 use crate::layout::Rectangle;
+use crate::layout::Size;
+use crate::layout::Vector;
+use crate::render::CoreRenderer as _;
+use crate::render::Layout;
+use crate::render::Renderer;
+use crate::render::Widget;
 use crate::render::color;
 use crate::render::image;
+use crate::render::image::Renderer as _;
+use crate::render::layout;
+use crate::render::renderer;
 use crate::render::shader;
 use crate::render::wgpu;
+use crate::render::widget::Tree;
+use crate::render::widget::tree;
 use crate::runtime::window;
 use crate::style::Color;
+use crate::style::Theme;
 
 // 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。
 /// 流光绕闭合轮廓一圈的秒数；调大会减慢移动速度。
@@ -57,6 +77,163 @@ pub(super) struct FlowProgram {
     pub(super) animation_status: Option<fn() -> AnimationStatus>,
 }
 
+impl FlowProgram {
+    pub(super) fn view<'a, Message: 'a>(self, size: Size) -> Element<'a, Message> {
+        Element::new(FlowView {
+            program: self,
+            size,
+        })
+    }
+}
+
+struct FlowView {
+    program: FlowProgram,
+    size: Size,
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for FlowView {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<FlowAnimation>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(FlowAnimation::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.size.width.into(), self.size.height.into())
+    }
+
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
+        layout::atomic(limits, self.size.width, self.size.height)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _: &Rectangle,
+    ) {
+        if matches!(renderer, Renderer::Primary(_))
+            && let Some(action) = shader::Program::<Message>::update(
+                &self.program,
+                tree.state.downcast_mut::<FlowAnimation>(),
+                event,
+                layout.bounds(),
+                cursor,
+            )
+        {
+            shell.request_redraw_at(action.into_inner().1);
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if matches!(renderer, Renderer::Primary(_)) {
+            shader::Shader::<Message, _>::new(&self.program)
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+            return;
+        }
+        let bounds = layout.bounds();
+        let Some(clip) = bounds.intersection(viewport) else {
+            return;
+        };
+        let FlowProgram {
+            mask,
+            image,
+            highlight,
+            ..
+        } = &self.program;
+        let state = tree.state.downcast_ref::<FlowAnimation>();
+        let sources = (image.id(), highlight.as_ref().map(|patch| patch.image.id()));
+        let mut cache = state.software_image.borrow_mut();
+        if cache.as_ref().is_none_or(|image| image.sources != sources) {
+            *cache = software_image(image, highlight.as_ref(), sources);
+        }
+        if let Some(cached) = cache.as_ref() {
+            // 画布和底图按各自的纹理尺寸留白，缩放时按实际轮廓宽度对齐。
+            let mask_width = mask.width as f32;
+            let artwork_width = cached.size.width as f32;
+            let canvas_scale = self.size.width / mask_width;
+            let scale = canvas_scale * (mask_width - 2.0 * IMAGE_PADDING_PIXELS)
+                / (artwork_width - 2.0 * IMAGE_PADDING_PIXELS);
+            let offset = IMAGE_PADDING_PIXELS * (canvas_scale - scale);
+            let destination = Rectangle::new(
+                bounds.position() + Vector::new(offset, offset),
+                Size::new(artwork_width * scale, cached.size.height as f32 * scale),
+            );
+            renderer.with_layer(clip, |renderer| {
+                renderer.draw_image(
+                    image::Image::new(cached.image.clone())
+                        .filter_method(image::FilterMethod::Linear),
+                    destination,
+                    clip,
+                );
+            });
+        }
+    }
+}
+
+struct SoftwareImage {
+    sources: (image::Id, Option<image::Id>),
+    image: image::Handle,
+    size: Size<u32>,
+}
+
+fn software_image(
+    base: &image::Handle,
+    highlight: Option<&HighlightPatch>,
+    sources: (image::Id, Option<image::Id>),
+) -> Option<SoftwareImage> {
+    let image::Handle::Rgba {
+        width,
+        height,
+        pixels,
+        ..
+    } = base
+    else {
+        return None;
+    };
+    let mut pixels = pixels.to_vec();
+    if let Some(HighlightPatch {
+        origin: [x, y],
+        image:
+            image::Handle::Rgba {
+                width: patch_width,
+                pixels: patch,
+                ..
+            },
+    }) = highlight
+    {
+        // 高亮已与局部底图合成，替换对应像素以保留原有透明度。
+        let row_bytes = *patch_width as usize * 4;
+        for (row, patch) in patch.chunks_exact(row_bytes).enumerate() {
+            let start = ((*y as usize + row) * *width as usize + *x as usize) * 4;
+            pixels[start..start + row_bytes].copy_from_slice(patch);
+        }
+    }
+    let size = tiny_skia::IntSize::from_wh(*width, *height)?;
+    let pixmap = tiny_skia::Pixmap::from_vec(pixels, size)?;
+    Some(SoftwareImage {
+        sources,
+        image: raster_handle(pixmap, None),
+        size: Size::new(*width, *height),
+    })
+}
+
 /// 宿主可按窗口可见性暂停动画，或在交互式缩放中限制长帧的相位步进。
 #[derive(Clone, Copy, Default)]
 pub struct AnimationStatus {
@@ -77,6 +254,7 @@ pub(super) struct FlowAnimation {
     last_frame: Instant,
     status: Option<AnimationStatus>,
     pub(super) elapsed: f32,
+    software_image: RefCell<Option<SoftwareImage>>,
 }
 
 impl Default for FlowAnimation {
@@ -87,6 +265,7 @@ impl Default for FlowAnimation {
             last_frame: now,
             status: None,
             elapsed: 0.0,
+            software_image: RefCell::default(),
         }
     }
 }

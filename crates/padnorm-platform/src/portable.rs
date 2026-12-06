@@ -40,12 +40,14 @@ pub mod filesystem {
     }
 }
 
+#[cfg(not(padnorm_desktop))]
 pub mod locale {
     pub fn ui_language() -> &'static str {
         ""
     }
 }
 
+#[cfg(not(padnorm_desktop))]
 pub mod directory_watch {
     use std::io;
     use std::path::Path;

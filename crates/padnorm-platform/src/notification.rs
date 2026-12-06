@@ -1,12 +1,12 @@
 //! 统一通知投递和内部诊断入口。
 
-#[cfg(windows)]
-pub use padnorm_windows_support::notification::Level;
-#[cfg(windows)]
-pub use padnorm_windows_support::notification::show;
+#[cfg(padnorm_desktop)]
+pub use crate::backend::notification::Level;
+#[cfg(padnorm_desktop)]
+pub use crate::backend::notification::show;
 
 /// 序关系供应用按批次选取最高严重度。
-#[cfg(not(windows))]
+#[cfg(not(padnorm_desktop))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Info,
@@ -14,7 +14,7 @@ pub enum Level {
     Error,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(padnorm_desktop))]
 pub fn show(text: &str, title: &str, _: Level) {
     diagnostic(format_args!("{title}\n{text}"));
 }

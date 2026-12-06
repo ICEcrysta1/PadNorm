@@ -9,7 +9,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import zipfile
@@ -61,8 +60,13 @@ def extract(archive: Path, destination: Path) -> None:
         with zipfile.ZipFile(archive) as source:
             source.extractall(destination)
     else:
-        with tarfile.open(archive, "r:gz") as source:
-            source.extractall(destination, filter="data")
+        # 归档已校验；使用 Linux 的 tar 解包，避免依赖 Python 3.12 的提取过滤接口。
+        destination.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["tar", "-xzf", archive, "-C", destination, "--no-same-owner", "--no-same-permissions"],
+            stdout=sys.stderr,
+            check=True,
+        )
 
 
 def lock_cache(lock: BinaryIO, windows: bool) -> None:
@@ -265,7 +269,6 @@ def main() -> int:
         OSError,
         ValueError,
         subprocess.SubprocessError,
-        tarfile.TarError,
         zipfile.BadZipFile,
     ) as error:
         print(f"构建 VIIPER 失败：{error}", file=sys.stderr)

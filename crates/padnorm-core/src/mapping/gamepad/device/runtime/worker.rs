@@ -66,6 +66,7 @@ pub(crate) fn run(
     let persistent = hiding::sync_persistent(&settings_path, None);
     let library = sdl_library()?;
     let sdl = Sdl::open(&library)?;
+    padnorm_platform::input::prepare();
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))

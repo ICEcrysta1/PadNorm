@@ -12,7 +12,7 @@ use padnorm_viiper::Error as ViiperError;
 #[derive(Debug)]
 pub enum DeviceError {
     Discovery(padnorm_platform::discovery::Error),
-    Output(padnorm_platform::virtual_usb::OutputError),
+    Output(OutputError),
     PluginReaperPanicked,
     Viiper(padnorm_viiper::Error),
     Disconnected(&'static str),

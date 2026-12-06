@@ -346,7 +346,8 @@ pub(super) fn run(
         min_size: Some(MIN_WINDOW_SIZE),
         position: window::Position::Centered,
         decorations: padnorm_platform::window::DECORATIONS,
-        transparent: padnorm_platform::window::TRANSPARENT,
+        // Windows 原生标题栏由 DWM 扩展，客户区沿用窗口库的不透明设置。
+        transparent: false,
         visible: false,
         exit_on_close_request: false,
         ..window::Settings::default()
@@ -355,7 +356,7 @@ pub(super) fn run(
     .style(|window, _| {
         let palette = window.main_page.palette();
         iced_controls::style::theme::Style {
-            background_color: if padnorm_platform::window::TRANSPARENT {
+            background_color: if padnorm_platform::window::CLIENT_TITLEBAR {
                 Color::TRANSPARENT
             } else {
                 palette.background
@@ -704,14 +705,18 @@ impl Window {
                 ..Padding::new(BODY_PADDING)
             })
             .style(move |_| container::background(palette.background));
-        sensor(column![
-            self.titlebar
-                .view(palette, self.title(), BODY_PADDING)
-                .map(Message::Titlebar),
-            body
-        ])
-        .on_resize(Message::WindowSizeChanged)
-        .into()
+        let content: Element<'_, Message> = if padnorm_platform::window::CLIENT_TITLEBAR {
+            column![
+                self.titlebar
+                    .view(palette, self.title(), BODY_PADDING)
+                    .map(Message::Titlebar),
+                body,
+            ]
+            .into()
+        } else {
+            body.into()
+        };
+        sensor(content).on_resize(Message::WindowSizeChanged).into()
     }
 }
 

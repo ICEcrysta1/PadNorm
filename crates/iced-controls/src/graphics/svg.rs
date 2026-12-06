@@ -39,7 +39,6 @@ use crate::render::Widget;
 use crate::render::image;
 use crate::render::layout;
 use crate::render::renderer;
-use crate::render::shader;
 use crate::render::widget::Tree;
 use crate::style::Color;
 use crate::style::Theme;
@@ -246,7 +245,7 @@ impl SvgImage {
         let mut program = self.0.clone();
         program.full_width = Some(full.width);
         program.animation_status = status;
-        shader(program).width(full.width).height(full.height).into()
+        program.view(full)
     }
 }
 

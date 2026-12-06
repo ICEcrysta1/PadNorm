@@ -19,6 +19,7 @@ use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Foundation::WPARAM;
 use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_BUTTON_BOUNDS;
 use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_COLOR;
+use windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAK;
 use windows_sys::Win32::Graphics::Dwm::DwmDefWindowProc;
 use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
 use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
@@ -27,12 +28,10 @@ use windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::Graphics::Gdi::DC_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::FillRect;
+use windows_sys::Win32::Graphics::Gdi::GdiFlush;
 use windows_sys::Win32::Graphics::Gdi::GetStockObject;
 use windows_sys::Win32::Graphics::Gdi::HDC;
-use windows_sys::Win32::Graphics::Gdi::RDW_ERASE;
-use windows_sys::Win32::Graphics::Gdi::RDW_ERASENOW;
 use windows_sys::Win32::Graphics::Gdi::RDW_INTERNALPAINT;
-use windows_sys::Win32::Graphics::Gdi::RDW_INVALIDATE;
 use windows_sys::Win32::Graphics::Gdi::RedrawWindow;
 use windows_sys::Win32::Graphics::Gdi::SetDCBrushColor;
 use windows_sys::Win32::UI::Controls::MARGINS;
@@ -106,8 +105,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
 
 pub const TITLEBAR_HEIGHT: f32 = 32.0;
+pub const CLIENT_TITLEBAR: bool = true;
 pub const DECORATIONS: bool = true;
-pub const TRANSPARENT: bool = true;
 
 #[derive(Debug)]
 pub enum Error {
@@ -157,8 +156,8 @@ pub fn foreground_busy() -> bool {
         )
 }
 
-/// 在窗口所属线程安装原生边框处理并设置应用图标。
-pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Error> {
+/// 在窗口所属线程安装原生边框、设置图标，并尝试遮住首次重绘。
+pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<bool, Error> {
     let hwnd = hwnd(window)?;
     WINDOW_HWND.store(hwnd as isize, Ordering::Relaxed);
     let mut client = RECT::default();
@@ -191,16 +190,27 @@ pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Erro
     // 仅移除原生标题区，不改变应用最初请求的客户区高度。
     set_client_height(hwnd, client.bottom)?;
     install_icon(hwnd);
-    // 显示前先铺好原生底色，覆盖交换链首次提交前的空窗期。
-    unsafe {
-        RedrawWindow(
+    // DWM 遮住画面，但窗口进入 Windowed 后仍能收到 WM_PAINT。
+    Ok(set_cloaked(hwnd, true).is_ok())
+}
+
+pub fn reveal(window: &dyn HasWindowHandle) -> Result<(), Error> {
+    let hwnd = hwnd(window)?;
+    // 软件渲染用 GDI 绘制，解除遮蔽前先执行窗口线程上的绘图批次。
+    unsafe { GdiFlush() };
+    set_cloaked(hwnd, false)
+}
+
+fn set_cloaked(hwnd: HWND, cloaked: bool) -> Result<(), Error> {
+    let cloaked = i32::from(cloaked);
+    check(unsafe {
+        DwmSetWindowAttribute(
             hwnd,
-            ptr::null(),
-            ptr::null_mut(),
-            RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW,
-        );
-    }
-    Ok(())
+            DWMWA_CLOAK as u32,
+            (&cloaked as *const i32).cast(),
+            size_of::<i32>() as u32,
+        )
+    })
 }
 
 fn install_icon(hwnd: HWND) {
@@ -286,6 +296,16 @@ pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(
         || unsafe { ClientToScreen(hwnd, &mut origin) } == 0
     {
         return Err(io::Error::last_os_error().into());
+    }
+    // 遮住画面时 DWM 可能尚未给出有效的原生按钮范围。
+    if buttons.left < 0
+        || buttons.left >= buttons.right
+        || buttons.right > window.right - window.left
+        || buttons.top < 0
+        || buttons.top >= buttons.bottom
+        || buttons.bottom > window.bottom - window.top
+    {
+        return Ok(None);
     }
     let scale = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
     // DWM 返回相对外框的物理坐标，Iced 使用相对客户区的逻辑坐标。

@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 use std::hash::Hash;
 use std::hash::Hasher;
+use std::io;
+use std::process::Command;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -33,26 +35,15 @@ pub fn launch() -> ExitCode {
     let output = &display.output;
     match app::run_internal(output) {
         Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => {
-            match display.with_notifications(|screen| {
-                let settings = padnorm_core::settings::Settings::load()?;
-                padnorm_i18n::set_language(settings.language);
-                let directory = padnorm_core::files::directory()?;
-                app::run(output, &settings, |session| {
-                    let gui = GuiSettings::load_at(&GuiSettings::path_in(&directory))
-                        .map_err(|error| to_text(&error));
-                    super::window::run(screen, session, directory, gui, output)
-                })
-            }) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    let text = to_text(&error);
-                    messages::show_failure(&text);
-                    trace(None, &text);
-                    ExitCode::FAILURE
-                }
+        Ok(false) => match launch_desktop(&display) {
+            Ok(status) => status,
+            Err(error) => {
+                let text = to_text(&error);
+                messages::show_failure(&text);
+                trace(None, &text);
+                ExitCode::FAILURE
             }
-        }
+        },
         Err(error) => {
             output.emit(Event::Diagnostic {
                 language: None,
@@ -60,6 +51,51 @@ pub fn launch() -> ExitCode {
             });
             ExitCode::FAILURE
         }
+    }
+}
+
+fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
+    if std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+        && tokio::runtime::Builder::new_current_thread()
+            .build()?
+            .block_on(iced_controls::render::prefer_software_renderer())
+    {
+        return launch_software_renderer();
+    }
+
+    let output = &display.output;
+    display.with_notifications(|screen| {
+        let settings = padnorm_core::settings::Settings::load()?;
+        padnorm_i18n::set_language(settings.language);
+        let directory = padnorm_core::files::directory()?;
+        app::run(output, &settings, |session| {
+            let gui =
+                GuiSettings::load_at(&GuiSettings::path_in(&directory)).map_err(|error| to_text(&error));
+            super::window::run(screen, session, directory, gui, output)
+        })
+    })?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn launch_software_renderer() -> io::Result<ExitCode> {
+    // 在新的进程映像中选择 tiny-skia，winit 只需创建该进程自己的事件循环。
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .args(std::env::args_os().skip(1))
+        .env("ICED_BACKEND", "tiny-skia");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(command.exec())
+    }
+    #[cfg(not(unix))]
+    {
+        let status = command.status()?;
+        Ok(if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        })
     }
 }
 

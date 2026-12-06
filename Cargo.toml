@@ -7,6 +7,7 @@ members = [
     "crates/padnorm-core",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
+    "crates/padnorm-linux-support",
     "crates/padnorm-message",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
@@ -51,6 +52,8 @@ sdl3-sys = { version = "=0.7.4", default-features = false, features = ["no-link"
 # 原生窗口布局与顶栏，设备转发仍由独立线程推进。
 iced = { version = "0.14", default-features = false, features = [
     "wgpu",
+    "tiny-skia",
+    "canvas",
     "tokio",
     "crisp",
     "web-colors",
