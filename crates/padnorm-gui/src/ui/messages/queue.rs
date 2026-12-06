@@ -1,4 +1,4 @@
-//! Windows 弹窗队列的合并与退出排空。
+//! 原生弹窗队列的合并与退出排空。
 
 use std::collections::VecDeque;
 use std::sync::Condvar;

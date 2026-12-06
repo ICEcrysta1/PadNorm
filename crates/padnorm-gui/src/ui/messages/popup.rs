@@ -1,4 +1,4 @@
-//! 将前端收到的通知及致命错误渲染为 Windows 弹窗。
+//! 将前端收到的通知及致命错误渲染为原生弹窗。
 
 use padnorm_core::integrations::output::Level;
 use padnorm_core::integrations::output::Notification;
