@@ -17,8 +17,15 @@ fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> S
 fn applied(core: Settings, selection: Option<ControlId>) -> Box<AppliedPreferences> {
     Box::new(AppliedPreferences {
         core: Some(core),
-        appearance: Ok((selection, Box::default())),
+        appearance: Ok(appearance(selection, None)),
     })
+}
+
+fn appearance(selection: Option<ControlId>, font: Option<String>) -> Appearance {
+    Appearance {
+        font,
+        theme: Ok((selection, Box::default())),
+    }
 }
 
 fn external_synced(settings: Settings) -> Message {
@@ -68,7 +75,10 @@ fn newer_preferences_reject_stale_theme_loads() {
             Sources::default(),
             Language::ZhHans,
             true,
-            Some(selections[0].clone()),
+            &GuiSettings {
+                theme: Some(selections[0].clone()),
+                ..GuiSettings::default()
+            },
             output.clone(),
         );
         page.set_registry(registry.clone());
@@ -92,7 +102,10 @@ fn newer_preferences_reject_stale_theme_loads() {
         }));
         // 成功结果与错误结果都不能覆盖刚应用的主题 B 或其状态。
         for result in [
-            Ok((Some(selections[0].clone()), Default::default())),
+            Ok(appearance(
+                Some(selections[0].clone()),
+                Some("旧字体".into()),
+            )),
             Err("旧请求错误".into()),
         ] {
             assert_eq!(
@@ -101,6 +114,7 @@ fn newer_preferences_reject_stale_theme_loads() {
             );
             assert_eq!(page.saved_theme, Some(selections[1].clone()));
             assert_eq!(page.draft_theme, page.saved_theme);
+            assert_eq!(page.saved_font, None);
             assert!(!page.preferences.running());
         }
     }
@@ -110,7 +124,7 @@ fn newer_preferences_reject_stale_theme_loads() {
         Sources::default(),
         Language::ZhHans,
         true,
-        None,
+        &GuiSettings::default(),
         output,
     );
     page.set_registry(registry);
@@ -126,7 +140,7 @@ fn newer_preferences_reject_stale_theme_loads() {
     assert_ne!(page.theme_request, request);
     drop(page.update(Message::ThemeLoaded(
         request,
-        Ok((Some(selections[0].clone()), Box::default())),
+        Ok(appearance(Some(selections[0].clone()), None)),
     )));
     assert_eq!(page.saved_theme, None);
 
@@ -139,16 +153,85 @@ fn newer_preferences_reject_stale_theme_loads() {
     let core_path = root.join("settings.yaml");
     std::fs::write(&core_path, "language: zh-hans\n").unwrap();
     let unavailable = Registry::default();
-    let selection = reconcile_theme(&gui_path, Some(selections[0].clone()), |selection| {
+    let mut gui = GuiSettings::read_at(&gui_path).unwrap();
+    reconcile_theme(&gui_path, &mut gui, |selection| {
         Ok(selection.filter(|theme| unavailable.has_theme(theme)))
     })
     .unwrap();
-    assert_eq!(selection, None);
+    assert_eq!(gui.theme, None);
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
     assert_eq!(
         std::fs::read_to_string(core_path).unwrap(),
         "language: zh-hans\n"
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
+    use iced_controls::style::Style;
+    use iced_controls::style::font::Family;
+    use iced_controls::style::system_font_families;
+
+    const MISSING: &str = "PadNorm Font Regression Missing Family";
+    let root = std::env::temp_dir().join(format!("padnorm-interface-font-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let gui_path = GuiSettings::path_in(&root);
+    let mut page = Page::new(
+        root.clone(),
+        Sources::default(),
+        Language::En,
+        true,
+        &GuiSettings::default(),
+        Output::new(|_| {}),
+    );
+    let installed = system_font_families()
+        .iter()
+        .map(String::as_str)
+        .find(|name| *name != padnorm_theme::FONT_FAMILY);
+    let selection = installed.unwrap_or(MISSING);
+    let expected = Family::Name(installed.unwrap_or(padnorm_theme::FONT_FAMILY));
+    drop(page.update(Message::Font(Some(selection.into()))));
+    assert!(page.draft_changed());
+    let revision = page.palette.revision();
+    assert_eq!(page.palette.font(), theme::FONT);
+    let saved = page
+        .draft_preferences()
+        .save(&page.path, &gui_path, Language::En)
+        .unwrap();
+    let gui = GuiSettings::read_at(&gui_path).unwrap();
+    assert_eq!(gui.font.as_deref(), Some(selection));
+    assert!(saved.core.is_none());
+    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    assert_eq!(Style::from(page.palette).font.family, expected);
+    assert_eq!(page.palette.revision(), revision);
+    assert!(!page.draft_changed());
+
+    drop(page.update(Message::ThemeLoaded(
+        page.theme_request,
+        Ok(Appearance {
+            font: gui.font,
+            theme: Err("插件主题求值失败".into()),
+        }),
+    )));
+    assert_eq!(page.palette.font().family, expected);
+    assert_eq!(page.palette.revision(), revision);
+
+    drop(page.update(Message::Font(None)));
+    drop(page.gui_settings_changed(&GuiSettings {
+        font: Some(MISSING.into()),
+        ..GuiSettings::default()
+    }));
+    assert_eq!(page.draft_font, None);
+    assert_eq!(page.saved_font.as_deref(), Some(MISSING));
+    assert_eq!(page.palette.font(), theme::FONT);
+    let reset = page
+        .draft_preferences()
+        .save(&page.path, &gui_path, Language::En)
+        .unwrap();
+    drop(page.update(Message::Saved(Ok(Box::new(reset)))));
+    assert_eq!(GuiSettings::read_at(&gui_path).unwrap().font, None);
+    assert!(!page.draft_changed());
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -159,7 +242,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
         Sources::default(),
         Language::ZhHans,
         true,
-        None,
+        &GuiSettings::default(),
         Output::new(|_| {}),
     );
     let original = BTreeMap::from([
@@ -212,7 +295,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         old.clone(),
         Language::ZhHans,
         true,
-        None,
+        &GuiSettings::default(),
         output,
     );
     drop(page.enter());
@@ -303,7 +386,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
         Sources::default(),
         Language::En,
         true,
-        None,
+        &GuiSettings::default(),
         output,
     );
     let selection = ControlId {
@@ -370,7 +453,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
         Sources::default(),
         Language::En,
         true,
-        None,
+        &GuiSettings::default(),
         Output::new(|_| {}),
     );
 
@@ -406,7 +489,7 @@ fn external_repository_change_merges_with_dirty_draft() {
         Sources::default(),
         Language::ZhHans,
         true,
-        None,
+        &GuiSettings::default(),
         Output::new(|_| {}),
     );
     let mut base = Sources::default();
@@ -447,7 +530,7 @@ fn external_change_is_resynced_after_save_or_reload() {
         Sources::default(),
         Language::En,
         true,
-        None,
+        &GuiSettings::default(),
         Output::new(|_| {}),
     );
     for action in [Message::Save, Message::Reload] {

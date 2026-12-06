@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "Color theme" };
     (settings_default_theme) => { "Default theme" };
     (settings_color_theme_hint) => { "Choose the interface color scheme" };
+    (settings_interface_font) => { "Interface Font" };
+    (settings_default_font) => { "Default Font" };
+    (settings_interface_font_hint) => { "Choose from installed system fonts" };
     (settings_status_reloading) => { "Reloading…" };
     (settings_status_dirty) => { "Changes pending" };
     (settings_status_loading_sources) => { "Loading repositories…" };

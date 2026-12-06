@@ -10,6 +10,7 @@ members = [
     "crates/padnorm-message",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
+    "crates/padnorm-theme",
     "crates/padnorm-viiper",
     "crates/padnorm-wait",
     "crates/padnorm-windows-support",
@@ -34,6 +35,7 @@ padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform", version = "0.1.0" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
+padnorm-theme = { path = "crates/padnorm-theme", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper", version = "0.1.0" }
 padnorm-wait = { path = "crates/padnorm-wait", version = "0.1.0" }
 

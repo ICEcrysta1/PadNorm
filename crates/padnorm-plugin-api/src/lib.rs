@@ -253,6 +253,8 @@ pub struct ThemeAppearance {
     pub controller_flow: Option<u32>,
     pub accent_background: Option<u32>,
     pub accent_emphasis: Option<u32>,
+    /// 开关打开且可操作时的滑块颜色。
+    pub active_thumb: Option<u32>,
     pub navigation_background: Option<u32>,
     pub blue: Option<u32>,
     pub blue_text: Option<u32>,

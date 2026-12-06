@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "색상 테마" };
     (settings_default_theme) => { "기본 테마" };
     (settings_color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
+    (settings_interface_font) => { "인터페이스 글꼴" };
+    (settings_default_font) => { "기본 글꼴" };
+    (settings_interface_font_hint) => { "시스템에 설치된 글꼴 중에서 선택합니다" };
     (settings_status_reloading) => { "다시 불러오는 중…" };
     (settings_status_dirty) => { "적용할 변경 사항 있음" };
     (settings_status_loading_sources) => { "저장소를 불러오는 중…" };

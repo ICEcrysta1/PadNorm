@@ -42,7 +42,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                     return { radii = { select_option = 3 } }
                 end
                 assert(host.language == 'ja')
-                return { background = 0x14151b, blue = 0x919bcc,
+                return { background = 0x14151b, blue = 0x919bcc, active_thumb = 0x123456,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
                          radii = { control = 0, panel = 11.5,
                                    segment_option = 4.5, select_option = 2 } }
@@ -79,6 +79,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
     assert_eq!(appearance.background, Some(0x14151b));
     assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.active_thumb, Some(0x123456));
     assert_eq!(appearance.warning, None);
     assert_eq!(appearance.warning_text, Some(0xf2cf8a));
     assert_eq!(appearance.danger, None);
@@ -97,6 +98,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         }
     );
     let legacy = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
+    assert_eq!(legacy.active_thumb, None);
     assert_eq!(legacy.radii, padnorm_plugin_api::ThemeRadii::default());
     let dropdown = load_theme(&registry, &selection, crate::settings::Language::Fr).unwrap();
     assert_eq!(dropdown.radii.segment_option, None);

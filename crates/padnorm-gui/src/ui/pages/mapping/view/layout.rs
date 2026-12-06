@@ -119,7 +119,7 @@ pub(super) fn header(
             text(title)
                 .font(Font {
                     weight: font::Weight::Semibold,
-                    ..theme::FONT
+                    ..palette.font()
                 })
                 .size(theme::TITLE_SIZE)
                 .line_height(Pixels(theme::TITLE_LINE_HEIGHT))

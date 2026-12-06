@@ -445,7 +445,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Default::default(),
             language,
             true,
-            None,
+            &GuiSettings::default(),
             output.clone(),
         );
         drop(settings.update(pages::setting::Message::MappingsLoaded(

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use iced_controls::graphics::SvgGeometry;
 use iced_controls::graphics::SvgImage;
 use padnorm_core::integrations::output::Output;
+use padnorm_plugin_api::ThemeRadii;
 
 use super::*;
 
@@ -68,6 +69,42 @@ fn theme_radii_apply_to_each_component_group() {
 }
 
 #[test]
+fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
+    use iced_controls::input;
+    use iced_controls::style::Theme as IcedTheme;
+
+    let defaults = Palette::default();
+    let mut palette = defaults;
+    let input_style = |palette| input::style(palette, &IcedTheme::Dark, input::Status::Active);
+    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+
+    palette.apply(
+        Palette::from_plugin(ThemeAppearance {
+            active_thumb: Some(0x123456),
+            text_tertiary: Some(0xabcd12),
+            ..ThemeAppearance::default()
+        })
+        .unwrap(),
+    );
+    let themed_input = input_style(palette);
+    assert_eq!(
+        themed_input.placeholder.into_rgba8(),
+        [0xab, 0xcd, 0x12, 255]
+    );
+    assert_eq!(themed_input.icon, defaults.text);
+    assert_eq!(themed_input.value, defaults.text_primary);
+    assert_eq!(
+        Style::from(palette).active_thumb.into_rgba8(),
+        [0x12, 0x34, 0x56, 255],
+    );
+
+    palette.apply(defaults);
+    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+}
+
+#[test]
 #[ignore = "需要GPU的光晕主题回归"]
 fn gpu_glow_refreshes_theme_colors() {
     use iced_controls::Element;
@@ -117,14 +154,18 @@ fn gpu_glow_refreshes_theme_colors() {
         controller_size.height + padding,
     );
     let bounds = Rectangle::with_size(size);
+    let defaults = Palette::default();
     for color in [
         iced_controls::style::Color::from_rgb8(0x45, 0x67, 0x89),
         iced_controls::style::Color::from_rgb8(0xa0, 0x50, 0x30),
     ] {
         let palette = Palette {
-            controller_glow: color,
-            controller_flow: color,
-            ..Palette::default()
+            theme: padnorm_theme::Theme {
+                controller_glow: color,
+                controller_flow: color,
+                ..defaults.theme
+            },
+            ..defaults
         };
         let image = geometry
             .prepare(controller_style(palette), 100.0, None)
@@ -177,7 +218,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z"/></svg>"#,
         ).unwrap();
     let shape = geometry.shape(&["button".into()], None).unwrap().unwrap();
-    let mut palette = DEFAULT;
+    let defaults = Palette::default();
+    let mut palette = defaults;
     let selected = geometry
         .prepare(controller_style(palette), 100.0, Some(&shape))
         .unwrap()
@@ -186,8 +228,11 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .1
         .id();
     let warning_only = Palette {
-        warning: Color::BLACK,
-        ..DEFAULT
+        theme: padnorm_theme::Theme {
+            warning: Color::BLACK,
+            ..defaults.theme
+        },
+        ..defaults
     };
     palette.apply(warning_only);
     assert_eq!(
@@ -204,7 +249,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         .prepare(controller_style(palette), 100.0, None)
         .unwrap()
         .handle();
-    palette.apply(DEFAULT);
+    palette.apply(defaults);
     assert_eq!(
         original.id(),
         geometry
@@ -235,7 +280,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         ..Default::default()
     })
     .unwrap();
-    assert_eq!(selected_palette.background, DEFAULT.background);
+    assert_eq!(selected_palette.background, defaults.background);
     let previous_revision = palette.revision();
     palette.apply(selected_palette);
     assert!(palette.revision() > previous_revision);
@@ -338,27 +383,30 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         Default::default(),
         padnorm_core::settings::Language::En,
         true,
-        Some(selection.clone()),
+        &crate::ui::configuration::GuiSettings {
+            theme: Some(selection.clone()),
+            ..Default::default()
+        },
         Output::new(|_| {}),
     );
     drop(page.load_theme());
     assert!(page.set_registry(Arc::new(padnorm_core::plugins::Registry::default())));
     page.palette.apply(selected_palette);
     drop(page.load_theme());
-    assert_eq!(page.palette.text_bright, DEFAULT.text_bright);
+    assert_eq!(page.palette.text_bright, defaults.text_bright);
     assert_eq!(page.palette.success_foreground, Color::WHITE);
     assert_eq!(
         page.palette.controller_foreground,
-        DEFAULT.controller_foreground
+        defaults.controller_foreground
     );
-    assert_eq!(page.palette.controller_glow, DEFAULT.controller_glow);
+    assert_eq!(page.palette.controller_glow, defaults.controller_glow);
     assert_eq!(
         page.palette.controller_inner_glow.into_rgba8(),
         [0x62, 0x6e, 0xab, 255]
     );
-    assert_eq!(page.palette.controller_flow, DEFAULT.controller_flow);
-    assert_eq!(page.palette.mapping_line, DEFAULT.mapping_line);
-    assert_eq!(DEFAULT.mapping_line, DEFAULT.control_outline);
+    assert_eq!(page.palette.controller_flow, defaults.controller_flow);
+    assert_eq!(page.palette.mapping_line, defaults.mapping_line);
+    assert_eq!(defaults.mapping_line, defaults.control_outline);
     assert_eq!(page.palette.mapping_icon_foreground, Color::WHITE);
     let restored_icon = dpad_icon(page.palette);
     assert_ne!(restored_icon.id(), changed_icon.id());
@@ -370,24 +418,27 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     for request in [1, 2] {
         drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
             request,
-            Ok((Some(selection.clone()), Box::new(selected_palette))),
+            Ok(crate::ui::pages::setting::Appearance {
+                font: None,
+                theme: Ok((Some(selection.clone()), Box::new(selected_palette))),
+            }),
         )));
-        assert_eq!(page.palette.blue, DEFAULT.blue);
+        assert_eq!(page.palette.blue, defaults.blue);
     }
     let border_only = Palette::from_plugin(ThemeAppearance {
         control_outline: Some(0x010203),
         ..Default::default()
     })
     .unwrap();
-    assert_eq!(border_only.mapping_line, DEFAULT.mapping_line);
+    assert_eq!(border_only.mapping_line, defaults.mapping_line);
     let line_only = Palette::from_plugin(ThemeAppearance {
         mapping_line: Some(0x789abc),
         ..Default::default()
     })
     .unwrap();
     assert_eq!(line_only.mapping_line.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
-    assert_eq!(line_only.control_outline, DEFAULT.control_outline);
-    assert_eq!(line_only.blue, DEFAULT.blue);
+    assert_eq!(line_only.control_outline, defaults.control_outline);
+    assert_eq!(line_only.blue, defaults.blue);
     assert!(
         Palette::from_plugin(ThemeAppearance {
             mapping_line: Some(0x1000000),
@@ -406,7 +457,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     );
     assert_eq!(
         outer_only.controller_inner_glow,
-        DEFAULT.controller_inner_glow
+        defaults.controller_inner_glow
     );
     let inner_only = Palette::from_plugin(ThemeAppearance {
         controller_inner_glow: Some(0xabcdef),
@@ -417,7 +468,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         inner_only.controller_inner_glow.into_rgba8(),
         [0xab, 0xcd, 0xef, 255]
     );
-    assert_eq!(inner_only.controller_glow, DEFAULT.controller_glow);
+    assert_eq!(inner_only.controller_glow, defaults.controller_glow);
     assert!(
         Palette::from_plugin(ThemeAppearance {
             controller_inner_glow: Some(0x1000000),
@@ -432,7 +483,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         })
         .is_err()
     );
-    palette.apply(DEFAULT);
+    palette.apply(defaults);
     let restored = geometry
         .prepare(controller_style(palette), 100.0, None)
         .unwrap()

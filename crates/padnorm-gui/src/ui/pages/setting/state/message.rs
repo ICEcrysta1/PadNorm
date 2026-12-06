@@ -10,7 +10,11 @@ use padnorm_plugin_api::ControlId;
 
 use crate::ui::theme;
 
-pub(in crate::ui) type Appearance = (Option<ControlId>, Box<theme::Palette>);
+#[derive(Clone, Debug)]
+pub(in crate::ui) struct Appearance {
+    pub(in crate::ui) font: Option<String>,
+    pub(in crate::ui) theme: Result<(Option<ControlId>, Box<theme::Palette>), Text>,
+}
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct AppliedPreferences {
@@ -26,6 +30,7 @@ pub(in crate::ui) enum Message {
     Toggle(String, bool),
     Language(Language),
     Theme(Option<ControlId>),
+    Font(Option<String>),
     ThemeLoaded(u64, Result<Appearance, Text>),
     RestoreMapping(bool),
     RemoveMapping(String),

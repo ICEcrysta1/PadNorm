@@ -61,7 +61,6 @@ pub(super) fn view<'a>(
         .style(move |theme, status| {
             let mut style = input::style(palette, theme, status);
             style.background = palette.panel.into();
-            style.placeholder = palette.text_tertiary;
             style
         });
     let add = row![

@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "配色テーマ" };
     (settings_default_theme) => { "既定の配色" };
     (settings_color_theme_hint) => { "画面の配色を選択します" };
+    (settings_interface_font) => { "画面のフォント" };
+    (settings_default_font) => { "既定のフォント" };
+    (settings_interface_font_hint) => { "システムにインストール済みのフォントから選択します" };
     (settings_status_reloading) => { "再読み込み中…" };
     (settings_status_dirty) => { "未適用の変更あり" };
     (settings_status_loading_sources) => { "リポジトリを読み込み中…" };

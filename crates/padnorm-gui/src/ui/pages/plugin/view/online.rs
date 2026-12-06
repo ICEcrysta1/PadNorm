@@ -47,7 +47,6 @@ use crate::assets::status;
 use crate::ui::display::elapsed_since;
 use crate::ui::display::localized_text;
 use crate::ui::display::plugin_name;
-use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 struct Entry<'a> {
@@ -348,7 +347,7 @@ impl Page {
                     control_text::label(palette, item.name.clone())
                         .font(Font {
                             weight: font::Weight::Medium,
-                            ..theme::FONT
+                            ..palette.font()
                         })
                         .color(if installed.is_none() || enabled {
                             palette.text_primary

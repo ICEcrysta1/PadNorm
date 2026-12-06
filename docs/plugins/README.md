@@ -132,6 +132,7 @@ fields:
 | `controller_flow` | `0xb8a6f0` | 手柄动态流光 |
 | `accent_background` | `0x292e48` | 强调按钮、选中摘要和文字选择背景 |
 | `accent_emphasis` | `0x626eab` | 开关启用背景 |
+| `active_thumb` | `0xffffff` | 开关开启且可操作时的滑块颜色 |
 | `navigation_background` | `0x252a3e` | 当前导航项、插件列表选中背景 |
 | `blue` | `0x919bcc` | 强调色、选中轮廓和连接线、滑条填充 |
 | `blue_text` | `0xb4bde5` | 强调文字和参数数值 |

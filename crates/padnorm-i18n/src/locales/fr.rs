@@ -275,6 +275,9 @@ macro_rules! message {
     (settings_color_theme) => { "Thème de couleurs" };
     (settings_default_theme) => { "Thème par défaut" };
     (settings_color_theme_hint) => { "Choisir les couleurs de cette interface" };
+    (settings_interface_font) => { "Police de l’interface" };
+    (settings_default_font) => { "Police par défaut" };
+    (settings_interface_font_hint) => { "Choisir parmi les polices installées sur le système" };
     (settings_status_reloading) => { "Rechargement…" };
     (settings_status_dirty) => { "Modifications en attente" };
     (settings_status_loading_sources) => { "Chargement des dépôts…" };

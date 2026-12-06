@@ -2084,6 +2084,7 @@ dependencies = [
  "padnorm-message",
  "padnorm-platform",
  "padnorm-plugin-api",
+ "padnorm-theme",
  "resvg",
  "serde",
  "serde-saphyr",
@@ -2118,6 +2119,13 @@ name = "padnorm-plugin-api"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "padnorm-theme"
+version = "0.1.0"
+dependencies = [
+ "padnorm-plugin-api",
 ]
 
 [[package]]

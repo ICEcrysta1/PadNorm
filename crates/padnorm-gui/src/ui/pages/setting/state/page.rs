@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
+use padnorm_core::integrations::errors::to_text;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::plugins::Registry;
@@ -40,6 +41,7 @@ struct DraftPreferences {
     changes: PreferenceChanges,
     removed_mappings: BTreeSet<String>,
     theme: Option<Option<ControlId>>,
+    font: Option<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -53,6 +55,8 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) draft_language: Language,
     saved_theme: Option<ControlId>,
     pub(in crate::ui::pages::setting) draft_theme: Option<ControlId>,
+    saved_font: Option<String>,
+    pub(in crate::ui::pages::setting) draft_font: Option<String>,
     registry: Option<Arc<Registry>>,
     theme_request: u64,
     pub(in crate::ui) theme_loading: bool,
@@ -81,6 +85,7 @@ impl Page {
         self.draft != self.saved
             || self.draft_language != self.saved_language
             || self.draft_theme != self.saved_theme
+            || self.draft_font != self.saved_font
             || self.draft_restore_mapping != self.saved_restore_mapping
             || self.draft_mappings != self.saved_mappings
     }
@@ -90,9 +95,11 @@ impl Page {
         sources: Sources,
         language: Language,
         restore_mapping: bool,
-        selected_theme: Option<ControlId>,
+        gui: &GuiSettings,
         output: Output,
     ) -> Self {
+        let mut palette = theme::Palette::default();
+        palette.set_font(gui.font.as_deref());
         Self {
             output,
             path: directory.join("settings.yaml"),
@@ -101,12 +108,14 @@ impl Page {
             draft: sources,
             saved_language: language,
             draft_language: language,
-            saved_theme: selected_theme.clone(),
-            draft_theme: selected_theme,
+            saved_theme: gui.theme.clone(),
+            draft_theme: gui.theme.clone(),
+            saved_font: gui.font.clone(),
+            draft_font: gui.font.clone(),
             registry: None,
             theme_request: 0,
             theme_loading: false,
-            palette: theme::Palette::default(),
+            palette,
             saved_restore_mapping: restore_mapping,
             draft_restore_mapping: restore_mapping,
             saved_mappings: BTreeMap::new(),
@@ -138,20 +147,29 @@ impl Page {
             self.pending_appearance = true;
             return Task::none();
         }
+        self.apply_saved_font(settings.font.clone());
         if settings.theme == self.saved_theme && !self.theme_loading {
             return Task::none();
         }
-        let selection = settings.theme.clone();
-        self.load_theme_from(move |_| Ok(selection))
+        let settings = settings.clone();
+        self.load_theme_from(move |_| Ok(settings))
     }
 
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
-        self.load_theme_from(|path| GuiSettings::read_at(path).map(|gui| gui.theme))
+        self.load_theme_from(GuiSettings::read_at)
+    }
+
+    fn apply_saved_font(&mut self, font: Option<String>) {
+        if self.draft_font == self.saved_font {
+            self.draft_font.clone_from(&font);
+        }
+        self.palette.set_font(font.as_deref());
+        self.saved_font = font;
     }
 
     fn load_theme_from(
         &mut self,
-        read_selection: impl FnOnce(&Path) -> io::Result<Option<ControlId>> + Send + 'static,
+        read: impl FnOnce(&Path) -> io::Result<GuiSettings> + Send + 'static,
     ) -> Task<Message> {
         self.theme_request += 1;
         self.theme_loading = true;
@@ -171,7 +189,7 @@ impl Page {
         let language = self.saved_language;
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
-            move |_| load_appearance(&gui_path, read_selection(&gui_path)?, language),
+            move |_| Ok(load_appearance(&gui_path, read(&gui_path)?, language)),
             move |result| Message::ThemeLoaded(request, result),
         )
     }
@@ -240,6 +258,7 @@ impl Page {
                 .cloned()
                 .collect(),
             theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+            font: (self.draft_font != self.saved_font).then(|| self.draft_font.clone()),
         }
     }
 
@@ -247,7 +266,11 @@ impl Page {
         match message {
             Message::ThemeLoaded(request, result) => {
                 if request == self.theme_request && !self.preferences.running() {
-                    match result {
+                    let theme = result.and_then(|appearance| {
+                        self.apply_saved_font(appearance.font);
+                        appearance.theme
+                    });
+                    match theme {
                         Ok((selection, palette)) => {
                             if self.registry.is_some() && !self.theme_available(selection.as_ref())
                             {
@@ -314,7 +337,12 @@ impl Page {
                     self.draft_mappings = self.saved_mappings.clone();
                     padnorm_i18n::set_language(settings.language);
                 }
-                let appearance_missing = match appearance {
+                let theme = appearance.and_then(|appearance| {
+                    self.apply_saved_font(appearance.font);
+                    self.draft_font.clone_from(&self.saved_font);
+                    appearance.theme
+                });
+                let appearance_missing = match theme {
                     Ok((selection, palette)) => {
                         self.saved_theme = selection.clone();
                         self.draft_theme = selection;
@@ -327,7 +355,7 @@ impl Page {
                         }
                     }
                     Err(error) => {
-                        // 核心已保存的改动继续生效，保留未写入 GUI 文件的主题草稿。
+                        // 已保存的核心和字体改动继续生效，保留未应用的主题草稿。
                         self.output.error(Category::Settings, error);
                         false
                     }
@@ -415,6 +443,7 @@ impl Page {
                 self.draft = Sources::default();
                 self.draft_language = padnorm_core::settings::system_language();
                 self.draft_theme = None;
+                self.draft_font = None;
                 self.draft_restore_mapping = true;
                 self.draft_mappings = self.saved_mappings.clone();
                 self.address.clear();
@@ -425,6 +454,9 @@ impl Page {
             Message::Theme(selection) => {
                 self.draft_theme =
                     selection.filter(|selection| self.theme_available(Some(selection)));
+            }
+            Message::Font(font) => {
+                self.draft_font = font;
             }
             Message::RestoreMapping(enabled) => {
                 self.draft_restore_mapping = enabled;
@@ -454,12 +486,8 @@ impl Page {
                         move |_| {
                             let core = Settings::reload_at(&path)?;
                             let appearance = GuiSettings::load_at(&gui_path)
-                                .and_then(|gui| {
-                                    load_appearance(&gui_path, gui.theme, core.language)
-                                })
-                                .map_err(|error| {
-                                    padnorm_core::integrations::errors::to_text(&error)
-                                });
+                                .map(|gui| load_appearance(&gui_path, gui, core.language))
+                                .map_err(|error| to_text(&error));
                             Ok(Box::new(AppliedPreferences {
                                 core: Some(core),
                                 appearance,
@@ -507,23 +535,33 @@ impl DraftPreferences {
             None
         };
         let language = core.as_ref().map_or(language, |settings| settings.language);
-        let appearance = if let Some(selection) = selection {
+        let gui = if selection.is_some() || self.font.is_some() {
             // 核心写入已结束，GUI 文件基于其最新磁盘内容独立提交。
             GuiSettings::update_at(gui_path, |gui| {
-                gui.theme = available_theme(selection.clone())?;
-                if gui.theme != selection {
-                    palette = theme::load(gui.theme.as_ref(), language)?;
+                if let Some(selection) = &selection {
+                    gui.theme = available_theme(selection.clone())?;
+                    if &gui.theme != selection {
+                        palette = theme::load(gui.theme.as_ref(), language)?;
+                    }
+                }
+                if let Some(font) = self.font {
+                    gui.font = font;
                 }
                 Ok(())
             })
-            .map(|gui| (gui.theme, Box::new(palette)))
         } else {
-            GuiSettings::read_at(gui_path).and_then(|gui| {
-                let palette = theme::load(gui.theme.as_ref(), language)?;
-                Ok((gui.theme, Box::new(palette)))
+            GuiSettings::read_at(gui_path)
+        };
+        let appearance = gui
+            .map(|gui| {
+                let palette = if selection.is_some() {
+                    Ok(palette)
+                } else {
+                    theme::load(gui.theme.as_ref(), language)
+                };
+                applied_appearance(gui, palette)
             })
-        }
-        .map_err(|error| padnorm_core::integrations::errors::to_text(&error));
+            .map_err(|error| to_text(&error));
         Ok(AppliedPreferences { core, appearance })
     }
 }
@@ -537,31 +575,34 @@ fn available_theme(selection: Option<ControlId>) -> io::Result<Option<ControlId>
         .then_some(selection))
 }
 
-fn load_appearance(
-    path: &Path,
-    current: Option<ControlId>,
-    language: Language,
-) -> io::Result<Appearance> {
-    let selection = reconcile_theme(path, current, available_theme)?;
-    let palette = theme::load(selection.as_ref(), language)?;
-    Ok((selection, Box::new(palette)))
+fn load_appearance(path: &Path, mut gui: GuiSettings, language: Language) -> Appearance {
+    let palette = reconcile_theme(path, &mut gui, available_theme)
+        .and_then(|()| theme::load(gui.theme.as_ref(), language));
+    applied_appearance(gui, palette)
+}
+
+fn applied_appearance(gui: GuiSettings, palette: io::Result<theme::Palette>) -> Appearance {
+    Appearance {
+        font: gui.font,
+        theme: palette
+            .map(|palette| (gui.theme, Box::new(palette)))
+            .map_err(|error| to_text(&error)),
+    }
 }
 
 fn reconcile_theme(
     path: &Path,
-    current: Option<ControlId>,
+    gui: &mut GuiSettings,
     available: impl Fn(Option<ControlId>) -> io::Result<Option<ControlId>>,
-) -> io::Result<Option<ControlId>> {
-    let selection = available(current.clone())?;
-    if selection == current {
-        return Ok(selection);
+) -> io::Result<()> {
+    if available(gui.theme.clone())? != gui.theme {
+        // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
+        *gui = GuiSettings::update_at(path, |gui| {
+            gui.theme = available(gui.theme.take())?;
+            Ok(())
+        })?;
     }
-    // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
-    GuiSettings::update_at(path, |gui| {
-        gui.theme = available(gui.theme.take())?;
-        Ok(())
-    })
-    .map(|gui| gui.theme)
+    Ok(())
 }
 
 #[cfg(test)]
