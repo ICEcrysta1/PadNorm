@@ -17,8 +17,8 @@ Cargo 通过 `padnorm-build` 使用 Python 3.12 或更新版本执行 `build_vii
 安装 Python 3.12 或更新版本、Git、本机 C 编译器及开发头文件后，在仓库根目录执行 Cargo 构建。
 
 ```bash
-rustup toolchain install 1.100.0 --profile minimal
-cargo +1.100.0 build -p padnorm-viiper --release --locked
+rustup toolchain install 1.100.1 --profile minimal
+cargo +1.100.1 build -p padnorm-viiper --release --locked
 ```
 
 组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。Linux 桌面入口和系统 USB/IP 挂接仍需平台后端支持。
