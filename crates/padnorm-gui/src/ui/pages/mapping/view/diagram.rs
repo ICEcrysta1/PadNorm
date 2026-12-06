@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -35,10 +36,13 @@ use iced_controls::render::Layout as WidgetLayout;
 use iced_controls::render::Renderer;
 use iced_controls::render::Widget;
 use iced_controls::render::color;
+use iced_controls::render::geometry;
+use iced_controls::render::geometry::Renderer as _;
 use iced_controls::render::layout;
 use iced_controls::render::mesh;
 use iced_controls::render::mesh::Renderer as _;
 use iced_controls::render::renderer;
+use iced_controls::render::strip_outline;
 use iced_controls::render::widget::Tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
@@ -637,10 +641,10 @@ impl Diagram {
                 );
                 let image_position = image.position() + offset;
                 let padding = frame.controller.display_padding(image.width);
-                let draw_links = |mesh| -> Element<'a, Message> {
+                let draw_links = |layer| -> Element<'a, Message> {
                     pin(Element::new(Links {
                         size: presented.size,
-                        mesh,
+                        layer,
                     }))
                     .position(Point::ORIGIN + offset)
                     .into()
@@ -823,8 +827,14 @@ fn route_layout(builtin: &Builtin) -> Layout {
 
 #[derive(Clone)]
 struct LinkMeshes {
-    underlay: Option<mesh::Cache>,
-    overlay: mesh::Cache,
+    underlay: Option<LinkLayer>,
+    overlay: LinkLayer,
+}
+
+#[derive(Clone)]
+struct LinkLayer {
+    mesh: mesh::Cache,
+    strips: Arc<[(Range<usize>, Color)]>,
 }
 
 /// 引线直接绘制少量三角形；尺寸或选择变化时更新，状态刷新复用 GPU 缓存。
@@ -834,9 +844,14 @@ fn link_meshes(
     [accent, line]: [Color; 2],
     raster_width: f32,
 ) -> LinkMeshes {
-    let [mut underlay, mut overlay] = std::array::from_fn(|_| mesh::Indexed {
-        vertices: Vec::new(),
-        indices: Vec::new(),
+    let [mut underlay, mut overlay] = std::array::from_fn(|_| {
+        (
+            mesh::Indexed {
+                vertices: Vec::new(),
+                indices: Vec::new(),
+            },
+            Vec::new(),
+        )
     });
     // 按压外圈必须盖住同心摇杆轴的普通引线，避免描边被横穿。
     let underlaid_axis = match selected {
@@ -875,12 +890,13 @@ fn link_meshes(
             (None, route.as_slice())
         };
         let first = cap.map_or(route[0], |[a, b]| a + (b - a) * 0.5);
-        let mesh::Indexed { vertices, indices } = if underlaid_axis == Some(target.selection) {
-            &mut underlay
-        } else {
-            &mut overlay
-        };
-        let base = vertices.len() as u32;
+        let (mesh::Indexed { vertices, indices }, strips) =
+            if underlaid_axis == Some(target.selection) {
+                &mut underlay
+            } else {
+                &mut overlay
+            };
+        let base = vertices.len();
         let normal = |a: Point, b: Point| {
             let delta = b - a;
             Vector::new(-delta.y, delta.x) / delta.x.hypot(delta.y)
@@ -917,25 +933,31 @@ fn link_meshes(
                 });
             }
             if index > 0 {
-                let next = base + index as u32 * 2;
+                let next = (base + index * 2) as u32;
                 indices.extend([next - 2, next - 1, next, next, next - 1, next + 1]);
             }
             before = point;
         }
+        strips.push((base..vertices.len(), tint));
     }
-    let cached = |buffers: mesh::Indexed<_>| {
+    let cached = |(buffers, strips): (mesh::Indexed<_>, Vec<_>)| {
         // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
-        if buffers.indices.is_empty() {
-            return mesh::Cache::new(Arc::from([]));
+        let mesh = if buffers.indices.is_empty() {
+            mesh::Cache::new(Arc::from([]))
+        } else {
+            mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
+                buffers,
+                transformation: Transformation::IDENTITY,
+                clip_bounds: Rectangle::with_size(layout.size),
+            }]))
+        };
+        LinkLayer {
+            mesh,
+            strips: strips.into(),
         }
-        mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
-            buffers,
-            transformation: Transformation::IDENTITY,
-            clip_bounds: Rectangle::with_size(layout.size),
-        }]))
     };
     LinkMeshes {
-        underlay: (!underlay.indices.is_empty()).then(|| cached(underlay)),
+        underlay: (!underlay.0.indices.is_empty()).then(|| cached(underlay)),
         overlay: cached(overlay),
     }
 }
@@ -1017,7 +1039,7 @@ fn clip_source(route: &mut Vec<Point>, shape: &SvgShape, image: Rectangle, viewp
 
 struct Links {
     size: Size,
-    mesh: mesh::Cache,
+    layer: LinkLayer,
 }
 
 impl Widget<Message, Theme, Renderer> for Links {
@@ -1040,7 +1062,18 @@ impl Widget<Message, Theme, Renderer> for Links {
         _: &Rectangle,
     ) {
         renderer.with_translation(layout.position() - Point::ORIGIN, |renderer| {
-            renderer.draw_mesh_cache(self.mesh.clone());
+            if matches!(renderer, Renderer::Secondary(_)) {
+                let [mesh::Mesh::Solid { buffers, .. }] = self.layer.mesh.batch() else {
+                    return;
+                };
+                let mut frame = geometry::Frame::new(renderer, self.size);
+                for (range, tint) in self.layer.strips.iter() {
+                    frame.fill(&strip_outline(&buffers.vertices[range.clone()]), *tint);
+                }
+                renderer.draw_geometry(frame.into_geometry());
+            } else {
+                renderer.draw_mesh_cache(self.layer.mesh.clone());
+            }
         });
     }
 }

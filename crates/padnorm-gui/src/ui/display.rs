@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 use std::hash::Hash;
 use std::hash::Hasher;
+use std::io;
+use std::process::Command;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -45,7 +47,16 @@ pub fn launch() -> ExitCode {
                 })
             }) {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
+                Err(mut error) => {
+                    if let Some(fallback) = error.get_ref().and_then(|source| {
+                        source.downcast_ref::<super::window::SoftwareRendererRequired>()
+                    }) {
+                        padnorm_platform::notification::diagnostic(fallback);
+                        error = match launch_software_renderer() {
+                            Ok(status) => return status,
+                            Err(error) => error,
+                        };
+                    }
                     let text = to_text(&error);
                     messages::show_failure(&text);
                     trace(None, &text);
@@ -60,6 +71,28 @@ pub fn launch() -> ExitCode {
             });
             ExitCode::FAILURE
         }
+    }
+}
+
+fn launch_software_renderer() -> io::Result<ExitCode> {
+    // 设备会话和通知线程已退出。winit 的事件循环在新进程中重新创建。
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .args(std::env::args_os().skip(1))
+        .env("ICED_BACKEND", "tiny-skia");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(command.exec())
+    }
+    #[cfg(not(unix))]
+    {
+        let status = command.status()?;
+        Ok(if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        })
     }
 }
 

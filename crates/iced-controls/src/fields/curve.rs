@@ -19,6 +19,8 @@ use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::graphics::color;
+use iced::advanced::graphics::geometry;
+use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::graphics::mesh;
 use iced::advanced::graphics::mesh::Renderer as _;
 use iced::advanced::layout;
@@ -31,6 +33,7 @@ use iced::widget::container;
 use iced::widget::row;
 use iced::window;
 
+use crate::render::strip_outline;
 use crate::style::Style;
 use crate::text::caption;
 
@@ -318,7 +321,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             }
         }
 
-        // 每一帧直接提交少量顶点，避开大尺寸动态图像的异步纹理上传。
+        let digital_tint = palette.blue_text.scale_alpha(0.55);
         let mut buffers = mesh::Indexed {
             vertices: Vec::new(),
             indices: Vec::new(),
@@ -326,8 +329,9 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         stroke(
             &mut buffers,
             self.digital.iter().copied().map(position),
-            palette.blue_text.scale_alpha(0.55),
+            digital_tint,
         );
+        let digital_end = buffers.vertices.len();
         stroke(
             &mut buffers,
             self.points.iter().copied().map(position),
@@ -361,7 +365,20 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                 },
             );
         }
-        if !buffers.indices.is_empty() {
+        if buffers.indices.is_empty() {
+            return;
+        }
+        if matches!(renderer, Renderer::Secondary(_)) {
+            let (digital, curve) = buffers.vertices.split_at(digital_end);
+            let mut frame = geometry::Frame::with_bounds(renderer, bounds);
+            for (vertices, tint) in [(digital, digital_tint), (curve, palette.curve)] {
+                if !vertices.is_empty() {
+                    frame.fill(&strip_outline(vertices), tint);
+                }
+            }
+            renderer.draw_geometry(frame.into_geometry());
+        } else {
+            // 每一帧直接提交少量顶点，避开大尺寸动态图像的异步纹理上传。
             renderer.draw_mesh(mesh::Mesh::Solid {
                 buffers,
                 transformation: Transformation::IDENTITY,

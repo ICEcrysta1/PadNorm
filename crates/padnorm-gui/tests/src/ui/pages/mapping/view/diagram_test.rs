@@ -760,7 +760,8 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
                 [palette.blue, palette.mapping_line],
                 layout.image.width.max(1.0),
             )
-            .overlay;
+            .overlay
+            .mesh;
             empty |= cache.is_empty();
             for mesh in cache.batch() {
                 assert!(!mesh.indices().is_empty(), "{} at {size:?}", device.id);
@@ -932,7 +933,7 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                         mesh.underlay.is_some(),
                         selected == Selection::Button(button)
                     );
-                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.overlay.batch() else {
+                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.overlay.mesh.batch() else {
                         panic!("前景引线应共用一份网格");
                     };
                     let highlight = (route.len() - 1) * 6;
@@ -1079,11 +1080,16 @@ fn highlighted_leaders_touch_their_own_outlines() {
         GamepadButton::East,
         GamepadButton::North,
     ] {
-        assert_highlighted_leader_connection(Selection::Button(button));
+        assert_highlighted_leader_connection("wgpu", Selection::Button(button));
     }
 }
 
-fn assert_highlighted_leader_connection(selected: Selection) {
+#[test]
+fn software_renderer_keeps_the_highlighted_leader_connected() {
+    assert_highlighted_leader_connection("tiny-skia", Selection::Button(GamepadButton::RightStick));
+}
+
+fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
     use iced_controls::render::renderer::Headless;
     let mut palette = Palette::default();
     #[expect(
@@ -1099,7 +1105,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         .block_on(<Renderer as Headless>::new(
             theme::FONT,
             theme::TEXT_SIZE.into(),
-            Some("wgpu"),
+            Some(backend),
         ))
         .unwrap();
     let device = DEVICES[0];
@@ -1121,7 +1127,7 @@ fn assert_highlighted_leader_connection(selected: Selection) {
         let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
         // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
-        let mut highlighted = highlighted_mesh_points(&links.overlay, palette.blue);
+        let mut highlighted = highlighted_mesh_points(&links.overlay.mesh, palette.blue);
         let [start_a, start_b, next_a, next_b] =
             std::array::from_fn(|_| highlighted.next().unwrap());
         let origin = start_a + (start_b - start_a) * 0.5;
@@ -1220,7 +1226,7 @@ fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
                     [Color::WHITE, Color::BLACK],
                     raster_width,
                 );
-                let mut cap = highlighted_mesh_points(&links.overlay, Color::WHITE);
+                let mut cap = highlighted_mesh_points(&links.overlay.mesh, Color::WHITE);
                 let first = cap.next().unwrap();
                 let second = cap.next().unwrap();
                 assert!(

@@ -1,9 +1,13 @@
 //! 应用窗口的布局和窗口生命周期，不负责设备转发。
 
+use std::any::Any;
+use std::cell::Cell;
 use std::future::Future;
 use std::io;
+use std::panic;
 use std::path::Path;
 use std::path::PathBuf;
+use std::rc::Rc;
 #[cfg(test)]
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -307,7 +311,9 @@ pub(super) fn run(
     let wait_for_theme = gui.theme.is_some();
     let output = output.clone();
     let shutdown_on_exit = shutdown.clone();
-    iced_controls::runtime::application(
+    let laid_out = Rc::new(Cell::new(false));
+    let first_layout = laid_out.clone();
+    let application = iced_controls::runtime::application(
         move || {
             let mut main_page = main_page.clone();
             let load = main_page
@@ -336,6 +342,9 @@ pub(super) fn run(
             )
         },
         move |window: &mut Window, message| {
+            if matches!(message, Message::WindowSizeChanged(_)) {
+                first_layout.set(true);
+            }
             window.update(message, || shutdown_on_exit.clone().finish())
         },
         Window::view,
@@ -365,10 +374,43 @@ pub(super) fn run(
     })
     .subscription(move |window| window.subscription(&shutdown))
     // SVG 使用栅格化抗锯齿，控件描边使用距离场抗锯齿，三角形引线启用 MSAA。
-    .antialiasing(true)
-    .run()
-    .map_err(io::Error::other)?;
+    .antialiasing(true);
+    // Iced 0.14 的回退处理合成器返回的错误，wgpu 的这两类校验失败会直接 panic。
+    match panic::catch_unwind(panic::AssertUnwindSafe(|| application.run())) {
+        Ok(result) => result.map_err(io::Error::other)?,
+        Err(payload)
+            if !laid_out.get()
+                && std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
+                && gpu_initialization_failed(payload.as_ref()) =>
+        {
+            return Err(io::Error::other(SoftwareRendererRequired));
+        }
+        Err(payload) => panic::resume_unwind(payload),
+    }
     receiver.try_recv().map_or(Ok(()), Err)
+}
+
+#[derive(Debug)]
+pub(super) struct SoftwareRendererRequired;
+
+impl std::fmt::Display for SoftwareRendererRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("wgpu 初始化失败，正在使用 tiny-skia 重新启动")
+    }
+}
+
+impl std::error::Error for SoftwareRendererRequired {}
+
+fn gpu_initialization_failed(payload: &(dyn Any + Send)) -> bool {
+    let reason = payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or_default();
+    reason.starts_with("wgpu error: Validation Error")
+        && ((reason.contains("Device::create_shader_module")
+            && reason.contains("SHADER_FLOAT16_IN_FLOAT32"))
+            || (reason.contains("Surface::configure") && reason.contains("Invalid surface")))
 }
 
 /// 轮询后台态，仅在翻转时发消息触发重绘。

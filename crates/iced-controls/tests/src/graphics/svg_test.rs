@@ -14,6 +14,7 @@ use super::super::glow::glow_falloff;
 use super::super::glow::smooth_flow_phases;
 use super::*;
 use crate::render::image;
+use crate::render::shader;
 
 fn test_style() -> SvgStyle {
     SvgStyle {
@@ -30,6 +31,78 @@ fn test_style() -> SvgStyle {
 const COLORED_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">
     <path fill="#2255cc" fill-opacity="0.75" fill-rule="evenodd" d="M10 10H110V110H10Z M45 45H75V75H45Z"/>
 </svg>"##;
+
+#[test]
+fn software_svg_preserves_base_alpha_and_updates_selection() {
+    use crate::render::CoreRenderer as _;
+    use crate::render::renderer::Headless;
+
+    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">
+        <path id="face" fill="blue" fill-opacity="0.5" d="M0 0H80V80H0Z"/>
+    </svg>"#;
+    let geometry = SvgGeometry::from_svg(source).unwrap();
+    let face = geometry.shape(&["face".into()], None).unwrap().unwrap();
+    let style = SvgStyle {
+        selection_outline: Color::from_rgb8(255, 0, 0),
+        ..SvgStyle::default()
+    };
+    let original = geometry.prepare(style, 80.0, None).unwrap();
+    let selected = geometry.prepare(style, 80.0, Some(&face)).unwrap();
+    let runtime = iced::executor::Default::new().unwrap();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            iced::Font::DEFAULT,
+            16.0.into(),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+    assert!(matches!(renderer, Renderer::Secondary(_)));
+
+    let size = Size::new(80.0, 80.0);
+    let viewport = Rectangle::with_size(Size::new(101.0, 101.0));
+    let mut view: Element<'_, ()> = original.view(size);
+    let mut tree = Tree::new(&view);
+    let mut draw = |view: &mut Element<'_, ()>| {
+        tree.diff(view.as_widget());
+        let node = view.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, viewport.size()),
+        );
+        renderer.reset(viewport);
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style {
+                text_color: Color::WHITE,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &viewport,
+        );
+        Headless::screenshot(&mut renderer, Size::new(101, 101), 1.0, Color::BLACK)
+    };
+    let plain = draw(&mut view);
+    let highlighted = draw(&mut selected.view(size));
+    let center = (50 * 101 + 50) * 4;
+    assert!(
+        (126..=129).contains(&plain[center + 2]),
+        "{:?}",
+        &plain[center..center + 4]
+    );
+    assert_eq!(plain[(50 * 101 + 15) * 4 + 2], plain[center + 2]);
+    assert_eq!(plain[(50 * 101 + 3) * 4 + 2], 0);
+    assert_eq!(plain[center..center + 4], highlighted[center..center + 4]);
+    assert!(plain.as_chunks::<4>().0.iter().all(|pixel| pixel[0] == 0));
+    assert!(
+        highlighted
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[0] > 128)
+    );
+}
 
 #[test]
 fn inner_glow_preserves_the_source_colors_alpha_and_transparent_hole() {
