@@ -71,32 +71,20 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadAction::Touch
     )));
     assert_eq!(
-        battery_reading(
-            &pad.info,
-            SDL_GAMEPAD_TYPE_XBOX360,
-            SDL_POWERSTATE_CHARGING,
-            10
-        ),
-        None
+        battery_reading(SDL_POWERSTATE_CHARGING, 10),
+        Some(Battery::Percent(10))
     );
-    let wireless = DeviceInfo {
-        connection: Connection::Wireless,
-        ..pad.info.clone()
-    };
     assert_eq!(
-        battery_reading(
-            &wireless,
-            SDL_GAMEPAD_TYPE_XBOX360,
-            SDL_POWERSTATE_ON_BATTERY,
-            70
-        ),
-        Some(Battery::Estimated(70))
+        battery_reading(SDL_POWERSTATE_ON_BATTERY, 70),
+        Some(Battery::Percent(70))
     );
     let capabilities = pad.info.capabilities;
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
     let south = SDL_GAMEPAD_BUTTON_SOUTH.0;
+    let xbox_path = format!("sdl:{}", id.0);
+    let _ = sdl.take_update_count(&xbox_path);
     unsafe {
         assert!(set_button(joystick, south, true));
         (sdl.api.pump_events)();
@@ -132,6 +120,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         edges.windows(2).any(|pair| pair == [true, false]),
         "{edges:?}"
     );
+    assert_eq!(sdl.take_update_count(&xbox_path), None);
 
     unsafe {
         assert!(set_axis(joystick, SDL_GAMEPAD_AXIS_LEFTY.0, i16::MIN));
@@ -168,7 +157,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         state.control(GamepadButton::LeftTrigger),
     );
     assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
-    assert_eq!(sdl.take_report_count(&format!("sdl:{}", id.0)), None);
+    assert_eq!(sdl.take_update_count(&xbox_path), None);
+    // 空转不会生成实体更新，也不能把循环次数当作 Hz。
+    for _ in 0..2300 {
+        sdl.poll(|_, _| {}).unwrap();
+    }
+    assert_eq!(sdl.take_update_count(&xbox_path), None);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();
@@ -227,15 +221,15 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(sample.gyro, gyro);
     assert_eq!(sample.accel, accel);
     let path = format!("sdl:{}", id.0);
-    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
-    assert_eq!(sdl.take_report_count(&path), None);
 
     let revision = sdl.revision();
     for (state, percent, expected) in [
         (SDL_POWERSTATE_CHARGING, 0, Some(Battery::Percent(0))),
         (SDL_POWERSTATE_CHARGED, 100, Some(Battery::Percent(100))),
         (SDL_POWERSTATE_ON_BATTERY, -1, Some(Battery::UnknownLevel)),
+        (SDL_POWERSTATE_ON_BATTERY, 101, Some(Battery::UnknownLevel)),
         (SDL_POWERSTATE_UNKNOWN, 0, None),
+        (SDL_POWERSTATE_NO_BATTERY, 100, None),
     ] {
         let event = SDL_Event {
             jbattery: SDL_JoyBatteryEvent {
@@ -246,17 +240,18 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
                 ..Default::default()
             },
         };
+        let previous = sdl.battery(&path);
         sdl.handle_event(&event, &mut |_, _| panic!("电量事件不能触发映射"));
         assert_eq!(sdl.revision(), revision);
         assert_eq!(sdl.battery(&path), expected);
         assert_eq!(
             sdl.take_battery_changes()
                 .find(|(changed, _)| *changed == path),
-            Some((path.as_str(), expected))
+            (previous != expected).then_some((path.as_str(), expected))
         );
     }
 
-    // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
+    // 触摸板与加速度事件独立更新，不依赖陀螺仪。
     assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
     assert!(unsafe { touch(joystick, 0, 1, true, 0.875, 0.75, 1.0) });
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
@@ -277,12 +272,89 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         sdl.pads[&id.0].sample.input.touchpad,
         [Some([0.25, 0.75]), None]
     );
-    assert_eq!(sdl.take_report_count(&path), None);
 
-    // 保持相同的陀螺仪读值，新到的报告仍然计入。
+    // 保持相同的传感器读值，新事件仍然传递给映射。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
-    sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
+    let mut sensor_updates = 0;
+    sdl.poll(|info, sample| {
+        if info.id == path {
+            assert_eq!(sample.gyro, gyro);
+            sensor_updates += 1;
+        }
+    })
+    .unwrap();
+    assert!(sensor_updates > 0);
+
+    // 各型号和未知型号都使用同一口径：每毫秒的一组连续传感器报告只计一次。
+    let mut timestamp = sdl.pads[&id.0].last_input_timestamp;
+    for model in models::DEVICES.iter().copied().map(Some).chain([None]) {
+        sdl.pads.get_mut(&id.0).unwrap().info.model = model;
+        let _ = sdl.take_update_count(&path);
+        for _ in 0..1000 {
+            timestamp += 1_000_000;
+            for event in [
+                SDL_Event {
+                    gbutton: SDL_GamepadButtonEvent {
+                        r#type: SDL_EVENT_GAMEPAD_BUTTON_UP,
+                        timestamp,
+                        which: id,
+                        button: SDL_GAMEPAD_BUTTON_SOUTH.0 as u8,
+                        ..Default::default()
+                    },
+                },
+                SDL_Event {
+                    gaxis: SDL_GamepadAxisEvent {
+                        r#type: SDL_EVENT_GAMEPAD_AXIS_MOTION,
+                        timestamp,
+                        which: id,
+                        axis: SDL_GAMEPAD_AXIS_LEFTX.0 as u8,
+                        ..Default::default()
+                    },
+                },
+            ] {
+                sdl.handle_event(&event, &mut |_, _| {});
+            }
+            for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
+                let event = SDL_Event {
+                    gsensor: SDL_GamepadSensorEvent {
+                        r#type: SDL_EVENT_GAMEPAD_SENSOR_UPDATE,
+                        timestamp,
+                        which: id,
+                        sensor: sensor.0,
+                        ..Default::default()
+                    },
+                };
+                sdl.handle_event(&event, &mut |_, _| {});
+            }
+        }
+        assert_eq!(
+            sdl.take_update_count(&path).map(NonZeroU32::get),
+            Some(1000)
+        );
+        // 统计窗口清空后，重复或延迟的旧事件不能再次计数；更新完成通知也不是另一份报告。
+        for event_timestamp in [timestamp, timestamp - 1] {
+            let event = SDL_Event {
+                gsensor: SDL_GamepadSensorEvent {
+                    r#type: SDL_EVENT_GAMEPAD_SENSOR_UPDATE,
+                    timestamp: event_timestamp,
+                    which: id,
+                    sensor: SDL_SENSOR_GYRO.0,
+                    ..Default::default()
+                },
+            };
+            sdl.handle_event(&event, &mut |_, _| {});
+        }
+        let completed = SDL_Event {
+            gdevice: SDL_GamepadDeviceEvent {
+                r#type: SDL_EVENT_GAMEPAD_UPDATE_COMPLETE,
+                timestamp: timestamp + 1,
+                which: id,
+                ..Default::default()
+            },
+        };
+        sdl.handle_event(&completed, &mut |_, _| panic!("完成通知不能触发映射"));
+        assert_eq!(sdl.take_update_count(&path), None);
+    }
 
     let library = &sdl.api._library;
     let was_init = unsafe {
@@ -304,7 +376,6 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         .unwrap_err();
     assert_eq!(failure.to_string(), "测试 USB 重枚举失败");
     assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, SDL_INIT_GAMEPAD.0);
-    assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_HIDAPI_PS5, false) });
     assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, false) });
     assert!(!sdl.pads.contains_key(&id.0));
     assert!(sdl.revision() > revision);

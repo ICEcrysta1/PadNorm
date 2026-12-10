@@ -24,6 +24,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Disable_DevNode;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Enable_DevNode;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_REMOVE_VETOED;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::DN_STARTED;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_DevNodeStatus;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
@@ -1226,11 +1227,17 @@ fn suspend_until_requested(
     let resume = Handle::from_raw(unsafe {
         OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, resume_name.as_ptr())
     })?;
-    // 先让 HidHide 在新设备栈生效，关闭游戏已有的旧句柄，避免其否决暂停。
-    cycle_usb_port(instance_id)?;
     let usb = usb_device(instance_id)?;
     let root_id = wide(&device_instance_id(usb.node)?);
-    check_config(unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) })?;
+    let suspended = unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) };
+    if suspended == CR_REMOVE_VETOED {
+        // 只有已有句柄否决暂停时才重置端口，使 HidHide 生效并关闭旧句柄。
+        cycle_usb_port(instance_id)?;
+        let usb = usb_device(instance_id)?;
+        check_config(unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) })?;
+    } else {
+        check_config(suspended)?;
+    }
     let paused = (|| {
         ready.signal()?;
         let handles = [parent.0, resume.0];

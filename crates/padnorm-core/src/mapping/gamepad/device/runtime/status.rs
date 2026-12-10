@@ -15,8 +15,6 @@ use crate::plugins::runtime::PluginPhase;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Battery {
     Percent(u8),
-    /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
-    Estimated(u8),
     UnknownLevel,
 }
 
@@ -63,9 +61,9 @@ pub(super) struct Status {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Metrics {
-    /// SDL 后端提供可逐份计数的实体报告时才显示频率。
+    /// SDL 可提供连续传感器报告时的观测频率；按键和轴变化不能代表实体回报率。
     pub frequency_hz: Option<u32>,
-    // 映射事件在原生提交前的平均处理耗时。
+    /// 输入事件和静止期间定时映射在原生提交前的平均处理耗时。
     pub mapping_time: Option<Duration>,
 }
 

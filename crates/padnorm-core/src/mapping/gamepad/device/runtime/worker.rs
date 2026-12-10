@@ -458,7 +458,7 @@ impl Runtime {
                 self.status.retain_plugin_diagnostics(|_| false);
                 self.status.set_session(&id, Phase::Active, None);
                 self.active = Some(active);
-                let _ = self.sdl.take_report_count(&id);
+                let _ = self.sdl.take_update_count(&id);
                 self.metrics_started = Instant::now();
                 self.mapping_count = 0;
                 self.mapping_time = Duration::ZERO;
@@ -576,7 +576,10 @@ impl Runtime {
             let result = if received {
                 Ok(())
             } else {
-                current.forward(None).map(|_| ())
+                current.forward(None).map(|mapping_time| {
+                    self.mapping_count += 1;
+                    self.mapping_time += mapping_time;
+                })
             };
             match result {
                 Ok(()) => {
@@ -597,7 +600,7 @@ impl Runtime {
                     let now = Instant::now();
                     let elapsed = now.duration_since(self.metrics_started);
                     if elapsed >= Duration::from_secs(1) {
-                        let frequency_hz = self.sdl.take_report_count(&current.id).map(|count| {
+                        let frequency_hz = self.sdl.take_update_count(&current.id).map(|count| {
                             (f64::from(count.get()) / elapsed.as_secs_f64()).round() as u32
                         });
                         self.status.set_session(

@@ -25,7 +25,6 @@ use sdl3_sys::sensor::*;
 use super::Battery;
 use super::models;
 use super::models::DeviceDefinition;
-use super::models::DeviceKind;
 use crate::mapping::gamepad::discovery::Connection;
 use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::mapping::gamepad::inputs::Sample;
@@ -121,17 +120,16 @@ impl Sdl {
         unsafe {
             // PadNorm 的窗口使用 Iced。此线程负责 SDL 的初始化、消息泵和清理。
             (api.set_main_ready)();
-            let hints = [(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1")]
-                .into_iter()
-                .chain(
-                    platform_discovery::SDL_HINTS
-                        .iter()
-                        .map(|(name, value)| (name.as_ptr(), *value)),
-                )
-                .chain([
-                    (SDL_HINT_JOYSTICK_HIDAPI_PS5, c"1"),
-                    (SDL_HINT_JOYSTICK_ENHANCED_REPORTS, c"1"),
-                ]);
+            let hints = [
+                (SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1"),
+                (SDL_HINT_JOYSTICK_ENHANCED_REPORTS, c"1"),
+            ]
+            .into_iter()
+            .chain(
+                platform_discovery::SDL_HINTS
+                    .iter()
+                    .map(|(name, value)| (name.as_ptr(), *value)),
+            );
             for (hint, value) in hints {
                 if !(api.set_hint)(hint, value.as_ptr(), SDL_HINT_OVERRIDE) {
                     let error = api.error();
@@ -228,9 +226,9 @@ impl Sdl {
             .map(|pad| &pad.sample)
     }
 
-    pub(super) fn take_report_count(&mut self, id: &str) -> Option<NonZeroU32> {
+    pub(super) fn take_update_count(&mut self, id: &str) -> Option<NonZeroU32> {
         let pad = self.pads.values_mut().find(|pad| pad.info.id == id)?;
-        NonZeroU32::new(std::mem::take(&mut pad.report_count))
+        NonZeroU32::new(std::mem::take(&mut pad.update_count))
     }
 
     pub(super) fn wait_for_sample(
@@ -331,7 +329,8 @@ impl Sdl {
                 capabilities: Default::default(),
             },
             sample: Sample::default(),
-            report_count: 0,
+            update_count: 0,
+            last_input_timestamp: 0,
             battery: None,
             contacts: BTreeMap::new(),
         };
@@ -370,6 +369,11 @@ impl Sdl {
         // 重新初始化若遇到系统临时错误，下一轮继续恢复设备事件泵。
         self.open_gamepads()?;
         unsafe { (self.api.pump_events)() };
+        for pad in self.pads.values_mut() {
+            if pad.read_connection(&self.api) {
+                self.revision += 1;
+            }
+        }
         let mut events = [MaybeUninit::<SDL_Event>::uninit(); 64];
         loop {
             let count = unsafe {
@@ -419,8 +423,7 @@ impl Sdl {
             SDL_EVENT_JOYSTICK_BATTERY_UPDATED => {
                 let event = unsafe { event.jbattery };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
-                    let kind = unsafe { (self.api.kind)(pad.handle.as_ptr()) };
-                    let battery = battery_reading(&pad.info, kind, event.state, event.percent);
+                    let battery = battery_reading(event.state, event.percent);
                     if pad.battery != battery {
                         pad.battery = battery;
                         self.battery_changes.insert(event.which.0);
@@ -469,18 +472,14 @@ impl Sdl {
                 let event = unsafe { event.gsensor };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
                     match SDL_SensorType(event.sensor) {
-                        SDL_SENSOR_GYRO => {
-                            pad.sample.gyro = event.data;
-                            // SDL 的 PS5 驱动每份扩展报告都发送一对陀螺仪和加速度事件。
-                            if matches!(
-                                pad.info.model.map(|model| model.kind),
-                                Some(DeviceKind::DualSense5 | DeviceKind::DualSenseEdge)
-                            ) {
-                                pad.report_count = pad.report_count.saturating_add(1);
-                            }
-                        }
+                        SDL_SENSOR_GYRO => pad.sample.gyro = event.data,
                         SDL_SENSOR_ACCEL => pad.sample.accel = event.data,
                         _ => return,
+                    }
+                    // SDL 会过滤未变化的按键和轴；只统计连续传感器报告，同一报告只计一次。
+                    if event.timestamp > pad.last_input_timestamp {
+                        pad.last_input_timestamp = event.timestamp;
+                        pad.update_count = pad.update_count.saturating_add(1);
                     }
                     on_input(&pad.info, &pad.sample);
                 }
@@ -512,34 +511,15 @@ fn identify_model(
     models::find(id)
 }
 
-fn battery_reading(
-    info: &DeviceInfo,
-    kind: SDL_GamepadType,
-    state: SDL_PowerState,
-    percent: i32,
-) -> Option<Battery> {
+fn battery_reading(state: SDL_PowerState, percent: i32) -> Option<Battery> {
     if !matches!(
         state,
         SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED
     ) {
         return None;
     }
-    let xbox = info.model.is_some_and(DeviceDefinition::is_xbox)
-        || matches!(kind, SDL_GAMEPAD_TYPE_XBOX360 | SDL_GAMEPAD_TYPE_XBOXONE);
-    if xbox
-        && (info.connection == Connection::Wired
-            || (state == SDL_POWERSTATE_CHARGING
-                && !platform_discovery::trust_xbox_charging(
-                    info.connection != Connection::Unknown,
-                )))
-    {
-        return None;
-    }
     Some(if !(0..=100).contains(&percent) {
         Battery::UnknownLevel
-    } else if xbox {
-        // Xbox 的电量读数为离散档位估值。
-        Battery::Estimated(percent as u8)
     } else {
         Battery::Percent(percent as u8)
     })
@@ -549,12 +529,24 @@ struct Pad {
     handle: NonNull<SDL_Gamepad>,
     info: DeviceInfo,
     sample: Sample,
-    report_count: u32,
+    update_count: u32,
+    last_input_timestamp: u64,
     battery: Option<Battery>,
     contacts: BTreeMap<(i32, i32), [f32; 2]>,
 }
 
 impl Pad {
+    fn read_connection(&mut self, api: &Api) -> bool {
+        let connection = match unsafe { (api.connection)(self.handle.as_ptr()) } {
+            SDL_JOYSTICK_CONNECTION_WIRED => Connection::Wired,
+            SDL_JOYSTICK_CONNECTION_WIRELESS => Connection::Wireless,
+            _ => Connection::Unknown,
+        };
+        let changed = self.info.connection != connection;
+        self.info.connection = connection;
+        changed
+    }
+
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
@@ -568,14 +560,10 @@ impl Pad {
                     .into_owned()
             },
         );
-        self.info.connection = match unsafe { (api.connection)(handle) } {
-            SDL_JOYSTICK_CONNECTION_WIRED => Connection::Wired,
-            SDL_JOYSTICK_CONNECTION_WIRELESS => Connection::Wireless,
-            _ => Connection::Unknown,
-        };
+        self.read_connection(api);
         let mut percent = -1;
         let state = unsafe { (api.power_info)(handle, &mut percent) };
-        self.battery = battery_reading(&self.info, kind, state, percent);
+        self.battery = battery_reading(state, percent);
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);

@@ -83,11 +83,6 @@ pub fn same_path(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 
-/// RawInput 可能不报告连接方式，并把 XInput 的有线供电误报为充电。
-pub fn trust_xbox_charging(connection_known: bool) -> bool {
-    connection_known
-}
-
 pub fn controller_path(path: String, xbox: bool) -> Option<String> {
     if xbox {
         xbox_device_path(&path)

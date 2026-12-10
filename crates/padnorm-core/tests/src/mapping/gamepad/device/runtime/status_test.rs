@@ -28,10 +28,10 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     let mut attempts = BTreeMap::from([(device.id.clone(), 30)]);
 
     status.refresh(Ok(&[detected(20)]), None, &mut attempts, |_| {
-        Some(Battery::Estimated(40))
+        Some(Battery::Percent(40))
     });
     assert_eq!(status.devices[0].phase, failed.phase);
-    assert_eq!(status.devices[0].battery, Some(Battery::Estimated(40)));
+    assert_eq!(status.devices[0].battery, Some(Battery::Percent(40)));
     assert!(matches!(
         received.try_recv().unwrap(),
         Event::Device(DeviceUpdate::Inventory(devices)) if devices == status.devices
@@ -66,11 +66,11 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     assert!(status.devices.is_empty());
     assert!(attempts.contains_key(&device.id));
     status.refresh(Ok(&[detected(40)]), None, &mut attempts, |_| {
-        Some(Battery::Estimated(70))
+        Some(Battery::Percent(70))
     });
     assert!(!attempts.contains_key(&device.id));
     assert_eq!(status.devices[0].phase, Phase::Released);
-    assert_eq!(status.devices[0].battery, Some(Battery::Estimated(70)));
+    assert_eq!(status.devices[0].battery, Some(Battery::Percent(70)));
 }
 
 #[test]

@@ -80,6 +80,53 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
 }
 
 #[test]
+fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
+    use iced_controls::layout::Size;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer::Headless;
+    use iced_controls::render::widget::Tree;
+    use padnorm_core::integrations::output::Metrics;
+
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
+    let renderer = runtime
+        .block_on(Renderer::new(theme::FONT, theme::TEXT_SIZE.into(), Some("tiny-skia")))
+        .unwrap();
+    let (commands, _received) = mpsc::channel();
+    let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
+    let palette = Palette::default();
+    let mut expected = None;
+    for model in DEVICES.iter().copied().map(Some).chain([None]) {
+        for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
+            for battery in [None, Some(Battery::Percent(70)), Some(Battery::UnknownLevel)] {
+                for metrics in [
+                    None,
+                    Some(Metrics {
+                        frequency_hz: Some(1000),
+                        mapping_time: Some(Duration::from_micros(25)),
+                    }),
+                ] {
+                    let mut device = device("1", "Gamepad", model);
+                    device.info.connection = connection;
+                    device.phase = Phase::Active;
+                    device.battery = battery;
+                    device.metrics = metrics;
+                    let mut card = sidebar.connected_device_card(palette, &device);
+                    let mut tree = Tree::new(&card);
+                    let node = card.as_widget_mut().layout(
+                        &mut tree,
+                        &renderer,
+                        &layout::Limits::new(Size::ZERO, Size::new(240.0, 200.0)),
+                    );
+                    let size = node.size();
+                    assert_eq!(size, *expected.get_or_insert(size));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     let (commands, received) = mpsc::channel();
     let mut sidebar = Sidebar::new(

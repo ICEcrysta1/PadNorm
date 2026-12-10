@@ -49,10 +49,6 @@ pub fn same_path(left: &str, right: &str) -> bool {
     left == right
 }
 
-pub fn trust_xbox_charging(_: bool) -> bool {
-    true
-}
-
 pub fn controller_path(path: String, _: bool) -> Option<String> {
     DeviceNode::from_path(Path::new(&path))?.id()
 }

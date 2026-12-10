@@ -66,7 +66,7 @@ impl Active {
             self.mapping.apply(sample.input, self.plugins.outputs())
         } else {
             let Some(mapped) = self.mapping.reapply(self.plugins.outputs()) else {
-                return Ok(Duration::ZERO);
+                return Ok(started.elapsed());
             };
             mapped
         };

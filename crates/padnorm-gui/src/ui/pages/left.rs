@@ -377,6 +377,7 @@ impl Sidebar {
                 .battery
                 .map(|battery| battery_indicator(palette, battery)),
         ]
+        .height(theme::CAPTION_LINE_HEIGHT)
         .spacing(6)
         .align_y(alignment::Vertical::Center);
         let metrics = device
@@ -415,14 +416,10 @@ impl Sidebar {
                     .color(palette.text),
             );
         }
-        let has_info = connection.is_some()
-            || device.battery.is_some()
-            || detail.is_some()
-            || metrics.is_some();
         self.device_card(
             palette,
             name,
-            has_info.then(|| info.into()),
+            Some(info.into()),
             Some(switch),
             Some(Selection::Device(device.info.id.clone())),
         )
@@ -493,7 +490,6 @@ impl Sidebar {
 fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
     let (level, label) = match battery {
         Battery::Percent(percent) => (percent, Some(percent)),
-        Battery::Estimated(level) => (level, None),
         Battery::UnknownLevel => (0, None),
     };
     let fill = battery_color(level, [palette.danger, palette.warning, palette.success]);
