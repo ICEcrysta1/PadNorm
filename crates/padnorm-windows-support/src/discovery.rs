@@ -22,14 +22,17 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Inte
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Parent;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_NORMAL;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_PHANTOM;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_NO_SUCH_DEVNODE;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::MAX_DEVICE_ID_LEN;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Parent;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Service;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
@@ -392,6 +395,56 @@ pub(crate) fn xusb_started(instance_id: &str) -> bool {
         && device_class(node).is_ok_and(|class| class == XUSB_CLASS)
         && device_property(node, &DEVPKEY_Device_DevNodeStatus, DEVPROP_TYPE_UINT32)
             .is_ok_and(|status| u32::from_le_bytes(status) & DN_STARTED != 0)
+}
+
+/// HID 子实例换号后仍可从已安装的离线节点核实它属于哪个实体。
+pub(crate) fn hid_child_of(instance_id: &str, root: &str) -> bool {
+    let mut node = 0;
+    let result = unsafe {
+        CM_Locate_DevNodeW(
+            &mut node,
+            wide(instance_id).as_ptr(),
+            CM_LOCATE_DEVNODE_PHANTOM,
+        )
+    };
+    if result != CR_SUCCESS || !device_class(node).is_ok_and(|class| class == HID_CLASS) {
+        return false;
+    }
+    loop {
+        let mut parent = [0_u16; MAX_DEVICE_ID_LEN as usize];
+        let mut size = std::mem::size_of_val(&parent) as u32;
+        let mut property_type = 0;
+        let result = unsafe {
+            CM_Get_DevNode_PropertyW(
+                node,
+                &DEVPKEY_Device_Parent,
+                &mut property_type,
+                parent.as_mut_ptr().cast(),
+                &mut size,
+                0,
+            )
+        };
+        if result != CR_SUCCESS || property_type != DEVPROP_TYPE_STRING {
+            return false;
+        }
+        let Some(length) = parent.iter().position(|&word| word == 0) else {
+            return false;
+        };
+        if length == 0 {
+            return false;
+        }
+        if String::from_utf16(&parent[..length]).is_ok_and(|id| same_path(&id, root)) {
+            return true;
+        }
+        let mut parent_node = 0;
+        let result = unsafe {
+            CM_Locate_DevNodeW(&mut parent_node, parent.as_ptr(), CM_LOCATE_DEVNODE_PHANTOM)
+        };
+        if result != CR_SUCCESS || parent_node == node {
+            return false;
+        }
+        node = parent_node;
+    }
 }
 
 #[derive(Default)]

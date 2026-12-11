@@ -73,23 +73,24 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         retained
     );
     assert_eq!(
-        restored_snapshot(&plan, current.clone(), &plan.instance_ids, false),
+        restored_snapshot(&plan, current.clone(), Some(&plan.instance_ids), false),
         current
     );
     // 持久状态读取失败时仍用原快照归还本租约的条目。
     assert_eq!(
-        restored_snapshot(&plan, current.clone(), &[], false),
+        restored_snapshot(&plan, current.clone(), None, false),
         before
     );
     let mut changed = current;
     changed.blacklist.push("other-device".into());
     changed.whitelist.push("other-application".into());
-    let restored = restored_snapshot(&plan, changed, &[], false);
+    let restored = restored_snapshot(&plan, changed, Some(&[]), false);
     assert_eq!(restored.blacklist, ["other-device"]);
     assert_eq!(restored.whitelist, ["other-application"]);
     assert!(restored.active);
 
     let owned_hid = r"USB\XUSB-HID".to_owned();
+    let remembered_hid = r"USB\XUSB-HID-PRIOR".to_owned();
     let external_hid = r"HID\EXTERNAL-RULE".to_owned();
     let lease_hid = r"HID\LEASE-RULE".to_owned();
     let stale_hid = r"HID\OLD-DEVICE".to_owned();
@@ -98,9 +99,13 @@ fn lease_restoration_keeps_retained_and_external_entries() {
     instances.extend(hid.iter().cloned());
     plan.instance_ids = instances.clone();
     plan.instance_ids.push(stale_hid.clone());
-    plan.before.blacklist = vec![owned_hid.clone(), external_hid.clone()];
+    plan.before.blacklist = vec![
+        owned_hid.clone(),
+        external_hid.clone(),
+        remembered_hid.clone(),
+    ];
     plan.before.active = true;
-    plan.reconnect_baseline = vec![owned_hid.clone()];
+    plan.reconnect_baseline = vec![owned_hid.clone(), remembered_hid.clone()];
 
     let mut active = plan.before.clone();
     active.blacklist.extend([lease_hid, stale_hid.clone()]);
@@ -110,11 +115,21 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         [external_hid.clone(), stale_hid, "lease-device".into()]
     );
     assert_eq!(
-        restored_snapshot(&plan, active.clone(), &[], true).blacklist,
+        restored_snapshot(&plan, active.clone(), None, true).blacklist,
+        [external_hid.clone(), owned_hid.clone(), remembered_hid]
+    );
+    assert_eq!(
+        restored_snapshot(
+            &plan,
+            active.clone(),
+            Some(std::slice::from_ref(&owned_hid)),
+            true
+        )
+        .blacklist,
         [external_hid.clone(), owned_hid]
     );
     assert_eq!(
-        restored_snapshot(&plan, active, &[], false).blacklist,
+        restored_snapshot(&plan, active, Some(&[]), false).blacklist,
         [external_hid]
     );
 }

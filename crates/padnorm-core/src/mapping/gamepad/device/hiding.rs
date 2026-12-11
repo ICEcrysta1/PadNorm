@@ -244,7 +244,7 @@ fn mapping_entries(state: &ControllerState) -> Vec<String> {
 /// 正常释放只读主进程已保存的意图；只有主进程退出后监护才接管设置写入。
 fn restore_persistence(
     path: &std::path::Path,
-    action: Persistence,
+    action: Persistence<'_>,
     reconcile: &Reconcile<'_>,
 ) -> io::Result<Vec<String>> {
     if !path.is_file() {
@@ -252,11 +252,22 @@ fn restore_persistence(
     }
     match action {
         Persistence::Save => preserve_mapping(path, reconcile),
-        Persistence::Read => {
+        Persistence::Read | Persistence::ReadDevice(_) => {
             let settings = crate::settings::Settings::read_existing_at(path)?;
             Ok(if settings.restore_mapping {
                 let state = &settings.controller_state;
-                reconcile(mapping_entries(state), &mut state.into())
+                let targets = if let Persistence::ReadDevice(id) = action {
+                    state
+                        .mapped
+                        .iter()
+                        .find_map(|(key, targets)| {
+                            discovery::same_path(key, id).then(|| targets.clone())
+                        })
+                        .unwrap_or_default()
+                } else {
+                    mapping_entries(state)
+                };
+                reconcile(targets, &mut state.into())
             } else {
                 Vec::new()
             })

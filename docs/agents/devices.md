@@ -10,8 +10,8 @@ crates/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
 │   └── virtual_usb.rs               统一调用平台挂接准备及就绪检查，保留结构化输出错误
 ├── padnorm-windows-support/src/
-│   ├── discovery.rs                 Windows 设备树、实体及 XUSB 接口身份、USB/蓝牙连接类型、SDL 平台配置
-│   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、核实已隔离的 XUSB 恢复候选、重枚举期间暂缓 HID 子接口隔离、隔离租约和监护进程
+│   ├── discovery.rs                 Windows 设备树、实体及 XUSB 接口身份、离线 HID 子实例归属、USB/蓝牙连接类型、SDL 平台配置
+│   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、核实已隔离的 XUSB 恢复候选、重枚举期间暂缓同一实体当前及已记忆的 HID 子实例隔离、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待

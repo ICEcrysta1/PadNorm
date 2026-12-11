@@ -59,16 +59,17 @@ impl std::error::Error for Error {
 pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
 
 pub struct Hooks {
-    pub persist: fn(Persistence, &Reconcile<'_>) -> io::Result<Vec<String>>,
+    pub persist: fn(Persistence<'_>, &Reconcile<'_>) -> io::Result<Vec<String>>,
     pub sync: fn(bool) -> io::Result<()>,
     pub report: Box<dyn Fn(Event, io::Error) + Send + Sync>,
     pub cleanup: fn(io::Error, io::Result<()>) -> io::Error,
 }
 
 #[derive(Clone, Copy)]
-pub enum Persistence {
+pub enum Persistence<'a> {
     Save,
     Read,
+    ReadDevice(&'a str),
     Recover,
 }
 

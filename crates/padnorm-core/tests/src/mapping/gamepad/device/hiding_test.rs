@@ -82,6 +82,23 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         Settings::parse(&latest).unwrap().language,
         crate::settings::Language::Ja
     );
+    let other_instance = "other-device".to_owned();
+    Settings::save_controller_state_at(&path, |state| {
+        state
+            .mapped
+            .insert("other-controller".into(), vec![other_instance.clone()]);
+        state.hidden_devices.push(other_instance);
+    })
+    .unwrap();
+    assert_eq!(
+        restore_persistence(&path, Persistence::ReadDevice("controller"), &read).unwrap(),
+        retained
+    );
+    assert!(
+        restore_persistence(&path, Persistence::ReadDevice("unknown"), &read)
+            .unwrap()
+            .is_empty()
+    );
     // 监护进程没有主进程内存，解析失败由隔离层处理。
     std::fs::write(&path, "devices: [").unwrap();
     assert!(restore_persistence(&path, Persistence::Recover, &save).is_err());
