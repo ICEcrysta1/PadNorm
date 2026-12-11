@@ -6,7 +6,7 @@ fn reenumeration_retries_only_after_a_new_physical_arrival() {
     let device = DeviceInfo {
         id: "xusb-controller".into(),
         arrival: 10,
-        model: Some(crate::mapping::gamepad::device::models::DEVICES[2]),
+        model: crate::mapping::gamepad::device::models::DEVICES[2],
         connection: Connection::Wired,
         capabilities: Default::default(),
         can_takeover: true,
@@ -82,7 +82,7 @@ fn battery_survives_takeover_reenumeration_but_not_a_new_connection() {
         arrival: 10,
         can_takeover: true,
         name: "Controller".into(),
-        model: None,
+        model: crate::mapping::gamepad::device::models::DEVICES[2],
         connection: Connection::Wired,
         capabilities: Default::default(),
     };

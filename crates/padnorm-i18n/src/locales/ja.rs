@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未接続" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
     (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_starting) => { "再起動・制御取得中…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "以前のプラグインの復元" };
     (err_plugin_cleanup_directory) => { "プラグインディレクトリの後片付け" };
     (err_cleanup_write) => { "未完了の書き込みの後片付け" };
-    (err_device_takeover_unsupported) => { "このモデルの実機制御は未対応です" };
     (err_device_release_first) => { "現在マッピング中のコントローラーを解放してから、このデバイスを制御してください" };
     (err_device_no_profile) => { "このモデルに有効なマッピングプロファイルがありません" };
     (err_device_thread_stopped) => { "デバイススレッドが終了しました" };

@@ -17,7 +17,8 @@ pub struct DeviceInfo {
     pub arrival: u64,
     pub can_takeover: bool,
     pub name: String,
-    pub model: Option<&'static DeviceDefinition>,
+    /// SDL 模式选定的映射配置。
+    pub model: &'static DeviceDefinition,
     pub connection: Connection,
     pub capabilities: InputCapabilities,
 }

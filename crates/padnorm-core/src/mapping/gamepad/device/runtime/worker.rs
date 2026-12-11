@@ -314,9 +314,7 @@ impl Runtime {
                     .contains_key(&device.id)
                     && !self.auto_attempted.contains_key(&device.id)
                     && device.can_takeover
-                    && device
-                        .model
-                        .is_some_and(|model| self.profiles.contains_key(model.id))
+                    && self.profiles.contains_key(device.model.id)
             })
             .min_by_key(|device| &device.id)?;
         Some(Command::SetEnabled {
@@ -396,14 +394,15 @@ impl Runtime {
             // 设备可能已拔出；下一个发现快照会移除对应卡片。
             return false;
         };
-        let Some(model) = device.model.filter(|_| device.can_takeover) else {
+        if !device.can_takeover {
             self.status.set_session(
                 &id,
-                Phase::Failed(message::err_device_takeover_unsupported()),
+                Phase::Failed(message::err_isolation_invalid_device()),
                 None,
             );
             return false;
-        };
+        }
+        let model = device.model;
         let error = if self.active.is_some() {
             Some(message::err_device_release_first())
         } else if !self.profiles.contains_key(model.id) {
@@ -424,6 +423,7 @@ impl Runtime {
         let profile = self.profiles[model.id].clone();
         let output = profile.output_kind(model);
         let opened = Session::open(&device, model, output, &mut self.sdl, &self.status.output);
+        let name = &device.name;
         let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(
                 id.clone(),
@@ -437,7 +437,7 @@ impl Runtime {
             // 首次映射成功后才记住接管。
             let started = active
                 .forward(Some(sample))
-                .and_then(|_| hiding::remember_mapping(&self.settings_path, &id, Some(model.name)));
+                .and_then(|_| hiding::remember_mapping(&self.settings_path, &id, Some(name)));
             let state = match started {
                 Ok(state) => state,
                 Err(error) => {

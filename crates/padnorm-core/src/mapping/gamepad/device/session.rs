@@ -6,6 +6,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use padnorm_message::message;
+use padnorm_platform::discovery::uses_xinput_slot;
 use padnorm_platform::hiding::OutputPreparation;
 use padnorm_platform::hiding::Preparation;
 
@@ -26,6 +27,7 @@ pub(super) struct Session {
     endpoint: Option<Endpoint>,
     library: PathBuf,
     hiding: hiding::HidingLease,
+    input_uses_xinput_slot: bool,
     motors: [u8; 2],
     color: Option<[u8; 3]>,
     next_rumble: Option<Instant>,
@@ -43,9 +45,10 @@ impl Session {
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
+        let input_uses_xinput_slot = uses_xinput_slot(&device.id);
         let preparation = Preparation::for_device(
             &device.id,
-            model.is_xbox(),
+            input_uses_xinput_slot,
             output == DeviceKind::Xbox360,
             device.connection == Connection::Wireless,
         )
@@ -74,6 +77,7 @@ impl Session {
                     endpoint: Some(endpoint),
                     library,
                     hiding: lease,
+                    input_uses_xinput_slot,
                     motors: [0; 2],
                     color: None,
                     next_rumble: None,
@@ -111,8 +115,10 @@ impl Session {
 
         let mut reopened = false;
         let mut open = |kind| {
-            let preparation =
-                OutputPreparation::for_devices(model.is_xbox(), kind == DeviceKind::Xbox360);
+            let preparation = OutputPreparation::for_devices(
+                self.input_uses_xinput_slot,
+                kind == DeviceKind::Xbox360,
+            );
             let attach = || {
                 self.hiding.attach_output(preparation, || {
                     Endpoint::open(&self.library, kind, &self.events)

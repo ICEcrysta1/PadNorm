@@ -1,17 +1,25 @@
 #[test]
 fn interface_instance_keeps_bluetooth_service_guid_and_usb_identity() {
-    for (source, suffix) in [
+    for (source, suffix, xinput) in [
         (
             "HID#VID_054C&PID_0DF2&MI_03#7&1234&0&0000",
             "#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+            false,
         ),
         (
             "HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0df2#8&1234&1&0000",
             "#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+            false,
+        ),
+        (
+            "HID#VID_2DC8&PID_6006#6&293e9e9e&1&0000",
+            "#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+            false,
         ),
         (
             "USB#VID_045e&PID_028e#7&1234&0&2",
             "#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}",
+            true,
         ),
     ] {
         let path = format!(r"\\?\{source}{suffix}");
@@ -19,6 +27,8 @@ fn interface_instance_keeps_bluetooth_service_guid_and_usb_identity() {
             super::interface_instance(&path).unwrap(),
             source.replace('#', "\\").to_ascii_uppercase()
         );
+        assert_eq!(super::uses_xinput_slot(&path), xinput);
+        assert_eq!(super::controller_path(path.clone()), Some(path));
     }
     assert!(super::interface_instance(r"\\?\HID").is_err());
     assert!(super::interface_instance(r"HID#VID_054C&PID_0DF2#{guid}").is_err());

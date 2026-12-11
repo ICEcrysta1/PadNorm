@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Disconnected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };
-    (device_sdl_unknown_model) => { "Unnamed gamepad" };
     (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout" };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_starting) => { "Restarting and taking control…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "Restore the previous plugin" };
     (err_plugin_cleanup_directory) => { "Clean up the plugin directory" };
     (err_cleanup_write) => { "Clean up the incomplete write" };
-    (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
     (err_device_thread_stopped) => { "Device thread has stopped" };

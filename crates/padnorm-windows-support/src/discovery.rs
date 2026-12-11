@@ -83,12 +83,10 @@ pub fn same_path(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 
-pub fn controller_path(path: String, xbox: bool) -> Option<String> {
-    if xbox {
-        xbox_device_path(&path)
-    } else {
-        Some(path)
-    }
+pub fn uses_xinput_slot(path: &str) -> bool {
+    path.rsplit_once('#').is_some_and(|(_, interface)| {
+        interface.eq_ignore_ascii_case("{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}")
+    })
 }
 
 /// 与设备枚举的 FILETIME 到达时间使用同一时基。
@@ -314,10 +312,13 @@ pub(crate) fn check_config(status: u32) -> io::Result<()> {
     }
 }
 
-// XUSB 接口只用作稳定身份，输入和反馈仍由对应的 SDL 句柄提供。
-fn xbox_device_path(path: &str) -> Option<String> {
+/// Windows 以 IG_ 标记 XInput 兼容 HID。为它解析同一实体的 XUSB 接口，其余手柄沿用 SDL 路径。
+pub fn controller_path(path: String) -> Option<String> {
     const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
-    let instance = interface_instance(path).ok()?;
+    let instance = interface_instance(&path).ok()?;
+    if !instance.contains("&IG_") {
+        return Some(path);
+    }
     let mut candidate = None;
     for id in device_instances(&instance).ok()? {
         for interface in interfaces(&XUSB, Some(&id)).ok()? {
@@ -326,7 +327,7 @@ fn xbox_device_path(path: &str) -> Option<String> {
             }
         }
     }
-    Some(candidate.unwrap_or_else(|| path.to_owned()))
+    Some(candidate.unwrap_or(path))
 }
 
 fn device_class(node: u32) -> io::Result<u128> {

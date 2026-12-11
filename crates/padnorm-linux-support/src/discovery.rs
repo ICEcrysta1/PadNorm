@@ -49,10 +49,14 @@ pub fn same_path(left: &str, right: &str) -> bool {
     left == right
 }
 
-pub fn controller_path(path: String, _: bool) -> Option<String> {
+pub fn controller_path(path: String) -> Option<String> {
     DeviceNode::from_path(Path::new(&path))?
         .identity()
         .map(|(id, _)| id)
+}
+
+pub const fn uses_xinput_slot(_: &str) -> bool {
+    false
 }
 
 pub fn arrival_timestamp() -> u64 {

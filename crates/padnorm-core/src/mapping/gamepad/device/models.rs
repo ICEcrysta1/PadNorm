@@ -153,19 +153,19 @@ pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
 };
-static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
+pub(super) static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
     input_buttons: DeviceKind::DualSense5.output_buttons(),
     kind: DeviceKind::DualSense5,
 };
-static XBOX_360: DeviceDefinition = DeviceDefinition {
+pub(super) static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
     input_buttons: DeviceKind::Xbox360.output_buttons(),

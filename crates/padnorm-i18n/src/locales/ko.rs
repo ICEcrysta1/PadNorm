@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "연결 안 됨" };
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };
-    (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
     (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다" };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_starting) => { "재시작 및 제어권 획득 중…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "이전 플러그인 복원" };
     (err_plugin_cleanup_directory) => { "플러그인 디렉터리 정리" };
     (err_cleanup_write) => { "완료되지 않은 쓰기 정리" };
-    (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
     (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };

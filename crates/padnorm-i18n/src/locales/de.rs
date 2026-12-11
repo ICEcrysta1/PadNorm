@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Nicht verbunden" };
     (device_sdl_wired) => { "Kabel" };
     (device_sdl_wireless) => { "Drahtlos" };
-    (device_sdl_unknown_model) => { "Unbenannter Controller" };
     (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout" };
     (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
     (device_starting) => { "Neustart und Übernahme…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "Altes Plugin wiederherstellen" };
     (err_plugin_cleanup_directory) => { "Plugin-Verzeichnis bereinigen" };
     (err_cleanup_write) => { "Unvollständigen Schreibvorgang bereinigen" };
-    (err_device_takeover_unsupported) => { "Die Übernahme des physischen Controllers wird für dieses Modell noch nicht unterstützt" };
     (err_device_release_first) => { "Den aktuell zugeordneten Controller freigeben, bevor dieses Gerät übernommen wird" };
     (err_device_no_profile) => { "Für dieses Modell ist kein gültiges Belegungsprofil vorhanden" };
     (err_device_thread_stopped) => { "Der Geräte-Thread wurde beendet" };

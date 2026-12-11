@@ -172,7 +172,7 @@ impl Sidebar {
                 .and_then(|model| {
                     self.devices
                         .iter()
-                        .find(|device| device.info.model == Some(model))
+                        .find(|device| device.info.model == model)
                 })
                 .map(|device| Selection::Device(device.info.id.clone()))
                 .or_else(|| preview.map(|model| Selection::Preview(model.id)))
@@ -203,7 +203,7 @@ impl Sidebar {
     pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
         match self.selected.as_ref() {
             Some(Selection::Preview(id)) => padnorm_core::mapping::gamepad::models::find(id),
-            _ => self.selected_device().and_then(|device| device.info.model),
+            _ => self.selected_device().map(|device| device.info.model),
         }
     }
 
@@ -213,7 +213,7 @@ impl Sidebar {
                 && !self
                     .devices
                     .iter()
-                    .any(|device| device.info.model == Some(*model))
+                    .any(|device| device.info.model == *model)
         })
     }
 
@@ -341,16 +341,7 @@ impl Sidebar {
             Connection::Wireless => Some(message::device_sdl_wireless()),
             Connection::Unknown => None,
         };
-        let name = device.info.model.map_or_else(
-            || {
-                if device.info.name.is_empty() {
-                    message::device_sdl_unknown_model()
-                } else {
-                    device.info.name.as_str()
-                }
-            },
-            |model| model.name,
-        );
+        let name = device.info.name.as_str();
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
                 && self.remembered_devices.contains_key(&device.info.id));

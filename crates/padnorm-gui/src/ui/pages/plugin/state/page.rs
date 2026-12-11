@@ -223,12 +223,7 @@ impl Page {
         &mut self,
         device: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
     ) {
-        self.device = device.and_then(|device| {
-            device
-                .info
-                .model
-                .map(|model| (model, device.info.capabilities))
-        });
+        self.device = device.map(|device| (device.info.model, device.info.capabilities));
     }
 
     pub(in crate::ui) fn update(

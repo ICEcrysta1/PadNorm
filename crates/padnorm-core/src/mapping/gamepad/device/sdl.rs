@@ -66,8 +66,6 @@ sdl_api! { Api {
     rumble: SDL_RumbleGamepad(*mut SDL_Gamepad, u16, u16, u32) -> bool;
     led: SDL_SetGamepadLED(*mut SDL_Gamepad, u8, u8, u8) -> bool;
     name: SDL_GetGamepadName(*mut SDL_Gamepad) -> *const c_char;
-    vendor: SDL_GetGamepadVendor(*mut SDL_Gamepad) -> u16;
-    product: SDL_GetGamepadProduct(*mut SDL_Gamepad) -> u16;
     kind: SDL_GetGamepadType(*mut SDL_Gamepad) -> SDL_GamepadType;
     connection: SDL_GetGamepadConnectionState(*mut SDL_Gamepad) -> SDL_JoystickConnectionState;
     power_info: SDL_GetGamepadPowerInfo(*mut SDL_Gamepad, *mut i32) -> SDL_PowerState;
@@ -319,6 +317,12 @@ impl Sdl {
             self.revision += 1;
             return;
         };
+        let kind = unsafe { (self.api.kind)(handle.as_ptr()) };
+        let edge_buttons = kind == SDL_GAMEPAD_TYPE_PS5
+            && unsafe {
+                (self.api.has_button)(handle.as_ptr(), SDL_GAMEPAD_BUTTON_LEFT_PADDLE2)
+                    && (self.api.has_button)(handle.as_ptr(), SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2)
+            };
         let mut pad = Pad {
             handle,
             info: DeviceInfo {
@@ -326,7 +330,7 @@ impl Sdl {
                 arrival: u64::from(id.0),
                 can_takeover: false,
                 name: String::new(),
-                model: None,
+                model: identify_model(kind, edge_buttons),
                 connection: match physical {
                     Some((_, _, true)) => Connection::Wireless,
                     Some((_, _, false)) => Connection::Wired,
@@ -347,22 +351,21 @@ impl Sdl {
         }
         pad.read_state(&self.api);
         self.open_errors.remove(&id.0);
-        if let Some((path, arrival, _)) = physical {
-            let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
-            if let Some(path) = platform_discovery::controller_path(path, known_xbox) {
-                if self
-                    .pads
-                    .values()
-                    .any(|other| platform_discovery::same_path(&other.info.id, &path))
-                {
-                    unsafe { (self.api.close)(handle.as_ptr()) };
-                    self.revision += 1;
-                    return;
-                }
-                pad.info.id = path;
-                pad.info.arrival = arrival;
-                pad.info.can_takeover = pad.info.model.is_some();
+        if let Some((path, arrival, _)) = physical
+            && let Some(path) = platform_discovery::controller_path(path)
+        {
+            if self
+                .pads
+                .values()
+                .any(|other| platform_discovery::same_path(&other.info.id, &path))
+            {
+                unsafe { (self.api.close)(handle.as_ptr()) };
+                self.revision += 1;
+                return;
             }
+            pad.info.id = path;
+            pad.info.arrival = arrival;
+            pad.info.can_takeover = true;
         }
         self.pads.insert(id.0, pad);
         self.revision += 1;
@@ -441,7 +444,7 @@ impl Sdl {
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
                     && let Some(control) = input::button(
                         SDL_GamepadButton(i32::from(button.button)),
-                        pad.info.model.map(|model| model.kind),
+                        pad.info.model.kind,
                     )
                 {
                     input::set_button(&mut pad.sample.input, control, button.down);
@@ -502,19 +505,13 @@ impl Drop for Sdl {
     }
 }
 
-fn identify_model(
-    vendor: u16,
-    product: u16,
-    kind: SDL_GamepadType,
-) -> Option<&'static DeviceDefinition> {
-    let id = match (vendor, product) {
-        (0x054c, 0x0ce6) => "dualsense_5",
-        (0x054c, 0x0df2) => "dualsense_edge",
-        (0x045e, 0x028e | 0x0719) => "xbox_360",
-        _ if kind == SDL_GAMEPAD_TYPE_XBOX360 => "xbox_360",
-        _ => return None,
-    };
-    models::find(id)
+fn identify_model(kind: SDL_GamepadType, edge_buttons: bool) -> &'static DeviceDefinition {
+    match kind {
+        SDL_GAMEPAD_TYPE_PS5 if edge_buttons => &models::DUALSENSE_EDGE,
+        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS4 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE_5,
+        // SDL 已提供标准按键映射，其他实体手柄共用 Xbox 360 配置和默认输出。
+        _ => &models::XBOX_360,
+    }
 }
 
 fn battery_reading(state: SDL_PowerState, percent: i32) -> Battery {
@@ -556,17 +553,14 @@ impl Pad {
 
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
-        let kind = unsafe { (api.kind)(handle) };
-        self.info.model =
-            unsafe { identify_model((api.vendor)(handle), (api.product)(handle), kind) };
-        self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut()).map_or_else(
-            String::new,
-            |name| {
+        self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut())
+            .map(|name| {
                 unsafe { CStr::from_ptr(name.as_ptr()) }
                     .to_string_lossy()
                     .into_owned()
-            },
-        );
+            })
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| self.info.model.name.to_owned());
         self.read_connection(api);
         let mut percent = -1;
         let state = unsafe { (api.power_info)(handle, &mut percent) };
@@ -574,7 +568,7 @@ impl Pad {
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
-            if let Some(button) = input::button(sdl, self.info.model.map(|model| model.kind))
+            if let Some(button) = input::button(sdl, self.info.model.kind)
                 && unsafe { (api.has_button)(handle, sdl) }
             {
                 input::set_button(&mut self.sample.input, button, unsafe {

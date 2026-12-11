@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未連接" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unknown_model) => { "未命名控制器" };
     (device_sdl_unconfigured) => { "已讀取控制器輸入，此型號暫無內建映射配置" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_starting) => { "正在重啟並接管控制器…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "還原舊外掛" };
     (err_plugin_cleanup_directory) => { "清理外掛目錄" };
     (err_cleanup_write) => { "清理未完成的寫入" };
-    (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
     (err_device_thread_stopped) => { "裝置執行緒已退出" };

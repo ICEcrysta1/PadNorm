@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Non connectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };
-    (device_sdl_unknown_model) => { "Manette sans nom" };
     (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée" };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_starting) => { "Redémarrage, prise en main…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "restaurer le plugin précédent" };
     (err_plugin_cleanup_directory) => { "nettoyer le répertoire du plugin" };
     (err_cleanup_write) => { "nettoyer l’écriture incomplète" };
-    (err_device_takeover_unsupported) => { "La prise de contrôle physique n'est pas disponible pour ce modèle" };
     (err_device_release_first) => { "Libérez la manette actuellement affectée avant de prendre le contrôle de ce périphérique" };
     (err_device_no_profile) => { "Aucun profil d'affectation valide pour ce modèle" };
     (err_device_thread_stopped) => { "Le thread du périphérique s'est arrêté" };

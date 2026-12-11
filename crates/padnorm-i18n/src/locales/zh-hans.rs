@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未连接" };
     (device_sdl_wired) => { "有线" };
     (device_sdl_wireless) => { "无线" };
-    (device_sdl_unknown_model) => { "未命名手柄" };
     (device_sdl_unconfigured) => { "已读取手柄输入，此型号暂无内置映射布局" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_starting) => { "正在重启并接管手柄…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "恢复旧插件" };
     (err_plugin_cleanup_directory) => { "清理插件目录" };
     (err_cleanup_write) => { "清理未完成的写入" };
-    (err_device_takeover_unsupported) => { "当前型号尚未实现实体接管" };
     (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
     (err_device_no_profile) => { "当前型号尚无有效映射配置" };
     (err_device_thread_stopped) => { "设备线程已退出" };

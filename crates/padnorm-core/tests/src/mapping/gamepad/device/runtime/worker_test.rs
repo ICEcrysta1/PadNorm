@@ -6,7 +6,7 @@ fn device(id: &str) -> DeviceInfo {
     DeviceInfo {
         id: id.into(),
         arrival: 10,
-        model: None,
+        model: crate::mapping::gamepad::device::models::DEVICES[2],
         name: String::new(),
         connection: Connection::Wired,
         capabilities: Default::default(),

@@ -75,12 +75,12 @@ fn unknown_battery_draws_a_slash_inside_the_outline() {
     assert_eq!(icon.pixel(2, 12).unwrap().alpha(), 255);
 }
 
-fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
+fn device(id: &str, name: &str, model: &'static DeviceDefinition) -> DeviceStatus {
     DeviceStatus {
         info: padnorm_core::integrations::output::DeviceInfo {
             id: id.into(),
             arrival: 0,
-            can_takeover: model.is_some(),
+            can_takeover: true,
             name: name.into(),
             model,
             connection: Connection::Wired,
@@ -109,7 +109,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
     let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
     let palette = Palette::default();
     let mut expected = None;
-    for model in DEVICES.iter().copied().map(Some).chain([None]) {
+    for &model in DEVICES {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
             for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::UnknownLevel] {
                 for metrics in [
@@ -147,13 +147,14 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );
-    let edge = padnorm_core::mapping::gamepad::models::find("dualsense_edge");
+    let edge = DEVICES[0];
+    let xbox = DEVICES[2];
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
                 device("1", "Edge", edge),
                 device("2", "Edge", edge),
-                device("3", "Generic", None),
+                device("3", "Generic", xbox),
             ]),
             DeviceUpdate::Session {
                 id: "1".into(),
@@ -180,17 +181,17 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         sidebar.selected_device().unwrap().battery,
         Battery::Percent(65)
     );
-    assert_eq!(sidebar.selected_model(), edge);
+    assert_eq!(sidebar.selected_model(), Some(edge));
     sidebar.update(Message::SetEnabled("2".into(), true));
     assert!(
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );
     sidebar
-        .update_devices([DeviceUpdate::Inventory(vec![device("3", "Generic", None)])].into_iter());
+        .update_devices([DeviceUpdate::Inventory(vec![device("3", "Generic", xbox)])].into_iter());
     assert_eq!(sidebar.selected_device().unwrap().info.name, "Generic");
-    assert!(sidebar.selected_model().is_none());
+    assert_eq!(sidebar.selected_model(), Some(xbox));
     sidebar.update(Message::SetEnabled("3".into(), true));
-    assert!(received.try_recv().is_err());
+    assert!(matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "3"));
 }
 
 #[test]
@@ -205,7 +206,7 @@ fn debug_previews_follow_connections() {
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            Some(ds5),
+            ds5,
         )])]
         .into_iter(),
     );
@@ -246,7 +247,7 @@ fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            Some(ds5),
+            ds5,
         )])]
         .into_iter(),
     );

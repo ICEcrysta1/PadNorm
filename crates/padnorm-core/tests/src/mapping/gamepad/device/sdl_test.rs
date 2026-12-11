@@ -44,18 +44,18 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let descriptor = SDL_VirtualJoystickDesc {
         version: std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32,
         r#type: SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16,
-        vendor_id: 0x045e,
-        product_id: 0x028e,
+        vendor_id: 0x2dc8,
+        product_id: 0x6006,
         naxes: SDL_GAMEPAD_AXIS_COUNT.0 as u16,
         nbuttons: SDL_GAMEPAD_BUTTON_COUNT.0 as u16,
-        name: c"PadNorm Test Xbox".as_ptr(),
+        name: c"PadNorm Test Gamepad".as_ptr(),
         ..Default::default()
     };
     let id = unsafe { attach(&descriptor) };
     assert_ne!(id.0, 0, "{}", sdl.api.error());
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
-    let model = pad.info.model.unwrap();
+    let model = pad.info.model;
     assert_eq!(model.id, "xbox_360");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
@@ -201,7 +201,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_ne!(id.0, 0);
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
-    assert_eq!(pad.info.model.unwrap().id, "dualsense_edge");
+    assert_eq!(pad.info.model.id, "dualsense_edge");
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     let library = &sdl.api._library;
     let touch = unsafe {
@@ -292,9 +292,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     .unwrap();
     assert!(sensor_updates > 0);
 
-    // 各型号和未知型号都使用同一口径：每毫秒的一组连续传感器报告只计一次。
+    // 各映射配置使用同一口径，每毫秒的一组连续传感器报告只计一次。
     let mut timestamp = sdl.pads[&id.0].last_input_timestamp;
-    for model in models::DEVICES.iter().copied().map(Some).chain([None]) {
+    for &model in models::DEVICES {
         sdl.pads.get_mut(&id.0).unwrap().info.model = model;
         let _ = sdl.take_update_count(&path);
         for _ in 0..1000 {
@@ -390,25 +390,29 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let id = unsafe { attach(&edge) };
     assert_ne!(id.0, 0);
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(sdl.pads[&id.0].info.model.unwrap().id, "dualsense_edge");
+    assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
     assert!(unsafe { detach(id) });
 }
 
 #[test]
-fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
-    for (vendor, product, kind, model) in [
-        (0x054c, 0x0ce6, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_5")),
-        (0x054c, 0x0df2, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_edge")),
-        (0x045e, 0x028e, SDL_GAMEPAD_TYPE_XBOX360, Some("xbox_360")),
-        (0x057e, 0x2009, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, None),
+fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
+    for (kind, edge_buttons, model) in [
+        (SDL_GAMEPAD_TYPE_STANDARD, false, "xbox_360"),
+        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense_5"),
+        (SDL_GAMEPAD_TYPE_PS4, false, "dualsense_5"),
+        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense_5"),
+        (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge"),
+        (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360"),
+        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_360"),
+        (SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, false, "xbox_360"),
     ] {
-        assert_eq!(
-            identify_model(vendor, product, kind).map(|model| model.id),
-            model
-        );
+        assert_eq!(identify_model(kind, edge_buttons).id, model);
     }
-    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, None), None);
     use crate::mapping::gamepad::device::models::DeviceKind;
+    assert_eq!(
+        input::button(SDL_GAMEPAD_BUTTON_MISC1, DeviceKind::Xbox360),
+        None
+    );
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Microphone),
         (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle),
@@ -420,7 +424,7 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
         ),
     ] {
         assert_eq!(
-            input::button(button, Some(DeviceKind::DualSenseEdge)),
+            input::button(button, DeviceKind::DualSenseEdge),
             Some(control)
         );
     }
