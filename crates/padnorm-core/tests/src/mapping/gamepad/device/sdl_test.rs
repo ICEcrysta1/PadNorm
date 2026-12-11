@@ -376,7 +376,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     };
     let revision = sdl.revision();
     let failure = sdl
-        .with_gamepads_closed(|| {
+        .with_gamepads_closed_if(true, || {
             assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
             Err::<(), _>(io::Error::other("测试 USB 重枚举失败"))
         })

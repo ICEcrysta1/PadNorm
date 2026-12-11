@@ -172,10 +172,14 @@ impl Sdl {
         unsafe { (self.api.quit_subsystem)(SDL_INIT_GAMEPAD) };
     }
 
-    pub(super) fn with_gamepads_closed<T>(
+    pub(super) fn with_gamepads_closed_if<T>(
         &mut self,
+        reopen: bool,
         operation: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
+        if !reopen {
+            return operation();
+        }
         // 同一路径重枚举时，SDL_CloseGamepad 无法清除 HIDAPI 缓存的实体句柄。
         self.close_gamepads();
         let result = operation();

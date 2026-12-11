@@ -15,6 +15,7 @@ use padnorm_platform::hiding::OwnedEntries;
 use padnorm_platform::hiding::Persistence;
 use padnorm_platform::hiding::Reconcile;
 
+use super::sdl::Sdl;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
@@ -123,12 +124,15 @@ pub(super) struct HidingLease(native::HidingLease);
 impl HidingLease {
     pub(super) fn attach_output<T>(
         &self,
+        sdl: &mut Sdl,
         preparation: OutputPreparation,
         open_output: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        self.0
-            .attach_output(preparation, open_output)
-            .map_err(device_error)
+        sdl.with_gamepads_closed_if(preparation.reopens_input(), || {
+            self.0
+                .attach_output(preparation, open_output)
+                .map_err(device_error)
+        })
     }
 
     pub(super) fn refresh(&mut self) -> io::Result<()> {

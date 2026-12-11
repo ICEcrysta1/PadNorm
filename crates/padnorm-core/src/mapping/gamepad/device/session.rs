@@ -36,7 +36,6 @@ pub(super) struct Session {
 impl Session {
     pub(super) fn open(
         device: &DeviceInfo,
-        model: &'static DeviceDefinition,
         output: DeviceKind,
         sdl: &mut Sdl,
         events: &Output,
@@ -48,19 +47,21 @@ impl Session {
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let input_uses_xinput_slot = uses_xinput_slot(&device.id);
         let open_output = || Endpoint::open(&library, output, events);
-        let (mut lease, early_output, reopen) = if let Some(lease) = recovered {
+        let (mut lease, early_output, reopen, sample) = if let Some(lease) = recovered {
             let preparation = OutputPreparation::for_devices(
                 input_uses_xinput_slot,
                 output == DeviceKind::Xbox360,
             );
             let reopen = preparation.reopens_input();
-            let early_output = if reopen {
-                sdl.with_gamepads_closed(|| lease.attach_output(preparation, open_output))
-                    .map(Some)
+            let (early_output, sample) = if reopen {
+                (
+                    lease.attach_output(sdl, preparation, open_output).map(Some),
+                    None,
+                )
             } else {
-                Ok(None)
+                (Ok(None), sdl.sample(&device.id).copied())
             };
-            (lease, early_output, reopen)
+            (lease, early_output, reopen, sample)
         } else {
             let preparation = Preparation::for_device(
                 &device.id,
@@ -70,48 +71,34 @@ impl Session {
             )
             .map_err(hiding::device_error)?;
             let reopen = preparation.reopens_input();
-            let prepare = || hiding::activate(preparation, events, open_output);
-            let (lease, early_output) = if reopen {
-                sdl.with_gamepads_closed(prepare)?
-            } else {
-                prepare()?
-            };
-            (lease, Ok(early_output), reopen)
+            let (lease, early_output) = sdl.with_gamepads_closed_if(reopen, || {
+                hiding::activate(preparation, events, open_output)
+            })?;
+            (lease, Ok(early_output), reopen, None)
         };
         let opened = (|| {
             let early_output = early_output?;
-            let sample = wait_for_input(sdl, &mut lease, &device.id, model, reopen)?;
+            let sample = sample.map_or_else(
+                || wait_for_input(sdl, &mut lease, &device.id, Some(device.model.name), reopen),
+                Ok,
+            )?;
             // 后端未提前挂接输出时，等待实体输入就绪。
-            let endpoint = match early_output {
-                Some(output) => output,
-                None => open_output()?,
-            };
-            Ok((endpoint, sample))
+            Ok((early_output.map_or_else(open_output, Ok)?, sample))
         })();
-        match opened {
-            Ok((endpoint, sample)) => Ok((
-                Self {
-                    events: events.clone(),
-                    endpoint: Some(endpoint),
-                    library,
-                    hiding: lease,
-                    input_uses_xinput_slot,
-                    motors: [0; 2],
-                    color: None,
-                    next_rumble: None,
-                },
-                sample,
-            )),
-            Err(error) => {
-                // 回滚隔离后再枚举，避免沿用恢复前漏掉实体接口的 SDL 设备清单。
-                let released = if reopen {
-                    sdl.with_gamepads_closed(|| lease.release())
-                } else {
-                    lease.release()
-                };
-                crate::with_cleanup(Err(error), released, crate::Cleanup::Device)
-            }
-        }
+        let (hiding, (endpoint, sample)) = finish_open(lease, sdl, reopen, opened)?;
+        Ok((
+            Self {
+                events: events.clone(),
+                endpoint: Some(endpoint),
+                library,
+                hiding,
+                input_uses_xinput_slot,
+                motors: [0; 2],
+                color: None,
+                next_rumble: None,
+            },
+            sample,
+        ))
     }
 
     pub(super) fn recover_input(
@@ -120,17 +107,11 @@ impl Session {
         sdl: &mut Sdl,
         events: &Output,
     ) -> io::Result<hiding::HidingLease> {
-        let (mut lease, _) =
-            sdl.with_gamepads_closed(|| hiding::activate(preparation, events, || Ok(())))?;
-        let opened = open_input(sdl, &mut lease, id, true)
-            .and_then(|sample| sample.ok_or_else(|| io::ErrorKind::TimedOut.into()));
-        match opened {
-            Ok(_) => Ok(lease),
-            Err(error) => {
-                let released = sdl.with_gamepads_closed(|| lease.release());
-                crate::with_cleanup(Err(error), released, crate::Cleanup::Device)
-            }
-        }
+        let reopen = preparation.reopens_input();
+        let (mut lease, _) = sdl
+            .with_gamepads_closed_if(reopen, || hiding::activate(preparation, events, || Ok(())))?;
+        let opened = wait_for_input(sdl, &mut lease, id, None, reopen);
+        finish_open(lease, sdl, reopen, opened).map(|(lease, _)| lease)
     }
 
     pub(super) fn output_kind(&self) -> Option<DeviceKind> {
@@ -164,17 +145,10 @@ impl Session {
                 self.input_uses_xinput_slot,
                 kind == DeviceKind::Xbox360,
             );
-            let attach = || {
-                self.hiding.attach_output(preparation, || {
-                    Endpoint::open(&self.library, kind, &self.events)
-                })
-            };
-            if preparation.reopens_input() {
-                reopened = true;
-                sdl.with_gamepads_closed(attach)
-            } else {
-                attach()
-            }
+            reopened |= preparation.reopens_input();
+            self.hiding.attach_output(sdl, preparation, || {
+                Endpoint::open(&self.library, kind, &self.events)
+            })
         };
         let (endpoint, result) = match open(output) {
             Ok(endpoint) => (Some(endpoint), Ok(())),
@@ -188,7 +162,7 @@ impl Session {
         };
         if reopened && endpoint.is_some() {
             // 即使已恢复旧输出，也须先确认重新枚举的输入和隔离已恢复。
-            let resumed = wait_for_input(sdl, &mut self.hiding, id, model, true);
+            let resumed = wait_for_input(sdl, &mut self.hiding, id, Some(model.name), true);
             if let Err(error) = resumed {
                 return (
                     crate::with_cleanup(result, Err(error), crate::Cleanup::Device),
@@ -249,27 +223,32 @@ fn wait_for_input(
     sdl: &mut Sdl,
     lease: &mut hiding::HidingLease,
     id: &str,
-    model: &DeviceDefinition,
+    model_name: Option<&'static str>,
     reopened: bool,
 ) -> io::Result<Sample> {
-    open_input(sdl, lease, id, reopened)?.ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::TimedOut,
-            DeviceError::Disconnected(model.name),
-        )
-    })
+    let sample = sdl
+        .wait_for_sample(id, Duration::from_secs(10), reopened)?
+        .ok_or_else(|| match model_name {
+            Some(name) => io::Error::new(io::ErrorKind::TimedOut, DeviceError::Disconnected(name)),
+            None => io::ErrorKind::TimedOut.into(),
+        })?;
+    // 实体接口就绪后再刷新受隔离的子设备清单。
+    lease.refresh()?;
+    Ok(sample)
 }
 
-fn open_input(
+fn finish_open<T>(
+    mut lease: hiding::HidingLease,
     sdl: &mut Sdl,
-    lease: &mut hiding::HidingLease,
-    id: &str,
-    reopened: bool,
-) -> io::Result<Option<Sample>> {
-    let sample = sdl.wait_for_sample(id, Duration::from_secs(10), reopened)?;
-    if sample.is_some() {
-        // 实体接口就绪后再刷新受隔离的子设备清单。
-        lease.refresh()?;
+    reopen: bool,
+    opened: io::Result<T>,
+) -> io::Result<(hiding::HidingLease, T)> {
+    match opened {
+        Ok(value) => Ok((lease, value)),
+        Err(error) => {
+            // 回滚隔离后再枚举，避免沿用恢复前漏掉实体接口的 SDL 设备清单。
+            let released = sdl.with_gamepads_closed_if(reopen, || lease.release());
+            crate::with_cleanup(Err(error), released, crate::Cleanup::Device)
+        }
     }
-    Ok(sample)
 }

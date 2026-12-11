@@ -123,14 +123,14 @@ pub(crate) fn run(
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => break,
         };
-        let command = command.or_else(|| runtime.auto_command());
         if let Err(error) = runtime.sync_registry() {
             return runtime.close_active(Some(error));
         }
-        if command.is_none() {
-            runtime.restore_missing_input();
-        }
-        if runtime.apply_command(command) {
+        let forward = match command {
+            Some(command) => runtime.apply_command(command),
+            None => runtime.auto_enable(),
+        };
+        if forward {
             runtime.forward(received);
         }
         // SDL 静止时仍需推进定时映射，命令和插件结果可以提前唤醒设备线程。
@@ -304,45 +304,35 @@ impl Runtime {
         result
     }
 
-    fn auto_command(&self) -> Option<Command> {
+    fn auto_enable(&mut self) -> bool {
         if self.active.is_some()
             || !self.settings.restore_mapping
             || self.status.discovery_error.is_some()
         {
-            return None;
+            return true;
         }
-        let device = self
+        let state = &self.settings.controller_state;
+        if let Some(device) = self
             .inventory
             .devices
             .iter()
             .filter(|device| {
-                self.settings
-                    .controller_state
-                    .mapped
-                    .contains_key(&device.id)
+                state.mapped.contains_key(&device.id)
                     && !self.auto_attempted.contains_key(&device.id)
                     && device.can_takeover
                     && self.profiles.contains_key(device.model.id)
             })
-            .min_by_key(|device| &device.id)?;
-        Some(Command::SetEnabled {
-            id: device.id.clone(),
-            enabled: true,
-        })
-    }
-
-    /// 设备树先到达时补回被持久隔离挡住的输入，再让 SDL 提供型号和能力。
-    fn restore_missing_input(&mut self) {
-        let now = Instant::now();
-        if self.active.is_some()
-            || !self.settings.restore_mapping
-            || self.status.discovery_error.is_some()
-            || now < self.next_missing_input_check
+            .min_by_key(|device| &device.id)
         {
-            return;
+            return self.enable(device.id.clone(), None);
+        }
+
+        // 设备树先到达时补回被持久隔离挡住的输入，再让 SDL 提供型号和能力。
+        let now = Instant::now();
+        if now < self.next_missing_input_check {
+            return true;
         }
         self.next_missing_input_check = now + MISSING_INPUT_INTERVAL;
-        let state = &self.settings.controller_state;
         let candidate = state.mapped.keys().find_map(|id| {
             if self.sdl.devices().any(|device| same_path(&device.id, id)) {
                 return None;
@@ -352,19 +342,20 @@ impl Runtime {
                 .map(|preparation| (id.clone(), preparation))
         });
         let Some((id, preparation)) = candidate else {
-            return;
+            return true;
         };
         match Session::recover_input(preparation, &id, &mut self.sdl, &self.status.output) {
             Ok(lease) => {
                 self.pump_inputs();
                 if self.enable(id.clone(), Some(lease)) {
-                    return;
+                    return true;
                 }
             }
             Err(error) => self.status.output.error(Category::Device, to_text(&error)),
         }
         // 失败也记录结束时间，避免程序自己的重枚举再次触发恢复。
         self.auto_attempted.insert(id, arrival_timestamp());
+        true
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
@@ -395,15 +386,15 @@ impl Runtime {
         Ok(())
     }
 
-    fn apply_command(&mut self, command: Option<Command>) -> bool {
+    fn apply_command(&mut self, command: Command) -> bool {
         match command {
-            Some(Command::PluginsChanged { complete }) => {
+            Command::PluginsChanged { complete } => {
                 let _ = complete.send(());
             }
-            Some(Command::StopPlugin {
+            Command::StopPlugin {
                 directory,
                 complete,
-            }) => {
+            } => {
                 let workers = self
                     .active
                     .as_mut()
@@ -417,9 +408,8 @@ impl Runtime {
                     let _ = complete.send(result);
                 });
             }
-            Some(Command::SetEnabled { id, enabled: true }) => return self.enable(id, None),
-            Some(Command::SetEnabled { id, enabled: false }) => return self.disable(id),
-            None => {}
+            Command::SetEnabled { id, enabled: true } => return self.enable(id, None),
+            Command::SetEnabled { id, enabled: false } => return self.disable(id),
         }
         true
     }
@@ -468,7 +458,6 @@ impl Runtime {
         let output = profile.output_kind(model);
         let opened = Session::open(
             &device,
-            model,
             output,
             &mut self.sdl,
             &self.status.output,

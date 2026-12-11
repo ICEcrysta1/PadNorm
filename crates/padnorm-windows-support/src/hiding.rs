@@ -566,11 +566,8 @@ impl HidingLease {
         let handles = [self.refreshed.0, self.guardian.as_raw_handle()];
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
             WAIT_OBJECT_0 => {
-                for instance in device_instances(&self.plan.device_instance_id)? {
-                    if !contains(&self.plan.instance_ids, &instance) {
-                        self.plan.instance_ids.push(instance);
-                    }
-                }
+                let instances = device_instances(&self.plan.device_instance_id)?;
+                merge_instances(&mut self.plan.instance_ids, &instances);
                 Ok(())
             }
             WAIT_FAILED => Err(io::Error::last_os_error()),
