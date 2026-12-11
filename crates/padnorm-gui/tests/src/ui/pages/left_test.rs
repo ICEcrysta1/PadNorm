@@ -109,7 +109,11 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
     let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
     let palette = Palette::default();
     let mut expected = None;
-    for &model in DEVICES {
+    for (&model, name) in DEVICES.iter().zip([
+        "DualSense Edge Wireless Controller",
+        "A very long third-party Bluetooth gamepad model name",
+        "Xbox 360 Controller",
+    ]) {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
             for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::UnknownLevel] {
                 for metrics in [
@@ -119,7 +123,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
                         mapping_time: Some(Duration::from_micros(25)),
                     }),
                 ] {
-                    let mut device = device("1", "Gamepad", model);
+                    let mut device = device("1", name, model);
                     device.info.connection = connection;
                     device.phase = Phase::Active;
                     device.battery = battery;

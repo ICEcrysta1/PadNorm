@@ -341,7 +341,7 @@ impl Sidebar {
             Connection::Wireless => Some(message::device_sdl_wireless()),
             Connection::Unknown => None,
         };
-        let name = device.info.name.as_str();
+        let name = connected_device_name(&device.info.name);
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
                 && self.remembered_devices.contains_key(&device.info.id));
@@ -440,15 +440,20 @@ impl Sidebar {
             .as_ref()
             .is_none_or(|selection| self.selected.as_ref() == Some(selection));
         let heading = row![
-            text(name)
-                .size(theme::TEXT_SIZE)
-                .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
-                .font(Font {
-                    weight: font::Weight::Medium,
-                    ..palette.font()
-                })
-                .color(palette.text_bright)
-                .width(Fill),
+            container(
+                text(name)
+                    .size(theme::TEXT_SIZE)
+                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
+                    .font(Font {
+                        weight: font::Weight::Medium,
+                        ..palette.font()
+                    })
+                    .color(palette.text_bright)
+                    .wrapping(text::Wrapping::None)
+                    .width(Fill),
+            )
+            .width(Fill)
+            .clip(true),
             switch,
         ]
         .align_y(alignment::Vertical::Center);
@@ -474,6 +479,20 @@ impl Sidebar {
             card.into()
         }
     }
+}
+
+fn connected_device_name(name: &str) -> &str {
+    let name = name.trim();
+    [
+        " Controller for Windows",
+        " Wireless Controller",
+        " Wired Controller",
+        " Controller",
+    ]
+    .into_iter()
+    .find_map(|suffix| name.strip_suffix(suffix))
+    .filter(|name| !matches!(*name, "" | "Wireless" | "Wired"))
+    .unwrap_or(name)
 }
 
 fn battery_indicator(palette: Palette, battery: Battery) -> Option<Element<'static, Message>> {
